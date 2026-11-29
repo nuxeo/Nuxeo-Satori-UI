@@ -49,7 +49,7 @@ const ENGLISH: Record<string, string> = {
   'satori-components.admin-user-details-page.remove-group': 'Remove group',
   'satori-components.admin-user-details-page.remove-permission': 'Remove permission',
   'satori-components.admin-user-details-page.removed-from-group': 'Group removed from the user',
-  'satori-components.admin-user-details-page.right': 'Right',
+  'satori-components.admin-user-details-page.right': 'Permission',
   'satori-components.admin-user-details-page.time-frame': 'Time frame',
   'satori-components.admin-user-details-page.update-failed': 'Could not save the changes.',
   'satori-components.admin-user-details-page.user-updated': 'User saved',
