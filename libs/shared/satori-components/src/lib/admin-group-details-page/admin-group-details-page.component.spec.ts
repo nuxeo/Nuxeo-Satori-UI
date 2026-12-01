@@ -48,7 +48,7 @@ const ENGLISH: Record<string, string> = {
   'satori-components.admin-group-details-page.remove-nested': 'Remove {{ name }} from this group',
   'satori-components.admin-group-details-page.remove-nested-tooltip': 'Remove nested group',
   'satori-components.admin-group-details-page.remove-permission': 'Remove permission',
-  'satori-components.admin-group-details-page.right': 'Right',
+  'satori-components.admin-group-details-page.right': 'Permission',
   'satori-components.admin-group-details-page.time-frame': 'Time frame',
   'satori-components.admin-group-details-page.update-failed': 'Could not save the changes.',
   'satori-components.admin-group-details-page.username': 'Username',
