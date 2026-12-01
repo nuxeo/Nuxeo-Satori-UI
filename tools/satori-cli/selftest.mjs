@@ -2433,7 +2433,8 @@ async function mcpOutside(outside, bin, repository, tools) {
       );
     else held++;
     // Its Edit form, on the same model: claim:number required, since the model requires it, and no
-    // other field, none of which the model requires or the call names.
+    // other field, none of which the model requires or the call names; claim:adjuster the bare
+    // name, since a form draws a user as its stored id.
     const form = await session.call('apply_generator', {
       package: 'config-packages/acme-claims',
       generator: 'app-form',
@@ -2445,7 +2446,7 @@ async function mcpOutside(outside, bin, repository, tools) {
       .map((field) => field.field);
     if (
       JSON.stringify(required) !== JSON.stringify(['claim:number']) ||
-      !formFields.some((field) => field?.field === 'claim:adjuster' && field.widget === 'user') ||
+      !formFields.includes('claim:adjuster') ||
       !printed(form).includes(
         'satori validate config-packages/acme-claims --model <content-model.json>',
       ) ||
@@ -2453,7 +2454,7 @@ async function mcpOutside(outside, bin, repository, tools) {
     )
       fail(
         'apply_generator app-form, outside the repository',
-        `required ${JSON.stringify(required)}, not ["claim:number"], or claim:adjuster not a user, or its message names this repository's command`,
+        `required ${JSON.stringify(required)}, not ["claim:number"], or claim:adjuster not the bare name, or its message names this repository's command`,
         form.text,
       );
     else held++;

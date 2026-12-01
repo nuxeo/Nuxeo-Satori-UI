@@ -241,9 +241,10 @@ What each writes, and what it leaves to you:
   and `"required": true` on the fields the model requires (a `NotNullConstraint`, as Studio writes
   a field marked required) and on those `--required` names, each one the form lists; its
   "Required" line says which are the model's, and names one the model requires that the form does
-  not list. A widget only where it changes the input, `vocabulary`, a picker, and `user` or
-  `group`, which the form edits as the stored name until the platform draws their pickers. A file,
-  or a value holding one, is left out: files are changed in Attachments. The component contributes it, as it does the record page. A field rule in plain
+  not list. A widget only where it changes the input: `vocabulary`, a picker. A document's id and
+  a user's or group's name are the bare name, since a form draws `document-link`, `user` and
+  `group` as the stored id. A file, or a value holding one, is left out: files are changed in
+  Attachments. The component contributes it, as it does the record page. A field rule in plain
   words is the next edit (below).
 - **`app-queue`:** the page provider, columns, sort and page size. The pipeline holds the columns
   and the sort, and a related list's, to the type a page provider of the package's own lists, as

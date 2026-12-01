@@ -36,10 +36,11 @@ model, 76 types, 274 schemas and 1,198 fields, on 1 December 2026, found three g
   fields, and none of its 55 forms marked one. The form's "Required" line says which are the
   model's, and names one the model requires that the form does not list. The running app already
   required such a field from the schema; the form file now says so.
-- **A user or group field is a `user` or `group` widget,** in `app-layout` and `app-form`: a
-  property with a `userManagerResolver`, such as `dc:creator` or a custom owner, as a
+- **A user or group field is a `user` or `group` widget on the record page:** `app-layout` writes
+  one for a property with a `userManagerResolver`, such as `dc:creator` or a custom owner, as a
   `directoryResolver` makes a `vocabulary` and a `documentResolver` a `document-link`. A resolver
-  that takes no users makes a `group`.
+  that takes no users makes a `group`. `app-form` writes the bare name, as it does for a document's
+  id: a form draws `user` and `group` as the stored id, and has no picker for them yet.
 - **The closing messages name the tool's commands.** Run through `satori mcp` or `satori tool`, a
   generator said to check the package with `npm run app-package`, and to run the next generator
   with `npx nx g`, both this repository's. The server now tells the generator where it runs, and it
@@ -473,7 +474,8 @@ limited to `main` with required reviewers, is the repository's settings to make.
   they say to name nothing of this repository's, which the repository's own server's do;
   `validate_package` to pass the scaffold; a generator's write to be kept, on the Payers model
   with a field made required and one a user's: the record page showing that one as a `user`, the
-  Edit form requiring the required one and no other, and what both say next naming
+  Edit form requiring the required one and no other and writing the user's as its bare name, and
+  what both say next naming
   `satori validate` and `apply_generator` and none of this repository's commands; a write with an
   unregistered widget refused with the package unchanged; and `preview_package` to refuse. A
   process a confined one starts with no environment must not read this repository either, and no

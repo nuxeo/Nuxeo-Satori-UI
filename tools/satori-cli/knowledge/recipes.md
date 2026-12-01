@@ -58,8 +58,8 @@ the examples.
 fields a person must fill. A field the model requires, a `NotNullConstraint` as Studio writes a
 field marked required, is `"required": true` without it; its "Required" line says which are the
 model's, and names one the model requires that the form does not list. `required` names only
-fields the form lists. A `user` or `group` field is written as on the record page, and the form
-edits its stored name until the platform draws a picker.
+fields the form lists. A user's or group's name, and a document's id, are the bare name in a form:
+the form edits the stored value, and has no picker for them yet.
 
 ## A queue
 

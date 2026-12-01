@@ -53,11 +53,9 @@ function holdsFile(property: ModelProperty): boolean {
  * property's type picks it, as version 1 does (layout-v2.md, section 11), so a widget is written
  * only where it changes the input: `vocabulary`, for a property bound to a directory, is a picker
  * of its entries. A `document-link`, an `address` or a `table` draws what the bare name does in a
- * form, so the bare name is written, and the console has nothing to say of it. A user's or a
- * group's name, by a `userManagerResolver`, is a `user` or a `group`, as the record page shows it:
- * the form draws its stored name for now, and says so in the console, and draws the picker
- * layout-v2.md, section 3, describes once the platform has one, with no edit to the file. A file,
- * or a value holding one, is changed in Attachments, not in a form.
+ * form, so the bare name is written, and the console has nothing to say of it. So is a user's or
+ * a group's name, by a `userManagerResolver`, which the record page shows as a `user` or a
+ * `group`. A file, or a value holding one, is changed in Attachments, not in a form.
  */
 function entryFor(
   xpath: string,
@@ -71,9 +69,12 @@ function entryFor(
       entry: { field: xpath, widget: 'vocabulary', parameters: { directory: property.directory } },
     };
   }
-  if (property.type === 'string' && property.principal) {
-    return { entry: { field: xpath, widget: property.principal } };
-  }
+  // A document's id and a user's or a group's name are the bare name, not `document-link`, `user`
+  // or `group`: a form draws those as the stored id, as the bare name is drawn, and the console
+  // says so for each such field (FORM_INPUTS_SHOWN_AS_VERSION_1, in
+  // libs/shared/document-layouts/src/lib/form-layout/resolve-form-layout.ts). Written, they would
+  // promise a picker the platform does not draw. When a form draws one, write these two here
+  // together, in the same change, with a test that the generated form draws it.
   return { entry: xpath };
 }
 

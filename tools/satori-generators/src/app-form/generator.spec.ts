@@ -80,9 +80,10 @@ describe('app-form generator', () => {
       'contract:billingAddress',
       // `contract:lines` holds a file, and `contract:scan` is one: changed in Attachments.
       'contract:notes',
-      // A userManagerResolver: a user, or a group when it takes no users.
-      { field: 'contract:owner', widget: 'user' },
-      { field: 'contract:approvers', widget: 'group' },
+      // A userManagerResolver: the bare name, as for a document's id. A form draws a `user` or a
+      // `group` as the stored id, and the console would say so for each.
+      'contract:owner',
+      'contract:approvers',
     ]);
     expect(cards[1].fields).toEqual(['rev:reviewer', 'rev:reviewed']);
   });
