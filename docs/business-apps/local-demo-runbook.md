@@ -4,7 +4,8 @@ From nothing to a working claims app on your own machine, the way a customer get
 
 1. a new Nuxeo container;
 2. the latest Marketplace build, installed with `nuxeoctl`;
-3. the customer's configuration repository, cloned;
+3. the customer's configuration repository: started once, then cloned and made ready for
+   development;
 4. in the Claude desktop app, prompts that build a health payer's claims app;
 5. the agent generates every file, each write validated;
 6. push the repository;
@@ -17,9 +18,10 @@ Nuxeo Satori UI's repository. Allow about 45 minutes.
 
 **Run on 28 November 2026**, against a throwaway server that was then removed:
 
-- steps 1 to 3, 5, 7 and 8 as written;
+- steps 1, 2, 5, 7 and 8 as written, and step 3 except its push to GitHub and its clone;
 - step 4's first two prompts, through headless Claude Code in the repository;
-- not run: step 4 in the desktop app's window, its third prompt, step 6, and any page in a browser.
+- not run: step 3's push and clone, step 4 in the desktop app's window, its third prompt, step 6,
+  and any page in a browser.
 
 [What was checked](#what-was-checked-on-28-november-2026) gives each result.
 
@@ -212,59 +214,141 @@ Nuxeo's (2025.26.16), and every installed package with its state.
 
 ## 3. The customer's configuration repository
 
-A customer makes it once, by following Nuxeo's guide, and keeps it in their own GitHub. Everyone
-after that clones it. Here, make it, push it, and clone it, as a customer would.
+A customer starts it once, by following Nuxeo's guide, and keeps it in their own GitHub. After
+that, each developer clones it and makes their clone ready for development. Here you do both, as a
+customer would: [3a](#3a-start-the-repository-once) once, then
+[3b](#3b-make-a-clone-ready-for-development-for-each-developer).
 
-**Make it, once,** with `@nuxeo/satori-cli` from Nuxeo's npm registry, 0.4.0 or later. It needs
-no token:
+**What gets installed, and where.** Nothing is installed globally, and nothing comes from Nuxeo
+Satori UI's repository. The repository installs one package, `@nuxeo/satori-cli`, as its dev
+dependency, from Nuxeo's npm registry, which needs no token. That one package holds everything the
+repository needs:
+
+| In `@nuxeo/satori-cli`              | What it is for                                                                                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the command `satori`                | `validate`, `build`, `version`, `connect` and the rest. Run it from `./node_modules/.bin` or through `npm run`, never `npx satori`, which fetches whatever npm's own registry has under that name. |
+| the MCP server, `satori mcp`        | `nuxeo-satori`, which the agent uses to read the server's model and to write files, keeping a write only when the package then passes `validate`.                                                  |
+| the app builder skill and its rules | Written into `.claude/skills/`, `.cursor/skills/`, `.agent/skills/`, `AGENTS.md` and `CLAUDE.md` by `create`, and refreshed by `satori agents sync`.                                               |
+| `knowledge/` and `examples/`        | The reference the agent reads: the package's files, recipes, the theme tokens, and worked example apps.                                                                                            |
+
+### 3a. Start the repository, once
+
+One person does this, on a machine with Node 24 or later, git, and the GitHub CLI signed in.
+
+**1. Scaffold it** with `@nuxeo/satori-cli` 0.4.0 or later:
 
 ```bash
 cd "$DEMO"
 npx --@nuxeo:registry=https://packages.nuxeo.com/repository/npm-public/ @nuxeo/satori-cli@alpha create acme-satori --name acme-config --owner acme
 ```
 
-`create` writes the repository:
+`--name` is the package's name, which becomes the Marketplace package's. `--owner` prefixes its
+Nuxeo component, `acme.config.acme-config`, so that it collides with nothing of Nuxeo's. The folder
+must be new or empty. `create` writes the repository:
 
 - the package `config-packages/acme-config/`;
+- `package.json`, with the tool as a dev dependency pinned to this version and the scripts
+  `validate` and `build`;
+- `.npmrc`, which sends npm to Nuxeo's registry for the `@nuxeo` scope, and holds nothing secret;
 - `AGENTS.md`, and `CLAUDE.md`, which imports it;
 - the app builder skill, in `.claude/skills/` and the other IDEs' folders;
-- the MCP server `nuxeo-satori`, in `.mcp.json`;
+- the MCP server `nuxeo-satori`, in `.mcp.json` and `.cursor/mcp.json`, with no credentials in it;
 - `.claude/settings.json`, which approves the server, allows the agent the checks and builds, and
   denies it the local credentials and Claude's own file tools on the package;
-- a CI workflow.
+- `.gitignore`, which keeps out `node_modules/`, `dist/`, `tmp/` and `.claude/settings.local.json`;
+- the CI workflow, `.github/workflows/satori.yml`.
+
+**2. Install the tool into it,** and check that the new package passes before anything changes:
 
 ```bash
 cd "$DEMO/acme-satori"
-git init
+git init -b main
 npm install
+npm run validate
+```
+
+`npm install` fetches the tool through `.npmrc` and writes `package-lock.json`. `validate` answers
+`the package passes every step`. Name the branch `main`: the workflow runs on pushes to `main`, and
+a git that defaults to `master` would push a branch it never runs on.
+
+**3. Commit it, and push it to a new private repository:**
+
+```bash
 git add . && git commit -m "A Nuxeo Satori configuration repository"
 gh repo create acme-satori --private --source . --push
 ```
 
-`npm install` fetches the tool through the `.npmrc` `create` wrote, and writes the
-`package-lock.json` that is committed with it. The repository's CI installs from that file with
-`npm ci`, and so does everyone who clones it.
+Without the GitHub CLI, make an empty repository on GitHub, with no README, `.gitignore` or
+licence, then run `git remote add origin <its URL>` and `git push -u origin main`.
 
-**Clone it, as everyone after that does:**
+Commit `package-lock.json`: CI and every clone install from it, with `npm ci`, so everyone runs the
+same version of the tool.
+
+**4. Optional: protect `main`.** The workflow's check, `Validate and build`, runs on every pull
+request. A rule on `main` that requires pull requests and that check means nothing merges unless
+it validates and builds.
+
+### 3b. Make a clone ready for development, for each developer
+
+Each developer does this once, on a machine with Node 24 or later, git, and the Claude desktop app
+or another AI IDE that reads `AGENTS.md` and `.mcp.json`.
+
+**1. Clone it:**
 
 ```bash
 cd "$DEMO" && gh repo clone acme-satori acme-satori-clone && cd acme-satori-clone
 ```
 
+**2. Install the tool, exactly as the lockfile pins it:**
+
 ```bash
 npm ci
 ```
 
-**Connect it to the server, once, in a terminal.** The Claude desktop app reads no shell profile,
+`npm ci`, not `npm install`: it installs what `package-lock.json` pins, and changes nothing.
+
+**3. Check the clone:**
+
+```bash
+./node_modules/.bin/satori agents sync --check
+npm run validate
+```
+
+**4. Connect it to the server, once, in a terminal.** The Claude desktop app reads no shell profile,
 so the MCP server takes the server and the account from `.claude/settings.local.json`:
 
 ```bash
 ./node_modules/.bin/satori connect --server http://localhost:8090 --user Administrator
+./node_modules/.bin/satori connect --check
 ```
 
 It asks for the password without showing it, and checks it against the server. It writes the file
-only if git ignores it: `create`'s `.gitignore` does. In the trial it answered
-`http://localhost:8090 answers as Administrator`, at mode `-rw-------`.
+only if git ignores it: `create`'s `.gitignore` does. Never commit that file, and never give the
+password to the agent. In a terminal IDE that starts the MCP server from your shell, exporting
+`NUXEO_URL`, `NUXEO_USER` and `NUXEO_PASS` does the same.
+
+**The clone is ready for development when:**
+
+| Check                                            | Answer                                                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `node --version`                                 | `v24` or later                                                                                        |
+| `./node_modules/.bin/satori agents sync --check` | `the agent files are those @nuxeo/satori-cli 0.4.0 writes`                                            |
+| `npm run validate`                               | `the package passes every step`                                                                       |
+| `./node_modules/.bin/satori connect --check`     | `http://localhost:8090 answers as Administrator, from .claude/settings.local.json, which git ignores` |
+
+In the trial, `connect` wrote the file at mode `-rw-------`. Opening the clone in the Claude app,
+and trusting the folder, is step 4.
+
+**Upgrading the tool later** is one person's change, in a pull request:
+
+```bash
+npm install --save-dev --save-exact @nuxeo/satori-cli@<version>
+./node_modules/.bin/satori agents sync
+```
+
+Commit `package.json`, `package-lock.json` and the agent files `agents sync` rewrote. Everyone else
+then runs `npm ci` again. [Upgrading](customer-config-repository.md#8-upgrading-bump-the-version)
+in the customer guide adds `upgrade-check`, which holds the package to the one installed now.
 
 ## 4. Build the Payers app, by prompting the Claude app
 
@@ -472,7 +556,11 @@ On macOS, Docker Desktop, Nuxeo 2025.26.16, Node 24 or later and Claude Code 2.1
   - once 0.4.0 was published, at 10:09 UTC, step 3's registry commands with no token: `create`,
     `npm install` (0.4.0 in the lock), `agents sync --check`, `validate` and `satori tool --list`;
   - `satori connect` against the server;
-  - `agents sync --check` in step.
+  - `agents sync --check` in step;
+  - on 1 December 2026, 3a's steps 1 and 2 again from the registry, on Node 25.2: `create` with
+    0.4.0; `npm install` added one package, 0.4.0 from Nuxeo's registry, and the lockfile has no
+    entry specific to an OS or a CPU, so one written on macOS installs on CI's Linux; `validate`
+    passed; `agents sync --check` in step.
 - **Step 4, headless,** through `claude -p` in the repository, under an organisation policy that
   blocks the MCP server, so through `satori tool`:
   - the repository's settings and the local file's `env` were given with `--settings`, as a
@@ -493,6 +581,8 @@ On macOS, Docker Desktop, Nuxeo 2025.26.16, Node 24 or later and Claude Code 2.1
   - a claim created on it was listed by the queue's page provider, with aggregations.
 - **Step 9:** the container, its volumes and both indices were removed.
 - **Not run or not seen:**
+  - step 3's `git init -b main`, its push to GitHub, the rule on `main`, and 3b's clone and
+    `npm ci`;
   - the desktop app's window;
   - prompt 3;
   - step 6's push and its CI run;
