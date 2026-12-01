@@ -744,7 +744,7 @@ export function appContributionSaid(
     if (!absent) return '';
     return (
       `\n  ${pkg.component} contributes no app, so the app registry will not serve these files ` +
-      `on a server. Add it with:\n\n    npx nx g ./tools/satori-generators:app-registry --package=${pkg.root}\n`
+      `on a server. Add it with:\n\n    ${generatorCommand('app-registry', pkg.root)}\n`
     );
   }
   const lines = [
@@ -793,4 +793,74 @@ export function listOption(value: string | readonly string[] | undefined): strin
   if (value === undefined) return [];
   const items = typeof value === 'string' ? value.split(',') : [...value];
   return items.map((item) => item.trim()).filter((item) => item !== '');
+}
+
+/**
+ * Where a generator runs, which is what its messages name commands for:
+ *
+ * - **`repository`,** this one, where `npx nx g` runs it, and the Builder MCP server started from
+ *   its sources: a package is checked with `npm run app-package`, and a generator run with
+ *   `npx nx g`.
+ * - **`configuration`,** a customer's configuration repository, where `satori mcp` and
+ *   `satori tool` run it bundled into `@nuxeo/satori-cli`: a package is checked with
+ *   `satori validate`, a generator run with the server's `apply_generator`, and a model read with
+ *   `satori model pull`. None of this repository's commands is there.
+ *
+ * It is not an option, since it is not the person's to choose: the process that runs a generator
+ * for the server sets it from the server's request, before it calls the generator
+ * (`tools/builder-mcp/src/generator-process.ts`), under this name on `globalThis`, since neither
+ * can import the other. Nothing else sets it, so under `npx nx g`, as in a spec, it is this
+ * repository.
+ */
+export type GeneratorHost = 'repository' | 'configuration';
+
+/** The name `generatorHost` reads, and the generator process sets. */
+export const GENERATOR_HOST = Symbol.for('@nuxeo/satori-generators:host');
+
+/** Where the generator runs: `configuration` only when its process said so. */
+export function generatorHost(): GeneratorHost {
+  return (globalThis as { [GENERATOR_HOST]?: unknown })[GENERATOR_HOST] === 'configuration'
+    ? 'configuration'
+    : 'repository';
+}
+
+/**
+ * The command that checks a package, as a closing message names it where the generator runs:
+ * held to a content model with `model`, and to a deployment's allow-list with `allowList`.
+ */
+export function checkCommand(
+  root: string,
+  { model, allowList = false }: { readonly model?: string; readonly allowList?: boolean } = {},
+): string {
+  const given = `${model === undefined ? '' : ` --model ${model}`}${allowList ? ' --allow-list <allow-list.json>' : ''}`;
+  // The tool checks a package against the platform it carries, so names none.
+  return generatorHost() === 'configuration'
+    ? `satori validate ${root}${given}`
+    : `npm run app-package -- ${root} --platform <platform version>${given}`;
+}
+
+/**
+ * How another generator is run on the package, as a closing message names it where the generator
+ * runs: `npx nx g` here, with each option as a flag; the server's `apply_generator` in a
+ * configuration repository, with its arguments as the tool takes them.
+ */
+export function generatorCommand(
+  generator: string,
+  root: string,
+  options: readonly (readonly [string, string])[] = [],
+): string {
+  if (generatorHost() === 'configuration') {
+    const given = options.map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`);
+    return `apply_generator { "package": ${JSON.stringify(root)}, "generator": ${JSON.stringify(generator)}${
+      given.length > 0 ? `, "options": { ${given.join(', ')} }` : ''
+    } }`;
+  }
+  return `npx nx g ./tools/satori-generators:${generator} --package=${root}${options
+    .map(([key, value]) => ` --${key}=${value}`)
+    .join('')}`;
+}
+
+/** How a server's content model is written to a file, for `--model`, where the generator runs. */
+export function modelExportCommand(): string {
+  return generatorHost() === 'configuration' ? 'satori model pull' : 'npm run app-package:model';
 }

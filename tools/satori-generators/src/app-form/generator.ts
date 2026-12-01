@@ -5,6 +5,7 @@ import { schemasOf, type ModelProperty, type ModelSchema } from '../app-layout/c
 import {
   addLabels,
   appContributionSaid,
+  checkCommand,
   contributeApp,
   contributeLayout,
   humanize,
@@ -52,8 +53,11 @@ function holdsFile(property: ModelProperty): boolean {
  * property's type picks it, as version 1 does (layout-v2.md, section 11), so a widget is written
  * only where it changes the input: `vocabulary`, for a property bound to a directory, is a picker
  * of its entries. A `document-link`, an `address` or a `table` draws what the bare name does in a
- * form, so the bare name is written, and the console has nothing to say of it. A file, or a value
- * holding one, is changed in Attachments, not in a form.
+ * form, so the bare name is written, and the console has nothing to say of it. A user's or a
+ * group's name, by a `userManagerResolver`, is a `user` or a `group`, as the record page shows it:
+ * the form draws its stored name for now, and says so in the console, and draws the picker
+ * layout-v2.md, section 3, describes once the platform has one, with no edit to the file. A file,
+ * or a value holding one, is changed in Attachments, not in a form.
  */
 function entryFor(
   xpath: string,
@@ -66,6 +70,9 @@ function entryFor(
     return {
       entry: { field: xpath, widget: 'vocabulary', parameters: { directory: property.directory } },
     };
+  }
+  if (property.type === 'string' && property.principal) {
+    return { entry: { field: xpath, widget: property.principal } };
   }
   return { entry: xpath };
 }
@@ -81,9 +88,11 @@ function entryFor(
  * - **`dc:title` first,** when the type has Dublin Core and `--schemas` does not name it: a form
  *   draws only the fields it lists, and a record is named by its title. `--title=false` leaves it
  *   out.
- * - **`--required`** names the fields required whenever they are editable, `"required": true`. A
- *   rule in plain words, "required when the status is Terminated", is the next edit: `required` or
- *   `readOnlyWhen` with a registered rule.
+ * - **`"required": true`** on each field the model requires, a `NotNullConstraint`, as Studio
+ *   writes a field marked required, and on each field `--required` names, required whenever it is
+ *   editable. Each is one the form lists: `--required` naming another is refused, and a field the
+ *   model requires that the form does not list is said. A rule in plain words, "required when the
+ *   status is Terminated", is the next edit: `required` or `readOnlyWhen` with a registered rule.
  * - **No `columns`, no banners, no related records:** the validator refuses them in a form.
  *
  * The package pipeline, given the same model, holds the result to it.
@@ -146,6 +155,14 @@ export default async function appFormGenerator(tree: Tree, options: AppFormSchem
   const left: string[] = [];
   const taken = new Set<string>();
   const labels: Record<string, string> = {};
+  /** The properties the model requires, a `NotNullConstraint` each, of every schema the type has. */
+  const modelRequired = available.flatMap((name) => {
+    const schema = model.schemas.get(name) as ModelSchema | undefined;
+    if (!schema) return [];
+    return [...schema.properties]
+      .filter(([, definition]) => definition.required)
+      .map(([property]) => `${schema.prefix}:${property}`);
+  });
   const keyType = options.type.charAt(0).toLowerCase() + options.type.slice(1);
   const cards = chosen.flatMap((name) => {
     const schema = model.schemas.get(name) as ModelSchema | undefined;
@@ -179,7 +196,8 @@ export default async function appFormGenerator(tree: Tree, options: AppFormSchem
   if (withTitle) cards[0].fields.unshift(TITLE);
   left.push(...schemasLeftOut(model, available, chosen, new Set(withTitle ? [TITLE] : [])));
 
-  // `"required": true` on the fields --required names, each of which the form must list.
+  // `"required": true` on the fields --required names, each of which the form must list, and on
+  // those the model requires that it lists.
   const listed = new Set(
     cards.flatMap((card) =>
       card.fields.map((entry) => (typeof entry === 'string' ? entry : entry.field)),
@@ -191,10 +209,13 @@ export default async function appFormGenerator(tree: Tree, options: AppFormSchem
       `--required names ${missing.join(', ')}, which the form does not list: it lists ${[...listed].join(', ')}.`,
     );
   }
+  const byModel = modelRequired.filter((xpath) => listed.has(xpath) && !required.includes(xpath));
+  const unlisted = modelRequired.filter((xpath) => !listed.has(xpath));
+  const requiredFields = [...required, ...byModel];
   for (const card of cards) {
     card.fields = card.fields.map((entry) => {
       const xpath = typeof entry === 'string' ? entry : entry.field;
-      if (!required.includes(xpath)) return entry;
+      if (!requiredFields.includes(xpath)) return entry;
       return typeof entry === 'string'
         ? { field: xpath, required: true }
         : { ...entry, required: true };
@@ -219,13 +240,13 @@ Wrote ${file}
 
   Type:     ${options.type}, the ${mode === 'edit' ? 'Edit' : 'Create'} form, from ${from}
   Cards:    ${cards.map((card) => `${card.id} (${card.fields.length})`).join(', ')}
-  Required: ${required.length === 0 ? 'none' : required.join(', ')}
-  Left out: ${left.length === 0 ? 'nothing' : `${left.length}\n    ${left.join('\n    ')}`}
+  Required: ${requiredFields.length === 0 ? 'none' : [...required, ...byModel.map((xpath) => `${xpath} (the model's)`)].join(', ')}
+${unlisted.length > 0 ? `  Required by the model, not listed: ${unlisted.join(', ')}\n` : ''}  Left out: ${left.length === 0 ? 'nothing' : `${left.length}\n    ${left.join('\n    ')}`}
 ${kept.length > 0 ? `\n  Kept the text labels/en.json already had for ${kept.join(', ')}\n` : ''}${appContributionSaid(pkg, app, { absent: false })}
 ${pkg.component} contributes it. A field rule in plain words is the next edit: "required" or
 "readOnlyWhen" with a registered rule (layout-v2.md, section 5). Check it against the same model:
 
-  npm run app-package -- ${pkg.root} --platform <platform version> --model <content-model.json>
+  ${checkCommand(pkg.root, { model: '<content-model.json>' })}
 `);
   };
 }

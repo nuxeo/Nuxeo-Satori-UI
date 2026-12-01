@@ -26,6 +26,26 @@ wrote a queue's facets by hand, and in the trial of 28 November 2026 it said a q
 that its file did not have. The knowledge pack's recipe and worked example, and the app builder
 skill, now give the option. 0.4.0 is still the registry's.
 
+**0.4.2, in this repository and not published yet: what the generators take from the model, and
+what they say next.** A check of `app-layout` and `app-form` against a Studio project's content
+model, 76 types, 274 schemas and 1,198 fields, on 1 December 2026, found three gaps, now closed:
+
+- **`app-form` marks the fields the model requires.** A field whose schema has a
+  `NotNullConstraint`, which Studio writes for a field marked required and `satori model pull`
+  exports, is `"required": true`, as well as the fields `required` names. The model had 11 such
+  fields, and none of its 55 forms marked one. The form's "Required" line says which are the
+  model's, and names one the model requires that the form does not list. The running app already
+  required such a field from the schema; the form file now says so.
+- **A user or group field is a `user` or `group` widget,** in `app-layout` and `app-form`: a
+  property with a `userManagerResolver`, such as `dc:creator` or a custom owner, as a
+  `directoryResolver` makes a `vocabulary` and a `documentResolver` a `document-link`. A resolver
+  that takes no users makes a `group`.
+- **The closing messages name the tool's commands.** Run through `satori mcp` or `satori tool`, a
+  generator said to check the package with `npm run app-package`, and to run the next generator
+  with `npx nx g`, both this repository's. The server now tells the generator where it runs, and it
+  says `satori validate <package> --model <file>`, `apply_generator` with its arguments, and
+  `satori model pull`.
+
 ## The commands
 
 ```bash
@@ -451,7 +471,10 @@ limited to `main` with required reviewers, is the repository's settings to make.
   `NODE_OPTIONS` on to the ones the server starts with an environment of its own; and requires its
   tools to be the repository's server's, by name, title, annotations and every argument, and what
   they say to name nothing of this repository's, which the repository's own server's do;
-  `validate_package` to pass the scaffold; a generator's write to be kept; a write with an
+  `validate_package` to pass the scaffold; a generator's write to be kept, on the Payers model
+  with a field made required and one a user's: the record page showing that one as a `user`, the
+  Edit form requiring the required one and no other, and what both say next naming
+  `satori validate` and `apply_generator` and none of this repository's commands; a write with an
   unregistered widget refused with the package unchanged; and `preview_package` to refuse. A
   process a confined one starts with no environment must not read this repository either, and no
   file the tarball ships may name this repository's folder or the builder's home;
@@ -466,7 +489,9 @@ limited to `main` with required reviewers, is the repository's settings to make.
 - runs every app generator, in the order a kit is made, `app-queue` with `facets` among them,
   through the repository's runner, with Nx's tree and Prettier, and through the bundled one, on the
   same package, and requires the same bytes; the bundled one given another print width must answer
-  otherwise;
+  otherwise; and, told it runs in a configuration repository, the same files, with what it says
+  next naming `satori validate` wherever the repository's names `npm run app-package`, eight runs
+  of the ten, and none of this repository's commands;
 - through `satori tool`, runs `apply_generator` `app-queue` with `facets` on a copy of the
   facilities kit: a facet on an aggregate its page provider does not define must be refused,
   naming the two it does, with nothing written, and those two, given by a property and by an id,

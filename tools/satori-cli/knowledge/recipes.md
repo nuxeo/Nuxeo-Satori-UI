@@ -44,14 +44,22 @@ replaces the stand-in whole. `properties` is one string, comma-separated, not a 
 ## A record page
 
 `apply_generator` `app-layout` with `type`, and `schemas` and `columns` if the person names them.
-It writes one card per schema from the model, with the widget each property's type takes. To
-change cards, fields, banners or related lists after that, write the layout file whole with
-`write_package_file`, following `layout-v2.schema.json` and the examples.
+It writes one card per schema from the model, with the widget each property's type takes, and a
+widget where the model says more: `vocabulary` for a property bound to a directory,
+`document-link` for a document's id, `user` for a user's name (a `userManagerResolver`, as on
+`dc:creator`), `group` for a group's, `table` for a list of complex values and `address` for a
+complex value with a street and a city. To change cards, fields, banners or related lists after
+that, write the layout file whole with `write_package_file`, following `layout-v2.schema.json` and
+the examples.
 
 ## An Edit or a Create form
 
 `apply_generator` `app-form` with `type`, `mode` (`edit` or `create`), and `required` for the
-fields a person must fill.
+fields a person must fill. A field the model requires, a `NotNullConstraint` as Studio writes a
+field marked required, is `"required": true` without it; its "Required" line says which are the
+model's, and names one the model requires that the form does not list. `required` names only
+fields the form lists. A `user` or `group` field is written as on the record page, and the form
+edits its stored name until the platform draws a picker.
 
 ## A queue
 

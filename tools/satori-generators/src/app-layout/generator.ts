@@ -9,11 +9,13 @@ import { formatFiles, workspaceRoot, type Tree } from '@nx/devkit';
 import {
   addLabels,
   appContributionSaid,
+  checkCommand,
   contributeApp,
   contributeLayout,
   humanize,
   ID,
   listOption,
+  modelExportCommand,
   parseJson,
   readAppPackage,
   schemaFor,
@@ -108,9 +110,9 @@ type FieldEntry = string | { field: string; widget: string; parameters?: Record<
 
 /**
  * The entry that shows `xpath`, or why it is left out. A widget is written only where the model
- * says more than the property's type: a vocabulary, a document link, a table's columns, an
- * address's parts. Anything else is the bare name, which shows the property with the widget its
- * type picks, as version 1 does (layout-v2.md, section 2).
+ * says more than the property's type: a vocabulary, a document link, a user or a group, a table's
+ * columns, an address's parts. Anything else is the bare name, which shows the property with the
+ * widget its type picks, as version 1 does (layout-v2.md, section 2).
  */
 function entryFor(
   xpath: string,
@@ -130,6 +132,9 @@ function entryFor(
   }
   if (property.type === 'string' && property.document) {
     return { entry: { field: xpath, widget: 'document-link' } };
+  }
+  if (property.type === 'string' && property.principal) {
+    return { entry: { field: xpath, widget: property.principal } };
   }
   if (property.type === 'complex' && property.list) {
     // A cell is one line of text: a list, a complex value or a file in it is not a column.
@@ -192,7 +197,7 @@ export async function loadModel(
 ): Promise<{ model: Model; from: string }> {
   if ((options.model === undefined) === (options.modelServer === undefined)) {
     throw new Error(
-      'Give the content model one way: --model <file>, as `npm run app-package:model` exports it, or --modelServer <address> to read it live.',
+      `Give the content model one way: --model <file>, as \`${modelExportCommand()}\` exports it, or --modelServer <address> to read it live.`,
     );
   }
   if (options.model !== undefined) {
@@ -245,7 +250,8 @@ export async function loadModel(
  *   schemas (`NUXEO_SCHEMAS`) are left out unless `--schemas` names them; `--schemas` names
  *   exactly the schemas to show, in order.
  * - **A widget only where the model says more than the type:** a property bound to a directory is
- *   a `vocabulary`, a document's id a `document-link`, a list of complex values a `table` over its
+ *   a `vocabulary`, a document's id a `document-link`, a user's or a group's name, by a
+ *   `userManagerResolver`, a `user` or a `group`, a list of complex values a `table` over its
  *   simple subfields, and a complex value with a street and a city an `address`. Files are left
  *   out.
  * - **Every property left out is said, and why,** under "Left out": a file, a name a layout
@@ -360,7 +366,7 @@ Wrote ${file}
 ${kept.length > 0 ? `\n  Kept the text labels/en.json already had for ${kept.join(', ')}\n` : ''}${appContributionSaid(pkg, app, { absent: false })}
 ${pkg.component} contributes it. Check it against the same model:
 
-  npm run app-package -- ${pkg.root} --platform <platform version> --model <content-model.json>
+  ${checkCommand(pkg.root, { model: '<content-model.json>' })}
 `);
   };
 }

@@ -8,6 +8,9 @@
  *   replaced before the generator is loaded.
  * - **It sees the staging copy, not the package** (`stagedPath`): the tree reads the root, except
  *   under the package's path, which it reads from the staging copy the server made.
+ * - **It is told where it runs,** `request.host`, so that what it prints names the commands of
+ *   that place: `satori validate`, not `npm run app-package`, in a configuration repository. The
+ *   request says it, not the runner, so both runners answer a request with the same bytes.
  * - **It writes nothing.** What the generator writes stays in the tree's memory, and is returned,
  *   each file with its content, for the server to check before anything is written. The callback a
  *   generator returns, which prints what to do next, runs on a locked tree, so it cannot write.
@@ -25,6 +28,13 @@ export interface GeneratorRequest {
   /** The generator's factory module, an absolute path to its `.ts` file, in this repository. */
   readonly factory: string;
   readonly options: Readonly<Record<string, unknown>>;
+  /**
+   * Where the server runs, `HOST.kind`, which the generator's messages name commands for: this
+   * repository's, or a configuration repository's, `satori validate` and `apply_generator`. Set on
+   * `globalThis` before the generator is called (`GENERATOR_HOST`); a request without it is this
+   * repository's.
+   */
+  readonly host?: 'repository' | 'configuration';
   /** The root the tree reads outside the package's path, and the generator's `workspaceRoot`. */
   readonly root: string;
   /**
@@ -60,6 +70,9 @@ export interface RunTree {
 
 export type GeneratorFactory = (tree: RunTree, options: unknown) => unknown;
 
+/** The name on `globalThis` the generators read where they run from: `GENERATOR_HOST` there. */
+const GENERATOR_HOST = Symbol.for('@nuxeo/satori-generators:host');
+
 /**
  * Where the tree reads a path from, `normal` as the tree normalises it: the staging copy under the
  * package's path, and the root everywhere else.
@@ -88,6 +101,10 @@ export async function runGeneratorProcess(use: {
   };
   Object.assign(console, { log: keep, info: keep, warn: keep, error: keep, debug: keep });
   const answer = (value: GeneratorAnswer) => writeFileSync(request.answer, JSON.stringify(value));
+  // Where it runs, for the commands its messages name: read by `generatorHost()` in
+  // tools/satori-generators/src/app-package/package-files.ts, which this cannot import.
+  (globalThis as { [GENERATOR_HOST]?: unknown })[GENERATOR_HOST] =
+    request.host === 'configuration' ? 'configuration' : 'repository';
   try {
     const tree = await use.tree(request);
     const generator = await use.factory(request);

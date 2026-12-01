@@ -785,6 +785,8 @@ async function write(request: WriteRequest, options: WriteOptions): Promise<Writ
           generator,
           factory: join(GENERATORS_SOURCE, generator, 'generator.ts'),
           options: given,
+          // What its messages name: `satori validate` in a configuration repository.
+          host: HOST.kind,
           root: HOST.generatorRoot,
           packagePath: target.treePath,
           staging,

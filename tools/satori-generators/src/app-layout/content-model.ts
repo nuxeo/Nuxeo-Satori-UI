@@ -2,8 +2,8 @@ import { isRecord } from '../app-package/package-files';
 
 /**
  * Just enough of a server's content model for `app-layout` to lay out a document type: its
- * schemas, and each schema's properties with their types, the directory a property is bound to
- * and whether it holds a document's id.
+ * schemas, and each schema's properties with their types, the directory a property is bound to,
+ * whether it holds a document's id or a user's or group's name, and whether it is required.
  *
  * It reads the package pipeline's model file, `{ doctypes, facets, schemas }`
  * (docs/business-apps/package-pipeline.md, section 4), which `npm run app-package:model` exports.
@@ -24,6 +24,17 @@ export interface ModelProperty {
   readonly directory?: string;
   /** Whether a `documentResolver` makes it a document's id. */
   readonly document: boolean;
+  /**
+   * What a `userManagerResolver` makes it, or each of its items: a user's name, or a group's when
+   * the resolver takes no users (`includeUsers` `false`). One that takes both is read as a user's,
+   * since a user is what the `user` widget names and a group's id is then shown as stored.
+   */
+  readonly principal?: 'user' | 'group';
+  /**
+   * Whether the schema declares it not nullable, a `NotNullConstraint` on the value: what Studio
+   * writes for a field marked required. One on a list's items is not the list's.
+   */
+  readonly required: boolean;
 }
 
 export interface ModelSchema {
@@ -134,25 +145,34 @@ function readProperty(raw: unknown): ModelProperty | null {
   };
   if (typeof raw === 'string') {
     const read = typed(raw);
-    return read ? { ...read, fields: new Map(), document: false } : null;
+    return read ? { ...read, fields: new Map(), document: false, required: false } : null;
   }
   if (!isRecord(raw)) return null;
   // The list answers a complex field without `type` when the schema says nothing more.
   const read = typed(raw['type'] ?? ('fields' in raw ? 'complex' : undefined));
   if (!read) return null;
-  const constraints = [raw['constraints'], raw['itemConstraints']].flatMap((list) =>
-    Array.isArray(list) ? list.filter(isRecord) : [],
-  );
+  const own = Array.isArray(raw['constraints']) ? raw['constraints'].filter(isRecord) : [];
+  const constraints = [
+    ...own,
+    ...(Array.isArray(raw['itemConstraints']) ? raw['itemConstraints'].filter(isRecord) : []),
+  ];
   const directory = constraints
     .filter((constraint) => constraint['name'] === 'directoryResolver')
     .map((constraint) =>
       isRecord(constraint['parameters']) ? constraint['parameters']['directory'] : undefined,
     )
     .find((name): name is string => typeof name === 'string' && name !== '');
+  const principal = constraints.find((constraint) => constraint['name'] === 'userManagerResolver');
+  const parameters =
+    principal !== undefined && isRecord(principal['parameters']) ? principal['parameters'] : {};
+  // Nuxeo writes a resolver's parameters as text, "false"; a model written by hand may not.
+  const groupsOnly = parameters['includeUsers'] === 'false' || parameters['includeUsers'] === false;
   return {
     ...read,
     fields: readFields(raw['fields']),
     ...(directory ? { directory } : {}),
     document: constraints.some((constraint) => constraint['name'] === 'documentResolver'),
+    ...(principal ? { principal: groupsOnly ? ('group' as const) : ('user' as const) } : {}),
+    required: own.some((constraint) => constraint['name'] === 'NotNullConstraint'),
   };
 }

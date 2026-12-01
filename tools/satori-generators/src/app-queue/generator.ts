@@ -3,6 +3,7 @@ import { formatFiles, type Tree } from '@nx/devkit';
 import {
   addLabels,
   appContributionSaid,
+  checkCommand,
   contributeApp,
   humanize,
   ID,
@@ -251,7 +252,7 @@ Check that ${options.pageProvider} exists, and how many parameters it takes${che
 server's describe_page_provider, { "name": "${options.pageProvider}", "package": "${pkg.root}" }:
 for a demo kit whose stand-in model defines it, the package answers, else the server. Then:
 
-  npm run app-package -- ${pkg.root} --platform <platform version>
+  ${checkCommand(pkg.root)}
 `);
   };
 }
