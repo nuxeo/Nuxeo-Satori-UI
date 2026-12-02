@@ -665,7 +665,8 @@ by the move's number: demo step 5, run against a stand-in of the server at a pho
 - performance budgets in CI;
 - telemetry and the diagnostics page;
 - upgrade tests that keep every app's configuration;
-- migration M4: many packages in one run, and the self-service upload;
+- migration M4: many packages in one run, and `satori migrate` in `@nuxeo/satori-cli` as the
+  self-service path, with no hosted upload (decisions S1 and S5);
 - documentation, tutorials and support playbooks;
 - `@nuxeo/satori-platform` 1.0, with each module's entry point, published;
 - every add-on and kit on the Marketplace.

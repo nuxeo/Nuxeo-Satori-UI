@@ -8,6 +8,10 @@ Studio parity plan and its decisions of 19 November, a document that is not in t
 and the [architecture](architecture.md). Everything about the sample was read from its files, and nothing
 in it was run. The rest is a proposal.
 
+Updated on 2 December 2026, after the first real customer package was run through the migration
+offline, with the decisions taken on it, S1 to S9 in [decisions.md](decisions.md). Section 10
+says what the run found and the order of the work from here.
+
 ## The short version
 
 - **Most Nuxeo customers configure Web UI in Studio, and today there is no way across.** The
@@ -552,10 +556,17 @@ phase evidence. The summary goes into the pull request that adds the migrated pa
 
 ## 9. Where it runs
 
-- **A migration workspace:** a development server with the customer's Studio package installed and
-  Web UI running, the new app installed beside it on the same server, fictional test users and
-  groups for the truth tables, and sample documents. The documents are fictional, or the
-  customer's test data with their written approval.
+- **The tool runs on the customer's machine** (decisions S1 and S5): `satori migrate`, in
+  `@nuxeo/satori-cli`, in their configuration repository. There is no hosted upload, and no
+  package leaves their machine. Support works from the report they send.
+- **The checks that need a server run on the customer's development server** (decision S3). It
+  already runs Web UI with their Studio package and every add-on the package needs. Nuxeo Satori
+  is installed beside it, and the checks read it as the account `satori connect` holds. A server
+  with the package alone cannot stand in: the first real package needs a Java class of the
+  customer's to start, and its UI calls operations from add-ons that are not in the package.
+- **For the truth tables and the side-by-side checks,** that server holds fictional test users and
+  groups, and sample documents. The documents are fictional, or the customer's test data with
+  their written approval.
 - **The agents** run at design time, in the coding tools with the MCP server, never against
   production.
 
@@ -563,13 +574,70 @@ phase evidence. The summary goes into the pull request that adds the migrated pa
 
 These sit inside the [development plan](development-plan.md):
 
-| Phase | When (development plan) | Delivers                                                                                                                                                                           |
-| ----- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0    | Phase 0                 | The catalogue: the slots Web UI declares and the elements of the sample and at least two real packages, the first theme token map; the harness skeleton with its negative controls |
-| M1    | Phase 4                 | The declarative track for layouts, search screens, slots, the dashboard, the theme and translations, with harness checks 1 to 8 and 10. The first migrated package is demoed       |
-| M2    | Phase 4                 | Conditions (structured, and the known JavaScript patterns) with truth tables; task forms, tabs and layout blocks                                                                   |
-| M3    | Phase 6                 | The code track: custom elements to plugins, built into the customer's app from the template, with check 9 and its controls, the `plugin` command and the Code agent's skill        |
-| M4    | Phase 10                | Migration at scale: many packages in one run, a self-service upload that validates a package and returns its report, and a support playbook                                        |
+| Phase | When (development plan) | Delivers                                                                                                                                                                                   |
+| ----- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M0    | Phase 0                 | The catalogue: the slots Web UI declares and the elements of the sample and at least two real packages, the first theme token map; the harness skeleton with its negative controls         |
+| M1    | Phase 4                 | The declarative track for layouts, search screens, slots, the dashboard, the theme and translations, with harness checks 1 to 8 and 10. The first migrated package is demoed               |
+| M2    | Phase 4                 | Conditions (structured, and the known JavaScript patterns) with truth tables; task forms, tabs and layout blocks                                                                           |
+| M3    | Phase 6                 | The code track: custom elements to plugins, built into the customer's app from the template, with check 9 and its controls, the `plugin` command and the Code agent's skill                |
+| M4    | Phase 10                | Migration at scale: many packages in one run, `satori migrate` in `@nuxeo/satori-cli` as the self-service path (decisions S1 and S5, which drop the hosted upload), and a support playbook |
+
+**The first real customer package, 2 December 2026.** A customer's Studio package for LTS 2025,
+run through `migrate` offline, on one developer's machine and outside the repository (decision
+S9). Nothing from it is in this repository, and the run's report is kept with the private
+evidence. What it showed:
+
+- **About half converts.** Of 8,506 constructs, 3,926 were converted (46%), 3,502 reported, 770
+  generated or the server's, 7 left for a later phase and 1 proposed. That gave 192 layouts, 7
+  queues, a menu, 1,404 of the 1,405 labels and two themes, in 9 seconds.
+- **Three checks fail.**
+  - Check 1: three form elements of the customer's hold 344 fields that the parser does not read.
+  - Check 10: 13 queue columns are not a `prefix:name` property.
+  - Check 3: one widget is wrong, a document link on a complex field. The rest is the package's
+    own content, which Web UI tolerates: date widgets on fields stored as strings, and layouts
+    naming fields their schemas do not have (decision S8).
+- **The catalogue is the converter's largest gap.** 59 of the 81 elements the package uses are not
+  in it, and they cost 901 fields. Four account for most of them: `nuxeo-data-table-form`,
+  `nuxeo-dropdown-aggregation`, `paper-checkbox`, and an array input of the customer's own.
+- **Conditions and layout blocks are real, and barely convert.** The package has 52 conditions,
+  where the sample had none. Their truth tables ran, and 51 are reported: they read the page's
+  state, or are free JavaScript in no known pattern. One is proposed. 3 of its 14 layout blocks
+  convert.
+- **Custom code is not seen as such.** The inventory says the package has no custom elements, yet
+  it holds 32 element files of its own (about 15,000 lines), 13,000 more lines of search pages, 85
+  scripts Studio does not write, and a third-party library. The code track is never reached.
+- **Search is what the app cannot take yet.** Its 7 search screens hold 703 form fields, one
+  nearly 300. A queue has no search form, so all of them are reported (decision S6). Import forms
+  hold 608 more.
+- **The model needs more than the package.** One page provider needs a Java class of the
+  customer's, without which the server did not start, and the UI calls about a dozen operations
+  from add-ons that are not in the package (decision S3).
+- **Deciding is the bottleneck.** `decisions.json` asks a person for 3,503 decisions, one by one,
+  which come from about 30 reasons (decision S7).
+
+**The order of the work from here,** as decisions S1 to S9 set it:
+
+1. **The converter, on this package:**
+   - custom elements found where real packages keep them;
+   - the three forms read, and queue columns written as properties;
+   - the complex field's widget;
+   - the package's own content adapted and reported (S8);
+   - decisions by group (S7);
+   - the four elements behind most of the 901 fields, added to the catalogue.
+
+   Each fix comes with a made-up test case that reproduces it, and nothing from the package (S9).
+
+2. **`satori migrate` in `@nuxeo/satori-cli`** (S1), ported as the validator and the MCP server
+   were, with no hosted upload (S5).
+3. **The server halves of checks 3, 5, 6 and 7 on the customer's development server** (S3), with
+   Nuxeo Satori installed beside Web UI.
+4. **Search forms in queues,** in the platform and the generators, before a package whose users
+   work by search migrates (S6). Import forms come after.
+5. **Two more real packages,** then the migration in the Claude app, with a chapter in the
+   runbook.
+
+Throughout, a migrated project is one app in the customer's one package (S2). Custom code is
+reported to a customer who migrates on their own, and a plugin is a Nuxeo-assisted service (S4).
 
 **Where M3 stands, 27 November 2026:**
 
@@ -827,7 +895,9 @@ These sit inside the [development plan](development-plan.md):
 
 - A package with conditions, custom elements, task layouts, tabs, layout blocks or several
   languages: the sample has none of them. M2 reads Web UI's own sources for them, and tests them
-  on the synthetic corpus only. M3's custom elements, their plugins and check 9 are checked on two
+  on the synthetic corpus only. The first real customer package has conditions, custom elements
+  and layout blocks, and was run offline only (section 10): none of its conversions has run on a
+  server, or been opened in the app. M3's custom elements, their plugins and check 9 are checked on two
   made-up elements only, whose observed behaviour was worked out by hand.
 - Web UI and the new app side by side on one LTS 2025 server with the sample installed: neither
   local server has it.
