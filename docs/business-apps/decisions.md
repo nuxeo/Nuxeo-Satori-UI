@@ -4,7 +4,7 @@ Every decision the business apps work depends on, in one place: who decides, by 
 the [development plan](development-plan.md), and what is already settled. Owners are proposals
 until phase 0 confirms them.
 
-Updated 27 November 2026.
+Updated 2 December 2026.
 
 ## Until the app is finished: every open decision on its recommendation
 
@@ -577,6 +577,26 @@ Taken on 19 November 2026 in the Studio parity plan, `docs/nuxeo-studio-parity-p
 | P4  | Users and scope                          | Customer administrators, one global configuration | **Conflicts with decision E.** Business apps need a configuration per app, group and tenant. To reopen in phase 0 |
 | P5  | Custom CSS upload                        | No: tokens and images only                        | Kept: a migrated theme is a token map and a logo                                                                  |
 | P6  | Per-node variables from the server       | Open there                                        | Settled: the server sends each step's variable schema (below)                                                     |
+
+## Taken on 2 December 2026: the Studio migration
+
+Decided by the plan's author on 2 December 2026, after the first real customer package was run
+through the migration offline. [studio-migration.md](studio-migration.md#10-phases-of-the-migration-work),
+section 10, gives what that run found and the order of the work these decisions set. They follow
+decision K's plan of record: one configuration repository per customer, with the tools from npm.
+Plan decision 5 stays open: S4 decides only what a customer runs on their own.
+
+| #   | Decision                                                  | Taken                                                                                                                                                 | Why                                                                                                                                                                              |
+| --- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Where the migration tool lives                            | `satori migrate` in `@nuxeo/satori-cli`, ported from `tools/studio-migration` as the validator and the MCP server were                                | One install for the customer, with the same skill, knowledge pack and validator; the result lands in `config-packages/` and is checked by the same pipeline                      |
+| S2  | Where a migrated Studio project goes                      | One app, in the customer's one configuration package, with the project's business areas as groups of its menu                                         | A package holds one app definition, and Web UI is one app for its users today. The first real project has seven business areas, each with its own search                         |
+| S3  | Where the server halves of checks 3, 5, 6 and 7 run       | The customer's development server, with Nuxeo Satori installed beside Web UI, read as the account `satori connect` holds                              | It already runs the Studio package with every add-on it needs. The first real package needs a Java class of the customer's to start, so a lab of the package alone cannot run it |
+| S4  | Custom code, when a customer migrates on their own        | Reported, each element with what it does and what can replace it. A plugin from the template stays a Nuxeo-assisted service until decision 5 is taken | A customer has packages, not a fork of the app. The first real package holds 32 element files of its own, which the inventory does not yet find                                  |
+| S5  | The hosted upload                                         | Dropped. The CLI, run on the customer's machine, is the self-service path, and support works from the report the customer sends                       | No service to secure, and no package leaves the customer's machine. The first real package ran in 9 seconds                                                                      |
+| S6  | What comes first for a package whose users work by search | Search forms in queues, in the platform and the generators, before such a package migrates. Import forms come after                                   | Without a form, a migrated queue cannot be filtered, which would be a step back. The first real package has 703 search fields on 7 screens                                       |
+| S7  | How a person decides the report's items                   | By group: one decision for each reason, applied to every item it covers, with single items overridable. An agent proposes, and a person approves      | The first real package asks for 3,503 decisions, which come from about 30 reasons                                                                                                |
+| S8  | Content of the package that Web UI tolerates              | Converted as Web UI shows it, and each one reported: a string field with the text widget, and a field its schema lacks left out                       | A customer migrates with no Studio work first, and corrects Studio when they choose                                                                                              |
+| S9  | Using a customer's package to develop the converter       | On the developer's machine only, outside the repository. Only made-up test cases that reproduce a problem are committed                               | The repository is public: none of a customer's names, fields or files go into it, its pull requests or CI                                                                        |
 
 ## Settled
 
