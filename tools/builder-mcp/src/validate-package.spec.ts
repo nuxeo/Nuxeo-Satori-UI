@@ -141,6 +141,13 @@ describe.skipIf(!PIPELINE_TESTS_RUN)(
       expect(check.findings).toEqual([]);
       expect(check.zip?.name).toMatch(/^payers-claims-demo-.+\.zip$/);
       expect(check.zip?.sha256).toMatch(/^[0-9a-f]{64}$/);
+      // Its Mark as paid is a lifecycle button, which passes and this build does not draw: said.
+      expect(check.warnings).toEqual([
+        expect.stringMatching(
+          /actions\.json: actions\[0\]: "payers\.claim\.pay" is a lifecycle button, the transition "pay", which this build does not draw/,
+        ),
+      ]);
+      expect(check.note).toContain('never say it is shown');
       expect(check.command).toContain(`--platform ${platformVersion()}`);
       expect(everyFile(root)).toEqual(before);
       // The folder the zip went to is gone too.
@@ -231,6 +238,29 @@ describe.skipIf(!PIPELINE_TESTS_RUN)(
             'the page provider "payers_unassigned_claims", defined in OSGI-INF/payers-claims-demo-model.xml, has no aggregate "claim_state_agg": it defines claim_status_agg',
           kind: 'unknown',
         },
+      ]);
+    });
+
+    it("refuses a stand-in model's queue on a page provider the package does not define", async () => {
+      const root = demoWith('unprovided', (copy) =>
+        edit(
+          join(copy, 'bundle', 'agentic-ui-config', 'queues', 'open-appeals.json'),
+          '"pageProvider": "payers_open_appeals"',
+          '"pageProvider": "payers_appeals_nowhere"',
+        ),
+      );
+      const check = await validatePackage({ directory: root }, SCRATCH);
+      expect(check.passed).toBe(false);
+      expect(check.refusedAt?.step).toBe(2);
+      expect(check.findings).toEqual([
+        expect.objectContaining({
+          file: 'bundle/agentic-ui-config/queues/open-appeals.json',
+          place: 'pageProvider',
+          kind: 'unknown',
+          message: expect.stringContaining(
+            'the page provider "payers_appeals_nowhere" is not one the package defines, and the package ships a stand-in model',
+          ),
+        }),
       ]);
     });
 

@@ -15,6 +15,9 @@
  *   vehicle kit's `vdocs:checklist/*\/don` and `vtitle:openOn` passed every check before this one.
  * - **The parameters a queue, a related list or a home's figure gives it** ({@link
  *   parameterFindings}): as many as its NXQL's `?`, which Nuxeo fills in order.
+ * - **That a queue, a related list or a home's figure names one the package defines,** when the
+ *   package ships a stand-in model ({@link undefinedProviderFindings}): its types are on no server
+ *   before it is, so a page provider it does not define lists none of their records.
  * - **A queue's and a related list's columns and sorts** ({@link listedColumnFindings}), held to
  *   that type as a layout's fields are held to the type its path names (`layout-model.ts`): each
  *   property on the type or a facet it declares, and each column's widget showing its property's
@@ -667,22 +670,38 @@ export function parameterFindings(
       message: `${takes}, and ${gives}: with ${count < provider.parameters ? 'fewer' : 'more'}, the query fails on the server, or runs otherwise than it is written`,
     });
   };
-  if (path.startsWith('queues/')) check(content, '', 'the queue', isRecord(content['search']));
+  eachListing(path, content, (item, at, what) =>
+    check(item, at, what, what === 'the queue' && isRecord(item['search'])),
+  );
+  return findings;
+}
+
+/**
+ * Each place of a file that names a page provider to list records with, given to `visit` with its
+ * place and what it is: the queue itself, in `queues/<id>.json`; each figure's `kpi` in
+ * `home.json`; each related list of a layout's cards, in its tabs too. `path` is the file's, inside
+ * `agentic-ui-config/`.
+ */
+function eachListing(
+  path: string,
+  content: Record<string, unknown>,
+  visit: (item: Record<string, unknown>, at: string, what: string) => void,
+): void {
+  if (path.startsWith('queues/')) visit(content, '', 'the queue');
   else if (path === 'home.json' && Array.isArray(content['cards'])) {
     content['cards'].forEach((card, index) => {
       if (isRecord(card) && isRecord(card['kpi']))
-        check(card['kpi'], join(join('cards', index), 'kpi'), 'the figure', false);
+        visit(card['kpi'], join(join('cards', index), 'kpi'), 'the figure');
     });
   } else if (path.startsWith('layouts/')) {
     const cards = (value: unknown, at: string): void => {
       if (!Array.isArray(value)) return;
       value.forEach((card, index) => {
         if (isRecord(card) && isRecord(card['related']))
-          check(
+          visit(
             card['related'],
             join(join(join(at, 'cards'), index), 'related'),
             'the related list',
-            false,
           );
       });
     };
@@ -692,6 +711,47 @@ export function parameterFindings(
         if (isRecord(tab)) cards(tab['cards'], join('tabs', index));
       });
   }
+}
+
+/**
+ * Each queue, home figure and related list that names a page provider none of the package's own
+ * components defines, for a package that ships a stand-in model: one that registers document types
+ * of its own. Its types are on no server before it is installed, so no search of the server's was
+ * written for them, and the records they hold are listed by the page providers its model component
+ * defines, as `app-model`'s `pageProvider` writes them. A page provider named nowhere is one the
+ * server answers with nothing, or an error: the queue is empty, and the figure reads
+ * "Unavailable", though every check passed. `defined` is the page providers the package defines.
+ * An entry already malformed has its finding from the validator, and is passed over here.
+ *
+ * Nuxeo's own, such as `default_search`, are refused here too: a stand-in type's list is the
+ * package's own, which can say the type, and its columns and sorts are then held to it. A package
+ * on a server's model is not held to this: its page providers are the server's, which the content
+ * model does not list, and the pipeline cannot read.
+ */
+export function undefinedProviderFindings(
+  path: string,
+  content: unknown,
+  defined: ReadonlySet<string>,
+): Finding[] {
+  const findings: Finding[] = [];
+  if (!isRecord(content)) return findings;
+  const own = [...defined].sort();
+  eachListing(path, content, (item, at, what) => {
+    const name = item['pageProvider'];
+    if (typeof name !== 'string' || name === '' || defined.has(name)) return;
+    findings.push({
+      path: join(at, 'pageProvider'),
+      kind: 'unknown',
+      message:
+        `the page provider "${name}" is not one the package defines, and the package ships a ` +
+        `stand-in model: its types are on no server until it is installed, and their records are ` +
+        `listed by the page providers its own components define, so ${what} would list nothing. ` +
+        (own.length > 0
+          ? `It defines ${own.map((each) => `"${each}"`).join(', ')}. `
+          : 'It defines none. ') +
+        `Write it with app-model's pageProvider option, over the type it lists, or name one it defines`,
+    });
+  });
   return findings;
 }
 

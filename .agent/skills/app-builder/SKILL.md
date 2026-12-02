@@ -198,10 +198,13 @@ a hand-written file the component must name, with the `app-registry` that names 
   "options": { "id": "open-contracts", "pageProvider": "acme_open_contracts",
                "columns": "contract:number,dc:title,contract:end", "sort": "contract:end" } }
 
-// apply_generator: a lifecycle button, on the record page and the queue's rows
+// apply_generator: a button that runs an operation the allow-list names, on the record page and
+// on each row of the queue it names, which adds it to the queue's rowActions
 { "package": "business-apps/packages/acme-contracts", "generator": "app-action",
-  "options": { "id": "acme-contracts.approve", "transition": "approve", "on": "record,row",
-               "type": "Contract", "confirm": "Approve this contract?", "queue": "open-contracts" } }
+  "options": { "id": "acme-contracts.approve", "operation": "Document.SetProperty",
+               "parameters": "{\"xpath\": \"contract:status\", \"value\": \"Approved\"}",
+               "on": "record,row", "type": "Contract", "confirm": "Approve this contract?",
+               "queue": "open-contracts" } }
 
 // apply_package_changes: the home written with write_package_file, and the app-registry that names it
 { "package": "business-apps/packages/acme-contracts", "changes": [
@@ -250,9 +253,13 @@ What each writes, and what it leaves to you:
   a page provider of the package's own it refuses an aggregate the page provider does not define,
   as the pipeline does; on the server's, give the ids `describe_page_provider` lists, which nothing
   checks. With `--force`, `--facets` replaces the queue's facets; without it, they are kept.
-- **`app-action`:** a transition or an operation (`--operation`, with `--parameters` as JSON), on
-  `record`, `row` or `bulk`, and `--queue` to offer it there. An id starting `app.` or `core.` is
-  the platform's, and refused.
+- **`app-action`:** an operation (`--operation`, with `--parameters` as JSON), on `record` or
+  `row`, and `--queue` to offer it on that queue's rows: without it, a row action shows on no
+  queue. An id starting `app.` or `core.` is the platform's, and refused. **This build does not
+  draw a lifecycle button, `--transition`, nor an action in `bulk`:** each passes with a warning,
+  and is never reported as shown. The record page's own Change state already offers the record's
+  transitions; for a button of the app's own, run `Document.FollowLifecycleTransition` with
+  `{"value": "<transition>"}`.
 - **`app-registry`:** the component's `<app>`, naming every file of the app definition the
   registry serves. `app-package` writes it, and `app-layout`, `app-form`, `app-queue` and
   `app-action` keep it in step; run it in the same call as writing such a file with `write_package_file`, or for a package that has

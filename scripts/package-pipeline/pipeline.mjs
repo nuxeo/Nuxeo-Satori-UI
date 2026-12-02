@@ -40,9 +40,13 @@
  *      grammar has no place for, by a check of its tokens, not a parse, and, given a model, it,
  *      its sorts and its aggregates name only properties, types and facets the model has, each
  *      property on the type the NXQL lists when it says; a queue, a related list and a home's
- *      figure give such a page provider as many parameters as its NXQL's ?; a queue's and a related
- *      list's columns and sorts, on such a page provider whose NXQL says the type it lists, name
- *      that type's properties in the content model, with widgets that show them. The layouts the
+ *      figure give such a page provider as many parameters as its NXQL's ?, and, in a package that
+ *      ships a stand-in model, name one the package defines, since its types are on no server
+ *      until it is installed; a queue's and a related list's columns and sorts, on such a page
+ *      provider whose NXQL says the type it lists, name that type's properties in the content
+ *      model, with widgets that show them. What passes and this build does not draw is said, each
+ *      as a `warning:` line, counted before the zip's: a lifecycle button of `actions.json`, and
+ *      an action's `bulk` place. The layouts the
  *      component contributes are the files the validator read, in the modes it
  *      read them in: none inline, none from elsewhere; and every file under `layouts/` is
  *      contributed, since the server would never serve one that is not. The package contributes
@@ -111,6 +115,7 @@ import {
   parameterFindings,
   positionalParameters,
   propertyNameProblem,
+  undefinedProviderFindings,
 } from '../../libs/shared/app-definition/src/lib/page-providers.ts';
 import {
   propertiesOf,
@@ -282,7 +287,10 @@ export function parse(argv) {
  * - `requireApp`, whether a package with no `app.json` is refused at step 2, or built as a
  *   configuration package with no app definition;
  * - `schemas`, the Layer 0 and Layer 1 fragments' JSON Schemas, `{ bootstrap, manifest }`, files;
- * - `platformVersion`, the platform version `--platform` is when it is not given, or `undefined`.
+ * - `platformVersion`, the platform version `--platform` is when it is not given, or `undefined`;
+ * - `packageAllowList`, the path inside the package, as its parts, of the deployment's allow-list
+ *   that `--allow-list` is when it is not given and the package has it there as a file of its own,
+ *   as the MCP server's writes and CI give it; or `undefined`, when only `--allow-list` gives one.
  *
  * Exit codes: 0, built; 1, refused; 2, the command was wrong.
  */
@@ -485,6 +493,7 @@ function run(
       1,
       'package/install.xml is not a file. Put the file itself there: it is what installs the bundle.',
     );
+  const allowed = allowList ?? besideAllowList(directory, host);
 
   // 2. The configuration: the Layer 0 and Layer 1 fragments, the names Satori itself uses, and,
   // with an app.json, the app definition, as the validator reads it.
@@ -528,13 +537,19 @@ function run(
       process.stdout.write(
         `note: --kits ${kits}: the names a package shares with the other packages are compared for an app definition, and this package has none, so it was compared with nothing.\n`,
       );
-  } else {
+  }
+  // What the app definition holds that passes and that this build does not draw, said, so that a
+  // pass is not read as a button on the page.
+  const warnings = [];
+  if (app) {
     const defined = appDefinition(
-      { directory, root, model, allowList, registered, platform, kits },
+      { directory, root, model, allowList: allowed, registered, platform, kits },
       host,
       refuse,
     );
     if (defined !== null) return defined;
+    warnings.push(...undrawnActions(root));
+    for (const warning of warnings) process.stdout.write(`warning: ${warning}\n`);
   }
 
   // 3. One version, written in three places, `package.xml` read as the builder reads it.
@@ -649,6 +664,10 @@ function run(
   if (changelog !== null)
     writeFileSync(changesFile(output, name, version), `# ${name} ${version}\n\n${changelog}`);
   const where = relative(process.cwd(), zip);
+  if (warnings.length > 0)
+    process.stdout.write(
+      `${warnings.length === 1 ? '1 warning' : `${warnings.length} warnings`}, listed above: what ${warnings.length === 1 ? 'it names passes' : 'they name pass'} every step, and this build does not draw it.\n`,
+    );
   process.stdout.write(
     `${name} ${version}: checked, built and verified: ${where.startsWith('..') ? zip : where}, sha256 ${digest}\n`,
   );
@@ -703,7 +722,19 @@ function appDefinition(
   process.stdout.write(validation.stdout ?? '');
   process.stderr.write(validation.stderr ?? '');
   if (validation.status === 2) return 2;
-  if (validation.status !== 0) return refuse(2, 'the app definition has findings, listed above.');
+  if (validation.status !== 0) {
+    // Where the allow-list goes, for a host that reads it there: the validator says only that none
+    // was given.
+    if (
+      allowList === undefined &&
+      host.packageAllowList !== undefined &&
+      (validation.stdout ?? '').includes("is not on this deployment's allow-list")
+    )
+      process.stdout.write(
+        `note: the deployment's allow-list, { "operations": ["<id>", ...] }, is a person's to write, never an agent's: in the package's ${host.packageAllowList.join('/')}, which this tool, its MCP server's writes and the workflow satori create writes each read when no --allow-list is given; or give it with --allow-list <file>.\n`,
+      );
+    return refuse(2, 'the app definition has findings, listed above.');
+  }
   const refusedQueries = refusedNxql(directory);
   if (refusedQueries.length > 0) {
     for (const finding of refusedQueries) process.stdout.write(`${finding}\n`);
@@ -742,6 +773,14 @@ function appDefinition(
     return refuse(
       2,
       "a queue, a related list or a home's figure gives a page provider of the package's own other than the parameters its NXQL takes, listed above.",
+    );
+  }
+  const unprovided = unprovidedLists(directory, root);
+  if (unprovided.length > 0) {
+    for (const finding of unprovided) process.stdout.write(`${finding}\n`);
+    return refuse(
+      2,
+      "a queue, a related list or a home's figure of a package that ships a stand-in model names a page provider the package does not define, listed above: its types are on no server until it is installed, so a search it does not define lists none of their records.",
     );
   }
   const connected = connectorFindings(directory, root, heldTo);
@@ -1136,14 +1175,48 @@ function elementText(blanked, kept, element) {
 function ownModel(directory) {
   const file = join(directory, OWN_MODEL);
   if (!existsSync(file) || !lstatSync(file).isFile()) return null;
-  const standIn = componentsOf(directory).some(({ xml }) =>
+  return shipsStandIn(directory) ? file : null;
+}
+
+/**
+ * The deployment's allow-list the package holds beside its bundle, `host.packageAllowList`, for a
+ * run given no `--allow-list`, said when it is read; `undefined` when the host reads none there,
+ * or the package has none. As the MCP server's writes give it (`validate-package.ts`) and CI
+ * passes it, so that a package an agent's validated write kept passes `satori validate` and the
+ * workflow too. Not packaged, and the write tools never write it: the allow-list stays a person's.
+ * Step 1 has refused a link anywhere in the package; a file with another name too, a hard link,
+ * whose other name can be anywhere on the volume, is not read, and said.
+ */
+function besideAllowList(directory, host) {
+  if (host.packageAllowList === undefined) return undefined;
+  const shown = host.packageAllowList.join('/');
+  const file = join(directory, ...host.packageAllowList);
+  const entry = lstatSync(file, { throwIfNoEntry: false });
+  if (entry === undefined) return undefined;
+  if (!entry.isFile() || entry.nlink > 1) {
+    process.stdout.write(
+      `note: the package's ${shown} is not a file with one name, and is not read as the allow-list. Put the file itself there, or give --allow-list <file>.\n`,
+    );
+    return undefined;
+  }
+  process.stdout.write(
+    `The allow-list is the package's ${shown}, since no --allow-list was given, as the MCP server's validated writes read it.\n`,
+  );
+  return file;
+}
+
+/**
+ * Whether the package ships a stand-in model: a component of its own that registers a document
+ * type, not one that appends to a type the server has (`<doctype append="true">`).
+ */
+function shipsStandIn(directory) {
+  return componentsOf(directory).some(({ xml }) =>
     extensionsOf(xml, 'org.nuxeo.ecm.core.schema.TypeService', 'doctype').some(([from, to]) =>
       [...xml.slice(from, to).matchAll(new RegExp(`<doctype${TAG}`, 'g'))].some(
         ([, attributes]) => attributesOf(attributes).append?.toLowerCase() !== 'true',
       ),
     ),
   );
-  return standIn ? file : null;
 }
 
 /**
@@ -1842,6 +1915,78 @@ function unfilledParameters(directory, root) {
       findings.push(`${path}: ${finding.path}: ${finding.message} [${finding.kind}]`);
   }
   return findings;
+}
+
+/**
+ * Each queue, related list and home figure of a package that ships a stand-in model
+ * ({@link shipsStandIn}) that names a page provider none of the package's components defines, as a
+ * finding in the validator's form (`undefinedProviderFindings`): whichever content model the run
+ * holds it to, its own or one given, since its types are on no server until it is installed. None
+ * for a package on a server's model, whose page providers are the server's, which no content model
+ * lists.
+ */
+function unprovidedLists(directory, root) {
+  if (!shipsStandIn(directory)) return [];
+  const defined = new Set(pageProvidersOf(directory).keys());
+  const files = ['home.json'];
+  for (const folder of ['queues', 'layouts']) {
+    const at = join(root, folder);
+    if (!existsSync(at) || !lstatSync(at).isDirectory()) continue;
+    for (const path of filesUnder(at).filter((file) => file.endsWith('.json')))
+      files.push(`${folder}/${path}`);
+  }
+  const findings = [];
+  for (const file of files.sort()) {
+    const path = join(root, ...file.split('/'));
+    if (!existsSync(path)) continue;
+    const content = definitionFile(path);
+    if (content === null) continue;
+    for (const finding of undefinedProviderFindings(file, content, defined))
+      findings.push(`${path}: ${finding.path}: ${finding.message} [${finding.kind}]`);
+  }
+  return findings;
+}
+
+/**
+ * What of `actions.json` passes every check and is not drawn by this build, each said as a warning
+ * that names the file, the place and why (`app-actions-file.ts`, in `libs/shared/document-layouts`,
+ * which reads the file as the app does):
+ *
+ * - **a lifecycle button,** an action with `transition`: the app leaves it out, since the record
+ *   page's own Change state offers the record's transitions;
+ * - **an action's `bulk` place:** the app runs no action of `actions.json` on a selection, so one on
+ *   `bulk` alone is never shown, and one on rows as well is shown on its rows only.
+ *
+ * Warned, not refused: the format has both, the validator passes both, and a kit may carry one, as
+ * the Payers kit's Mark as paid is. Read once the validator has passed the file, so it is one it
+ * read whole.
+ */
+function undrawnActions(root) {
+  const file = join(root, 'actions.json');
+  const content = existsSync(file) ? definitionFile(file) : null;
+  if (!isObject(content) || !Array.isArray(content.actions)) return [];
+  const warnings = [];
+  content.actions.forEach((action, index) => {
+    if (!isObject(action)) return;
+    const named = typeof action.id === 'string' ? `"${action.id}"` : 'the action';
+    const place = `${file}: actions[${index}]`;
+    if ('transition' in action) {
+      const transition = typeof action.transition === 'string' ? action.transition : '<transition>';
+      warnings.push(
+        `${place}: ${named} is a lifecycle button, the transition "${transition}", which this build does not draw: the app leaves out every action with "transition". The record page's own Change state already offers the record's transitions to whoever may follow them. For a button of the app's own, on the record or a queue's rows, run the operation Document.FollowLifecycleTransition with the parameters {"value": "${transition}"}, which the deployment's allow-list must name.`,
+      );
+      return;
+    }
+    const on = Array.isArray(action.on) ? action.on : [];
+    if (!on.includes('bulk')) return;
+    const shown = on.filter((where) => where !== 'bulk');
+    warnings.push(
+      shown.length === 0
+        ? `${place}: ${named} shows in bulk only, which this build does not draw: the app runs no action of actions.json on a queue's selection, so it is never shown. Put it on "row" to offer it on each row of a queue that names it in rowActions.`
+        : `${place}: ${named} shows in bulk too, which this build does not draw: the app runs no action of actions.json on a queue's selection, so it is shown on ${shown.join(' and ')} only.`,
+    );
+  });
+  return warnings;
 }
 
 /**

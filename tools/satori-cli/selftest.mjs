@@ -49,6 +49,14 @@
  *    server has and nothing of this repository's (this repository's own skill is the control), and
  *    the workflow checks the agent files and signs only in its one job with an identity, only once
  *    configured; each of three breaks of the workflow is seen.
+ * 10. **What `validate` let through,** each found by a recorded run of the local demo runbook: a
+ *    stand-in model's queue on a page provider the package does not define is refused; a lifecycle
+ *    button passes with a warning that it is not drawn; and a package with operation buttons and its
+ *    `deployment/build-allow-list.json` passes every command `create`'s `package.json` and
+ *    workflow, and the runbook, give it, with no `--allow-list`. The control on it: the allow-list
+ *    emptied, each is refused. And the knowledge pack's button recipe names `queue` and
+ *    `parameters`, with an example the generator takes, and says what is not drawn, and its
+ *    stand-in facts are options `app-model` has; the recipe as 0.4.0 shipped it is the control.
  *
  * Exit 0 when every control holds, 1 when one does not.
  */
@@ -156,6 +164,9 @@ try {
   oneGenerator(tool);
   customerSkill(tool, tools);
   workflowTemplate(tool);
+  lifecycleWarning(satori);
+  deploymentAllowList(satori);
+  knowledgeFacts(tool);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
@@ -715,6 +726,20 @@ function refusals(satori) {
     ({ edit }) => edit(LAYOUT, '"widget": "document-link"', '"widget": "calendar"'),
     2,
     'cards[0].fields[1].widget: the widget "calendar" is not registered [unknown]',
+    withAllowList,
+  );
+  // A stand-in model's queue on a search nothing defines: it passed, and was empty on a server.
+  refused(
+    "a stand-in model's queue naming a page provider the package does not define",
+    PAYERS,
+    ({ edit }) =>
+      edit(
+        'bundle/agentic-ui-config/queues/open-appeals.json',
+        '"pageProvider": "payers_open_appeals"',
+        '"pageProvider": "payers_appeals_nowhere"',
+      ),
+    2,
+    'pageProvider: the page provider "payers_appeals_nowhere" is not one the package defines, and the package ships a stand-in model',
     withAllowList,
   );
   // A Layer 1 key, and a Layer 0 key, the application would ignore.
@@ -3136,6 +3161,211 @@ function workflowTemplate(tool) {
       fail(`the control on the workflow: ${what}`, 'not seen');
     else held++;
   }
+}
+
+// --- 10. What validate let through --------------------------------------------------------------
+
+/** The Payers kit's Mark as paid, a lifecycle button: it passes, with a warning that it is not drawn. */
+function lifecycleWarning(satori) {
+  const what = 'a lifecycle button, which passes and this build does not draw';
+  const allowList = join(PAYERS, 'deployment', 'build-allow-list.json');
+  const run = node([satori, 'validate', PAYERS, '--allow-list', allowList]);
+  if (run.status !== 0) fail(what, `exit ${run.status}, not 0`, run.output);
+  else if (
+    !/^warning: .*actions\.json: actions\[0\]: "payers\.claim\.pay" is a lifecycle button, the transition "pay", which this build does not draw/m.test(
+      run.output,
+    ) ||
+    !run.output.includes('1 warning, listed above')
+  )
+    fail(what, 'no warning that payers.claim.pay is not drawn', run.output);
+  else held++;
+}
+
+/** The lines of a Markdown text's `bash` blocks, each trimmed. */
+function bashLines(markdown) {
+  return [...markdown.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].flatMap(([, block]) =>
+    block.split('\n').map((line) => line.trim()),
+  );
+}
+
+/**
+ * A package with operation buttons and its deployment's allow-list, in a repository `create`
+ * wrote, through every command that checks it there: `package.json`'s scripts, the workflow's
+ * lines, and every `satori validate` the local demo runbook gives. With 0.4.0 the scripts and the
+ * workflow refused it, "No --allow-list was given", though the agent's validated writes had passed.
+ */
+function deploymentAllowList(satori) {
+  const repository = join(scratch, 'allow-list-repository');
+  const created = node([satori, 'create', repository, '--name', 'acme-config', '--owner', 'acme']);
+  if (created.status !== 0) {
+    fail(
+      'the repository for the allow-list',
+      `satori create exited ${created.status}`,
+      created.output,
+    );
+    return;
+  }
+  // The Payers kit in the package's place: buttons that run operations, and the allow-list of them
+  // a person wrote beside its bundle.
+  const pkg = join(repository, 'config-packages', 'acme-config');
+  rmSync(pkg, { recursive: true, force: true });
+  cpSync(PAYERS, pkg, { recursive: true, filter: (path) => basename(path) !== 'dist' });
+  const allowList = join(pkg, 'deployment', 'build-allow-list.json');
+  const scripts = JSON.parse(readFileSync(join(repository, 'package.json'), 'utf8')).scripts ?? {};
+  const workflow = readFileSync(join(repository, '.github', 'workflows', 'satori.yml'), 'utf8');
+  const runbook = readFileSync(
+    join(REPO, 'docs', 'business-apps', 'local-demo-runbook.md'),
+    'utf8',
+  );
+  const commands = [
+    ...['validate', 'build'].map((name) => [`package.json's ${name} script`, `npm run ${name}`]),
+    ...workflow
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /^\.\/node_modules\/\.bin\/satori (?:validate|build) "\$dir"/.test(line))
+      .map((line) => [
+        `the workflow's ${line}`,
+        line.replaceAll('"$dir"', 'config-packages/acme-config'),
+      ]),
+    ...bashLines(runbook)
+      .filter((line) => /satori validate|npm run validate/.test(line))
+      .map((line) => [`the runbook's ${line}`, line]),
+  ];
+  const named = (kind) => commands.filter(([what]) => what.startsWith(kind)).length;
+  if (named("the workflow's") !== 2 || named("the runbook's") < 3)
+    fail(
+      'the commands that check a package',
+      `the workflow gives ${named("the workflow's")} satori lines, not 2, and the runbook ${named("the runbook's")}, fewer than 3`,
+    );
+  /** The command, run as its shell would, with this tool for `satori`. */
+  const run = (line) => {
+    let words = line.split(/\s+/).map((word) => word.replace(/^"(.*)"$/, '$1'));
+    if (words[0] === 'npm' && words[1] === 'run') {
+      const script = scripts[words[2]];
+      if (typeof script !== 'string') return { status: null, output: `no script ${words[2]}` };
+      words = script.split(/\s+/);
+    }
+    if (!/(?:^|\/)satori$/.test(words[0])) return { status: null, output: `not satori: ${line}` };
+    return node([satori, ...words.slice(1)], { cwd: repository });
+  };
+  for (const [what, line] of commands) {
+    const answer = run(line);
+    if (answer.status !== 0)
+      fail(
+        `${what}, on a package with operation buttons and its allow-list`,
+        `exit ${answer.status}, not 0`,
+        answer.output,
+      );
+    else held++;
+  }
+  // The control on it: the allow-list emptied, each command is refused, so each was held to it.
+  writeFileSync(allowList, '{ "operations": [] }\n');
+  for (const [what, line] of commands) {
+    const answer = run(line);
+    if (answer.status !== 1 || !answer.output.includes("is not on this deployment's allow-list"))
+      fail(
+        `the control on ${what}`,
+        `with the allow-list emptied, exit ${answer.status}, not 1 naming an operation it does not allow`,
+        answer.output,
+      );
+    else held++;
+  }
+}
+
+/**
+ * Why the knowledge pack's recipes and worked example do not say what an agent needs, held to the
+ * generators' schemas, `{ action, model }`'s properties, and to the generators' bundle: the button
+ * recipe names `queue` and `parameters`, with an example `app-action` takes, and says what this
+ * build does not draw; the stand-in facts name options `app-model` has, and the lifecycle it writes.
+ */
+function knowledgeProblems(recipes, payers, schemas, generators) {
+  /** The section whose heading begins with `heading`, to the next heading of its level. */
+  const section = (markdown, heading) => {
+    const at = markdown.search(new RegExp(`\\n## ${heading}(?:[,:].*)?\\n`));
+    if (at < 0) return '';
+    const rest = markdown.slice(at + 1);
+    const next = rest.indexOf('\n## ');
+    return next < 0 ? rest : rest.slice(0, next);
+  };
+  const problems = [];
+  const button = section(recipes, 'A button');
+  for (const [said, why] of [
+    ['`queue`', 'names no queue option'],
+    ['`parameters`', 'names no parameters option'],
+    ['`rowActions`', "says nothing of a queue's rowActions"],
+    ['`transition`', 'says nothing of a lifecycle button'],
+    ['`bulk`', 'says nothing of bulk'],
+    ['does not draw', 'does not say what this build does not draw'],
+  ])
+    if (!button.includes(said)) problems.push(`"A button" ${why}`);
+  const example = /^```json\n([\s\S]*?)^```$/m.exec(button);
+  if (example === null) problems.push('"A button" gives no example');
+  else
+    try {
+      const call = JSON.parse(example[1]);
+      if (call.generator !== 'app-action') problems.push("its example is not app-action's");
+      for (const key of Object.keys(call.options ?? {}))
+        if (!Object.hasOwn(schemas.action, key))
+          problems.push(`its example gives "${key}", which app-action does not take`);
+      for (const key of ['operation', 'parameters', 'queue', 'on'])
+        if (!Object.hasOwn(call.options ?? {}, key)) problems.push(`its example gives no ${key}`);
+      if (Object.hasOwn(call.options ?? {}, 'transition'))
+        problems.push('its example is a lifecycle button');
+      const parameters = JSON.parse(call.options?.parameters ?? 'null');
+      if (typeof parameters !== 'object' || parameters === null || Array.isArray(parameters))
+        problems.push("its example's parameters are not a JSON object in a string");
+    } catch (error) {
+      problems.push(`its example is not JSON: ${error.message}`);
+    }
+  const standIn = section(recipes, 'A stand-in model');
+  for (const option of ['attachments', 'pageProvider', 'force']) {
+    if (!Object.hasOwn(schemas.model, option)) problems.push(`app-model has no ${option}`);
+    if (!standIn.includes(`\`${option}\``))
+      problems.push(`"A stand-in model" does not name ${option}`);
+    if (!payers.includes(`\`${option}\``)) problems.push(`payers.md does not name ${option}`);
+  }
+  if (!standIn.includes("Nuxeo's `default`") || !standIn.includes('`approve`'))
+    problems.push(
+      '"A stand-in model" does not say its types have the default lifecycle, with approve',
+    );
+  if (!payers.includes("Nuxeo's `default` lifecycle"))
+    problems.push('payers.md does not say the lifecycle');
+  if (!payers.includes('`queue`')) problems.push("payers.md's button does not name queue");
+  // What the recipe says of the lifecycle is what app-model writes.
+  if (!generators.includes('<type name="${type}">default</type>'))
+    problems.push("app-model's bundle writes no default lifecycle");
+  return problems;
+}
+
+function knowledgeFacts(tool) {
+  const read = (...path) => readFileSync(join(tool, ...path), 'utf8');
+  const schema = (name) =>
+    JSON.parse(read('generators', 'tools', 'satori-generators', 'src', name, 'schema.json'))
+      .properties;
+  const schemas = { action: schema('app-action'), model: schema('app-model') };
+  const recipes = read('knowledge', 'recipes.md');
+  const payers = read('knowledge', 'payers.md');
+  const generators = read('mcp-generator.mjs');
+  const problems = knowledgeProblems(recipes, payers, schemas, generators);
+  if (problems.length > 0) fail("the knowledge pack's recipes", problems.join('; '));
+  else held++;
+  // The control on it: the button recipe as 0.4.0 shipped it.
+  const start = recipes.indexOf('\n## A button\n');
+  const end = recipes.indexOf('\n## ', start + 1);
+  const shipped =
+    "\n## A button\n\n`apply_generator` `app-action`: a lifecycle `transition` the type's lifecycle has, or an\n`operation` on the deployment's allow-list (a person writes the allow-list). `on` says where it\nshows: `record`, `row`, `bulk`.\n";
+  if (start < 0 || end < 0)
+    fail('the control on the knowledge pack', 'recipes.md has no "A button"');
+  else if (
+    knowledgeProblems(
+      recipes.slice(0, start) + shipped + recipes.slice(end),
+      payers,
+      schemas,
+      generators,
+    ).length === 0
+  )
+    fail('the control on the knowledge pack', "0.4.0's button recipe passed it");
+  else held++;
 }
 
 // --- Running ---------------------------------------------------------------------------------------

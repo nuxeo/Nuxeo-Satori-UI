@@ -204,6 +204,14 @@ whether or not the package has an app definition.
   definition held to the platform's schemas and to your content model, no name Satori uses, the zip
   built, read back by a reader that did not write it, and its checksum.
 - **`build`** writes `dist/acme-config-1.0.0.zip` and its `.sha256`.
+- **A button that runs an operation** passes only when the deployment's allow-list names the
+  operation. A person writes it, never an agent: `config-packages/acme-config/deployment/build-allow-list.json`,
+  `{ "operations": ["Document.SetProperty"] }`, beside the bundle and never packaged. From 0.4.2,
+  `validate`, `build` and `release-check` read it when no `--allow-list` is given, as the MCP
+  server's writes and the workflow do; with 0.4.0 or 0.4.1, give `--allow-list` with that file.
+  The server's own allow-list is the deployment's configuration, apart from it.
+- **What passes and is not drawn** is said as a `warning:` line: a lifecycle button,
+  `transition`, which the record page's own Change state replaces, and an action in `bulk`.
 - **`release-check`** says whether the package is ready for a person to release: it builds, keeps
   what `--previous` had, and its tag, `app-package/acme-config/1.0.0`, is not one git has. Ready, it
   prints the two commands that tag it and push the tag. It never tags, pushes or publishes.

@@ -16,7 +16,7 @@ Schemas are in `node_modules/@nuxeo/satori-cli/schemas/`; an editor reads each f
 | `queues/<id>.json`                      | A work queue: a page provider's records, columns, sort, facets                       | `app-queue`                                  | `queue.schema.json`      |
 | `home.json`                             | The app's home: figures, cards, a list of recent records                             | `write_package_file`, then `app-registry`    | `home.schema.json`       |
 | `navigation.json`                       | The app's menu                                                                       | `write_package_file`, then `app-registry`    | `navigation.schema.json` |
-| `actions.json`                          | Buttons: a lifecycle transition, or an allowed Automation operation                  | `app-action`                                 | `actions.schema.json`    |
+| `actions.json`                          | Buttons that run an allowed Automation operation, on a record or a queue's rows      | `app-action`                                 | `actions.schema.json`    |
 | `tasks/<workflow>.<step>.layout.json`   | A workflow step's task form, for a workflow the server has                           | `write_package_file`, then `app-registry`    | `layout-v2.schema.json`  |
 | `labels/<language>.json`                | Every text the app definition names by key, in English and other languages           | the generators, or `write_package_file`      | `labels.schema.json`     |
 

@@ -92,6 +92,11 @@ export interface PackageCheck {
   readonly exitCode: number | null;
   readonly refusedAt: { readonly step: number; readonly reason: string } | null;
   readonly findings: readonly Finding[];
+  /**
+   * What passes every step and this build does not draw, each a `warning:` line of the pipeline's:
+   * a lifecycle button of `actions.json`, and an action's `bulk` place. Never say it is shown.
+   */
+  readonly warnings: readonly string[];
   readonly zip: { readonly name: string; readonly sha256: string } | null;
   readonly command: string;
   readonly stdout: readonly string[];
@@ -494,6 +499,7 @@ export function runNode(
 const FINDING = /^(.*?\.(?:json|xml)): (.*?): (.*) \[([\w-]+)\]$/;
 const REFUSED = /^.*: step (\d+) refused it: (.*)$/;
 const BUILT = /^\S+ \S+: checked, built and verified: (.*), sha256 ([0-9a-f]{64})$/;
+const WARNING = /^warning: (.*)$/;
 
 function interpret(
   directory: string,
@@ -509,8 +515,11 @@ function interpret(
     return from.startsWith('..') || isAbsolute(from) ? path : from.split(sep).join('/');
   };
   const findings: Finding[] = [];
+  const warnings: string[] = [];
   let zip: PackageCheck['zip'] = null;
   for (const line of stdout) {
+    const warning = WARNING.exec(line);
+    if (warning) warnings.push(warning[1]);
     const finding = FINDING.exec(line);
     if (finding)
       findings.push({
@@ -536,6 +545,7 @@ function interpret(
     exitCode: run.exitCode,
     refusedAt,
     findings,
+    warnings,
     zip,
     command:
       `${HOST.pipelineShown} <package> --out <temporary> --platform ${platform}` +
@@ -553,7 +563,10 @@ function interpret(
           ? `, with the deployment's ${departsFromCi.join(', ')}, which CI does not pass`
           : ', as CI runs them') +
         '. The zip was built in a temporary folder and removed; nothing was published. Signing' +
-        ' and publishing run only in CI, for a tag.'
+        ' and publishing run only in CI, for a tag.' +
+        (warnings.length > 0
+          ? ` ${warnings.length === 1 ? 'One warning says' : `${warnings.length} warnings say`} what passes and this build does not draw: never say it is shown.`
+          : '')
       : run.exitCode === 2
         ? 'The pipeline was called wrongly (exit 2); stderr says how.'
         : 'Refused: fix what the findings and the refusing step name, and validate again.',

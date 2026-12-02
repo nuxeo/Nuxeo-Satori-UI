@@ -57,6 +57,13 @@ added on 25 November 2026 (section 10); its server-side half is not built.
   provider and the property (section 2).
 - **A queue, a related list or a home's figure gives a page provider of the package's own as many
   parameters as its NXQL's `?`,** a queue's search its last, with a model or without.
+- **In a package that ships a stand-in model, a queue, a related list or a home's figure names a
+  page provider the package defines,** whatever the model: its types are on no server until it is
+  installed, so a search it does not define lists none of their records. A recorded run had four
+  queues on page providers nothing defined, which passed and were empty on a server.
+- **What passes and the app does not draw is said, not refused:** a lifecycle button of
+  `actions.json`, an action with `transition`, and an action's `bulk` place, each a `warning:`
+  line, counted before the zip's. The MCP server's answers carry them as `warnings`.
 - **A queue's or a related list's columns and sorts are the listed records' properties,** when
   the package's own page provider says, in its NXQL, which type it lists: held to that type in the
   content model, as a layout's fields are held to theirs (section 2).
@@ -246,6 +253,19 @@ in order. Nuxeo puts each in the next `?`, so with fewer or more the query fails
 or runs otherwise than it is written: a queue's search with no `?` of its own never searches. A
 page provider whose NXQL names a parameter, `:name`, which a search document fills, or holds a `?`
 in a string, which Nuxeo may count as one, is not counted.
+
+In a package that ships a stand-in model, a component of its own registering a document type,
+step 2 then holds each queue's, related list's and home figure's page provider to those the
+package defines (`undefinedProviderFindings`), naming them when it refuses one. Nuxeo's own, such
+as `default_search`, are refused too: a stand-in type's list is written with `app-model`'s
+`pageProvider`, which says the type, so that its columns and sorts are held to it. A package on a
+server's model is not held to this: no content model lists page providers, so its own are
+checked and the server's are not.
+
+`@nuxeo/satori-cli` reads the deployment's allow-list from the package's
+`deployment/build-allow-list.json` when no `--allow-list` is given, as `app-packages.yml` and the
+MCP server's writes pass it (the host's `packageAllowList`); `app-package.mjs` reads it only when
+given, as before.
 
 Step 2 holds a queue's columns and sort, and a related list's, to the records their page
 provider lists, given a content model: the one given, or a stand-in package's own (section 4).

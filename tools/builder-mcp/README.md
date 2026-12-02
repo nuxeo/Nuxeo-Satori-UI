@@ -106,7 +106,9 @@ Some things about them are worth knowing before relying on them:
   content model, as CI gives none, and the pipeline holds a package that ships a stand-in model to
   its own `content-model.json`, so a misspelt property of a demo kit is refused here too. A package
   on a customer's model is held to no model: run `npm run app-package` with `--model` or
-  `--model-server` for that.
+  `--model-server` for that. What passes and the app does not draw, a lifecycle button or an
+  action's `bulk` place, is in `warnings`, each the pipeline's `warning:` line, and a write's answer
+  carries them in its own `warnings`: the agent never says it is shown.
 - **It reads inside the repository only.** The pipeline's messages can quote what it read, and
   they go to the agent, so:
   - the folder and the files must be in the repository, and the answer for a path outside is the

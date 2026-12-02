@@ -9,6 +9,7 @@ import {
   parameterFindings,
   positionalParameters,
   propertyNameProblem,
+  undefinedProviderFindings,
   type ListingProvider,
 } from './page-providers';
 
@@ -547,5 +548,86 @@ describe('positionalParameters and parameterFindings: what a list gives a page p
     expect(at('queues/q.json', { pageProvider: 'named' })).toEqual([]);
     expect(at('queues/q.json', { pageProvider: 'default_search', parameters: ['x'] })).toEqual([]);
     expect(at('queues/q.json', { pageProvider: 'none', parameters: 'not a list' })).toEqual([]);
+  });
+});
+
+describe("undefinedProviderFindings: a stand-in model's lists, held to the page providers it defines", () => {
+  const defined = new Set(['acme_claims', 'acme_members']);
+  const at = (path: string, content: unknown) =>
+    undefinedProviderFindings(path, content, defined).map(
+      ({ path: place, kind, message }) => `${place} [${kind}]: ${message}`,
+    );
+
+  it('refuses a queue, a figure and a related list naming a page provider the package does not define', () => {
+    expect(at('queues/review.json', { pageProvider: 'acme_claims_to_review' })).toEqual([
+      `pageProvider [unknown]: the page provider "acme_claims_to_review" is not one the package defines, and the package ships a stand-in model: its types are on no server until it is installed, and their records are listed by the page providers its own components define, so the queue would list nothing. It defines "acme_claims", "acme_members". Write it with app-model's pageProvider option, over the type it lists, or name one it defines`,
+    ]);
+    expect(
+      at('home.json', { cards: [{ id: 'a', kpi: { pageProvider: 'acme_open_appeals' } }] }),
+    ).toEqual([
+      expect.stringMatching(
+        /^cards\[0\]\.kpi\.pageProvider \[unknown\]: .*so the figure would list nothing/,
+      ),
+    ]);
+    expect(
+      at('layouts/Member/view.layout.json', {
+        tabs: [{ cards: [{ id: 'r', related: { pageProvider: 'acme_member_claims' } }] }],
+      }),
+    ).toEqual([
+      expect.stringMatching(
+        /^tabs\[0\]\.cards\[0\]\.related\.pageProvider \[unknown\]: .*so the related list would list nothing/,
+      ),
+    ]);
+    // Nuxeo's own too: a stand-in type's list is the package's own.
+    expect(at('queues/all.json', { pageProvider: 'default_search' })).toHaveLength(1);
+    expect(undefinedProviderFindings('queues/q.json', { pageProvider: 'x' }, new Set())).toEqual([
+      expect.objectContaining({ message: expect.stringContaining('It defines none.') }),
+    ]);
+  });
+
+  it('passes the page providers it defines, and what is not a list or is malformed', () => {
+    expect(at('queues/claims.json', { pageProvider: 'acme_claims' })).toEqual([]);
+    expect(
+      at('home.json', { cards: [{ id: 'a', kpi: { pageProvider: 'acme_members' } }] }),
+    ).toEqual([]);
+    expect(
+      at('layouts/Claim/view.layout.json', {
+        cards: [{ id: 'r', related: { pageProvider: 'acme_claims' } }],
+      }),
+    ).toEqual([]);
+    expect(at('navigation.json', { pageProvider: 'nowhere' })).toEqual([]);
+    expect(at('queues/q.json', { pageProvider: 42 })).toEqual([]);
+    expect(at('queues/q.json', [])).toEqual([]);
+  });
+
+  it('passes every kit, each of which ships a stand-in model and defines what it lists', () => {
+    for (const kit of readdirSync(KITS)) {
+      const osgi = join(KITS, kit, 'bundle', 'OSGI-INF');
+      if (!existsSync(osgi)) continue;
+      const own = new Set<string>();
+      for (const file of readdirSync(osgi))
+        for (const match of withoutComments(readFileSync(join(osgi, file), 'utf8')).matchAll(
+          /<(?:coreQueryPageProvider|genericPageProvider)\b[^>]*\bname="([^"]+)"/g,
+        ))
+          own.add(match[1]);
+      const root = join(KITS, kit, ...CONFIG);
+      const files = [
+        'home.json',
+        ...(existsSync(join(root, 'queues'))
+          ? readdirSync(join(root, 'queues')).map((f) => `queues/${f}`)
+          : []),
+        ...(existsSync(join(root, 'layouts'))
+          ? readdirSync(join(root, 'layouts'), { recursive: true, encoding: 'utf8' })
+              .filter((f) => f.endsWith('.json'))
+              .map((f) => `layouts/${f.split('\\').join('/')}`)
+          : []),
+      ].filter((f) => f.endsWith('.json') && existsSync(join(root, ...f.split('/'))));
+      expect(files.length, kit).toBeGreaterThan(0);
+      for (const file of files)
+        expect(
+          undefinedProviderFindings(file, read(kit, ...CONFIG, ...file.split('/')), own),
+          `${kit}/${file}`,
+        ).toEqual([]);
+    }
   });
 });
