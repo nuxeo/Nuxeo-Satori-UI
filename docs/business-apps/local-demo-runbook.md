@@ -4,7 +4,8 @@ From nothing to a working claims app on your own machine, the way a customer get
 
 1. a new Nuxeo container;
 2. the latest Marketplace build, installed with `nuxeoctl`;
-3. the customer's configuration repository, cloned;
+3. the customer's configuration repository: started once, then cloned and made ready for
+   development;
 4. in the Claude desktop app, prompts that build a health payer's claims app;
 5. the agent generates every file, each write validated;
 6. push the repository;
@@ -17,9 +18,10 @@ Nuxeo Satori UI's repository. Allow about 45 minutes.
 
 **Run on 28 November 2026**, against a throwaway server that was then removed:
 
-- steps 1 to 3, 5, 7 and 8 as written;
+- steps 1, 2, 5, 7 and 8 as written, and step 3 except its push to GitHub and its clone;
 - step 4's first two prompts, through headless Claude Code in the repository;
-- not run: step 4 in the desktop app's window, its third prompt, step 6, and any page in a browser.
+- not run: step 3's push and clone, step 4 in the desktop app's window, its third prompt, step 6,
+  and any page in a browser.
 
 [What was checked](#what-was-checked-on-28-november-2026) gives each result.
 
@@ -39,26 +41,35 @@ Nuxeo Satori UI's repository. Allow about 45 minutes.
 and in the image the server is the container's main process, so each install below goes through a
 one-off script the image runs at the next start.
 
-## 0. Your shell
+## 0. Your terminal
+
+Run the demo in one terminal window: Terminal, iTerm, or the Claude app's Terminal panel. Not
+with `!` in a Claude conversation, where each command starts in a new shell.
+
+The demo's folder, `~/satori-demo`, which every command below names in full, so that it works
+in any terminal:
 
 ```bash
-export DEMO="$HOME/satori-demo"
-mkdir -p "$DEMO/conf.d" "$DEMO/packages"
+mkdir -p "$HOME/satori-demo/conf.d" "$HOME/satori-demo/packages"
 ```
 
-The new server's administrator is the image's default account, on `127.0.0.1` only:
+The new server's administrator is the image's default account, on `127.0.0.1` only. They are
+kept in this terminal alone, and in no file:
 
 ```bash
 export NUXEO_USER=Administrator
 export NUXEO_PASS='<the Nuxeo image default administrator password>'
 ```
 
+**In a new terminal, run this block again.** A command that needs them stops with
+`NUXEO_USER: run step 0` rather than send the server an empty account.
+
 ## 1. A new Nuxeo container, on port 8090
 
 The search and audit settings. The image reads `conf.d` at its first start only:
 
 ```bash
-cat > "$DEMO/conf.d/99-satori-demo.conf" <<'EOF'
+cat > "$HOME/satori-demo/conf.d/99-satori-demo.conf" <<'EOF'
 # The demo server's search and audit, on the shared nuxeo-opensearch, in indices of its own.
 nuxeo.opensearch2.client.server=http://nuxeo-opensearch:9200
 nuxeo.search.client.default.opensearch2.index.name=nuxeo-satori-demo
@@ -77,13 +88,14 @@ export NUXEO_CLID="$(docker inspect nuxeo --format '{{range .Config.Env}}{{print
 [ -n "$NUXEO_CLID" ] && echo "NUXEO_CLID is set" || echo "nuxeo has no NUXEO_CLID: export your own"
 ```
 
-The server. `-e NUXEO_CLID` passes the value by name, so it is not on the command line:
+The server. `-e NUXEO_CLID` passes the value by name, so it is not on the command line. Run it
+in the terminal where you ran the block above: it stops otherwise.
 
 ```bash
-docker run -d --name satori-demo --network nuxeo-net -p 127.0.0.1:8090:8080 \
+: "${NUXEO_CLID:?run the block above}" && docker run -d --name satori-demo --network nuxeo-net -p 127.0.0.1:8090:8080 \
   -e NUXEO_PACKAGES="nuxeo-search-client-opensearch2 nuxeo-audit-opensearch2" \
   -e NUXEO_CLID \
-  -v "$DEMO/conf.d:/etc/nuxeo/conf.d:ro" \
+  -v "$HOME/satori-demo/conf.d:/etc/nuxeo/conf.d:ro" \
   docker-private.packages.nuxeo.com/nuxeo/nuxeo:2025
 ```
 
@@ -107,7 +119,7 @@ and two indices, `nuxeo-satori-demo` and `nuxeo-satori-demo-audit`.
 ## 2. The latest Marketplace build
 
 ```bash
-gh run download 46100962286 --repo nuxeo/Nuxeo-Satori-UI -n nuxeo-agentic-ui-package -D "$DEMO/packages"
+gh run download 46100962286 --repo nuxeo/Nuxeo-Satori-UI -n nuxeo-agentic-ui-package -D "$HOME/satori-demo/packages"
 ```
 
 That is the artifact of the `Build Marketplace Package` run on `staging/enterprise-grade-app` at
@@ -122,11 +134,11 @@ gh run list --repo nuxeo/Nuxeo-Satori-UI --workflow build-marketplace.yml --bran
 **Check it:**
 
 ```bash
-shasum -a 256 "$DEMO"/packages/nuxeo-agentic-ui-package-*.zip
+shasum -a 256 "$HOME/satori-demo"/packages/nuxeo-agentic-ui-package-*.zip
 ```
 
 ```bash
-unzip -p "$DEMO"/packages/nuxeo-agentic-ui-package-*.zip package.xml
+unzip -p "$HOME/satori-demo"/packages/nuxeo-agentic-ui-package-*.zip package.xml
 ```
 
 You should see:
@@ -143,7 +155,8 @@ The zip holds two things:
 
 ### Install it with nuxeoctl
 
-Define the helper once. It does what each kit's README does by hand:
+Write the helper once. It is a script in the demo's folder, so any terminal can run it. It does
+what each kit's README does by hand:
 
 1. copies the zips into the container;
 2. writes the one-off script, which always ends with `exit 0`, so a failed install cannot stop the
@@ -152,30 +165,35 @@ Define the helper once. It does what each kit's README does by hand:
 4. removes the script, and prints the install log and the components' status.
 
 ```bash
-demo_install() {
-  local z script=zz-demo-install.sh
-  local -a names=()
-  for z in "$@"; do
-    docker cp "$z" satori-demo:/tmp/ || return 1
-    names+=("/tmp/$(basename "$z")")
-  done
-  printf '%s\n' '#!/bin/bash' \
-    "nuxeoctl mp-install ${names[*]} --accept=true > /var/log/nuxeo/demo-install.log 2>&1 || echo 'demo install failed: see /var/log/nuxeo/demo-install.log'" \
-    'exit 0' > "$DEMO/$script"
-  chmod 755 "$DEMO/$script"
-  docker cp "$DEMO/$script" satori-demo:/docker-entrypoint-initnuxeo.d/ || return 1
-  echo "Restarting satori-demo to install ${names[*]}"
-  docker restart satori-demo > /dev/null || return 1
-  sleep 15
-  until curl -fs -o /dev/null http://localhost:8090/nuxeo/runningstatus; do sleep 5; done
-  docker exec -u 0 satori-demo rm -f "/docker-entrypoint-initnuxeo.d/$script"
-  docker exec satori-demo sed -n '/Dependency resolution/,$p' /var/log/nuxeo/demo-install.log
-  docker exec satori-demo sh -c 'grep "Component Loading Status" /var/log/nuxeo/server.log | tail -1'
-}
+cat > "$HOME/satori-demo/demo-install.sh" <<'EOF'
+#!/bin/bash
+# Installs Marketplace zips on satori-demo. nuxeoctl refuses while the server runs, so the zips go
+# to a one-off script the image runs at its next start, which always ends with exit 0.
+[ $# -gt 0 ] || { echo "usage: demo-install.sh <zip>..." >&2; exit 2; }
+script=zz-demo-install.sh
+names=()
+for z in "$@"; do
+  docker cp "$z" satori-demo:/tmp/ || exit 1
+  names+=("/tmp/$(basename "$z")")
+done
+printf '%s\n' '#!/bin/bash' \
+  "nuxeoctl mp-install ${names[*]} --accept=true > /var/log/nuxeo/demo-install.log 2>&1 || echo 'demo install failed: see /var/log/nuxeo/demo-install.log'" \
+  'exit 0' > "$HOME/satori-demo/$script"
+chmod 755 "$HOME/satori-demo/$script"
+docker cp "$HOME/satori-demo/$script" satori-demo:/docker-entrypoint-initnuxeo.d/ || exit 1
+echo "Restarting satori-demo to install ${names[*]}"
+docker restart satori-demo > /dev/null || exit 1
+sleep 15
+until curl -fs -o /dev/null http://localhost:8090/nuxeo/runningstatus; do sleep 5; done
+docker exec -u 0 satori-demo rm -f "/docker-entrypoint-initnuxeo.d/$script"
+docker exec satori-demo sed -n '/Dependency resolution/,$p' /var/log/nuxeo/demo-install.log
+docker exec satori-demo sh -c 'grep "Component Loading Status" /var/log/nuxeo/server.log | tail -1'
+EOF
+chmod +x "$HOME/satori-demo/demo-install.sh"
 ```
 
 ```bash
-demo_install "$DEMO"/packages/nuxeo-agentic-ui-package-*.zip
+"$HOME/satori-demo/demo-install.sh" "$HOME/satori-demo"/packages/nuxeo-agentic-ui-package-*.zip
 ```
 
 **You should see this.** The server was back in 39 seconds.
@@ -200,11 +218,11 @@ The 401 that `curl` gets at the same address is expected. It carries the small s
 a browser to the sign-in page, and `curl` does not run it.
 
 ```bash
-curl -s -u "$NUXEO_USER:$NUXEO_PASS" http://localhost:8090/nuxeo/agentic-ui-apps/apps.json
+curl -s -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" http://localhost:8090/nuxeo/agentic-ui-apps/apps.json
 ```
 
 ```bash
-curl -s -u "$NUXEO_USER:$NUXEO_PASS" http://localhost:8090/nuxeo/agentic-ui-apps/diagnostics.json
+curl -s -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" http://localhost:8090/nuxeo/agentic-ui-apps/diagnostics.json
 ```
 
 You should see `"apps" : [ ]`. The diagnostics name the package's version, its core bundle's,
@@ -212,63 +230,151 @@ Nuxeo's (2025.26.16), and every installed package with its state.
 
 ## 3. The customer's configuration repository
 
-A customer makes it once, by following Nuxeo's guide, and keeps it in their own GitHub. Everyone
-after that clones it. Here, make it, push it, and clone it, as a customer would.
+A customer starts it once, by following Nuxeo's guide, and keeps it in their own GitHub. After
+that, each developer clones it and makes their clone ready for development. Here you do both, as a
+customer would: [3a](#3a-start-the-repository-once) once, then
+[3b](#3b-make-a-clone-ready-for-development-for-each-developer).
 
-**Make it, once,** with `@nuxeo/satori-cli` from Nuxeo's npm registry, 0.4.0 or later. It needs
-no token:
+**What gets installed, and where.** Nothing is installed globally, and nothing comes from Nuxeo
+Satori UI's repository. The repository installs one package, `@nuxeo/satori-cli`, as its dev
+dependency, from Nuxeo's npm registry, which needs no token. That one package holds everything the
+repository needs:
+
+| In `@nuxeo/satori-cli`              | What it is for                                                                                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the command `satori`                | `validate`, `build`, `version`, `connect` and the rest. Run it from `./node_modules/.bin` or through `npm run`, never `npx satori`, which fetches whatever npm's own registry has under that name. |
+| the MCP server, `satori mcp`        | `nuxeo-satori`, which the agent uses to read the server's model and to write files, keeping a write only when the package then passes `validate`.                                                  |
+| the app builder skill and its rules | Written into `.claude/skills/`, `.cursor/skills/`, `.agent/skills/`, `AGENTS.md` and `CLAUDE.md` by `create`, and refreshed by `satori agents sync`.                                               |
+| `knowledge/` and `examples/`        | The reference the agent reads: the package's files, recipes, the theme tokens, and worked example apps.                                                                                            |
+
+### 3a. Start the repository, once
+
+One person does this, on a machine with Node 24 or later, git, and the GitHub CLI signed in.
+
+**1. Scaffold it** with `@nuxeo/satori-cli` 0.4.0 or later:
 
 ```bash
-cd "$DEMO"
+cd "$HOME/satori-demo"
 npx --@nuxeo:registry=https://packages.nuxeo.com/repository/npm-public/ @nuxeo/satori-cli@alpha create acme-satori --name acme-config --owner acme
 ```
 
-`create` writes the repository:
+`--name` is the package's name, which becomes the Marketplace package's. `--owner` prefixes its
+Nuxeo component, `acme.config.acme-config`, so that it collides with nothing of Nuxeo's. The folder
+must be new or empty. `create` writes the repository:
 
 - the package `config-packages/acme-config/`;
+- `package.json`, with the tool as a dev dependency pinned to this version and the scripts
+  `validate` and `build`;
+- `.npmrc`, which sends npm to Nuxeo's registry for the `@nuxeo` scope, and holds nothing secret;
 - `AGENTS.md`, and `CLAUDE.md`, which imports it;
 - the app builder skill, in `.claude/skills/` and the other IDEs' folders;
-- the MCP server `nuxeo-satori`, in `.mcp.json`;
+- the MCP server `nuxeo-satori`, in `.mcp.json` and `.cursor/mcp.json`, with no credentials in it;
 - `.claude/settings.json`, which approves the server, allows the agent the checks and builds, and
   denies it the local credentials and Claude's own file tools on the package;
-- a CI workflow.
+- `.gitignore`, which keeps out `node_modules/`, `dist/`, `tmp/` and `.claude/settings.local.json`;
+- the CI workflow, `.github/workflows/satori.yml`.
+
+**2. Install the tool into it,** and check that the new package passes before anything changes:
 
 ```bash
-cd "$DEMO/acme-satori"
-git init
+cd "$HOME/satori-demo/acme-satori"
+git init -b main
 npm install
+npm run validate
+```
+
+`npm install` fetches the tool through `.npmrc` and writes `package-lock.json`. `validate` answers
+`the package passes every step`. Name the branch `main`: the workflow runs on pushes to `main`, and
+a git that defaults to `master` would push a branch it never runs on.
+
+**3. Commit it, and push it to a new private repository:**
+
+```bash
+cd "$HOME/satori-demo/acme-satori"
 git add . && git commit -m "A Nuxeo Satori configuration repository"
 gh repo create acme-satori --private --source . --push
 ```
 
-`npm install` fetches the tool through the `.npmrc` `create` wrote, and writes the
-`package-lock.json` that is committed with it. The repository's CI installs from that file with
-`npm ci`, and so does everyone who clones it.
+Without the GitHub CLI, make an empty repository on GitHub, with no README, `.gitignore` or
+licence, then run `git remote add origin <its URL>` and `git push -u origin main`.
 
-**Clone it, as everyone after that does:**
+Commit `package-lock.json`: CI and every clone install from it, with `npm ci`, so everyone runs the
+same version of the tool.
+
+**4. Optional: protect `main`.** The workflow's check, `Validate and build`, runs on every pull
+request. A rule on `main` that requires pull requests and that check means nothing merges unless
+it validates and builds.
+
+### 3b. Make a clone ready for development, for each developer
+
+Each developer does this once, on a machine with Node 24 or later, git, and the Claude desktop app
+or another AI IDE that reads `AGENTS.md` and `.mcp.json`.
+
+**1. Clone it:**
 
 ```bash
-cd "$DEMO" && gh repo clone acme-satori acme-satori-clone && cd acme-satori-clone
+cd "$HOME/satori-demo" && gh repo clone acme-satori acme-satori-clone && cd acme-satori-clone
 ```
 
+**2. Install the tool, exactly as the lockfile pins it:**
+
 ```bash
+cd "$HOME/satori-demo/acme-satori-clone"
 npm ci
 ```
 
-**Connect it to the server, once, in a terminal.** The Claude desktop app reads no shell profile,
+`npm ci`, not `npm install`: it installs what `package-lock.json` pins, and changes nothing.
+
+**3. Check the clone:**
+
+```bash
+cd "$HOME/satori-demo/acme-satori-clone"
+./node_modules/.bin/satori agents sync --check
+npm run validate
+```
+
+**4. Connect it to the server, once, in a terminal.** The Claude desktop app reads no shell profile,
 so the MCP server takes the server and the account from `.claude/settings.local.json`:
 
 ```bash
+cd "$HOME/satori-demo/acme-satori-clone"
 ./node_modules/.bin/satori connect --server http://localhost:8090 --user Administrator
+./node_modules/.bin/satori connect --check
 ```
 
 It asks for the password without showing it, and checks it against the server. It writes the file
-only if git ignores it: `create`'s `.gitignore` does. In the trial it answered
-`http://localhost:8090 answers as Administrator`, at mode `-rw-------`.
+only if git ignores it: `create`'s `.gitignore` does. Never commit that file, and never give the
+password to the agent. In a terminal IDE that starts the MCP server from your shell, exporting
+`NUXEO_URL`, `NUXEO_USER` and `NUXEO_PASS` does the same.
+
+**The clone is ready for development when:**
+
+| Check                                            | Answer                                                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `node --version`                                 | `v24` or later                                                                                        |
+| `./node_modules/.bin/satori agents sync --check` | `the agent files are those @nuxeo/satori-cli 0.4.0 writes`                                            |
+| `npm run validate`                               | `the package passes every step`                                                                       |
+| `./node_modules/.bin/satori connect --check`     | `http://localhost:8090 answers as Administrator, from .claude/settings.local.json, which git ignores` |
+
+In the trial, `connect` wrote the file at mode `-rw-------`. Opening the clone in the Claude app,
+and trusting the folder, is step 4.
+
+**Upgrading the tool later** is one person's change, in a pull request. `@alpha` takes the newest
+version published; for a given one, write it instead, such as `@nuxeo/satori-cli@0.4.0`:
+
+```bash
+cd "$HOME/satori-demo/acme-satori-clone"
+npm install --save-dev --save-exact @nuxeo/satori-cli@alpha
+./node_modules/.bin/satori agents sync
+```
+
+Commit `package.json`, `package-lock.json` and the agent files `agents sync` rewrote. Everyone else
+then runs `npm ci` again. [Upgrading](customer-config-repository.md#8-upgrading-bump-the-version)
+in the customer guide adds `upgrade-check`, which holds the package to the one installed now.
 
 ## 4. Build the Payers app, by prompting the Claude app
 
-Open `$DEMO/acme-satori-clone` in the Claude desktop app's Code tab:
+Open `~/satori-demo/acme-satori-clone` in the Claude desktop app's Code tab:
 
 1. **Trust the folder** when Claude asks. Until it is trusted, Claude ignores
    `.claude/settings.json` and does not load the skill.
@@ -331,6 +437,7 @@ the queue's file had none: `app-queue` writes no facets. The reference now makes
 their own, which this prompt asks for. Read the queue file after it:
 
 ```bash
+cd "$HOME/satori-demo/acme-satori-clone"
 grep -c '"facets"' config-packages/acme-config/bundle/agentic-ui-config/queues/claims-to-review.json
 ```
 
@@ -340,6 +447,7 @@ Each write went through the MCP server's tools, or `satori tool`, and was kept o
 package then passed `satori validate`'s steps. Check it yourself:
 
 ```bash
+cd "$HOME/satori-demo/acme-satori-clone"
 git status --short
 ./node_modules/.bin/satori validate config-packages/acme-config --kits config-packages
 ```
@@ -356,6 +464,7 @@ In the trial, `git status` listed these, all from the agent:
 ## 6. Push the repository
 
 ```bash
+cd "$HOME/satori-demo/acme-satori-clone"
 git add -A && git commit -m "Acme Claims: members, claims and cases" && git push
 ```
 
@@ -366,6 +475,7 @@ repository was not pushed.
 ## 7. Build the configuration package
 
 ```bash
+cd "$HOME/satori-demo/acme-satori-clone"
 npm run build
 ```
 
@@ -377,13 +487,14 @@ CI artifact of step 6 is the same zip.
 The app's group, with you in it, so that the app is served to you:
 
 ```bash
-curl -s -o /dev/null -w "claims-adjusters: %{http_code}\n" -u "$NUXEO_USER:$NUXEO_PASS" -H 'Content-Type: application/json' \
+curl -s -o /dev/null -w "claims-adjusters: %{http_code}\n" -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" -H 'Content-Type: application/json' \
   -X POST http://localhost:8090/nuxeo/api/v1/group \
   -d "{\"entity-type\":\"group\",\"groupname\":\"claims-adjusters\",\"grouplabel\":\"Claims adjusters\",\"memberUsers\":[\"$NUXEO_USER\"]}"
 ```
 
 ```bash
-demo_install dist/acme-config-1.0.0.zip
+cd "$HOME/satori-demo/acme-satori-clone"
+"$HOME/satori-demo/demo-install.sh" dist/acme-config-1.0.0.zip
 ```
 
 In the trial: `Installing acme-config-1.0.0`, then
@@ -392,8 +503,8 @@ In the trial: `Installing acme-config-1.0.0`, then
 **What the server serves now.** Each was checked in the trial:
 
 ```bash
-for t in Member Claim Case; do echo "$t: $(curl -s -o /dev/null -w '%{http_code}' -u "$NUXEO_USER:$NUXEO_PASS" http://localhost:8090/nuxeo/api/v1/config/types/$t)"; done
-curl -s -u "$NUXEO_USER:$NUXEO_PASS" http://localhost:8090/nuxeo/agentic-ui-apps/apps.json
+for t in Member Claim Case; do echo "$t: $(curl -s -o /dev/null -w '%{http_code}' -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" http://localhost:8090/nuxeo/api/v1/config/types/$t)"; done
+curl -s -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" http://localhost:8090/nuxeo/agentic-ui-apps/apps.json
 ```
 
 You should see:
@@ -407,9 +518,9 @@ You should see:
 
 ```bash
 B=http://localhost:8090/nuxeo/api/v1; H='Content-Type: application/json'
-curl -s -u "$NUXEO_USER:$NUXEO_PASS" -H "$H" -X POST "$B/path/default-domain/workspaces" -d '{"entity-type":"document","type":"Workspace","name":"acme-claims","properties":{"dc:title":"Acme claims"}}' > /dev/null
-M=$(curl -s -u "$NUXEO_USER:$NUXEO_PASS" -H "$H" -X POST "$B/path/default-domain/workspaces/acme-claims" -d '{"entity-type":"document","type":"Member","name":"m-1001","properties":{"dc:title":"Dana Lee","member:memberId":"M-1001","member:fullName":"Dana Lee","member:plan":"Gold","member:status":"Active"}}' | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).uid')
-curl -s -u "$NUXEO_USER:$NUXEO_PASS" -H "$H" -X POST "$B/path/default-domain/workspaces/acme-claims" -d "{\"entity-type\":\"document\",\"type\":\"Claim\",\"name\":\"c-5001\",\"properties\":{\"dc:title\":\"CLM-5001\",\"claim:claimNumber\":\"CLM-5001\",\"claim:member\":\"$M\",\"claim:amount\":12500,\"claim:status\":\"Submitted\",\"claim:priority\":\"High\"}}" > /dev/null
+curl -s -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" -H "$H" -X POST "$B/path/default-domain/workspaces" -d '{"entity-type":"document","type":"Workspace","name":"acme-claims","properties":{"dc:title":"Acme claims"}}' > /dev/null
+M=$(curl -s -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" -H "$H" -X POST "$B/path/default-domain/workspaces/acme-claims" -d '{"entity-type":"document","type":"Member","name":"m-1001","properties":{"dc:title":"Dana Lee","member:memberId":"M-1001","member:fullName":"Dana Lee","member:plan":"Gold","member:status":"Active"}}' | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).uid')
+curl -s -u "${NUXEO_USER:?run step 0}:${NUXEO_PASS:?run step 0}" -H "$H" -X POST "$B/path/default-domain/workspaces/acme-claims" -d "{\"entity-type\":\"document\",\"type\":\"Claim\",\"name\":\"c-5001\",\"properties\":{\"dc:title\":\"CLM-5001\",\"claim:claimNumber\":\"CLM-5001\",\"claim:member\":\"$M\",\"claim:amount\":12500,\"claim:status\":\"Submitted\",\"claim:priority\":\"High\"}}" > /dev/null
 ```
 
 The property names, `member:…` and `claim:…`, are those the agent wrote; `content-model.json`
@@ -420,11 +531,11 @@ CLM-5001, with its status and priority aggregations.
 home, "Claims to review", CLM-5001's record page, and the Acme colours. Not looked at in a browser
 in the trial.
 
-**Each change after that:** prompt the agent, then
+**Each change after that:** prompt the agent, then, in the clone's folder,
 
 1. raise the version: `./node_modules/.bin/satori version config-packages/acme-config patch`;
 2. `npm run build`;
-3. `demo_install dist/acme-config-<version>.zip`;
+3. `"$HOME/satori-demo/demo-install.sh" dist/acme-config-<version>.zip`;
 4. commit and push.
 
 ## 9. Removing everything
@@ -439,7 +550,7 @@ curl -s -X DELETE http://localhost:9200/nuxeo-satori-demo-audit
 ```
 
 ```bash
-mv "$DEMO" ~/.Trash/
+mv "$HOME/satori-demo" ~/.Trash/
 ```
 
 `-v` removes the container's three volumes: its data, its logs and its `/tmp`. Nothing on `nuxeo`
@@ -448,6 +559,9 @@ this demo only, delete it there yourself.
 
 ## If something goes wrong
 
+- **A command stops with `NUXEO_USER: run step 0`, or `NUXEO_CLID: run the block above`.** You
+  are in another terminal than the one you started in. Run step 0 there again, and for
+  `NUXEO_CLID`, step 1's block that reads it.
 - **`docker run` says the name `/satori-demo` is in use.** Run step 9 first.
 - **The container stops at its first start.** Run `docker logs --tail 50 satori-demo`.
   `Registration required` means there is no `NUXEO_CLID`.
@@ -455,7 +569,7 @@ this demo only, delete it there yourself.
   it.
 - **The agent says a server read refuses for missing credentials.** Run `satori connect` again in
   a terminal, then `/mcp` in Claude.
-- **`demo_install` printed `demo install failed`.** Read
+- **`demo-install.sh` printed `demo install failed`.** Read
   `docker exec satori-demo cat /var/log/nuxeo/demo-install.log`. A package at a version already
   installed is skipped: raise it with `satori version`.
 - **No app is listed.** Check that you are in `claims-adjusters` (`apps.json`), then reload the app.
@@ -472,7 +586,11 @@ On macOS, Docker Desktop, Nuxeo 2025.26.16, Node 24 or later and Claude Code 2.1
   - once 0.4.0 was published, at 10:09 UTC, step 3's registry commands with no token: `create`,
     `npm install` (0.4.0 in the lock), `agents sync --check`, `validate` and `satori tool --list`;
   - `satori connect` against the server;
-  - `agents sync --check` in step.
+  - `agents sync --check` in step;
+  - on 1 December 2026, 3a's steps 1 and 2 again from the registry, on Node 25.2: `create` with
+    0.4.0; `npm install` added one package, 0.4.0 from Nuxeo's registry, and the lockfile has no
+    entry specific to an OS or a CPU, so one written on macOS installs on CI's Linux; `validate`
+    passed; `agents sync --check` in step.
 - **Step 4, headless,** through `claude -p` in the repository, under an organisation policy that
   blocks the MCP server, so through `satori tool`:
   - the repository's settings and the local file's `env` were given with `--settings`, as a
@@ -492,7 +610,17 @@ On macOS, Docker Desktop, Nuxeo 2025.26.16, Node 24 or later and Claude Code 2.1
   - the server served the three types, their layouts, the app to its group, and the branding;
   - a claim created on it was listed by the queue's page provider, with aggregations.
 - **Step 9:** the container, its volumes and both indices were removed.
+- **On 2 December 2026, every block in a fresh terminal,** with nothing from step 0 set, and
+  `docker` and `curl` replaced by stand-ins that only recorded their calls:
+  - all 35 blocks parse in zsh and in bash;
+  - each block that sends the account stops with `NUXEO_USER: run step 0` and sends nothing,
+    whether run whole or pasted line by line, and runs once step 0 is done;
+  - `docker run` stops without `NUXEO_CLID`, and mounts `~/satori-demo/conf.d` with it;
+  - `demo-install.sh` refuses to run with no zip, and, run from another folder, makes the calls
+    the earlier `demo_install` function made, in the same order.
 - **Not run or not seen:**
+  - step 3's `git init -b main`, its push to GitHub, the rule on `main`, and 3b's clone and
+    `npm ci`;
   - the desktop app's window;
   - prompt 3;
   - step 6's push and its CI run;
