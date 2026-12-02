@@ -69,9 +69,15 @@
         },
         "value": { "type": "double" },
         "signed": { "type": "boolean" },
-        "start": { "type": "date" },
+        "start": {
+          "type": "date",
+          "constraints": [{ "name": "NotNullConstraint", "parameters": {} }]
+        },
         "end": { "type": "date" },
-        "keywords": { "type": "string[]" },
+        "keywords": {
+          "type": "string[]",
+          "itemConstraints": [{ "name": "NotNullConstraint", "parameters": {} }]
+        },
         "billingAddress": {
           "type": "complex",
           "fields": { "street": "string", "city": "string", "zip": "string", "country": "string" }
@@ -85,8 +91,29 @@
             "attachment": "blob"
           }
         },
-        "scan": { "type": "blob" },
-        "notes": { "type": "string" }
+        "scan": {
+          "type": "blob",
+          "constraints": [{ "name": "NotNullConstraint", "parameters": {} }]
+        },
+        "notes": { "type": "string" },
+        "owner": {
+          "type": "string",
+          "constraints": [
+            {
+              "name": "userManagerResolver",
+              "parameters": { "includeUsers": "true", "includeGroups": "false" }
+            }
+          ]
+        },
+        "approvers": {
+          "type": "string[]",
+          "itemConstraints": [
+            {
+              "name": "userManagerResolver",
+              "parameters": { "includeUsers": "false", "includeGroups": "true" }
+            }
+          ]
+        }
       }
     },
     {

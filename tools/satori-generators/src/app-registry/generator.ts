@@ -1,6 +1,7 @@
 import { formatFiles, type Tree } from '@nx/devkit';
 
 import {
+  checkCommand,
   contributeApp,
   readAppPackage,
   uncontributeMissingLayouts,
@@ -56,7 +57,7 @@ ${
 ${changes.length > 0 ? `${changes.join('\n')}\n` : ''}
 On a server, the registry serves it after sign-in to the groups its app.json names. Check it with:
 
-  npm run app-package -- ${pkg.root} --platform <platform version>
+  ${checkCommand(pkg.root)}
 `);
   };
 }

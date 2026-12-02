@@ -467,6 +467,24 @@ describe('writePackage, refusing before anything runs', () => {
     expect(fingerprint(root)).toEqual(before);
   });
 
+  it('tells a generator where the server runs, for the commands it names next', async () => {
+    const asked: unknown[] = [];
+    const stopped: WriteOptions = {
+      ...NEVER,
+      generate: async ({ request }) => {
+        asked.push(request.host);
+        return { error: 'stopped here', said: [] };
+      },
+    };
+    const message = await refusal(
+      { changes: [{ kind: 'generator', generator: 'app-registry' }] },
+      stopped,
+    );
+    expect(message).toContain('app-registry refused: stopped here');
+    // In this repository; bundled into @nuxeo/satori-cli, `configuration` (host.ts).
+    expect(asked).toEqual(['repository']);
+  });
+
   it('refuses a package that does not exist, unless app-package makes it', async () => {
     expect(
       await refusal({ package: join(packages, 'not-yet'), changes: writing(LABELS) }),

@@ -10,7 +10,8 @@ import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import appPackageGenerator from '../app-package/generator';
-import { CONTRACTS_MODEL } from '../app-package/testing/scaffold';
+import { GENERATOR_HOST } from '../app-package/package-files';
+import { CONTRACTS_MODEL, PAYERS_MODEL } from '../app-package/testing/scaffold';
 import appLayoutGenerator, { type AppLayoutSchema } from './generator';
 
 const ROOT = 'business-apps/packages/acme-contracts';
@@ -90,7 +91,56 @@ describe('app-layout generator', () => {
       },
       // `contract:scan`, a file, is left out.
       'contract:notes',
+      // A userManagerResolver: a user's name; a group's, on each item, when it takes no users.
+      { field: 'contract:owner', widget: 'user' },
+      { field: 'contract:approvers', widget: 'group' },
     ]);
+  });
+
+  it("shows Nuxeo's own user fields as users, when --schemas shows Dublin Core", async () => {
+    await generate({ type: 'Claim', model: PAYERS_MODEL, schemas: 'dublincore' });
+    const [card] = layoutOf(tree, 'Claim')['cards'] as { fields: unknown[] }[];
+    // As the server exports dc:creator, dc:lastContributor and dc:contributors: users each.
+    expect(card.fields).toContainEqual({ field: 'dc:creator', widget: 'user' });
+    expect(card.fields).toContainEqual({ field: 'dc:lastContributor', widget: 'user' });
+    expect(card.fields).toContainEqual({ field: 'dc:contributors', widget: 'user' });
+  });
+
+  it("names the commands of where it runs: this repository's, or satori's in a configuration repository", async () => {
+    const said = async (options: Partial<AppLayoutSchema>): Promise<string> => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        (await generate(options))();
+        return log.mock.calls.map((call) => call.join(' ')).join('\n');
+      } finally {
+        log.mockRestore();
+      }
+    };
+    expect(await said({})).toContain(
+      `npm run app-package -- ${ROOT} --platform <platform version> --model <content-model.json>`,
+    );
+    await appPackageGenerator(tree, {
+      name: 'acme-claims',
+      owner: 'acme',
+      directory: 'config-packages',
+      platform: '>=0.2.0 <1.0.0',
+    });
+    const host = globalThis as { [GENERATOR_HOST]?: unknown };
+    host[GENERATOR_HOST] = 'configuration';
+    let output: string;
+    try {
+      output = await said({ package: 'config-packages/acme-claims' });
+      // A refusal names the tool's export too.
+      await expect(
+        said({ package: 'config-packages/acme-claims', model: undefined, force: true }),
+      ).rejects.toThrow('as `satori model pull` exports it');
+    } finally {
+      delete host[GENERATOR_HOST];
+    }
+    expect(output).toContain(
+      'satori validate config-packages/acme-claims --model <content-model.json>\n',
+    );
+    expect(output).not.toMatch(/npm run|npx nx|\bnx g\b|--platform|business-apps\/packages/);
   });
 
   it('has the component contribute it, from the one place the pipeline accepts', async () => {

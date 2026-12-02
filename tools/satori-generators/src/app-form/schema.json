@@ -36,7 +36,7 @@
     },
     "required": {
       "type": "string",
-      "description": "The fields required whenever they are editable, <prefix>:<name> each, separated by commas. Each must be one the form lists."
+      "description": "The fields required whenever they are editable, <prefix>:<name> each, separated by commas, besides those the content model requires (a NotNullConstraint), which are required without it. Each must be one the form lists."
     },
     "title": {
       "type": "boolean",

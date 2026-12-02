@@ -7,9 +7,13 @@ import appLayoutGenerator from '../app-layout/generator';
 import { isWindowsDeviceName, SATORI_NAMES, titleCase } from '../config-package/generator';
 import {
   APP_ID,
+  checkCommand,
   CONFIG_ROOT,
   contributeApp,
+  generatorCommand,
+  generatorHost,
   listOption,
+  modelExportCommand,
   parseJson,
   platformRoutes,
   PLATFORM_ROUTES_FILE,
@@ -340,18 +344,39 @@ ${
 `
 }Add a record page, a form, a queue and an action:
 
-  npx nx g ./tools/satori-generators:app-layout --package=${projectRoot} --type=<Type> --model=<content-model.json>
-  npx nx g ./tools/satori-generators:app-form --package=${projectRoot} --type=<Type> --mode=edit --model=<content-model.json>
-  npx nx g ./tools/satori-generators:app-queue --package=${projectRoot} --id=<queue> --pageProvider=<page provider>
-  npx nx g ./tools/satori-generators:app-action --package=${projectRoot} --id=${appId}.<name> --transition=<transition>
+  ${generatorCommand('app-layout', projectRoot, [
+    ['type', '<Type>'],
+    ['model', '<content-model.json>'],
+  ])}
+  ${generatorCommand('app-form', projectRoot, [
+    ['type', '<Type>'],
+    ['mode', 'edit'],
+    ['model', '<content-model.json>'],
+  ])}
+  ${generatorCommand('app-queue', projectRoot, [
+    ['id', '<queue>'],
+    ['pageProvider', '<page provider>'],
+  ])}
+  ${generatorCommand('app-action', projectRoot, [
+    ['id', `${appId}.<name>`],
+    ['transition', '<transition>'],
+  ])}
 
-For a demo whose types are on no server yet, a stand-in model first:
+For a demo whose types are on no server yet, a stand-in model first${
+      generatorHost() === 'configuration'
+        ? `, once the package holds the
+development server's, ${modelExportCommand()} --out ${projectRoot}/content-model.json`
+        : ''
+    }:
 
-  npx nx g ./tools/satori-generators:app-model --package=${projectRoot} --type=<Type> --properties=<name>[:<type>],...
+  ${generatorCommand('app-model', projectRoot, [
+    ['type', '<Type>'],
+    ['properties', '<name>[:<type>],...'],
+  ])}
 
 Then check and build it:
 
-  npm run app-package -- ${projectRoot} --platform <platform version>
+  ${checkCommand(projectRoot)}
 `);
   };
 }

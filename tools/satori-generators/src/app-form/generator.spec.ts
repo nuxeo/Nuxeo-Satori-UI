@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import appLayoutGenerator from '../app-layout/generator';
 import appPackageGenerator from '../app-package/generator';
+import { GENERATOR_HOST } from '../app-package/package-files';
 import { CONTRACTS_MODEL } from '../app-package/testing/scaffold';
 import appFormGenerator, { type AppFormSchema } from './generator';
 
@@ -14,6 +15,17 @@ const formOf = (tree: Tree, type: string, mode = 'edit'): Record<string, unknown
   JSON.parse(tree.read(`${CONFIG}/layouts/${type}/${mode}.layout.json`, 'utf-8') ?? 'null');
 const labelsOf = (tree: Tree): Record<string, string> =>
   JSON.parse(tree.read(`${CONFIG}/labels/en.json`, 'utf-8') ?? 'null').labels;
+
+/** What the generator's closing message prints. */
+async function said(run: () => Promise<() => void>): Promise<string> {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  try {
+    (await run())();
+    return log.mock.calls.map((call) => call.join(' ')).join('\n');
+  } finally {
+    log.mockRestore();
+  }
+}
 
 describe('app-form generator', () => {
   let tree: Tree;
@@ -60,12 +72,18 @@ describe('app-form generator', () => {
       { field: 'contract:regions', widget: 'vocabulary', parameters: { directory: 'country' } },
       'contract:value',
       'contract:signed',
-      'contract:start',
+      // A NotNullConstraint: the model requires it.
+      { field: 'contract:start', required: true },
       'contract:end',
+      // One on each item of a list is not the list's.
       'contract:keywords',
       'contract:billingAddress',
       // `contract:lines` holds a file, and `contract:scan` is one: changed in Attachments.
       'contract:notes',
+      // A userManagerResolver: the bare name, as for a document's id. A form draws a `user` or a
+      // `group` as the stored id, and the console would say so for each.
+      'contract:owner',
+      'contract:approvers',
     ]);
     expect(cards[1].fields).toEqual(['rev:reviewer', 'rev:reviewed']);
   });
@@ -109,6 +127,45 @@ describe('app-form generator', () => {
         required: true,
       },
     ]);
+  });
+
+  it('makes the fields the model requires required, as well as those --required names', async () => {
+    const output = await said(() => generate({ required: 'dc:title,contract:start' }));
+    const [card] = formOf(tree, 'Contract')['cards'] as { fields: unknown[] }[];
+    expect(card.fields[0]).toEqual({ field: 'dc:title', required: true });
+    // Named by both: written once, and said once.
+    expect(card.fields).toContainEqual({ field: 'contract:start', required: true });
+    expect(output).toContain('Required: dc:title, contract:start\n');
+    // The model requires a file, which no form lists: said, not written, and not refused.
+    expect(output).toContain('Required by the model, not listed: contract:scan\n');
+    expect(JSON.stringify(formOf(tree, 'Contract'))).not.toContain('contract:scan');
+
+    const unnamed = await said(() => generate({ force: true }));
+    expect(unnamed).toContain("Required: contract:start (the model's)\n");
+  });
+
+  it("names the commands of where it runs: this repository's, or satori's in a configuration repository", async () => {
+    expect(await said(() => generate())).toContain(
+      `npm run app-package -- ${ROOT} --platform <platform version> --model <content-model.json>`,
+    );
+    await appPackageGenerator(tree, {
+      name: 'acme-claims',
+      owner: 'acme',
+      directory: 'config-packages',
+      platform: '>=0.2.0 <1.0.0',
+    });
+    const host = globalThis as { [GENERATOR_HOST]?: unknown };
+    host[GENERATOR_HOST] = 'configuration';
+    let output: string;
+    try {
+      output = await said(() => generate({ package: 'config-packages/acme-claims' }));
+    } finally {
+      delete host[GENERATOR_HOST];
+    }
+    expect(output).toContain(
+      'satori validate config-packages/acme-claims --model <content-model.json>\n',
+    );
+    expect(output).not.toMatch(/npm run|npx nx|\bnx g\b|--platform|business-apps\/packages/);
   });
 
   it("says every property it left out and why, Nuxeo's own schemas' too, but not the title it adds", async () => {

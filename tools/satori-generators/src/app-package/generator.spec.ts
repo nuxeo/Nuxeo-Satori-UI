@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import type { Tree } from '@nx/devkit';
 import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 import * as prettier from 'prettier';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generatorFilesDir } from '../util/generator-files-dir';
 import appPackageGenerator, { type AppPackageSchema } from './generator';
-import { platformRoutes, PLATFORM_ROUTES_FILE } from './package-files';
+import { GENERATOR_HOST, platformRoutes, PLATFORM_ROUTES_FILE } from './package-files';
 import { CONTRACTS_MODEL, validate } from './testing/scaffold';
 
 const ROOT = 'business-apps/packages/acme-contracts';
@@ -108,6 +108,40 @@ describe('app-package generator', () => {
       for (const file of rows()) expect(tree.exists(`${ROOT}/${file}`), file).toBe(true);
       expect(descriptor()).not.toMatch(/queues|actions/);
     });
+  });
+
+  it("names the next steps' commands where it runs: this repository's, or satori's", async () => {
+    const said = async (options: Partial<AppPackageSchema>): Promise<string> => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        (await generate(options))();
+        return log.mock.calls.map((call) => call.join(' ')).join('\n');
+      } finally {
+        log.mockRestore();
+      }
+    };
+    const here = await said({});
+    expect(here).toContain(
+      `npx nx g ./tools/satori-generators:app-layout --package=${ROOT} --type=<Type> --model=<content-model.json>\n`,
+    );
+    expect(here).toContain(`npm run app-package -- ${ROOT} --platform <platform version>\n`);
+    const host = globalThis as { [GENERATOR_HOST]?: unknown };
+    host[GENERATOR_HOST] = 'configuration';
+    let there: string;
+    try {
+      there = await said({ name: 'acme-claims', directory: 'config-packages' });
+    } finally {
+      delete host[GENERATOR_HOST];
+    }
+    expect(there).toContain(
+      'apply_generator { "package": "config-packages/acme-claims", "generator": "app-layout", "options": { "type": "<Type>", "model": "<content-model.json>" } }\n',
+    );
+    // app-model is refused on a package with no content model of its own: it says so first.
+    expect(there).toContain(
+      'satori model pull --out config-packages/acme-claims/content-model.json:\n',
+    );
+    expect(there).toContain('satori validate config-packages/acme-claims\n');
+    expect(there).not.toMatch(/npm run|npx nx|tools\/satori-generators|--platform|business-apps/);
   });
 
   it('writes a component ordered after Satori, with no bootstrap fragment', async () => {

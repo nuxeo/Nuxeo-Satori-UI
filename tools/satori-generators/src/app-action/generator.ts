@@ -3,6 +3,7 @@ import { formatFiles, type Tree } from '@nx/devkit';
 import {
   addLabels,
   appContributionSaid,
+  checkCommand,
   contributeApp,
   humanize,
   ID,
@@ -277,12 +278,12 @@ ${pruned.length > 0 ? `  No longer offered by ${pruned.join(', ')}\n` : ''}${kep
 ${options.operation} must be on the deployment's allow-list: the pipeline refuses every operation
 it is not given one for. Check it with:
 
-  npm run app-package -- ${pkg.root} --platform <platform version> --allow-list <allow-list.json>
+  ${checkCommand(pkg.root, { allowList: true })}
 `
         : `
 Check it with:
 
-  npm run app-package -- ${pkg.root} --platform <platform version>
+  ${checkCommand(pkg.root)}
 `
     }`);
   };

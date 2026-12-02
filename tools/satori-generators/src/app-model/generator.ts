@@ -7,11 +7,15 @@ import { NUXEO_SCHEMAS, TYPE } from '../app-layout/generator';
 import {
   addLabels,
   attribute,
+  checkCommand,
   contributeApp,
+  generatorCommand,
+  generatorHost,
   humanize,
   isRecord,
   listOption,
   markupOnly,
+  modelExportCommand,
   parseJson,
   readAppPackage,
   writeJson,
@@ -790,7 +794,7 @@ function describedFacets(
     if (brought === undefined && PLATFORM_FACETS.has(facet)) brought = [];
     if (brought === undefined) {
       throw new Error(
-        `--facets: "${facet}" is not one of Nuxeo's own facets that bring no schema (${[...PLATFORM_FACETS].join(', ')}), and no content model given describes it. Give --model, one that does, such as the model of a server with the add-on that registers it, exported into the checkout's tmp/ with npm run app-package:model.`,
+        `--facets: "${facet}" is not one of Nuxeo's own facets that bring no schema (${[...PLATFORM_FACETS].join(', ')}), and no content model given describes it. Give --model, one that does, such as the model of a server with the add-on that registers it, ${generatorHost() === 'configuration' ? 'written by satori model pull' : "exported into the checkout's tmp/ with npm run app-package:model"}.`,
       );
     }
     found.set(facet, brought);
@@ -1532,11 +1536,14 @@ ${properties.length > 0 ? `  Heading:        ${heading} in labels/en.json, the P
 ${search ? `\nA queue on ${pageProvider} filters by these aggregates: give app-queue --facets, each by its id\nor by its property, ${search.aggregates.map((aggregate) => aggregate.property).join(',')}, which writes each facet and its name. A home's\nfigure may count one's buckets.\n` : ''}
 Lay the type out against the content model beside it:
 
-  npx nx g ./tools/satori-generators:app-layout --package=${pkg.root} --type=${type} --model=${modelJson}
-  npm run app-package -- ${pkg.root} --platform <platform version> --model ${modelJson}
+  ${generatorCommand('app-layout', pkg.root, [
+    ['type', type],
+    ['model', modelJson],
+  ])}
+  ${checkCommand(pkg.root, { model: modelJson })}
 
 Nothing is installed: installing the package into a Nuxeo is the person's decision. Once it is,
-export the server's own model with npm run app-package:model, and use that.
+export the server's own model with ${modelExportCommand()}, and use that.
 `);
   };
 }

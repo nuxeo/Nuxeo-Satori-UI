@@ -2329,9 +2329,23 @@ async function mcpOutside(outside, bin, repository, tools) {
     )
       fail('validate_package, outside the repository', 'the scaffold did not pass', valid.text);
     else held++;
-    // A generator's write, kept: the bundled generators run confined, on the model in tmp/.
+    // A generator's write, kept: the bundled generators run confined, on the model in tmp/. The
+    // Payers model, with what Studio writes for a field marked required, a NotNullConstraint, on
+    // claim:number, and a user's name, a userManagerResolver as dc:creator has, on claim:adjuster.
     mkdirSync(join(repository, 'tmp'), { recursive: true });
-    cpSync(join(PAYERS, 'content-model.json'), join(repository, 'tmp', 'content-model.json'));
+    const studio = JSON.parse(readFileSync(join(PAYERS, 'content-model.json'), 'utf8'));
+    const claimFields = studio.schemas.find((schema) => schema.name === 'claim').fields;
+    claimFields.number.constraints.push({
+      'entity-type': 'validation_constraint',
+      name: 'NotNullConstraint',
+      parameters: {},
+    });
+    claimFields.adjuster.constraints.push({
+      'entity-type': 'validation_constraint',
+      name: 'userManagerResolver',
+      parameters: { includeUsers: 'true', validation: 'false', includeGroups: 'false' },
+    });
+    writeFileSync(join(repository, 'tmp', 'content-model.json'), JSON.stringify(studio));
     const generated = await session.call('apply_generator', {
       package: 'config-packages/acme-claims',
       generator: 'app-package',
@@ -2363,6 +2377,85 @@ async function mcpOutside(outside, bin, repository, tools) {
         'apply_generator app-package, outside the repository',
         'the package was not written',
         generated.text,
+      );
+    else held++;
+    const claimLayout = (mode) =>
+      JSON.parse(
+        readFileSync(
+          join(
+            repository,
+            'config-packages',
+            'acme-claims',
+            'bundle',
+            'agentic-ui-config',
+            'layouts',
+            'Claim',
+            `${mode}.layout.json`,
+          ),
+          'utf8',
+        ),
+      );
+    const fieldsOf = (layout) => (layout?.cards ?? []).flatMap((card) => card.fields);
+    // Its record page shows the user field as a user; the control, claim:number, is the bare name.
+    const page = generated.json?.written === true ? fieldsOf(claimLayout('view')) : [];
+    if (
+      !page.some((field) => field?.field === 'claim:adjuster' && field.widget === 'user') ||
+      !page.includes('claim:number')
+    )
+      fail(
+        'apply_generator app-package, outside the repository',
+        'claim:adjuster, a userManagerResolver, is not a user widget, or claim:number is not bare',
+        JSON.stringify(page),
+      );
+    else held++;
+    // What it says next names the tool's commands, and none of this repository's: its closing
+    // message, and app-layout's, which it runs. The control is the repository runner's answer, in
+    // "One generator", which names npm run app-package.
+    const printed = (answer) => (answer.json?.generatorOutput ?? []).join('\n');
+    const repositoryCommands = REPOSITORY_ONLY.filter(([pattern]) =>
+      pattern.test(printed(generated)),
+    ).map(([, why]) => why);
+    if (
+      repositoryCommands.length > 0 ||
+      !printed(generated).includes(
+        'satori validate config-packages/acme-claims --model <content-model.json>',
+      ) ||
+      !printed(generated).includes(
+        'apply_generator { "package": "config-packages/acme-claims", "generator": "app-form"',
+      )
+    )
+      fail(
+        "apply_generator app-package's closing message, outside the repository",
+        repositoryCommands.length > 0
+          ? repositoryCommands.join('; ')
+          : 'it names neither satori validate nor apply_generator',
+        printed(generated),
+      );
+    else held++;
+    // Its Edit form, on the same model: claim:number required, since the model requires it, and no
+    // other field, none of which the model requires or the call names; claim:adjuster the bare
+    // name, since a form draws a user as its stored id.
+    const form = await session.call('apply_generator', {
+      package: 'config-packages/acme-claims',
+      generator: 'app-form',
+      options: { type: 'Claim', mode: 'edit', model: 'tmp/content-model.json' },
+    });
+    const formFields = form.json?.written === true ? fieldsOf(claimLayout('edit')) : [];
+    const required = formFields
+      .filter((field) => field?.required === true)
+      .map((field) => field.field);
+    if (
+      JSON.stringify(required) !== JSON.stringify(['claim:number']) ||
+      !formFields.includes('claim:adjuster') ||
+      !printed(form).includes(
+        'satori validate config-packages/acme-claims --model <content-model.json>',
+      ) ||
+      REPOSITORY_ONLY.some(([pattern]) => pattern.test(printed(form)))
+    )
+      fail(
+        'apply_generator app-form, outside the repository',
+        `required ${JSON.stringify(required)}, not ["claim:number"], or claim:adjuster not the bare name, or its message names this repository's command`,
+        form.text,
       );
     else held++;
     // A write with an unregistered widget, on the package just written: refused, nothing changed.
@@ -2626,7 +2719,9 @@ function oneGenerator(tool) {
     ['app-registry', { ...pkg }],
   ];
   let count = 0;
-  const run = (runner, root, generator, options) => {
+  /** How many generators' answers name npm run app-package here: the control on what they say there. */
+  let checkedHere = 0;
+  const run = (runner, root, generator, options, host = undefined) => {
     const folder = join(work, String(++count));
     const treeRoot = join(folder, 'tree');
     mkdirSync(treeRoot, { recursive: true });
@@ -2646,6 +2741,7 @@ function oneGenerator(tool) {
         packagePath,
         staging,
         answer,
+        ...(host === undefined ? {} : { host }),
       }),
     );
     const ran = node([runner, request], {
@@ -2696,6 +2792,40 @@ function oneGenerator(tool) {
         fail('the control on one generator', 'another print width answered the same');
       else held++;
     }
+    // Told it runs in a configuration repository, as satori mcp tells it: the same files, and what
+    // it says next names the tool's commands and none of this repository's. The control is this
+    // repository's answer, which names npm run app-package wherever the other names satori validate.
+    let configured = null;
+    try {
+      configured = JSON.parse(run(bundledRunner, carried, generator, options, 'configuration'));
+    } catch {
+      // Said below.
+    }
+    const saidHere = answer.said.join('\n');
+    const saidThere = (configured?.said ?? []).join('\n');
+    const repositoryCommands = REPOSITORY_ONLY.filter(([pattern]) => pattern.test(saidThere)).map(
+      ([, why]) => why,
+    );
+    const checks = saidHere.includes(`npm run app-package -- ${packagePath} --platform`);
+    if (checks) checkedHere++;
+    if (
+      configured === null ||
+      JSON.stringify(configured.changes) !== JSON.stringify(answer.changes) ||
+      repositoryCommands.length > 0 ||
+      checks !== saidThere.includes(`satori validate ${packagePath}`)
+    )
+      fail(
+        `one generator, ${generator}, in a configuration repository`,
+        configured === null
+          ? 'no answer'
+          : JSON.stringify(configured.changes) !== JSON.stringify(answer.changes)
+            ? 'it wrote other files than in this repository'
+            : repositoryCommands.length > 0
+              ? repositoryCommands.join('; ')
+              : 'it does not name satori validate where this repository names npm run app-package',
+        `${saidHere.slice(0, 1500)}\n---\n${saidThere.slice(0, 1500)}`,
+      );
+    else held++;
     for (const change of answer.changes) {
       if (!change.path.startsWith(`${packagePath}/`)) {
         fail(`one generator, ${generator}`, `it wrote ${change.path}, outside the package`);
@@ -2709,6 +2839,15 @@ function oneGenerator(tool) {
       }
     }
   }
+  // Eight of the runs end on the command that checks the package: app-package, app-model twice,
+  // app-layout, app-form, app-queue, app-action and app-registry. Fewer, and the check above held
+  // less than it says.
+  if (checkedHere < 8)
+    fail(
+      'the control on what one generator says',
+      `only ${checkedHere} of the generators named npm run app-package in this repository`,
+    );
+  else held++;
 }
 
 // --- 8. sign and verify -----------------------------------------------------------------------------

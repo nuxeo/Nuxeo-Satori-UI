@@ -196,9 +196,12 @@ What each writes, and what it leaves to you:
 - **`app-package`:** a package of its own, with its app: only when the person asks for a second
   package. An address that is a platform route (`search`, `tasks` and the others) is refused.
 - **`app-layout`:** one card per schema of the type, leaving out Nuxeo's own unless `schemas`
-  names them, a widget only where the model says more than the type. Its "Left out" names what it
-  did not write, and why.
-- **`app-form`:** the Edit or Create form, `"required": true` on the fields `required` names.
+  names them, a widget only where the model says more than the type: `vocabulary`,
+  `document-link`, `user` or `group` for a user's or group's name, `table`, `address`. Its "Left
+  out" names what it did not write, and why.
+- **`app-form`:** the Edit or Create form, `"required": true` on the fields the model requires and
+  on the fields `required` names, each one the form lists. Its "Required" line says which are the
+  model's.
 - **`app-queue`:** the page provider, columns, sort, page size and facets. `facets` is one string,
   the aggregates the page provider defines separated by commas, each by its id or by its property,
   such as `"facets": "claim:status,claim:priority"`; it writes each facet's text in
