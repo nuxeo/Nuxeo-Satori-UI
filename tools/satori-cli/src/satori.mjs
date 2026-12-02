@@ -64,7 +64,7 @@ import {
   report,
   Usage,
 } from '../../../scripts/package-pipeline/upgrade-check.mjs';
-import { unpack } from '../../../scripts/release-candidate-set.mjs';
+import { BUILD_ALLOW_LIST, unpack } from '../../../scripts/release-candidate-set.mjs';
 import { agentsCommand } from './agents.mjs';
 import { connectCommand } from './connect.mjs';
 import { createCommand } from './create.mjs';
@@ -85,6 +85,9 @@ const BUILD_OPTIONS = `options of validate and build:
                               from the environment. Given neither, a package that ships a stand-in
                               model is held to its own content-model.json, and any other to none
   --allow-list <file>         the deployment's allow-list of the operations a button may run
+                              (default: the package's deployment/build-allow-list.json, when it has
+                              one, as the MCP server's writes and the workflow give it; a person
+                              writes it, never an agent)
   --registered <file>         what the deployment registers in code: rules, actions, pages, connectors
   --previous <directory or zip>
                               the package as it was: its version and its upgrade are held to it
@@ -187,6 +190,9 @@ const HOST = {
     manifest: join(HERE, 'schemas', 'manifest.schema.json'),
   },
   platformVersion: PLATFORM.version ?? undefined,
+  // As the MCP server's validated writes give it, and so the workflow `create` writes, which runs
+  // this tool: a package with an operation button passes each of them alike.
+  packageAllowList: BUILD_ALLOW_LIST,
 };
 
 /** The commands that make temporary files, each with its usage, and so take `--tmp`. */

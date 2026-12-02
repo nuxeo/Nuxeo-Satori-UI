@@ -26,6 +26,34 @@ wrote a queue's facets by hand, and in the trial of 28 November 2026 it said a q
 that its file did not have. The knowledge pack's recipe and worked example, and the app builder
 skill, now give the option. 0.4.0 is still the registry's.
 
+**0.4.2, in this repository and not published yet, with 0.4.1's: what `validate` let through.** A
+recorded run of the [local demo runbook](../../docs/business-apps/local-demo-runbook.md), a claims
+app built by ten prompts on a stand-in model, found five places where a package passed `validate`,
+or the agent said something false, while the app did otherwise:
+
+1. **A queue on a search that exists nowhere.** In a package that ships a stand-in model, every
+   queue, home figure and related list must name a page provider the package defines: step 2
+   refuses another, naming those it does. Its types are on no server until it is installed, so a
+   search it does not define lists none of their records; the queues were empty.
+2. **Lifecycle buttons, accepted and not drawn.** An action with `transition`, and an action's
+   `bulk` place, pass with a `warning:` line, counted before the zip's: the app leaves out both.
+   The MCP server's answers carry them as `warnings`, and `app-action` says so when it writes one,
+   with the operation that is drawn, `Document.FollowLifecycleTransition`.
+3. **The deployment's allow-list, read by the MCP server only.** `validate`, `build` and so
+   `release-check`, `npm run validate` and the workflow `create` writes now read the package's
+   `deployment/build-allow-list.json` when no `--allow-list` is given, as the MCP server's writes
+   do. A write the agent's tools kept was refused by `npm run validate` and CI, "No --allow-list
+   was given". The file stays a person's: the write tools never write it, and it is not packaged.
+4. **The button recipe.** `knowledge/recipes.md` names `queue`, without which a row action shows on
+   no queue, and `parameters`, with an example; and it, `payers.md` and the skill say that a
+   stand-in type has Nuxeo's `default` lifecycle, with `approve`, that `app-model` has
+   `attachments`, and that a queue's search is `app-model`'s `pageProvider`, changed with `force`.
+   The agent had told the person each needed Studio.
+5. **The runbook's step 5** runs `npm run validate`, and says when `--allow-list` is needed: with
+   0.4.0 and 0.4.1, once the package has an operation button.
+
+Each has a control in `selftest.mjs`, section 10, or a spec beside its code.
+
 ## The commands
 
 ```bash

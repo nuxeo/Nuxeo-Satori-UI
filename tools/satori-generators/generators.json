@@ -73,7 +73,7 @@
     "app-action": {
       "factory": "./src/app-action/generator",
       "schema": "./src/app-action/schema.json",
-      "description": "Add an action to a business app: a lifecycle transition or an allowed Automation operation, on the record page or a queue. Internal: it writes a package this repository's pipeline checks and builds (scripts/app-package.mjs), naming this repository's JSON Schemas, so it is not shipped in @nuxeo/satori-platform.",
+      "description": "Add an action to a business app: an allowed Automation operation, on the record page or a queue's rows. A lifecycle transition, or a queue's selection, is written and not drawn by this build, and it says so. Internal: it writes a package this repository's pipeline checks and builds (scripts/app-package.mjs), naming this repository's JSON Schemas, so it is not shipped in @nuxeo/satori-platform.",
       "x-satori-internal": true
     },
     "app-registry": {

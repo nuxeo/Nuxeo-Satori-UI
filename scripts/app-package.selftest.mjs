@@ -1533,19 +1533,32 @@ expectRefused(
 );
 // The controls on those: a page provider the package does not define is the server's, which this
 // stage cannot read, so its facets are not held to anything; nor is one whose only definition in
-// the package is disabled, which the server does not register.
-expectBuilt('a facet on a page provider whose definition the package disables', ({ edit }) => {
-  edit(
-    'bundle/OSGI-INF/payers-claims-demo-model.xml',
-    '<genericPageProvider name="payers_unassigned_claims"',
-    '<genericPageProvider name="payers_unassigned_claims" enabled="false"',
-  );
-  edit(QUEUE, '"aggregate": "claim_status_agg"', '"aggregate": "claim_adjuster_agg"');
-});
-expectBuilt(
+// the package is disabled, which the server does not register. In a package that ships a stand-in
+// model, as this one does, each is then refused, later in step 2 and for that alone: the facet
+// check passed it, since its message is not in the output.
+expectRefused(
+  'a facet on a page provider whose definition the package disables',
+  ({ edit }) => {
+    edit(
+      'bundle/OSGI-INF/payers-claims-demo-model.xml',
+      '<genericPageProvider name="payers_unassigned_claims"',
+      '<genericPageProvider name="payers_unassigned_claims" enabled="false"',
+    );
+    edit(QUEUE, '"aggregate": "claim_status_agg"', '"aggregate": "claim_adjuster_agg"');
+  },
+  2,
+  'pageProvider: the page provider "payers_unassigned_claims" is not one the package defines, and the package ships a stand-in model',
+  [],
+  { never: 'has no aggregate' },
+);
+expectRefused(
   "a facet on a page provider the package does not define, which is the server's",
   ({ edit }) =>
     edit(QUEUE, '"pageProvider": "payers_unassigned_claims"', '"pageProvider": "default_search"'),
+  2,
+  'pageProvider: the page provider "default_search" is not one the package defines, and the package ships a stand-in model',
+  [],
+  { never: 'has no aggregate' },
 );
 
 // A queue's and a related list's columns and sorts name properties of the records their page
@@ -1592,8 +1605,9 @@ expectRefused(
   'queues/unassigned-claims.json: columns[0].widget: the widget "relative-date" does not show "claim:number", a string property of the type "Claim"',
 );
 // The controls on those: a page provider the package does not define is the server's, whose type
-// this stage cannot read; and the server's own properties, ecm:, are in no schema.
-expectBuilt(
+// this stage cannot read, so the column check passes it, and a stand-in model's package is then
+// refused for naming it; and the server's own properties, ecm:, are in no schema.
+expectRefused(
   "a misspelt column on a page provider the package does not define, the server's",
   ({ edit }) => {
     edit(QUEUE, '"pageProvider": "payers_unassigned_claims"', '"pageProvider": "default_search"');
@@ -1604,6 +1618,10 @@ expectBuilt(
     );
     edit(QUEUE, '"field": "claim:received", "widget"', '"field": "claim:recieved", "widget"');
   },
+  2,
+  'pageProvider: the page provider "default_search" is not one the package defines, and the package ships a stand-in model',
+  [],
+  { never: 'is not a property of the type' },
 );
 expectBuilt("a column of one of the server's own properties", ({ edit }) =>
   edit(QUEUE, '"claim:number",', '"claim:number", "ecm:currentLifeCycleState",'),

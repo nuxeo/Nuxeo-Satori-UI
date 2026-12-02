@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/schema",
   "$id": "SatoriAppAction",
   "title": "Satori business app action",
-  "description": "Adds an action to actions.json: a lifecycle transition or an allowed Automation operation, on the record page, a queue's rows or its selection, with its texts in labels/en.json. Not a security control: Nuxeo still gates every operation and transition.",
+  "description": "Adds an action to actions.json: an allowed Automation operation, on the record page or a queue's rows, with its texts in labels/en.json. A lifecycle transition is written too, and this build does not draw it: the record page's own Change state offers the record's transitions, and Document.FollowLifecycleTransition as an operation gives a button of the app's own. Not a security control: Nuxeo still gates every operation and transition.",
   "type": "object",
   "properties": {
     "package": {
@@ -22,7 +22,7 @@
     },
     "transition": {
       "type": "string",
-      "description": "The lifecycle transition it follows. Give this or operation."
+      "description": "The lifecycle transition it follows. Give this or operation. Written, and not drawn by this build, which leaves out every action with transition: the record page's own Change state already offers the record's transitions. For a button of the app's own, give operation Document.FollowLifecycleTransition with parameters {\"value\": \"<transition>\"} instead."
     },
     "operation": {
       "type": "string",
@@ -34,7 +34,7 @@
     },
     "on": {
       "type": "string",
-      "description": "Where it shows, separated by commas: record (the record page's toolbar), row (a queue's row menu), bulk (a queue's selection). Defaults to record."
+      "description": "Where it shows, separated by commas: record (the record page's toolbar), row (a queue's row menu, once the queue names it in rowActions: see queue), bulk (a queue's selection, written and not drawn by this build). Defaults to record."
     },
     "type": {
       "type": "string",
@@ -54,7 +54,7 @@
     },
     "queue": {
       "type": "string",
-      "description": "A queue of the package to offer it on: added to its rowActions when it shows on rows, and its bulkActions in bulk."
+      "description": "A queue of the package to offer it on: added to its rowActions when it shows on rows, so that each of the queue's rows offers it, and its bulkActions in bulk, which this build does not draw. Without it, a row action shows on no queue."
     },
     "force": {
       "type": "boolean",

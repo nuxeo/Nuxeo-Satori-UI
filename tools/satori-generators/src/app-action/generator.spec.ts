@@ -1,6 +1,6 @@
 import type { Tree } from '@nx/devkit';
 import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import appPackageGenerator from '../app-package/generator';
 import appQueueGenerator from '../app-queue/generator';
@@ -33,6 +33,48 @@ describe('app-action generator', () => {
       id: 'open-contracts',
       pageProvider: 'acme_open_contracts',
     });
+  });
+
+  /** What the generator prints once it has written, as the agent reads it. */
+  const printed = async (options: Partial<AppActionSchema>): Promise<string> => {
+    const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      (await generate(options))();
+      return said.mock.calls.map((call) => call.join(' ')).join('\n');
+    } finally {
+      said.mockRestore();
+    }
+  };
+
+  it('says a lifecycle button is not drawn, and gives the operation that is', async () => {
+    const text = await printed({ on: 'record,row', queue: 'open-contracts' });
+    expect(text).toContain('Not drawn: acme-contracts.approve is a lifecycle button');
+    expect(text).toContain("Change state already offers the record's transitions");
+    expect(text).toContain(
+      `--operation Document.FollowLifecycleTransition --parameters\n'{"value": "approve"}'`,
+    );
+  });
+
+  it('says a bulk place is not drawn, and says nothing of an operation on rows', async () => {
+    const both = await printed({
+      id: 'acme-contracts.archive',
+      transition: undefined,
+      operation: 'Acme.Archive',
+      on: 'row,bulk',
+      queue: 'open-contracts',
+    });
+    expect(both).toContain(
+      "Not drawn: acme-contracts.archive shows in bulk, and this build runs no action of actions.json on a queue's\nselection: it is shown on row only.",
+    );
+    expect(both).not.toContain('lifecycle button');
+    const rows = await printed({
+      id: 'acme-contracts.send',
+      transition: undefined,
+      operation: 'Acme.Send',
+      on: 'row',
+      queue: 'open-contracts',
+    });
+    expect(rows).not.toContain('Not drawn');
   });
 
   it('writes a transition to actions.json, its texts as label keys in labels/en.json', async () => {

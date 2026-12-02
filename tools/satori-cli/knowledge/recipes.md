@@ -41,6 +41,22 @@ their yes:
 Never write a type the server already has, and say that a real model comes from Nuxeo Studio and
 replaces the stand-in whole. `properties` is one string, comma-separated, not a list.
 
+**What a stand-in type has, with no Studio:** say so plainly, and never send the person to Studio
+for any of these.
+
+- **A lifecycle: Nuxeo's `default`.** A new record is in `project`; `approve` takes it to
+  `approved`, and `obsolete` and `backToProject` are the others. The record page's own Change
+  state offers whichever the record may follow now: nothing to write for it.
+- **Attachments: `attachments`,** `true` when the type is first written, gives it Nuxeo's `files`
+  schema, `files:files`, which the document page's Attachments panel adds to.
+- **Its searches: `pageProvider`,** with `where`, `sort` and `aggregates`, writes a page provider
+  over the type, which a queue, a home's figure or a related list then names. A queue on a stand-in
+  model names one of these: the package's checks refuse a page provider it does not define, since
+  no server has the stand-in's types until the package is installed.
+- **A change later: `force`.** `app-model` with the same `type` and `pageProvider` and `force`
+  writes that page provider again, such as another `where`; with `properties`, the type's schema.
+  Rename a queue's text in `labels/en.json`, and keep its id.
+
 ## A record page
 
 `apply_generator` `app-layout` with `type`, and `schemas` and `columns` if the person names them.
@@ -56,7 +72,8 @@ fields a person must fill.
 ## A queue
 
 `apply_generator` `app-queue` with `id`, `pageProvider`, `columns`, `label`, `sort`, `pageSize`
-and, for a list a person filters, `facets`.
+and, for a list a person filters, `facets`. On a stand-in model, `pageProvider` is one `app-model`
+wrote; write the page provider first ("A stand-in model"), never a name nothing defines.
 
 **Facets are the option `facets`:** one string, the aggregates separated by commas, each by its
 id or by the property it groups by. `"facets": "claim:status,claim:priority"` names
@@ -81,9 +98,53 @@ and an example's, with their texts in `labels/en.json`, then `app-registry`.
 
 ## A button
 
-`apply_generator` `app-action`: a lifecycle `transition` the type's lifecycle has, or an
-`operation` on the deployment's allow-list (a person writes the allow-list). `on` says where it
-shows: `record`, `row`, `bulk`.
+`apply_generator` `app-action` with `operation`: an Automation operation the deployment's
+allow-list names. A person writes the allow-list, never you: `deployment/build-allow-list.json` in
+the package, `{ "operations": ["Document.SetProperty"] }`, and the server's own. The write tools,
+`npm run validate`, `npm run build` and CI each read that file; without it, or with the operation
+not on it, the button is refused. Say so, and leave it to the person.
+
+- **`parameters`:** the operation's, one JSON object written as a string: each name to a literal,
+  or, on a record or a row, to `{ "field": "<prefix>:<name>" }`, the record's value.
+  `describe_operation` lists an operation's parameters.
+- **`on`:** `record`, the record page's toolbar; `row`, a queue's row menu; or `"record,row"`.
+- **`queue`:** the id of the queue whose rows offer it. **A row action shows on no queue without
+  it:** the generator adds the action to that queue's `rowActions`. One call per queue.
+- `type`, the records it shows on; `confirm`, a question asked first; `success`, a message after;
+  `label` and `icon`.
+
+An Approve button on claims, on the record page and on each row of the Claims to review queue:
+
+```json
+{
+  "package": "config-packages/acme-config",
+  "generator": "app-action",
+  "options": {
+    "id": "acme-claims.approve",
+    "label": "Approve",
+    "operation": "Document.SetProperty",
+    "parameters": "{\"xpath\": \"claim:status\", \"value\": \"Approved\"}",
+    "on": "record,row",
+    "type": "Claim",
+    "queue": "claims-to-review",
+    "confirm": "Approve this claim?",
+    "success": "Claim approved"
+  }
+}
+```
+
+Then read the queue file: its `rowActions` names the action. Never say a row offers a button until
+it does.
+
+**What this build does not draw.** Each passes every check, with a warning in the write's
+`warnings` and in `npm run validate`'s output: never report it as a button on the page.
+
+- **A lifecycle button,** `transition`: the app leaves out every action with one. The record page's
+  own Change state already offers the record's transitions, `approve` for a stand-in type. For a
+  button of the app's own, run the operation `Document.FollowLifecycleTransition` with
+  `parameters` `{"value": "approve"}`, once the allow-list names it.
+- **`bulk`:** no action of `actions.json` runs on a queue's selection, so a queue's `bulkActions`
+  never shows it.
 
 ## Branding, and what the app shows
 

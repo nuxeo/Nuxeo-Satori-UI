@@ -444,13 +444,30 @@ grep -c '"facets"' config-packages/acme-config/bundle/agentic-ui-config/queues/c
 ## 5. The agent generated and validated every file
 
 Each write went through the MCP server's tools, or `satori tool`, and was kept only when the
-package then passed `satori validate`'s steps. Check it yourself:
+package then passed `satori validate`'s steps. Check it yourself, with the command CI's workflow
+runs:
 
 ```bash
 cd "$HOME/satori-demo/acme-satori-clone"
 git status --short
-./node_modules/.bin/satori validate config-packages/acme-config --kits config-packages
+npm run validate
 ```
+
+**A button that runs an operation** is refused until a person names the operation in the
+deployment's allow-list, `config-packages/acme-config/deployment/build-allow-list.json`, such as
+`{ "operations": ["Document.SetProperty"] }`; the server's own allow-list is the deployment's
+configuration, apart. From `@nuxeo/satori-cli` 0.4.2, `satori validate` and `satori build`, and so
+`npm run validate`, `npm run build` and the workflow, read that file when there is one, as the
+agent's validated writes do. With 0.4.0 or 0.4.1, give it yourself:
+
+```bash
+cd "$HOME/satori-demo/acme-satori-clone"
+./node_modules/.bin/satori validate config-packages/acme-config --kits config-packages --allow-list config-packages/acme-config/deployment/build-allow-list.json
+```
+
+and add the same `--allow-list` to the `validate` and `build` scripts of `package.json` and to the
+workflow's two `satori` lines, with `"$dir/deployment/build-allow-list.json"` there. The prompts
+of step 4 add no such button, so none of this is needed for them.
 
 In the trial, `git status` listed these, all from the agent:
 

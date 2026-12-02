@@ -177,9 +177,10 @@ export interface WriteResult {
   /** What each generator printed, in order. */
   readonly generatorOutput: readonly string[];
   /**
-   * What the package, as written, still lacks that no check refuses: each of a demo kit's own
-   * schemas whose Properties heading has no text (`schema-headings.ts`). Only when written, and
-   * only when there is one.
+   * What the package, as written, passes and the app does not draw, as the pipeline warned of it (a
+   * lifecycle button, an action's `bulk` place), then what it still lacks that no check refuses:
+   * each of a demo kit's own schemas whose Properties heading has no text (`schema-headings.ts`).
+   * Only when written, and only when there is one.
    */
   readonly warnings?: readonly string[];
   readonly note: string;
@@ -939,7 +940,11 @@ async function write(request: WriteRequest, options: WriteOptions): Promise<Writ
       if (unreleased !== null) left.push(unreleased);
       if (madePackage && !committed) removeIfEmpty(target.directory);
     }
-    const warnings = schemaHeadingWarnings((path) => after.get(path)?.toString('utf8'));
+    // What passes and the app does not draw, as the pipeline said it, then what no check refuses.
+    const warnings = [
+      ...check.warnings,
+      ...schemaHeadingWarnings((path) => after.get(path)?.toString('utf8')),
+    ];
     return {
       package: target.shown,
       written: true,
@@ -1066,8 +1071,12 @@ function shownCheck(
       reason: shownPaths(check.refusedAt.reason),
     },
     findings: check.findings.map((finding) => ({ ...finding, file: shownPaths(finding.file) })),
+    warnings: check.warnings.map(shownPaths),
     note: check.passed
-      ? "The pipeline's steps 1 to 6 passed on the staging copy, as CI runs them."
+      ? "The pipeline's steps 1 to 6 passed on the staging copy, as CI runs them." +
+        (check.warnings.length > 0
+          ? ' Its warnings say what passes and this build does not draw: never say it is shown.'
+          : '')
       : check.note,
   };
 }

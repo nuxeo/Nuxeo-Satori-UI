@@ -180,10 +180,13 @@ the one `package/package.xml` has:
   "options": { "id": "open-claims", "pageProvider": "acme_open_claims",
                "columns": "claim:number,dc:title,claim:status", "sort": "claim:number" } }
 
-// apply_generator: a lifecycle button, on the record page and the queue's rows
+// apply_generator: a button that runs an operation the allow-list names, on the record page and
+// on each row of the queue it names, which adds it to the queue's rowActions
 { "package": "config-packages/acme-config", "generator": "app-action",
-  "options": { "id": "acme-claims.approve", "transition": "approve", "on": "record,row",
-               "type": "Claim", "confirm": "Approve this claim?", "queue": "open-claims" } }
+  "options": { "id": "acme-claims.approve", "operation": "Document.SetProperty",
+               "parameters": "{\"xpath\": \"claim:status\", \"value\": \"Approved\"}",
+               "on": "record,row", "type": "Claim", "confirm": "Approve this claim?",
+               "queue": "open-claims" } }
 
 // apply_package_changes: the home written by hand, and the app-registry that names it
 { "package": "config-packages/acme-config", "changes": [
@@ -206,9 +209,13 @@ What each writes, and what it leaves to you:
   On a stand-in model's page provider it refuses an aggregate the page provider does not define;
   on the server's, give the ids `describe_page_provider` lists. With `force`, `facets` replaces
   the queue's facets. Never say a queue has facets until its file has them.
-- **`app-action`:** a transition or an operation (`operation`, with `parameters` as JSON), on
-  `record`, `row` or `bulk`, and `queue` to offer it there. An id starting `app.` or `core.` is the
-  platform's, and refused.
+- **`app-action`:** an operation (`operation`, with `parameters` as JSON), on `record` or `row`,
+  and `queue` to offer it on that queue's rows: without `queue`, a row action shows on no queue.
+  An id starting `app.` or `core.` is the platform's, and refused. **This build does not draw a
+  lifecycle button, `transition`, nor an action in `bulk`:** each passes with a warning, and
+  is never reported as shown. The record page's own Change state already offers the record's
+  transitions; for a button of the app's own, run `Document.FollowLifecycleTransition` with
+  `{"value": "<transition>"}`. `knowledge/recipes.md`, "A button", shows it.
 - **`app-registry`:** the component's `<app>`, naming every file of the app definition the
   registry serves. Run it in the same call as writing such a file by hand.
 - **`app-connector`:** a connector of the package's own, for a card of another system's fields.
@@ -252,7 +259,9 @@ its schema by the path Nuxeo Satori keeps it at, which this repository does not 
 ## 3. Check them: every write already did
 
 Each write ran `satori validate`'s steps on the package as it would be, the package's own
-allow-list given when it has one, and nothing else. Two checks are still yours, before you say
+allow-list given when it has one, and nothing else. `satori validate`, `satori build` and the
+workflow read that allow-list, `deployment/build-allow-list.json`, too, when no `--allow-list` is
+given. Two checks are still yours, before you say
 anything works:
 
 ```bash

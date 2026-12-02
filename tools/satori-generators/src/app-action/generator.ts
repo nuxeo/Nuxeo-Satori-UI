@@ -46,13 +46,16 @@ const PARAMETER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
  * queue's rows or a queue's selection. Its text, and its question and message when given, are label
  * keys, with their English text added to `labels/en.json`.
  *
- * - **A transition** shows only when the record's lifecycle allows it. Read the lifecycle's
- *   transitions on the server first.
+ * - **A transition** is written, and this build does not draw it: the app leaves out every action
+ *   with `transition`, since the record page's own Change state offers the record's transitions,
+ *   and the pipeline passes it with a warning. Said in what it prints, with the operation button
+ *   that does draw: `Document.FollowLifecycleTransition`, its `value` the transition.
  * - **An operation** must be on the deployment's allow-list (decision 3): the pipeline refuses every
  *   operation unless it is given one with `--allow-list`. Read its parameters with the Builder MCP
  *   server's `describe_operation`.
  * - **`--queue`** adds it to a queue's `rowActions` when it shows on rows, and `bulkActions` when
- *   in bulk, so that the queue offers it.
+ *   in bulk, so that the queue offers it. Bulk is written, and this build does not draw it from
+ *   `actions.json`: said too.
  *
  * Hiding a button is not a security control: Nuxeo's permissions and the lifecycle still gate every
  * operation and transition.
@@ -265,13 +268,34 @@ export default async function appActionGenerator(tree: Tree, options: AppActionS
 
   await formatFiles(tree);
 
+  // What is written and not drawn, said where the agent reads the answer, so that it is never
+  // reported as a button on the page.
+  const undrawn = [
+    ...(options.transition !== undefined
+      ? [
+          `Not drawn: ${id} is a lifecycle button, which this build does not draw. The app leaves out
+every action with "transition", and the pipeline passes it with a warning. The record page's own
+Change state already offers the record's transitions, ${options.transition} among them where its
+lifecycle has it, to whoever may follow them. For a button of the app's own, write it as an
+operation instead: --operation Document.FollowLifecycleTransition --parameters
+'{"value": "${options.transition}"}', which the deployment's allow-list must name.`,
+        ]
+      : []),
+    ...(placements.includes('bulk')
+      ? [
+          `Not drawn: ${id} shows in bulk, and this build runs no action of actions.json on a queue's
+selection${placements.some((placement) => placement !== 'bulk') ? `: it is shown on ${placements.filter((placement) => placement !== 'bulk').join(' and ')} only` : ', so it is never shown'}.`,
+        ]
+      : []),
+  ];
+
   return () => {
     console.log(`
 Added ${id} to ${file}
 
   ${options.transition !== undefined ? `Transition: ${options.transition}` : `Operation:  ${options.operation}`}
   Shows on:   ${placements.join(', ')}${queueFile ? `, offered by ${queueFile}` : ''}
-${pruned.length > 0 ? `  No longer offered by ${pruned.join(', ')}\n` : ''}${kept.length > 0 ? `  Kept the text labels/en.json already had for ${kept.join(', ')}\n` : ''}${appContributionSaid(pkg, app)}${
+${pruned.length > 0 ? `  No longer offered by ${pruned.join(', ')}\n` : ''}${kept.length > 0 ? `  Kept the text labels/en.json already had for ${kept.join(', ')}\n` : ''}${appContributionSaid(pkg, app)}${undrawn.map((said) => `\n${said}\n`).join('')}${
       options.operation !== undefined
         ? `
 ${options.operation} must be on the deployment's allow-list: the pipeline refuses every operation

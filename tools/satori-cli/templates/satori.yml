@@ -47,6 +47,10 @@ jobs:
       - name: The agent files are this version's
         run: ./node_modules/.bin/satori agents sync --check
 
+      # Each package is held to the deployment's allow-list of the operations its buttons may run,
+      # deployment/build-allow-list.json beside its bundle, which a person writes: satori validate
+      # and satori build read it when no --allow-list is given, as the MCP server's writes do, so a
+      # write the agent's tools kept passes here too. Without it, every operation is refused.
       - name: Validate and build every package
         run: |
           set -euo pipefail

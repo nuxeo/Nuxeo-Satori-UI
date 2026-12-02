@@ -568,6 +568,29 @@ describe.skipIf(!PIPELINE_TESTS_RUN)(
       expect(again.warnings).toBeUndefined();
     });
 
+    it('warns, and still writes, a lifecycle button, which passes and this build does not draw', async () => {
+      const root = kit('onboarding-demo', 'lifecycle-button');
+      const path = `${CONFIG}/actions.json`;
+      const actions = JSON.parse(read(root, path)) as { actions: Record<string, unknown>[] };
+      actions.actions.push({
+        id: 'onboarding.dispute.close',
+        labelKey: 'onboarding.action.placeHold',
+        on: ['record'],
+        transition: 'close',
+      });
+      const result = await writeFile(root, path, `${JSON.stringify(actions, null, 2)}\n`);
+      expect(result.written, JSON.stringify(result.validation?.stdout)).toBe(true);
+      expect(result.validation?.warnings).toEqual([
+        expect.stringContaining(
+          '"onboarding.dispute.close" is a lifecycle button, the transition "close", which this build does not draw',
+        ),
+      ]);
+      expect(result.warnings).toEqual(result.validation?.warnings);
+      expect(result.validation?.note).toContain('never say it is shown');
+      // The staging copy is not what is named: the package is.
+      expect(result.warnings?.[0]).not.toContain('staging');
+    });
+
     it('refuses a page provider whose NXQL Nuxeo would refuse, naming its component', async () => {
       const root = kit('moves-demo', 'between-now');
       const before = fingerprint(root);
