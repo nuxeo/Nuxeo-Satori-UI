@@ -91,6 +91,16 @@ passed all 565 tests without application or test changes. The interrupted invoca
 reported as an all-green command; the successful target results and fresh retry establish the
 final validation result.
 
+## CI follow-up
+
+The current CI run exposed two existing exceptions that expired on 30 November:
+the [Quill security acceptance](quill-exception-review.md) and
+[owning-project coverage debt](coverage-debt-review.md). Their reviews are recorded separately.
+The real Search-state service now has two regression tests and its exception is removed;
+the fresh Nuxeo-client run passed 891 tests. This brings the verified test total to 7,600.
+No UI or production behavior changes were made in this CI follow-up, so the screenshots
+below still represent the final UI.
+
 ## Reproducible headless checks
 
 [Harness and run instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) describe
