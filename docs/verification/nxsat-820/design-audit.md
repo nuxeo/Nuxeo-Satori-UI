@@ -78,6 +78,19 @@ The first broad parallel attempt encountered worker-start timeouts and was not c
 The completed lower-concurrency run above is the recorded verdict. Existing lint warnings and
 Angular/CommonJS build advisories remain; there were no lint errors or build failures.
 
+The first pre-push guardrail rejected a literal workspace shadow and missing translator context
+for the two new result-summary strings. The shadow now uses `--mat-sys-shadow` through
+`color-mix`, and both strings have English translator context. The refreshed 10-case main
+browser matrix passes; every theme/viewport computes the same 14% shadow. No search behavior
+changed in this follow-up.
+
+Follow-up validation finished on 4 December: affected lint/build and the remaining test targets,
+including all 723 Chrome tests, passed. The Browse target encountered a cleanup-hook timeout
+during a roughly four-hour machine pause. Its fresh retry with `--maxWorkers=2 --skip-nx-cache`
+passed all 565 tests without application or test changes. The interrupted invocation is not
+reported as an all-green command; the successful target results and fresh retry establish the
+final validation result.
+
 ## Reproducible headless checks
 
 [Harness and run instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) describe

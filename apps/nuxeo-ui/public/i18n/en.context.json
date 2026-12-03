@@ -2782,6 +2782,8 @@
   "search.workspace.default": "Search workspace control: Default. Label for keyword criteria, filters or natural-language questions.",
   "search.workspace.save-search": "Search workspace control: Save Search. Label for keyword criteria, filters or natural-language questions.",
   "search.workspace.reset": "Search workspace control: Reset. Label for keyword criteria, filters or natural-language questions.",
+  "search.workspace.results-for": "Status sentence above Search results, used for zero or multiple matching documents. {{count}} is the numeric result count and {{query}} is the user's applied search text, not an unsubmitted draft. Preserve both interpolation placeholders; do not translate or modify the supplied query value. No acronym or product name occurs in this sentence.",
+  "search.workspace.result-for": "Status sentence above Search results, used for exactly one matching document. {{count}} is the numeric result count and {{query}} is the user's applied search text, not an unsubmitted draft. Preserve both interpolation placeholders; do not translate or modify the supplied query value. No acronym or product name occurs in this sentence.",
   "search.workspace.advanced-filters": "Search workspace control: Advanced Filters. Label for keyword criteria, filters or natural-language questions.",
   "search.workspace.question": "Search workspace control: Question. Label for keyword criteria, filters or natural-language questions.",
   "search.workspace.clear-ask": "Search workspace control: Clear Ask. Label for keyword criteria, filters or natural-language questions.",

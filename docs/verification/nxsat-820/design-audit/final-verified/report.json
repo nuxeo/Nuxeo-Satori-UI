@@ -3,31 +3,12 @@
   "phase": "final-verified",
   "fixtureRole": "user",
   "baseURL": "http://127.0.0.1:4205",
-  "startedAt": "2026-12-03T14:14:34.020Z",
-  "head": "6b21611e65e59efaaa48f1651fd3b9d568072568",
+  "startedAt": "2026-12-03T14:33:45.306Z",
+  "head": "5c611534b57f961c38a306aa575f87bc7059d7e0",
   "worktreeChanges": [
-    "AGENTS/01-services.md",
-    "apps/nuxeo-ui/public/i18n/en.json",
-    "apps/nuxeo-ui/src/app/shell/app-shell.component.html",
-    "apps/nuxeo-ui/src/app/shell/app-shell.component.scss",
-    "apps/nuxeo-ui/src/app/shell/header-search-focus-ring.spec.ts",
-    "apps/nuxeo-ui/src/app/shell/header-search-visible-label.spec.ts",
-    "apps/nuxeo-ui/src/styles.scss",
-    "docs/api/platform.api.md",
-    "docs/satori-components/with-and-without-satori.md",
-    "docs/verification/nxsat-820/README.md",
-    "libs/features/search/src/lib/search/search.html",
-    "libs/features/search/src/lib/search/search.scss",
-    "libs/features/search/src/lib/search/search.spec.ts",
-    "libs/features/search/src/lib/search/search.ts",
-    "libs/shared/nuxeo-client/src/lib/models/search.model.ts",
-    "libs/shared/nuxeo-client/src/lib/services/search.service.spec.ts",
-    "libs/shared/nuxeo-client/src/lib/services/search.service.ts",
-    "libs/shared/satori-components/src/lib/saved-search-select/saved-search-select.component.html",
-    "libs/shared/satori-components/src/lib/saved-search-select/saved-search-select.component.scss",
-    "libs/shared/satori-components/src/lib/saved-search-select/saved-search-select.mdx",
-    "libs/shared/satori-components/src/lib/search-filters/search-filters.component.html",
-    "libs/shared/satori-components/src/lib/search-filters/search-filters.component.scss"
+    "apps/nuxeo-ui/e2e/nxsat-820-design-audit.mjs",
+    "apps/nuxeo-ui/public/i18n/en.context.json",
+    "libs/features/search/src/lib/search/search.scss"
   ],
   "cases": [
     {
@@ -678,6 +659,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-61/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -691,18 +684,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-63/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-64/@rendition/thumbnail",
@@ -1010,6 +991,7 @@
         "bodyWidth": 1440,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -1815,6 +1797,16 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-62/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-63/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/search/pp/default_search/execute",
           "method": "GET",
           "params": {
@@ -1825,16 +1817,6 @@
             "sortOrder": "desc",
             "quickFilters": ""
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-62/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-63/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-64/@rendition/thumbnail",
@@ -1912,16 +1894,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-79/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-80/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/search/pp/default_search/execute",
           "method": "GET",
           "params": {
@@ -1932,6 +1904,16 @@
             "sortOrder": "asc",
             "quickFilters": ""
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-79/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-80/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-81/@rendition/thumbnail",
@@ -2142,6 +2124,7 @@
         "bodyWidth": 1400,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -2941,6 +2924,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-61/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -2954,18 +2949,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-63/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-64/@rendition/thumbnail",
@@ -3273,6 +3256,7 @@
         "bodyWidth": 1024,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -3955,18 +3939,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
-        },
-        {
           "path": "/nuxeo/api/v1/id/audit-doc-59/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -3995,6 +3967,18 @@
           "path": "/nuxeo/api/v1/id/audit-doc-64/@rendition/thumbnail",
           "method": "GET",
           "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-65/@rendition/thumbnail",
@@ -4072,6 +4056,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-80/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/search/pp/default_search/execute",
           "method": "GET",
           "params": {
@@ -4082,11 +4071,6 @@
             "sortOrder": "asc",
             "quickFilters": ""
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-80/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-81/@rendition/thumbnail",
@@ -4297,6 +4281,7 @@
         "bodyWidth": 768,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -4975,6 +4960,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-58/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -4993,18 +4990,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-61/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-62/@rendition/thumbnail",
@@ -5097,11 +5082,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-80/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/search/pp/default_search/execute",
           "method": "GET",
           "params": {
@@ -5112,6 +5092,11 @@
             "sortOrder": "asc",
             "quickFilters": ""
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-80/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-81/@rendition/thumbnail",
@@ -5322,6 +5307,7 @@
         "bodyWidth": 390,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -6017,6 +6003,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-60/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -6030,18 +6028,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-62/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-63/@rendition/thumbnail",
@@ -6354,6 +6340,7 @@
         "bodyWidth": 1440,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -7241,16 +7228,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-76/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-77/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/search/pp/default_search/execute",
           "method": "GET",
           "params": {
@@ -7261,6 +7238,16 @@
             "sortOrder": "asc",
             "quickFilters": ""
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-76/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-77/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-78/@rendition/thumbnail",
@@ -7486,6 +7473,7 @@
         "bodyWidth": 1400,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -8275,6 +8263,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-59/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -8288,18 +8288,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-61/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-62/@rendition/thumbnail",
@@ -8617,6 +8605,7 @@
         "bodyWidth": 1024,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -9304,6 +9293,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-60/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -9327,18 +9328,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-64/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-65/@rendition/thumbnail",
@@ -9641,6 +9630,7 @@
         "bodyWidth": 768,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -10319,6 +10309,18 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40",
+            "sortBy": "dc:created",
+            "sortOrder": "desc",
+            "quickFilters": ""
+          }
+        },
+        {
           "path": "/nuxeo/api/v1/id/audit-doc-58/@rendition/thumbnail",
           "method": "GET",
           "params": {}
@@ -10337,18 +10339,6 @@
           "path": "/nuxeo/api/v1/id/audit-doc-61/@rendition/thumbnail",
           "method": "GET",
           "params": {}
-        },
-        {
-          "path": "/nuxeo/api/v1/search/pp/default_search/execute",
-          "method": "GET",
-          "params": {
-            "currentPageIndex": "0",
-            "offset": "0",
-            "pageSize": "40",
-            "sortBy": "dc:created",
-            "sortOrder": "desc",
-            "quickFilters": ""
-          }
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-62/@rendition/thumbnail",
@@ -10666,6 +10656,7 @@
         "bodyWidth": 390,
         "title": "Nuxeo Platform",
         "fontsStatus": "loaded",
+        "workspaceShadow": "color(srgb 0 0 0 / 0.14) 0px 6px 6px -4px",
         "materialBodyFont": "Noto Sans, sans-serif",
         "navDividers": [
           {
@@ -10720,5 +10711,5 @@
     }
   ],
   "failures": [],
-  "finishedAt": "2026-12-03T14:16:18.713Z"
+  "finishedAt": "2026-12-03T14:37:01.491Z"
 }

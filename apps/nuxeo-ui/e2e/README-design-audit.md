@@ -49,7 +49,7 @@ restoration, switched-dialog Tab navigation, applied query versus unsubmitted dr
 literal title/description/path rendering, keyboard saved-filter selection, Files scope
 and Reset, pagination, sort, all three result views, page selection and clearing, and
 keyboard document navigation. It records fonts, theme, divider widths, reduced-motion
-navigation duration, browser exceptions, and failed API responses. Wide viewports also
+navigation duration, computed workspace shadows, browser exceptions, and failed API responses. Wide viewports also
 capture expanded navigation.
 The table assertion measures the first description's right edge against the next grid
 cell's left edge and requires at least 16 pixels of separation. Phone runs scroll the

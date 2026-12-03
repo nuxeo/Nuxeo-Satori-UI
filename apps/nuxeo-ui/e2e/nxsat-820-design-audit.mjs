@@ -367,6 +367,7 @@ try {
           bodyWidth: document.body.scrollWidth,
           title: document.title,
           fontsStatus: document.fonts.status,
+          workspaceShadow: getComputedStyle(document.querySelector('.search-workspace')).boxShadow,
           materialBodyFont: getComputedStyle(document.documentElement)
             .getPropertyValue('--mat-sys-body-large-font')
             .trim(),
@@ -381,6 +382,10 @@ try {
             }),
           ),
         }));
+        check(
+          result.layout.workspaceShadow && result.layout.workspaceShadow !== 'none',
+          'Search workspace shadow must resolve to a valid non-none value',
+        );
         result.tableNameSeparation = await page
           .locator('.list-row')
           .first()
