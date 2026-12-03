@@ -173,6 +173,8 @@ const API_FIELD_TO_COLUMN: Record<string, string> = Object.fromEntries(
 interface SearchResultViewModel {
   id: string;
   name: string;
+  path?: string;
+  description?: string;
   type: string;
   modifiedDate: string;
   lastContributor: string;
@@ -191,6 +193,8 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
   return {
     id: item.id,
     name: item.title,
+    path: item.path,
+    description: item.description,
     type: item.type,
     modifiedDate: item.modifiedDate,
     lastContributor: item.lastContributor,
@@ -328,7 +332,7 @@ export class SearchComponent {
   }
 
   readonly keywordDraft = signal('');
-  private readonly appliedKeyword = computed(() => this.session.filters().fulltext);
+  protected readonly appliedKeyword = computed(() => this.session.filters().fulltext);
   private readonly syncKeywords = effect(() => this.keywordDraft.set(this.appliedKeyword()));
 
   applyKeywords(): void {

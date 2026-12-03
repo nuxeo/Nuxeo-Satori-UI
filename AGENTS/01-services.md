@@ -162,6 +162,9 @@ even when the applied text is unchanged. Metadata-only updates do not replace th
 `default_search`, saved searches and the lookups the search filters use. See
 `docs/api-integrations.md` §31 for the parameters and the server's behaviour.
 
+Search result rows expose optional `description` from the existing `dc:description`
+response property. It is plain text; no snippet request or additional schema is sent.
+
 ```typescript
 search(params: SearchQueryParams): Observable<SearchResponse>
 suggest(searchTerm: string, pageSize?: number): Observable<GlobalSearchSuggestion[]>

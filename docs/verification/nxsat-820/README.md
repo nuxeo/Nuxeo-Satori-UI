@@ -1,5 +1,9 @@
 # NXSAT-820 verification
 
+For the 3 December design-repository audit, headless interaction matrix and new screenshots,
+see [the design audit](design-audit.md). Those screenshots use deterministic API fixtures;
+the live observations below remain dated 25 November.
+
 Browser verification on 25 November 2026 used the merged branch, Satori UI 1.0.0,
 and `http://localhost:4204` connected to `https://satori-ui.beta.nuxeocloud.com/`.
 Counts reflect that environment's data at verification time. Screenshots were captured

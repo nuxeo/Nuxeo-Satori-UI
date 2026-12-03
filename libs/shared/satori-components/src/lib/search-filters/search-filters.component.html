@@ -11,7 +11,8 @@
         [attr.aria-controls]="activeMenu() === menu ? ids.fulltext + '-panel' : null"
         (click)="openPanel(menu, origin)"
       >
-        {{ menuLabel(menu) }} <mat-icon aria-hidden="true" svgIcon="chevron_down" />
+        <span class="filter-trigger__label">{{ menuLabel(menu) }}</span>
+        <mat-icon aria-hidden="true" svgIcon="arrow_submenu_down" />
       </button>
     }
   </div>

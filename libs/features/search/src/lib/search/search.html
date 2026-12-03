@@ -20,7 +20,7 @@
   @if (!aiSearchMode()) {
     <section class="search-workspace" [attr.aria-label]="'search.workspace.search' | translate">
       <nxs-saved-search-select
-        class="search-filter-set"
+        class="search-filter-set nxs-saved-search-select--compact"
         labelKey="search.workspace.filter-set"
         [defaultLabel]="'search.workspace.default' | translate"
         [selectedId]="selectedSavedSearchId()"
@@ -164,10 +164,19 @@
   <div class="results-toolbar">
     <div class="results-summary">
       @if (!busy() && !resultsError()) {
-        <span class="results-count">{{
-          (totalCount() === 1 ? 'common.count.result-one' : 'common.count.result-many')
-            | translate: { count: totalCount() }
-        }}</span>
+        <span class="results-count">
+          @if (!aiSearchMode() && appliedKeyword().trim()) {
+            {{
+              (totalCount() === 1 ? 'search.workspace.result-for' : 'search.workspace.results-for')
+                | translate: { count: totalCount(), query: appliedKeyword() }
+            }}
+          } @else {
+            {{
+              (totalCount() === 1 ? 'common.count.result-one' : 'common.count.result-many')
+                | translate: { count: totalCount() }
+            }}
+          }
+        </span>
       }
 
       <div class="quick-filters">
@@ -458,25 +467,35 @@
             </span>
             @for (col of visibleColumns(); track col.key) {
               @if (col.key === 'name') {
-                <span class="col-name">
+                <div class="col-name">
                   <nxs-thumbnail class="row-thumbnail-image" [documentId]="row.id">
                     <mat-icon class="row-icon" [svgIcon]="row.icon" />
                   </nxs-thumbnail>
-                  <button
-                    type="button"
-                    class="row-name-text"
-                    [title]="row.name"
-                    (click)="openDocument(row.id); $event.stopPropagation()"
-                  >
-                    @for (part of highlightedTitle(row.name); track $index) {
-                      @if (part.matched) {
-                        <mark>{{ part.text }}</mark>
-                      } @else {
-                        {{ part.text }}
+                  <div class="row-name-details">
+                    <button
+                      type="button"
+                      class="row-name-text"
+                      [title]="row.name"
+                      (click)="openDocument(row.id); $event.stopPropagation()"
+                    >
+                      @for (part of highlightedTitle(row.name); track $index) {
+                        @if (part.matched) {
+                          <mark>{{ part.text }}</mark>
+                        } @else {
+                          {{ part.text }}
+                        }
                       }
+                    </button>
+                    @if (row.description) {
+                      <span class="row-description" [title]="row.description">{{
+                        row.description
+                      }}</span>
                     }
-                  </button>
-                </span>
+                    @if (row.path) {
+                      <span class="row-path" [title]="row.path">{{ row.path }}</span>
+                    }
+                  </div>
+                </div>
               } @else if (col.key === 'type') {
                 <span>{{ row.type | docTypeLabel }}</span>
               } @else {

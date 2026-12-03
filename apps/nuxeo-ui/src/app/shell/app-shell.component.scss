@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
   height: 100%;
@@ -61,6 +63,9 @@ sat-platform-nav-main-content {
 
 sat-app-header {
   flex-shrink: 0;
+  position: relative;
+  container-type: inline-size;
+  background: var(--mat-sys-surface-container-low);
 }
 
 .nav-drawer-sidenav {
@@ -89,33 +94,22 @@ sat-app-header {
   min-width: 0;
 }
 
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-:host ::ng-deep sat-app-header,
-:host ::ng-deep sat-app-header header,
-:host ::ng-deep sat-app-header .sat-app-header-content-container,
-:host ::ng-deep sat-app-header .sat-app-header-content {
-  overflow: visible;
-}
-
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-:host ::ng-deep sat-app-header .sat-app-header-trailing-container {
-  position: relative;
-  width: 70%;
-  max-width: 70%;
-  min-width: 0;
-  justify-content: flex-end;
-  overflow: visible;
-  z-index: 5;
+h1[satAppHeaderTitle] {
+  max-width: max(0px, calc(50cqw - 164px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-search {
+  font-family: var(--mat-sys-body-large-font, sans-serif);
   position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: clamp(340px, 42vw, 680px);
-  max-width: min(680px, calc(100vw - 360px));
-  min-width: 280px;
+  left: 50%;
+  top: 32px;
+  transform: translate(-50%, -50%);
+  width: 280px;
+  max-width: calc(100% - 112px);
+  min-width: 0;
   margin: 0;
   z-index: 20;
 }
@@ -128,7 +122,7 @@ sat-app-header {
   display: flex;
   align-items: center;
   position: relative;
-  height: 42px;
+  height: 40px;
   border-radius: 20px;
   background: var(--mat-sys-surface-container-high);
   // Keep the label, icon and input in the same theme-aware colour scheme (NXENG-798).
@@ -138,30 +132,29 @@ sat-app-header {
 
 .header-search-icon {
   position: absolute;
-  // 13px is the wrapper's old 12px padding plus the 1px border that moved onto the input.
-  // The input's 40px left padding below is that, plus this 20px icon and the 8px gap that
-  // used to separate them — measured at 39.94px before the change.
-  left: 13px;
+  left: 16px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
   pointer-events: none;
   color: var(--shell-header-search-muted-foreground);
-  font-size: 20px;
-  width: 20px;
-  height: 20px;
+  font-size: 24px;
+  width: 24px;
+  height: 24px;
 }
 
 .header-search-input {
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 0 13px 0 40px;
+  min-width: 0;
+  padding: 0 16px 0 48px;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 20px;
   outline: none;
   background: transparent;
-  font-size: 14px;
+  font: inherit;
+  font-size: 16px;
   color: var(--shell-header-search-foreground);
 }
 
@@ -171,8 +164,8 @@ sat-app-header {
 //
 .header-search-label {
   position: absolute;
-  left: 40px;
-  right: 13px;
+  left: 48px;
+  right: 16px;
   pointer-events: none;
   color: var(--shell-header-search-muted-foreground);
   line-height: 1;
@@ -189,7 +182,7 @@ sat-app-header {
 .header-search-label:not(.header-search-label--caption) {
   top: 50%;
   transform: translateY(-50%);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 // Filled-state caption geometry lives in `styles.scss` (single declaration for app + Karma).
@@ -203,8 +196,8 @@ sat-app-header {
 
 .header-search-input-wrap.header-search-filled .header-search-input,
 .header-search-input:focus {
-  padding-top: 15px;
-  padding-bottom: 5px;
+  padding-top: 14px;
+  padding-bottom: 2px;
 }
 
 // `outline-offset` puts the ring entirely outside the field, with the gap showing what is
@@ -339,25 +332,18 @@ sat-app-header {
 }
 
 .header-search-highlight {
-  background: var(--mat-sys-tertiary-container);
-  color: var(--mat-sys-on-tertiary-container);
+  background: var(--nxs-search-hit, var(--mat-sys-tertiary-container));
+  color: var(--nxs-search-hit-text, var(--mat-sys-on-tertiary-container));
   font-weight: 700;
   border-radius: 2px;
   padding: 0;
 }
 
-@media (max-width: 1024px) {
-  .header-search {
-    width: clamp(280px, 48vw, 560px);
-    max-width: calc(100vw - 280px);
-  }
-}
-
-@media (max-width: 768px) {
-  .header-search {
-    width: min(540px, calc(100vw - 96px));
-    max-width: calc(100vw - 96px);
-    min-width: 220px;
+@container (max-width: 800px) {
+  .app-brand-logo,
+  sat-word-mark-logo,
+  app-preset-badge {
+    display: none;
   }
 }
 
@@ -819,9 +805,12 @@ $ai-radius: 14px;
     display: flex;
     align-items: center;
     gap: 12px;
-    width: calc(100% - 48px);
-    max-width: 100%;
+    left: 24px;
+    right: 64px;
+    width: auto;
+    max-width: none;
     min-width: 0;
+    transform: translateY(-50%);
   }
   .header-search-input-wrap {
     flex: 1;
@@ -831,35 +820,59 @@ $ai-radius: 14px;
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
+    @include mat.button-overrides(
+      (
+        tonal-container-color: var(--mat-sys-surface-container-high),
+        tonal-label-text-color: var(--mat-sys-on-surface),
+        tonal-container-height: 40px,
+        tonal-horizontal-padding: 20px,
+        filled-container-height: 40px,
+        filled-horizontal-padding: 20px,
+      )
+    );
+    @include mat.icon-button-overrides(
+      (
+        state-layer-size: 40px,
+      )
+    );
   }
 }
 
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-:host ::ng-deep sat-app-header.search-expanded .sat-app-header-leading-container {
-  width: 0;
-  max-width: 0;
-}
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-:host ::ng-deep sat-app-header.search-expanded .sat-app-header-trailing-container {
-  flex: 1;
-  width: auto;
-  max-width: 100%;
-}
-@media (max-width: 600px) {
-  /* Keep the mobile navigation toggle outside the expanded search field. */
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  :host ::ng-deep sat-app-header.search-expanded .sat-app-header-leading-container {
-    width: 32px;
-    max-width: 32px;
+@media (max-width: 675px) {
+  h1[satAppHeaderTitle] {
+    max-width: max(0px, calc(50cqw - 196px));
   }
-  .search-expanded .header-search-input-wrap {
-    min-width: 64px;
+  sat-app-header.search-expanded {
+    min-height: 112px;
   }
   .search-expanded .header-search {
-    gap: 4px;
+    top: 12px;
+    left: 56px;
+    right: 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    transform: none;
+  }
+  .search-expanded .header-search-input-wrap {
+    min-width: 0;
   }
   .search-expanded .header-search-actions {
-    gap: 0;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-inline: -40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  // Public token exposed by Satori platform-nav/_platform-nav.theme.scss.
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  sat-platform-nav {
+    --sat-platform-nav-animation-duration: 0ms;
+  }
+  .header-search-label {
+    transition: none;
   }
 }
 

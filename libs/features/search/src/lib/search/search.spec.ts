@@ -2006,6 +2006,59 @@ describe('SearchComponent', () => {
     });
   });
 
+  describe('design-guide result presentation', () => {
+    async function renderResults(): Promise<HTMLElement> {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'NEV' });
+      mockSearchService.search.mockReturnValue(
+        of({
+          items: [
+            resultItem({
+              title: 'NEV report',
+              path: '/workspaces/<img src=x>/NEV',
+              description: '<script>literal description</script>',
+            }),
+          ],
+          aggregations: {},
+        }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('keeps the result summary on the applied query until the draft is submitted', async () => {
+      const element = await renderResults();
+      const summary = () => element.querySelector('.results-count')?.textContent;
+      expect(summary()).toContain('1 result found for “NEV”');
+      component.keywordDraft.set('new draft');
+      fixture.detectChanges();
+      expect(summary()).toContain('“NEV”');
+      expect(summary()).not.toContain('new draft');
+      component.applyKeywords();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(summary()).toContain('“new draft”');
+    });
+
+    it('renders the existing path as text and preserves document activation', async () => {
+      const element = await renderResults();
+      const path = element.querySelector('.row-path');
+      expect(path?.textContent).toBe('/workspaces/<img src=x>/NEV');
+      expect(path?.querySelector('img')).toBeNull();
+      expect(element.querySelector('.row-description')?.textContent).toBe(
+        '<script>literal description</script>',
+      );
+      expect(element.querySelector('.row-description script')).toBeNull();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      element.querySelector<HTMLButtonElement>('.row-name-text')?.click();
+      expect(open).toHaveBeenCalledWith('doc1');
+    });
+  });
+
   describe('exportCsv', () => {
     it('writes a header row plus one row per result, and revokes the blob URL', async () => {
       mockSearchService.search.mockReturnValue(

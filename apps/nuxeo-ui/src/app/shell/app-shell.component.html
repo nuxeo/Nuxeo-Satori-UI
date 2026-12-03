@@ -84,17 +84,12 @@
       </button>
 
       <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
-      <!--
-        In the title slot, not the trailing one: the global search below is absolutely
-        positioned from the trailing container's left edge, so anything widening that
-        container slides under it.
-      -->
       <app-preset-badge satAppHeaderTitle />
 
       <div
         #globalSearchContainer
         class="header-search"
-        satAppHeaderLogo
+        satAppHeaderActions
         (focusout)="onGlobalSearchFocusOut($event)"
       >
         <div
@@ -128,7 +123,7 @@
         @if (searchExpanded()) {
           <div class="header-search-actions">
             <button
-              mat-button
+              matButton="tonal"
               type="button"
               (click)="globalSearchTerm() && clearSearchKeywords()"
               [disabled]="!globalSearchTerm()"

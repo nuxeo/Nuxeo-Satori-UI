@@ -2859,7 +2859,9 @@
       "select-page": "Select this page",
       "select-all": "Select all results",
       "clear-selection": "Clear selection",
-      "selection-failed": "Could not select all results. Please try again."
+      "selection-failed": "Could not select all results. Please try again.",
+      "results-for": "{{count}} results found for “{{query}}”",
+      "result-for": "{{count}} result found for “{{query}}”"
     }
   },
   "settings": {

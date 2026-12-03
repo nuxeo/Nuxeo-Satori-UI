@@ -281,15 +281,15 @@ describe('header global search — keyboard focus indicator', () => {
     expect(getComputedStyle(input).colorScheme).toBe(getComputedStyle(html).colorScheme);
   });
 
-  it('keeps the search box geometry the wrapper used to own', () => {
+  it('matches the prototype search field geometry while keeping the icon centered', () => {
     const wrapBox = wrap.getBoundingClientRect();
     const icon = fixture.nativeElement.querySelector('.header-search-icon') as HTMLElement;
     const iconBox = icon.getBoundingClientRect();
 
-    // 42px outer and a 13px icon inset are what the wrapper measured when it owned the
-    // 1px border and 12px padding. Moving the border onto the input must not move anything.
-    expect(Math.round(wrapBox.height)).toBe(42);
-    expect(Math.round(iconBox.x - wrapBox.x)).toBe(13);
+    expect(Math.round(wrapBox.height)).toBe(40);
+    expect(Math.round(iconBox.x - wrapBox.x)).toBe(16);
+    expect(Math.round(iconBox.width)).toBe(24);
+    expect(Math.round(iconBox.height)).toBe(24);
     expect(
       Math.abs(iconBox.y + iconBox.height / 2 - (wrapBox.y + wrapBox.height / 2)),
     ).toBeLessThan(1.5);

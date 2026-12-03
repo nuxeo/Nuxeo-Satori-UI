@@ -558,6 +558,9 @@ The search filters with a full-text term, a date range, an author and a nature c
 `labelKey` customizes the translated label; `defaultLabel` adds an explicit empty-ID
 choice. Search uses these for Filter set / Default while retaining saved-search lookup,
 keyboard navigation and loading/error handling from the shared component.
+Its opt-in `nxs-saved-search-select--compact` host class gives the Search workspace a
+36px input, 6px label gap and solid dropdown indicator; existing drawer consumers retain
+the default presentation. The host sets the field width.
 
 | Field           | Value                                  |
 | --------------- | -------------------------------------- |

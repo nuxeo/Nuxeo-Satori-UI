@@ -217,6 +217,32 @@ describe('SearchService', () => {
   });
 
   describe('search — the answer it returns', () => {
+    it.each([
+      {
+        name: 'text',
+        properties: { 'dc:description': 'Contract terms\nFor review' },
+        expected: 'Contract terms\nFor review',
+      },
+      { name: 'empty text', properties: { 'dc:description': '' }, expected: '' },
+      { name: 'missing', properties: {}, expected: undefined },
+      { name: 'null', properties: { 'dc:description': null }, expected: undefined },
+      { name: 'number', properties: { 'dc:description': 42 }, expected: undefined },
+      {
+        name: 'object',
+        properties: { 'dc:description': { label: 'Not plain text' } },
+        expected: undefined,
+      },
+    ])('returns only a string document description: $name', async ({ properties, expected }) => {
+      const result = firstValueFrom(service.search({}));
+      const req = http.expectOne((r) => r.url === EXECUTE);
+      expect(req.request.headers.get('properties')).toBe('dublincore,file,common');
+      req.flush({
+        ...executeResponse,
+        entries: [{ ...executeResponse.entries[0], properties }],
+      });
+      expect((await result).items[0].description).toBe(expected);
+    });
+
     it('maps each document to a result row', async () => {
       const result = firstValueFrom(service.search({}));
       http.expectOne((r) => r.url === EXECUTE).flush(executeResponse);

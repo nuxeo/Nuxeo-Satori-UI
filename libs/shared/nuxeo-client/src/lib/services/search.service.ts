@@ -539,6 +539,8 @@ export class SearchService {
             return {
               id: doc.uid,
               title: doc.title,
+              description:
+                typeof props['dc:description'] === 'string' ? props['dc:description'] : undefined,
               type: doc.type,
               path: doc.path,
               isFavorite: doc.contextParameters?.favorites?.isFavorite ?? false,
