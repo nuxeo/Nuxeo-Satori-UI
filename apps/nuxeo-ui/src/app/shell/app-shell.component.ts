@@ -597,15 +597,13 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onGlobalSearchActivate(): void {
-    if (!this.searchExpanded() && !this.hasKeywordDraft) {
-      this.globalSearchTerm.set(this.appliedKeyword());
-    }
     this.openSearchWorkspace();
     this.onGlobalSearchFocus();
   }
 
   private openSearchWorkspace(): void {
     if (!this.searchExpanded()) {
+      if (!this.hasKeywordDraft) this.globalSearchTerm.set(this.appliedKeyword());
       this.searchReturnUrl = this.lastCompletedUrl;
       this.drawerOpen.set(false);
       this.activeDrawerItem.set(null);
@@ -625,6 +623,12 @@ export class AppShellComponent implements OnDestroy {
     this.globalSearchOpen.set(false);
     this.searchInput$.next('');
     this.searchState.keywordRequest.set({ term: this.globalSearchTerm().trim() });
+  }
+
+  onGlobalSearchKeydown(event: Event): void {
+    if (!(event instanceof KeyboardEvent) || event.isComposing) return;
+    if (event.key === 'Enter') this.submitGlobalSearch();
+    else if (event.key === 'Escape') this.closeSearch();
   }
 
   clearSearchKeywords(): void {

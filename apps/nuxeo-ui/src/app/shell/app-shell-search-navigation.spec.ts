@@ -94,6 +94,67 @@ describe('AppShellComponent — search return navigation', () => {
     expect(navigated).toEqual(['/dashboard']);
   });
 
+  it('restores the applied keyword when reopening a closed search with Enter', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const shell = fixture.componentInstance;
+    const state = TestBed.inject(SearchAggregationService);
+    state.drawerFilters.set({ ecm_fulltext: 'contract' });
+    finishNavigation('/search');
+    fixture.detectChanges();
+    shell.closeSearch();
+    finishNavigation('/browse/contracts?page=2');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    expect(input.value).toBe('');
+    input.focus();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(state.keywordRequest()).toEqual({ term: 'contract' });
+    expect(navigated.at(-1)).toBe('/search');
+  });
+
+  it('preserves an intentionally empty draft when reopening with Enter', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const state = TestBed.inject(SearchAggregationService);
+    state.drawerFilters.set({ ecm_fulltext: 'contract' });
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(state.keywordRequest()).toEqual({ term: '' });
+    expect(navigated.at(-1)).toBe('/search');
+  });
+
+  for (const key of ['Enter', 'Escape']) {
+    it(`ignores ${key} during IME composition and handles it after composition ends`, () => {
+      const fixture = TestBed.createComponent(AppShellComponent);
+      const shell = fixture.componentInstance;
+      const state = TestBed.inject(SearchAggregationService);
+      finishNavigation('/search');
+      fixture.detectChanges();
+      shell.onGlobalSearchInput('契約');
+      fixture.detectChanges();
+      const input = fixture.nativeElement.querySelector(
+        '#global-header-search-input',
+      ) as HTMLInputElement;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true }));
+      expect(navigated).toEqual([]);
+      expect(state.keywordRequest()).toBeNull();
+      expect(shell.globalSearchTerm()).toBe('契約');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: false, bubbles: true }));
+      if (key === 'Enter') {
+        expect(state.keywordRequest()).toEqual({ term: '契約' });
+      } else {
+        expect(navigated).toEqual(['/browse/contracts?page=2']);
+        expect(shell.globalSearchTerm()).toBe('');
+      }
+    });
+  }
+
   it('does not capture Login when constructed during the initial Search navigation', () => {
     currentUrl = '/login';
     const shell = TestBed.createComponent(AppShellComponent).componentInstance;

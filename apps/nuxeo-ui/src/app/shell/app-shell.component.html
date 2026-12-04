@@ -106,8 +106,8 @@
             (focus)="onGlobalSearchFocus()"
             (click)="!searchExpanded() && onGlobalSearchActivate()"
             (input)="onGlobalSearchInput($any($event.target).value)"
-            (keydown.enter)="submitGlobalSearch()"
-            (keydown.escape)="closeSearch()"
+            (keydown.enter)="onGlobalSearchKeydown($event)"
+            (keydown.escape)="onGlobalSearchKeydown($event)"
           />
           <label
             class="header-search-label"
