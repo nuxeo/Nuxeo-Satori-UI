@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
   height: 100%;
@@ -48,7 +50,22 @@ sat-platform-nav-container.has-selection-topbar {
 }
 
 .shell-content {
-  height: calc(100% - var(--selection-topbar-height));
+  flex: 1;
+  min-height: 0;
+}
+
+sat-platform-nav-main-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+sat-app-header {
+  flex-shrink: 0;
+  position: relative;
+  container-type: inline-size;
+  background: var(--mat-sys-surface-container-low);
 }
 
 .nav-drawer-sidenav {
@@ -77,33 +94,22 @@ sat-platform-nav-container.has-selection-topbar {
   min-width: 0;
 }
 
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-:host ::ng-deep sat-app-header,
-:host ::ng-deep sat-app-header header,
-:host ::ng-deep sat-app-header .sat-app-header-content-container,
-:host ::ng-deep sat-app-header .sat-app-header-content {
-  overflow: visible;
-}
-
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-:host ::ng-deep sat-app-header .sat-app-header-trailing-container {
-  position: relative;
-  width: 70%;
-  max-width: 70%;
-  min-width: 0;
-  justify-content: flex-end;
-  overflow: visible;
-  z-index: 5;
+h1[satAppHeaderTitle] {
+  max-width: max(0px, calc(50cqw - 164px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-search {
+  font-family: var(--mat-sys-body-large-font, sans-serif);
   position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: clamp(340px, 42vw, 680px);
-  max-width: min(680px, calc(100vw - 360px));
-  min-width: 280px;
+  left: 50%;
+  top: 32px;
+  transform: translate(-50%, -50%);
+  width: 280px;
+  max-width: calc(100% - 112px);
+  min-width: 0;
   margin: 0;
   z-index: 20;
 }
@@ -116,41 +122,39 @@ sat-platform-nav-container.has-selection-topbar {
   display: flex;
   align-items: center;
   position: relative;
-  height: 42px;
+  height: 40px;
   border-radius: 20px;
-  background: #fff;
-  // Pill is always light; foreground tokens stay on the wrapper so label, icon and input
-  // share one scheme regardless of page theme (NXENG-798).
-  --shell-header-search-muted-foreground: #667085;
-  --shell-header-search-foreground: #101828;
+  background: var(--mat-sys-surface-container-high);
+  // Keep the label, icon and input in the same theme-aware colour scheme (NXENG-798).
+  --shell-header-search-muted-foreground: var(--mat-sys-on-surface-variant);
+  --shell-header-search-foreground: var(--mat-sys-on-surface);
 }
 
 .header-search-icon {
   position: absolute;
-  // 13px is the wrapper's old 12px padding plus the 1px border that moved onto the input.
-  // The input's 40px left padding below is that, plus this 20px icon and the 8px gap that
-  // used to separate them — measured at 39.94px before the change.
-  left: 13px;
+  left: 16px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
   pointer-events: none;
   color: var(--shell-header-search-muted-foreground);
-  font-size: 20px;
-  width: 20px;
-  height: 20px;
+  font-size: 24px;
+  width: 24px;
+  height: 24px;
 }
 
 .header-search-input {
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 0 13px 0 40px;
+  min-width: 0;
+  padding: 0 16px 0 48px;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 20px;
   outline: none;
   background: transparent;
-  font-size: 14px;
+  font: inherit;
+  font-size: 16px;
   color: var(--shell-header-search-foreground);
 }
 
@@ -160,8 +164,8 @@ sat-platform-nav-container.has-selection-topbar {
 //
 .header-search-label {
   position: absolute;
-  left: 40px;
-  right: 13px;
+  left: 48px;
+  right: 16px;
   pointer-events: none;
   color: var(--shell-header-search-muted-foreground);
   line-height: 1;
@@ -178,7 +182,7 @@ sat-platform-nav-container.has-selection-topbar {
 .header-search-label:not(.header-search-label--caption) {
   top: 50%;
   transform: translateY(-50%);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 // Filled-state caption geometry lives in `styles.scss` (single declaration for app + Karma).
@@ -192,12 +196,12 @@ sat-platform-nav-container.has-selection-topbar {
 
 .header-search-input-wrap.header-search-filled .header-search-input,
 .header-search-input:focus {
-  padding-top: 15px;
-  padding-bottom: 5px;
+  padding-top: 14px;
+  padding-bottom: 2px;
 }
 
 // `outline-offset` puts the ring entirely outside the field, with the gap showing what is
-// behind it — so the colour it has to contrast with is the header's, not the field's white.
+// behind it — so the colour it has to contrast with is the header's, not the field's fill.
 // That is why the ring tracks `--mat-sys-primary` and is deliberately NOT pinned to the
 // light scheme: the header follows the colour scheme, so the ring must too. Measured
 // against the header across the four packaged themes and both OS schemes: lowest 5.80:1
@@ -232,8 +236,9 @@ sat-platform-nav-container.has-selection-topbar {
   right: 0;
   max-height: 360px;
   overflow-y: auto;
-  background: #fff;
-  border: 1px solid #e4e7ec;
+  background: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 12px;
   box-shadow: 0 12px 24px rgb(16 24 40 / 12%);
   z-index: 30;
@@ -242,7 +247,7 @@ sat-platform-nav-container.has-selection-topbar {
 
 .header-search-state {
   padding: 12px;
-  color: #475467;
+  color: var(--mat-sys-on-surface-variant);
   font-size: 13px;
 }
 
@@ -253,6 +258,7 @@ sat-platform-nav-container.has-selection-topbar {
   width: 100%;
   border: none;
   background: none;
+  color: inherit;
   font: inherit;
   text-align: left;
   padding: 10px;
@@ -260,7 +266,7 @@ sat-platform-nav-container.has-selection-topbar {
   cursor: pointer;
 
   &:hover {
-    background: #f2f4f7;
+    background: var(--mat-sys-surface-container-highest);
   }
 }
 
@@ -318,7 +324,7 @@ sat-platform-nav-container.has-selection-topbar {
 
 .header-search-option-path {
   font-size: 12px;
-  color: #667085;
+  color: var(--mat-sys-on-surface-variant);
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -326,25 +332,18 @@ sat-platform-nav-container.has-selection-topbar {
 }
 
 .header-search-highlight {
-  background: #fff3bf;
-  color: inherit;
+  background: var(--nxs-search-hit, var(--mat-sys-tertiary-container));
+  color: var(--nxs-search-hit-text, var(--mat-sys-on-tertiary-container));
   font-weight: 700;
   border-radius: 2px;
   padding: 0;
 }
 
-@media (max-width: 1024px) {
-  .header-search {
-    width: clamp(280px, 48vw, 560px);
-    max-width: calc(100vw - 280px);
-  }
-}
-
-@media (max-width: 768px) {
-  .header-search {
-    width: min(540px, calc(100vw - 96px));
-    max-width: calc(100vw - 96px);
-    min-width: 220px;
+@container (max-width: 800px) {
+  .app-brand-logo,
+  sat-word-mark-logo,
+  app-preset-badge {
+    display: none;
   }
 }
 
@@ -782,4 +781,109 @@ $ai-radius: 14px;
 :host ::ng-deep button[satPlatformNavUserProfile] mat-icon {
   flex-shrink: 0;
   // NXENG-894 — CSS codepoint workaround removed in NXSAT-673 — now uses svgIcon="user_circle".
+}
+
+.nav-group-divider {
+  margin: 12px 16px;
+  border: 0;
+  border-top: 1px solid var(--sat-platform-nav-outline, var(--mat-sys-outline));
+
+  &--collapsed {
+    // The Satori menu already has 4px padding on each side of its 56px rail.
+    // Keep a 40px section separator instead of reducing it to a 16px dash.
+    margin-inline: 4px;
+  }
+}
+
+.search-expanded {
+  [satAppHeaderTitle],
+  .app-brand-logo,
+  sat-word-mark-logo {
+    display: none;
+  }
+  .header-search {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    left: 24px;
+    right: 64px;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    transform: translateY(-50%);
+  }
+  .header-search-input-wrap {
+    flex: 1;
+    min-width: 120px;
+  }
+  .header-search-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    @include mat.button-overrides(
+      (
+        tonal-container-color: var(--mat-sys-surface-container-high),
+        tonal-label-text-color: var(--mat-sys-on-surface),
+        tonal-container-height: 40px,
+        tonal-horizontal-padding: 20px,
+        filled-container-height: 40px,
+        filled-horizontal-padding: 20px,
+      )
+    );
+    @include mat.icon-button-overrides(
+      (
+        state-layer-size: 40px,
+      )
+    );
+  }
+}
+
+@media (max-width: 675px) {
+  h1[satAppHeaderTitle] {
+    max-width: max(0px, calc(50cqw - 196px));
+  }
+  sat-app-header.search-expanded {
+    min-height: 112px;
+  }
+  .search-expanded .header-search {
+    top: 12px;
+    left: 56px;
+    right: 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    transform: none;
+  }
+  .search-expanded .header-search-input-wrap {
+    min-width: 0;
+  }
+  .search-expanded .header-search-actions {
+    justify-content: flex-end;
+    gap: 4px;
+    margin-inline: -40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  // Public token exposed by Satori platform-nav/_platform-nav.theme.scss.
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  sat-platform-nav {
+    --sat-platform-nav-animation-duration: 0ms;
+  }
+  .header-search-label {
+    transition: none;
+  }
+}
+
+.search-expanded h1[satAppHeaderTitle] {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

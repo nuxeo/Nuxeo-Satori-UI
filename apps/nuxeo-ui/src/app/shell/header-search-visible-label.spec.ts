@@ -196,7 +196,7 @@ describe('AppShellComponent — header global search visible label (NXENG-798)',
     expect(Number.parseFloat(getComputedStyle(emptyLabel).fontSize))
       .withContext('empty-state label uses the overlay size from app-shell.component.scss')
 
-      .toBe(14);
+      .toBe(16);
 
     fixture.componentInstance.onGlobalSearchInput('reports');
 

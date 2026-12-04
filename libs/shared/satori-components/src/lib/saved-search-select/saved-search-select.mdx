@@ -60,6 +60,14 @@ Its label and messages are translated with ngx-translate under `satori-component
 `HttpClient` and the platform's `SearchService`. It has no registered ID: place it in a template by
 its selector.
 
+For a horizontal search workspace, add the opt-in host class
+`nxs-saved-search-select--compact`. It keeps the same autocomplete and clear-button behavior,
+with a 36px input, 16px input text, a 13px label separated by 6px, and the Satori
+`arrow_submenu_down` indicator. The host controls the width (200px in the Search workspace).
+The input reserves extra space for the clear button only while a saved search is selected.
+Without this class the drawer presentation is unchanged. This class is a supported styling
+contract; it adds no component input or output.
+
 ## Where its data comes from
 
 The list is `SearchService.getSavedSearches(pageProvider)`, Nuxeo's

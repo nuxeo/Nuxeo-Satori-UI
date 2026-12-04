@@ -2,6 +2,13 @@
 @use '@hylandsoftware/satori-ui/theme' as sat;
 @use './app/document-detail/document-detail-header-toolbar-focus';
 
+// Search-specific roles from the Nuxeo UX guide, draft v0.2. Keep both schemes
+// together so the application's selected color-scheme owns the rendered colors.
+:root {
+  --nxs-search-hit: light-dark(#ffcc80, #7a5200);
+  --nxs-search-hit-text: light-dark(#1a1c1e, #ffffff);
+}
+
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
 html[data-app-theme='nuxeo'],
 html:not([data-app-theme]) {

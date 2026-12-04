@@ -88,3 +88,44 @@
   pointer-events: none;
   color: var(--mat-sys-on-surface-variant, inherit);
 }
+
+.nxs-saved-search-select__arrow--compact {
+  display: none;
+}
+
+// Opt-in presentation for a horizontal search workspace; drawer consumers retain their sizing.
+:host(.nxs-saved-search-select--compact) {
+  .nxs-saved-search-select__label {
+    margin-bottom: 6px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+  }
+
+  .nxs-saved-search-select__input {
+    height: 36px;
+    padding-block: 0;
+    padding-inline: 16px 48px;
+    font: var(--mat-sys-body-large, inherit);
+  }
+
+  .nxs-saved-search-select__wrap:has(.nxs-saved-search-select__clear)
+    .nxs-saved-search-select__input {
+    padding-inline-end: 64px;
+  }
+
+  .nxs-saved-search-select__clear {
+    inset-inline-end: 32px;
+  }
+
+  .nxs-saved-search-select__arrow {
+    display: none;
+  }
+
+  .nxs-saved-search-select__arrow--compact {
+    display: block;
+    inset-inline-end: 8px;
+    width: 24px;
+    height: 24px;
+  }
+}

@@ -1,6 +1,4 @@
-<label class="nxs-saved-search-select__label" [for]="inputId">{{
-  'satori-components.saved-search-select.label' | translate
-}}</label>
+<label class="nxs-saved-search-select__label" [for]="inputId">{{ labelKey() | translate }}</label>
 <div class="nxs-saved-search-select__wrap">
   <input
     class="nxs-saved-search-select__input"
@@ -24,6 +22,11 @@
     </button>
   }
   <mat-icon class="nxs-saved-search-select__arrow" aria-hidden="true" svgIcon="chevron_down" />
+  <mat-icon
+    class="nxs-saved-search-select__arrow nxs-saved-search-select__arrow--compact"
+    aria-hidden="true"
+    svgIcon="arrow_submenu_down"
+  />
 </div>
 <mat-autocomplete
   #panel="matAutocomplete"
@@ -32,6 +35,9 @@
   (optionSelected)="choose($event.option.value)"
   (closed)="restore()"
 >
+  @if (defaultLabel()) {
+    <mat-option value="">{{ defaultLabel() }}</mat-option>
+  }
   @if (state() !== 'loaded') {
     <mat-option disabled>{{
       'satori-components.saved-search-select.loading' | translate
