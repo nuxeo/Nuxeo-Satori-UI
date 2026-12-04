@@ -21,7 +21,9 @@ import { NxsPagerComponent } from './pager.component';
       [hasNextPage]="hasNextPage()"
       [disabled]="disabled()"
       [label]="label()"
+      [pageSizeOptions]="pageSizeOptions()"
       (pageChange)="asked.push($event)"
+      (pageSizeChange)="sizes.push($event)"
     />
   `,
 })
@@ -33,7 +35,9 @@ class HostComponent {
   readonly hasNextPage = signal(true);
   readonly disabled = signal(false);
   readonly label = signal('');
+  readonly pageSizeOptions = signal<readonly number[]>([]);
   readonly asked: number[] = [];
+  readonly sizes: number[] = [];
 }
 
 describe('NxsPagerComponent', () => {
@@ -42,8 +46,14 @@ describe('NxsPagerComponent', () => {
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const range = (): string => el().querySelector('.nxs-pager__range')?.textContent?.trim() ?? '';
+  const first = (): HTMLButtonElement | null => el().querySelector('.nxs-pager__first');
   const previous = (): HTMLButtonElement | null => el().querySelector('.nxs-pager__previous');
   const next = (): HTMLButtonElement | null => el().querySelector('.nxs-pager__next');
+  const last = (): HTMLButtonElement | null => el().querySelector('.nxs-pager__last');
+  const buttons = (): (string | null)[] =>
+    Array.from(el().querySelectorAll('.nxs-pager__buttons button')).map((b) =>
+      b.getAttribute('aria-label'),
+    );
 
   async function render(): Promise<void> {
     fixture.detectChanges();
@@ -67,7 +77,7 @@ describe('NxsPagerComponent', () => {
   });
 
   it('shows the range without a total when the server did not count', () => {
-    expect(range()).toBe('1–50');
+    expect(range()).toBe('Showing 1–50');
     expect(el().querySelector('nav')?.getAttribute('aria-label')).toBe('Pages');
   });
 
@@ -77,7 +87,7 @@ describe('NxsPagerComponent', () => {
     host.totalSize.set(60);
     host.hasNextPage.set(false);
     await render();
-    expect(range()).toBe('51–60 of 60');
+    expect(range()).toBe('Showing 51–60 of 60');
   });
 
   it('enables Previous from the page index and Next from hasNextPage, independently', async () => {
@@ -103,13 +113,17 @@ describe('NxsPagerComponent', () => {
     host.pageIndex.set(1);
     host.disabled.set(true);
     await render();
+    expect(first()?.disabled).toBe(true);
     expect(previous()?.disabled).toBe(true);
     expect(next()?.disabled).toBe(true);
-    (fixture.debugElement.children[0].componentInstance as NxsPagerComponent).next();
+    const pager = fixture.debugElement.children[0].componentInstance as NxsPagerComponent;
+    pager.next();
+    pager.goFirst();
     expect(host.asked).toEqual([]);
   });
 
-  it('names both buttons, which show only an icon', () => {
+  it('names every button, which show only an icon', () => {
+    expect(first()?.getAttribute('aria-label')).toBe('First page');
     expect(previous()?.getAttribute('aria-label')).toBe('Previous page');
     expect(next()?.getAttribute('aria-label')).toBe('Next page');
   });
@@ -119,7 +133,7 @@ describe('NxsPagerComponent', () => {
     await render();
     expect(el().querySelector('nav')?.getAttribute('aria-label')).toBe('Pages of Invoices');
 
-    for (const blank of ['   ', '\u200b', ' \u2060 ']) {
+    for (const blank of ['   ', '​', ' ⁠ ']) {
       host.label.set(blank);
       await render();
       expect(el().querySelector('nav')?.getAttribute('aria-label')).toBe('Pages');
@@ -139,5 +153,125 @@ describe('NxsPagerComponent', () => {
     await render();
     expect(range()).toBe('No more items');
     expect(previous()?.disabled).toBe(false);
+  });
+
+  describe('First and Last', () => {
+    it('shows First, Previous and Next in that order when the total is not known, and no Last', () => {
+      expect(buttons()).toEqual(['First page', 'Previous page', 'Next page']);
+      expect(last()).toBeNull();
+    });
+
+    it('goes back to the first page, enabled only past the first', async () => {
+      expect(first()?.disabled).toBe(true);
+
+      host.pageIndex.set(3);
+      await render();
+      expect(first()?.disabled).toBe(false);
+      first()?.click();
+      expect(host.asked).toEqual([0]);
+    });
+
+    it('shows Last, after Next, once the total is known, and goes to the last page', async () => {
+      host.totalSize.set(172); // 4 pages of 50: the last is index 3
+      await render();
+      expect(buttons()).toEqual(['First page', 'Previous page', 'Next page', 'Last page']);
+      expect(last()?.disabled).toBe(false);
+
+      last()?.click();
+      expect(host.asked).toEqual([3]);
+    });
+
+    it('disables Last on the last page, and counts a partly filled page as a page', async () => {
+      host.totalSize.set(172);
+      host.pageIndex.set(3);
+      host.itemCount.set(22);
+      host.hasNextPage.set(false);
+      await render();
+      expect(last()?.disabled).toBe(true);
+      expect(next()?.disabled).toBe(true);
+      expect(range()).toBe('Showing 151–172 of 172');
+    });
+
+    it('treats a total that fits on one page as a single page whose Last is the first', async () => {
+      host.totalSize.set(30);
+      host.itemCount.set(30);
+      host.hasNextPage.set(false);
+      host.pageSizeOptions.set([25, 50, 100]);
+      await render();
+      expect(last()?.disabled).toBe(true);
+    });
+  });
+
+  describe('Items per page', () => {
+    const trigger = (): HTMLElement | null => el().querySelector('.mat-mdc-select-trigger');
+    const options = (): string[] =>
+      Array.from(document.querySelectorAll('mat-option')).map((o) => o.textContent?.trim() ?? '');
+
+    it('shows no select unless the page passes options, because it would do nothing', () => {
+      expect(el().querySelector('mat-select')).toBeNull();
+      expect(el().querySelector('.nxs-pager__size-label')).toBeNull();
+    });
+
+    it('offers the options with the current size selected, named by its label', async () => {
+      host.pageSizeOptions.set([25, 50, 100]);
+      await render();
+
+      expect(el().querySelector('.nxs-pager__size-label')?.textContent?.trim()).toBe(
+        'Items per page',
+      );
+      const select = el().querySelector('mat-select') as HTMLElement;
+      expect(select.getAttribute('aria-label')).toBe('Items per page');
+      trigger()?.click();
+      await render();
+      expect(options()).toEqual(['25', '50', '100']);
+      expect(
+        document.querySelector('mat-option.mdc-list-item--selected')?.textContent?.trim(),
+      ).toBe('50');
+    });
+
+    it('reports the size chosen, and not a size that is already current', async () => {
+      host.pageSizeOptions.set([25, 50, 100]);
+      await render();
+      trigger()?.click();
+      await render();
+
+      (document.querySelectorAll('mat-option')[0] as HTMLElement).click();
+      await render();
+      expect(host.sizes).toEqual([25]);
+
+      trigger()?.click();
+      await render();
+      (document.querySelector('mat-option.mdc-list-item--selected') as HTMLElement).click();
+      await render();
+      expect(host.sizes).toEqual([25]);
+    });
+
+    it('keeps the current size in the list even when the page did not offer it', async () => {
+      host.pageSize.set(75);
+      host.pageSizeOptions.set([25, 50, 100]);
+      await render();
+      trigger()?.click();
+      await render();
+      expect(options()).toEqual(['25', '50', '75', '100']);
+    });
+
+    it('stays on screen for a single page, so the size can be changed back', async () => {
+      host.hasNextPage.set(false);
+      await render();
+      expect(el().querySelector('nav')).toBeNull();
+
+      host.pageSizeOptions.set([25, 50, 100]);
+      await render();
+      expect(el().querySelector('nav')).not.toBeNull();
+    });
+
+    it('is disabled while a page loads', async () => {
+      host.pageSizeOptions.set([25, 50, 100]);
+      host.disabled.set(true);
+      await render();
+      expect(el().querySelector('mat-select')?.classList.contains('mat-mdc-select-disabled')).toBe(
+        true,
+      );
+    });
   });
 });

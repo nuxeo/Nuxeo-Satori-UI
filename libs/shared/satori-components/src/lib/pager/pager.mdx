@@ -6,9 +6,10 @@ import * as PagerStories from './pager.stories';
 
 # Pager
 
-The pager is the Previous and Next buttons under a list the server pages, with the range of items
-on screen: "51–100", or "51–60 of 60" when the total is known. Use it under any list whose pages come
-from Nuxeo. The document list already includes one; use it on its own beside a grid of cards or any
+The pager is the page buttons under a list the server pages — First, Previous, Next and, when the
+total is known, Last — with the range of items on screen: "Showing 51–100", or "Showing 51–60 of 60"
+when the total is known, and an optional "Items per page" select. It is one pager for every list.
+Use it under any list whose pages come from Nuxeo. The document list already includes one; use it on its own beside a grid of cards or any
 other view of the same pages.
 
 ## Key features
@@ -18,7 +19,13 @@ other view of the same pages.
   page index.
 - **A total only when there is one.** "of N" appears only for a real, non-negative `totalSize`.
   A negative total, Nuxeo's "did not count", shows the range alone.
-- **Nothing for a single page.** On a first page with no next page it renders nothing.
+- **First and Last.** First is always shown and goes to the first page. Last appears only when the
+  total is known, because only then is there a last page to go to.
+- **Items per page, when it can work.** The select appears only when the page passes
+  `pageSizeOptions`, such as `[25, 50, 100]`, and handles `pageSizeChange` by loading the first page
+  at that size. Without options there is no select: a choice that nothing handled would do nothing.
+- **Nothing for a single page.** On a first page with no next page it renders nothing — unless the
+  page offers sizes, so a user who picked a large size can go back.
 - **Past the end.** A next page that turns out to be empty says "No more items" and keeps Previous.
 
 ## Demo showcase
@@ -40,13 +47,16 @@ export const usageHtml = `<nxs-pager
   [totalSize]="totalSize()"
   [hasNextPage]="hasNextPage()"
   [disabled]="loading()"
+  [pageSizeOptions]="[25, 50, 100]"
   (pageChange)="load($event)"
+  (pageSizeChange)="setPageSize($event)"
 />`;
 
 <Source language="html" dark code={usageHtml} />
 
-Every input is optional. `pageChange` carries the page index to load, one less or one more than
-`pageIndex`; the host fetches it and passes the new page back. The pager's own words — its landmark
+Every input is optional. `pageChange` carries the page index to load — the first, one less or one
+more than `pageIndex`, or the last; the host fetches it and passes the new page back.
+`pageSizeChange` carries the size chosen in the select. The pager's own words — its landmark
 name, the button names and the range — are translated with ngx-translate under
 `satori-components.pager.*`, and `providePlatformEnglishFallback()` supplies the English when your
 catalogue does not.
@@ -58,6 +68,18 @@ The pager reads nothing. Pass it Nuxeo's own pagination facts for the page you f
 declined to count.
 
 ## Examples
+
+### A counted list
+
+The total is known, so "of N" and Last appear.
+
+<Canvas of={PagerStories.KnownTotal} />
+
+### With page sizes
+
+The page passes `pageSizeOptions` and handles `pageSizeChange`, so the select appears.
+
+<Canvas of={PagerStories.WithPageSize} />
 
 ### The last page of a counted list
 
@@ -74,10 +96,10 @@ declined to count.
 ## Accessibility
 
 - **A landmark.** The pager is a `nav`, named "Pages" unless you give it a `label`.
-- **Named buttons.** Previous and Next show only an icon; each is named, with a matching tooltip,
+- **Named buttons.** First, Previous, Next and Last show only an icon; each is named, with a matching tooltip,
   and the icons are hidden from assistive technology. In a right-to-left page the chevrons point the
   other way, as the page turns.
 - **The range is announced.** It is a polite live region, so a screen reader reads "51–100" after
   Next without the user moving focus.
-- **Keyboard.** Both are ordinary buttons: **Tab** reaches them, **Enter** or **Space** presses them.
+- **Keyboard.** They are ordinary buttons: **Tab** reaches them, **Enter** or **Space** presses them.
   A disabled button is skipped.

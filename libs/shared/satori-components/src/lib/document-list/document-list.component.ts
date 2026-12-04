@@ -16,6 +16,7 @@ import {
   output,
   signal,
   untracked,
+  type TemplateRef,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatCheckboxModule, type MatCheckboxChange } from '@angular/material/checkbox';
@@ -69,6 +70,24 @@ export interface NxsDocumentListColumn {
 export interface NxsDocumentListSort {
   readonly key: string;
   readonly direction: 'asc' | 'desc';
+}
+
+/** What a page's cell template for a column is given: the row's document, the column and the row. */
+export interface NxsDocumentListCellContext {
+  /** The row's document. Bind it with `let-doc`. */
+  readonly $implicit: NuxeoDocument;
+  /** The column's key. */
+  readonly key: string;
+  /** The row's position on the page, from zero. */
+  readonly index: number;
+}
+
+/** What a page's template for the content under a row's name is given. */
+export interface NxsDocumentListNameDetailContext {
+  /** The row's document. Bind it with `let-doc`. */
+  readonly $implicit: NuxeoDocument;
+  /** The row's position on the page, from zero. */
+  readonly index: number;
 }
 
 /** A row's action, chosen from that row's menu. */
@@ -153,6 +172,11 @@ export class NxsDocumentListComponent {
   readonly pageIndex = input(0, { transform: numberAttribute });
   /** How many documents a full page holds. */
   readonly pageSize = input(50, { transform: numberAttribute });
+  /**
+   * The page sizes the pager's "Items per page" select offers, such as `[25, 50, 100]`. None, the
+   * default, shows no select. The host handles `pageSizeChange`.
+   */
+  readonly pageSizeOptions = input<readonly number[]>([]);
   /** Every document across every page, or negative when the server did not count them. */
   readonly totalSize = input(-1, { transform: numberAttribute });
   /** Whether the server has another page. */
@@ -174,6 +198,21 @@ export class NxsDocumentListComponent {
   readonly stateHeadingLevel = input<NxsHeadingLevel>(2);
   /** Each row's menu entries, by document id. A row with none has no menu. */
   readonly rowActions = input<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
+  /**
+   * Cell content a page draws itself, by column key, for a column the packaged cells do not cover —
+   * a size, say — or to replace one that they do. A column with no template here shows its packaged
+   * cell, so a list given none renders exactly as it always has. A template for `title` replaces the
+   * whole name cell, icon and button included.
+   */
+  readonly cellTemplates = input<Readonly<Record<string, TemplateRef<NxsDocumentListCellContext>>>>(
+    {},
+  );
+  /**
+   * Content drawn under each row's name, inside the name cell, such as the folder a file is in. The
+   * name keeps its icon and its button; this sits beneath it. Its controls, like every control in a
+   * row, are reached with the arrow keys and not with Tab. Blank, the default, adds nothing.
+   */
+  readonly nameDetail = input<TemplateRef<NxsDocumentListNameDetailContext> | null>(null);
   /** Accepts files dragged onto the list. Accepts a bare attribute. */
   readonly dropEnabled = input(false, { transform: booleanAttribute });
   /** What the list says while files are dragged over it, already translated. */
@@ -183,6 +222,8 @@ export class NxsDocumentListComponent {
   readonly sortChange = output<NxsDocumentListSort | null>();
   /** The page index asked for. The host fetches it. */
   readonly pageChange = output<number>();
+  /** The page size chosen in the pager's select. The host fetches the first page of that size. */
+  readonly pageSizeChange = output<number>();
   /** A row was opened: clicked, or Enter on it. */
   readonly open = output<NuxeoDocument>();
   /** An entry of a row's menu was chosen. */
@@ -301,6 +342,13 @@ export class NxsDocumentListComponent {
         }
       },
     });
+  }
+
+  /** The page's own template for a column, or `null` to show the packaged cell. */
+  protected customCell(key: string): TemplateRef<NxsDocumentListCellContext> | null {
+    const templates: Partial<Record<string, TemplateRef<NxsDocumentListCellContext>>> =
+      this.cellTemplates();
+    return templates[key] ?? null;
   }
 
   protected actionsFor(doc: NuxeoDocument): readonly NxsMenuAction[] {

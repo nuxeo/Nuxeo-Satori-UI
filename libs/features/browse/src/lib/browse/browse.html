@@ -285,7 +285,8 @@
                   [sort]="listSort()"
                   [selectedIds]="listSelectedIds()"
                   [pageIndex]="listPageIndex()"
-                  [pageSize]="pageSize"
+                  [pageSize]="pageSize()"
+                  [pageSizeOptions]="pageSizeOptions"
                   [totalSize]="listTotalSize()"
                   [hasNextPage]="listHasNextPage()"
                   [loading]="loading()"
@@ -296,6 +297,7 @@
                   (selectedIdsChange)="onListSelectionChange($event)"
                   (sortChange)="onListSortChange($event)"
                   (pageChange)="goToPage($event)"
+                  (pageSizeChange)="setPageSize($event)"
                   (open)="onRowClick($event)"
                   (rowAction)="onRowAction($event)"
                   (retry)="loadContent()"
@@ -401,11 +403,13 @@
               </div>
               <nxs-pager
                 [pageIndex]="listPageIndex()"
-                [pageSize]="pageSize"
+                [pageSize]="pageSize()"
+                [pageSizeOptions]="pageSizeOptions"
                 [itemCount]="filteredEntries().length"
                 [totalSize]="listTotalSize()"
                 [hasNextPage]="listHasNextPage()"
                 (pageChange)="goToPage($event)"
+                (pageSizeChange)="setPageSize($event)"
               />
             }
             @if (droppedUploads.items().length > 0) {

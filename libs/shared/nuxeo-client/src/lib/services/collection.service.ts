@@ -1,16 +1,49 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
-import { Observable, of, switchMap } from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, forkJoin, map, of, switchMap, tap } from 'rxjs';
 
+import type { CollectionSummary } from '../models/collection.model';
 import { NuxeoDocument, NuxeoDocumentList } from '../models/document.model';
 import { FAVORITES_COLLECTION_QUERY } from '../queries/nxql-queries';
 import { NuxeoApiBase } from './nuxeo-api-base';
 import { type BrowsePageRequest, withSort } from './browse.service';
 
+function toSummary(doc: NuxeoDocument): CollectionSummary {
+  const props = doc.properties ?? {};
+  const memberIds = (props['collection:documentIds'] as string[] | null | undefined) ?? [];
+  return {
+    uid: doc.uid,
+    title: doc.title ?? (props['dc:title'] as string | undefined) ?? doc.uid,
+    itemCount: memberIds.length,
+    memberIds,
+    modified: (props['dc:modified'] as string | undefined) ?? doc.lastModified,
+    creator: (props['dc:creator'] as string | undefined) ?? '',
+    doc,
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class CollectionService {
   private readonly api = inject(NuxeoApiBase);
   private readonly http = inject(HttpClient);
+
+  private readonly changeCounter = signal(0);
+  private readonly changed = signal<ReadonlyMap<string, number>>(new Map());
+
+  /**
+   * Collections changed since the page loaded, each mapped to a counter that grows with every
+   * change. The grid reads it to put a just-changed collection first and call it "Just now" before
+   * the server's own `dc:modified` has been read back. Collection changes made through
+   * `DocumentDetailService` (create, add) report here too, through `recordChange`.
+   */
+  readonly changes = this.changed.asReadonly();
+
+  /** Notes that a collection was just changed. Called after a change succeeds, never before. */
+  recordChange(uid: string): void {
+    const next = this.changeCounter() + 1;
+    this.changeCounter.set(next);
+    this.changed.update((current) => new Map(current).set(uid, next));
+  }
 
   getById(uid: string): Observable<NuxeoDocument> {
     return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
@@ -72,10 +105,51 @@ export class CollectionService {
   }
 
   updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument> {
-    return this.api.put<NuxeoDocument>(
-      `/nuxeo/api/v1/id/${uid}`,
-      { 'entity-type': 'document', properties },
-      { 'Content-Type': 'application/json', properties: 'dublincore' },
+    return this.api
+      .put<NuxeoDocument>(
+        `/nuxeo/api/v1/id/${uid}`,
+        { 'entity-type': 'document', properties },
+        { 'Content-Type': 'application/json', properties: 'dublincore' },
+      )
+      .pipe(tap(() => this.recordChange(uid)));
+  }
+
+  /**
+   * Every collection the user can see, newest change first, with each one's member ids and ACLs.
+   *
+   * One request for all of them: `collection:documentIds` comes with the `collection` schema and
+   * the ACLs with the `acls` enricher, so the grid needs no request per card for a count or for its
+   * "Shared" label. Thumbnails are the one thing fetched per card.
+   */
+  getSummaries(pageSize = 200): Observable<CollectionSummary[]> {
+    const query =
+      `SELECT * FROM Collection WHERE ecm:isTrashed = 0 ` +
+      `AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC`;
+    return this.api
+      .nxqlSearch(query, pageSize, {
+        properties: 'dublincore,collection',
+        'enrichers.document': 'acls,permissions',
+      })
+      .pipe(map((res) => res.entries.map(toSummary)));
+  }
+
+  /**
+   * Removes the documents from a collection. The documents themselves are never deleted, and one
+   * that is not a member is left as it is. Fails as a whole if any removal fails, so a caller never
+   * offers Undo for a change that was only partly made.
+   */
+  removeMembers(collectionUid: string, memberUids: readonly string[]): Observable<void> {
+    if (memberUids.length === 0) return of(undefined);
+    return forkJoin(
+      memberUids.map((uid) =>
+        this.api.post(`/nuxeo/api/v1/id/${uid}/@op/Collection.RemoveFromCollection`, {
+          params: { collection: collectionUid },
+          context: {},
+        }),
+      ),
+    ).pipe(
+      tap(() => this.recordChange(collectionUid)),
+      map(() => undefined),
     );
   }
 

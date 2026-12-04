@@ -80,11 +80,7 @@ import {
 } from '@nuxeo/satori-platform/components';
 
 import { askSavedSearchName } from '../search-session/saved-search-dialogs';
-import {
-  SEARCH_PAGE_SIZE,
-  SearchSession,
-  type SearchResultsState,
-} from '../search-session/search-session';
+import { SearchSession, type SearchResultsState } from '../search-session/search-session';
 
 export type SortDirection = 'asc' | 'desc' | null;
 export type ViewMode = 'grid' | 'table' | 'list';
@@ -392,6 +388,12 @@ export class SearchComponent {
     this.session.setPageIndex(pageIndex);
   }
 
+  /** Another page size, from the first page. Ignored while a page loads, like `goToPage`. */
+  setPageSize(size: number): void {
+    if (this.resultsState().status === 'loading') return;
+    this.session.setPageSize(size);
+  }
+
   readonly visibleColumns = computed(() =>
     ALL_COLUMNS.filter((c) => this.visibleColumnKeys().includes(c.key)),
   );
@@ -452,7 +454,8 @@ export class SearchComponent {
     const total = this.resultsState().totalSize;
     return total >= 0 ? total : this.resultCount();
   });
-  readonly pageSize = SEARCH_PAGE_SIZE;
+  readonly pageSize = this.session.pageSize;
+  readonly pageSizeOptions: readonly number[] = [25, 50, 100];
   /**
    * The paging of the last answer, which the pager reads. It stays on screen while the next page
    * loads: a control removed while focused loses the keyboard user's place.

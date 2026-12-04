@@ -8,28 +8,43 @@ import {
   output,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
 
 import { nxsVisibleText } from '../visible-text';
 
 /**
- * Previous and Next for a list the server pages, with the range on screen.
+ * The pager every list shares (design guide, Pager): the range on screen and an optional "Items per
+ * page" select at the start, and First, Previous, Next and Last page at the end.
  *
- * Next/previous rather than numbered, because Nuxeo knows a listing's total only when it fits on
- * one page: `@children` reports a negative count otherwise, and `isNextPageAvailable` is the only
- * reliable fact. So Next follows `hasNextPage`, Previous follows the page index, and "of N" shows
- * only when `totalSize` is a real, non-negative total.
+ * Next and Previous rather than only numbered pages, because Nuxeo knows a listing's total only
+ * when it fits on one page: `@children` reports a negative count otherwise, and `isNextPageAvailable`
+ * is the only reliable fact. So Next follows `hasNextPage`, Previous and First follow the page
+ * index, and "of N" and the Last button appear only when `totalSize` is a real, non-negative total.
  *
- * It renders nothing while everything fits on one page — a first page with no next page.
+ * The "Items per page" select appears only when the page passes `pageSizeOptions`: a select whose
+ * choice nothing handled would be a control that does nothing. The page then keeps the pager on
+ * screen even for a single page, so the size can be changed back.
+ *
+ * Without options it renders nothing while everything fits on one page — a first page with no next
+ * page.
  */
 @Component({
   selector: 'nxs-pager',
   standalone: true,
   templateUrl: './pager.component.html',
   styleUrl: './pager.component.scss',
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, TranslatePipe],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatSelectModule,
+    MatTooltipModule,
+    TranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'nxs-pager' },
 })
@@ -44,18 +59,29 @@ export class NxsPagerComponent {
   readonly totalSize = input(-1, { transform: numberAttribute });
   /** Whether the server has another page. */
   readonly hasNextPage = input(false, { transform: booleanAttribute });
-  /** Disables both buttons while a page loads. */
+  /** Disables every control while a page loads. */
   readonly disabled = input(false, { transform: booleanAttribute });
   /**
    * The navigation landmark's accessible name, already translated. Blank, or only whitespace or
    * zero-width characters, names it "Pages".
    */
   readonly label = input('');
+  /**
+   * The page sizes the "Items per page" select offers, such as `[25, 50, 100]`. None, the default,
+   * shows no select. The page handles `pageSizeChange`.
+   */
+  readonly pageSizeOptions = input<readonly number[]>([]);
 
-  /** The page index to load: one less or one more than `pageIndex`. */
+  /** The page index to load: the first, the one before or after `pageIndex`, or the last. */
   readonly pageChange = output<number>();
+  /** The page size chosen in the "Items per page" select. The page goes back to its first page. */
+  readonly pageSizeChange = output<number>();
 
-  protected readonly visible = computed(() => this.pageIndex() > 0 || this.hasNextPage());
+  protected readonly hasSizeSelect = computed(() => this.pageSizeOptions().length > 0);
+  protected readonly visible = computed(
+    () =>
+      this.pageIndex() > 0 || this.hasNextPage() || (this.hasSizeSelect() && this.itemCount() > 0),
+  );
   protected readonly first = computed(() =>
     this.itemCount() > 0 ? this.pageIndex() * this.pageSize() + 1 : 0,
   );
@@ -64,9 +90,29 @@ export class NxsPagerComponent {
     const total = this.totalSize();
     return Number.isFinite(total) && total >= 0 ? total : null;
   });
+  /** The last page's index, or `null` when the server did not count the items. */
+  protected readonly lastPage = computed((): number | null => {
+    const total = this.knownTotal();
+    return total === null ? null : Math.max(1, Math.ceil(total / this.pageSize())) - 1;
+  });
   protected readonly canPrevious = computed(() => !this.disabled() && this.pageIndex() > 0);
   protected readonly canNext = computed(() => !this.disabled() && this.hasNextPage());
+  protected readonly canLast = computed(() => {
+    const last = this.lastPage();
+    return !this.disabled() && last !== null && this.pageIndex() < last;
+  });
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
+  /** The sizes offered, with the current one included so the select never shows a blank. */
+  protected readonly sizes = computed(() => {
+    const options = this.pageSizeOptions();
+    return options.includes(this.pageSize())
+      ? options
+      : [...options, this.pageSize()].sort((a, b) => a - b);
+  });
+
+  goFirst(): void {
+    if (this.canPrevious()) this.pageChange.emit(0);
+  }
 
   previous(): void {
     if (this.canPrevious()) this.pageChange.emit(this.pageIndex() - 1);
@@ -74,5 +120,14 @@ export class NxsPagerComponent {
 
   next(): void {
     if (this.canNext()) this.pageChange.emit(this.pageIndex() + 1);
+  }
+
+  goLast(): void {
+    const last = this.lastPage();
+    if (this.canLast() && last !== null) this.pageChange.emit(last);
+  }
+
+  protected onSizeChange(size: number): void {
+    if (!this.disabled() && size !== this.pageSize()) this.pageSizeChange.emit(size);
   }
 }

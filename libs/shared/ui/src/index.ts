@@ -87,3 +87,14 @@ export {
   PlatformEnglishMissingTranslationHandler,
   providePlatformEnglishFallback,
 } from './lib/i18n/platform-english-fallback';
+export {
+  COLLECTION_NAME_MAX_LENGTH,
+  validateCollectionName,
+  type CollectionNameError,
+} from './lib/collection-name/collection-name';
+export {
+  SearchPickListComponent,
+  type SearchPickItem,
+  type SearchPickState,
+  type SearchPickToggle,
+} from './lib/search-pick-list/search-pick-list.component';

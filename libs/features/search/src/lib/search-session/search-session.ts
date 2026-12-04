@@ -95,12 +95,15 @@ export class SearchSession {
   private readonly pageIndexSignal = signal(0);
   /** The page on screen, from zero. */
   readonly pageIndex = this.pageIndexSignal.asReadonly();
+  private readonly pageSizeSignal = signal(SEARCH_PAGE_SIZE);
+  /** How many results a page holds: `SEARCH_PAGE_SIZE` until the user picks another size. */
+  readonly pageSize = this.pageSizeSignal.asReadonly();
 
   /** The request the current filters, quick filters, sort and page make. */
   readonly request = computed<SearchQueryParams>(() => ({
     ...nxsSearchFiltersToQuery(this.filters(), this.pageQuery()),
     pageIndex: this.pageIndexSignal(),
-    pageSize: SEARCH_PAGE_SIZE,
+    pageSize: this.pageSizeSignal(),
   }));
 
   readonly results$: Observable<SearchResultsState> = combineLatest([
@@ -172,6 +175,13 @@ export class SearchSession {
   /** The page the URL or the pager asks for, from zero. */
   setPageIndex(pageIndex: number): void {
     this.pageIndexSignal.set(Math.max(0, Math.floor(pageIndex)));
+  }
+
+  /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
+  setPageSize(size: number): void {
+    if (!Number.isFinite(size) || size < 1 || size === this.pageSizeSignal()) return;
+    this.pageSizeSignal.set(Math.floor(size));
+    this.pageIndexSignal.set(0);
   }
 
   /** Runs the current query again. */

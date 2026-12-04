@@ -504,11 +504,13 @@
   @if (!resultsError() && !(aiSearchMode() && aiSearchExecuted())) {
     <nxs-pager
       [pageIndex]="pager().pageIndex"
-      [pageSize]="pageSize"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="pageSizeOptions"
       [itemCount]="pager().itemCount"
       [totalSize]="pager().totalSize"
       [hasNextPage]="pager().hasNextPage"
       (pageChange)="goToPage($event)"
+      (pageSizeChange)="setPageSize($event)"
     />
   }
 </div>

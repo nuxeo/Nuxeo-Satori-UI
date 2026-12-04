@@ -546,7 +546,7 @@ describe('BrowseComponent — rendered document list', () => {
     expect(lastRequest().page.currentPageIndex).toBe(1);
     expect(component.pageIndex()).toBe(1);
     expect(rowTitles()).toEqual(['Second page']);
-    expect(query('nxs-document-list .nxs-pager__range')?.textContent?.trim()).toBe('51–51');
+    expect(query('nxs-document-list .nxs-pager__range')?.textContent?.trim()).toBe('Showing 51–51');
 
     (query('nxs-document-list .nxs-pager__previous') as HTMLButtonElement).click();
     await settle();
@@ -890,6 +890,36 @@ describe('BrowseComponent — rendered document list', () => {
     expect(TestBed.inject(SelectionService).selectedItems()[0].name).toBe('Readme.md');
     expect(navigate).not.toHaveBeenCalled();
     expect(query(ROW)?.classList.contains('nxs-document-list__row--selected')).toBe(true);
+  });
+
+  it('asks for the first page of another size when the page size changes', async () => {
+    browse.getBrowseFolderContents.mockReturnValue(
+      of({ folder, entries: [doc({ uid: 'c-1', title: 'One' })], totalSize: 1 }),
+    );
+
+    const component = await render();
+    component.goToPage(1);
+    await settle();
+    component.setPageSize(100);
+    await settle();
+
+    const [, size, page] = browse.getBrowseFolderContents.mock.calls.at(-1) ?? [];
+    expect(size).toBe(100);
+    expect(page).toMatchObject({ currentPageIndex: 0 });
+    expect(component.pageSize()).toBe(100);
+  });
+
+  it('does not reload when the page size chosen is the one already in use', async () => {
+    browse.getBrowseFolderContents.mockReturnValue(
+      of({ folder, entries: [doc({ uid: 'c-1', title: 'One' })], totalSize: 1 }),
+    );
+
+    const component = await render();
+    const calls = browse.getBrowseFolderContents.mock.calls.length;
+    component.setPageSize(component.pageSize());
+    await settle();
+
+    expect(browse.getBrowseFolderContents.mock.calls.length).toBe(calls);
   });
 
   it('asks the server for a column’s order and keeps the rows in the order it answers', async () => {

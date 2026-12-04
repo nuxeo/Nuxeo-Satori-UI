@@ -165,6 +165,7 @@ export {
 } from './lib/services/document-import.service';
 export { TaskService } from './lib/services/task.service';
 export { CollectionService } from './lib/services/collection.service';
+export type { CollectionSummary } from './lib/models/collection.model';
 export {
   BrowseService,
   BROWSE_TYPE_OPTION_LIMIT,

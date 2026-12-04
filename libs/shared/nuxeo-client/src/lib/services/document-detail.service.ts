@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, of, map, catchError, throwError } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { switchMap, tap } from 'rxjs/operators';
 
 import { CURRENT_USERNAME } from '../current-user.token';
 import {
@@ -14,6 +14,7 @@ import {
 import { NuxeoDocument, NuxeoDocumentList } from '../models/document.model';
 import { NuxeoWorkflowModel } from '../models/workflow.model';
 import type { AuditLogList, AuditLogQuery } from '../models/audit.model';
+import { CollectionService } from './collection.service';
 import { NuxeoApiBase } from './nuxeo-api-base';
 import { normalizeDocumentAcls } from '../utils/ace-principal';
 import { BLOB_CLIENT_REASON_PARAM, type FetchBlobOptions } from '../utils/blob-client-reason';
@@ -23,6 +24,7 @@ export class DocumentDetailService {
   private readonly api = inject(NuxeoApiBase);
   private readonly http = inject(HttpClient);
   private readonly currentUsername = inject(CURRENT_USERNAME);
+  private readonly collections = inject(CollectionService);
 
   getFullDocument(uid: string): Observable<NuxeoDocument> {
     return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
@@ -240,10 +242,12 @@ export class DocumentDetailService {
   }
 
   addToCollection(uid: string, collectionId: string): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.AddToCollection`, {
-      params: { collection: collectionId },
-      context: {},
-    });
+    return this.api
+      .post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.AddToCollection`, {
+        params: { collection: collectionId },
+        context: {},
+      })
+      .pipe(tap(() => this.collections.recordChange(collectionId)));
   }
 
   getCollections(): Observable<NuxeoDocumentList> {
@@ -320,10 +324,12 @@ export class DocumentDetailService {
   }
 
   createCollection(title: string, description = ''): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Collection.Create', {
-      params: { name: title, description },
-      context: {},
-    });
+    return this.api
+      .post<NuxeoDocument>('/nuxeo/api/v1/automation/Collection.Create', {
+        params: { name: title, description },
+        context: {},
+      })
+      .pipe(tap((created) => this.collections.recordChange(created.uid)));
   }
 
   searchUsersGroups(searchTerm: string): Observable<UserGroupSuggestion[]> {

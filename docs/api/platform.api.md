@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-196 exported symbol(s).
+198 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -1263,6 +1263,12 @@ class NxsDocumentHistoryComponent {
     }, {}, never, never, true, never>;
     }
 }
+interface NxsDocumentListCellContext {
+    readonly $implicit: NuxeoDocument;
+    readonly key: string;
+    readonly index: number;
+    }
+}
 interface NxsDocumentListColumn {
     readonly key: string;
     readonly label: string;
@@ -1278,6 +1284,7 @@ class NxsDocumentListComponent {
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly pageIndex: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly loading: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -1287,10 +1294,13 @@ class NxsDocumentListComponent {
     readonly emptyMessage: import("@angular/core").InputSignal<string>;
     readonly stateHeadingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
     readonly rowActions: import("@angular/core").InputSignal<Readonly<Record<string, readonly NxsMenuAction[]>>>;
+    readonly cellTemplates: import("@angular/core").InputSignal<Readonly<Record<string, TemplateRef<NxsDocumentListCellContext>>>>;
+    readonly nameDetail: import("@angular/core").InputSignal<TemplateRef<NxsDocumentListNameDetailContext> | null>;
     readonly dropEnabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly dropLabel: import("@angular/core").InputSignal<string>;
     readonly sortChange: import("@angular/core").OutputEmitterRef<NxsDocumentListSort | null>;
     readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
+    readonly pageSizeChange: import("@angular/core").OutputEmitterRef<number>;
     readonly open: import("@angular/core").OutputEmitterRef<NuxeoDocument>;
     readonly rowAction: import("@angular/core").OutputEmitterRef<NxsDocumentListRowAction>;
     readonly filesDropped: import("@angular/core").OutputEmitterRef<readonly File[]>;
@@ -1314,6 +1324,7 @@ class NxsDocumentListComponent {
     protected readonly matSortActive: import("@angular/core").Signal<string>;
     protected readonly matSortDirection: import("@angular/core").Signal<"" | "asc" | "desc">;
     constructor();
+    protected customCell(key: string): TemplateRef<NxsDocumentListCellContext> | null;
     protected actionsFor(doc: NuxeoDocument): readonly NxsMenuAction[];
     protected isSelected(doc: NuxeoDocument): boolean;
     protected isFolder(doc: NuxeoDocument): boolean;
@@ -1380,6 +1391,11 @@ class NxsDocumentListComponent {
     "required": false;
     "isSignal": true;
     };
+    "pageSizeOptions": {
+    "alias": "pageSizeOptions";
+    "required": false;
+    "isSignal": true;
+    };
     "totalSize": {
     "alias": "totalSize";
     "required": false;
@@ -1425,6 +1441,16 @@ class NxsDocumentListComponent {
     "required": false;
     "isSignal": true;
     };
+    "cellTemplates": {
+    "alias": "cellTemplates";
+    "required": false;
+    "isSignal": true;
+    };
+    "nameDetail": {
+    "alias": "nameDetail";
+    "required": false;
+    "isSignal": true;
+    };
     "dropEnabled": {
     "alias": "dropEnabled";
     "required": false;
@@ -1439,11 +1465,17 @@ class NxsDocumentListComponent {
     "selectedIds": "selectedIdsChange";
     "sortChange": "sortChange";
     "pageChange": "pageChange";
+    "pageSizeChange": "pageSizeChange";
     "open": "open";
     "rowAction": "rowAction";
     "filesDropped": "filesDropped";
     "retry": "retry";
     }, never, never, true, never>;
+    }
+}
+interface NxsDocumentListNameDetailContext {
+    readonly $implicit: NuxeoDocument;
+    readonly index: number;
     }
 }
 interface NxsDocumentListRowAction {
@@ -2153,16 +2185,25 @@ class NxsPagerComponent {
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
     readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
+    readonly pageSizeChange: import("@angular/core").OutputEmitterRef<number>;
+    protected readonly hasSizeSelect: import("@angular/core").Signal<boolean>;
     protected readonly visible: import("@angular/core").Signal<boolean>;
     protected readonly first: import("@angular/core").Signal<number>;
     protected readonly last: import("@angular/core").Signal<number>;
     protected readonly knownTotal: import("@angular/core").Signal<number | null>;
+    protected readonly lastPage: import("@angular/core").Signal<number | null>;
     protected readonly canPrevious: import("@angular/core").Signal<boolean>;
     protected readonly canNext: import("@angular/core").Signal<boolean>;
+    protected readonly canLast: import("@angular/core").Signal<boolean>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
+    protected readonly sizes: import("@angular/core").Signal<readonly number[]>;
+    goFirst(): void;
     previous(): void;
     next(): void;
+    goLast(): void;
+    protected onSizeChange(size: number): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsPagerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsPagerComponent, "nxs-pager", never, {
     "pageIndex": {
@@ -2200,8 +2241,14 @@ class NxsPagerComponent {
     "required": false;
     "isSignal": true;
     };
+    "pageSizeOptions": {
+    "alias": "pageSizeOptions";
+    "required": false;
+    "isSignal": true;
+    };
     }, {
     "pageChange": "pageChange";
+    "pageSizeChange": "pageSizeChange";
     }, never, never, true, never>;
     }
 }
@@ -3904,7 +3951,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-320 exported symbol(s).
+321 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -4142,14 +4189,28 @@ class ClipboardTargetService {
     }
 }
 class CollectionService {
+    readonly changes: import("@angular/core").Signal<ReadonlyMap<string, number>>;
+    recordChange(uid: string): void;
     getById(uid: string): Observable<NuxeoDocument>;
     getAll(pageSize?: number): Observable<NuxeoDocumentList>;
     getFavorites(userId: string, pageSize?: number): Observable<NuxeoDocumentList>;
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest): Observable<NuxeoDocumentList>;
     updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument>;
+    getSummaries(pageSize?: number): Observable<CollectionSummary[]>;
+    removeMembers(collectionUid: string, memberUids: readonly string[]): Observable<void>;
     bulkDownload(collectionUid: string, filename?: string): Observable<Blob>;
     static ɵfac: i0.ɵɵFactoryDeclaration<CollectionService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface CollectionSummary {
+    readonly uid: string;
+    readonly title: string;
+    readonly itemCount: number;
+    readonly memberIds: readonly string[];
+    readonly modified: string;
+    readonly creator: string;
+    readonly doc: NuxeoDocument;
     }
 }
 interface CompareRow {
@@ -5438,9 +5499,11 @@ function writeClipboardDocs(docs: ClipboardDoc[]): void;
 
 ## @nuxeo/satori-platform/ui
 
-50 exported symbol(s).
+57 exported symbol(s).
 
 ```ts
+const COLLECTION_NAME_MAX_LENGTH = 120;
+type CollectionNameError = 'duplicate' | 'empty';
 class ConfirmDialogComponent {
     readonly data: ConfirmDialogData;
     static ɵfac: i0.ɵɵFactoryDeclaration<ConfirmDialogComponent, never>;
@@ -5823,6 +5886,82 @@ interface SavedSearchDialogData {
     initialValue?: string;
     }
 }
+interface SearchPickItem {
+    readonly id: string;
+    readonly label: string;
+    readonly meta?: string;
+    readonly icon?: string;
+    readonly state: SearchPickState;
+    }
+}
+class SearchPickListComponent {
+    readonly items: import("@angular/core").InputSignal<readonly SearchPickItem[]>;
+    readonly query: import("@angular/core").ModelSignal<string>;
+    readonly searchLabel: import("@angular/core").InputSignal<string>;
+    readonly searchPlaceholder: import("@angular/core").InputSignal<string>;
+    readonly emptyText: import("@angular/core").InputSignal<string>;
+    readonly createLabel: import("@angular/core").InputSignal<string | null>;
+    readonly status: import("@angular/core").InputSignal<string>;
+    readonly disabled: import("@angular/core").InputSignal<boolean>;
+    readonly toggled: import("@angular/core").OutputEmitterRef<SearchPickToggle>;
+    readonly create: import("@angular/core").OutputEmitterRef<void>;
+    protected onQuery(event: Event): void;
+    protected onToggle(item: SearchPickItem, change: MatCheckboxChange): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<SearchPickListComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<SearchPickListComponent, "lib-search-pick-list", never, {
+    "items": {
+    "alias": "items";
+    "required": false;
+    "isSignal": true;
+    };
+    "query": {
+    "alias": "query";
+    "required": false;
+    "isSignal": true;
+    };
+    "searchLabel": {
+    "alias": "searchLabel";
+    "required": true;
+    "isSignal": true;
+    };
+    "searchPlaceholder": {
+    "alias": "searchPlaceholder";
+    "required": false;
+    "isSignal": true;
+    };
+    "emptyText": {
+    "alias": "emptyText";
+    "required": false;
+    "isSignal": true;
+    };
+    "createLabel": {
+    "alias": "createLabel";
+    "required": false;
+    "isSignal": true;
+    };
+    "status": {
+    "alias": "status";
+    "required": false;
+    "isSignal": true;
+    };
+    "disabled": {
+    "alias": "disabled";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "query": "queryChange";
+    "toggled": "toggled";
+    "create": "create";
+    }, never, never, true, never>;
+    }
+}
+type SearchPickState = 'checked' | 'mixed' | 'unchecked';
+interface SearchPickToggle {
+    readonly id: string;
+    readonly checked: boolean;
+    }
+}
 class SelectionTopbarComponent {
     readonly selectedCount: import("@angular/core").InputSignal<number>;
     readonly selectedItems: import("@angular/core").InputSignal<{
@@ -5984,5 +6123,6 @@ function provideTranslatedDatepickerIntl(): Provider;
 function stripRedundantMatInputAriaRequired(input: HTMLInputElement | null | undefined): void;
 function trashDocumentConfirmData(title: string, translate: TranslateFn): ConfirmDialogData;
 function trashSelectedDocumentsConfirmData(count: number, translate: TranslateFn): ConfirmDialogData;
+function validateCollectionName(name: string, otherNames: readonly string[]): CollectionNameError | null;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```

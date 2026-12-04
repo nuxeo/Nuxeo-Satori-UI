@@ -51,4 +51,99 @@ describe('CollectionService', () => {
       await expect(pending).rejects.toMatchObject({ status: 404 });
     });
   });
+
+  describe('getSummaries', () => {
+    it('reads every collection in one request, with member ids and ACLs', async () => {
+      const pending = firstValueFrom(service.getSummaries());
+      const req = httpMock.expectOne((r) => r.url.endsWith('/search/lang/NXQL/execute'));
+      expect(req.request.params.get('query')).toContain('FROM Collection');
+      expect(req.request.params.get('query')).toContain('ORDER BY dc:modified DESC');
+      expect(req.request.headers.get('properties')).toBe('dublincore,collection');
+      expect(req.request.headers.get('enrichers.document')).toBe('acls,permissions');
+      req.flush({
+        entries: [
+          {
+            uid: 'c1',
+            title: 'Brand assets',
+            lastModified: '2026-12-01T10:00:00Z',
+            properties: {
+              'collection:documentIds': ['a', 'b', 'c'],
+              'dc:modified': '2026-12-02T10:00:00Z',
+              'dc:creator': 'jane',
+            },
+          },
+          { uid: 'c2', title: 'Empty', lastModified: '2026-11-01T00:00:00Z', properties: {} },
+        ],
+      });
+
+      const summaries = await pending;
+      expect(summaries[0]).toMatchObject({
+        uid: 'c1',
+        title: 'Brand assets',
+        itemCount: 3,
+        memberIds: ['a', 'b', 'c'],
+        modified: '2026-12-02T10:00:00Z',
+        creator: 'jane',
+      });
+      // A collection with no members has no `collection:documentIds` at all.
+      expect(summaries[1]).toMatchObject({ itemCount: 0, memberIds: [] });
+      expect(summaries[1].modified).toBe('2026-11-01T00:00:00Z');
+    });
+  });
+
+  describe('removeMembers', () => {
+    it('removes each document with Collection.RemoveFromCollection', async () => {
+      const pending = firstValueFrom(service.removeMembers('col', ['a', 'b']));
+      for (const uid of ['a', 'b']) {
+        const req = httpMock.expectOne(
+          `/nuxeo/api/v1/id/${uid}/@op/Collection.RemoveFromCollection`,
+        );
+        expect(req.request.body.params).toEqual({ collection: 'col' });
+        req.flush({});
+      }
+      await pending;
+    });
+
+    it('makes no request for an empty list', async () => {
+      await firstValueFrom(service.removeMembers('col', []));
+      httpMock.expectNone(() => true);
+      expect(service.changes().size).toBe(0);
+    });
+
+    it('fails as a whole when one removal fails, and records no change, so no Undo is offered for half a change', async () => {
+      const pending = firstValueFrom(service.removeMembers('col', ['a', 'b']));
+      httpMock
+        .expectOne('/nuxeo/api/v1/id/a/@op/Collection.RemoveFromCollection')
+        .flush('no', { status: 403, statusText: 'Forbidden' });
+      httpMock.match('/nuxeo/api/v1/id/b/@op/Collection.RemoveFromCollection');
+      await expect(pending).rejects.toMatchObject({ status: 403 });
+      expect(service.changes().size).toBe(0);
+    });
+  });
+
+  describe('changes', () => {
+    it('counts each recorded change, so the latest sorts first', () => {
+      expect(service.changes().size).toBe(0);
+
+      service.recordChange('col-a');
+      service.recordChange('col-b');
+      service.recordChange('col-a');
+
+      expect(service.changes().get('col-b')).toBe(2);
+      expect(service.changes().get('col-a')).toBe(3);
+    });
+
+    it('records a removal and a property update once they have succeeded', async () => {
+      const removed = firstValueFrom(service.removeMembers('col-a', ['x']));
+      httpMock.expectOne('/nuxeo/api/v1/id/x/@op/Collection.RemoveFromCollection').flush({});
+      await removed;
+
+      const renamed = firstValueFrom(service.updateProperties('col-b', { 'dc:title': 'New' }));
+      httpMock.expectOne('/nuxeo/api/v1/id/col-b').flush({ uid: 'col-b' });
+      await renamed;
+
+      expect(service.changes().get('col-a')).toBe(1);
+      expect(service.changes().get('col-b')).toBe(2);
+    });
+  });
 });

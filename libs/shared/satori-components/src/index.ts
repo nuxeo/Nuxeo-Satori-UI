@@ -68,7 +68,9 @@ export { nxsCsvText, nxsDownloadCsv, type NxsCsvCell } from './lib/csv-export/cs
 export { NxsDocTypeIconComponent } from './lib/doc-type-icon/doc-type-icon.component';
 export {
   NxsDocumentListComponent,
+  type NxsDocumentListCellContext,
   type NxsDocumentListColumn,
+  type NxsDocumentListNameDetailContext,
   type NxsDocumentListRowAction,
   type NxsDocumentListSort,
 } from './lib/document-list/document-list.component';

@@ -1,41 +1,124 @@
 @if (visible()) {
   @let name = ownLabel() || ('satori-components.pager.label' | translate);
+  @let firstLabel = 'satori-components.pager.first' | translate;
   @let previousLabel = 'satori-components.pager.previous' | translate;
   @let nextLabel = 'satori-components.pager.next' | translate;
+  @let lastLabel = 'satori-components.pager.last' | translate;
   <nav class="nxs-pager__nav" [attr.aria-label]="name">
-    <span class="nxs-pager__range" aria-live="polite" aria-atomic="true">
-      @if (itemCount() === 0) {
-        {{ 'satori-components.pager.past-end' | translate }}
-      } @else if (knownTotal() !== null) {
-        {{
-          'satori-components.pager.range-of'
-            | translate: { first: first(), last: last(), total: knownTotal() }
-        }}
-      } @else {
-        {{ 'satori-components.pager.range' | translate: { first: first(), last: last() } }}
+    <div class="nxs-pager__start">
+      <span class="nxs-pager__range" aria-live="polite" aria-atomic="true">
+        @if (itemCount() === 0) {
+          {{ 'satori-components.pager.past-end' | translate }}
+        } @else if (knownTotal() !== null) {
+          {{
+            'satori-components.pager.range-of'
+              | translate: { first: first(), last: last(), total: knownTotal() }
+          }}
+        } @else {
+          {{ 'satori-components.pager.range' | translate: { first: first(), last: last() } }}
+        }
+      </span>
+      @if (hasSizeSelect()) {
+        <span class="nxs-pager__size-label" aria-hidden="true">
+          {{ 'satori-components.pager.items-per-page' | translate }}
+        </span>
+        <mat-form-field
+          class="nxs-pager__size"
+          appearance="outline"
+          subscriptSizing="dynamic"
+          hideRequiredMarker
+        >
+          <mat-select
+            hideSingleSelectionIndicator
+            [value]="pageSize()"
+            [disabled]="disabled()"
+            [aria-label]="'satori-components.pager.items-per-page' | translate"
+            (selectionChange)="onSizeChange($event.value)"
+          >
+            @for (size of sizes(); track size) {
+              <mat-option [value]="size">{{ size }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
       }
-    </span>
-    <button
-      mat-icon-button
-      type="button"
-      class="nxs-pager__previous"
-      [disabled]="!canPrevious()"
-      [matTooltip]="previousLabel"
-      [attr.aria-label]="previousLabel"
-      (click)="previous()"
-    >
-      <mat-icon class="nxs-pager__chevron" aria-hidden="true" svgIcon="chevron_left" />
-    </button>
-    <button
-      mat-icon-button
-      type="button"
-      class="nxs-pager__next"
-      [disabled]="!canNext()"
-      [matTooltip]="nextLabel"
-      [attr.aria-label]="nextLabel"
-      (click)="next()"
-    >
-      <mat-icon class="nxs-pager__chevron" aria-hidden="true" svgIcon="chevron_right" />
-    </button>
+    </div>
+    <div class="nxs-pager__buttons">
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-pager__first"
+        [disabled]="!canPrevious()"
+        [matTooltip]="firstLabel"
+        [attr.aria-label]="firstLabel"
+        (click)="goFirst()"
+      >
+        <svg
+          class="nxs-pager__icon nxs-pager__chevron"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <polyline points="13 6 7 12 13 18" />
+          <polyline points="19 6 13 12 19 18" />
+        </svg>
+      </button>
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-pager__previous"
+        [disabled]="!canPrevious()"
+        [matTooltip]="previousLabel"
+        [attr.aria-label]="previousLabel"
+        (click)="previous()"
+      >
+        <svg
+          class="nxs-pager__icon nxs-pager__chevron"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <polyline points="15 6 9 12 15 18" />
+        </svg>
+      </button>
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-pager__next"
+        [disabled]="!canNext()"
+        [matTooltip]="nextLabel"
+        [attr.aria-label]="nextLabel"
+        (click)="next()"
+      >
+        <svg
+          class="nxs-pager__icon nxs-pager__chevron"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <polyline points="9 6 15 12 9 18" />
+        </svg>
+      </button>
+      @if (lastPage() !== null) {
+        <button
+          mat-icon-button
+          type="button"
+          class="nxs-pager__last"
+          [disabled]="!canLast()"
+          [matTooltip]="lastLabel"
+          [attr.aria-label]="lastLabel"
+          (click)="goLast()"
+        >
+          <svg
+            class="nxs-pager__icon nxs-pager__chevron"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <polyline points="11 6 17 12 11 18" />
+            <polyline points="5 6 11 12 5 18" />
+          </svg>
+        </button>
+      }
+    </div>
   </nav>
 }
