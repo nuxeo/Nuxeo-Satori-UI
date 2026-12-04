@@ -98,3 +98,4 @@ export {
   type SearchPickState,
   type SearchPickToggle,
 } from './lib/search-pick-list/search-pick-list.component';
+export { PageHeaderService } from './lib/page-header/page-header.service';

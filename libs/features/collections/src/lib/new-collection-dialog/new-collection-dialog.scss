@@ -1,5 +1,8 @@
+// The field's label floats on its top border, above the field, and the dialog's content area clips
+// what is outside it, so the field starts 8px down to give the label room.
 .name-field {
   width: 100%;
+  margin-top: 8px;
 }
 
 // A line that is always there, so an error appearing does not move the dialog's buttons.

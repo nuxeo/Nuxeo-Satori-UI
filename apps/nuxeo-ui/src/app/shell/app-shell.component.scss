@@ -783,3 +783,12 @@ $ai-radius: 14px;
   flex-shrink: 0;
   // NXENG-894 — CSS codepoint workaround removed in NXSAT-673 — now uses svgIcon="user_circle".
 }
+
+// A page's own title in the header, such as a collection's name with its back arrow and pencil: it
+// takes the room the section's name would, and may shrink.
+.app-shell-page-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}

@@ -4194,9 +4194,12 @@ class CollectionService {
     getById(uid: string): Observable<NuxeoDocument>;
     getAll(pageSize?: number): Observable<NuxeoDocumentList>;
     getFavorites(userId: string, pageSize?: number): Observable<NuxeoDocumentList>;
-    getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest): Observable<NuxeoDocumentList>;
+    getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest, options?: {
+    readonly withLocation?: boolean;
+    }): Observable<NuxeoDocumentList>;
     updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument>;
     getSummaries(pageSize?: number): Observable<CollectionSummary[]>;
+    findFiles(query: string, pageSize?: number): Observable<NuxeoDocument[]>;
     removeMembers(collectionUid: string, memberUids: readonly string[]): Observable<void>;
     bulkDownload(collectionUid: string, filename?: string): Observable<Blob>;
     static ɵfac: i0.ɵɵFactoryDeclaration<CollectionService, never>;
@@ -5499,7 +5502,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): void;
 
 ## @nuxeo/satori-platform/ui
 
-57 exported symbol(s).
+58 exported symbol(s).
 
 ```ts
 const COLLECTION_NAME_MAX_LENGTH = 120;
@@ -5831,6 +5834,14 @@ class MatTabListKeydownDirective {
 }
 const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>>;
 const PLATFORM_MISSING_TRANSLATION_NEXT: InjectionToken<MissingTranslationHandler>;
+class PageHeaderService {
+    readonly template: import("@angular/core").Signal<TemplateRef<unknown> | null>;
+    show(template: TemplateRef<unknown>): void;
+    clear(template: TemplateRef<unknown>): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<PageHeaderService, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
 interface PermissionEntry {
     id: string;
     aceId?: string;

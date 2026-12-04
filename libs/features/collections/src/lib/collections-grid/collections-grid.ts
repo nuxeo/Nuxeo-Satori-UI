@@ -35,6 +35,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
+import { itemsText, updatedText } from '../collection-format';
 import { isSharedCollection } from '../collection-shared';
 import {
   NewCollectionDialogComponent,
@@ -246,38 +247,17 @@ export class CollectionsGridComponent {
   }
 
   private itemsText(count: number): string {
-    return this.translate.instant(
-      count === 1
-        ? 'collections.collections-grid.item-one'
-        : 'collections.collections-grid.item-other',
-      { count },
-    );
+    return itemsText(this.translate, count);
   }
 
   /** "3 items · Shared · Updated Dec 3, 2026" — the Shared part only for a shared collection. */
   private metaLine(summary: CollectionSummary, justChanged: boolean, shared: boolean): string {
-    const when = justChanged
-      ? this.translate.instant('collections.collections-grid.just-now')
-      : this.formatDate(summary.modified);
     return [
       this.itemsText(summary.itemCount),
       shared ? this.translate.instant('collections.collections-grid.shared') : '',
-      when ? this.translate.instant('collections.collections-grid.updated', { when }) : '',
+      updatedText(this.translate, this.locale, summary.modified, justChanged),
     ]
       .filter(Boolean)
       .join(' · ');
-  }
-
-  /** "Today", "Yesterday", or the date, as the prototype words a collection's last change. */
-  private formatDate(iso: string | undefined): string {
-    if (!iso) return '';
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return '';
-    const startOfDay = (d: Date): number =>
-      new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
-    if (days === 0) return this.translate.instant('collections.collections-grid.today');
-    if (days === 1) return this.translate.instant('collections.collections-grid.yesterday');
-    return new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium' }).format(date);
   }
 }

@@ -77,7 +77,14 @@
         <mat-icon svgIcon="menu" />
       </button>
 
-      <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
+      @if (pageHeader.template(); as pageTitleTemplate) {
+        <!-- A page's own title, such as a collection's name with its back arrow and pencil. -->
+        <div satAppHeaderTitle class="app-shell-page-title">
+          <ng-container [ngTemplateOutlet]="pageTitleTemplate" />
+        </div>
+      } @else {
+        <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
+      }
       <!--
         In the title slot, not the trailing one: the global search below is absolutely
         positioned from the trailing container's left edge, so anything widening that

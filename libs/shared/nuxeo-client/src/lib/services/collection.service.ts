@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { Observable, concatMap, from, map, of, switchMap, tap, toArray } from 'rxjs';
 
 import type { CollectionSummary } from '../models/collection.model';
 import { NuxeoDocument, NuxeoDocumentList } from '../models/document.model';
@@ -88,6 +88,7 @@ export class CollectionService {
     collectionUid: string,
     pageSize = 50,
     page?: BrowsePageRequest,
+    options?: { readonly withLocation?: boolean },
   ): Observable<NuxeoDocumentList> {
     const params = withSort(
       new HttpParams()
@@ -97,10 +98,16 @@ export class CollectionService {
       page?.sort,
     );
 
+    // With `withLocation`, each member also carries its size (the `file` schema) and the trail of
+    // folders it is in (the `breadcrumb` enricher), which the collection page shows under the name.
+    const headers: Record<string, string> = options?.withLocation
+      ? { properties: 'dublincore,file', 'enrichers.document': 'breadcrumb' }
+      : { properties: 'dublincore' };
+
     return this.api.get<NuxeoDocumentList>(
       '/nuxeo/api/v1/search/pp/default_content_collection/execute',
       params,
-      { properties: 'dublincore' },
+      headers,
     );
   }
 
@@ -134,20 +141,60 @@ export class CollectionService {
   }
 
   /**
+   * Files a user can put in a collection: documents that are not folders, not in the trash, not
+   * versions, not hidden and of a type that can be a member (collections and favourites cannot),
+   * whose title contains `query`, by title. Each comes with the trail of
+   * folders it is in (the `breadcrumb` enricher), for the line under its name.
+   *
+   * Nuxeo cannot match a substring of a path, so a search is by title only. Its `LIKE` is case
+   * sensitive and `ILIKE` is not honoured, so the text is matched as typed, in capitals, and with a
+   * capital first letter: how titles are usually written. Documents the user cannot read are not
+   * returned, as everywhere else.
+   */
+  findFiles(query: string, pageSize = 100): Observable<NuxeoDocument[]> {
+    const typed = query.trim();
+    const spellings = [
+      ...new Set([typed, typed.toUpperCase(), typed.charAt(0).toUpperCase() + typed.slice(1)]),
+    ];
+    const escape = (text: string): string => text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const clauses = [
+      'ecm:isTrashed = 0',
+      'ecm:isVersion = 0',
+      "ecm:mixinType != 'Folderish'",
+      "ecm:mixinType != 'HiddenInNavigation'",
+      "ecm:mixinType != 'NotCollectionMember'",
+      ...(typed
+        ? [`(${spellings.map((text) => `dc:title LIKE '%${escape(text)}%'`).join(' OR ')})`]
+        : []),
+    ];
+    return this.api
+      .nxqlSearch(
+        `SELECT * FROM Document WHERE ${clauses.join(' AND ')} ORDER BY dc:title`,
+        pageSize,
+        {
+          properties: 'dublincore',
+          'enrichers.document': 'breadcrumb',
+        },
+      )
+      .pipe(map((res) => res.entries));
+  }
+
+  /**
    * Removes the documents from a collection. The documents themselves are never deleted, and one
    * that is not a member is left as it is. Fails as a whole if any removal fails, so a caller never
    * offers Undo for a change that was only partly made.
    */
   removeMembers(collectionUid: string, memberUids: readonly string[]): Observable<void> {
     if (memberUids.length === 0) return of(undefined);
-    return forkJoin(
-      memberUids.map((uid) =>
+    // One at a time: two changes to one collection at once can conflict on the server, and one fail.
+    return from(memberUids).pipe(
+      concatMap((uid) =>
         this.api.post(`/nuxeo/api/v1/id/${uid}/@op/Collection.RemoveFromCollection`, {
           params: { collection: collectionUid },
           context: {},
         }),
       ),
-    ).pipe(
+      toArray(),
       tap(() => this.recordChange(collectionUid)),
       map(() => undefined),
     );

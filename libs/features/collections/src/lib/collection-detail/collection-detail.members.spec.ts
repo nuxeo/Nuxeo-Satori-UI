@@ -1,0 +1,662 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ViewChild,
+  inject,
+  provideZonelessChangeDetection,
+} from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import {
+  ActivatedRoute,
+  Router,
+  convertToParamMap,
+  provideRouter,
+  withDisabledInitialNavigation,
+} from '@angular/router';
+import { Subject, of, throwError, type Observable } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+import { NxsToastService } from '@nuxeo/satori-platform/components';
+import {
+  CURRENT_USERNAME,
+  CollectionService,
+  DirectoryService,
+  DocumentDetailService,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import { PageHeaderService } from '@nuxeo/satori-platform/ui';
+import { testTranslateModule } from '@agentic-ui/testing/i18n';
+
+import { CollectionDetailComponent } from './collection-detail';
+
+/**
+ * The collection page as the design prototype draws it, rendered with the real template: the title
+ * in the app header, the line under it, the members with the folder each is in, and what can be done
+ * to the ones ticked.
+ *
+ * The title is not in the page's own markup: the page hands the app header a template, so the host
+ * here draws that template beside the page, as the shell does.
+ */
+@Component({
+  standalone: true,
+  imports: [CollectionDetailComponent, NgTemplateOutlet],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `
+    <div class="header"><ng-container [ngTemplateOutlet]="header.template()" /></div>
+    <lib-collection-detail />
+  `,
+})
+class HostComponent {
+  readonly header = inject(PageHeaderService);
+  @ViewChild(CollectionDetailComponent) page!: CollectionDetailComponent;
+}
+
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= class {
+  observe(): void {
+    /* no-op */
+  }
+  unobserve(): void {
+    /* no-op */
+  }
+  disconnect(): void {
+    /* no-op */
+  }
+};
+
+const TODAY = new Date().toISOString();
+
+function member(
+  uid: string,
+  title: string,
+  folders: string[],
+  bytes: number | null,
+): NuxeoDocument {
+  return {
+    uid,
+    title,
+    type: 'File',
+    path: `/default-domain/workspaces/${folders.join('/')}/${title}`,
+    lastModified: TODAY,
+    properties: {
+      'dc:modified': TODAY,
+      ...(bytes === null ? {} : { 'file:content': { length: String(bytes), name: title } }),
+    },
+    contextParameters: {
+      breadcrumb: {
+        entries: [
+          { uid: 'd', title: 'Domain' },
+          { uid: 'w', title: 'Workspaces' },
+          ...folders.map((name) => ({ uid: name, title: name })),
+          { uid, title },
+        ],
+      },
+    },
+  } as unknown as NuxeoDocument;
+}
+
+const GUIDELINES = member('m-1', 'Guidelines.pdf', ['Marketing'], 8_493_466);
+const LOGO = member('m-2', 'Logo.png', ['Marketing', 'Campaigns'], 1_887_437);
+const BANNER = member('m-9', 'Banner.png', ['Marketing'], 2_000_000);
+
+function collectionDoc(
+  members: readonly string[],
+  extra: Record<string, unknown> = {},
+): NuxeoDocument {
+  return {
+    uid: 'collection-1',
+    title: 'Brand assets',
+    type: 'Collection',
+    path: '/default-domain/UserWorkspaces/jdoe/Brand assets',
+    state: 'project',
+    lastModified: TODAY,
+    properties: { 'dc:modified': TODAY, 'collection:documentIds': members },
+    contextParameters: {
+      acls: [{ name: 'local', aces: [{ username: 'members', permission: 'Read', granted: true }] }],
+    },
+    ...extra,
+  } as unknown as NuxeoDocument;
+}
+
+describe('CollectionDetailComponent — the page as the prototype draws it', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let component: CollectionDetailComponent;
+  let navigate: ReturnType<typeof vi.fn>;
+  let toast: { show: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+  let dialogResult: unknown;
+  let dialogCalls: { component: unknown; config: { data?: unknown } }[];
+
+  const collections = {
+    getById: vi.fn((): Observable<NuxeoDocument | null> => of(null)),
+    getCollectionMembers: vi.fn(),
+    getSummaries: vi.fn(),
+    removeMembers: vi.fn(),
+    updateProperties: vi.fn(),
+    findFiles: vi.fn(),
+    changes: () => new Map<string, number>(),
+    bulkDownload: vi.fn(),
+  };
+  const details = {
+    getFullDocument: vi.fn(),
+    addToCollection: vi.fn(),
+    getDocumentPermissions: vi.fn((): Observable<NuxeoDocument> => of({} as NuxeoDocument)),
+    fetchThumbnail: vi.fn((): Observable<Blob | null> => of(null)),
+  };
+
+  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const all = (selector: string): HTMLElement[] => [
+    ...el().querySelectorAll<HTMLElement>(selector),
+  ];
+  const one = (selector: string): HTMLElement | null => el().querySelector<HTMLElement>(selector);
+  const rows = (): HTMLElement[] => all('nxs-document-list tbody tr');
+  const tick = (row: number): void => {
+    (rows()[row].querySelector('input[type=checkbox]') as HTMLInputElement).click();
+  };
+  const toolTexts = (): string[] => all('.tool').map((b) => b.textContent?.trim() ?? '');
+  const tool = (text: string): HTMLButtonElement =>
+    all('.tool').find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function render(
+    doc: NuxeoDocument = collectionDoc(['m-1', 'm-2']),
+    entries: readonly NuxeoDocument[] = [GUIDELINES, LOGO],
+    totalSize = entries.length,
+  ): Promise<void> {
+    details.getFullDocument.mockReturnValue(of(doc));
+    collections.getCollectionMembers.mockReturnValue(of({ entries: [...entries], totalSize }));
+    fixture = TestBed.createComponent(HostComponent);
+    await settle();
+    // The tab-less page draws on the first pass; the header template follows it.
+    await settle();
+    component = fixture.componentInstance.page;
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    toast = { show: vi.fn(), error: vi.fn() };
+    navigate = vi.fn().mockResolvedValue(true);
+    dialogResult = undefined;
+    dialogCalls = [];
+    collections.getSummaries.mockReturnValue(
+      of([
+        { uid: 'collection-1', title: 'Brand assets' },
+        { uid: 'collection-2', title: 'Contract review' },
+      ]),
+    );
+    collections.removeMembers.mockReturnValue(of(undefined));
+    collections.updateProperties.mockReturnValue(of({}));
+    details.addToCollection.mockReturnValue(of({}));
+    details.fetchThumbnail.mockReturnValue(of(null));
+
+    await TestBed.configureTestingModule({
+      imports: [HostComponent, testTranslateModule()],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([], withDisabledInitialNavigation()),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ uid: 'collection-1' })) },
+        },
+        { provide: CURRENT_USERNAME, useValue: () => 'jdoe' },
+        { provide: CollectionService, useValue: collections },
+        { provide: DocumentDetailService, useValue: details },
+        { provide: DirectoryService, useValue: { getDirectoryEntries: vi.fn(() => of([])) } },
+        {
+          provide: AppConfigService,
+          useValue: { featureToggle: (_id: string, fallback: boolean) => fallback },
+        },
+        {
+          provide: MatDialog,
+          useValue: {
+            open: (component: unknown, config: { data?: unknown }) => {
+              dialogCalls.push({ component, config });
+              return { afterClosed: () => of(dialogResult) };
+            },
+          },
+        },
+      ],
+    })
+      .overrideComponent(CollectionDetailComponent, {
+        add: { providers: [{ provide: NxsToastService, useValue: toast }] },
+      })
+      .compileComponents();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(navigate);
+  });
+
+  describe('only what the prototype has', () => {
+    it('has no tabs and none of the old header actions', async () => {
+      await render();
+
+      expect(one('mat-tab-group')).toBeNull();
+      expect(one('[role=tab]')).toBeNull();
+      expect(one('button[aria-label="Delete"]')).toBeNull();
+      expect(one('button[aria-label="Export"]')).toBeNull();
+      expect(one('button[aria-label="Refresh"]')).toBeNull();
+      expect(one('nxs-breadcrumbs')).toBeNull();
+    });
+
+    it('does not sort the list from its headers', async () => {
+      await render();
+
+      expect(
+        all('nxs-document-list thead th [role=button], nxs-document-list .mat-sort-header').length,
+      ).toBe(0);
+    });
+  });
+
+  describe('the title, in the app header', () => {
+    it('shows the name between a back arrow and a pencil', async () => {
+      await render();
+
+      expect(one('.header [role=heading]')?.textContent?.trim()).toBe('Brand assets');
+      expect(one('.header [aria-label="Back to all collections"]')).not.toBeNull();
+      expect(one('.header [aria-label="Rename collection"]')).not.toBeNull();
+    });
+
+    it('is the page’s own markup that the header shows, and goes when the page does', async () => {
+      await render();
+      const header = TestBed.inject(PageHeaderService);
+      expect(header.template()).not.toBeNull();
+
+      fixture.destroy();
+      expect(header.template()).toBeNull();
+    });
+
+    it('goes back to the grid from the arrow', async () => {
+      await render();
+      (one('.header [aria-label="Back to all collections"]') as HTMLElement).click();
+
+      expect(navigate).toHaveBeenCalledWith('/collections');
+    });
+  });
+
+  describe('the line under the title', () => {
+    it('tells the size, the last change and who it is shared with', async () => {
+      await render();
+
+      expect(one('.subtitle span')?.textContent?.trim()).toBe(
+        '2 items · Updated Today · Shared with members',
+      );
+    });
+
+    it('says "Only you" for a collection nobody else has access to', async () => {
+      await render(collectionDoc(['m-1', 'm-2'], { contextParameters: { acls: [] } }));
+
+      expect(one('.subtitle span')?.textContent?.trim()).toBe('2 items · Updated Today · Only you');
+    });
+
+    it('offers an "About this collection" explanation from the info button', async () => {
+      await render();
+      const button = one('.subtitle button') as HTMLButtonElement;
+      expect(button.getAttribute('aria-label')).toBe('About this collection');
+
+      expect(component.aboutText()).toBe(
+        'A collection holds references to files. They stay where they are, and removing one here never deletes the file.\nOnly items you have access to are shown.',
+      );
+    });
+
+    it('says how many items are hidden from the user, in the explanation', async () => {
+      // The collection holds three members; the page provider returned the two that can be seen.
+      await render(collectionDoc(['m-1', 'm-2', 'm-3']), [GUIDELINES, LOGO], 2);
+
+      expect(component.hiddenCount()).toBe(1);
+      expect(component.aboutText()).toContain(
+        '1 item in this collection is hidden because you do not have access to it. Only items you have access to are shown.',
+      );
+    });
+  });
+
+  describe('the members', () => {
+    it('lists Name, Modified and Size, with the folder under each name', async () => {
+      await render();
+
+      expect(
+        all('nxs-document-list thead th').map((th) => th.textContent?.replace(/\s+/g, ' ').trim()),
+      ).toEqual(expect.arrayContaining(['Name', 'Modified', 'Size']));
+      expect(rows().length).toBe(2);
+      expect(rows()[0].textContent).toContain('Guidelines.pdf');
+      expect(rows()[0].querySelector('.location')?.textContent?.trim()).toBe(
+        'Workspaces / Marketing',
+      );
+      expect(rows()[1].querySelector('.location')?.textContent?.trim()).toBe(
+        'Workspaces / Marketing / Campaigns',
+      );
+      expect(rows()[0].querySelector('td.mat-column-modified')?.textContent?.trim()).toBe('Today');
+      expect(rows()[0].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('8.1 MB');
+      expect(rows()[1].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('1.8 MB');
+    });
+
+    it('asks for the sizes and folders when it reads the members', async () => {
+      await render();
+
+      expect(collections.getCollectionMembers).toHaveBeenCalledWith(
+        'collection-1',
+        50,
+        { currentPageIndex: 0, sort: [] },
+        { withLocation: true },
+      );
+    });
+
+    it('opens the folder a file is in from its link, without opening the file', async () => {
+      await render();
+      (rows()[1].querySelector('.location') as HTMLElement).click();
+
+      expect(navigate).toHaveBeenCalledWith(
+        '/browse/default-domain/workspaces/Marketing/Campaigns',
+      );
+      expect(navigate).not.toHaveBeenCalledWith(expect.stringContaining('/doc/'));
+    });
+
+    it('leaves the size blank for a document with no file', async () => {
+      await render(collectionDoc(['m-3']), [member('m-3', 'Note', ['Notes'], null)]);
+
+      expect(rows()[0].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('');
+    });
+
+    it('offers the pager’s page sizes, and reads the first page of another size', async () => {
+      await render();
+      expect(component.memberPageSizes).toEqual([25, 50, 100]);
+
+      component.goToMemberPage(0);
+      component.setMemberPageSize(25);
+
+      expect(collections.getCollectionMembers).toHaveBeenLastCalledWith(
+        'collection-1',
+        25,
+        { currentPageIndex: 0, sort: [] },
+        { withLocation: true },
+      );
+    });
+
+    it('has a "Skip to pagination" link that moves focus to the pager', async () => {
+      await render();
+      const link = one('.skip-link') as HTMLButtonElement;
+      expect(link.textContent?.trim()).toBe('Skip to pagination');
+
+      link.click();
+      expect(document.activeElement?.closest('nxs-pager')).not.toBeNull();
+    });
+  });
+
+  describe('an empty collection', () => {
+    it('says so, with a button to add items, and draws no list', async () => {
+      await render(collectionDoc([]), [], 0);
+
+      expect(one('nxs-empty-state h2')?.textContent?.trim()).toBe('This collection is empty');
+      expect(one('nxs-empty-state p')?.textContent).toContain('The files stay where they are.');
+      expect(one('nxs-empty-state button')?.textContent?.trim()).toBe('Add items');
+      expect(one('nxs-document-list')).toBeNull();
+      expect(one('.subtitle span')?.textContent?.trim()).toBe(
+        '0 items · Updated Today · Shared with members',
+      );
+    });
+
+    it('opens the add-items dialog from that button', async () => {
+      await render(collectionDoc([]), [], 0);
+      (one('nxs-empty-state button') as HTMLButtonElement).click();
+
+      expect(dialogCalls.length).toBe(1);
+    });
+  });
+
+  describe('what can be done to the files', () => {
+    it('always offers Add items, and nothing else until a file is ticked', async () => {
+      await render();
+      expect(toolTexts()).toEqual(['Add items']);
+    });
+
+    it('offers Remove and Open original location for one file, before Add items', async () => {
+      await render();
+      tick(0);
+      await settle();
+
+      expect(toolTexts()).toEqual([
+        'Remove from collection',
+        'Open original location',
+        'Add items',
+      ]);
+    });
+
+    it('offers only Remove, with the count, for several', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+
+      expect(toolTexts()).toEqual(['Remove 2 from collection', 'Add items']);
+    });
+
+    it('opens the folder of the one file ticked', async () => {
+      await render();
+      tick(1);
+      await settle();
+      tool('Open original location').click();
+
+      expect(navigate).toHaveBeenCalledWith(
+        '/browse/default-domain/workspaces/Marketing/Campaigns',
+      );
+    });
+
+    it('removes the ticked files, says the files are not deleted, and offers Undo', async () => {
+      await render();
+      tick(0);
+      await settle();
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [LOGO], totalSize: 1 }));
+      tool('Remove from collection').click();
+      await settle();
+
+      expect(collections.removeMembers).toHaveBeenCalledWith('collection-1', ['m-1']);
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('Removed 1 item from “Brand assets”. The files are not deleted.');
+      expect(options.action.label).toBe('Undo');
+      expect(rows().length).toBe(1);
+      expect(toolTexts()).toEqual(['Add items']);
+    });
+
+    it('puts the files back on Undo, and reads the collection again', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+      tool('Remove 2 from collection').click();
+      await settle();
+
+      collections.getCollectionMembers.mockClear();
+      toast.show.mock.calls[0][1].action.run();
+      await settle();
+
+      expect(details.addToCollection).toHaveBeenCalledWith('m-1', 'collection-1');
+      expect(details.addToCollection).toHaveBeenCalledWith('m-2', 'collection-1');
+      expect(collections.getCollectionMembers).toHaveBeenCalled();
+    });
+
+    it('says so, and reads the collection again, when the removal fails', async () => {
+      await render();
+      tick(0);
+      await settle();
+      collections.removeMembers.mockReturnValue(throwError(() => new Error('refused')));
+      collections.getCollectionMembers.mockClear();
+      tool('Remove from collection').click();
+      await settle();
+
+      expect(toast.error).toHaveBeenCalledWith(
+        'The items could not be removed from “Brand assets”.',
+      );
+      expect(toast.show).not.toHaveBeenCalled();
+      expect(collections.getCollectionMembers).toHaveBeenCalled();
+    });
+
+    it('says so when the Undo fails', async () => {
+      await render();
+      tick(0);
+      await settle();
+      tool('Remove from collection').click();
+      await settle();
+
+      details.addToCollection.mockReturnValue(throwError(() => new Error('refused')));
+      toast.show.mock.calls[0][1].action.run();
+      await settle();
+
+      expect(toast.error).toHaveBeenCalledWith(
+        'The items could not be put back in “Brand assets”.',
+      );
+    });
+
+    it('does not remove twice while a removal is on its way', async () => {
+      await render();
+      tick(0);
+      await settle();
+      collections.removeMembers.mockReturnValue(new Subject<void>());
+      component.removeSelected();
+      component.removeSelected();
+
+      expect(collections.removeMembers).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Add items', () => {
+    it('opens the dialog for this collection, saying which files are already in it', async () => {
+      await render();
+      tool('Add items').click();
+
+      expect(dialogCalls.length).toBe(1);
+      expect(dialogCalls[0].config.data).toEqual({
+        collectionName: 'Brand assets',
+        memberIds: ['m-1', 'm-2'],
+      });
+    });
+
+    it('adds the files picked, says so, and offers Undo', async () => {
+      await render();
+      dialogResult = [BANNER];
+      collections.getCollectionMembers.mockReturnValue(
+        of({ entries: [GUIDELINES, LOGO, BANNER], totalSize: 3 }),
+      );
+      tool('Add items').click();
+      await settle();
+
+      expect(details.addToCollection).toHaveBeenCalledWith('m-9', 'collection-1');
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('Added 1 item to “Brand assets”.');
+      expect(options.action.label).toBe('Undo');
+      expect(rows().length).toBe(3);
+    });
+
+    it('puts the files in one after another, so two changes never meet on the server', async () => {
+      await render();
+      const first = new Subject<unknown>();
+      details.addToCollection.mockReturnValueOnce(first).mockReturnValue(of({}));
+      dialogResult = [BANNER, LOGO];
+      tool('Add items').click();
+      await settle();
+
+      expect(details.addToCollection).toHaveBeenCalledTimes(1);
+      expect(details.addToCollection).toHaveBeenCalledWith('m-9', 'collection-1');
+
+      first.next({});
+      first.complete();
+      await settle();
+      expect(details.addToCollection).toHaveBeenCalledTimes(2);
+      expect(details.addToCollection).toHaveBeenLastCalledWith('m-2', 'collection-1');
+    });
+
+    it('takes the same files out again on Undo', async () => {
+      await render();
+      dialogResult = [BANNER, LOGO];
+      tool('Add items').click();
+      await settle();
+
+      toast.show.mock.calls[0][1].action.run();
+      await settle();
+
+      expect(collections.removeMembers).toHaveBeenCalledWith('collection-1', ['m-9', 'm-2']);
+    });
+
+    it('adds nothing when the dialog is cancelled', async () => {
+      await render();
+      dialogResult = undefined;
+      tool('Add items').click();
+      await settle();
+
+      expect(details.addToCollection).not.toHaveBeenCalled();
+      expect(toast.show).not.toHaveBeenCalled();
+    });
+
+    it('says so, and reads the collection again, when adding fails', async () => {
+      await render();
+      dialogResult = [BANNER];
+      details.addToCollection.mockReturnValue(throwError(() => new Error('refused')));
+      collections.getCollectionMembers.mockClear();
+      tool('Add items').click();
+      await settle();
+
+      expect(toast.error).toHaveBeenCalledWith('The items could not be added to “Brand assets”.');
+      expect(collections.getCollectionMembers).toHaveBeenCalled();
+    });
+  });
+
+  describe('renaming from the title', () => {
+    const rename = async (name: string): Promise<void> => {
+      (one('.header [aria-label="Rename collection"]') as HTMLElement).click();
+      await settle();
+      const field = one('.header input') as HTMLInputElement;
+      field.value = name;
+      field.dispatchEvent(new Event('input'));
+      one('.header form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+      await settle();
+    };
+
+    it('renames the collection, updates the title, and offers Undo', async () => {
+      await render();
+      await rename('Brand assets 2026');
+
+      expect(collections.updateProperties).toHaveBeenCalledWith('collection-1', {
+        'dc:title': 'Brand assets 2026',
+      });
+      expect(one('.header [role=heading]')?.textContent?.trim()).toBe('Brand assets 2026');
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('Renamed “Brand assets” to “Brand assets 2026”.');
+      expect(options.action.label).toBe('Undo');
+    });
+
+    it('renames back on Undo', async () => {
+      await render();
+      await rename('Brand assets 2026');
+      toast.show.mock.calls[0][1].action.run();
+      await settle();
+
+      expect(collections.updateProperties).toHaveBeenLastCalledWith('collection-1', {
+        'dc:title': 'Brand assets',
+      });
+      expect(one('.header [role=heading]')?.textContent?.trim()).toBe('Brand assets');
+    });
+
+    it('refuses a name another collection has, and renames nothing', async () => {
+      await render();
+      await rename('contract REVIEW');
+
+      expect(collections.updateProperties).not.toHaveBeenCalled();
+      expect(one('.header .error')?.textContent?.trim()).toBe(
+        'A collection with this name already exists.',
+      );
+    });
+
+    it('says so, and keeps the old name, when the rename fails', async () => {
+      await render();
+      collections.updateProperties.mockReturnValue(throwError(() => new Error('refused')));
+      await rename('Brand assets 2026');
+
+      expect(toast.error).toHaveBeenCalledWith('“Brand assets” could not be renamed.');
+      expect(component.collection()?.title).toBe('Brand assets');
+    });
+  });
+});

@@ -1,7 +1,7 @@
 import type { NuxeoAce, NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 import { describe, expect, it } from 'vitest';
 
-import { isSharedCollection } from './collection-shared';
+import { isSharedCollection, sharedWith } from './collection-shared';
 
 function ace(username: string, extra: Partial<NuxeoAce> = {}): NuxeoAce {
   return {
@@ -71,5 +71,17 @@ describe('isSharedCollection', () => {
     expect(isSharedCollection(collection([{ name: 'local', aces: [ace('bob')] }]), null)).toBe(
       true,
     );
+  });
+});
+
+describe('sharedWith', () => {
+  it('names each principal once, in the order granted, leaving out the owner and the administrators', () => {
+    const aces = [ace('alice'), ace('members'), ace('Administrator'), ace('bob'), ace('members')];
+    expect(sharedWith(collection([{ name: 'local', aces }]), 'alice')).toEqual(['members', 'bob']);
+  });
+
+  it('names no one when nothing is shared', () => {
+    expect(sharedWith(collection([{ name: 'local', aces: [ace('alice')] }]), 'alice')).toEqual([]);
+    expect(sharedWith(collection(undefined), 'alice')).toEqual([]);
   });
 });

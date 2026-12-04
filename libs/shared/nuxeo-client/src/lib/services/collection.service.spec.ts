@@ -52,6 +52,68 @@ describe('CollectionService', () => {
     });
   });
 
+  describe('getCollectionMembers', () => {
+    const URL = '/nuxeo/api/v1/search/pp/default_content_collection/execute';
+
+    it('reads the members with their dublincore properties by default', async () => {
+      const pending = firstValueFrom(service.getCollectionMembers('col-1', 25));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.params.get('queryParams')).toBe('col-1');
+      expect(req.request.params.get('pageSize')).toBe('25');
+      expect(req.request.headers.get('properties')).toBe('dublincore');
+      expect(req.request.headers.has('enrichers.document')).toBe(false);
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+
+    it('also asks for each member’s size and folder trail when the page shows its location', async () => {
+      const pending = firstValueFrom(
+        service.getCollectionMembers('col-1', 50, undefined, { withLocation: true }),
+      );
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.headers.get('properties')).toBe('dublincore,file');
+      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb');
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+  });
+
+  describe('findFiles', () => {
+    const URL = '/nuxeo/api/v1/search/lang/NXQL/execute';
+
+    it('asks for files by title, with each one’s folder trail, in title order', async () => {
+      const pending = firstValueFrom(service.findFiles('logo'));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      const query = req.request.params.get('query') ?? '';
+      expect(query).toContain("ecm:mixinType != 'Folderish'");
+      expect(query).toContain('ecm:isTrashed = 0');
+      expect(query).toContain("ecm:mixinType != 'NotCollectionMember'");
+      expect(query).toContain("dc:title LIKE '%logo%'");
+      expect(query).toContain("dc:title LIKE '%LOGO%'");
+      expect(query).toContain("dc:title LIKE '%Logo%'");
+      expect(query).toContain('ORDER BY dc:title');
+      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb');
+      req.flush({ entries: [{ uid: 'a' }], totalSize: 1 });
+      expect(await pending).toEqual([{ uid: 'a' }]);
+    });
+
+    it('lists every file when nothing is typed', async () => {
+      const pending = firstValueFrom(service.findFiles('   '));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.params.get('query')).not.toContain('LIKE');
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+
+    it('escapes quotes and backslashes, so a name cannot break out of the query', async () => {
+      const pending = firstValueFrom(service.findFiles("O'Brien \\ 'x"));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.params.get('query')).toContain("LIKE '%O\\'Brien \\\\ \\'x%'");
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+  });
+
   describe('getSummaries', () => {
     it('reads every collection in one request, with member ids and ACLs', async () => {
       const pending = firstValueFrom(service.getSummaries());

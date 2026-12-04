@@ -63,6 +63,10 @@ const mockCollectionService = {
     of({ entries: [], totalSize: 0 }),
   ),
   bulkDownload: vi.fn(obs(new Blob())),
+  getSummaries: vi.fn((): Observable<unknown[]> => of([])),
+  removeMembers: vi.fn((): Observable<void> => of(undefined)),
+  updateProperties: vi.fn((): Observable<NuxeoDocument> => of({} as NuxeoDocument)),
+  changes: () => new Map<string, number>(),
 };
 
 const mockDetailService = {
@@ -1213,10 +1217,12 @@ describe('CollectionDetailComponent', () => {
 
       component.loadMembers();
 
-      expect(mockCollectionService.getCollectionMembers).toHaveBeenCalledWith('collection-1', 50, {
-        currentPageIndex: 0,
-        sort: [],
-      });
+      expect(mockCollectionService.getCollectionMembers).toHaveBeenCalledWith(
+        'collection-1',
+        50,
+        { currentPageIndex: 0, sort: [] },
+        { withLocation: true },
+      );
       expect(component.members().length).toBe(2);
       expect(component.totalSize()).toBe(2);
     });
@@ -1233,6 +1239,7 @@ describe('CollectionDetailComponent', () => {
         'collection-1',
         50,
         { currentPageIndex: 1, sort: [{ sortBy: 'dc:modified', sortOrder: 'DESC' }] },
+        { withLocation: true },
       );
       expect(component.membersHaveNextPage()).toBe(true);
       expect(component.totalSize()).toBe(60);
@@ -1248,6 +1255,7 @@ describe('CollectionDetailComponent', () => {
         'collection-1',
         50,
         { currentPageIndex: 0, sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }] },
+        { withLocation: true },
       );
 
       mockCollectionService.getCollectionMembers.mockClear();
@@ -1256,11 +1264,11 @@ describe('CollectionDetailComponent', () => {
       expect(mockCollectionService.getCollectionMembers).not.toHaveBeenCalled();
     });
 
-    it('marks every member column sortable on the server', () => {
+    it('shows Name, Modified and Size, none of them sortable, as in the prototype', () => {
       expect(component.memberColumns().map((column) => [column.key, column.sortable])).toEqual([
-        ['title', true],
-        ['modified', true],
-        ['lastContributor', true],
+        ['title', false],
+        ['modified', false],
+        ['size', false],
       ]);
     });
 
