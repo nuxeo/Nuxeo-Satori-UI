@@ -1,0 +1,102 @@
+// Layout, elevation, motion and stacking tokens from the Nuxeo UX design guide (draft v0.2).
+//
+// What this file is NOT: colour. Satori already emits the guide's colour roles (`--mat-sys-*`,
+// `--sat-sys-*`), identical in light and dark, so nothing here redeclares one. Two guide names map to
+// existing tokens instead of getting a second copy:
+//   - `--search-hit` / `--search-hit-text`  ->  `--nxs-search-hit` / `--nxs-search-hit-text` (apps/nuxeo-ui/src/styles.scss)
+//   - `--sat-sys-surface-loud`              ->  `--sat-sys-inverse-surface-loud` (Satori's own name)
+//
+// Rules for this file (see docs/design-tokens.md):
+//   - Do NOT `@use` Satori here: checkSatoriComponentsDependencies forbids it inside satori-components.
+//   - Declared once on `:root`, so a customer's `themes[].tokens` (inline on <html>) can override them.
+//   - Consume with `var(--nxs-...)` below `:root`; never redeclare on `:host` (that would beat a customer
+//     override through inheritance).
+//   - Logical properties only where a token names a side (inline = left/right, block = top/bottom), for RTL.
+//   - Names are frozen once this lands. Add tokens; do not rename them.
+:root {
+  // ---- Sizes -------------------------------------------------------------------------------
+  --nxs-control-height: 40px; // toolbar and header controls, buttons, icon buttons, search field
+  --nxs-control-height-dense: 36px; // search filter set and filter chips (designer deviation)
+  --nxs-row-height: 52px; // document list row, task row
+  --nxs-row-height-search: 76px; // search result row
+  --nxs-list-header-height: 40px;
+  --nxs-header-height: 64px; // app header, sidebar header, page bar intro row, preview title bar
+  --nxs-sidebar-width: 288px;
+  --nxs-sidebar-rail-width: 56px; // collapsed sidebar
+  --nxs-nav-item-height: 48px;
+  --nxs-preview-pane-width: 360px;
+  --nxs-properties-panel-width: 368px;
+  --nxs-dialog-width: min(480px, calc(100vw - 32px));
+
+  // ---- Spacing (4px grid: 4, 8, 12, 16, 20, 24, 32) ------------------------------------------
+  --nxs-page-gutter-inline: 32px; // left and right of the workspace
+  --nxs-page-gutter-block: 24px; // top and bottom of the body
+  --nxs-card-padding: 16px;
+  --nxs-card-gap: 16px; // between cards
+  --nxs-card-inner-gap: 12px; // inside a card
+  --nxs-row-padding-inline: 16px;
+  --nxs-row-gap: 12px;
+  --nxs-dialog-padding: 24px;
+  --nxs-dialog-gap: 12px;
+
+  // ---- Radius ------------------------------------------------------------------------------
+  // Cards, lists, panels (12), dialogs (28), inputs and snackbar (4) and pills come from M3:
+  // --mat-sys-corner-medium, -extra-large, -extra-small, -full. Only the ones M3 lacks are here.
+  --nxs-radius-chip: 16px; // 32px filter chip
+  --nxs-radius-chip-outlined: 8px; // outlined (search) filter chip
+  --nxs-radius-menu: 6px; // Satori Menu/Basic
+  --nxs-radius-flyover: 16px; // profile flyover
+
+  // ---- Elevation ---------------------------------------------------------------------------
+  // The shadow colour is derived from Satori's `--mat-sys-shadow`, so no colour literal appears.
+  --nxs-shadow-menu: 0 0 24px color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent);
+  --nxs-shadow-menu-base: 0 2px 8px color-mix(in srgb, var(--mat-sys-shadow) 24%, transparent);
+  --nxs-shadow-dialog: 0 8px 24px color-mix(in srgb, var(--mat-sys-shadow) 30%, transparent);
+  --nxs-shadow-snackbar: 0 3px 8px color-mix(in srgb, var(--mat-sys-shadow) 30%, transparent);
+  --nxs-shadow-sticky-panel: 0 6px 6px -4px color-mix(in srgb, var(--mat-sys-shadow) 14%, transparent);
+  --nxs-scrim-opacity: 0.32; // dialog backdrop
+
+  // ---- Focus -------------------------------------------------------------------------------
+  --nxs-focus-ring-width: 2px;
+  --nxs-focus-ring-offset: 2px; // outside the element
+  --nxs-focus-ring-offset-inset: -2px; // dense containers: nav items, tree rows, list rows
+
+  // ---- State layers ------------------------------------------------------------------------
+  --nxs-state-hover-opacity: 0.08; // on-surface over the element
+  --nxs-state-hover-opacity-on-primary: 0.12; // sidebar
+  --nxs-state-disabled-opacity: 0.38;
+
+  // ---- Motion ------------------------------------------------------------------------------
+  --nxs-ease-search: cubic-bezier(0.3, 0, 0.1, 1); // search field and filter panel
+  --nxs-ease-sidebar: cubic-bezier(0.2, 0, 0, 1);
+  --nxs-duration-search-field: 220ms;
+  --nxs-duration-filter-panel-in: 240ms;
+  --nxs-duration-filter-panel-out: 200ms;
+  --nxs-duration-sidebar: 280ms;
+
+  // ---- Stacking ----------------------------------------------------------------------------
+  // Header must stay above the sticky bar. Overlay menus must never sit under sticky chrome.
+  --nxs-z-list-header: 1;
+  --nxs-z-search-panel: 1;
+  --nxs-z-page-bar: 2;
+  --nxs-z-menu: 3; // inside its container
+  --nxs-z-header: 4;
+  --nxs-z-flyover: 21; // profile flyover
+  --nxs-z-screen: 30; // preview screen and Knowledge Discovery screen, above the flyover
+  --nxs-z-snackbar: 1000;
+
+  // ---- Colour roles Satori does not emit ---------------------------------------------------
+  --nxs-on-cat-icon: #fff; // white in both schemes; the guide's --sat-sys-on-cat-icon
+}
+
+// Reduced motion is decided once, here, instead of in each of the ~80 transition declarations.
+// A component that uses these tokens gets it for free; a component with its own timing still needs
+// its own `prefers-reduced-motion` block.
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --nxs-duration-search-field: 0ms;
+    --nxs-duration-filter-panel-in: 0ms;
+    --nxs-duration-filter-panel-out: 0ms;
+    --nxs-duration-sidebar: 0ms;
+  }
+}

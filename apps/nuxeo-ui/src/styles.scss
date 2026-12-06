@@ -1,6 +1,7 @@
 @use '@angular/material' as mat;
 @use '@hylandsoftware/satori-ui/theme' as sat;
 @use './app/document-detail/document-detail-header-toolbar-focus';
+@use '../../../libs/shared/satori-components/src/styles/tokens';
 
 // Search-specific roles from the Nuxeo UX guide, draft v0.2. Keep both schemes
 // together so the application's selected color-scheme owns the rendered colors.
