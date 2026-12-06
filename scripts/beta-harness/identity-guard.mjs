@@ -682,10 +682,20 @@ class NuxeoApiTraffic extends Set {
  * skips every interceptor; under the production base href `/nuxeo/agentic-ui/` that directory is
  * `/nuxeo/agentic-ui-config/`.
  *
+ * The other is the cookie-session probe `AuthService.establishBasicAuthBrowserSession` makes after
+ * a Basic sign-in (NXSAT-856): `GET /nuxeo/login.jsp` with `Authorization` stripped on purpose
+ * (`NUXEO_COOKIE_SESSION_ONLY`), because BASIC_AUTH only caches the principal once the login page
+ * has created a JSESSIONID. Its response is the login page, not data read as the user, so it
+ * speaks for no identity. The exemption is exactly that request: the path is matched whole, the
+ * method is GET, and it must carry no `Authorization`, so the same path sent with another user's
+ * header, or any other headerless request, is still refused.
+ *
  * @param {SentRequest} r
  */
 function anonymousByDesign(r) {
-  return r.method === 'GET' && r.path.startsWith('/nuxeo/agentic-ui-config/');
+  if (r.method !== 'GET') return false;
+  if (r.path.startsWith('/nuxeo/agentic-ui-config/')) return true;
+  return r.path === '/nuxeo/login.jsp' && r.authorization === null;
 }
 
 /**

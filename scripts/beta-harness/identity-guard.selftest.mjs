@@ -422,15 +422,18 @@ function fakePage({
      * cookie value at request time (for testing cookie sessions, Gap 1).
      *
      * @param {string} url
-     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null }} [options]
+     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string }} [options]
      */
-    send: (url, { authorization = null, type = 'xhr', navigation = false, cookie = null } = {}) => {
+    send: (
+      url,
+      { authorization = null, type = 'xhr', navigation = false, cookie = null, method = 'GET' } = {},
+    ) => {
       const allHeaders = {};
       if (authorization) allHeaders['authorization'] = authorization;
       if (cookie) allHeaders['cookie'] = `JSESSIONID=${cookie}`;
       const request = {
         url: () => url,
-        method: () => 'GET',
+        method: () => method,
         resourceType: () => (navigation ? 'document' : type),
         isNavigationRequest: () => navigation,
         frame: () => mainFrame,
@@ -920,6 +923,57 @@ for (const exemption of ['anonymous-config', 'previous-session']) {
     'negative',
     "the page's data requests that went without the session's header are refused, though /me answers as the user",
     !r.ok && /without the header/.test(r.problem ?? '') && /search/.test(r.problem ?? ''),
+    r,
+  );
+}
+// The cookie-session probe (NXSAT-856): a headerless GET /nuxeo/login.jsp is exempt, and nothing
+// wider than that is.
+{
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${APP}/nuxeo/login.jsp`, { authorization: null });
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'positive',
+    'the headerless GET /nuxeo/login.jsp the app sends to establish a cookie session is outside the identity verdict',
+    r.ok,
+    r,
+  );
+}
+for (const [label, path, options, expected] of [
+  [
+    'login.jsp carrying another user’s Authorization',
+    '/nuxeo/login.jsp',
+    { authorization: 'Basic b3RoZXI6dXNlcg==' },
+    /login\.jsp.*another Authorization/,
+  ],
+  [
+    'a headerless POST to login.jsp',
+    '/nuxeo/login.jsp',
+    { authorization: null, method: 'POST' },
+    /POST \/nuxeo\/login\.jsp with no Authorization/,
+  ],
+  [
+    'a headerless request to a path that only contains login.jsp',
+    '/nuxeo/api/v1/login.jsp',
+    { authorization: null },
+    /\/nuxeo\/api\/v1\/login\.jsp with no Authorization/,
+  ],
+]) {
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${APP}${path}`, options);
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'negative',
+    `the login.jsp exemption does not cover ${label}`,
+    !r.ok && /without the header/.test(r.problem ?? '') && expected.test(r.problem ?? ''),
     r,
   );
 }
