@@ -426,7 +426,13 @@ function fakePage({
      */
     send: (
       url,
-      { authorization = null, type = 'xhr', navigation = false, cookie = null, method = 'GET' } = {},
+      {
+        authorization = null,
+        type = 'xhr',
+        navigation = false,
+        cookie = null,
+        method = 'GET',
+      } = {},
     ) => {
       const allHeaders = {};
       if (authorization) allHeaders['authorization'] = authorization;
