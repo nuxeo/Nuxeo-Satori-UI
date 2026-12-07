@@ -113,6 +113,8 @@ export const APP_SESSION_SOURCES = /** @type {const} */ ([
  * @typedef {object} SentRequest
  * @property {string} method
  * @property {string} path
+ * @property {string | null} redirectedFrom the path of the request that started the redirect chain
+ *   this one belongs to, or null when it was not a redirect
  * @property {boolean} finished headers successfully read and stored
  * @property {boolean} networkComplete requestfinished event fired (network done, headers may still be reading)
  * @property {boolean} failed the page will never receive a response: aborted, or a network error.
@@ -682,10 +684,49 @@ class NuxeoApiTraffic extends Set {
  * skips every interceptor; under the production base href `/nuxeo/agentic-ui/` that directory is
  * `/nuxeo/agentic-ui-config/`.
  *
+ * The other is the cookie-session probe `AuthService.establishBasicAuthBrowserSession` makes after
+ * a Basic sign-in (NXSAT-856): `GET /nuxeo/login.jsp` with `Authorization` stripped on purpose
+ * (`NUXEO_COOKIE_SESSION_ONLY`), because BASIC_AUTH only caches the principal once the login page
+ * has created a JSESSIONID. Its response is the login page, not data read as the user, so it
+ * speaks for no identity. The exemption is exactly that request: the path is matched whole, the
+ * method is GET, and it must carry no `Authorization`, so the same path sent with another user's
+ * header, or any other headerless request, is still refused.
+ *
+ * The server answers that probe with a redirect (to `/nuxeo/ui/`), and the browser follows it as
+ * a second request of the same fetch, which carries no header either. It is the same probe, so a
+ * headerless GET whose redirect chain started at `/nuxeo/login.jsp` is exempt too. A headerless
+ * request to the same destination that was not reached through login.jsp is still refused.
+ *
  * @param {SentRequest} r
  */
 function anonymousByDesign(r) {
-  return r.method === 'GET' && r.path.startsWith('/nuxeo/agentic-ui-config/');
+  if (r.method !== 'GET') return false;
+  if (r.path.startsWith('/nuxeo/agentic-ui-config/')) return true;
+  if (r.authorization !== null) return false;
+  return r.path === LOGIN_PATH || r.redirectedFrom === LOGIN_PATH;
+}
+
+const LOGIN_PATH = '/nuxeo/login.jsp';
+
+/**
+ * The path of the first request in `request`'s redirect chain, or null when it was not redirected.
+ *
+ * @param {import('@playwright/test').Request} request
+ * @returns {string | null}
+ */
+function redirectChainStart(request) {
+  try {
+    let first = request.redirectedFrom();
+    if (!first) return null;
+    for (let hops = 0; hops < 20; hops++) {
+      const earlier = first.redirectedFrom();
+      if (!earlier) break;
+      first = earlier;
+    }
+    return new URL(first.url()).pathname;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -731,6 +772,7 @@ export function watchNuxeoApiOrigins(page, appOrigin) {
     const record = {
       method: request.method(),
       path: url.pathname,
+      redirectedFrom: redirectChainStart(request),
       finished: false,
       networkComplete: false,
       failed: false,
