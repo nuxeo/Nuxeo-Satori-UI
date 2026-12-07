@@ -127,7 +127,8 @@ export const KeyboardContract: Story = {
     await userEvent.tab();
     await expect(next).toHaveFocus();
     await userEvent.keyboard(' ');
-    await expect(args.pageChange).toHaveBeenLastCalledWith(2);
+    // The pager remembers the page Previous moved to (0), so Next asks for 1, not 2.
+    await expect(args.pageChange).toHaveBeenLastCalledWith(1);
     await userEvent.tab({ shift: true });
     await expect(previous).toHaveFocus();
   },
