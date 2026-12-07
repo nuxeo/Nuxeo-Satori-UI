@@ -10,12 +10,21 @@ import { nuxeoCredentials } from './nuxeo-credentials';
  */
 
 /**
- * The drawer's full-text input: `nxs-search-filters`, rendered by `lib-search-filters-drawer` in the
- * app shell's navigation drawer, through an extension outlet — not inside `lib-search` — so a
- * locator scoped to `lib-search` finds nothing.
+ * The keyword field: the app shell's header search (`#global-header-search-input`), not inside
+ * `lib-search`. Since NXSAT-820 the search page lays the filters out horizontally, and the filters'
+ * own full-text input exists only in their vertical layout, so the header is where a keyword is
+ * typed. Enter there sets `SearchStateService.keywordRequest`, which the page runs.
  */
 function fullTextInput(page: Page) {
-  return page.locator('lib-search-filters-drawer nxs-search-filters input[type="search"]').first();
+  return page.locator('#global-header-search-input');
+}
+
+/**
+ * The result count as a whole-text pattern. NXSAT-820 renders the count across several template
+ * lines, so the text arrives with surrounding whitespace, which a bare `^…$` rejects.
+ */
+function countText(body: string): RegExp {
+  return new RegExp(`^\\s*${body}\\s*$`);
 }
 
 const PAGE_PROVIDER = '/search/pp/default_search/execute';
@@ -39,7 +48,7 @@ interface SentSearch {
 }
 
 /**
- * Type `term` into the drawer's full-text input, press Enter, and return **every** search request
+ * Type `term` into the header's keyword field, press Enter, and return **every** search request
  * that produced, once all of them have answered and nothing new has started for `QUIET_MS`.
  *
  * Every one, so a duplicate is counted rather than hidden. Enter used to send three identical
@@ -47,8 +56,9 @@ interface SentSearch {
  * and judging only the first response to arrive let a test pass on a duplicate while the results
  * request failed. `SearchSession` now sends one, which `one Enter sends one search` asserts.
  *
- * Captured after the page has settled and before Enter, which is the only thing that makes the
- * drawer search. Matched on the endpoint rather than the term, so a term that was dropped, or moved
+ * Captured after the page has settled and before Enter, which is the only thing that runs the
+ * search. (Typing in the header also asks for suggestions, but through the suggesters operation,
+ * not either search endpoint, so those are not counted.) Matched on the endpoint rather than the term, so a term that was dropped, or moved
  * into hand-built NXQL, is judged by the assertions rather than waited for. A settled page cannot
  * be awaited with `waitForLoadState('networkidle')` here: the page reached that state on load, so
  * it resolves at once.
@@ -57,7 +67,7 @@ async function searchesSentFor(page: Page, term: string): Promise<readonly SentS
   await page.goto('/#/search', { waitUntil: 'networkidle' });
 
   const input = fullTextInput(page);
-  await expect(input, 'the search drawer has no full-text input').toBeVisible();
+  await expect(input, 'the header has no keyword field').toBeVisible();
   await input.fill(term);
 
   const captured: Promise<Omit<SentSearch, 'label'>>[] = [];
@@ -130,7 +140,9 @@ test.describe('search', () => {
     await expectSurfaceWithData(page, 'lib-search', /\d+\s+results?\b/);
     // A result count of zero would satisfy the pattern above, so assert a non-zero one. This
     // is the difference between "the page rendered" and "search worked".
-    await expect(page.locator('lib-search .results-count')).toHaveText(/^[1-9]\d*\s+results?$/);
+    await expect(page.locator('lib-search .results-count')).toHaveText(
+      countText('[1-9]\\d*\\s+results?'),
+    );
   });
 
   test('pages past the first page, and the count is the server total', async ({
@@ -196,7 +208,10 @@ test.describe('search', () => {
 
       // The count is the server's total, not the rows on screen: 40 rows a page, so 41 matches run
       // past one page.
-      await expect(page.locator('lib-search .results-count')).toHaveText(/^41\s+results$/);
+      // With a keyword applied the count names it: "41 results found for “<term>”".
+      await expect(page.locator('lib-search .results-count')).toHaveText(
+        countText(`41 results found for “${term}”`),
+      );
 
       const next = page.locator('lib-search nxs-pager .nxs-pager__next');
       await expect(next, 'the pager offers a next page').toBeEnabled();
@@ -206,7 +221,9 @@ test.describe('search', () => {
       ]);
       expect(new URL(second.url()).searchParams.get('currentPageIndex')).toBe('1');
       await expect(page).toHaveURL(/[?&]page=2\b/);
-      await expect(page.locator('lib-search .results-count')).toHaveText(/^41\s+results$/);
+      await expect(page.locator('lib-search .results-count')).toHaveText(
+        countText(`41 results found for “${term}”`),
+      );
     } finally {
       const removed = await page.request.delete(workspacePath, { headers });
       expect(removed.status(), 'the test workspace is removed').toBe(204);
@@ -218,7 +235,7 @@ test.describe('search', () => {
   }) => {
     // The negative half. A search surface that renders results for everything is not
     // searching, and this is the assertion that would catch a query being dropped or a
-    // filter being ignored. The term goes through the drawer filter input — not `?q=` in
+    // filter being ignored. The term goes through the header keyword field — not `?q=` in
     // the URL, which `search.ts` deliberately does not read for the query text.
     //
     // Asserted on the wire, not on the page: `/search` sets an `error()` signal when a search
@@ -243,7 +260,7 @@ test.describe('search', () => {
  * adversarial review found the injection in. That route is retired with the rest of adf-hx and
  * now only redirects here, so the coverage lives on the search page that stays.
  *
- * `/#/search` writes no query text at all. `SearchService.search` sends the drawer's term to the
+ * `/#/search` writes no query text at all. `SearchService.search` sends the keyword to the
  * `default_search` page provider as the `ecm_fulltext` named parameter, and Nuxeo binds it into
  * the predicate server-side. There is no client-side escape to assert, so these assert the
  * property any implementation has to keep — **the term reaches Nuxeo as data, never as query
@@ -359,9 +376,11 @@ test.describe('NXQL injection guard', () => {
         `${sent.label}: the payload matched documents, so it ran as a query`,
       ).toBe(0);
     }
+    // Since NXSAT-820 the count is shown for zero too ("0 results found for …"), so the page-level
+    // check is that it says zero, not that it is absent.
     await expect(
       page.locator('lib-search .results-count'),
-      'the page shows a result count for a term that matches nothing',
-    ).toHaveCount(0);
+      'the page shows a non-zero result count for a term that matches nothing',
+    ).toHaveText(/^\s*0 results found for\b/);
   });
 });

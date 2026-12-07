@@ -62,16 +62,18 @@ test('Arrow keys reach unobscured Trash and Administration links on a short rail
   await page.keyboard.press('Home');
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
 
+  // Administration comes before Trash and Trash is last (`nav-items.ts`, orders 130 and 140, since
+  // NXSAT-820 grouped the rail).
   for (let step = 0; step < 20; step++) {
-    if (await trash.evaluate((element) => element === document.activeElement)) {
+    if (await administration.evaluate((element) => element === document.activeElement)) {
       break;
     }
     await page.keyboard.press('ArrowDown');
   }
-  await expect(trash).toBeFocused();
-  await expectUnobscuredInList(trash);
-
-  await page.keyboard.press('ArrowDown');
   await expect(administration).toBeFocused();
   await expectUnobscuredInList(administration);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(trash).toBeFocused();
+  await expectUnobscuredInList(trash);
 });
