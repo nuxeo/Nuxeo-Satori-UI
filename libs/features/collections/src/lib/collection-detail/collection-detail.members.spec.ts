@@ -229,7 +229,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         add: { providers: [{ provide: NxsToastService, useValue: toast }] },
       })
       .compileComponents();
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(navigate);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(navigate as never);
   });
 
   describe('only what the prototype has', () => {

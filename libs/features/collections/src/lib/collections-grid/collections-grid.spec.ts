@@ -143,7 +143,7 @@ describe('CollectionsGridComponent', () => {
         set: { providers: [{ provide: NxsToastService, useValue: toast }] },
       })
       .compileComponents();
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate as never);
   });
 
   it('draws a card for each collection, newest change first, and a New collection card last', async () => {

@@ -32,12 +32,9 @@
   margin-inline-start: auto;
 }
 
-// The buttons take the neutral-container colour the prototype gives its icon buttons.
+// The buttons take the muted on-surface colour the prototype gives its icon buttons.
 .nxs-pager__buttons .mat-mdc-icon-button {
-  --mat-icon-button-icon-color: var(
-    --sat-sys-on-neutral-container,
-    var(--mat-sys-on-surface-variant)
-  );
+  --mat-icon-button-icon-color: var(--mat-sys-on-surface-variant);
 }
 
 // The chevrons: 24px, 2px strokes, round caps and joins (the prototype's pagerIcon).
