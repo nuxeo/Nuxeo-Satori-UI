@@ -422,7 +422,7 @@ function fakePage({
      * cookie value at request time (for testing cookie sessions, Gap 1).
      *
      * @param {string} url
-     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string }} [options]
+     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string, redirectedFrom?: string | null }} [options]
      */
     send: (
       url,
@@ -432,6 +432,7 @@ function fakePage({
         navigation = false,
         cookie = null,
         method = 'GET',
+        redirectedFrom = null,
       } = {},
     ) => {
       const allHeaders = {};
@@ -440,6 +441,10 @@ function fakePage({
       const request = {
         url: () => url,
         method: () => method,
+        redirectedFrom: () =>
+          redirectedFrom === null
+            ? null
+            : { url: () => new URL(url).origin + redirectedFrom, redirectedFrom: () => null },
         resourceType: () => (navigation ? 'document' : type),
         isNavigationRequest: () => navigation,
         frame: () => mainFrame,
@@ -472,6 +477,7 @@ function fakePage({
       const request = {
         url: () => url,
         method: () => 'GET',
+        redirectedFrom: () => null,
         resourceType: () => type,
         isNavigationRequest: () => false,
         frame: () => mainFrame,
@@ -949,7 +955,48 @@ for (const exemption of ['anonymous-config', 'previous-session']) {
     r,
   );
 }
+// The server redirects that probe to /nuxeo/ui/, and the browser follows it headerless too.
+{
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${APP}/nuxeo/login.jsp`, { authorization: null });
+  page.send(`${APP}/nuxeo/ui/`, { authorization: null, redirectedFrom: '/nuxeo/login.jsp' });
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'positive',
+    'the headerless GET /nuxeo/ui/ the browser follows from the login.jsp probe is outside the identity verdict',
+    r.ok,
+    r,
+  );
+}
 for (const [label, path, options, expected] of [
+  [
+    'a headerless /nuxeo/ui/ that was not reached through login.jsp',
+    '/nuxeo/ui/',
+    { authorization: null },
+    /\/nuxeo\/ui\/ with no Authorization/,
+  ],
+  [
+    'a headerless request redirected from another path',
+    '/nuxeo/ui/',
+    { authorization: null, redirectedFrom: '/nuxeo/api/v1/path/x' },
+    /\/nuxeo\/ui\/ with no Authorization/,
+  ],
+  [
+    'a login.jsp redirect carrying another user’s Authorization',
+    '/nuxeo/ui/',
+    { authorization: 'Basic b3RoZXI6dXNlcg==', redirectedFrom: '/nuxeo/login.jsp' },
+    /\/nuxeo\/ui\/ with another Authorization/,
+  ],
+  [
+    'a headerless POST redirected from login.jsp',
+    '/nuxeo/ui/',
+    { authorization: null, method: 'POST', redirectedFrom: '/nuxeo/login.jsp' },
+    /POST \/nuxeo\/ui\/ with no Authorization/,
+  ],
   [
     'login.jsp carrying another user’s Authorization',
     '/nuxeo/login.jsp',
