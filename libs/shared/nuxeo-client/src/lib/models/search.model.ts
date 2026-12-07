@@ -22,6 +22,8 @@ export interface SearchResponse {
 export interface SearchResultItem {
   id: string;
   title: string;
+  /** Document description returned in the existing dublincore search response. */
+  description?: string;
   type: string;
   path?: string;
   isFavorite?: boolean;
