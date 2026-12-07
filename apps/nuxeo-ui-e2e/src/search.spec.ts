@@ -141,7 +141,8 @@ test.describe('search', () => {
     // A result count of zero would satisfy the pattern above, so assert a non-zero one. This
     // is the difference between "the page rendered" and "search worked".
     await expect(page.locator('lib-search .results-count')).toHaveText(
-      countText('[1-9]\\d*\\s+results?'),
+      // The line above the list goes on to say how to act on them; the count leads it.
+      countText('[1-9]\\d*\\s+results? found\\b.*'),
     );
   });
 
@@ -208,10 +209,12 @@ test.describe('search', () => {
 
       // The count is the server's total, not the rows on screen: 40 rows a page, so 41 matches run
       // past one page.
-      // With a keyword applied the count names it: "41 results found for “<term>”".
-      await expect(page.locator('lib-search .results-count')).toHaveText(
-        countText(`41 results found for “${term}”`),
+      // With a keyword applied the count names it, and the pages it spans, as in the prototype:
+      // "41 results found for “<term>”, across 2 pages. Select results to see actions."
+      const summary = countText(
+        `41 results found for “${term}”, across 2 pages\\. Select results to see actions\\.`,
       );
+      await expect(page.locator('lib-search .results-count')).toHaveText(summary);
 
       const next = page.locator('lib-search nxs-pager .nxs-pager__next');
       await expect(next, 'the pager offers a next page').toBeEnabled();
@@ -221,9 +224,7 @@ test.describe('search', () => {
       ]);
       expect(new URL(second.url()).searchParams.get('currentPageIndex')).toBe('1');
       await expect(page).toHaveURL(/[?&]page=2\b/);
-      await expect(page.locator('lib-search .results-count')).toHaveText(
-        countText(`41 results found for “${term}”`),
-      );
+      await expect(page.locator('lib-search .results-count')).toHaveText(summary);
     } finally {
       const removed = await page.request.delete(workspacePath, { headers });
       expect(removed.status(), 'the test workspace is removed').toBe(204);

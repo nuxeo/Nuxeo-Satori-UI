@@ -70,21 +70,32 @@ describe('Search selection menu browser behavior', () => {
 
     expect(fixture.componentInstance.selectingAll()).toBeTrue();
     expect(document.activeElement).withContext('after the selection menu closes').toBe(trigger);
-    expect(trigger.disabled).withContext('keep Clear selection reachable').toBeFalse();
+    expect(trigger.disabled).withContext('keep the scope menu reachable').toBeFalse();
     trigger.click();
     await settle();
+    // The prototype's scope menu: this page, or every result. Clear selection is not in it.
     const items = document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
-    expect(items.length).withContext('the menu reopens during Select all').toBe(3);
-    if (items.length !== 3) return;
+    expect(items.length).withContext('the menu reopens during Select all').toBe(2);
+    if (items.length !== 2) return;
     expect(items[0].disabled).withContext('prevent page selection being overwritten').toBeTrue();
     expect(items[1].disabled).withContext('prevent another Select all request').toBeTrue();
-    expect(items[2].disabled).withContext('allow cancellation').toBeFalse();
+    items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+
+    // Cancellation sits beside the line above the list, and is there while nothing is selected
+    // yet: Select all is still loading.
+    const clear = fixture.nativeElement.querySelector('.results-clear') as HTMLButtonElement | null;
+    expect(clear).withContext('allow cancellation while Select all loads').not.toBeNull();
+    if (!clear) return;
     const requestCount = requests.length;
-    items[2].focus();
-    items[2].click();
+    clear.focus();
+    clear.click();
     await settle();
     expect(fixture.componentInstance.selectingAll()).toBeFalse();
     expect(requests).toHaveSize(requestCount);
-    expect(document.activeElement).withContext('after clearing the selection').toBe(trigger);
+    expect(fixture.nativeElement.querySelector('.results-clear')).toBeNull();
+    expect(document.activeElement)
+      .withContext('after clearing, focus is on the header checkbox, not dropped')
+      .toBe(fixture.nativeElement.querySelector('.list-header mat-checkbox input'));
   });
 });

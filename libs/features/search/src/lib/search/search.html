@@ -164,19 +164,14 @@
   <div class="results-toolbar">
     <div class="results-summary">
       @if (!busy() && !resultsError()) {
-        <span class="results-count">
-          @if (!aiSearchMode() && appliedKeyword().trim()) {
-            {{
-              (totalCount() === 1 ? 'search.workspace.result-for' : 'search.workspace.results-for')
-                | translate: { count: totalCount(), query: appliedKeyword() }
-            }}
-          } @else {
-            {{
-              (totalCount() === 1 ? 'common.count.result-one' : 'common.count.result-many')
-                | translate: { count: totalCount() }
-            }}
-          }
-        </span>
+        <!-- The prototype's line above the list: what was found, or what is selected. -->
+        <span class="results-count" tabindex="-1" aria-live="polite">{{ summaryText() }}</span>
+        <!-- Also while "Select all results" loads: nothing is selected yet, and this cancels it. -->
+        @if (selectedCount() > 0 || selectingAll()) {
+          <button mat-button type="button" class="results-clear" (click)="clearFromSummary()">
+            {{ 'search.workspace.clear-selection' | translate }}
+          </button>
+        }
       }
 
       <div class="quick-filters">
@@ -369,7 +364,7 @@
 
         @if (resultCount() === 0) {
           <div class="results-empty results-empty--grid">
-            {{ 'search.search.no-documents-match-the-search-criteria' | translate }}
+            {{ 'search.search.no-results-hint' | translate }}
           </div>
         }
       </div>
@@ -387,129 +382,177 @@
         />
       }
 
+      @if (resultCount() > 0 && !(aiSearchMode() && aiSearchExecuted())) {
+        <button type="button" class="skip-link" (click)="skipToPagination()">
+          {{ 'search.workspace.skip-to-pagination' | translate }}
+        </button>
+      }
+
       <div class="result-list">
-        <div class="list-header" [style.grid-template-columns]="gridTemplate()">
-          <span class="col-checkbox">
-            <mat-checkbox
-              [checked]="isAllSelected()"
-              [indeterminate]="isIndeterminate()"
-              [aria-label]="'search.workspace.select-page' | translate"
-              (change)="toggleAll()"
-            />
-            <button
-              mat-icon-button
-              [matMenuTriggerFor]="selectionMenu"
-              [attr.aria-label]="'search.workspace.selection-scope' | translate"
-            >
-              <mat-icon svgIcon="chevron_down" />
-            </button>
-            <mat-menu #selectionMenu="matMenu">
-              <button mat-menu-item [disabled]="selectingAll()" (click)="selectPage()">
-                {{ 'search.workspace.select-page' | translate }}
-              </button>
-              <button mat-menu-item [disabled]="selectingAll()" (click)="selectAllResults()">
-                {{ 'search.workspace.select-all' | translate }}
-              </button>
-              <button mat-menu-item (click)="clearSelection()">
-                {{ 'search.workspace.clear-selection' | translate }}
-              </button>
-            </mat-menu>
-          </span>
-          @for (col of visibleColumns(); track col.key) {
-            @if (SORTABLE_COLUMNS.has(col.key)) {
+        <!-- With no results the prototype shows only its message, not an empty table. -->
+        <div
+          class="result-table"
+          role="table"
+          [hidden]="totalCount() === 0"
+          [attr.aria-label]="'search.workspace.results-label' | translate"
+        >
+          <div class="list-header" role="row" [style.grid-template-columns]="gridTemplate()">
+            <span class="col-checkbox scope-cell" role="columnheader">
+              <mat-checkbox
+                [checked]="isAllSelected()"
+                [indeterminate]="isIndeterminate()"
+                [aria-label]="'search.workspace.select-page' | translate"
+                (change)="toggleAll()"
+              />
               <button
                 type="button"
-                [class.col-name]="col.key === 'name'"
-                class="col-sortable"
-                (click)="sortBy(col.key)"
+                class="scope-toggle"
+                [matMenuTriggerFor]="selectionMenu"
+                [attr.aria-label]="'search.workspace.selection-scope' | translate"
               >
-                {{ col | descriptorLabel }}
-                <mat-icon
-                  class="sort-icon"
-                  [class.sort-active]="sortColumn() === col.key"
-                  [svgIcon]="
-                    sortColumn() === col.key && sortDirection() === 'desc'
-                      ? 'arrow_down'
-                      : 'arrow_up'
-                  "
-                />
+                <mat-icon svgIcon="chevron_down" />
               </button>
-            } @else {
-              <span>{{ col | descriptorLabel }}</span>
-            }
-          }
-          <span class="col-gear">
-            <button
-              mat-icon-button
-              class="gear-btn"
-              [matTooltip]="'search.search.manage-columns' | translate"
-              [attr.aria-label]="'search.search.manage-columns' | translate"
-              (click)="openColumnPanel()"
-            >
-              <mat-icon svgIcon="settings" />
-            </button>
-          </span>
-        </div>
-
-        @for (row of sortedResults(); track row.id) {
-          <div
-            class="list-row"
-            [class.selected]="isSelected(row.id)"
-            [style.grid-template-columns]="gridTemplate()"
-          >
-            <span class="col-checkbox col-hover-select">
-              <mat-checkbox
-                [checked]="isSelected(row.id)"
-                [aria-label]="'common.select-item' | translate: { name: row.name }"
-                (click)="$event.stopPropagation()"
-                (change)="toggleSelection(row.id)"
-              ></mat-checkbox>
+              <mat-menu #selectionMenu="matMenu">
+                <button mat-menu-item [disabled]="selectingAll()" (click)="selectPage()">
+                  <span class="scope-option">
+                    <span>{{ 'search.workspace.select-page' | translate }}</span>
+                    <span class="scope-meta">{{
+                      'search.workspace.select-page-meta'
+                        | translate
+                          : { count: resultCount(), page: currentPage(), pages: pageCount() }
+                    }}</span>
+                  </span>
+                </button>
+                <button mat-menu-item [disabled]="selectingAll()" (click)="selectAllResults()">
+                  <span class="scope-option">
+                    <span>{{ 'search.workspace.select-all' | translate }}</span>
+                    <span class="scope-meta">{{
+                      'search.workspace.select-all-meta'
+                        | translate: { count: totalCount(), pages: pageCount() }
+                    }}</span>
+                  </span>
+                </button>
+                <p class="scope-note">{{ 'search.workspace.scope-note' | translate }}</p>
+              </mat-menu>
             </span>
             @for (col of visibleColumns(); track col.key) {
-              @if (col.key === 'name') {
-                <div class="col-name">
-                  <nxs-thumbnail class="row-thumbnail-image" [documentId]="row.id">
-                    <mat-icon class="row-icon" [svgIcon]="row.icon" />
-                  </nxs-thumbnail>
-                  <div class="row-name-details">
-                    <button
-                      type="button"
-                      class="row-name-text"
-                      [title]="row.name"
-                      (click)="openDocument(row.id); $event.stopPropagation()"
-                    >
-                      @for (part of highlightedTitle(row.name); track $index) {
-                        @if (part.matched) {
-                          <mark>{{ part.text }}</mark>
-                        } @else {
-                          {{ part.text }}
-                        }
-                      }
-                    </button>
-                    @if (row.description) {
-                      <span class="row-description" [title]="row.description">{{
-                        row.description
-                      }}</span>
-                    }
-                    @if (row.path) {
-                      <span class="row-path" [title]="row.path">{{ row.path }}</span>
-                    }
-                  </div>
-                </div>
-              } @else if (col.key === 'type') {
-                <span>{{ row.type | docTypeLabel }}</span>
+              @if (SORTABLE_COLUMNS.has(col.key)) {
+                <span
+                  role="columnheader"
+                  [class.col-name]="col.key === 'name'"
+                  [attr.aria-sort]="
+                    sortColumn() === col.key && sortDirection()
+                      ? sortDirection() === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : null
+                  "
+                >
+                  <button type="button" class="col-sortable" (click)="sortBy(col.key)">
+                    {{ col | descriptorLabel }}
+                    <mat-icon
+                      class="sort-icon"
+                      [class.sort-active]="sortColumn() === col.key"
+                      [svgIcon]="
+                        sortColumn() === col.key && sortDirection() === 'desc'
+                          ? 'arrow_down'
+                          : 'arrow_up'
+                      "
+                    />
+                  </button>
+                </span>
               } @else {
-                <span>{{ getCellValue(row, col.key) }}</span>
+                <span role="columnheader">{{ col | descriptorLabel }}</span>
               }
             }
-            <span class="col-gear"></span>
+            <span class="col-gear" role="columnheader">
+              <button
+                mat-icon-button
+                class="gear-btn"
+                [matTooltip]="'search.search.manage-columns' | translate"
+                [attr.aria-label]="'search.search.manage-columns' | translate"
+                (click)="openColumnPanel()"
+              >
+                <mat-icon svgIcon="settings" />
+              </button>
+            </span>
           </div>
-        }
+
+          <!--
+            Each row is a Tab stop of its own, then its checkbox, then its name, as in the
+            prototype. A click on the row makes it active; only the name opens the document.
+          -->
+          @for (row of sortedResults(); track row.id) {
+            <div
+              class="list-row"
+              role="row"
+              tabindex="0"
+              [attr.data-row-id]="row.id"
+              [class.selected]="isSelected(row.id)"
+              [class.active]="isActiveRow(row.id)"
+              [style.grid-template-columns]="gridTemplate()"
+              (click)="activateRow(row.id, $event)"
+              (keydown)="onRowKeydown($event, row.id)"
+              (focusin)="followActiveRow(row.id)"
+            >
+              <span class="col-checkbox" role="cell">
+                <mat-checkbox
+                  [checked]="isSelected(row.id)"
+                  [aria-label]="'common.select-item' | translate: { name: row.name }"
+                  (click)="$event.stopPropagation()"
+                  (change)="toggleSelection(row.id)"
+                ></mat-checkbox>
+              </span>
+              @for (col of visibleColumns(); track col.key) {
+                @if (col.key === 'name') {
+                  <span class="col-name" role="cell">
+                    <mat-icon class="row-icon" aria-hidden="true" [svgIcon]="row.icon" />
+                    <span class="row-name-details">
+                      <button
+                        type="button"
+                        class="row-name-text"
+                        [title]="row.name"
+                        (click)="openDocument(row.id); $event.stopPropagation()"
+                      >
+                        @for (part of highlightedTitle(row.name); track $index) {
+                          @if (part.matched) {
+                            <mark>{{ part.text }}</mark>
+                          } @else {
+                            {{ part.text }}
+                          }
+                        }
+                      </button>
+                      @if (row.description) {
+                        <span class="row-description" [title]="row.description">
+                          @for (part of highlightedTitle(row.description); track $index) {
+                            @if (part.matched) {
+                              <mark>{{ part.text }}</mark>
+                            } @else {
+                              {{ part.text }}
+                            }
+                          }
+                        </span>
+                      }
+                      @if (row.path) {
+                        <span class="row-path" [title]="row.path">{{ formatPath(row.path) }}</span>
+                      }
+                    </span>
+                  </span>
+                } @else if (col.key === 'type') {
+                  <span class="list-meta" role="cell">{{ row.type | docTypeLabel }}</span>
+                } @else {
+                  <span class="list-meta" role="cell">{{ getCellValue(row, col.key) }}</span>
+                }
+              }
+              <span class="col-gear" role="cell"></span>
+            </div>
+          }
+        </div>
 
         @if (resultCount() === 0) {
-          <div class="results-empty">
-            {{ 'search.search.no-documents-match-the-search-criteria' | translate }}
-          </div>
+          <p class="results-empty">
+            {{ 'search.search.no-results-hint' | translate }}
+          </p>
         }
       </div>
     </div>
@@ -612,12 +655,17 @@
 
       @if (resultCount() === 0) {
         <div class="results-empty">
-          {{ 'search.search.no-documents-match-the-search-criteria' | translate }}
+          {{ 'search.search.no-results-hint' | translate }}
         </div>
       }
     </div>
   }
-  @if (!resultsError() && !(aiSearchMode() && aiSearchExecuted())) {
+  <!-- No pager for an empty answer, as in the prototype; past the last page it stays, to go back. -->
+  @if (
+    !resultsError() &&
+    !(aiSearchMode() && aiSearchExecuted()) &&
+    (busy() || totalCount() > 0 || pager().pageIndex > 0)
+  ) {
     <nxs-pager
       [pageIndex]="pager().pageIndex"
       [pageSize]="pageSize"

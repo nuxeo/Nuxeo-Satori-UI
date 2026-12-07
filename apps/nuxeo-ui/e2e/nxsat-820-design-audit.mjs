@@ -947,10 +947,11 @@ try {
         await viewButtons.nth(1).click();
         const selection = page.locator('.list-header .col-checkbox button');
         await selection.click();
-        await page.getByRole('menuitem', { name: 'Select this page', exact: true }).click();
+        // The scope menu's items carry their counts ("3 results · Page 1 of 3") after the label.
+        await page.getByRole('menuitem', { name: /^Select this page\b/ }).click();
         await page.locator('.list-row.selected').first().waitFor();
-        await selection.click();
-        await page.getByRole('menuitem', { name: 'Clear selection', exact: true }).click();
+        // Clear selection sits beside the line above the list, as in the prototype.
+        await page.locator('.results-clear').click();
         await page.waitForFunction(
           () => document.querySelectorAll('.list-row.selected').length === 0,
         );

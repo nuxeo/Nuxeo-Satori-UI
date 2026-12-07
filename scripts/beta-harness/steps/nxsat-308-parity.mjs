@@ -978,8 +978,8 @@ const NXS = {
     next: 'lib-search [aria-label="Next page"]',
     count: 'lib-search .results-count',
     none: 'lib-search .results-empty',
-    // search.html's `search.search.no-documents-match-the-search-criteria`.
-    nonePattern: /no documents match the search criteria/i,
+    // search.html's `search.search.no-results-hint`.
+    nonePattern: /no results match your keywords and filters/i,
     error: 'lib-search nxs-error-state',
     failPattern: '**/search/**',
   },

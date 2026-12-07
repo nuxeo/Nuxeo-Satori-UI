@@ -21,7 +21,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
-import { SearchComponent } from './search';
+import { SearchComponent, formatResultPath, formatResultSize } from './search';
 import { SearchSession } from '../search-session/search-session';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
@@ -56,6 +56,7 @@ type SearchResponseLike = {
   items: SearchResultItem[];
   aggregations: Record<string, unknown>;
   hasNextPage?: boolean;
+  totalSize?: number;
 };
 
 /** A customer's tag, registered under `nxs.primitives.tag`. */
@@ -355,6 +356,8 @@ describe('SearchComponent', () => {
     // override a test installs must be reset here or it leaks into later tests.
     mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
     mockSelectionService.clear.mockImplementation(() => mockSelectionService.cleared$.next());
+    mockSelectionService.selectedCount.mockReturnValue(0);
+    mockSelectionService.isSelected.mockReturnValue(false);
     mockDocumentDetailService.fetchThumbnail.mockReturnValue(of(null));
     mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
     mockSearchAggregationService.keywordRequest.set(null);
@@ -1141,7 +1144,8 @@ describe('SearchComponent', () => {
     });
 
     it('gives the picker translated labels, not keys', () => {
-      expect(component.pickerColumns().find((c) => c.key === 'name')?.label).toBe('Title');
+      expect(component.pickerColumns().find((c) => c.key === 'name')?.label).toBe('Label');
+      expect(component.pickerColumns().find((c) => c.key === 'size')?.label).toBe('Size');
     });
 
     it('should open column panel', () => {
@@ -1156,7 +1160,8 @@ describe('SearchComponent', () => {
     });
 
     it('resets to the default columns', () => {
-      expect(component.defaultColumnKeys).toEqual(['name', 'modified', 'contributor']);
+      // The prototype's search columns: Label, Size and Modified.
+      expect(component.defaultColumnKeys).toEqual(['name', 'size', 'modified']);
     });
 
     it('should apply column changes and close the panel', () => {
@@ -2047,15 +2052,245 @@ describe('SearchComponent', () => {
     it('renders the existing path as text and preserves document activation', async () => {
       const element = await renderResults();
       const path = element.querySelector('.row-path');
-      expect(path?.textContent).toBe('/workspaces/<img src=x>/NEV');
+      // The prototype's path line: segments joined by "›", the full path on hover.
+      expect(path?.textContent).toBe('workspaces › <img src=x> › NEV');
+      expect(path?.getAttribute('title')).toBe('/workspaces/<img src=x>/NEV');
       expect(path?.querySelector('img')).toBeNull();
-      expect(element.querySelector('.row-description')?.textContent).toBe(
+      expect(element.querySelector('.row-description')?.textContent?.trim()).toBe(
         '<script>literal description</script>',
       );
       expect(element.querySelector('.row-description script')).toBeNull();
       const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
       element.querySelector<HTMLButtonElement>('.row-name-text')?.click();
       expect(open).toHaveBeenCalledWith('doc1');
+    });
+  });
+
+  describe('prototype results list', () => {
+    const rows = [
+      resultItem({ id: 'a', title: 'Alpha report', sizeInBytes: 1536, path: '/ws/a' }),
+      resultItem({ id: 'b', title: 'Beta report', sizeInBytes: 2 * 1024 * 1024 }),
+      resultItem({ id: 'c', title: 'Gamma' }),
+    ];
+
+    async function renderList(totalSize = 120): Promise<HTMLElement> {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize, hasNextPage: totalSize > rows.length }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    // The real service's count is a signal; a signal here lets the component's computed state follow it.
+    const selected = signal(0);
+    beforeEach(() => {
+      selected.set(0);
+      mockSelectionService.selectedCount.mockImplementation(() => selected());
+    });
+
+    const listRows = (element: HTMLElement) =>
+      Array.from(element.querySelectorAll<HTMLElement>('.result-list .list-row'));
+
+    function key(target: HTMLElement, name: string): KeyboardEvent {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    }
+
+    it('formats sizes and paths the way the prototype shows them', () => {
+      expect(formatResultSize(undefined)).toBe('');
+      expect(formatResultSize(512)).toBe('512 B');
+      expect(formatResultSize(1536)).toBe('1.5 KB');
+      expect(formatResultSize(2 * 1024 * 1024)).toBe('2.0 MB');
+      expect(formatResultPath('/default-domain/workspaces/Sites')).toBe(
+        'default-domain › workspaces › Sites',
+      );
+      const long = formatResultPath(
+        '/' + Array.from({ length: 12 }, (_, i) => `folder${i}`).join('/'),
+      );
+      expect(long.startsWith('…')).toBe(true);
+      expect(long.endsWith('folder11')).toBe(true);
+      expect(long.length).toBe(55);
+    });
+
+    it('shows Label, Size and Modified as a table with a size per row', async () => {
+      const element = await renderList();
+      expect(element.querySelector('.result-table')?.getAttribute('role')).toBe('table');
+      const headers = Array.from(
+        element.querySelectorAll('.list-header [role="columnheader"]'),
+      ).map((cell) => cell.textContent?.trim());
+      expect(headers.slice(1, 4)).toEqual(['Label', 'Size', 'Modified']);
+      const first = listRows(element)[0];
+      expect(first.getAttribute('tabindex')).toBe('0');
+      expect(
+        Array.from(first.querySelectorAll('.list-meta')).map((c) => c.textContent?.trim()),
+      ).toEqual(['1.5 KB', '2026-08-24']);
+      // A type icon, not a thumbnail, beside the label.
+      expect(first.querySelector('nxs-thumbnail')).toBeNull();
+      expect(first.querySelector('.row-icon')).not.toBeNull();
+    });
+
+    it('makes a clicked row active without opening it; Escape and a blank click end it', async () => {
+      const element = await renderList();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      const [first, second] = listRows(element);
+      first.querySelector<HTMLElement>('.list-meta')?.click();
+      fixture.detectChanges();
+      expect(open).not.toHaveBeenCalled();
+      expect(first.classList).toContain('active');
+      expect(document.activeElement).toBe(first);
+
+      // Focus moving to another row carries the active row with it.
+      second.focus();
+      fixture.detectChanges();
+      expect(second.classList).toContain('active');
+      expect(first.classList).not.toContain('active');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+
+      first.click();
+      fixture.detectChanges();
+      expect(first.classList).toContain('active');
+      element.querySelector<HTMLElement>('.results-page')?.click();
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+    });
+
+    it('opens the document only from its name', async () => {
+      const element = await renderList();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      listRows(element)[1].querySelector<HTMLButtonElement>('.row-name-text')?.click();
+      expect(open).toHaveBeenCalledWith('b');
+    });
+
+    it('shows no active row while results are checked', async () => {
+      const element = await renderList();
+      listRows(element)[0].click();
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).not.toBeNull();
+      selected.set(1);
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+      // Clearing the selection does not bring the old active row back.
+      selected.set(0);
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+    });
+
+    it('moves between rows with the arrow keys, Home and End', async () => {
+      const element = await renderList();
+      const all = listRows(element);
+      all[0].focus();
+      expect(key(all[0], 'ArrowDown').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(all[1]);
+      key(all[1], 'End');
+      expect(document.activeElement).toBe(all[2]);
+      key(all[2], 'Home');
+      expect(document.activeElement).toBe(all[0]);
+      key(all[0], 'ArrowUp');
+      expect(document.activeElement).toBe(all[0]);
+
+      // From a checkbox, the neighbouring row's checkbox; from a name, the neighbouring name.
+      const box = all[0].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      box.focus();
+      key(box, 'ArrowDown');
+      expect(document.activeElement).toBe(all[1].querySelector('input[type="checkbox"]'));
+      const name = all[1].querySelector<HTMLElement>('.row-name-text')!;
+      name.focus();
+      key(name, 'ArrowDown');
+      expect(document.activeElement).toBe(all[2].querySelector('.row-name-text'));
+    });
+
+    it('toggles a row with Space and opens it with Enter', async () => {
+      const element = await renderList();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      const row = listRows(element)[1];
+      row.focus();
+      expect(key(row, ' ').defaultPrevented).toBe(true);
+      expect(mockSelectionService.toggle).toHaveBeenCalledWith('b', 'Beta report');
+      key(row, 'Enter');
+      expect(open).toHaveBeenCalledWith('b');
+    });
+
+    it('says what was found across pages, and what is selected', async () => {
+      const element = await renderList();
+      const summary = () => element.querySelector('.results-count')?.textContent?.trim();
+      expect(summary()).toBe(
+        '120 results found for “report”, across 3 pages. Select results to see actions.',
+      );
+      expect(element.querySelector('.results-clear')).toBeNull();
+
+      selected.set(3);
+      mockSelectionService.isSelected.mockReturnValue(true);
+      component.selectPage();
+      fixture.detectChanges();
+      expect(summary()).toBe('3 results selected on this page (Page 1 of 3).');
+      expect(element.querySelector('.results-clear')).not.toBeNull();
+
+      component.selectionScope.set('all');
+      selected.set(120);
+      fixture.detectChanges();
+      expect(summary()).toBe('All 120 results selected across 3 pages.');
+
+      selected.set(1);
+      component.toggleSelection('a');
+      fixture.detectChanges();
+      expect(summary()).toBe('1 result selected.');
+    });
+
+    it('drops the page count and the hint for a single page and for no results', async () => {
+      let element = await renderList(3);
+      expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
+        '3 results found for “report”. Select results to see actions.',
+      );
+      mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {}, totalSize: 0 }));
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
+        '0 results found for “report”.',
+      );
+      expect(element.querySelector('.results-empty')?.textContent?.trim()).toBe(
+        'No results match your keywords and filters. Try fewer keywords or reset the filters.',
+      );
+      expect(element.querySelector('.skip-link')).toBeNull();
+      // Only the message, as in the prototype: no empty table and no pager.
+      expect(element.querySelector<HTMLElement>('.result-table')?.hidden).toBe(true);
+      expect(element.querySelector('nxs-pager')).toBeNull();
+    });
+
+    it('offers this page or every result, with their counts, from the scope menu', async () => {
+      const element = await renderList();
+      element.querySelector<HTMLButtonElement>('.scope-toggle')?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const meta = Array.from(document.querySelectorAll('.scope-meta')).map((m) =>
+        m.textContent?.trim(),
+      );
+      expect(meta).toEqual(['3 results · Page 1 of 3', '120 results · All 3 pages']);
+      expect(document.querySelector('.scope-note')?.textContent?.trim()).toBe(
+        'The checkbox selects this page only.',
+      );
+    });
+
+    it('skips from before the rows straight to the pager', async () => {
+      const element = await renderList();
+      const skip = element.querySelector<HTMLButtonElement>('.skip-link');
+      expect(skip?.textContent?.trim()).toBe('Skip to pagination');
+      skip?.click();
+      expect(element.querySelector('nxs-pager')?.contains(document.activeElement)).toBe(true);
     });
   });
 
