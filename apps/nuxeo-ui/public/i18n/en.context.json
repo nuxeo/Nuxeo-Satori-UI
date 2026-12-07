@@ -2898,5 +2898,13 @@
   "search.workspace.selection-failed": "Selection request failed; the previous selection is retained.",
   "nav.item.configurable-view": "Sidebar entry for the user configurable repository view, separate from global Search.",
   "app.placeholder-page.configurable-view-description": "Description of the configurable view placeholder shown in the prototype.",
-  "app.placeholder-page.configurable-view-message": "Explains that the configurable view design is pending, matching the prototype."
+  "app.placeholder-page.configurable-view-message": "Explains that the configurable view design is pending, matching the prototype.",
+  "common.count.added-to-collection-many": "Bulk add confirmation, PLURAL. Singular and plural are separate keys chosen by a branch, because ngx-translate has no ICU plurals here and an \"(s)\" suffix assumes a language pluralises by appending one letter.",
+  "common.count.added-to-collection-one": "Bulk add confirmation, SINGULAR. Singular and plural are separate keys chosen by a branch, because ngx-translate has no ICU plurals here and an \"(s)\" suffix assumes a language pluralises by appending one letter.",
+  "document-detail.add-to-collection-dialog.add": "User-facing text in add-to-collection-dialog.html, rendered inside an Angular control-flow block (an @if or @else arm). Usually a button label or a state message.",
+  "document-detail.add-to-collection-dialog.cancel": "Visible text in add-to-collection-dialog. Rendered in libs/features/document-detail/src/lib/add-to-collection-dialog/add-to-collection-dialog.html.",
+  "document-detail.add-to-collection-dialog.collections": "Visible text in add-to-collection-dialog. Rendered in libs/features/document-detail/src/lib/add-to-collection-dialog/add-to-collection-dialog.html.",
+  "document-detail.add-to-collection-dialog.select-a-collection": "The placeholder of a control in add-to-collection-dialog. Rendered in libs/features/document-detail/src/lib/add-to-collection-dialog/add-to-collection-dialog.html.",
+  "document-detail.message.added-to-collection": "User-facing notification: \"Added to collection\" Shown after an action in document-detail. Keep the register and the final punctuation.",
+  "document-detail.message.failed-to-add-to-collection": "User-facing notification: \"Failed to add to collection\" Shown after an action in document-detail. Keep the register and the final punctuation."
 }

@@ -1113,6 +1113,8 @@
       "actionable-item-one": "{{ count }} actionable item",
       "added-to-clipboard-many": "Added {{ count }} items to clipboard.",
       "added-to-clipboard-one": "Added {{ count }} item to clipboard.",
+      "added-to-collection-many": "Added {{ count }} items to collection.",
+      "added-to-collection-one": "Added {{ count }} item to collection.",
       "all-selected-many": "All {{ count }} items selected",
       "all-selected-one": "All {{ count }} item selected",
       "created-document-many": "Created {{ count }} documents.",
@@ -1225,9 +1227,12 @@
   },
   "document-detail": {
     "add-to-collection-dialog": {
+      "add": "Add",
       "add-to-collection": "Add to collection",
       "added": "Added {{ items }} to “{{ name }}”.",
+      "cancel": "Cancel",
       "change-failed": "The change could not be made. Try again.",
+      "collections": "Collections",
       "create-named": "Create “{{ name }}”",
       "created-and-added": "Created “{{ name }}” and added {{ items }}.",
       "done": "Done",
@@ -1239,7 +1244,8 @@
       "loading-collections": "Loading collections…",
       "meta-partial": "{{ items }} · {{ have }} of {{ total }} already in",
       "removed": "Removed {{ items }} from “{{ name }}”. The files are not deleted.",
-      "search-or-create-collection": "Search or create a collection"
+      "search-or-create-collection": "Search or create a collection",
+      "select-a-collection": "Select a Collection..."
     },
     "attachment-preview-dialog": {
       "close": "Close",
@@ -1435,6 +1441,7 @@
     "hide-details": "Hide details",
     "html-source": "HTML source",
     "message": {
+      "added-to-collection": "Added to collection",
       "added-to-favorites": "Added to favorites",
       "all-publications-removed": "All publications removed",
       "cannot-upload-image-parent-folder-is-unknown": "Cannot upload image: parent folder is unknown",
@@ -1451,6 +1458,7 @@
       "failed-to-abandon-workflow": "Failed to abandon workflow.",
       "failed-to-add-comment": "Failed to add comment",
       "failed-to-add-reply": "Failed to add reply",
+      "failed-to-add-to-collection": "Failed to add to collection",
       "failed-to-apply-tag": "Failed to apply tag",
       "failed-to-create-version": "Failed to create version",
       "failed-to-delete-comment": "Failed to delete comment",
