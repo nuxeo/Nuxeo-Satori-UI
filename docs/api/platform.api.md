@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-198 exported symbol(s).
+199 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -1282,8 +1282,8 @@ class NxsDocumentListComponent {
     readonly sort: import("@angular/core").InputSignal<NxsDocumentListSort | null>;
     readonly selectedIds: import("@angular/core").ModelSignal<readonly string[]>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
-    readonly pageIndex: import("@angular/core").InputSignalWithTransform<number, unknown>;
-    readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageIndex: import("@angular/core").ModelSignal<number>;
+    readonly pageSize: import("@angular/core").ModelSignal<number>;
     readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -1300,7 +1300,6 @@ class NxsDocumentListComponent {
     readonly dropLabel: import("@angular/core").InputSignal<string>;
     readonly sortChange: import("@angular/core").OutputEmitterRef<NxsDocumentListSort | null>;
     readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
-    readonly pageSizeChange: import("@angular/core").OutputEmitterRef<number>;
     readonly open: import("@angular/core").OutputEmitterRef<NuxeoDocument>;
     readonly rowAction: import("@angular/core").OutputEmitterRef<NxsDocumentListRowAction>;
     readonly filesDropped: import("@angular/core").OutputEmitterRef<readonly File[]>;
@@ -1339,7 +1338,6 @@ class NxsDocumentListComponent {
     protected cellText(doc: NuxeoDocument, key: string): string;
     protected createdDate(doc: NuxeoDocument): string | null;
     protected onSortChange(sort: Sort): void;
-    protected onPageChange(index: number): void;
     protected onRowAction(action: NxsMenuAction, document: NuxeoDocument): void;
     protected onDrop(event: DragEvent): void;
     protected noteModifiers(event: MouseEvent | KeyboardEvent): void;
@@ -1463,9 +1461,10 @@ class NxsDocumentListComponent {
     };
     }, {
     "selectedIds": "selectedIdsChange";
+    "pageIndex": "pageIndexChange";
+    "pageSize": "pageSizeChange";
     "sortChange": "sortChange";
     "pageChange": "pageChange";
-    "pageSizeChange": "pageSizeChange";
     "open": "open";
     "rowAction": "rowAction";
     "filesDropped": "filesDropped";
@@ -2178,8 +2177,8 @@ interface NxsOpenPublishDialogOptions {
     }
 }
 class NxsPagerComponent {
-    readonly pageIndex: import("@angular/core").InputSignalWithTransform<number, unknown>;
-    readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageIndex: import("@angular/core").ModelSignal<number>;
+    readonly pageSize: import("@angular/core").ModelSignal<number>;
     readonly itemCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -2187,7 +2186,6 @@ class NxsPagerComponent {
     readonly label: import("@angular/core").InputSignal<string>;
     readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
     readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
-    readonly pageSizeChange: import("@angular/core").OutputEmitterRef<number>;
     protected readonly hasSizeSelect: import("@angular/core").Signal<boolean>;
     protected readonly visible: import("@angular/core").Signal<boolean>;
     protected readonly first: import("@angular/core").Signal<number>;
@@ -2247,9 +2245,15 @@ class NxsPagerComponent {
     "isSignal": true;
     };
     }, {
+    "pageIndex": "pageIndexChange";
+    "pageSize": "pageSizeChange";
     "pageChange": "pageChange";
-    "pageSizeChange": "pageSizeChange";
     }, never, never, true, never>;
+    }
+}
+interface NxsPanelCollection {
+    readonly uid: string;
+    readonly title: string;
     }
 }
 class NxsPermissionsPanelComponent {
@@ -2359,7 +2363,11 @@ class NxsPropertiesPanelComponent {
     readonly publications: import("@angular/core").InputSignal<number | null>;
     readonly format: import("@angular/core").InputSignal<string>;
     readonly headingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
+    readonly collectionActions: import("@angular/core").InputSignal<boolean>;
     readonly publicationsSelected: import("@angular/core").OutputEmitterRef<void>;
+    readonly collectionOpened: import("@angular/core").OutputEmitterRef<NxsPanelCollection>;
+    readonly collectionRemoved: import("@angular/core").OutputEmitterRef<NxsPanelCollection>;
+    readonly addToCollectionRequested: import("@angular/core").OutputEmitterRef<void>;
     protected readonly props: import("@angular/core").Signal<Readonly<Record<string, unknown>>>;
     protected readonly state: import("@angular/core").Signal<string>;
     protected readonly modified: import("@angular/core").Signal<string>;
@@ -2415,8 +2423,16 @@ class NxsPropertiesPanelComponent {
     "required": false;
     "isSignal": true;
     };
+    "collectionActions": {
+    "alias": "collectionActions";
+    "required": false;
+    "isSignal": true;
+    };
     }, {
     "publicationsSelected": "publicationsSelected";
+    "collectionOpened": "collectionOpened";
+    "collectionRemoved": "collectionRemoved";
+    "addToCollectionRequested": "addToCollectionRequested";
     }, never, ["[nxsVersion]", "[nxsTags]", "*"], true, never>;
     }
 }

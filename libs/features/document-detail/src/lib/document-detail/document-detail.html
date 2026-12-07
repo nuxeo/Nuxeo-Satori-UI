@@ -1122,7 +1122,11 @@
               [versionLabel]="versionLabel()"
               [publications]="publicationCount()"
               [format]="isNoteDocument() ? noteFormatDisplay() : ''"
+              [collectionActions]="true"
               (publicationsSelected)="goToPublishingTab()"
+              (collectionOpened)="openCollection($event)"
+              (collectionRemoved)="removeFromCollection($event)"
+              (addToCollectionRequested)="openAddToCollectionDialog()"
             >
               @if (doc(); as versioned) {
                 <!-- A publication has no versions of its own to pick from; Web UI shows a tag too. -->

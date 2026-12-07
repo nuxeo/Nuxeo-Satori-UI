@@ -41,22 +41,25 @@ other view of the same pages.
 />
 
 export const usageHtml = `<nxs-pager
-  [pageIndex]="pageIndex()"
-  [pageSize]="50"
+  [(pageIndex)]="pageIndex"
+  [(pageSize)]="pageSize"
   [itemCount]="entries().length"
   [totalSize]="totalSize()"
   [hasNextPage]="hasNextPage()"
   [disabled]="loading()"
   [pageSizeOptions]="[25, 50, 100]"
-  (pageChange)="load($event)"
-  (pageSizeChange)="setPageSize($event)"
+  (pageChange)="load()"
 />`;
 
 <Source language="html" dark code={usageHtml} />
 
-Every input is optional. `pageChange` carries the page index to load — the first, one less or one
-more than `pageIndex`, or the last; the host fetches it and passes the new page back.
-`pageSizeChange` carries the size chosen in the select. The pager's own words — its landmark
+Every input is optional. The pager keeps the page and the size itself: `pageIndex` and `pageSize` are
+two-way, and a page that binds either one way and handles `pageChange` works too. Clicking Next,
+Previous, First or Last, or picking a size, updates them and then fires `pageChange` with the page
+index, so the host only loads. A new size starts again from page 0. `pageChange` fires for the
+user's choices alone: a page that resets `pageIndex` itself — another folder, a new filter — loads
+as it always did and is not loaded twice. `pageSizeChange` still fires when the size changes. The
+pager's own words — its landmark
 name, the button names and the range — are translated with ngx-translate under
 `satori-components.pager.*`, and `providePlatformEnglishFallback()` supplies the English when your
 catalogue does not.

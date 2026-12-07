@@ -20,7 +20,7 @@
   @if (items().length > 0) {
     <ul class="rows">
       @for (item of items(); track item.id) {
-        <li class="row">
+        <li class="row" [attr.data-item-id]="item.id">
           <mat-checkbox
             class="check"
             [checked]="item.state === 'checked'"

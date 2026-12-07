@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  model,
+  output,
+} from '@angular/core';
 import { MatCheckboxModule, type MatCheckboxChange } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -45,6 +53,8 @@ export interface SearchPickToggle {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SearchPickListComponent {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   /** The rows to show. The page filters them by `query`. */
   readonly items = input<readonly SearchPickItem[]>([]);
   /** What is typed in the search box. Two-way: `[(query)]`. */
@@ -72,6 +82,27 @@ export class SearchPickListComponent {
   }
 
   protected onToggle(item: SearchPickItem, change: MatCheckboxChange): void {
+    // A checkbox flips itself when pressed, but the page owns the state: a change that fails, or
+    // is not made, must leave the box as it was. So the box goes back to what the item says, and
+    // shows the new state only when the page gives the item one (the binding then writes it, as it
+    // runs after this). Material clears a mixed box in a microtask after the press, so this waits for it.
+    const { source } = change;
+    void Promise.resolve().then(() => {
+      const checked = item.state === 'checked';
+      const mixed = item.state === 'mixed';
+      source.checked = checked;
+      source.indeterminate = mixed;
+      // The binding only writes the input when its value changes, and a change that was not
+      // applied leaves it unchanged, so the input the press flipped is put back by hand.
+      const row = [...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-item-id]')].find(
+        (candidate) => candidate.dataset['itemId'] === item.id,
+      );
+      const input = row?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      if (input) {
+        input.checked = checked;
+        input.indeterminate = mixed;
+      }
+    });
     if (this.disabled()) return;
     this.toggled.emit({ id: item.id, checked: change.checked });
   }

@@ -192,8 +192,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'dashboard.recently-viewed': 'Recently Viewed',
   'dashboard.tasks': 'Tasks',
   'document-detail.add-to-collection-dialog.search-or-create-collection':
-    'Search or create collection...',
-  'document-detail.add-to-collection-dialog.select-a-collection': 'Select a Collection...',
+    'Search or create a collection',
   'document-detail.document-detail.already-in-content-lake': 'Already in Content Lake',
   'document-detail.document-detail.already-ingested-to-content-lake':
     'Already ingested to Content Lake',

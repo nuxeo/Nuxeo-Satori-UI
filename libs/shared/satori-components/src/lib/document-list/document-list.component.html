@@ -141,15 +141,14 @@
 
 @if (!error()) {
   <nxs-pager
-    [pageIndex]="pageIndex()"
-    [pageSize]="pageSize()"
+    [(pageIndex)]="pageIndex"
+    [(pageSize)]="pageSize"
     [pageSizeOptions]="pageSizeOptions()"
     [itemCount]="documents().length"
     [totalSize]="totalSize()"
     [hasNextPage]="hasNextPage()"
     [disabled]="loading()"
-    (pageChange)="onPageChange($event)"
-    (pageSizeChange)="pageSizeChange.emit($event)"
+    (pageChange)="pageChange.emit($event)"
   />
 }
 

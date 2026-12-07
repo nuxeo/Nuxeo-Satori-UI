@@ -119,6 +119,7 @@ export {
 } from './lib/permissions-panel/permissions-panel.component';
 export {
   NxsPropertiesPanelComponent,
+  type NxsPanelCollection,
   type NxsVocabularyLabel,
 } from './lib/properties-panel/properties-panel.component';
 export { nxsPropertyText } from './lib/properties-panel/property-text';

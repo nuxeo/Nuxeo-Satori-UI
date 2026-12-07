@@ -471,10 +471,8 @@ export class CollectionDetailComponent {
       });
   }
 
-  /** Another page of members, in the same order. */
-  goToMemberPage(pageIndex: number): void {
-    if (pageIndex < 0 || pageIndex === this.memberPageIndex()) return;
-    this.memberPageIndex.set(pageIndex);
+  /** The pager moved to another page, or another size, and already holds the new values. */
+  onMemberPageChange(): void {
     this.selectedIds.set([]);
     this.loadMembers();
   }
@@ -483,15 +481,6 @@ export class CollectionDetailComponent {
   onMemberSortChange(sort: NxsDocumentListSort | null): void {
     this.memberSort.set(sort);
     this.memberPageIndex.set(0);
-    this.loadMembers();
-  }
-
-  /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
-  setMemberPageSize(size: number): void {
-    if (size === this.memberPageSize()) return;
-    this.memberPageSize.set(size);
-    this.memberPageIndex.set(0);
-    this.selectedIds.set([]);
     this.loadMembers();
   }
 

@@ -366,8 +366,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
       expect(component.memberPageSizes).toEqual([25, 50, 100]);
 
-      component.goToMemberPage(0);
-      component.setMemberPageSize(25);
+      // The pager sets the size and goes back to page 0, then asks the page to load.
+      component.memberPageSize.set(25);
+      component.memberPageIndex.set(0);
+      component.onMemberPageChange();
 
       expect(collections.getCollectionMembers).toHaveBeenLastCalledWith(
         'collection-1',

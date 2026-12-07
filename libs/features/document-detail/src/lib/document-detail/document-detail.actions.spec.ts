@@ -18,6 +18,7 @@ import { vi } from 'vitest';
 import {
   ARenderService,
   BrowseService,
+  CollectionService,
   CURRENT_USERNAME,
   CLIPBOARD_STORAGE_KEY,
   DirectoryService,
@@ -140,6 +141,11 @@ interface DialogRefLike {
 /** The signed-in username the component sees; a test can make it an external share recipient. */
 let currentUsername = 'tester';
 
+const mockCollections = {
+  changes: signal<ReadonlyMap<string, number>>(new Map()),
+  removeMembers: vi.fn((): Observable<void> => of(undefined)),
+};
+
 const mockDetailService = {
   getFullDocument: vi.fn((): Observable<NuxeoDocument> => of(doc())),
   fetchBlob: vi.fn((): Observable<Blob> => of(new Blob(['x'], { type: 'text/plain' }))),
@@ -236,6 +242,9 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
   }
 
   function installDefaults(): void {
+    mockCollections.removeMembers.mockReset();
+    mockCollections.removeMembers.mockReturnValue(of(undefined));
+    mockCollections.changes.set(new Map());
     mockDetailService.getFullDocument.mockReturnValue(of(doc()));
     mockDetailService.fetchBlob.mockReturnValue(of(new Blob(['x'], { type: 'text/plain' })));
     mockDetailService.fetchThumbnail.mockReturnValue(
@@ -297,6 +306,7 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
           },
         },
         { provide: DocumentDetailService, useValue: mockDetailService },
+        { provide: CollectionService, useValue: mockCollections },
         { provide: BrowseService, useValue: { updateDocument: vi.fn(() => of(doc())) } },
         {
           provide: DirectoryService,
@@ -975,35 +985,94 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
   });
 
   describe('add to collection', () => {
-    it('adds the document to the chosen collection', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of('col-9') }));
+    it('opens the picker for this document, which makes its own changes', async () => {
+      await build(doc({ title: 'Contract.pdf' }));
 
       component.openAddToCollectionDialog();
 
-      expect(mockDetailService.addToCollection).toHaveBeenCalledWith('doc-1', 'col-9');
-      expect(component.actionInProgress()).toBeNull();
-      expect(toast.show).toHaveBeenCalledWith('Added to collection');
-    });
-
-    it('does nothing when no collection is chosen', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-
-      component.openAddToCollectionDialog();
-
+      expect(lastDialogData()).toEqual({ documents: [{ id: 'doc-1', title: 'Contract.pdf' }] });
       expect(mockDetailService.addToCollection).not.toHaveBeenCalled();
     });
+  });
 
-    it('releases the in-progress flag when the add fails', async () => {
+  describe('the Collections section of the Properties panel', () => {
+    const board = { uid: 'c-1', title: 'Board pack' };
+    const withCollections = (): NuxeoDocument =>
+      doc({
+        contextParameters: {
+          permissions: ['Read', 'Write', 'Everything'],
+          collections: [
+            { uid: 'c-1', title: 'Board pack', type: 'Collection' },
+            { uid: 'c-2', title: 'Launch', type: 'Collection' },
+          ],
+        },
+      });
+    const collectionUids = (): string[] =>
+      ((component.doc()?.contextParameters?.['collections'] ?? []) as { uid: string }[]).map(
+        (c) => c.uid,
+      );
+
+    it('opens a collection on its own page', async () => {
       await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of('col-9') }));
-      mockDetailService.addToCollection.mockReturnValue(throwError(() => new Error('denied')));
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-      component.openAddToCollectionDialog();
+      component.openCollection(board);
 
-      expect(component.actionInProgress()).toBeNull();
-      expect(toast.error).toHaveBeenCalledWith('Failed to add to collection');
+      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-1']);
+    });
+
+    it('takes the document out of the collection, drops it from the section at once and offers Undo', async () => {
+      await build(withCollections());
+
+      component.removeFromCollection(board);
+
+      expect(mockCollections.removeMembers).toHaveBeenCalledWith('c-1', ['doc-1']);
+      expect(collectionUids()).toEqual(['c-2']);
+      expect(toast.show).toHaveBeenCalledTimes(1);
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('Removed from “Board pack”. The file is not deleted.');
+      expect(options.action.label).toBe('Undo');
+    });
+
+    it('puts the document back when Undo is pressed', async () => {
+      await build(withCollections());
+      component.removeFromCollection(board);
+
+      toast.show.mock.calls[0][1].action.run();
+
+      expect(mockDetailService.addToCollection).toHaveBeenCalledWith('doc-1', 'c-1');
+    });
+
+    it('says so, and leaves the section alone, when the removal fails', async () => {
+      await build(withCollections());
+      mockCollections.removeMembers.mockReturnValue(throwError(() => new Error('denied')));
+
+      component.removeFromCollection(board);
+
+      expect(toast.error).toHaveBeenCalledWith('The change could not be made. Try again.');
+      expect(collectionUids()).toEqual(['c-1', 'c-2']);
+    });
+
+    it('reads the collections again when one changes elsewhere, but not on load', async () => {
+      await build(withCollections());
+      mockDetailService.getFullDocument.mockClear();
+      TestBed.tick();
+      expect(mockDetailService.getFullDocument).not.toHaveBeenCalled();
+
+      mockDetailService.getFullDocument.mockReturnValue(
+        of(
+          doc({
+            contextParameters: {
+              collections: [{ uid: 'c-3', title: 'New one', type: 'Collection' }],
+            },
+          }),
+        ),
+      );
+      mockCollections.changes.set(new Map([['c-3', 1]]));
+      TestBed.tick();
+
+      expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('doc-1');
+      expect(collectionUids()).toEqual(['c-3']);
     });
   });
 

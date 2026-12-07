@@ -586,7 +586,7 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       expect(panel.textContent).not.toContain('My Favorites');
     });
 
-    it('shows no Collections heading when Favorites is the only membership', async () => {
+    it('says the file is in no collection when Favorites is the only membership, and still offers Add to collection', async () => {
       await render(
         {},
         doc({
@@ -597,10 +597,11 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
         }),
       );
 
-      const headings = [
-        ...fixture.nativeElement.querySelectorAll('.detail-properties [role="heading"]'),
-      ].map((el) => (el as HTMLElement).textContent?.trim());
-      expect(headings).not.toContain('Collections');
+      const panel = fixture.nativeElement.querySelector('.detail-properties') as HTMLElement;
+      expect(panel.querySelectorAll('.nxs-properties-panel__collection').length).toBe(0);
+      expect(panel.textContent).not.toContain('My Favorites');
+      expect(panel.textContent).toContain('This file is not in any collection');
+      expect(panel.querySelector('.nxs-properties-panel__add-collection')).toBeTruthy();
     });
 
     it('puts focus back on the toggle when the panel closes', async () => {

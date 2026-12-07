@@ -4,6 +4,7 @@ import {
   booleanAttribute,
   computed,
   input,
+  model,
   numberAttribute,
   output,
 } from '@angular/core';
@@ -49,10 +50,16 @@ import { nxsVisibleText } from '../visible-text';
   host: { class: 'nxs-pager' },
 })
 export class NxsPagerComponent {
-  /** The page on screen, from zero. */
-  readonly pageIndex = input(0, { transform: numberAttribute });
-  /** How many items a full page holds. */
-  readonly pageSize = input(50, { transform: numberAttribute });
+  /**
+   * The page on screen, from zero. Two-way: `[(pageIndex)]`. A page that binds it one way and
+   * handles `pageChange` works too.
+   */
+  readonly pageIndex = model(0);
+  /**
+   * How many items a full page holds. Two-way: `[(pageSize)]`; its `pageSizeChange` fires when the
+   * user picks another size.
+   */
+  readonly pageSize = model(50);
   /** How many items the page on screen holds. */
   readonly itemCount = input(0, { transform: numberAttribute });
   /** Every item across every page; negative when the server did not count them. */
@@ -72,10 +79,12 @@ export class NxsPagerComponent {
    */
   readonly pageSizeOptions = input<readonly number[]>([]);
 
-  /** The page index to load: the first, the one before or after `pageIndex`, or the last. */
+  /**
+   * The user asked for another page, or picked another size, which starts again at page 0.
+   * `pageIndex` and `pageSize` already hold the new values: the page only loads them. It fires for
+   * the user's choices alone, never when the page sets `pageIndex` itself.
+   */
   readonly pageChange = output<number>();
-  /** The page size chosen in the "Items per page" select. The page goes back to its first page. */
-  readonly pageSizeChange = output<number>();
 
   protected readonly hasSizeSelect = computed(() => this.pageSizeOptions().length > 0);
   protected readonly visible = computed(
@@ -111,23 +120,32 @@ export class NxsPagerComponent {
   });
 
   goFirst(): void {
-    if (this.canPrevious()) this.pageChange.emit(0);
+    if (this.canPrevious()) this.moveTo(0);
   }
 
   previous(): void {
-    if (this.canPrevious()) this.pageChange.emit(this.pageIndex() - 1);
+    if (this.canPrevious()) this.moveTo(this.pageIndex() - 1);
   }
 
   next(): void {
-    if (this.canNext()) this.pageChange.emit(this.pageIndex() + 1);
+    if (this.canNext()) this.moveTo(this.pageIndex() + 1);
   }
 
   goLast(): void {
     const last = this.lastPage();
-    if (this.canLast() && last !== null) this.pageChange.emit(last);
+    if (this.canLast() && last !== null) this.moveTo(last);
   }
 
   protected onSizeChange(size: number): void {
-    if (!this.disabled() && size !== this.pageSize()) this.pageSizeChange.emit(size);
+    if (this.disabled() || !(size > 0) || size === this.pageSize()) return;
+    this.pageSize.set(size);
+    // Page three of 25 is not page three of 100.
+    this.moveTo(0);
+  }
+
+  /** Remembers the page, then tells the host to load it. */
+  private moveTo(index: number): void {
+    this.pageIndex.set(index);
+    this.pageChange.emit(index);
   }
 }

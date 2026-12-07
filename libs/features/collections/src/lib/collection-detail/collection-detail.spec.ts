@@ -1233,7 +1233,9 @@ describe('CollectionDetailComponent', () => {
         of({ entries: [docWith({ uid: 'doc51' })], totalSize: 60, isNextPageAvailable: true }),
       );
       component.onMemberSortChange({ key: 'modified', direction: 'desc' });
-      component.goToMemberPage(1);
+      // The pager sets the page it moved to, then asks the page to load it.
+      component.memberPageIndex.set(1);
+      component.onMemberPageChange();
 
       expect(mockCollectionService.getCollectionMembers).toHaveBeenLastCalledWith(
         'collection-1',
@@ -1248,7 +1250,8 @@ describe('CollectionDetailComponent', () => {
     it('starts a new order from the first page, and ignores the page on screen', () => {
       component['collectionUid'] = 'collection-1';
       mockCollectionService.getCollectionMembers.mockReturnValue(of({ entries: [], totalSize: 0 }));
-      component.goToMemberPage(2);
+      component.memberPageIndex.set(2);
+      component.onMemberPageChange();
       component.onMemberSortChange({ key: 'title', direction: 'asc' });
       expect(component.memberPageIndex()).toBe(0);
       expect(mockCollectionService.getCollectionMembers).toHaveBeenLastCalledWith(
@@ -1257,11 +1260,6 @@ describe('CollectionDetailComponent', () => {
         { currentPageIndex: 0, sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }] },
         { withLocation: true },
       );
-
-      mockCollectionService.getCollectionMembers.mockClear();
-      component.goToMemberPage(0);
-      component.goToMemberPage(-1);
-      expect(mockCollectionService.getCollectionMembers).not.toHaveBeenCalled();
     });
 
     it('shows Name, Modified and Size, none of them sortable, as in the prototype', () => {

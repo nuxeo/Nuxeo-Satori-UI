@@ -120,6 +120,17 @@ describe('SearchPickListComponent', () => {
     ]);
   });
 
+  it('leaves a box as it was when the page does not apply the change, as when it fails', async () => {
+    checkbox(0).click();
+    checkbox(1).click();
+    checkbox(2).click();
+    await render();
+
+    expect(checkbox(0).checked).toBe(false);
+    expect(checkbox(1).checked).toBe(true);
+    expect(checkbox(2).indeterminate).toBe(true);
+  });
+
   it('asks a mixed row to be checked, which adds what is missing', async () => {
     checkbox(2).click();
     await render();

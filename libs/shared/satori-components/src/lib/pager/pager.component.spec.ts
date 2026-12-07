@@ -14,8 +14,8 @@ import { NxsPagerComponent } from './pager.component';
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <nxs-pager
-      [pageIndex]="pageIndex()"
-      [pageSize]="pageSize()"
+      [(pageIndex)]="pageIndex"
+      [(pageSize)]="pageSize"
       [itemCount]="itemCount()"
       [totalSize]="totalSize()"
       [hasNextPage]="hasNextPage()"
@@ -106,7 +106,27 @@ describe('NxsPagerComponent', () => {
     await render();
     next()?.click();
     previous()?.click();
-    expect(host.asked).toEqual([2, 0]);
+    // The pager moved from page 1 to 2 and back to 1 itself, and said so each time.
+    expect(host.asked).toEqual([2, 1]);
+    expect(host.pageIndex()).toBe(1);
+  });
+
+  it('remembers the page before it asks, so the host can load what the pager holds', async () => {
+    host.pageIndex.set(1);
+    await render();
+    let heldWhenAsked = -1;
+    const pager = fixture.debugElement.children[0].componentInstance as NxsPagerComponent;
+    pager.pageChange.subscribe(() => (heldWhenAsked = host.pageIndex()));
+    next()?.click();
+    expect(heldWhenAsked).toBe(2);
+  });
+
+  it('says nothing when the page sets its own index, as it does for a new folder or order', async () => {
+    host.pageIndex.set(3);
+    await render();
+    host.pageIndex.set(0);
+    await render();
+    expect(host.asked).toEqual([]);
   });
 
   it('asks for nothing while disabled', async () => {
@@ -238,6 +258,10 @@ describe('NxsPagerComponent', () => {
       (document.querySelectorAll('mat-option')[0] as HTMLElement).click();
       await render();
       expect(host.sizes).toEqual([25]);
+      // The pager keeps the size, starts again from page 0 and asks the page to load it.
+      expect(host.pageSize()).toBe(25);
+      expect(host.pageIndex()).toBe(0);
+      expect(host.asked).toEqual([0]);
 
       trigger()?.click();
       await render();

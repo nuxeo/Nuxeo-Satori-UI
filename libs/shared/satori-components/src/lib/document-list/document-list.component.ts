@@ -168,13 +168,16 @@ export class NxsDocumentListComponent {
   readonly selectedIds = model<readonly string[]>([]);
   /** Shows the selection checkboxes. Accepts a bare attribute. */
   readonly selectable = input(true, { transform: booleanAttribute });
-  /** The page on screen, from zero. */
-  readonly pageIndex = input(0, { transform: numberAttribute });
-  /** How many documents a full page holds. */
-  readonly pageSize = input(50, { transform: numberAttribute });
+  /** The page on screen, from zero. Two-way: `[(pageIndex)]`. */
+  readonly pageIndex = model(0);
+  /**
+   * How many documents a full page holds. Two-way: `[(pageSize)]`; `pageSizeChange` fires when the
+   * user picks another size in the pager.
+   */
+  readonly pageSize = model(50);
   /**
    * The page sizes the pager's "Items per page" select offers, such as `[25, 50, 100]`. None, the
-   * default, shows no select. The host handles `pageSizeChange`.
+   * default, shows no select. The host loads on `pageChange`.
    */
   readonly pageSizeOptions = input<readonly number[]>([]);
   /** Every document across every page, or negative when the server did not count them. */
@@ -220,10 +223,11 @@ export class NxsDocumentListComponent {
 
   /** The order asked for, or `null` when the user cleared it. The host fetches it. */
   readonly sortChange = output<NxsDocumentListSort | null>();
-  /** The page index asked for. The host fetches it. */
+  /**
+   * The user asked for another page, or another size, which starts again at page 0. `pageIndex` and
+   * `pageSize` already hold the new values. The host fetches them.
+   */
   readonly pageChange = output<number>();
-  /** The page size chosen in the pager's select. The host fetches the first page of that size. */
-  readonly pageSizeChange = output<number>();
   /** A row was opened: clicked, or Enter on it. */
   readonly open = output<NuxeoDocument>();
   /** An entry of a row's menu was chosen. */
@@ -441,10 +445,6 @@ export class NxsDocumentListComponent {
         ? 'satori-components.document-list.sorted-ascending'
         : 'satori-components.document-list.sorted-descending';
     void this.announcer.announce(this.translate.instant(key, { column }), 'polite');
-  }
-
-  protected onPageChange(index: number): void {
-    this.pageChange.emit(index);
   }
 
   protected onRowAction(action: NxsMenuAction, document: NuxeoDocument): void {
