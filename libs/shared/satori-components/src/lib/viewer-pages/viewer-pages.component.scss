@@ -76,10 +76,16 @@
   transition: rotate 160ms ease;
 }
 
-.nxs-viewer-pages__sheet > :first-child {
+// The host's thumbnail template fills the sheet. Its nodes are created from the host's template, so
+// they carry the host's encapsulation attribute, not this component's: a plain `> :first-child`
+// never matched them, and an `<img>` kept its own size and was cropped. `::ng-deep` lets the rule
+// reach them; `:host` and the sheet class keep it inside this column. An image keeps its
+// proportions.
+:host .nxs-viewer-pages__sheet > ::ng-deep :first-child {
   display: block;
   inline-size: 100%;
   block-size: 100%;
+  object-fit: contain;
 }
 
 @media (prefers-reduced-motion: reduce) {

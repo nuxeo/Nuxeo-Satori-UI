@@ -3529,6 +3529,7 @@ class NxsViewerPagesComponent {
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     protected rotationOf(page: number): number;
     protected choose(page: number, event: MouseEvent): void;
+    protected toggleFromKeyboard(page: number, event: KeyboardEvent): void;
     select(page: number, mode?: NxsViewerSelectionMode): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerPagesComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerPagesComponent, "nxs-viewer-pages", never, {

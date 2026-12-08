@@ -11,6 +11,7 @@
       [attr.aria-current]="n === page() ? 'true' : null"
       [attr.aria-label]="'satori-components.viewer-pages.go-to-page' | translate: { page: n }"
       (click)="choose(n, $event)"
+      (keydown)="toggleFromKeyboard(n, $event)"
     >
       <span class="nxs-viewer-pages__sheet" [style.rotate.deg]="rotationOf(n)">
         @if (thumbnail(); as projected) {

@@ -154,6 +154,46 @@ describe('NxsViewerPagesComponent', () => {
     expect(host.pages).toEqual([]);
   });
 
+  it('toggles a page from the keyboard with Ctrl or Cmd plus Enter or Space, without moving', () => {
+    const press = (n: number, init: KeyboardEventInit): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      thumb(n).dispatchEvent(event);
+      return event;
+    };
+    const pressed = [
+      press(5, { key: 'Enter', ctrlKey: true }),
+      press(1, { key: ' ', ctrlKey: true }),
+      press(6, { key: 'Enter', metaKey: true }),
+    ];
+    expect(host.selections).toEqual([
+      [3, 5],
+      [1, 3],
+      [3, 6],
+    ]);
+    expect(host.pages).toEqual([]);
+    // The default is cancelled, so a browser that would also press the button cannot select twice.
+    expect(pressed.map((event) => event.defaultPrevented)).toEqual([true, true, true]);
+  });
+
+  it('leaves other keys to the button, and ignores a held key repeating', () => {
+    const press = (init: KeyboardEventInit): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      thumb(5).dispatchEvent(event);
+      return event;
+    };
+    const plain = [
+      press({ key: 'Enter' }),
+      press({ key: ' ' }),
+      press({ key: 'a', ctrlKey: true }),
+    ];
+    expect(plain.map((event) => event.defaultPrevented)).toEqual([false, false, false]);
+    expect(host.selections).toEqual([]);
+
+    const held = press({ key: 'Enter', ctrlKey: true, repeat: true });
+    expect(held.defaultPrevented).toBe(true);
+    expect(host.selections).toEqual([]);
+  });
+
   it('keeps the last selected page on Ctrl click', () => {
     click(3, { ctrlKey: true });
     expect(host.selections).toEqual([[3]]);
