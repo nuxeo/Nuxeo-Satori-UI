@@ -63,6 +63,10 @@ const mockCollectionService = {
     of({ entries: [], totalSize: 0 }),
   ),
   bulkDownload: vi.fn(obs(new Blob())),
+  getSummaries: vi.fn((): Observable<unknown[]> => of([])),
+  removeMembers: vi.fn((): Observable<void> => of(undefined)),
+  updateProperties: vi.fn((): Observable<NuxeoDocument> => of({} as NuxeoDocument)),
+  changes: () => new Map<string, number>(),
 };
 
 const mockDetailService = {
@@ -1213,10 +1217,12 @@ describe('CollectionDetailComponent', () => {
 
       component.loadMembers();
 
-      expect(mockCollectionService.getCollectionMembers).toHaveBeenCalledWith('collection-1', 50, {
-        currentPageIndex: 0,
-        sort: [],
-      });
+      expect(mockCollectionService.getCollectionMembers).toHaveBeenCalledWith(
+        'collection-1',
+        50,
+        { currentPageIndex: 0, sort: [] },
+        { withLocation: true },
+      );
       expect(component.members().length).toBe(2);
       expect(component.totalSize()).toBe(2);
     });
@@ -1227,12 +1233,15 @@ describe('CollectionDetailComponent', () => {
         of({ entries: [docWith({ uid: 'doc51' })], totalSize: 60, isNextPageAvailable: true }),
       );
       component.onMemberSortChange({ key: 'modified', direction: 'desc' });
-      component.goToMemberPage(1);
+      // The pager sets the page it moved to, then asks the page to load it.
+      component.memberPageIndex.set(1);
+      component.onMemberPageChange();
 
       expect(mockCollectionService.getCollectionMembers).toHaveBeenLastCalledWith(
         'collection-1',
         50,
         { currentPageIndex: 1, sort: [{ sortBy: 'dc:modified', sortOrder: 'DESC' }] },
+        { withLocation: true },
       );
       expect(component.membersHaveNextPage()).toBe(true);
       expect(component.totalSize()).toBe(60);
@@ -1241,26 +1250,23 @@ describe('CollectionDetailComponent', () => {
     it('starts a new order from the first page, and ignores the page on screen', () => {
       component['collectionUid'] = 'collection-1';
       mockCollectionService.getCollectionMembers.mockReturnValue(of({ entries: [], totalSize: 0 }));
-      component.goToMemberPage(2);
+      component.memberPageIndex.set(2);
+      component.onMemberPageChange();
       component.onMemberSortChange({ key: 'title', direction: 'asc' });
       expect(component.memberPageIndex()).toBe(0);
       expect(mockCollectionService.getCollectionMembers).toHaveBeenLastCalledWith(
         'collection-1',
         50,
         { currentPageIndex: 0, sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }] },
+        { withLocation: true },
       );
-
-      mockCollectionService.getCollectionMembers.mockClear();
-      component.goToMemberPage(0);
-      component.goToMemberPage(-1);
-      expect(mockCollectionService.getCollectionMembers).not.toHaveBeenCalled();
     });
 
-    it('marks every member column sortable on the server', () => {
+    it('shows Name, Modified and Size, none of them sortable, as in the prototype', () => {
       expect(component.memberColumns().map((column) => [column.key, column.sortable])).toEqual([
-        ['title', true],
-        ['modified', true],
-        ['lastContributor', true],
+        ['title', false],
+        ['modified', false],
+        ['size', false],
       ]);
     });
 

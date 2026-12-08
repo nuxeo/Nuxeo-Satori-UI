@@ -1,0 +1,55 @@
+<ng-template #media>
+  <span class="mosaic mosaic--{{ shape() }}">
+    @switch (shape()) {
+      @case ('empty') {
+        <mat-icon class="mosaic__icon" aria-hidden="true" [svgIcon]="collectionIcon" />
+      }
+      @case ('single') {
+        <span class="tile">
+          <nxs-thumbnail class="tile__image" [documentId]="tiles()[0]">
+            <mat-icon class="tile__icon" aria-hidden="true" [svgIcon]="fileIcon" />
+          </nxs-thumbnail>
+        </span>
+      }
+      @default {
+        @for (id of gridTiles(); track $index) {
+          <span class="tile" [class.tile--empty]="id === null">
+            @if (id !== null) {
+              <nxs-thumbnail class="tile__image" [documentId]="id">
+                <mat-icon class="tile__icon" aria-hidden="true" [svgIcon]="fileIcon" />
+              </nxs-thumbnail>
+            }
+          </span>
+        }
+      }
+    }
+  </span>
+</ng-template>
+
+<ng-template #deleteButton>
+  <button
+    mat-icon-button
+    type="button"
+    class="collection-card__delete"
+    [attr.aria-label]="deleteLabel()"
+    (click)="remove.emit()"
+  >
+    <mat-icon svgIcon="trash" aria-hidden="true" />
+  </button>
+</ng-template>
+
+<lib-extension-outlet
+  #cardOutlet
+  class="collection-card__outlet"
+  [componentId]="cardId"
+  [componentInputs]="cardInputs()"
+/>
+@if (cardOutlet.unresolved()) {
+  <nxs-card
+    [heading]="cardInputs().heading"
+    [subheading]="cardInputs().subheading"
+    [openHandler]="cardInputs().openHandler"
+    [media]="cardInputs().media"
+    [headerAction]="cardInputs().headerAction"
+  />
+}

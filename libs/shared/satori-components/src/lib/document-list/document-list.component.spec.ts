@@ -56,6 +56,7 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [selectable]="selectable()"
       [pageIndex]="pageIndex()"
       [pageSize]="pageSize()"
+      [pageSizeOptions]="pageSizeOptions()"
       [totalSize]="totalSize()"
       [hasNextPage]="hasNextPage()"
       [loading]="loading()"
@@ -66,6 +67,7 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [dropEnabled]="dropEnabled()"
       (sortChange)="sorts.push($event)"
       (pageChange)="pages.push($event)"
+      (pageSizeChange)="sizes.push($event)"
       (open)="opened.push($event.uid)"
       (rowAction)="actions.push($event)"
       (filesDropped)="dropped.push($event)"
@@ -81,6 +83,7 @@ class HostComponent {
   readonly selectable = signal(true);
   readonly pageIndex = signal(0);
   readonly pageSize = signal(50);
+  readonly pageSizeOptions = signal<readonly number[]>([]);
   readonly totalSize = signal(-2);
   readonly hasNextPage = signal(false);
   readonly loading = signal(false);
@@ -90,6 +93,7 @@ class HostComponent {
   readonly dropEnabled = signal(false);
   readonly sorts: (NxsDocumentListSort | null)[] = [];
   readonly pages: number[] = [];
+  readonly sizes: number[] = [];
   readonly opened: string[] = [];
   readonly actions: NxsDocumentListRowAction[] = [];
   readonly dropped: (readonly File[])[] = [];
@@ -647,6 +651,27 @@ describe('NxsDocumentListComponent', () => {
       await render();
       (el().querySelector('.nxs-pager__next') as HTMLButtonElement).click();
       expect(host.pages).toEqual([1]);
+    });
+
+    it('offers no page-size select unless the host passes sizes', async () => {
+      await render();
+      expect(el().querySelector('nxs-pager mat-select')).toBeNull();
+    });
+
+    it('passes the sizes to the pager and reports the one chosen', async () => {
+      host.pageSizeOptions.set([25, 50, 100]);
+      await render();
+      expect(el().querySelector('nxs-pager mat-select')).not.toBeNull();
+
+      (el().querySelector('nxs-pager mat-select') as HTMLElement).click();
+      fixture.detectChanges();
+      const option = [...document.querySelectorAll<HTMLElement>('mat-option')].find(
+        (o) => o.textContent?.trim() === '25',
+      );
+      option?.click();
+      await fixture.whenStable();
+
+      expect(host.sizes).toEqual([25]);
     });
   });
 

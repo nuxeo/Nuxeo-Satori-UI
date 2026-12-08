@@ -1,0 +1,29 @@
+<form (ngSubmit)="create()" novalidate>
+  <h2 mat-dialog-title>{{ 'collections.new-collection-dialog.title' | translate }}</h2>
+  <mat-dialog-content>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="name-field">
+      <mat-label>{{ 'collections.new-collection-dialog.name' | translate }}</mat-label>
+      <input
+        matInput
+        name="name"
+        type="text"
+        autocomplete="off"
+        cdkFocusInitial
+        [maxlength]="maxLength"
+        [ngModel]="name()"
+        (ngModelChange)="name.set($event); error.set('')"
+        [attr.aria-invalid]="error() ? 'true' : null"
+        aria-describedby="new-collection-error"
+      />
+    </mat-form-field>
+    <p id="new-collection-error" class="error" role="alert">{{ error() }}</p>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [mat-dialog-close]="cancelResult">
+      {{ 'collections.new-collection-dialog.cancel' | translate }}
+    </button>
+    <button mat-flat-button type="submit">
+      {{ 'collections.new-collection-dialog.create' | translate }}
+    </button>
+  </mat-dialog-actions>
+</form>

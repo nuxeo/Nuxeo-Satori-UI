@@ -138,3 +138,118 @@
   margin: 16px 0;
   background: var(--nxs-properties-panel-divider);
 }
+
+// The Collections section with `collectionActions` (design prototype, the properties panel): each
+// collection is a bordered pill holding a link and a 24px remove button, and an "Add to collection"
+// text button follows the pills.
+.nxs-properties-panel__collections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nxs-properties-panel__collection {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--mat-sys-surface-container-lowest);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nxs-properties-panel__collection-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nxs-properties-panel-link);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.nxs-properties-panel__collection-remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nxs-properties-panel-label);
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+  }
+
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+
+  .mat-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.nxs-properties-panel__collections-empty.nxs-properties-panel__collections-empty {
+  margin: 0;
+  color: var(--nxs-properties-panel-label);
+  font-size: 14px;
+}
+
+.nxs-properties-panel__add-collection {
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nxs-properties-panel-link);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}

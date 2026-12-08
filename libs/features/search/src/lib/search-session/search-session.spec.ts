@@ -430,6 +430,24 @@ describe('SearchSession', () => {
       expect(session.pageIndex()).toBe(0);
     });
 
+    it('starts again from the first page when the page size changes, and asks for that size', () => {
+      session.setPageIndex(2);
+      session.setPageSize(100);
+
+      expect(session.pageSize()).toBe(100);
+      expect(session.pageIndex()).toBe(0);
+      expect(session.request().pageSize).toBe(100);
+    });
+
+    it('ignores a page size that is the same, not a number, or below one', () => {
+      session.setPageIndex(2);
+      session.setPageSize(session.pageSize());
+      session.setPageSize(0);
+      session.setPageSize(Number.NaN);
+
+      expect(session.pageIndex()).toBe(2);
+    });
+
     it('is not dirty while the saved search is still being read', () => {
       searchService.getSavedSearchById.mockReturnValue(new Subject<Record<string, string>>());
       session.openSavedSearch('ss-1', 'Mine').subscribe();
