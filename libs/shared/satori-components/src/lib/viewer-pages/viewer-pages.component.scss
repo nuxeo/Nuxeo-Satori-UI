@@ -94,8 +94,8 @@
   }
 }
 
-// The prototype's narrow column.
-@media (max-width: 900px) {
+// The prototype's narrow column, at its and the UX guide's phone width ("720px or less").
+@media (max-width: 720px) {
   .nxs-viewer-pages__column {
     inline-size: 112px;
   }
