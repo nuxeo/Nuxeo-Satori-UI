@@ -2825,7 +2825,7 @@
   "satori-components.viewer-controls.showing": "Visible word before the page-number field in the viewer toolbar, read as \"Showing [3] of 12\". Hidden on narrow screens. Keep it short.",
   "satori-components.viewer-controls.page-number": "Accessible name of the text field in the viewer toolbar where the user types a page to go to. {{ count }} is how many pages the document has.",
   "satori-components.viewer-controls.of-pages": "Visible text after the page-number field in the viewer toolbar, read as \"Showing [3] of 12\". {{ count }} is how many pages the document has.",
-  "satori-components.viewer-controls.zoom": "Visible word before the zoom field in the viewer toolbar, and that field's accessible name. The field holds a percentage such as \"100%\". A NOUN.",
+  "satori-components.viewer-controls.zoom": "Accessible name of the zoom field in the viewer toolbar (not shown on screen). The field holds a percentage such as \"100%\". A NOUN.",
   "satori-components.viewer-controls.zoom-in": "Accessible name and tooltip of the icon button in the viewer toolbar that makes the page larger by one step. A VERB phrase, imperative.",
   "satori-components.viewer-controls.zoom-out": "Accessible name and tooltip of the icon button in the viewer toolbar that makes the page smaller by one step. A VERB phrase, imperative.",
   "satori-components.viewer-controls.rotate-page": "Accessible name and tooltip of the icon button in the viewer toolbar that turns the page on screen 90 degrees clockwise. A VERB phrase, imperative.",

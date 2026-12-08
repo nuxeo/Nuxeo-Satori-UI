@@ -82,15 +82,17 @@
   margin-inline: 4px;
 }
 
-// The prototype's narrow layout: words and separators go, the controls stay. The labels are
-// decoration (each field carries its own name), so hiding them loses nothing for a screen reader.
-// Full screen also goes: on a phone-sized window the viewer already fills the screen.
+// The prototype's narrow layout: "Showing", "of N" and the separators go, the controls stay. The
+// words are decoration (the page field's own name carries the page count), so hiding them loses
+// nothing for a screen reader. Full screen also goes: on a phone-sized window the viewer already
+// fills the screen.
 @media (max-width: 900px) {
   .nxs-viewer-controls__bar {
     gap: 2px;
   }
 
   .nxs-viewer-controls__label,
+  .nxs-viewer-controls__of,
   .nxs-viewer-controls__separator,
   .nxs-viewer-controls__fullscreen {
     display: none;

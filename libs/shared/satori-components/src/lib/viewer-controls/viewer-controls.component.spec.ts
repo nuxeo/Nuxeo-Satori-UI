@@ -104,13 +104,52 @@ describe('NxsViewerControlsComponent', () => {
       'Page thumbnails',
       'Previous page',
       'Next page',
-      'Zoom out',
       'Zoom in',
+      'Zoom out',
       'Rotate this page',
       'Full screen',
     ]);
     expect(pageField().getAttribute('aria-label')).toBe('Page number, of 6');
     expect(zoomField().getAttribute('aria-label')).toBe('Zoom');
+  });
+
+  // The prototype's toolbar (`.pv-toolbar` in the UX prototype), control by control.
+  const sequence = (): string[] =>
+    [...(q('[role="toolbar"]')?.children ?? [])].map((node) => {
+      const element = node as HTMLElement;
+      if (element.classList.contains('nxs-viewer-controls__separator')) return '|';
+      if (element instanceof HTMLInputElement) return `[${element.value}]`;
+      return element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '';
+    });
+
+  it('lays the controls out in the prototype order, with its two separators', () => {
+    expect(sequence()).toEqual([
+      'Page thumbnails',
+      '|',
+      'Previous page',
+      'Next page',
+      'Showing',
+      '[3]',
+      'of 6',
+      '|',
+      '[100%]',
+      'Zoom in',
+      'Zoom out',
+      'Rotate this page',
+      'Full screen',
+    ]);
+  });
+
+  it('keeps the prototype order for a picture: zoom, rotate, full screen', async () => {
+    host.paged.set(false);
+    await render();
+    expect(sequence()).toEqual([
+      '[100%]',
+      'Zoom in',
+      'Zoom out',
+      'Rotate this page',
+      'Full screen',
+    ]);
   });
 
   it('shows the page, the page count and the zoom', () => {

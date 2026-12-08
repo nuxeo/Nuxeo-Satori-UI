@@ -24,8 +24,8 @@ page by page, or under a single picture with `paged` set to `false`.
   pages and says how many ("Rotate 3 selected pages"); otherwise it turns the page on screen.
 - **Disabled at the limits.** Previous page on the first page, Next page on the last, Zoom out at
   25% and Zoom in at 400%.
-- **Narrow windows.** Below 900px the words "Showing" and "Zoom", the separators and Full screen
-  are hidden; the controls stay.
+- **Narrow windows.** Below 900px "Showing", "of N", the separators and Full screen are
+  hidden; the controls stay.
 
 ## Demo showcase
 
@@ -101,7 +101,7 @@ documents, and do not show both bars for one file.
 - **A toolbar.** The bar has `role="toolbar"`, named "Viewer controls" unless you give it a `label`.
 - **Named controls.** Every button shows only an icon; each is named, with a matching tooltip, and
   the icons are hidden from assistive technology. The page field is named "Page number, of 12",
-  the zoom field "Zoom". The visible words beside them are decoration and hidden from screen
+  the zoom field "Zoom". The visible words beside the page field are decoration and hidden from screen
   readers, so hiding them on a narrow window loses nothing.
 - **Toggles say their state.** Page thumbnails and Full screen carry `aria-pressed`; Full screen's
   name changes to "Exit full screen" while it is on.
