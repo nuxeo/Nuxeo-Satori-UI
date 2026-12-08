@@ -91,27 +91,6 @@ describe('AddToCollectionDialogComponent', () => {
     removeMembers.mockReturnValue(of(undefined));
   });
 
-  describe('with nothing selected', () => {
-    beforeEach(async () => open([]));
-
-    it('says to select a file first, lists no collection and reads none', () => {
-      expect(el().querySelector('.empty')?.textContent?.trim()).toBe(
-        'Select a file first, then choose Add to collection.',
-      );
-      expect(rows()).toHaveLength(0);
-      expect(getSummaries).not.toHaveBeenCalled();
-      expect(el().querySelector('.subtitle')?.textContent?.trim() ?? '').toBe('');
-    });
-
-    it('offers nothing to create, and Done still closes it', async () => {
-      await type('Launch');
-      expect(el().querySelector('.create')).toBeNull();
-
-      [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Done')?.click();
-      expect(close).toHaveBeenLastCalledWith(false);
-    });
-  });
-
   describe('for one file', () => {
     beforeEach(async () => open([{ id: 'f-1', title: 'Contract.pdf' }]));
 

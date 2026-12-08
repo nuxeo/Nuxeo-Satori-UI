@@ -15,7 +15,7 @@
     [emptyText]="emptyText()"
     [createLabel]="createLabel()"
     [status]="status()"
-    [disabled]="busy() || loading() || noFiles"
+    [disabled]="busy() || loading()"
     (toggled)="onToggled($event)"
     (create)="create()"
   />

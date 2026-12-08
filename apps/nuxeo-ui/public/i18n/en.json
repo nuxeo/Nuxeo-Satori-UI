@@ -469,6 +469,7 @@
       "failed-to-load-workspace-folders": "Failed to load workspace folders.",
       "failed-to-move-clipboard-items": "Failed to move clipboard items.",
       "opening-publish-dialog-for-the-first-selected": "Opening publish dialog for the first selected item.",
+      "select-a-file-first": "Select a file first, then choose Add to collection.",
       "select-at-least-two-documents-to-compare": "Select at least two documents to compare.",
       "selected-items-are-already-in-clipboard": "Selected items are already in clipboard.",
       "unable-to-load-your-personal-workspace": "Unable to load your personal workspace.",
@@ -935,7 +936,7 @@
       "no-match": "No files match your search.",
       "repository": "Repository",
       "search-label": "Search files",
-      "search-placeholder": "Search files by name",
+      "search-placeholder": "Search files by name or folder",
       "title": "Add items to “{{ name }}”"
     },
     "add-to-clipboard": "Add to Clipboard",
@@ -1245,8 +1246,7 @@
       "meta-partial": "{{ items }} · {{ have }} of {{ total }} already in",
       "removed": "Removed {{ items }} from “{{ name }}”. The files are not deleted.",
       "search-or-create-collection": "Search or create a collection",
-      "select-a-collection": "Select a Collection...",
-      "select-a-file-first": "Select a file first, then choose Add to collection."
+      "select-a-collection": "Select a Collection..."
     },
     "attachment-preview-dialog": {
       "close": "Close",

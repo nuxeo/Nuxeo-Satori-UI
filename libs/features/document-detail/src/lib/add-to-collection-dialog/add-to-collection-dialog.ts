@@ -66,17 +66,12 @@ export class AddToCollectionDialogComponent {
   private changed = false;
   private readonly fileIds = [...new Set(this.data.documents.map((file) => file.id))];
 
-  /** Opened with no file: there is nothing to put in a collection, and the list says so. */
-  protected readonly noFiles = this.fileIds.length === 0;
-
   protected readonly subtitle = computed(() =>
-    this.noFiles
-      ? ''
-      : this.data.documents.length === 1
-        ? this.data.documents[0].title
-        : this.translate.instant('document-detail.add-to-collection-dialog.files-selected', {
-            count: this.data.documents.length,
-          }),
+    this.data.documents.length === 1
+      ? this.data.documents[0].title
+      : this.translate.instant('document-detail.add-to-collection-dialog.files-selected', {
+          count: this.data.documents.length,
+        }),
   );
 
   protected readonly items = computed<readonly SearchPickItem[]>(() => {
@@ -105,7 +100,7 @@ export class AddToCollectionDialogComponent {
   /** "Create “Launch”", offered when something is typed and no collection has that name. */
   protected readonly createLabel = computed(() => {
     const typed = this.query().trim();
-    if (!typed || this.loading() || this.noFiles) return null;
+    if (!typed || this.loading()) return null;
     const taken = validateCollectionName(
       typed,
       this.collections().map((collection) => collection.title),
@@ -119,17 +114,14 @@ export class AddToCollectionDialogComponent {
 
   protected readonly emptyText = computed(() =>
     this.translate.instant(
-      this.noFiles
-        ? 'document-detail.add-to-collection-dialog.select-a-file-first'
-        : this.loading()
-          ? 'document-detail.add-to-collection-dialog.loading-collections'
-          : 'document-detail.add-to-collection-dialog.empty',
+      this.loading()
+        ? 'document-detail.add-to-collection-dialog.loading-collections'
+        : 'document-detail.add-to-collection-dialog.empty',
     ),
   );
 
   constructor() {
-    if (this.noFiles) this.loading.set(false);
-    else this.load();
+    this.load();
     // Closing destroys the dialog and stops the changes still on their way, which could leave a
     // bulk change half made and unreported. Escape and a click outside wait until it is done.
     effect(() => {
@@ -139,7 +131,7 @@ export class AddToCollectionDialogComponent {
 
   protected onToggled(toggle: SearchPickToggle): void {
     const collection = this.collections().find((candidate) => candidate.uid === toggle.id);
-    if (!collection || this.busy() || this.noFiles) return;
+    if (!collection || this.busy()) return;
     this.busy.set(true);
 
     const [change, say]: [Observable<unknown>, () => string] = toggle.checked

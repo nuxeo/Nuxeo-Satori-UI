@@ -222,6 +222,7 @@ export class CollectionsGridComponent {
     this.dialog
       .open<NxsConfirmDialogComponent, NxsConfirmDialogData, true>(NxsConfirmDialogComponent, {
         data,
+        width: '480px',
       })
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))

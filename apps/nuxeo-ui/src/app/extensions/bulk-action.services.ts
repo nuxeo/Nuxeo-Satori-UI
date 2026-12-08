@@ -182,15 +182,25 @@ export class BulkAddToClipboardActionService implements ExtensionActionHandler {
 export class BulkAddToCollectionActionService implements ExtensionActionHandler {
   private readonly selection = inject(SelectionService);
   private readonly dialog = inject(MatDialog);
+  private readonly translate = inject(TranslateService);
+  private readonly snackBar = inject(MatSnackBar);
 
   execute(): void {
     const selected = this.selection.selectedItems();
-    if (selected.length === 0) return;
+    if (selected.length === 0) {
+      // As in the design: nothing to put in a collection, so say so instead of opening the picker.
+      this.snackBar.open(
+        this.translate.instant('app.message.select-a-file-first'),
+        this.translate.instant('common.dismiss'),
+        { duration: 3000 },
+      );
+      return;
+    }
 
     void import('@agentic-ui/feature-document-detail').then(
       ({ AddToCollectionDialogComponent }) => {
         this.dialog.open(AddToCollectionDialogComponent, {
-          width: '440px',
+          width: '480px',
           data: {
             documents: selected.map((item) => ({ id: item.id, title: item.name })),
           },

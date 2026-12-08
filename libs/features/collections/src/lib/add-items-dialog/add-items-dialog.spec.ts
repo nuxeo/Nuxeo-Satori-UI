@@ -113,7 +113,7 @@ describe('AddItemsDialogComponent', () => {
   it('names the search box, and says it searches by name', () => {
     const box = el().querySelector('input[type=search]') as HTMLInputElement;
     expect(box.getAttribute('aria-label')).toBe('Search files');
-    expect(box.placeholder).toBe('Search files by name');
+    expect(box.placeholder).toBe('Search files by name or folder');
   });
 
   it('keeps Add off until a file is ticked, then says how many', async () => {

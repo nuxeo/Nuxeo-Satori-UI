@@ -3184,7 +3184,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   openAddToCollectionDialog(): void {
     // The picker makes each change as it is ticked and says what happened itself.
     this.dialog.open(AddToCollectionDialogComponent, {
-      width: '440px',
+      width: '480px',
       data: {
         documents: [{ id: this.docUid, title: this.doc()?.title ?? this.docUid }],
       } satisfies AddToCollectionDialogData,
