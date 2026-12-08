@@ -2150,6 +2150,12 @@
       "label": "Pages",
       "go-to-page": "Go to page {{ page }}"
     },
+    "viewer": {
+      "label": "Document preview",
+      "document": "Document",
+      "properties": "Properties",
+      "fullscreen-unavailable": "Full screen is not available here."
+    },
     "permissions-panel": {
       "add": "Add",
       "all-permissions": "All permissions",

@@ -1,0 +1,215 @@
+import { moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+
+import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
+import { NxsViewerComponent } from './viewer.component';
+import {
+  NxsViewerPropertiesDirective,
+  NxsViewerStageDirective,
+  NxsViewerTitleBarDirective,
+} from './viewer-slots.directive';
+
+/**
+ * The full-screen viewer. Each story renders in its own frame because the viewer covers the
+ * window. The title bar, the pages and the Properties panel here are stand-ins that exist only in
+ * these stories: the real title bar is NXSAT-872, the real stage renders the file, and the real
+ * panel is `nxs-properties-panel`.
+ */
+const files = ['Quarterly report.pdf', 'Site photo.jpg', 'Contract draft.docx'];
+
+const titleBar = `
+  <ng-template nxsViewerTitleBar let-bar>
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 24px; box-sizing: border-box">
+      <button type="button" [disabled]="!bar.canPrevious" (click)="bar.previous()">Previous file</button>
+      <strong style="font: var(--mat-sys-title-medium)">{{ files[bar.index] }}</strong>
+      <button type="button" [disabled]="!bar.canNext" (click)="bar.next()">Next file</button>
+      <span style="flex: 1"></span>
+      <button type="button" [attr.aria-pressed]="bar.propertiesOpen" (click)="bar.toggleProperties()">Properties</button>
+      <button type="button" (click)="bar.close()">Close preview</button>
+    </div>
+  </ng-template>`;
+
+const pagedStage = `
+  <ng-template nxsViewerStage let-stage>
+    @for (n of pageNumbers; track n) {
+      <div
+        [attr.data-nxs-viewer-page]="n"
+        role="img"
+        [attr.aria-label]="'Page ' + n"
+        [style.inline-size.px]="784 * stage.zoom / 100"
+        [style.block-size.px]="1014 * stage.zoom / 100"
+        [style.rotate.deg]="stage.rotations.get(n) ?? 0"
+        style="flex: none; margin-block-end: 24px; box-sizing: border-box; padding: 48px; background: #fff; color: #333; box-shadow: var(--nxs-shadow-menu-base); transition: rotate 160ms"
+      >
+        <span style="font: var(--mat-sys-headline-small)">{{ files[stage.index] }}, page {{ n }}</span>
+      </div>
+    }
+  </ng-template>`;
+
+const properties = `
+  <ng-template nxsViewerProperties let-file>
+    <div style="padding: 24px">
+      <h2 style="font: var(--mat-sys-title-medium); margin: 0 0 16px">Properties</h2>
+      <p style="margin: 0">{{ files[file] }}</p>
+    </div>
+  </ng-template>`;
+
+const meta: Meta<NxsViewerComponent> = {
+  title: 'Media/Viewer',
+  component: NxsViewerComponent,
+  tags: ['autodocs'],
+  decorators: [
+    moduleMetadata({
+      imports: [
+        NxsViewerTitleBarDirective,
+        NxsViewerStageDirective,
+        NxsViewerPropertiesDirective,
+        NxsViewerPageThumbnailDirective,
+      ],
+    }),
+  ],
+  parameters: {
+    layout: 'fullscreen',
+    docs: { story: { inline: false, iframeHeight: 560 } },
+  },
+  render: (args) => ({
+    props: {
+      ...args,
+      files,
+      pageNumbers: Array.from({ length: Number(args.pageCount ?? 1) }, (_, at) => at + 1),
+    },
+    template: `
+      <nxs-viewer
+        [count]="count"
+        [(index)]="index"
+        [paged]="paged"
+        [pageCount]="pageCount"
+        [editing]="editing"
+        [(propertiesOpen)]="propertiesOpen"
+        [label]="files[index]"
+        (closed)="closed()"
+      >
+        ${titleBar}
+        ${pagedStage}
+        ${properties}
+      </nxs-viewer>
+    `,
+  }),
+  args: {
+    count: 3,
+    index: 0,
+    paged: true,
+    pageCount: 5,
+    editing: false,
+    propertiesOpen: false,
+    label: '',
+    closed: fn(),
+  },
+  argTypes: {
+    count: {
+      control: { type: 'number', min: 1 },
+      description: 'How many files the viewer steps through.',
+    },
+    index: { control: { type: 'number', min: 0 }, description: 'The file on screen, from 0.' },
+    paged: {
+      control: 'boolean',
+      description: 'Whether the file has pages: shows the Pages column and controls bar.',
+    },
+    pageCount: { control: { type: 'number', min: 1 }, description: 'How many pages the file has.' },
+    editing: {
+      control: 'boolean',
+      description: 'A property is being edited: Previous and Next file wait.',
+    },
+    propertiesOpen: { control: 'boolean', description: 'Whether the Properties panel is open.' },
+    label: {
+      control: 'text',
+      description: 'The screen’s accessible name; blank is “Document preview”.',
+    },
+    closed: { control: false, description: 'Close preview or Escape.' },
+  },
+};
+
+export default meta;
+
+type Story = StoryObj<NxsViewerComponent>;
+
+/** A five-page document, the first of three files. Zoom, rotate, page through it, open the Pages column. */
+export const Document: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    await expect(canvas.getByRole('group', { name: 'Viewer controls' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Page thumbnails' }));
+    await expect(await canvas.findByRole('complementary', { name: 'Pages' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Go to page 3' }));
+    await waitFor(() =>
+      expect(canvas.getByRole('textbox', { name: /Page number/ })).toHaveValue('3'),
+    );
+  },
+};
+
+/** A picture: no pages, so no Pages column and no controls bar; the picture's own player has its controls. */
+export const Picture: Story = {
+  args: { index: 1, paged: false, pageCount: 1 },
+  render: (args) => ({
+    props: { ...args, files },
+    template: `
+      <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [label]="files[index]" (closed)="closed()">
+        ${titleBar}
+        <ng-template nxsViewerStage let-stage>
+          <div role="img" [attr.aria-label]="files[stage.index]" style="inline-size: min(784px, 100%); aspect-ratio: 4 / 3; margin-block-start: 72px; background: var(--mat-sys-surface-container-highest)"></div>
+        </ng-template>
+      </nxs-viewer>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('img', { name: 'Site photo.jpg' })).toBeVisible();
+    await expect(canvas.queryByRole('group', { name: 'Viewer controls' })).toBeNull();
+  },
+};
+
+/** The Properties panel open on the right; it stays open as the user steps to the next file. */
+export const WithProperties: Story = {
+  args: { propertiesOpen: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('complementary', { name: 'Properties' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Next file' }));
+    await expect(canvas.getByRole('complementary', { name: 'Properties' })).toHaveTextContent(
+      'Site photo.jpg',
+    );
+  },
+};
+
+/** A property is being edited: Previous and Next file wait until it is saved or cancelled. */
+export const WhileEditing: Story = {
+  args: { index: 1, editing: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Previous file' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Next file' })).toBeDisabled();
+  },
+};
+
+/** Left and Right step through the files without wrapping; Escape closes; Tab stays inside. */
+export const KeyboardContract: Story = {
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const user = userEvent.setup();
+    const dialog = canvas.getByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveFocus());
+    await user.keyboard('{ArrowLeft}');
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    await user.keyboard('{ArrowRight}');
+    await expect(canvas.getByRole('dialog', { name: 'Site photo.jpg' })).toBeVisible();
+    await user.keyboard('{ArrowLeft}');
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    // Shift+Tab from the first control wraps to the last one inside the viewer.
+    canvas.getByRole('button', { name: 'Next file' }).focus();
+    await user.tab({ shift: true });
+    await expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard('{Escape}');
+    await expect(args.closed).toHaveBeenCalledTimes(1);
+  },
+};
