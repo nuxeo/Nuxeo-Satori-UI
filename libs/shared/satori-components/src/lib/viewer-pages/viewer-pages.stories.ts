@@ -136,7 +136,48 @@ export const WithPageImages: Story = {
   },
 };
 
-/** Every thumbnail is a Tab stop in page order; Enter or Space selects and goes to the page. */
+// A stand-in page image far larger than the sheet, drawn in the story so no file is fetched. A real
+// host gives the column an image it fetched itself, through a blob URL (AGENTS/07).
+const LARGE_PAGE_IMAGE =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600">' +
+      '<rect width="1200" height="1600" fill="#fff"/>' +
+      '<rect x="120" y="160" width="960" height="60" fill="#999"/>' +
+      '<rect x="120" y="300" width="720" height="40" fill="#bbb"/></svg>',
+  );
+
+/**
+ * A page image as a host would pass it: an `<img>` much larger than the sheet. It is scaled to fill
+ * the sheet and keeps its proportions, rather than keeping its own size and being cropped.
+ */
+export const WithImageThumbnails: Story = {
+  render: (args) => ({
+    props: { ...args, image: LARGE_PAGE_IMAGE },
+    template: `
+      <div style="block-size: 560px; display: flex">
+        <nxs-viewer-pages [pageCount]="pageCount" [page]="page" [selectedPages]="selectedPages">
+          <ng-template nxsViewerPageThumbnail let-page>
+            <img [src]="image" alt="" />
+          </ng-template>
+        </nxs-viewer-pages>
+      </div>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const sheet = canvasElement.querySelector('.nxs-viewer-pages__sheet') as HTMLElement;
+    const image = sheet.querySelector('img') as HTMLImageElement;
+    const box = image.getBoundingClientRect();
+    await expect([Math.round(box.width), Math.round(box.height)]).toEqual([
+      sheet.clientWidth,
+      sheet.clientHeight,
+    ]);
+    await expect(getComputedStyle(image).objectFit).toBe('contain');
+  },
+};
+
+/** Every thumbnail is a Tab stop in page order; Enter or Space selects and goes to the page.
+ * Ctrl+Enter (Cmd+Enter on a Mac) adds the focused page to the selection without moving. */
 export const KeyboardContract: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
@@ -150,5 +191,9 @@ export const KeyboardContract: Story = {
     await expect(args.pageChange).toHaveBeenLastCalledWith(3);
     await userEvent.tab({ shift: true });
     await expect(canvas.getByRole('button', { name: 'Go to page 2' })).toHaveFocus();
+    const moves = (args.pageChange as ReturnType<typeof fn>).mock.calls.length;
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await expect(args.selectionChange).toHaveBeenLastCalledWith([1, 2]);
+    await expect(args.pageChange).toHaveBeenCalledTimes(moves);
   },
 };

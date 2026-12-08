@@ -78,6 +78,20 @@ export class NxsViewerPagesComponent {
     this.select(page, nxsViewerSelectionMode(event));
   }
 
+  /**
+   * Ctrl+Enter or Ctrl+Space (Cmd+Enter on a Mac) toggles a page from the keyboard, as Ctrl or
+   * Cmd click does. Browsers do not press a button on those keys the same way (Chromium does
+   * nothing on Ctrl+Enter), so the column handles them itself and cancels the default, which keeps
+   * a browser that would also press the button from selecting twice. A held key's repeats are
+   * ignored, so holding it does not flip the page on and off.
+   */
+  protected toggleFromKeyboard(page: number, event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    this.select(page, 'toggle');
+  }
+
   /** Selects as a click with `mode` would. Public so a host can drive it without a pointer. */
   select(page: number, mode: NxsViewerSelectionMode = 'single'): void {
     const next = nxsViewerSelectPages(

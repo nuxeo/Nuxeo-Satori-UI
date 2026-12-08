@@ -86,6 +86,10 @@ cannot, is still open with product, so the column leaves the sheet to the host.
 
 <Canvas of={ViewerPagesStories.WithPageImages} />
 
+An `<img>` is scaled to fill the sheet and keeps its proportions:
+
+<Canvas of={ViewerPagesStories.WithImageThumbnails} />
+
 ## Accessibility
 
 - **A named region.** The column is an `aside` named "Pages" unless you give it a `label`, as in
@@ -96,6 +100,8 @@ cannot, is still open with product, so the column leaves the sheet to the host.
   `aria-current`. On screen, the page on screen shows through the selection, which follows it until
   several pages are selected.
 - **Keyboard.** Every thumbnail is a Tab stop in page order: **Enter** or **Space** selects it and
-  goes to the page. **Shift+Enter** selects the range from the page on screen. Chromium does not press a
-  button on Ctrl+Enter or Cmd+Enter, so there is no keyboard way yet to add one page to the
-  selection; the host can call `select(page, 'toggle')`.
+  goes to the page. **Ctrl+Enter** or **Ctrl+Space** (**Cmd+Enter** on a Mac) adds the page to
+  the selection or takes it out, without moving, as Ctrl or Cmd click does. Browsers do not press a
+  button on those keys the same way, so the column handles them itself and cancels the browser's
+  own press; holding the key does not flip the page on and off. **Shift+Enter** selects the range
+  from the page on screen. A host can also call `select(page, 'toggle')`.
