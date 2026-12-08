@@ -24,6 +24,11 @@
   flex: none;
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   --mat-icon-button-state-layer-size: 32px;
+  // Material centres a 48px touch target on each icon button. With 32px buttons 4px apart (2px
+  // when narrow), each target reaches into its neighbours, so a click near one button's edge
+  // pressed the next one. The bar's target is the button itself.
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  --mat-icon-button-touch-target-size: 32px;
   inline-size: 32px;
   block-size: 32px;
   padding: 0;
