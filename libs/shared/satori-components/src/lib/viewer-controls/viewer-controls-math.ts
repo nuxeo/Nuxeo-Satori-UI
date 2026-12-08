@@ -74,8 +74,10 @@ export function nxsClampViewerZoom(zoom: number): number {
  * or a comma: the field's decimal keyboard gives a comma in locales such as French or German, and
  * `parseFloat` would stop at it ("150,6" read as 150). No zoom reaches a thousand, so a comma is
  * never a thousands separator here. The value is rounded to a whole percent and limited to 25 to
- * 400. Anything that does not start with a number keeps the current zoom. A typed value does not
- * snap to a step: 110 stays 110, and the next Zoom in goes to 125.
+ * 400. Anything that does not start with a number keeps the current zoom, including the word
+ * "Infinity", which `parseFloat` would otherwise read as one; a number too large to hold ("1e999")
+ * is limited like any other. A typed value does not snap to a step: 110 stays 110, and the next
+ * Zoom in goes to 125.
  *
  * Deviations from the prototype, on purpose: the prototype reads the field with `parseInt`, so it
  * truncates (150.6 stays 150) where the acceptance criteria say rounded (151), and its
@@ -83,8 +85,9 @@ export function nxsClampViewerZoom(zoom: number): number {
  */
 export function nxsViewerZoomFromInput(text: string, currentZoom: number): number {
   const typed = Number.parseFloat(text.replace(/,/g, '.'));
-  if (Number.isNaN(typed)) return nxsClampViewerZoom(currentZoom);
-  return nxsClampViewerZoom(typed);
+  if (Number.isNaN(typed) || !/^\s*[+-]?[\d.,]/.test(text)) return nxsClampViewerZoom(currentZoom);
+  // nxsClampViewerZoom treats a non-finite zoom as unknown; an overflowing typed number is not.
+  return nxsClampViewerZoom(Number.isFinite(typed) ? typed : Math.sign(typed) * Number.MAX_VALUE);
 }
 
 /** The next step above `zoom`, or `zoom` itself, limited, when there is none. */

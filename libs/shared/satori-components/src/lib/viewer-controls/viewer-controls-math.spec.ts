@@ -112,6 +112,8 @@ describe('nxsViewerZoomFromInput', () => {
     ['surrounding spaces', ' 75 ', 100, 75],
     ['a comma decimal, as a French or German keyboard types it', '150,6', 100, 151],
     ['a comma decimal with the percent sign', '150,4 %', 100, 150],
+    ['a number too large to hold, as the widest zoom', '1e999', 100, 400],
+    ['a negative number too large to hold, as the narrowest zoom', '-1e999', 100, 25],
   ])('lands on the typed zoom for %s', (_case, text, current, expected) => {
     expect(nxsViewerZoomFromInput(text, current)).toBe(expected);
   });
@@ -120,6 +122,8 @@ describe('nxsViewerZoomFromInput', () => {
     ['an empty field', ''],
     ['letters', 'big'],
     ['a percent sign alone', '%'],
+    ['the word Infinity, which parseFloat reads as a number', 'Infinity'],
+    ['the word -Infinity', ' -Infinity%'],
   ])('keeps the current zoom for %s', (_case, text) => {
     expect(nxsViewerZoomFromInput(text, 125)).toBe(125);
   });
