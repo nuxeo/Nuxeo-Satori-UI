@@ -8,6 +8,8 @@
 :root {
   --nxs-search-hit: light-dark(#ffcc80, #7a5200);
   --nxs-search-hit-text: light-dark(#1a1c1e, #ffffff);
+  // The viewer's grey canvas (prototype `.pv-canvas`). satori-components may not name a Satori token.
+  --nxs-viewer-canvas-surface: var(--sat-sys-neutral-container, var(--mat-sys-surface-container));
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */

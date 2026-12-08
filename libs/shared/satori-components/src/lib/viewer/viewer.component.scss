@@ -49,8 +49,9 @@
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: auto;
-  // Satori's neutral container; Material's surface container where Satori's theme is absent.
-  background: var(--sat-sys-neutral-container, var(--mat-sys-surface-container));
+  // The app maps this to Satori's neutral container (apps/nuxeo-ui/src/styles.scss); this library
+  // may not name a Satori token, so without the mapping it is Material's surface container.
+  background: var(--nxs-viewer-canvas-surface, var(--mat-sys-surface-container));
 
   &:focus-visible {
     outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
