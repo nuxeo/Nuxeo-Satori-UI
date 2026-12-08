@@ -657,21 +657,59 @@ export class SearchComponent {
   readonly SORTABLE_COLUMNS = new Set(['name', 'modified', 'contributor', 'author', 'created']);
 
   /** Pages in the current answer, for the scope menu and the line above the list. Never below one. */
-  readonly pageCount = computed(() => {
+  readonly pageCount = computed((): number | null => {
     if (this.aiSearchMode() && this.aiSearchExecuted()) return 1;
+    // An unknown total (the server sent none) has no page count. `totalCount` then falls back
+    // to the rows on screen, which would claim one page while a next page exists.
+    if (this.resultsState().totalSize < 0) return null;
     const size = this.pageSize || 1;
     return Math.max(1, Math.ceil(this.totalCount() / size));
   });
   /** The page on screen, counted from one. */
   readonly currentPage = computed(() => this.pager().pageIndex + 1);
 
+  /** The scope menu's lines under "Select this page" and "Select all results". */
+  readonly scopePageMeta = computed(() => {
+    this.currentLang();
+    const pages = this.pageCount();
+    const params = { count: this.resultCount(), page: this.currentPage(), pages };
+    return pages === null
+      ? this.translate.instant('search.workspace.select-page-meta-unknown', params)
+      : this.translate.instant('search.workspace.select-page-meta', params);
+  });
+  readonly scopeAllMeta = computed(() => {
+    this.currentLang();
+    const pages = this.pageCount();
+    return pages === null
+      ? this.translate.instant('search.workspace.select-all-meta-unknown')
+      : this.translate.instant('search.workspace.select-all-meta', {
+          count: this.totalCount(),
+          pages,
+        });
+  });
+
   /**
    * How the current selection was made, so the line above the list can say "on this page" or
-   * "across N pages" as the prototype does. Picking single rows forgets it.
+   * "across N pages" as the prototype does. Picking single rows forgets it, and so does a change
+   * of search: the selection outlives one (the shell clears it only on navigation), but "all
+   * results" then no longer describes it.
    */
   readonly selectionScope = signal<'page' | 'all' | null>(null);
   private readonly forgetScope = effect(() => {
     if (this.selectionService.selectedCount() === 0) untracked(() => this.selectionScope.set(null));
+  });
+  /** What was searched for: the request without its paging and sort, and which search ran it. */
+  private readonly searchCriteria = computed(() => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { pageIndex, pageSize, sortBy, sortOrder, ...criteria } = this.session.request();
+    return JSON.stringify(criteria) + (this.aiSearchMode() ? '|ai' : '');
+  });
+  private lastSearchCriteria: string | null = null;
+  private readonly forgetScopeOnNewSearch = effect(() => {
+    const criteria = this.searchCriteria();
+    if (this.lastSearchCriteria !== null && this.lastSearchCriteria !== criteria)
+      untracked(() => this.selectionScope.set(null));
+    this.lastSearchCriteria = criteria;
   });
 
   /** The line above the list: what was found, or what is selected. */
@@ -693,18 +731,23 @@ export class SearchComponent {
             count: total,
           });
       if (total === 0) return `${found}.`;
-      const across = pages > 1 ? t('search.workspace.across-pages', { pages }) : '';
+      const across =
+        pages !== null && pages > 1 ? t('search.workspace.across-pages', { pages }) : '';
       return `${found}${across}. ${t('search.workspace.select-to-see-actions')}`;
     }
     const scope = this.selectionScope();
-    if (scope === 'all') return t('search.workspace.selected-all', { count, pages });
+    if (scope === 'all')
+      return pages === null
+        ? t('search.workspace.selected-all-unknown', { count })
+        : t('search.workspace.selected-all', { count, pages });
     const onPage = this.displayResults().filter((row) => this.isSelected(row.id)).length;
     if (scope === 'page' && onPage > 0)
-      return t('search.workspace.selected-page', {
-        count: onPage,
-        page: this.currentPage(),
-        pages,
-      });
+      return t(
+        pages === null
+          ? 'search.workspace.selected-page-unknown'
+          : 'search.workspace.selected-page',
+        { count: onPage, page: this.currentPage(), pages },
+      );
     return t(count === 1 ? 'search.workspace.selected-one' : 'search.workspace.selected-many', {
       count,
     });
@@ -979,9 +1022,11 @@ export class SearchComponent {
   clearFromSummary(): void {
     this.clearSelection();
     const root = this.host.nativeElement;
+    // Not the checkbox of a table hidden for an empty answer: focusing that does nothing.
     (
-      root.querySelector<HTMLElement>('.list-header mat-checkbox input') ??
-      root.querySelector<HTMLElement>('.results-count')
+      root.querySelector<HTMLElement>(
+        '.result-table:not([hidden]) .list-header mat-checkbox input',
+      ) ?? root.querySelector<HTMLElement>('.results-count')
     )?.focus();
   }
 

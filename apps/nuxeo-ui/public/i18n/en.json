@@ -2877,7 +2877,11 @@
       "select-all-meta": "{{count}} results · All {{pages}} pages",
       "scope-note": "The checkbox selects this page only.",
       "skip-to-pagination": "Skip to pagination",
-      "results-label": "Search results"
+      "results-label": "Search results",
+      "selected-all-unknown": "All {{count}} results selected.",
+      "selected-page-unknown": "{{count}} results selected on this page (Page {{page}}).",
+      "select-page-meta-unknown": "{{count}} results · Page {{page}}",
+      "select-all-meta-unknown": "Every page"
     }
   },
   "settings": {

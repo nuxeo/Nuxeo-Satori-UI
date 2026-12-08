@@ -416,20 +416,13 @@
                 <button mat-menu-item [disabled]="selectingAll()" (click)="selectPage()">
                   <span class="scope-option">
                     <span>{{ 'search.workspace.select-page' | translate }}</span>
-                    <span class="scope-meta">{{
-                      'search.workspace.select-page-meta'
-                        | translate
-                          : { count: resultCount(), page: currentPage(), pages: pageCount() }
-                    }}</span>
+                    <span class="scope-meta">{{ scopePageMeta() }}</span>
                   </span>
                 </button>
                 <button mat-menu-item [disabled]="selectingAll()" (click)="selectAllResults()">
                   <span class="scope-option">
                     <span>{{ 'search.workspace.select-all' | translate }}</span>
-                    <span class="scope-meta">{{
-                      'search.workspace.select-all-meta'
-                        | translate: { count: totalCount(), pages: pageCount() }
-                    }}</span>
+                    <span class="scope-meta">{{ scopeAllMeta() }}</span>
                   </span>
                 </button>
                 <p class="scope-note">{{ 'search.workspace.scope-note' | translate }}</p>

@@ -2286,6 +2286,66 @@ describe('SearchComponent', () => {
       expect(element.querySelector('nxs-pager')).toBeNull();
       // With no pager there is nowhere to skip to, and nothing breaks.
       expect(() => fixture.componentInstance.skipToPagination()).not.toThrow();
+
+      // A selection kept from an earlier search: clearing it must not aim focus at the checkbox
+      // of the hidden table, which cannot take it.
+      selected.set(1);
+      fixture.detectChanges();
+      element.querySelector<HTMLButtonElement>('.results-clear')?.click();
+      expect(document.activeElement).toBe(element.querySelector('.results-count'));
+    });
+
+    it('drops page totals it cannot know when the server reports no total', async () => {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize: -1, hasNextPage: true }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      const summary = () => element.querySelector('.results-count')?.textContent?.trim();
+
+      expect(component.pageCount()).toBeNull();
+      expect(summary()).not.toContain('across');
+      expect(component.scopePageMeta()).toBe('3 results · Page 1');
+      expect(component.scopeAllMeta()).toBe('Every page');
+
+      mockSelectionService.isSelected.mockReturnValue(true);
+      selected.set(3);
+      component.selectPage();
+      fixture.detectChanges();
+      expect(summary()).toBe('3 results selected on this page (Page 1).');
+      component.selectionScope.set('all');
+      selected.set(500);
+      fixture.detectChanges();
+      expect(summary()).toBe('All 500 results selected.');
+    });
+
+    it('forgets "all results" when the search changes, as the selection no longer matches it', async () => {
+      const element = await renderList();
+      const summary = () => element.querySelector('.results-count')?.textContent?.trim();
+      selected.set(120);
+      component.selectionScope.set('all');
+      fixture.detectChanges();
+      expect(summary()).toBe('All 120 results selected across 3 pages.');
+
+      // Paging and sorting keep it: the same results, another view of them.
+      component.goToPage(1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.selectionScope()).toBe('all');
+
+      component.keywordDraft.set('other');
+      component.applyKeywords();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.selectionScope()).toBeNull();
+      expect(summary()).toBe('120 results selected.');
     });
 
     it('offers this page or every result, with their counts, from the scope menu', async () => {
