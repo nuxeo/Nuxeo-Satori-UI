@@ -420,6 +420,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.viewer-controls.zoom-out': 'Zoom out',
   'satori-components.viewer-controls.rotate-page': 'Rotate this page',
   'satori-components.viewer-controls.rotate-pages': 'Rotate {{ count }} selected pages',
+  'satori-components.viewer-controls.rotate-selected-page': 'Rotate the selected page',
   'satori-components.viewer-controls.full-screen': 'Full screen',
   'satori-components.viewer-controls.exit-full-screen': 'Exit full screen',
   'satori-components.storyboard.label': 'Video storyboard',

@@ -82,8 +82,8 @@ describe('NxsViewerControlsComponent', () => {
     await render();
   });
 
-  it('is a named toolbar, and takes the name it is given unless it shows nothing', async () => {
-    const toolbar = q('[role="toolbar"]');
+  it('is a named group, and takes the name it is given unless it shows nothing', async () => {
+    const toolbar = q('[role="group"]');
     expect(toolbar?.getAttribute('aria-label')).toBe('Viewer controls');
 
     host.label.set('Controls for Invoice.pdf');
@@ -115,7 +115,7 @@ describe('NxsViewerControlsComponent', () => {
 
   // The prototype's toolbar (`.pv-toolbar` in the UX prototype), control by control.
   const sequence = (): string[] =>
-    [...(q('[role="toolbar"]')?.children ?? [])].map((node) => {
+    [...(q('[role="group"]')?.children ?? [])].map((node) => {
       const element = node as HTMLElement;
       if (element.classList.contains('nxs-viewer-controls__separator')) return '|';
       if (element instanceof HTMLInputElement) return `[${element.value}]`;
@@ -299,6 +299,12 @@ describe('NxsViewerControlsComponent', () => {
     expect(host.rotations).toEqual([[2, 5]]);
 
     host.selectedPages.set([4]);
+    await render();
+    expect(button('rotate')?.getAttribute('aria-label')).toBe('Rotate the selected page');
+    button('rotate')?.click();
+    expect(host.rotations.at(-1)).toEqual([4]);
+
+    host.selectedPages.set([3]);
     await render();
     expect(button('rotate')?.getAttribute('aria-label')).toBe('Rotate this page');
   });

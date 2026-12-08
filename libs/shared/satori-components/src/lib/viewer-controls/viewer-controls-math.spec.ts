@@ -110,6 +110,8 @@ describe('nxsViewerZoomFromInput', () => {
     ['0, limited to the range', '0', 100, 25],
     ['above the range', '1000%', 100, 400],
     ['surrounding spaces', ' 75 ', 100, 75],
+    ['a comma decimal, as a French or German keyboard types it', '150,6', 100, 151],
+    ['a comma decimal with the percent sign', '150,4 %', 100, 150],
   ])('lands on the typed zoom for %s', (_case, text, current, expected) => {
     expect(nxsViewerZoomFromInput(text, current)).toBe(expected);
   });

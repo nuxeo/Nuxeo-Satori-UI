@@ -70,17 +70,19 @@ export function nxsClampViewerZoom(zoom: number): number {
 /**
  * The zoom a value typed in the zoom field lands on when the user presses Enter.
  *
- * The field shows "100%", so a trailing percent sign is accepted, and so is a decimal. The value
- * is rounded to a whole percent and limited to 25 to 400. Anything that does not start with a
- * number keeps the current zoom. A typed value does not snap to a step: 110 stays 110, and the next
- * Zoom in goes to 125.
+ * The field shows "100%", so a trailing percent sign is accepted, and so is a decimal, with a point
+ * or a comma: the field's decimal keyboard gives a comma in locales such as French or German, and
+ * `parseFloat` would stop at it ("150,6" read as 150). No zoom reaches a thousand, so a comma is
+ * never a thousands separator here. The value is rounded to a whole percent and limited to 25 to
+ * 400. Anything that does not start with a number keeps the current zoom. A typed value does not
+ * snap to a step: 110 stays 110, and the next Zoom in goes to 125.
  *
  * Deviations from the prototype, on purpose: the prototype reads the field with `parseInt`, so it
  * truncates (150.6 stays 150) where the acceptance criteria say rounded (151), and its
  * `|| current` keeps the current zoom for "0" where the criteria limit it to 25.
  */
 export function nxsViewerZoomFromInput(text: string, currentZoom: number): number {
-  const typed = Number.parseFloat(text);
+  const typed = Number.parseFloat(text.replace(/,/g, '.'));
   if (Number.isNaN(typed)) return nxsClampViewerZoom(currentZoom);
   return nxsClampViewerZoom(typed);
 }

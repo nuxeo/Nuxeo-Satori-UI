@@ -21,7 +21,8 @@ page by page, or under a single picture with `paged` set to `false`.
   typing. 99 in a 12-page document goes to page 12, 0 goes to page 1, and text that is not a number
   keeps the current value. Leaving the field without Enter puts the value in force back.
 - **Rotate what is selected.** While the thumbnails column is open, Rotate turns the selected
-  pages and says how many ("Rotate 3 selected pages"); otherwise it turns the page on screen.
+  pages and says how many ("Rotate 3 selected pages"), or "Rotate the selected page" for one
+  page that is not on screen; otherwise it turns the page on screen ("Rotate this page").
 - **Disabled at the limits.** Previous page on the first page, Next page on the last, Zoom out at
   25% and Zoom in at 400%.
 - **Narrow windows.** Below 900px "Showing", "of N", the separators and Full screen are
@@ -98,7 +99,9 @@ documents, and do not show both bars for one file.
 
 ## Accessibility
 
-- **A toolbar.** The bar has `role="toolbar"`, named "Viewer controls" unless you give it a `label`.
+- **A named group.** The bar is a `role="group"` named "Viewer controls" unless you give it a
+  `label`. Not `role="toolbar"`, as the prototype has: a toolbar tells a screen reader to move
+  with the arrow keys, and this bar moves with Tab, as `nxs-document-toolbar` does.
 - **Named controls.** Every button shows only an icon; each is named, with a matching tooltip, and
   the icons are hidden from assistive technology. The page field is named "Page number, of 12",
   the zoom field "Zoom". The visible words beside the page field are decoration and hidden from screen
@@ -106,5 +109,5 @@ documents, and do not show both bars for one file.
 - **Toggles say their state.** Page thumbnails and Full screen carry `aria-pressed`; Full screen's
   name changes to "Exit full screen" while it is on.
 - **Keyboard.** Every control is a Tab stop in reading order: **Enter** or **Space** presses a
-  button, **Enter** applies a typed value. There is no arrow-key movement between controls, so a
-  screen reader's toolbar navigation hint does not apply. A disabled button is skipped.
+  button, **Enter** applies a typed value. There is no arrow-key movement between controls. A
+  disabled button is skipped.

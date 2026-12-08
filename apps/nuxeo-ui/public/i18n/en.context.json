@@ -2830,6 +2830,7 @@
   "satori-components.viewer-controls.zoom-out": "Accessible name and tooltip of the icon button in the viewer toolbar that makes the page smaller by one step. A VERB phrase, imperative.",
   "satori-components.viewer-controls.rotate-page": "Accessible name and tooltip of the icon button in the viewer toolbar that turns the page on screen 90 degrees clockwise. A VERB phrase, imperative.",
   "satori-components.viewer-controls.rotate-pages": "Accessible name and tooltip of the viewer toolbar's rotate button when the user has selected several pages in the thumbnails column; each turns 90 degrees clockwise. {{ count }} is 2 or more.",
+  "satori-components.viewer-controls.rotate-selected-page": "Accessible name and tooltip of the viewer toolbar's rotate button when the user has selected one page in the thumbnails column that is not the page on screen; that page turns 90 degrees clockwise. A VERB phrase, imperative.",
   "satori-components.viewer-controls.full-screen": "Accessible name and tooltip of the icon button in the viewer toolbar that makes the viewer fill the whole screen.",
   "satori-components.viewer-controls.exit-full-screen": "Accessible name and tooltip of the same button while the viewer fills the screen; pressing it returns to the normal window. A VERB phrase, imperative."
 }

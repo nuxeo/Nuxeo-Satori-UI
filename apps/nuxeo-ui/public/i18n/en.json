@@ -2724,6 +2724,7 @@
       "zoom-out": "Zoom out",
       "rotate-page": "Rotate this page",
       "rotate-pages": "Rotate {{ count }} selected pages",
+      "rotate-selected-page": "Rotate the selected page",
       "full-screen": "Full screen",
       "exit-full-screen": "Exit full screen"
     }

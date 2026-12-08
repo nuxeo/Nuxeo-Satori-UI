@@ -69,7 +69,7 @@ export class NxsViewerControlsComponent {
   /** Whether the viewer is in full screen. Shown as the button's pressed state and label. */
   readonly fullscreen = input(false, { transform: booleanAttribute });
   /**
-   * The toolbar's accessible name, already translated. Blank, or only whitespace or zero-width
+   * The group's accessible name, already translated. Blank, or only whitespace or zero-width
    * characters, names it "Viewer controls".
    */
   readonly label = input('');
@@ -101,6 +101,15 @@ export class NxsViewerControlsComponent {
         )
       : [1],
   );
+  /**
+   * Which Rotate name fits what it turns: several pages, one selected page that is not the page on
+   * screen (so "Rotate this page" would name the wrong one), or the page on screen.
+   */
+  protected readonly rotateKind = computed((): 'pages' | 'selected-page' | 'this-page' => {
+    const targets = this.rotateTargets();
+    if (targets.length > 1) return 'pages';
+    return this.paged() && targets[0] !== this.currentPage() ? 'selected-page' : 'this-page';
+  });
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
 
   /** What the zoom field shows for the zoom in force. */

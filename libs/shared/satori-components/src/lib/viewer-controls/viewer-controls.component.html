@@ -5,15 +5,20 @@
 @let zoomInLabel = 'satori-components.viewer-controls.zoom-in' | translate;
 @let zoomOutLabel = 'satori-components.viewer-controls.zoom-out' | translate;
 @let rotateLabel =
-  rotateTargets().length > 1
+  rotateKind() === 'pages'
     ? ('satori-components.viewer-controls.rotate-pages'
       | translate: { count: rotateTargets().length })
-    : ('satori-components.viewer-controls.rotate-page' | translate);
+    : rotateKind() === 'selected-page'
+      ? ('satori-components.viewer-controls.rotate-selected-page' | translate)
+      : ('satori-components.viewer-controls.rotate-page' | translate);
 @let fullscreenLabel =
   fullscreen()
     ? ('satori-components.viewer-controls.exit-full-screen' | translate)
     : ('satori-components.viewer-controls.full-screen' | translate);
-<div class="nxs-viewer-controls__bar" role="toolbar" [attr.aria-label]="name">
+<!-- A named group, not role="toolbar": every control is its own Tab stop and there is no arrow-key
+     movement, so a toolbar's navigation hint would promise what the bar does not do. Same contract
+     as nxs-document-toolbar. -->
+<div class="nxs-viewer-controls__bar" role="group" [attr.aria-label]="name">
   @if (paged()) {
     <button
       mat-icon-button

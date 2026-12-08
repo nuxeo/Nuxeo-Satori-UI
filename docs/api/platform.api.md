@@ -3522,6 +3522,7 @@ class NxsViewerControlsComponent {
     protected readonly currentZoom: import("@angular/core").Signal<number>;
     protected readonly available: import("@angular/core").Signal<NxsViewerControlsAvailability>;
     protected readonly rotateTargets: import("@angular/core").Signal<readonly number[]>;
+    protected readonly rotateKind: import("@angular/core").Signal<"pages" | "selected-page" | "this-page">;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     protected readonly zoomText: import("@angular/core").Signal<string>;
     previousPage(): void;

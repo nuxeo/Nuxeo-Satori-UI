@@ -50,7 +50,7 @@ const meta: Meta<NxsViewerControlsComponent> = {
     label: {
       control: 'text',
       description:
-        'The toolbar’s accessible name, already translated. Blank names it “Viewer controls”.',
+        'The group’s accessible name, already translated. Blank names it “Viewer controls”.',
     },
     pageChange: { control: false, description: 'The page to show.' },
     zoomChange: { control: false, description: 'The zoom to apply, in percent.' },
