@@ -783,6 +783,15 @@ $ai-radius: 14px;
   // NXENG-894 — CSS codepoint workaround removed in NXSAT-673 — now uses svgIcon="user_circle".
 }
 
+// A page's own title in the header, such as a collection's name with its back arrow and pencil: it
+// takes the room the section's name would, and may shrink.
+.app-shell-page-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
 .nav-group-divider {
   margin: 12px 16px;
   border: 0;
@@ -876,7 +885,8 @@ $ai-radius: 14px;
   }
 }
 
-.search-expanded h1[satAppHeaderTitle] {
+.search-expanded h1[satAppHeaderTitle],
+.search-expanded .app-shell-page-title {
   display: block;
   position: absolute;
   width: 1px;
@@ -886,4 +896,15 @@ $ai-radius: 14px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+// A page's own title (a collection's name with its back arrow and pencil) keeps its heading for
+// assistive technology while search is open, but its controls are hidden, so nothing invisible can
+// be focused.
+.search-expanded .app-shell-page-title {
+  button,
+  input,
+  form {
+    display: none;
+  }
 }

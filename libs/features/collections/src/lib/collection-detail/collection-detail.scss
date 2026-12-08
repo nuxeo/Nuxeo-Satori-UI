@@ -1,7 +1,7 @@
 :host {
   display: block;
   height: 100%;
-  background: #fff;
+  background: var(--mat-sys-surface);
 }
 
 .collection-page {
@@ -47,539 +47,317 @@
   }
 }
 
-// Header
-.collection-header {
-  --nxs-folder-header-heading-size: 16px;
-  padding: 12px 24px;
-  border-bottom: 1px solid #e0e0e0;
-  flex-shrink: 0;
-}
+// ── The View tab, as the design prototype draws it ─────────────────────────────────────────────
+// (.workspace-intro, .coll-tools-actions, .doc-list, .list, .list-row, .coll-empty)
 
-.header-path-row {
+// The page fills its space: the intro row at the top, then the list, which takes what is left and
+// scrolls its rows inside itself with the pager under it, as in the prototype.
+.view {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #888;
-  margin-top: 2px;
-}
-
-.collection-breadcrumbs {
-  min-width: 0;
-
-  ::ng-deep nxs-breadcrumbs,
-  ::ng-deep .sat-breadcrumbs-nav {
-    font: inherit;
-    color: inherit;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .sat-breadcrumbs-chevron {
-    display: none;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .sat-breadcrumbs-list li:not(:last-child)::after {
-    content: '›';
-    margin-left: 4px;
-    color: currentColor;
-    opacity: 0.75;
-    line-height: 1;
-  }
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-
-  button {
-    color: #555;
-
-    &:hover {
-      color: var(--mat-sys-on-surface);
-    }
-
-    &[disabled] {
-      color: #ccc;
-    }
-  }
-}
-
-// Tabs
-.collection-tabs {
   flex: 1;
-  display: flex;
   flex-direction: column;
+  min-height: 0;
+  background: var(--mat-sys-surface);
+}
+
+// The intro row: 64px high at least, 12px 32px, what the collection is at the start and what can be
+// done to the ticked files at the end.
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: 12px 32px;
+}
+
+.subtitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+
+  // The info button takes the neutral-container colour the prototype gives its icon buttons.
+  nxs-rich-tooltip {
+    --mat-icon-button-icon-color: var(
+      --sat-sys-on-neutral-container,
+      var(--mat-sys-on-surface-variant)
+    );
+  }
+
+  // The panel the button opens (prototype .rich-tip): a 12px radius and a 0 2px 8px shadow at 24%, a
+  // 16px/500 title 8px above 14px text on a 20px line. Its two paragraphs are two lines.
+  ::ng-deep .nxs-rich-tooltip__panel.nxs-rich-tooltip__panel {
+    border-radius: 12px;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--mat-sys-shadow) 24%, transparent);
+  }
+
+  ::ng-deep .nxs-rich-tooltip__heading.nxs-rich-tooltip__heading {
+    margin-block-end: 8px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  ::ng-deep .nxs-rich-tooltip__content.nxs-rich-tooltip__content {
+    line-height: 20px;
+    white-space: pre-line;
+  }
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+}
+
+// Outlined buttons: 40px high, 14px/500, a 20px radius, the primary colour on a 1px outline.
+.tool {
+  --mat-button-outlined-container-height: 40px;
+  --mat-button-outlined-label-text-size: 14px;
+  --mat-button-outlined-label-text-weight: 500;
+  --mat-button-outlined-label-text-color: var(--mat-sys-primary);
+  --mat-button-outlined-outline-color: var(--mat-sys-outline);
+  --mat-button-outlined-container-shape: 20px;
+  --mat-button-outlined-outline-width: 1px;
+  --mat-button-outlined-horizontal-padding: 20px;
+
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+// The list starts flush under the intro row with 32px at the sides and 24px under it.
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 32px 24px;
+}
+
+.members-list {
+  flex: 1;
   min-height: 0;
 }
 
-::ng-deep .collection-tabs {
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-tab-header {
-    border-bottom: 1px solid #e0e0e0;
-    padding-left: 24px;
-  }
+// "Skip to pagination": out of sight until it has focus, then a small button at the list's top left
+// (prototype .skip-link).
+.skip-link {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 40px;
+  z-index: 3;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-tab-labels {
-    gap: 8px;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-tab-body-wrapper {
-    flex: 1;
-    overflow: hidden;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-tab-body-content {
-    overflow: auto;
+  &:focus {
+    width: auto;
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 16px;
+    background: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
+    clip-path: none;
+    font: inherit;
+    font-size: 14px;
   }
 }
 
-.tab-content {
-  padding: 20px 24px;
-}
-
-.tab-loading {
-  display: flex;
-  justify-content: center;
-  padding: 48px 0;
-}
-
-.tab-empty {
+// An empty collection: a low-surface block, 12px radius, 64px 24px of room, centred.
+.empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 48px 0;
-  color: #999;
-  gap: 8px;
+  gap: 12px;
+  padding: 64px 24px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface-variant);
+  text-align: center;
 
-  .empty-icon {
-    font-size: 48px;
-    width: 48px;
-    height: 48px;
+  // The icon in the secondary colour, the heading 20px/500, and the text 14px in a 440px column.
+  ::ng-deep .nxs-empty-state__icon.nxs-empty-state__icon {
+    color: var(--mat-sys-on-surface-variant);
   }
 
-  p {
-    font-size: 14px;
+  ::ng-deep .nxs-empty-state__heading.nxs-empty-state__heading {
     margin: 0;
+    color: var(--mat-sys-on-surface);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: normal;
+  }
+
+  ::ng-deep .nxs-empty-state__message.nxs-empty-state__message {
+    max-width: 440px;
+    margin: 0 0 8px;
+    font-size: 14px;
   }
 }
 
-.tab-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 64px 0;
-  color: #bbb;
-  gap: 8px;
-
-  mat-icon {
-    font-size: 48px;
-    width: 48px;
-    height: 48px;
-  }
-
-  p {
-    font-size: 14px;
-    margin: 0;
-  }
-}
-
-// Results
-.result-count {
+// The folder under a member's name: 13px, the primary colour, a link.
+.location {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
   font-size: 13px;
-  color: #666;
-  padding-bottom: 12px;
-}
-
-.members-table-wrapper {
-  background: #fff;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  overflow: auto;
-}
-
-.members-table {
-  width: 100%;
-  border-collapse: collapse;
-
-  thead {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-  }
-
-  th {
-    text-align: left;
-    padding: 12px 16px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #555;
-    background: #fafafa;
-    border-bottom: 1px solid #e0e0e0;
-  }
-
-  td {
-    padding: 10px 16px;
-    font-size: 13px;
-    color: #333;
-    border-bottom: 1px solid #f5f5f5;
-  }
-
-  .col-title {
-    width: 45%;
-  }
-
-  .col-modified {
-    width: 25%;
-  }
-
-  .col-contributor {
-    width: 30%;
-  }
-}
-
-.member-row {
-  transition: background-color 0.15s;
+  line-height: 18px;
+  text-align: start;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 
   &:hover {
-    background: #f8f9fe;
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    border-radius: 4px;
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
   }
 }
 
-.cell-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.doc-thumb {
-  width: 24px;
-  height: 24px;
-  border-radius: 3px;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.doc-icon {
-  font-size: 20px;
-  width: 20px;
-  height: 20px;
-  color: #ffa726;
-  flex-shrink: 0;
-}
-
-.doc-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cell-contributor {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.contributor-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #e65100;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-// Permissions tab
-.permissions-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 20px 24px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.perm-section {
-  background: #fff;
-  border: 1px solid #e8e8e8;
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.perm-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.perm-section-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--mat-sys-on-surface);
-}
-
-.perm-action-btn {
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: none;
-}
-
-.perm-info-bar {
-  display: flex;
-  gap: 12px;
-  padding: 14px 20px;
-  background: #fafafa;
-  border-bottom: 1px solid #f0f0f0;
-
-  .perm-info-accent {
-    width: 3px;
-    min-height: 100%;
-    background: #ef5350;
-    border-radius: 2px;
-    flex-shrink: 0;
+// ── The members list, dressed as the prototype's `.list` ───────────────────────────────────────
+// `nxs-document-list` is a Material table, which the prototype draws as grid rows: a white container
+// with a 12px radius, a 40px header on the low surface (12px/500), and rows with 10px 20px of room,
+// a 1px divider between them and the columns 40px, free, 140px and 96px, 16px apart. The list itself is
+// not changed; this dresses it from outside, and names the list's own classes to outrank its rules.
+.members-list ::ng-deep {
+  .nxs-document-list__scroller {
+    overflow: clip;
+    border: 0;
+    border-radius: 12px;
+    background: var(--mat-sys-surface-container-lowest);
   }
 
-  p {
-    margin: 0;
-    font-size: 13px;
-    color: #555;
-    line-height: 1.5;
-  }
-}
+  .nxs-document-list__table {
+    display: block;
+    width: 100%;
+    background: transparent;
 
-.perm-empty {
-  padding: 24px 20px;
-  text-align: center;
-  font-size: 13px;
-  color: #999;
-}
+    thead,
+    tbody {
+      display: block;
+    }
 
-.perm-table {
-  width: 100%;
-  border-collapse: collapse;
+    tr.mat-mdc-header-row,
+    tr.mat-mdc-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 140px 96px;
+      align-items: center;
+      column-gap: 16px;
+      box-sizing: border-box;
+      padding-inline: 20px;
+    }
 
-  th {
-    text-align: left;
-    padding: 10px 20px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #555;
-    background: #fafafa;
-    border-bottom: 1px solid #e8e8e8;
-  }
+    tr.mat-mdc-header-row:has(> .nxs-document-list__select),
+    tr.mat-mdc-row:has(> .nxs-document-list__select) {
+      grid-template-columns: 40px minmax(0, 1fr) 140px 96px;
+    }
 
-  td {
-    padding: 12px 20px;
-    font-size: 13px;
-    color: #333;
-    border-bottom: 1px solid #f5f5f5;
-  }
+    tr.mat-mdc-header-row {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      height: 40px;
+      min-height: 40px;
+      background: var(--mat-sys-surface-container-low);
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 12px;
+      font-weight: 500;
+    }
 
-  tbody tr:hover {
-    background: #f8f9fe;
-  }
+    tr.mat-mdc-row {
+      height: auto;
+      min-height: 52px;
+      padding-block: 10px;
+      border-top: 1px solid var(--mat-sys-outline-variant);
+      font-size: 14px;
 
-  tbody tr:last-child td {
-    border-bottom: none;
-  }
-}
+      &:first-child {
+        border-top: 0;
+      }
 
-.perm-row-actions {
-  text-align: right;
-  white-space: nowrap;
+      // The prototype draws no hover colour: only a ticked row is coloured.
+      &:hover {
+        background: transparent;
+      }
+    }
 
-  button {
-    color: #999;
+    tr.mat-mdc-row.nxs-document-list__row--selected,
+    tr.mat-mdc-row.nxs-document-list__row--selected:hover {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
 
-    &:hover {
-      color: #555;
+    th.mat-mdc-header-cell,
+    td.mat-mdc-cell {
+      display: block;
+      height: auto;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      position: static;
+    }
+
+    td.mat-mdc-cell {
+      color: var(--mat-sys-on-surface-variant);
+      white-space: nowrap;
+    }
+
+    td.mat-column-title {
+      color: var(--mat-sys-on-surface);
+    }
+
+    tr.mat-mdc-row.nxs-document-list__row--selected td.mat-mdc-cell {
+      color: inherit;
+    }
+
+    // The checkbox's box is 18px inside a 40px target; the prototype's box starts at the row's padding.
+    .nxs-document-list__select {
+      width: auto;
+
+      .mat-mdc-checkbox {
+        margin-inline-start: -11px;
+      }
     }
   }
-}
 
-// History tab
-.history-container {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.history-filters {
-  padding: 16px 20px 8px;
-  background: #fff;
-  border-bottom: 1px solid #e0e0e0;
-  flex-shrink: 0;
-}
-
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.filter-field {
-  flex: 1;
-
-  &--wide {
-    flex: 1;
+  // The name: the icon, then the name over the folder, 12px apart, and the name a link.
+  .nxs-document-list__title {
+    gap: 12px;
   }
 
-  // A date input says why its text is not a date there, so only the plain fields lose it.
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  &:not(nxs-date-input) ::ng-deep .mat-mdc-form-field-subscript-wrapper {
-    display: none;
+  .nxs-document-list__name {
+    gap: 0;
   }
 
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .mat-mdc-text-field-wrapper {
-    padding: 0 12px;
+  // The name is a 24px line (the icon's height) over the 13px folder line, 18px, so a two-line name
+  // is 42px, as in the prototype.
+  .nxs-document-list__open {
+    color: var(--mat-sys-primary);
+    line-height: 24px;
+
+    &:hover {
+      text-decoration: underline;
+    }
   }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .mat-mdc-form-field-infix {
-    min-height: 40px;
-    padding-top: 8px !important;
-    padding-bottom: 8px !important;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .mat-mdc-floating-label {
-    font-size: 13px;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .mdc-text-field--outlined .mdc-notched-outline .mdc-notched-outline__leading,
-  ::ng-deep .mdc-text-field--outlined .mdc-notched-outline .mdc-notched-outline__notch,
-  ::ng-deep .mdc-text-field--outlined .mdc-notched-outline .mdc-notched-outline__trailing {
-    border-color: #d0d0d0;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep input.mat-mdc-input-element {
-    font-size: 13px;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .mat-mdc-select-trigger {
-    font-size: 13px;
-  }
-}
-
-.history-loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 40px;
-  flex: 1;
-}
-
-.history-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-  color: #999;
-  gap: 8px;
-  flex: 1;
-
-  mat-icon {
-    font-size: 40px;
-    width: 40px;
-    height: 40px;
-  }
-
-  p {
-    font-size: 14px;
-    margin: 0;
-  }
-}
-
-.history-table-wrapper {
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-}
-
-.history-table {
-  width: 100%;
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-header-cell {
-    font-weight: 600;
-    font-size: 12px;
-    color: #555;
-    background: #fafafa;
-    border-bottom: 2px solid #e0e0e0;
-    padding: 12px 16px;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-cell {
-    font-size: 13px;
-    color: #333;
-    padding: 10px 16px;
-    border-bottom: 1px solid #f0f0f0;
-  }
-
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mat-mdc-row:hover {
-    background: #f8f9fe;
-  }
-}
-
-.user-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.comment-cell {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.state-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--mat-sys-on-primary-container);
-  background: var(--mat-sys-primary-container);
-  text-transform: capitalize;
-}
-
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-::ng-deep .history-container .mat-mdc-paginator {
-  flex-shrink: 0;
-  border-top: 1px solid #e0e0e0;
-  font-size: 12px;
-}
-
-// The highlighted padlock Web UI shows on a locked document, only where the user may unlock it.
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-.header-actions button.lock-toggle--active:not(.mat-mdc-button-disabled) {
-  color: var(--mat-sys-primary);
 }

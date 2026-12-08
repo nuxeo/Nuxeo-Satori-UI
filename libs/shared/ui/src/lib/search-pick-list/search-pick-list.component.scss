@@ -1,0 +1,122 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.search {
+  width: 100%;
+}
+
+// The list scrolls inside the dialog: at most 320px or 40% of the window, on the lowest surface,
+// with a 12px radius (design prototype, .coll-pick-list).
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 40vh);
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// Every row is at least 56px high with 16px at the sides, and the whole row is the checkbox's label.
+.row,
+.create {
+  min-height: 56px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+  }
+}
+
+.check {
+  width: 100%;
+}
+
+.content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: 14px;
+}
+
+.meta {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+}
+
+// The "Create “…”" row: the primary colour, 500 weight, first in the list.
+.create {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.empty.empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+}
+
+// A line that is always there, so a message appearing does not move the dialog's buttons.
+.status.status {
+  min-height: 20px;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 13px;
+}

@@ -91,12 +91,40 @@ describe('AppShellComponent — the side nav drawer follows the route (NXSAT-811
   });
 
   it('keeps each of the drawers that open documents', () => {
-    for (const path of ['/clipboard', '/recently-viewed', '/collections', '/documents', '/tasks']) {
+    for (const path of ['/clipboard', '/recently-viewed', '/documents', '/tasks']) {
       open(path);
       navigatedTo('/browse/default-domain/workspaces/QA287');
       expect(component.activeDrawerItem()?.path).withContext(`${path} drawer`).toBe(path);
       expect(component.drawerOpen()).withContext(`${path} drawer open`).toBe(true);
     }
+  });
+
+  // Collections has no drawer since NXSAT-863: its page is the list of collections.
+  it('goes straight to the Collections page, with no drawer', () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    const item = navItem('/collections');
+    expect(item.hasDrawer).toBeFalsy();
+
+    component.onNavClick(item, new Event('click'));
+
+    expect(navigate).toHaveBeenCalledWith('/collections');
+    expect(component.drawerOpen()).toBe(false);
+    expect(component.activeDrawerItem()).toBeNull();
+  });
+
+  it('closes a drawer that was open when Collections is chosen', () => {
+    spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    open('/favorites');
+
+    component.onNavClick(navItem('/collections'), new Event('click'));
+
+    expect(component.drawerOpen()).toBe(false);
+    expect(component.activeDrawerItem()).toBeNull();
+  });
+
+  it('does not open a drawer for a route into Collections', () => {
+    navigatedTo('/collections/abc');
+    expect(component.drawerOpen()).toBe(false);
   });
 
   it('keeps Personal Space open when its route redirects into Browse', () => {

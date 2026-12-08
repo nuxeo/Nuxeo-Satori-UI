@@ -3,7 +3,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { catchError, forkJoin, of } from 'rxjs';
 
 import {
   BrowseContextService,
@@ -175,51 +174,37 @@ export class BulkAddToClipboardActionService implements ExtensionActionHandler {
   }
 }
 
-/** Add every selected document to a collection chosen in the dialog. */
+/**
+ * Put the selected documents in collections, chosen in the Add-to-collection picker. The picker
+ * makes each change as it is ticked and says what happened, so nothing is left to do afterwards.
+ */
 @Injectable({ providedIn: 'root' })
 export class BulkAddToCollectionActionService implements ExtensionActionHandler {
   private readonly selection = inject(SelectionService);
-  private readonly translate = inject(TranslateService);
   private readonly dialog = inject(MatDialog);
+  private readonly translate = inject(TranslateService);
   private readonly snackBar = inject(MatSnackBar);
-  private readonly detail = inject(DocumentDetailService);
-  private readonly destroyRef = inject(DestroyRef);
 
   execute(): void {
     const selected = this.selection.selectedItems();
-    if (selected.length === 0) return;
+    if (selected.length === 0) {
+      // As in the design: nothing to put in a collection, so say so instead of opening the picker.
+      this.snackBar.open(
+        this.translate.instant('app.message.select-a-file-first'),
+        this.translate.instant('common.dismiss'),
+        { duration: 3000 },
+      );
+      return;
+    }
 
     void import('@agentic-ui/feature-document-detail').then(
       ({ AddToCollectionDialogComponent }) => {
-        this.dialog
-          .open(AddToCollectionDialogComponent, { width: '440px', autoFocus: false })
-          .afterClosed()
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe((collectionId: string | undefined) => {
-            if (!collectionId) return;
-
-            forkJoin(
-              selected.map((item) =>
-                this.detail.addToCollection(item.id, collectionId).pipe(catchError(() => of(null))),
-              ),
-            )
-              .pipe(takeUntilDestroyed(this.destroyRef))
-              .subscribe((results) => {
-                const success = results.filter((result) => !!result).length;
-                this.snackBar.open(
-                  this.translate.instant(
-                    success === 1
-                      ? 'common.count.added-to-collection-one'
-                      : 'common.count.added-to-collection-many',
-                    { count: success },
-                  ),
-                  this.translate.instant('common.dismiss'),
-                  {
-                    duration: 3000,
-                  },
-                );
-              });
-          });
+        this.dialog.open(AddToCollectionDialogComponent, {
+          width: '480px',
+          data: {
+            documents: selected.map((item) => ({ id: item.id, title: item.name })),
+          },
+        });
       },
     );
   }

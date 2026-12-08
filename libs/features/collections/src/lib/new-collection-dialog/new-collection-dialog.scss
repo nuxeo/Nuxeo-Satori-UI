@@ -1,0 +1,16 @@
+// The field's label floats on its top border, above the field, and the dialog's content area clips
+// what is outside it, so the field starts 8px down to give the label room.
+.name-field {
+  width: 100%;
+  margin-top: 8px;
+}
+
+// A line that is always there, so an error appearing does not move the dialog's buttons.
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.error.error {
+  min-height: 20px;
+  margin: 4px 0 0;
+  color: var(--sat-sys-on-important-container, var(--mat-sys-error));
+  font-size: 13px;
+}

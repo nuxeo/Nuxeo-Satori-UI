@@ -96,9 +96,10 @@ export class SearchSession {
   private readonly attempt = signal(0);
   private readonly pageIndexSignal = signal(0);
   private readonly pageSizeSignal = signal(SEARCH_PAGE_SIZE);
-  readonly pageSize = this.pageSizeSignal.asReadonly();
   /** The page on screen, from zero. */
   readonly pageIndex = this.pageIndexSignal.asReadonly();
+  /** How many results a page holds: `SEARCH_PAGE_SIZE` until the user picks another size. */
+  readonly pageSize = this.pageSizeSignal.asReadonly();
 
   /** The request the current filters, quick filters, sort and page make. */
   readonly request = computed<SearchQueryParams>(() => ({
@@ -184,9 +185,10 @@ export class SearchSession {
     this.pageIndexSignal.set(Math.max(0, Math.floor(pageIndex)));
   }
 
-  setPageSize(pageSize: number): void {
-    if (![25, 40, 50, 100].includes(pageSize)) return;
-    this.pageSizeSignal.set(pageSize);
+  /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
+  setPageSize(size: number): void {
+    if (!Number.isFinite(size) || size < 1 || size === this.pageSizeSignal()) return;
+    this.pageSizeSignal.set(Math.floor(size));
     this.setPageIndex(0);
   }
 
