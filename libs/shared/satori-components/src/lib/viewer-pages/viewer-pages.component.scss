@@ -1,0 +1,96 @@
+// Sizes from the UX prototype's thumbnails column (`.pv-thumbs`, `.pv-thumb`, `.pv-thumb-sheet`).
+// The UX guide does not measure this rail yet ("Not yet measured"), so these are the prototype's
+// numbers, to be confirmed with the designer. Where the column sits and whether it is open is the
+// viewer shell's job.
+:host {
+  display: block;
+  block-size: 100%;
+}
+
+.nxs-viewer-pages__column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  inline-size: 144px;
+  block-size: 100%;
+  padding-block: 16px;
+  overflow: auto;
+  border-inline-end: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.nxs-viewer-pages__thumb {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 0;
+  // The prototype's 6px; the only 6px token is the menu's, which names a different thing.
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) calc(var(--nxs-state-hover-opacity) * 100%),
+      transparent
+    );
+  }
+
+  // A button shows its ring however it was focused. The standalone `:focus` twin is what IBM
+  // Equal Access reads (AGENTS/08, pattern 17).
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: 0;
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: 0;
+  }
+}
+
+.nxs-viewer-pages__thumb--selected,
+.nxs-viewer-pages__thumb--selected:hover {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+// The sheet a page image sits on: a page's proportions, the paper colour of the document area.
+.nxs-viewer-pages__sheet {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 80px;
+  block-size: 104px;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+  transition: rotate 160ms ease;
+}
+
+.nxs-viewer-pages__sheet > :first-child {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nxs-viewer-pages__sheet {
+    transition: none;
+  }
+}
+
+// The prototype's narrow column.
+@media (max-width: 900px) {
+  .nxs-viewer-pages__column {
+    inline-size: 112px;
+  }
+}

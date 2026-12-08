@@ -851,6 +851,8 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.viewer-controls.zoom": "Zoom",
   "satori-components.viewer-controls.zoom-in": "Zoom in",
   "satori-components.viewer-controls.zoom-out": "Zoom out",
+  "satori-components.viewer-pages.go-to-page": "Go to page {{ page }}",
+  "satori-components.viewer-pages.label": "Pages",
   "satori-components.vocabulary-select.failed": "Could not load the list. Open it again to try again.",
   "search.workspace.any-time": "Any time",
   "search.workspace.apply": "Apply",

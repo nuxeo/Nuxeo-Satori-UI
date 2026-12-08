@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-201 exported symbol(s).
+209 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -229,6 +229,7 @@ const NXS_STORYBOARD_ID = "nxs.components.storyboard";
 const NXS_TASK_DETAIL_ID = "nxs.components.taskDetail";
 const NXS_TOAST_DURATION = 4000;
 const NXS_TRASH_LIST_ID = "nxs.components.trashList";
+const NXS_VIEWER_READING_LINE = 0.35;
 const NXS_VIEWER_ZOOM_DEFAULT = 100;
 interface NxsActionBarInputs {
     readonly actions: InputSignal<readonly NxsToolbarAction[]>;
@@ -3585,8 +3586,69 @@ class NxsViewerControlsComponent {
     }, never, never, true, never>;
     }
 }
+interface NxsViewerPageThumbnailContext {
+    readonly $implicit: number;
+    readonly page: number;
+    }
+}
+class NxsViewerPageThumbnailDirective {
+    readonly template: TemplateRef<NxsViewerPageThumbnailContext>;
+    static ngTemplateContextGuard(_directive: NxsViewerPageThumbnailDirective, _context: unknown): _context is NxsViewerPageThumbnailContext;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerPageThumbnailDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsViewerPageThumbnailDirective, "ng-template[nxsViewerPageThumbnail]", never, {}, {}, never, never, true, never>;
+    }
+}
+class NxsViewerPagesComponent {
+    readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly selectedPages: import("@angular/core").InputSignal<readonly number[]>;
+    readonly rotations: import("@angular/core").InputSignal<ReadonlyMap<number, number>>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly selectionChange: import("@angular/core").OutputEmitterRef<readonly number[]>;
+    readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
+    protected readonly thumbnail: import("@angular/core").Signal<NxsViewerPageThumbnailDirective | undefined>;
+    protected readonly pages: import("@angular/core").Signal<number[]>;
+    protected readonly selected: import("@angular/core").Signal<Set<number>>;
+    protected readonly ownLabel: import("@angular/core").Signal<string>;
+    protected rotationOf(page: number): number;
+    protected choose(page: number, event: MouseEvent): void;
+    select(page: number, mode?: NxsViewerSelectionMode): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerPagesComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerPagesComponent, "nxs-viewer-pages", never, {
+    "pageCount": {
+    "alias": "pageCount";
+    "required": false;
+    "isSignal": true;
+    };
+    "page": {
+    "alias": "page";
+    "required": false;
+    "isSignal": true;
+    };
+    "selectedPages": {
+    "alias": "selectedPages";
+    "required": false;
+    "isSignal": true;
+    };
+    "rotations": {
+    "alias": "rotations";
+    "required": false;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "selectionChange": "selectionChange";
+    "pageChange": "pageChange";
+    }, ["thumbnail"], never, true, never>;
+    }
+}
 type NxsViewerRotation = 0 | 90 | 180 | 270;
 type NxsViewerRotations = ReadonlyMap<number, NxsViewerRotation>;
+type NxsViewerSelectionMode = 'range' | 'single' | 'toggle';
 type NxsVocabularyLabel = (directory: string, id: string) => string;
 class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, DoCheck {
     readonly directory: import("@angular/core").InputSignal<string>;
@@ -3706,6 +3768,9 @@ function nxsSearchFiltersToSavedParams(filters: NxsSearchFilters): Record<string
 function nxsTermOptions(aggregation: AggregateResult | undefined, selected: readonly string[]): NxsFacetOption[];
 function nxsToggleFavorite(documents: Pick<DocumentDetailService, 'addToFavorites' | 'removeFromFavorites'>, documentId: string, favorite: boolean): Observable<boolean>;
 function nxsVersionLabel(doc: NuxeoDocument): string;
+function nxsViewerPageAtReadingLine(pageTops: readonly number[], areaTop: number, areaHeight: number): number;
+function nxsViewerSelectPages(selected: Iterable<number>, clicked: number, currentPage: number, pageCount: number, mode: NxsViewerSelectionMode): readonly number[];
+function nxsViewerSelectionForPage(selected: Iterable<number>, currentPage: number, pageCount: number): readonly number[];
 function nxsVisibleText(text: string | null | undefined): string;
 function provideNxsComponents(): EnvironmentProviders;
 function provideNxsTagWrites(): Provider;

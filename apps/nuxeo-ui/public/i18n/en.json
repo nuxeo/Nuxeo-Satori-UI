@@ -2146,6 +2146,10 @@
       "first": "First page",
       "last": "Last page"
     },
+    "viewer-pages": {
+      "label": "Pages",
+      "go-to-page": "Go to page {{ page }}"
+    },
     "permissions-panel": {
       "add": "Add",
       "all-permissions": "All permissions",

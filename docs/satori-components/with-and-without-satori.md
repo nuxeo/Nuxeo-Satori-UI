@@ -453,6 +453,19 @@ The same range and Previous and Next buttons in both; the theme sets the type an
 
 The bar under the full-screen viewer: page thumbnails, Previous and Next page, the page number, zoom, rotate and full screen. The same component in both; the theme sets the type, the icon buttons and the surface. The icons are Satori's under either theme.
 
+### Viewer pages
+
+| Field           | Value                          |
+| --------------- | ------------------------------ |
+| Component       | `NxsViewerPagesComponent`      |
+| Registered ID   | —                              |
+| With Satori     | Same component; theme only     |
+| Storybook story | `media-viewer-pages--document` |
+
+![Viewer pages: without Satori on the left, with Satori on the right](viewer-pages-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The column of page thumbnails beside the document in the full-screen viewer, labelled "Pages". The same component in both; the theme sets the type, the surface and the selected pages' colour.
+
 ### Document list
 
 | Field           | Value                                   |
@@ -1075,6 +1088,7 @@ The components in the library today:
 | Date input                      | —                                                                                                                            | Same component; theme only   |
 | Pager                           | —                                                                                                                            | Same component; theme only   |
 | Viewer controls                 | —                                                                                                                            | Same component; theme only   |
+| Viewer pages                    | —                                                                                                                            | Same component; theme only   |
 | Document list                   | —                                                                                                                            | Same component; theme only   |
 | Document tree                   | —                                                                                                                            | Same component; theme only   |
 | Rename dialog                   | —                                                                                                                            | Same component; theme only   |
