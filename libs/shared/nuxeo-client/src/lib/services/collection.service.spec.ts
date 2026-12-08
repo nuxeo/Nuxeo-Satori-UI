@@ -141,8 +141,9 @@ describe('CollectionService', () => {
     it('also asks the title’s full-text index for every typed word, which ignores case', async () => {
       const pending = firstValueFrom(service.findFiles('INVOICE contract-2026'));
       const req = httpMock.expectOne((r) => r.url === URL);
+      // The words as typed, and the same with the last one as a prefix, for a word still being typed.
       expect(req.request.params.get('query')).toContain(
-        "OR ecm:fulltext.dc:title = 'INVOICE* contract* 2026*')",
+        "OR ecm:fulltext.dc:title = 'INVOICE contract 2026' OR ecm:fulltext.dc:title = 'INVOICE contract 2026*')",
       );
       req.flush({ entries: [], totalSize: 0 });
       await pending;

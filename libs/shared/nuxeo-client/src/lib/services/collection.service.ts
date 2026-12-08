@@ -197,8 +197,13 @@ export class CollectionService {
       text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[%_]/g, '\\$&');
     // Words only: the full-text syntax has operators and quotes the user did not mean.
     const words = typed.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    // Every word as typed (the index stems them, so "versions" finds "Version"), and the same with
+    // the last word as a prefix, for a word still being typed. A star on a stemmed word that was
+    // typed in full finds nothing, which is why the plain form is there as well.
+    const plain = words.map(quote).join(' ');
+    const prefix = [...words.slice(0, -1).map(quote), `${quote(words.at(-1) ?? '')}*`].join(' ');
     const fullText = words.length
-      ? ` OR ecm:fulltext.dc:title = '${words.map((word) => `${quote(word)}*`).join(' ')}'`
+      ? ` OR ecm:fulltext.dc:title = '${plain}' OR ecm:fulltext.dc:title = '${prefix}'`
       : '';
     const clauses = [
       'ecm:isTrashed = 0',

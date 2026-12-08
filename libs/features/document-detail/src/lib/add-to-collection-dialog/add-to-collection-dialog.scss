@@ -5,7 +5,9 @@
 }
 
 // Which file or how many files are being put in collections.
-.subtitle {
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.subtitle.subtitle {
   margin: 0 0 12px;
   overflow: hidden;
   color: var(--mat-sys-on-surface-variant);

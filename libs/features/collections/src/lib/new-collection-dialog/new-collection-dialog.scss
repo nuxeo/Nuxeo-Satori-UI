@@ -6,7 +6,9 @@
 }
 
 // A line that is always there, so an error appearing does not move the dialog's buttons.
-.error {
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.error.error {
   min-height: 20px;
   margin: 4px 0 0;
   color: var(--sat-sys-on-important-container, var(--mat-sys-error));

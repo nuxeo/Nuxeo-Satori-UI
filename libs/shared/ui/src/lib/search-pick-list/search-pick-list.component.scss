@@ -104,7 +104,9 @@
   }
 }
 
-.empty {
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.empty.empty {
   margin: 0;
   padding: 16px;
   color: var(--mat-sys-on-surface-variant);
@@ -112,7 +114,7 @@
 }
 
 // A line that is always there, so a message appearing does not move the dialog's buttons.
-.status {
+.status.status {
   min-height: 20px;
   margin: 0;
   color: var(--mat-sys-on-surface-variant);

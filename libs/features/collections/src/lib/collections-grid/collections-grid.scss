@@ -24,7 +24,9 @@
   padding: 12px 32px;
 }
 
-.subtitle {
+// A paragraph's margin comes from the theme at `html[data-app-theme] .mat-typography p` (0,2,2), which a
+// single class here (0,2,0) loses to, so the class is doubled to (0,3,0) to keep this margin.
+.subtitle.subtitle {
   margin: 0;
   color: var(--mat-sys-on-surface-variant);
   font-size: 14px;
@@ -148,7 +150,7 @@
   }
 }
 
-.footnote {
+.footnote.footnote {
   margin: 16px 0 0;
   color: var(--mat-sys-on-surface-variant);
   font-size: 13px;
