@@ -152,6 +152,23 @@ describe('NxsViewerControlsComponent', () => {
     ]);
   });
 
+  it('uses the Satori icon whose glyph the prototype draws for each control', () => {
+    // Matched by SVG path against @hylandsoftware/satori-icons: the prototype's thumbnails glyph
+    // is `grid_view`, not Satori's `thumbnails`. Full screen has no exact Satori match.
+    const icons = fixture.debugElement
+      .queryAll(By.directive(MatIcon))
+      .map((node) => node.injector.get(MatIcon).svgIcon);
+    expect(icons).toEqual([
+      'grid_view',
+      'chevron_up',
+      'chevron_down',
+      'zoom_in',
+      'zoom_out',
+      'rotate_right',
+      'fullscreen',
+    ]);
+  });
+
   it('shows the page, the page count and the zoom', () => {
     expect(pageField().value).toBe('3');
     expect(q('.nxs-viewer-controls__of')?.textContent?.trim()).toBe('of 6');
