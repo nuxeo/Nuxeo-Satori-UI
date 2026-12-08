@@ -3592,6 +3592,7 @@ class AppExtensionsService {
     registerRules(evaluators: Readonly<Record<string, ExtensionRuleEvaluator>>): void;
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
     evaluateRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext): boolean;
+    evaluateOptInRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext, setting: string): boolean;
     inventory(): Readonly<Record<string, readonly string[]>>;
     static ɵfac: i0.ɵɵFactoryDeclaration<AppExtensionsService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
@@ -3787,6 +3788,7 @@ class ExtensionRuleRegistry {
     registeredRuleIds(): readonly string[];
     has(id: string): boolean;
     evaluate(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext): boolean;
+    evaluateOptIn(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext, reportInvalid: (reason: string) => void): boolean;
     static ɵfac: i0.ɵɵFactoryDeclaration<ExtensionRuleRegistry, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
@@ -3902,12 +3904,13 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-319 exported symbol(s).
+320 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
 const ADMIN_ACCESS_CHECKS: InjectionToken<AdminAccessChecks>;
 const ARENDER_CONFIG: InjectionToken<ARenderConfig | null>;
+const ARENDER_PREPARE_SESSION: InjectionToken<() => Observable<boolean>>;
 interface ARenderConfig {
     viewerOrigin: string;
     nuxeoInternalUrl: string;
@@ -5505,6 +5508,11 @@ class DocumentViewerComponent {
     readonly viewerDocUid: import("@angular/core").InputSignal<string>;
     readonly annotationsTab: import("@angular/core").InputSignal<boolean>;
     readonly preferARender: import("@angular/core").InputSignal<boolean>;
+    readonly arenderLoading: import("@angular/core").InputSignal<boolean>;
+    readonly retryARenderClicked: import("@angular/core").OutputEmitterRef<void>;
+    readonly standardPreview: import("@angular/core").WritableSignal<boolean>;
+    readonly enhancedViewerRequested: import("@angular/core").Signal<boolean>;
+    retryARender(): void;
     readonly showMainFileControls: import("@angular/core").InputSignal<boolean>;
     readonly mainFileActionInProgress: import("@angular/core").InputSignal<string | null>;
     readonly downloadClicked: import("@angular/core").OutputEmitterRef<void>;
@@ -5670,6 +5678,11 @@ class DocumentViewerComponent {
     "required": false;
     "isSignal": true;
     };
+    "arenderLoading": {
+    "alias": "arenderLoading";
+    "required": false;
+    "isSignal": true;
+    };
     "showMainFileControls": {
     "alias": "showMainFileControls";
     "required": false;
@@ -5681,6 +5694,7 @@ class DocumentViewerComponent {
     "isSignal": true;
     };
     }, {
+    "retryARenderClicked": "retryARenderClicked";
     "downloadClicked": "downloadClicked";
     "openWithDriveClicked": "openWithDriveClicked";
     "previewClicked": "previewClicked";

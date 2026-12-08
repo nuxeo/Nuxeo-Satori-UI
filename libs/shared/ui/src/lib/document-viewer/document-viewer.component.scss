@@ -23,6 +23,21 @@
 }
 
 /* ─── Content area ─── */
+.viewer-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  color: var(--mat-sys-on-surface);
+  background: var(--mat-sys-surface);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  span {
+    flex: 1 1 240px;
+  }
+}
+
 .viewer-content {
   flex: 1;
   display: flex;
@@ -445,7 +460,9 @@
   }
 }
 
-.picture-card-title {
+/* Scoped under the card: the theme's `html[data-app-theme] .mat-typography h4` outranks a single
+   class, and drew every card title as a 32px display title. */
+.picture-card > .picture-card-title {
   font-size: 13px;
   font-weight: 600;
   color: var(--document-viewer-on-light-strip);

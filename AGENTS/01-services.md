@@ -503,6 +503,19 @@ Removed in NXSAT-312, with no replacement: `loadBootstrap()`, `loadManifest()`, 
 
 ---
 
+## AppExtensionsService (`libs/shared/extensions/src/lib/app-extensions.service.ts`)
+
+Import: `@nuxeo/satori-platform/extensions`.
+
+- `evaluateRule(rule, context): boolean` keeps the documented visibility-rule semantics:
+  unknown non-security rule IDs permit.
+- `evaluateOptInRule(rule, context, setting): boolean` evaluates an explicit feature opt-in.
+  Unknown rules, invalid nested references, excessive nesting and evaluator failures deny the
+  whole opt-in. It reports the setting and reason once per distinct refusal in the page session
+  through the `[agentic-ui-extensions]` console channel. Used by `app.tabs.view.preferARender`.
+
+---
+
 ## NxsToastService (`libs/shared/satori-components/src/lib/toast/toast.service.ts`)
 
 The core slice's one toast (NXSAT-308), over Material's `MatSnackBar`. Import:
@@ -551,6 +564,13 @@ return `previewerUrl` from the response, after checking it against `viewerOrigin
 allow-list. The client cannot build the URL itself: NEV requires a `documentId` parameter carrying
 the blob digest. So `null` additionally covers a missing addon (404), a caller without `Read` on the
 document (403), and a returned URL that is not framable. See `docs/api-integrations.md`.
+
+**Browser authentication is prepared before each launch.** The optional
+`ARENDER_PREPARE_SESSION: InjectionToken<() => Observable<boolean>>` defaults to `true` for standalone
+consumers. Satori provides `AuthService.ensureBrowserSession(): Observable<boolean>`: it verifies a
+cookie-only `/me` response matches the signed-in user, and repairs an expired Basic user's browser
+session using `/login.jsp` followed by authenticated `/me` and a second cookie-only check. SSO sessions
+are only verified. A failed preparation returns `null` without requesting or launching a viewer URL.
 
 This block previously documented `getViewerUrl(blobUrl: string): string` and
 `isAvailable(): Promise<boolean>`, neither of which existed — a signature the code had never had.
