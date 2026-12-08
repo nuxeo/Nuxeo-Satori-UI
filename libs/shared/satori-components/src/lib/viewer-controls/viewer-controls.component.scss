@@ -34,6 +34,24 @@
   padding: 0;
 }
 
+// Material marks a focused icon button only with its 12% state layer, under the 3:1 a focus
+// indicator needs (WCAG 1.4.11): the NXSAT-876 audit found no visible ring on any of these under
+// the Satori theme. A ring in the primary colour, outside the button, as the app's other icon
+// buttons have. Material's own classes are chained so this wins over its `outline: none`. A
+// button shows its ring however it was focused; the standalone `:focus` twin is what IBM Equal
+// Access reads (AGENTS/08, pattern 17).
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+.nxs-viewer-controls__bar .mat-mdc-icon-button:focus-visible {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset);
+}
+
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+.nxs-viewer-controls__bar .mat-mdc-icon-button:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset);
+}
+
 // A toggle that is on (Page thumbnails open, Full screen on) shows it, as the prototype's viewer does.
 .nxs-viewer-controls__bar .mat-mdc-icon-button[aria-pressed='true'] {
   background: var(--mat-sys-secondary-container);

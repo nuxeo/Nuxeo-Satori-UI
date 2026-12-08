@@ -313,6 +313,44 @@ checked against `/me`.
   `#999999` on `#fafafa`). Neither phase-6 visit sees it: one opens a Picture, the other a File
   with a main blob.
 
+## Viewer components — audited 2026-12-08 (NXSAT-876)
+
+The full-screen viewer's three components (`nxs-viewer-controls`, `nxs-viewer-pages`,
+`nxs-viewer`) render nowhere in the application yet: the pages that open the viewer are NXSAT-871.
+So no runtime-layer visit reaches them, and this audit is a Storybook observation like the one
+above. It owns no verdict. It was taken in the Satori-themed Storybook
+(`nx run satori-components:build-storybook:satori`), because the default Storybook has no product
+colours to measure contrast against. It covers all 19 `Media/Viewer*` stories, each after its play
+function, in Chromium:
+
+- **axe:** the runtime layer's tags (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) and pinned
+  engine (axe-core 4.14.1).
+- **Focus visibility and focus indicator contrast (2.4.7, 1.4.11):** axe checks neither. The
+  audit tabbed through every story and read each focused control's ring (outline, box shadow or
+  Material's focus indicator) against the colour it sits on, 159 focus stops in all. A deliberate
+  run with an impossible 30:1 threshold failed all 159.
+
+| Finding                                                                                                  | Where                                                       | Fixed by                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| No visible focus ring (2.4.7, 1.4.11) on the controls bar's seven icon buttons, in every story they show | `nxs-viewer-controls`, and the viewer stories that embed it | A 2px `--mat-sys-primary` outline outside the button, on `:focus-visible` and `:focus`, as the application's other icon buttons have |
+| A thumbnail's focus ring cut off by 2px at the edge of the column when Tab scrolls it into view          | `nxs-viewer-pages`                                          | `scroll-margin-block` on each thumbnail, twice the ring width                                                                        |
+| `label-content-name-mismatch` (serious, 2.5.3) on every thumbnail                                        | Viewer pages: With page images                              | The story's stand-in thumbnail printed "Page N"; it now draws lines only. The Overview tells hosts to put no text in a thumbnail     |
+
+- **Material's icon button.** Its only focus cue is the 12% state layer, under the 3:1 a focus
+  indicator needs. Any `nxs-` component that uses `mat-icon-button` needs its own ring:
+  `nxs-pager` styles its icon buttons the same way and was not part of this audit.
+- **After the fixes:** 0 axe violations, and every focus ring at 5.53:1 or more with none cut
+  off. The one colour-contrast node axe left for review, a thumbnail's page number, measures
+  9.38:1 when composited.
+- **Not covered here:**
+  - Dark mode: the Satori-themed Storybook is light only. Measure it once the viewer runs in the
+    application.
+  - The title bar (NXSAT-872): the stories' title bar is a stand-in, which also accounts for the
+    only targets under 24px.
+  - Reflow at 320 px: at 360 px the controls bar is 6px wider than the space it has and scrolls
+    sideways by those 6px, with every control still reachable. That is for the designer's narrow
+    layout and for a11y-scout once a route renders the viewer.
+
 ## The 2026-11-23 measurement
 
 `phase-6-a11y/2026-11-23T08-09-11`, captured on `main` at e27deeaa0, is **`FAIL`, 20 of 35

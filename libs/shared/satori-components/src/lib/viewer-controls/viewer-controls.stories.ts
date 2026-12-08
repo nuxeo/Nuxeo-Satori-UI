@@ -144,7 +144,12 @@ export const KeyboardContract: Story = {
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: 'Previous page' })).toHaveFocus();
     await userEvent.tab();
-    await expect(canvas.getByRole('button', { name: 'Next page' })).toHaveFocus();
+    const nextPage = canvas.getByRole('button', { name: 'Next page' });
+    await expect(nextPage).toHaveFocus();
+    // Material marks a focused icon button only with a faint state layer; the bar adds a solid
+    // 2px ring (NXSAT-876 audit, docs/accessibility.md).
+    await expect(getComputedStyle(nextPage).outlineStyle).toBe('solid');
+    await expect(getComputedStyle(nextPage).outlineWidth).toBe('2px');
     await userEvent.keyboard(' ');
     await expect(args.pageChange).toHaveBeenLastCalledWith(4);
     await userEvent.tab();
