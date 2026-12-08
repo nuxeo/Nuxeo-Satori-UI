@@ -111,6 +111,13 @@ export type {
   NxsEditorValues,
 } from './lib/metadata-editor/metadata-editor.model';
 export { NxsPagerComponent } from './lib/pager/pager.component';
+export { NxsViewerControlsComponent } from './lib/viewer-controls/viewer-controls.component';
+export {
+  NXS_VIEWER_ZOOM_DEFAULT,
+  nxsRotateViewerPages,
+  type NxsViewerRotation,
+  type NxsViewerRotations,
+} from './lib/viewer-controls/viewer-controls-math';
 export {
   NXS_PERMISSIONS_PANEL_ID,
   NxsPermissionsPanelComponent,

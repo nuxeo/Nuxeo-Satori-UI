@@ -440,6 +440,19 @@ remains `false`, preserving native disabled buttons for existing consumers.
 
 The same range and Previous and Next buttons in both; the theme sets the type and the buttons' style. It shows "of N" only when Nuxeo counted the list. Nuxeo counts a folder's children only when they fit on one page, so a folder's second page reads "51–100"; it counts a collection's members on every page.
 
+### Viewer controls
+
+| Field           | Value                                   |
+| --------------- | --------------------------------------- |
+| Component       | `NxsViewerControlsComponent`            |
+| Registered ID   | —                                       |
+| With Satori     | Same component; theme only              |
+| Storybook story | `media-viewer-controls--paged-document` |
+
+![Viewer controls: without Satori on the left, with Satori on the right](viewer-controls-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The bar under the full-screen viewer: page thumbnails, Previous and Next page, the page number, zoom, rotate and full screen. The same component in both; the theme sets the type, the icon buttons and the surface. The icons are Satori's under either theme.
+
 ### Document list
 
 | Field           | Value                                   |
@@ -1061,6 +1074,7 @@ The components in the library today:
 | Document reference input        | —                                                                                                                            | Same component; theme only   |
 | Date input                      | —                                                                                                                            | Same component; theme only   |
 | Pager                           | —                                                                                                                            | Same component; theme only   |
+| Viewer controls                 | —                                                                                                                            | Same component; theme only   |
 | Document list                   | —                                                                                                                            | Same component; theme only   |
 | Document tree                   | —                                                                                                                            | Same component; theme only   |
 | Rename dialog                   | —                                                                                                                            | Same component; theme only   |

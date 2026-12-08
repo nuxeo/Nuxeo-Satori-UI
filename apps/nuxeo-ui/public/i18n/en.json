@@ -2710,6 +2710,22 @@
       "reset": "Reset",
       "save-as": "Save as",
       "search": "Search"
+    },
+    "viewer-controls": {
+      "label": "Viewer controls",
+      "thumbnails": "Page thumbnails",
+      "previous-page": "Previous page",
+      "next-page": "Next page",
+      "showing": "Showing",
+      "page-number": "Page number, of {{ count }}",
+      "of-pages": "of {{ count }}",
+      "zoom": "Zoom",
+      "zoom-in": "Zoom in",
+      "zoom-out": "Zoom out",
+      "rotate-page": "Rotate this page",
+      "rotate-pages": "Rotate {{ count }} selected pages",
+      "full-screen": "Full screen",
+      "exit-full-screen": "Exit full screen"
     }
   },
   "search": {

@@ -1,0 +1,110 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as ViewerControlsStories from './viewer-controls.stories';
+
+<Meta of={ViewerControlsStories} name="Overview" />
+
+# Viewer controls
+
+The controls bar at the bottom of the full-screen document viewer: page thumbnails, Previous and
+Next page, the page number, zoom, rotate and full screen. Use it under any stage that shows a file
+page by page, or under a single picture with `paged` set to `false`.
+
+## Key features
+
+- **Holds no viewer state.** The host owns the page, the zoom, each page's rotation and full
+  screen. It passes them in and applies what the bar asks for, so the bar works under any stage.
+- **Fixed zoom steps.** Zoom in and Zoom out step through 25, 50, 75, 100, 125, 150, 200, 300 and
+  400%. A typed zoom is rounded to a whole percent and limited to 25–400%; it does not snap to a
+  step, and the next Zoom in goes to the step above it.
+- **Typed values on Enter.** A page or zoom typed in a field is applied on Enter, never while
+  typing. 99 in a 12-page document goes to page 12, 0 goes to page 1, and text that is not a number
+  keeps the current value. Leaving the field without Enter puts the value in force back.
+- **Rotate what is selected.** While the thumbnails column is open, Rotate turns the selected
+  pages and says how many ("Rotate 3 selected pages"); otherwise it turns the page on screen.
+- **Disabled at the limits.** Previous page on the first page, Next page on the last, Zoom out at
+  25% and Zoom in at 400%.
+- **Narrow windows.** Below 900px the words "Showing" and "Zoom", the separators and Full screen
+  are hidden; the controls stay.
+
+## Demo showcase
+
+<Canvas of={ViewerControlsStories.PagedDocument} />
+
+## Usage
+
+export const usageImport = `import {
+  NXS_VIEWER_ZOOM_DEFAULT,
+  NxsViewerControlsComponent,
+  nxsRotateViewerPages,
+  type NxsViewerRotations,
+} from '@nuxeo/satori-platform/components';`;
+
+<Source language="typescript" dark code={usageImport} />
+
+export const usageHtml = `<nxs-viewer-controls
+  [page]="page()"
+  [pageCount]="pageCount()"
+  [zoom]="zoom()"
+  [thumbnailsOpen]="thumbnailsOpen()"
+  [selectedPages]="selectedPages()"
+  [fullscreen]="fullscreen()"
+  (pageChange)="page.set($event)"
+  (zoomChange)="zoom.set($event)"
+  (rotate)="rotations.set(rotate(rotations(), $event))"
+  (thumbnailsToggle)="thumbnailsOpen.set(!thumbnailsOpen())"
+  (fullscreenToggle)="toggleFullscreen()"
+/>`;
+
+<Source language="html" dark code={usageHtml} />
+
+Every input is optional. `rotate` carries the pages to turn, in page order; keep each page's turn
+with `nxsRotateViewerPages`, which returns a new map and drops a page that is upright again.
+`fullscreenToggle` only asks: the host calls the Fullscreen API on its own element and, when the
+browser refuses, says "Full screen is not available here." The bar's own words are translated with
+ngx-translate under `satori-components.viewer-controls.*`, and `providePlatformEnglishFallback()`
+supplies the English control names when your catalogue does not.
+
+## Where its data comes from
+
+The bar reads nothing from Nuxeo. The page count comes from whatever renders the stage (a PDF
+rendition, for example); for a file that is not paged, set `paged` to `false`. What renders each
+file type is the stage's job and is not part of this component.
+
+The viewer's existing picture renderer keeps its own zoom and rotate. Use this bar for paged
+documents, and do not show both bars for one file.
+
+## Examples
+
+### Typed page and zoom
+
+<Canvas of={ViewerControlsStories.TypedValues} />
+
+### Several pages selected
+
+<Canvas of={ViewerControlsStories.SelectedPages} />
+
+### At the limits
+
+<Canvas of={ViewerControlsStories.AtTheLimits} />
+
+### A picture
+
+<Canvas of={ViewerControlsStories.Picture} />
+
+### In full screen
+
+<Canvas of={ViewerControlsStories.FullScreen} />
+
+## Accessibility
+
+- **A toolbar.** The bar has `role="toolbar"`, named "Viewer controls" unless you give it a `label`.
+- **Named controls.** Every button shows only an icon; each is named, with a matching tooltip, and
+  the icons are hidden from assistive technology. The page field is named "Page number, of 12",
+  the zoom field "Zoom". The visible words beside them are decoration and hidden from screen
+  readers, so hiding them on a narrow window loses nothing.
+- **Toggles say their state.** Page thumbnails and Full screen carry `aria-pressed`; Full screen's
+  name changes to "Exit full screen" while it is on.
+- **Keyboard.** Every control is a Tab stop in reading order: **Enter** or **Space** presses a
+  button, **Enter** applies a typed value. There is no arrow-key movement between controls, so a
+  screen reader's toolbar navigation hint does not apply. A disabled button is skipped.
