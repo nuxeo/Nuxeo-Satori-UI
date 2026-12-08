@@ -614,6 +614,8 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private docUid = '';
   /** Token of the newest `loadDocument` read; the page is reused across `:uid` changes. */
   private documentLoadGeneration = 0;
+  /** Token of the newest read or edit of the Collections section, so an older answer cannot overwrite it. */
+  private collectionsGeneration = 0;
   private metadataRefreshAttempt = 0;
   private blobLoadGeneration = 0;
   /** Set when navigating here immediately after create/import with a main blob. */
@@ -3080,15 +3082,23 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   /** Takes this document out of a collection, with Undo. The document itself is not deleted. */
   removeFromCollection(collection: NxsPanelCollection): void {
     const uid = this.docUid;
+    const loadGeneration = this.documentLoadGeneration;
     this.collectionService
       .removeMembers(collection.uid, [uid])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           // The section changes at once; the reload the change causes then confirms it.
+          // Only while the document the change was for is still the one on screen: a removal that
+          // finishes after the user opened another document must not edit that one's section.
           const current = this.doc();
           const listed = current?.contextParameters?.['collections'];
-          if (current && Array.isArray(listed)) {
+          const stillHere =
+            uid === this.docUid &&
+            loadGeneration === this.documentLoadGeneration &&
+            current?.uid === uid;
+          if (stillHere && current && Array.isArray(listed)) {
+            this.collectionsGeneration++;
             this.doc.set({
               ...current,
               contextParameters: {
@@ -3138,13 +3148,25 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private refreshCollections(): void {
     const uid = this.docUid;
     if (!uid || !this.doc()) return;
+    const loadGeneration = this.documentLoadGeneration;
+    const refreshGeneration = ++this.collectionsGeneration;
     this.detailService
       .getFullDocument(uid)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (fresh) => {
           const current = this.doc();
-          if (!current || current.uid !== uid) return;
+          // The newest answer for this document and this visit to it: not one for another document,
+          // not one from before the page was reloaded, and not one an overlapping read has passed.
+          if (
+            !current ||
+            current.uid !== uid ||
+            uid !== this.docUid ||
+            loadGeneration !== this.documentLoadGeneration ||
+            refreshGeneration !== this.collectionsGeneration
+          ) {
+            return;
+          }
           this.doc.set({
             ...current,
             contextParameters: {

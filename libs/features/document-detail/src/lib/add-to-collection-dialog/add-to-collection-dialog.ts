@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -121,6 +122,11 @@ export class AddToCollectionDialogComponent {
 
   constructor() {
     this.load();
+    // Closing destroys the dialog and stops the changes still on their way, which could leave a
+    // bulk change half made and unreported. Escape and a click outside wait until it is done.
+    effect(() => {
+      this.dialogRef.disableClose = this.busy();
+    });
   }
 
   protected onToggled(toggle: SearchPickToggle): void {
@@ -204,6 +210,7 @@ export class AddToCollectionDialogComponent {
   }
 
   protected done(): void {
+    if (this.busy()) return;
     this.dialogRef.close(this.changed);
   }
 

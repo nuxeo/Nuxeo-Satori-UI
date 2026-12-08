@@ -1053,6 +1053,44 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(collectionUids()).toEqual(['c-1', 'c-2']);
     });
 
+    it('does not edit another document’s section when a removal finishes after navigating away', async () => {
+      await build(withCollections());
+      const finished = new Subject<void>();
+      mockCollections.removeMembers.mockReturnValue(finished);
+
+      component.removeFromCollection(board);
+      (component as unknown as { docUid: string }).docUid = 'doc-2';
+      finished.next();
+      finished.complete();
+
+      expect(collectionUids()).toEqual(['c-1', 'c-2']);
+    });
+
+    it('keeps the newest read of the collections when an older one answers last', async () => {
+      await build(withCollections());
+      const older = new Subject<NuxeoDocument>();
+      const newer = new Subject<NuxeoDocument>();
+      mockDetailService.getFullDocument.mockReturnValueOnce(older).mockReturnValueOnce(newer);
+      const refresh = (
+        component as unknown as { refreshCollections(): void }
+      ).refreshCollections.bind(component);
+
+      refresh();
+      refresh();
+      newer.next(
+        doc({
+          contextParameters: { collections: [{ uid: 'c-new', title: 'N', type: 'Collection' }] },
+        }),
+      );
+      older.next(
+        doc({
+          contextParameters: { collections: [{ uid: 'c-old', title: 'O', type: 'Collection' }] },
+        }),
+      );
+
+      expect(collectionUids()).toEqual(['c-new']);
+    });
+
     it('reads the collections again when one changes elsewhere, but not on load', async () => {
       await build(withCollections());
       mockDetailService.getFullDocument.mockClear();

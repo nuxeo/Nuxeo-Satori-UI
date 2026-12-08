@@ -20,6 +20,7 @@ import { NxsPagerComponent } from './pager.component';
       [totalSize]="totalSize()"
       [hasNextPage]="hasNextPage()"
       [disabled]="disabled()"
+      [loading]="loading()"
       [preserveFocus]="preserveFocus()"
       [label]="label()"
       [pageSizeOptions]="pageSizeOptions()"
@@ -35,6 +36,7 @@ class HostComponent {
   readonly totalSize = signal(-2);
   readonly hasNextPage = signal(true);
   readonly disabled = signal(false);
+  readonly loading = signal(false);
   readonly preserveFocus = signal(false);
   readonly label = signal('');
   readonly pageSizeOptions = signal<readonly number[]>([]);
@@ -171,6 +173,36 @@ describe('NxsPagerComponent', () => {
     pager.next();
     pager.goFirst();
     expect(host.asked).toEqual([]);
+  });
+
+  it('does not move while a page loads, so it cannot stand on a page the host will not load', async () => {
+    host.pageIndex.set(1);
+    host.loading.set(true);
+    await render();
+    const pager = fixture.debugElement.children[0].componentInstance as NxsPagerComponent;
+    pager.next();
+    pager.previous();
+    pager.goFirst();
+    expect(host.asked).toEqual([]);
+    expect(host.pageIndex()).toBe(1);
+
+    host.loading.set(false);
+    await render();
+    pager.next();
+    expect(host.asked).toEqual([2]);
+  });
+
+  it('still lets the size change while a page loads, so a new size can supersede it', async () => {
+    host.pageSizeOptions.set([25, 50, 100]);
+    host.loading.set(true);
+    await render();
+    el().querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+    await render();
+    (document.querySelectorAll('mat-option')[0] as HTMLElement).click();
+    await render();
+
+    expect(host.sizes).toEqual([25]);
+    expect(host.asked).toEqual([0]);
   });
 
   it('names every button, which show only an icon', () => {

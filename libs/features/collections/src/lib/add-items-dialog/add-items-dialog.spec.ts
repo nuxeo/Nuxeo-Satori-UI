@@ -98,7 +98,7 @@ describe('AddItemsDialogComponent', () => {
   });
 
   it('lists the files that are not already in the collection, at once', () => {
-    expect(findFiles).toHaveBeenCalledWith('');
+    expect(findFiles).toHaveBeenCalledWith('', expect.any(Set));
     expect(names()).toEqual(['Contract.pdf', 'Invoice.docx', 'Loose note']);
   });
 
@@ -150,7 +150,7 @@ describe('AddItemsDialogComponent', () => {
       expect(findFiles).not.toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(200);
-      expect(findFiles).toHaveBeenCalledWith('inv');
+      expect(findFiles).toHaveBeenCalledWith('inv', expect.any(Set));
     });
 
     it('lists what the new search found', async () => {
@@ -205,6 +205,24 @@ describe('AddItemsDialogComponent', () => {
         'The files could not be loaded.',
       );
       expect(names()).toEqual([]);
+    });
+
+    it('clears the failure when the next search starts, so it is not said beside new results', async () => {
+      findFiles.mockReturnValue(throwError(() => new Error('down')));
+      await search('anything');
+      expect(el().querySelector('.status')?.textContent?.trim()).toBe(
+        'The files could not be loaded.',
+      );
+
+      findFiles.mockReturnValue(of([INVOICE]));
+      await search('invoice');
+
+      expect(names()).toEqual(['Invoice.docx']);
+      expect(el().querySelector('.status')?.textContent?.trim() ?? '').toBe('');
+    });
+
+    it('asks to leave out the files already in the collection', async () => {
+      expect(findFiles).toHaveBeenCalledWith('', new Set(['f-9']));
     });
   });
 });

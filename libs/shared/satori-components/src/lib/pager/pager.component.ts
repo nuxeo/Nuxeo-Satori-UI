@@ -68,6 +68,12 @@ export class NxsPagerComponent {
   readonly hasNextPage = input(false, { transform: booleanAttribute });
   /** Disables every control while a page loads. */
   readonly disabled = input(false, { transform: booleanAttribute });
+  /**
+   * A page is loading. First, Previous, Next and Last do nothing, so the pager cannot move to a page
+   * the host will not load, and the page-size select still works, so a new size can supersede the
+   * load. Unlike `disabled`, which stops everything.
+   */
+  readonly loading = input(false, { transform: booleanAttribute });
   /** Keeps disabled navigation buttons focusable; does not prevent the pager itself being hidden. */
   readonly preserveFocus = input(false, { transform: booleanAttribute });
   /**
@@ -106,11 +112,12 @@ export class NxsPagerComponent {
     const total = this.knownTotal();
     return total === null ? null : Math.max(1, Math.ceil(total / this.pageSize())) - 1;
   });
-  protected readonly canPrevious = computed(() => !this.disabled() && this.pageIndex() > 0);
-  protected readonly canNext = computed(() => !this.disabled() && this.hasNextPage());
+  private readonly navigable = computed(() => !this.disabled() && !this.loading());
+  protected readonly canPrevious = computed(() => this.navigable() && this.pageIndex() > 0);
+  protected readonly canNext = computed(() => this.navigable() && this.hasNextPage());
   protected readonly canLast = computed(() => {
     const last = this.lastPage();
-    return !this.disabled() && last !== null && this.pageIndex() < last;
+    return this.navigable() && last !== null && this.pageIndex() < last;
   });
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
   /** The sizes offered, with the current one included so the select never shows a blank. */

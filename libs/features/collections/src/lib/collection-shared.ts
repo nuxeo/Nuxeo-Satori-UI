@@ -8,10 +8,16 @@ const NOT_A_PERSON = new Set(['Administrator', 'administrators', 'Everyone']);
  * owner, the administrators and `Everyone`, each once and in the order granted. Read from the `acls`
  * enricher, so it costs no request.
  *
+ * The owner is the collection's `dc:creator`, so an administrator looking at Alice's private
+ * collection does not see it as shared, and Bob, looking at a collection shared with him, is listed.
+ * Only when the collection does not say who made it is the current user taken for the owner.
+ *
  * It says only what the ACLs say. A collection whose ACLs were not returned is shared with no one, so
  * the word is never claimed without a reason.
  */
 export function sharedWith(doc: NuxeoDocument, currentUser: string | null): string[] {
+  const creator = doc.properties?.['dc:creator'];
+  const owner = typeof creator === 'string' && creator ? creator : currentUser;
   const acls = doc.contextParameters?.acls ?? [];
   const names = acls
     .filter((acl) => acl.name === 'local')
@@ -21,7 +27,7 @@ export function sharedWith(doc: NuxeoDocument, currentUser: string | null): stri
         ace.granted !== false &&
         (ace.status === undefined || ace.status === 'effective') &&
         !!ace.username &&
-        ace.username !== currentUser &&
+        ace.username !== owner &&
         !NOT_A_PERSON.has(ace.username),
     )
     .map((ace) => ace.username);

@@ -1,12 +1,26 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, concatMap, from, map, of, switchMap, tap, toArray } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  concatMap,
+  from,
+  map,
+  of,
+  switchMap,
+  tap,
+  throwError,
+  toArray,
+} from 'rxjs';
 
 import type { CollectionSummary } from '../models/collection.model';
 import { NuxeoDocument, NuxeoDocumentList } from '../models/document.model';
 import { FAVORITES_COLLECTION_QUERY } from '../queries/nxql-queries';
 import { NuxeoApiBase } from './nuxeo-api-base';
 import { type BrowsePageRequest, withSort } from './browse.service';
+
+/** A search is read page by page up to this many pages, so a runaway result cannot loop for ever. */
+const MAX_SEARCH_PAGES = 25;
 
 function toSummary(doc: NuxeoDocument): CollectionSummary {
   const props = doc.properties ?? {};
@@ -132,12 +146,22 @@ export class CollectionService {
     const query =
       `SELECT * FROM Collection WHERE ecm:isTrashed = 0 ` +
       `AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC`;
-    return this.api
-      .nxqlSearch(query, pageSize, {
-        properties: 'dublincore,collection',
-        'enrichers.document': 'acls,permissions',
-      })
-      .pipe(map((res) => res.entries.map(toSummary)));
+    const headers = {
+      properties: 'dublincore,collection',
+      'enrichers.document': 'acls,permissions',
+    };
+    // One request per page of `pageSize`, until the server has no next page, so a user who can see
+    // more collections than one page holds still gets every one of them.
+    const readFrom = (index: number, found: NuxeoDocument[]): Observable<NuxeoDocument[]> =>
+      this.api.nxqlSearch(query, pageSize, headers, index).pipe(
+        switchMap((res) => {
+          const all = [...found, ...res.entries];
+          return res.isNextPageAvailable && index + 1 < MAX_SEARCH_PAGES
+            ? readFrom(index + 1, all)
+            : of(all);
+        }),
+      );
+    return readFrom(0, []).pipe(map((docs) => docs.map(toSummary)));
   }
 
   /**
@@ -150,8 +174,16 @@ export class CollectionService {
    * sensitive and `ILIKE` is not honoured, so the text is matched as typed, in capitals, and with a
    * capital first letter: how titles are usually written. Documents the user cannot read are not
    * returned, as everywhere else.
+   *
+   * `exclude` is the ids to leave out, such as a collection's members. They are left out as each page
+   * arrives, and pages are read until `pageSize` files are found or the matches run out, so a first
+   * page made only of members does not hide the files after it.
    */
-  findFiles(query: string, pageSize = 100): Observable<NuxeoDocument[]> {
+  findFiles(
+    query: string,
+    exclude: ReadonlySet<string> = new Set(),
+    pageSize = 100,
+  ): Observable<NuxeoDocument[]> {
     const typed = query.trim();
     const spellings = [
       ...new Set([typed, typed.toUpperCase(), typed.charAt(0).toUpperCase() + typed.slice(1)]),
@@ -167,36 +199,46 @@ export class CollectionService {
         ? [`(${spellings.map((text) => `dc:title LIKE '%${escape(text)}%'`).join(' OR ')})`]
         : []),
     ];
-    return this.api
-      .nxqlSearch(
-        `SELECT * FROM Document WHERE ${clauses.join(' AND ')} ORDER BY dc:title`,
-        pageSize,
-        {
-          properties: 'dublincore',
-          'enrichers.document': 'breadcrumb',
-        },
-      )
-      .pipe(map((res) => res.entries));
+    const nxql = `SELECT * FROM Document WHERE ${clauses.join(' AND ')} ORDER BY dc:title`;
+    const headers = { properties: 'dublincore', 'enrichers.document': 'breadcrumb' };
+    const readFrom = (index: number, found: NuxeoDocument[]): Observable<NuxeoDocument[]> =>
+      this.api.nxqlSearch(nxql, pageSize, headers, index).pipe(
+        switchMap((res) => {
+          const all = [...found, ...res.entries.filter((doc) => !exclude.has(doc.uid))];
+          return all.length < pageSize && res.isNextPageAvailable && index + 1 < MAX_SEARCH_PAGES
+            ? readFrom(index + 1, all)
+            : of(all);
+        }),
+      );
+    return readFrom(0, []);
   }
 
   /**
    * Removes the documents from a collection. The documents themselves are never deleted, and one
    * that is not a member is left as it is. Fails as a whole if any removal fails, so a caller never
-   * offers Undo for a change that was only partly made.
+   * offers Undo for a change that was only partly made. A removal that succeeded before a later one
+   * failed is still recorded in `changes`, because the collection did change on the server.
    */
   removeMembers(collectionUid: string, memberUids: readonly string[]): Observable<void> {
     if (memberUids.length === 0) return of(undefined);
+    let removedAny = false;
     // One at a time: two changes to one collection at once can conflict on the server, and one fail.
     return from(memberUids).pipe(
       concatMap((uid) =>
-        this.api.post(`/nuxeo/api/v1/id/${uid}/@op/Collection.RemoveFromCollection`, {
-          params: { collection: collectionUid },
-          context: {},
-        }),
+        this.api
+          .post(`/nuxeo/api/v1/id/${uid}/@op/Collection.RemoveFromCollection`, {
+            params: { collection: collectionUid },
+            context: {},
+          })
+          .pipe(tap(() => (removedAny = true))),
       ),
       toArray(),
       tap(() => this.recordChange(collectionUid)),
       map(() => undefined),
+      catchError((error: unknown) => {
+        if (removedAny) this.recordChange(collectionUid);
+        return throwError(() => error);
+      }),
     );
   }
 

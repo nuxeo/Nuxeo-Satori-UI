@@ -107,15 +107,17 @@ export class AddItemsDialogComponent {
     // The first search is at once, and so is a cleared box; typing waits for a pause.
     toObservable(this.query)
       .pipe(
-        switchMap((query) =>
-          (query.trim() ? timer(SEARCH_DELAY) : of(0)).pipe(
-            switchMap(() => this.collections.findFiles(query)),
+        switchMap((query) => {
+          // A new search starts clean: the last one's failure is not said beside this one's results.
+          this.status.set('');
+          return (query.trim() ? timer(SEARCH_DELAY) : of(0)).pipe(
+            switchMap(() => this.collections.findFiles(query, this.inCollection)),
             catchError(() => {
               this.status.set(this.translate.instant('collections.add-items-dialog.load-failed'));
               return of<NuxeoDocument[]>([]);
             }),
-          ),
-        ),
+          );
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((files) => {

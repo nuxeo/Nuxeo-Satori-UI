@@ -105,6 +105,9 @@ export class CollectionsGridComponent {
   /** Re-read when the language changes, so the meta lines follow it. */
   private readonly language = signal(0);
 
+  /** The newest change the service had recorded when the list was last asked for. */
+  private changesBefore = 0;
+
   protected readonly retryHandler = (): void => this.load();
 
   /** The collections in the order asked for, as the cards read them. */
@@ -112,7 +115,11 @@ export class CollectionsGridComponent {
     this.language();
     const loaded = this.loaded();
     if (loaded === null) return [];
-    const changes = this.collections.changes();
+    // Only changes made after this list was asked for: the server's own timestamps already cover the
+    // rest, and an older change would keep ranking its collection first and calling it "Just now".
+    const changes = new Map(
+      [...this.collections.changes()].filter(([, counter]) => counter > this.changesBefore),
+    );
     const deleting = this.deleting();
     const recent = (a: CollectionSummary, b: CollectionSummary): number =>
       (changes.get(b.uid) ?? 0) - (changes.get(a.uid) ?? 0) ||
@@ -145,6 +152,7 @@ export class CollectionsGridComponent {
   protected load(): void {
     this.error.set(null);
     this.loaded.set(null);
+    this.changesBefore = Math.max(0, ...this.collections.changes().values());
     this.collections
       .getSummaries()
       .pipe(takeUntilDestroyed(this.destroyRef))

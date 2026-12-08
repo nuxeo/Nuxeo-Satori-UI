@@ -2183,6 +2183,7 @@ class NxsPagerComponent {
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly loading: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly preserveFocus: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
@@ -2232,6 +2233,11 @@ class NxsPagerComponent {
     };
     "disabled": {
     "alias": "disabled";
+    "required": false;
+    "isSignal": true;
+    };
+    "loading": {
+    "alias": "loading";
     "required": false;
     "isSignal": true;
     };
@@ -4263,7 +4269,7 @@ class CollectionService {
     }): Observable<NuxeoDocumentList>;
     updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument>;
     getSummaries(pageSize?: number): Observable<CollectionSummary[]>;
-    findFiles(query: string, pageSize?: number): Observable<NuxeoDocument[]>;
+    findFiles(query: string, exclude?: ReadonlySet<string>, pageSize?: number): Observable<NuxeoDocument[]>;
     removeMembers(collectionUid: string, memberUids: readonly string[]): Observable<void>;
     bulkDownload(collectionUid: string, filename?: string): Observable<Blob>;
     static ɵfac: i0.ɵɵFactoryDeclaration<CollectionService, never>;
@@ -4737,7 +4743,7 @@ class NuxeoApiBase {
     post<T>(path: string, body: unknown, headers?: Record<string, string>): Observable<T>;
     put<T>(path: string, body: unknown, headers?: Record<string, string>): Observable<T>;
     delete<T>(path: string, headers?: Record<string, string>): Observable<T>;
-    nxqlSearch(query: string, pageSize: number, headers?: Record<string, string>): Observable<NuxeoDocumentList>;
+    nxqlSearch(query: string, pageSize: number, headers?: Record<string, string>, pageIndex?: number): Observable<NuxeoDocumentList>;
     static ɵfac: i0.ɵɵFactoryDeclaration<NuxeoApiBase, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }

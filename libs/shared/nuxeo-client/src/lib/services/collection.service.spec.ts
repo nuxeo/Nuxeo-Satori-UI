@@ -97,6 +97,23 @@ describe('CollectionService', () => {
       expect(await pending).toEqual([{ uid: 'a' }]);
     });
 
+    it('leaves out the excluded files and reads on until a page of others is found', async () => {
+      const pending = firstValueFrom(service.findFiles('x', new Set(['m1', 'm2']), 2));
+      httpMock
+        .expectOne((r) => r.url === URL && !r.params.has('currentPageIndex'))
+        .flush({
+          entries: [{ uid: 'm1' }, { uid: 'm2' }],
+          isNextPageAvailable: true,
+        });
+      httpMock
+        .expectOne((r) => r.url === URL && r.params.get('currentPageIndex') === '1')
+        .flush({ entries: [{ uid: 'a' }, { uid: 'b' }], isNextPageAvailable: true });
+
+      // Two others were found, so it stops without asking for a third page.
+      expect(await pending).toEqual([{ uid: 'a' }, { uid: 'b' }]);
+      httpMock.expectNone((r) => r.params.get('currentPageIndex') === '2');
+    });
+
     it('lists every file when nothing is typed', async () => {
       const pending = firstValueFrom(service.findFiles('   '));
       const req = httpMock.expectOne((r) => r.url === URL);
@@ -115,6 +132,30 @@ describe('CollectionService', () => {
   });
 
   describe('getSummaries', () => {
+    it('reads every page, so collections beyond the first page are not dropped', async () => {
+      const pending = firstValueFrom(service.getSummaries(2));
+      const first = httpMock.expectOne(
+        (r) => r.url.endsWith('/search/lang/NXQL/execute') && !r.params.has('currentPageIndex'),
+      );
+      first.flush({
+        entries: [
+          { uid: 'c1', title: 'One', properties: {} },
+          { uid: 'c2', title: 'Two', properties: {} },
+        ],
+        isNextPageAvailable: true,
+      });
+      const second = httpMock.expectOne(
+        (r) =>
+          r.url.endsWith('/search/lang/NXQL/execute') && r.params.get('currentPageIndex') === '1',
+      );
+      second.flush({
+        entries: [{ uid: 'c3', title: 'Three', properties: {} }],
+        isNextPageAvailable: false,
+      });
+
+      expect((await pending).map((summary) => summary.uid)).toEqual(['c1', 'c2', 'c3']);
+    });
+
     it('reads every collection in one request, with member ids and ACLs', async () => {
       const pending = firstValueFrom(service.getSummaries());
       const req = httpMock.expectOne((r) => r.url.endsWith('/search/lang/NXQL/execute'));
@@ -180,6 +221,20 @@ describe('CollectionService', () => {
       httpMock.match('/nuxeo/api/v1/id/b/@op/Collection.RemoveFromCollection');
       await expect(pending).rejects.toMatchObject({ status: 403 });
       expect(service.changes().size).toBe(0);
+    });
+  });
+
+  describe('a removal that stops part way', () => {
+    it('fails, and still records the change, because the first document is out of the collection', async () => {
+      const pending = firstValueFrom(service.removeMembers('col', ['a', 'b']));
+      httpMock.expectOne('/nuxeo/api/v1/id/a/@op/Collection.RemoveFromCollection').flush({});
+      await Promise.resolve();
+      httpMock
+        .expectOne('/nuxeo/api/v1/id/b/@op/Collection.RemoveFromCollection')
+        .flush('no', { status: 403, statusText: 'Forbidden' });
+
+      await expect(pending).rejects.toMatchObject({ status: 403 });
+      expect(service.changes().get('col')).toBe(1);
     });
   });
 

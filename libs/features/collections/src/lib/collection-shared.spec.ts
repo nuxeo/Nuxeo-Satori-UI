@@ -74,6 +74,22 @@ describe('isSharedCollection', () => {
   });
 });
 
+describe('the owner is the creator, not the viewer', () => {
+  const made = (creator: string, aces: NuxeoAce[]): NuxeoDocument => ({
+    ...collection([{ name: 'local', aces }]),
+    properties: { 'dc:creator': creator },
+  });
+
+  it('is not shared for an administrator looking at a private collection of someone else', () => {
+    expect(isSharedCollection(made('alice', [ace('alice')]), 'admin')).toBe(false);
+  });
+
+  it('lists the viewer when the collection was shared with them', () => {
+    expect(sharedWith(made('alice', [ace('alice'), ace('bob')]), 'bob')).toEqual(['bob']);
+    expect(isSharedCollection(made('alice', [ace('alice'), ace('bob')]), 'bob')).toBe(true);
+  });
+});
+
 describe('sharedWith', () => {
   it('names each principal once, in the order granted, leaving out the owner and the administrators', () => {
     const aces = [ace('alice'), ace('members'), ace('Administrator'), ace('bob'), ace('members')];

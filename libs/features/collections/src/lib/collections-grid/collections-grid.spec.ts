@@ -174,6 +174,14 @@ describe('CollectionsGridComponent', () => {
     expect(meta(cards()[0])).toBe('0 items · Updated Just now');
   });
 
+  it('does not rank a collection first for a change made before this list was read', async () => {
+    changes.set(new Map([['c-empty', 1]]));
+    await render();
+
+    expect(names()[0]).not.toBe('Zebra ideas');
+    expect(meta(cards()[names().indexOf('Zebra ideas')])).not.toBe('0 items · Updated Just now');
+  });
+
   it('orders by name or by number of items when asked', async () => {
     await render();
     const open = async (label: string): Promise<void> => {

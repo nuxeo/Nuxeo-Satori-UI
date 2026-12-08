@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -142,6 +142,28 @@ describe('AddToCollectionDialogComponent', () => {
 
       expect(status()).toBe('The change could not be made. Try again.');
       expect(getSummaries).toHaveBeenCalledTimes(1);
+    });
+
+    it('will not close while a change is on its way, and closes once it has finished', async () => {
+      const pending = new Subject<void>();
+      addToCollection.mockReturnValue(pending);
+      const done = (): HTMLButtonElement =>
+        [...el().querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Done',
+        ) as HTMLButtonElement;
+      box(2).click();
+      await settle();
+
+      expect(done().disabled).toBe(true);
+      done().click();
+      expect(close).not.toHaveBeenCalled();
+      expect((TestBed.inject(MatDialogRef) as { disableClose?: boolean }).disableClose).toBe(true);
+
+      pending.next();
+      pending.complete();
+      await settle();
+      expect(done().disabled).toBe(false);
+      expect((TestBed.inject(MatDialogRef) as { disableClose?: boolean }).disableClose).toBe(false);
     });
 
     it('closes saying whether anything changed', async () => {
