@@ -193,7 +193,8 @@ export class CollectionService {
     // For a quoted string: the backslash and the quote. For a LIKE pattern, `%` and `_` are wildcards
     // until a backslash is put before them, which is done last so that it is not doubled.
     const quote = (text: string): string => text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const escape = (text: string): string => quote(text).replace(/[%_]/g, '\\$&');
+    const escape = (text: string): string =>
+      text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[%_]/g, '\\$&');
     // Words only: the full-text syntax has operators and quotes the user did not mean.
     const words = typed.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const fullText = words.length
