@@ -2906,5 +2906,6 @@
   "document-detail.add-to-collection-dialog.collections": "Visible text in add-to-collection-dialog. Rendered in libs/features/document-detail/src/lib/add-to-collection-dialog/add-to-collection-dialog.html.",
   "document-detail.add-to-collection-dialog.select-a-collection": "The placeholder of a control in add-to-collection-dialog. Rendered in libs/features/document-detail/src/lib/add-to-collection-dialog/add-to-collection-dialog.html.",
   "document-detail.message.added-to-collection": "User-facing notification: \"Added to collection\" Shown after an action in document-detail. Keep the register and the final punctuation.",
-  "document-detail.message.failed-to-add-to-collection": "User-facing notification: \"Failed to add to collection\" Shown after an action in document-detail. Keep the register and the final punctuation."
+  "document-detail.message.failed-to-add-to-collection": "User-facing notification: \"Failed to add to collection\" Shown after an action in document-detail. Keep the register and the final punctuation.",
+  "document-detail.add-to-collection-dialog.select-a-file-first": "Shown in the Add to collection picker, in place of the list, when it was opened with no file selected. Rendered in libs/features/document-detail/src/lib/add-to-collection-dialog/add-to-collection-dialog.ts."
 }

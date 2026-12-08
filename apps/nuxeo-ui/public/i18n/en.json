@@ -1245,7 +1245,8 @@
       "meta-partial": "{{ items }} · {{ have }} of {{ total }} already in",
       "removed": "Removed {{ items }} from “{{ name }}”. The files are not deleted.",
       "search-or-create-collection": "Search or create a collection",
-      "select-a-collection": "Select a Collection..."
+      "select-a-collection": "Select a Collection...",
+      "select-a-file-first": "Select a file first, then choose Add to collection."
     },
     "attachment-preview-dialog": {
       "close": "Close",
