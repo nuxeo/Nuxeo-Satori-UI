@@ -410,6 +410,8 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.pager.first': 'First page',
   'satori-components.pager.last': 'Last page',
   'satori-components.pager.page-size': 'Items per page',
+  'satori-components.viewer-pages.label': 'Pages',
+  'satori-components.viewer-pages.go-to-page': 'Go to page {{ page }}',
   'satori-components.storyboard.label': 'Video storyboard',
   'satori-components.storyboard.seek-to': 'Seek to {{frame}}',
   'satori-components.asset-grid.label': 'Assets',

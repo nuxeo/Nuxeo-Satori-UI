@@ -836,6 +836,8 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.user-form-dialog.verify-password": "Verify password",
   "satori-components.user-group-picker.group": "Group",
   "satori-components.user-group-picker.user": "User",
+  "satori-components.viewer-pages.go-to-page": "Go to page {{ page }}",
+  "satori-components.viewer-pages.label": "Pages",
   "satori-components.vocabulary-select.failed": "Could not load the list. Open it again to try again.",
   "search.workspace.any-time": "Any time",
   "search.workspace.apply": "Apply",
