@@ -76,6 +76,14 @@
   transition: rotate 160ms ease;
 }
 
+// The page on screen. Selection is the button's background and focus is the ring around the button,
+// so several selected thumbnails still show which one is on screen: a 2px primary frame around its
+// sheet. The prototype marks selection only; this frame is to be confirmed with the designer.
+.nxs-viewer-pages__thumb[aria-current='true'] .nxs-viewer-pages__sheet {
+  border-color: var(--mat-sys-primary);
+  box-shadow: 0 0 0 1px var(--mat-sys-primary);
+}
+
 // The host's thumbnail template fills the sheet. Its nodes are created from the host's template, so
 // they carry the host's encapsulation attribute, not this component's: a plain `> :first-child`
 // never matched them, and an `<img>` kept its own size and was cropped. `::ng-deep` lets the rule
