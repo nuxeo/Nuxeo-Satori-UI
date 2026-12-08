@@ -6,6 +6,7 @@
 // and every one a `build-storybook` configuration names, and this one too if a configuration other
 // than `:satori` names it.
 @use '@hylandsoftware/satori-ui/theme' as sat;
+@use '../src/styles/tokens';
 
 html {
   color-scheme: light;
