@@ -33,7 +33,6 @@ describe('NxsViewerLauncher', () => {
   it('is closed until a page opens it', () => {
     expect(launcher.isOpen()).toBe(false);
     expect(launcher.session()).toBeNull();
-    expect(launcher.files()).toEqual([]);
   });
 
   it('opens on a file among the visible files, without folders', () => {
@@ -44,7 +43,6 @@ describe('NxsViewerLauncher', () => {
     });
     expect(session).toEqual({ files: [a, b], index: 1 });
     expect(launcher.session()).toEqual({ files: [a, b], index: 1 });
-    expect(launcher.files<File>()).toEqual([a, b]);
     expect(launcher.isOpen()).toBe(true);
   });
 
@@ -56,6 +54,15 @@ describe('NxsViewerLauncher', () => {
     launcher.close();
     expect(document.activeElement).toBe(row);
     expect(launcher.isOpen()).toBe(false);
+  });
+
+  it('passes over an eye button that is on the page but disabled', () => {
+    const eye = button();
+    const row = button();
+    launcher.open({ visibleFiles: [a], file: a, returnFocus: [eye, row] });
+    eye.disabled = true;
+    launcher.close();
+    expect(document.activeElement).toBe(row);
   });
 
   it('puts focus back where it was when no return target is left', () => {

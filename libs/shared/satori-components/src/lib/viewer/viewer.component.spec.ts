@@ -141,6 +141,8 @@ describe('NxsViewerComponent', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    // A failing test must not leave its requestAnimationFrame stub to the next one.
+    vi.restoreAllMocks();
   });
 
   it('is a modal dialog, named for the file or "Document preview", and takes focus', async () => {
@@ -326,5 +328,120 @@ describe('NxsViewerComponent', () => {
     await render();
     expect(stage().dataset['page']).toBe('2');
     vi.restoreAllMocks();
+  });
+
+  /** jsdom does not lay out: the canvas's scroll box, stubbed. */
+  function stubCanvas(
+    box: Partial<
+      Record<'scrollTop' | 'scrollLeft' | 'scrollHeight' | 'scrollWidth' | 'clientWidth', number>
+    >,
+  ) {
+    const canvas = q('.nxs-viewer__canvas') as HTMLElement;
+    for (const [name, value] of Object.entries({
+      scrollTop: 0,
+      scrollLeft: 0,
+      clientHeight: 1000,
+      scrollHeight: 4000,
+      clientWidth: 800,
+      scrollWidth: 800,
+      ...box,
+    })) {
+      Object.defineProperty(canvas, name, { configurable: true, writable: true, value });
+    }
+    return canvas;
+  }
+
+  it('keeps the page it scrolled to, until the user scrolls; the end of the file is the last page', async () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      run(0);
+      return 1;
+    });
+    const canvas = stubCanvas({});
+    // At a low zoom page 3's top is past the reading line too once page 2 is at the top.
+    const tops = [-900, 0, 300, 600];
+    for (const [at, top] of tops.entries()) {
+      const page = q(`[data-nxs-viewer-page="${at + 1}"]`) as HTMLElement;
+      page.getBoundingClientRect = () => ({ top }) as DOMRect;
+      page.scrollIntoView = () => {
+        canvas.scrollTop = 900;
+      };
+    }
+    controlsButton('Next page').click();
+    await render();
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+    canvas.scrollTop = 950;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    // Scrolled to the end: page 4's top never reached the line, it is still the page on screen.
+    canvas.scrollTop = 3000;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('4');
+    vi.restoreAllMocks();
+  });
+
+  it('clears the note and scrolls the new file to its start, whoever changes index', async () => {
+    q('.note')?.click();
+    await render();
+    const canvas = stubCanvas({ scrollTop: 700, scrollLeft: 120 });
+    host.index.set(2);
+    await render();
+    expect(q('[role="status"]')?.textContent?.trim()).toBe('');
+    expect([canvas.scrollTop, canvas.scrollLeft]).toEqual([0, 0]);
+  });
+
+  it('brings focus back to the screen when a step removes the focused thumbnail', async () => {
+    controlsButton('Page thumbnails').click();
+    await render();
+    const thumb = q('nxs-viewer-pages button[aria-label="Go to page 2"]') as HTMLElement;
+    thumb.focus();
+    press('ArrowRight', thumb);
+    await render();
+    expect(host.index()).toBe(1);
+    expect(q('nxs-viewer-pages')).toBeNull();
+    expect(document.activeElement).toBe(screen());
+    press('Escape', document.activeElement as HTMLElement);
+    expect(host.closes).toBe(1);
+  });
+
+  it('leaves Left and Right to the file area when it scrolls sideways', async () => {
+    const canvas = stubCanvas({ scrollWidth: 1600 });
+    const event = press('ArrowRight', canvas);
+    await render();
+    expect(event.defaultPrevented).toBe(false);
+    expect(host.index()).toBe(0);
+    stubCanvas({ scrollWidth: 800 });
+    press('ArrowRight', canvas);
+    await render();
+    expect(host.index()).toBe(1);
+  });
+
+  it('never ends the host page’s own full screen', async () => {
+    const hostFullscreen = document.createElement('div');
+    const exit = vi.fn(() => Promise.resolve());
+    const request = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => hostFullscreen,
+    });
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
+    document.exitFullscreen = exit;
+    screen().requestFullscreen = request;
+    q('.fullscreen')?.click();
+    q('.close')?.click();
+    expect(request).toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+    // Its own full screen it does leave on close.
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => screen(),
+    });
+    q('.close')?.click();
+    expect(exit).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false });
   });
 });

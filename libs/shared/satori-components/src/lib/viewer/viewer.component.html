@@ -10,14 +10,17 @@
 >
   <header class="nxs-viewer__bar">
     @if (titleBar(); as bar) {
-      <ng-container *ngTemplateOutlet="bar.template; context: titleBarContext()" />
+      <div class="nxs-viewer__bar-slot">
+        <ng-container *ngTemplateOutlet="bar.template; context: titleBarContext()" />
+      </div>
     }
   </header>
 
-  <div class="nxs-viewer__body">
+  <div #body class="nxs-viewer__body">
     @if (showThumbnails()) {
       <nxs-viewer-pages
         class="nxs-viewer__pages"
+        [attr.inert]="propertiesCover() ? '' : null"
         [pageCount]="pages()"
         [page]="page()"
         [selectedPages]="selectedPages()"
@@ -41,7 +44,9 @@
     <div
       #canvas
       class="nxs-viewer__canvas"
+      role="region"
       tabindex="0"
+      [attr.inert]="propertiesCover() ? '' : null"
       [attr.aria-label]="'satori-components.viewer.document' | translate"
       (scroll)="trackPage()"
     >
@@ -54,7 +59,9 @@
 
     @if (propertiesOpen()) {
       <aside
+        #propertiesPanel
         class="nxs-viewer__properties"
+        tabindex="-1"
         [attr.aria-label]="'satori-components.viewer.properties' | translate"
       >
         @if (properties(); as panel) {

@@ -1,7 +1,9 @@
+import { vi } from 'vitest';
+
 import {
   nxsViewerFileList,
-  nxsViewerFocusTarget,
   nxsViewerKeyAction,
+  nxsViewerReturnFocus,
   nxsViewerStepFile,
 } from './viewer-math';
 
@@ -76,6 +78,14 @@ describe('nxsViewerKeyAction', () => {
     expect(nxsViewerKeyAction(key('Escape'), idle)).toBe('close');
   });
 
+  it('leaves Left and Right to a file area that scrolls sideways, still closing on Escape', () => {
+    const panning = { ...idle, pansSideways: true };
+    expect(nxsViewerKeyAction(key('ArrowLeft'), panning)).toBeNull();
+    expect(nxsViewerKeyAction(key('ArrowRight'), panning)).toBeNull();
+    expect(nxsViewerKeyAction(key('Escape'), panning)).toBe('close');
+    expect(nxsViewerKeyAction(key('ArrowRight'), { ...idle, pansSideways: false })).toBe('next');
+  });
+
   it('leaves Escape to whatever handled it first (a property edit)', () => {
     expect(nxsViewerKeyAction(key('Escape', { defaultPrevented: true }), idle)).toBeNull();
   });
@@ -134,19 +144,52 @@ describe('nxsViewerKeyAction', () => {
   });
 });
 
-describe('nxsViewerFocusTarget', () => {
-  it('is the first candidate still on the page', () => {
-    const gone = document.createElement('button');
-    const row = document.createElement('div');
-    const opener = document.createElement('button');
-    document.body.append(row, opener);
-    expect(nxsViewerFocusTarget([gone, null, row, opener])).toBe(row);
-    row.remove();
-    opener.remove();
+describe('nxsViewerReturnFocus', () => {
+  const add = <K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K] => {
+    const element = document.createElement(tag);
+    document.body.appendChild(element);
+    return element;
+  };
+
+  afterEach(() => {
+    document.body.innerHTML = '';
   });
 
-  it('is null when no candidate is left', () => {
-    expect(nxsViewerFocusTarget([undefined, document.createElement('button')])).toBeNull();
-    expect(nxsViewerFocusTarget([])).toBeNull();
+  it('focuses the first candidate still on the page', () => {
+    const gone = document.createElement('button');
+    const row = add('div');
+    row.tabIndex = -1;
+    const opener = add('button');
+    expect(nxsViewerReturnFocus([gone, null, row, opener])).toBe(row);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('passes over a disabled eye button that is still on the page', () => {
+    const eye = add('button');
+    eye.disabled = true;
+    const row = add('button');
+    expect(nxsViewerReturnFocus([eye, row])).toBe(row);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('passes over a hidden eye button whose focus() does nothing', () => {
+    // A browser ignores focus() on a display: none element; jsdom does not lay out, so the stub
+    // stands in for that.
+    const eye = add('button');
+    eye.hidden = true;
+    vi.spyOn(eye, 'focus').mockImplementation(() => undefined);
+    const row = add('button');
+    const opener = add('button');
+    expect(nxsViewerReturnFocus([eye, row, opener])).toBe(row);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('is null when no candidate takes focus', () => {
+    const disabled = add('button');
+    disabled.disabled = true;
+    expect(
+      nxsViewerReturnFocus([undefined, document.createElement('button'), disabled]),
+    ).toBeNull();
+    expect(nxsViewerReturnFocus([])).toBeNull();
   });
 });

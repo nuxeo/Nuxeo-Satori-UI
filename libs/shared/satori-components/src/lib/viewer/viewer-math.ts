@@ -71,11 +71,17 @@ export interface NxsViewerKey {
  * Escape belongs to the browser, which leaves full screen.
  *
  * Left and Right arrows step to the previous and next file, unless focus is in a field, a video
- * or editable text, a modifier is held, or a property edit is open.
+ * or editable text, a modifier is held, or a property edit is open. They are also left to the
+ * browser when focus is in the file area and it scrolls sideways (`pansSideways`, a zoomed page
+ * wider than the screen): there they are the keyboard's only way to pan.
  */
 export function nxsViewerKeyAction(
   event: NxsViewerKey,
-  state: { readonly editing: boolean; readonly fullscreen: boolean },
+  state: {
+    readonly editing: boolean;
+    readonly fullscreen: boolean;
+    readonly pansSideways?: boolean;
+  },
 ): NxsViewerKeyAction | null {
   if (event.defaultPrevented) return null;
   if (event.key === 'Escape') return state.fullscreen ? null : 'close';
@@ -83,6 +89,7 @@ export function nxsViewerKeyAction(
   if (state.editing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
     return null;
   }
+  if (state.pansSideways) return null;
   if (nxsViewerTakesArrows(event.target)) return null;
   return event.key === 'ArrowLeft' ? 'previous' : 'next';
 }
@@ -102,12 +109,19 @@ function nxsViewerTakesArrows(target: EventTarget | null): boolean {
 }
 
 /**
- * Where focus goes when the viewer closes: the first of `candidates` that is still on the page.
- * The host lists them in order: the pane's eye button if it opened the viewer, the file's list row,
- * then whatever had focus when the viewer opened.
+ * Puts focus back when the viewer closes, on the first of `candidates` that takes it. The host
+ * lists them in order: the pane's eye button if it opened the viewer, the file's list row, then
+ * whatever had focus when the viewer opened. Being on the page is not enough: a hidden or disabled
+ * eye button ignores `focus()`, so each is tried until focus really moves. Returns the element that
+ * took focus, or `null`.
  */
-export function nxsViewerFocusTarget(
+export function nxsViewerReturnFocus(
   candidates: readonly (HTMLElement | null | undefined)[],
 ): HTMLElement | null {
-  return candidates.find((element): element is HTMLElement => !!element?.isConnected) ?? null;
+  for (const element of candidates) {
+    if (!element?.isConnected) continue;
+    element.focus();
+    if (element.ownerDocument.activeElement === element) return element;
+  }
+  return null;
 }

@@ -1,6 +1,7 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
+  type AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -10,6 +11,7 @@ import {
   booleanAttribute,
   computed,
   contentChild,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -17,6 +19,7 @@ import {
   numberAttribute,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -58,11 +61,13 @@ export const NXS_VIEWER_NOTE_MS = 3200;
  * projects templates for the title bar, the stage and the Properties panel. The viewer owns what
  * is only the viewer's: the page on screen, the zoom, each page's rotation, the selected pages,
  * whether the thumbnails column is open, browser full screen and the note. Each time `index`
- * changes those go back to page 1, 100%, no rotations and the column hidden; the Properties
- * panel stays as it was.
+ * changes, whoever changed it, those go back to page 1, 100%, no rotations, the column hidden, no
+ * note and the file area scrolled to its start. The Properties panel and browser full screen stay
+ * as they were: both belong to the session, not to one file.
  *
  * Escape closes it unless something inside handled the key first, Left and Right step through the
- * files, and Tab stays inside. Closing exits full screen and emits `closed`; the host discards an
+ * files, and Tab stays inside. Closing leaves the viewer's own full screen (never the host page's)
+ * and emits `closed`; the host discards an
  * unsaved property edit, ends any AI review and puts focus back (`NxsViewerLauncher` does that).
  *
  * The controls bar shows for paged documents only: pictures and video keep their own player's
@@ -85,6 +90,7 @@ export const NXS_VIEWER_NOTE_MS = 3200;
   host: {
     class: 'nxs-viewer',
     '(document:fullscreenchange)': 'syncFullscreen()',
+    '(window:resize)': 'measureCover()',
   },
 })
 export class NxsViewerComponent {
@@ -116,7 +122,9 @@ export class NxsViewerComponent {
   protected readonly pageThumbnail = contentChild(NxsViewerPageThumbnailDirective);
 
   private readonly screen = viewChild.required<ElementRef<HTMLElement>>('screen');
+  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
+  private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
 
   /** Each of these starts again whenever the file changes. */
   protected readonly page = linkedSignal({ source: this.index, computation: () => 1 });
@@ -139,8 +147,19 @@ export class NxsViewerComponent {
 
   protected readonly fullscreen = signal(false);
   protected readonly noteText = signal('');
+  /**
+   * The Properties panel covers the whole file area (a phone): what it covers leaves the Tab order
+   * and the accessibility tree.
+   */
+  protected readonly propertiesCover = signal(false);
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private trackFrame = 0;
+  private pendingZoomScroll: AfterRenderRef | undefined;
+  /**
+   * The page the viewer last scrolled to, and where that left the file area. The scroll event that
+   * follows must not replace it: at a low zoom the next page's top is past the reading line too.
+   */
+  private pinned: { readonly page: number; readonly scrollTop: number } | null = null;
 
   protected readonly pages = computed(() =>
     this.paged() ? nxsViewerPageCount(this.pageCount()) : 1,
@@ -193,13 +212,21 @@ export class NxsViewerComponent {
     const overflow = root.style.overflow;
     root.style.overflow = 'hidden';
     afterNextRender(() => this.screen().nativeElement.focus());
+    // A new file, however `index` changed: what belonged to the old one goes.
+    effect(() => {
+      this.index();
+      untracked(() => this.leaveFile());
+    });
+    effect(() => {
+      this.propertiesOpen();
+      afterNextRender(() => this.measureCover(), { injector: this.injector });
+    });
     inject(DestroyRef).onDestroy(() => {
       root.style.overflow = overflow;
       clearTimeout(this.noteTimer);
       cancelAnimationFrame(this.trackFrame);
-      if (this.document.fullscreenElement === this.screen().nativeElement) {
-        this.document.exitFullscreen?.().catch(() => undefined);
-      }
+      this.pendingZoomScroll?.destroy();
+      if (this.ownsFullscreen()) this.document.exitFullscreen?.().catch(() => undefined);
     });
   }
 
@@ -220,18 +247,43 @@ export class NxsViewerComponent {
     this.noteTimer = setTimeout(() => this.noteText.set(''), NXS_VIEWER_NOTE_MS);
   }
 
-  /** Exits full screen and asks the host to close the viewer. */
+  /** Leaves the viewer's own full screen and asks the host to close the viewer. */
   close(): void {
-    if (this.document.fullscreenElement) this.document.exitFullscreen?.().catch(() => undefined);
+    if (this.ownsFullscreen()) this.document.exitFullscreen?.().catch(() => undefined);
     this.closed.emit();
+  }
+
+  /**
+   * Whether the Properties panel covers the whole file area. Then the file area and the Pages
+   * column are inert, and focus that was in them moves to the panel.
+   */
+  protected measureCover(): void {
+    const panel = this.propertiesPanel()?.nativeElement;
+    const cover =
+      this.propertiesOpen() &&
+      !!panel &&
+      panel.offsetWidth > 0 &&
+      panel.offsetWidth >= this.body().nativeElement.clientWidth;
+    if (cover === this.propertiesCover()) return;
+    const active = this.document.activeElement;
+    const wasCovered =
+      cover &&
+      active instanceof Node &&
+      this.body().nativeElement.contains(active) &&
+      !panel?.contains(active);
+    this.propertiesCover.set(cover);
+    if (wasCovered) panel?.focus();
   }
 
   protected setZoom(zoom: number): void {
     const keep = this.page();
     this.zoom.set(nxsClampViewerZoom(zoom));
     // The pages change size, so the page on screen would drift: bring it back once they have.
-    if (this.pages() > 1)
-      afterNextRender(() => this.scrollToPage(keep), { injector: this.injector });
+    this.pendingZoomScroll?.destroy();
+    this.pendingZoomScroll =
+      this.pages() > 1
+        ? afterNextRender(() => this.scrollToPage(keep), { injector: this.injector })
+        : undefined;
   }
 
   protected rotatePages(pages: readonly number[]): void {
@@ -242,9 +294,13 @@ export class NxsViewerComponent {
     this.thumbnailsOpen.update((open) => !open);
   }
 
+  /**
+   * Full screen for the viewer, or out of it. When the host page is in full screen of its own, the
+   * viewer asks for its own on top rather than ending the host's.
+   */
   protected toggleFullscreen(): void {
     const screen = this.screen().nativeElement;
-    if (this.document.fullscreenElement) {
+    if (this.ownsFullscreen()) {
       this.document.exitFullscreen?.().catch(() => undefined);
       return;
     }
@@ -258,13 +314,18 @@ export class NxsViewerComponent {
   }
 
   protected syncFullscreen(): void {
-    this.fullscreen.set(this.document.fullscreenElement === this.screen().nativeElement);
+    this.fullscreen.set(this.ownsFullscreen());
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    const canvas = this.canvas().nativeElement;
     const action = nxsViewerKeyAction(event, {
       editing: this.editing(),
       fullscreen: !!this.document.fullscreenElement,
+      pansSideways:
+        event.target instanceof Node &&
+        canvas.contains(event.target) &&
+        canvas.scrollWidth > canvas.clientWidth,
     });
     if (!action) return;
     event.preventDefault();
@@ -272,18 +333,24 @@ export class NxsViewerComponent {
     else this.step(action === 'previous' ? -1 : 1);
   }
 
-  /** On scroll, the page on screen is the last whose top has passed 35% of the stage. */
+  /**
+   * On scroll, the page on screen is the last whose top has passed 35% of the stage, or the last
+   * page once the stage is scrolled to its end (a short last page's top may never reach the line).
+   * While the stage is still where the viewer scrolled it, the page it scrolled to stays.
+   */
   protected trackPage(): void {
     if (this.pages() < 2) return;
     cancelAnimationFrame(this.trackFrame);
     this.trackFrame = requestAnimationFrame(() => {
       const canvas = this.canvas().nativeElement;
+      if (this.pinned && Math.abs(canvas.scrollTop - this.pinned.scrollTop) < 1) return;
+      this.pinned = null;
+      const atEnd =
+        canvas.scrollTop > 0 && canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 1;
       const tops = this.pageElements().map((element) => element.getBoundingClientRect().top);
-      const current = nxsViewerPageAtReadingLine(
-        tops,
-        canvas.getBoundingClientRect().top,
-        canvas.clientHeight,
-      );
+      const current = atEnd
+        ? this.pages()
+        : nxsViewerPageAtReadingLine(tops, canvas.getBoundingClientRect().top, canvas.clientHeight);
       if (current === this.page()) return;
       this.page.set(current);
       this.selectedPages.update((selected) =>
@@ -297,13 +364,43 @@ export class NxsViewerComponent {
     const next = nxsViewerStepFile(this.index(), this.count(), offset);
     if (next === null) return;
     this.index.set(next);
-    this.canvas().nativeElement.scrollTop = 0;
+  }
+
+  /**
+   * What belonged to the file that was on screen goes: its note, a pending scroll or zoom, and its
+   * scroll position on both axes. Focus that was on something the change removed (a thumbnail
+   * once the Pages column closes) comes back to the screen, so Escape and the arrows still reach it.
+   */
+  private leaveFile(): void {
+    clearTimeout(this.noteTimer);
+    this.noteText.set('');
+    cancelAnimationFrame(this.trackFrame);
+    this.pendingZoomScroll?.destroy();
+    this.pendingZoomScroll = undefined;
+    this.pinned = null;
+    afterNextRender(
+      () => {
+        const canvas = this.canvas().nativeElement;
+        canvas.scrollTop = 0;
+        canvas.scrollLeft = 0;
+        this.pinned = null;
+        const screen = this.screen().nativeElement;
+        if (!screen.contains(this.document.activeElement)) screen.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private ownsFullscreen(): boolean {
+    return this.document.fullscreenElement === this.screen().nativeElement;
   }
 
   private scrollToPage(page: number): void {
+    const canvas = this.canvas().nativeElement;
     const element = this.pageElements()[page - 1];
     if (element) element.scrollIntoView({ block: 'start', inline: 'nearest' });
-    else if (page === 1) this.canvas().nativeElement.scrollTop = 0;
+    else if (page === 1) canvas.scrollTop = 0;
+    this.pinned = { page, scrollTop: canvas.scrollTop };
   }
 
   /** The stage's pages, in page order. */

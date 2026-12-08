@@ -192,7 +192,10 @@ export const WhileEditing: Story = {
   },
 };
 
-/** Left and Right step through the files without wrapping; Escape closes; Tab stays inside. */
+/**
+ * Left and Right step through the files without wrapping; Escape closes; Tab stays inside, and
+ * still does after stepping from a thumbnail that the step removes.
+ */
 export const KeyboardContract: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
@@ -205,10 +208,21 @@ export const KeyboardContract: Story = {
     await expect(canvas.getByRole('dialog', { name: 'Site photo.jpg' })).toBeVisible();
     await user.keyboard('{ArrowLeft}');
     await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
-    // Shift+Tab from the first control wraps to the last one inside the viewer.
-    canvas.getByRole('button', { name: 'Next file' }).focus();
+    // Previous file is disabled on the first file, so Next file is the first control. Shift+Tab
+    // from it wraps to the last, Full screen; Tab from there comes back to Next file.
+    const nextFile = canvas.getByRole('button', { name: 'Next file' });
+    nextFile.focus();
     await user.tab({ shift: true });
-    await expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await expect(canvas.getByRole('button', { name: 'Full screen' })).toHaveFocus();
+    await user.tab();
+    await expect(nextFile).toHaveFocus();
+    // Stepping from a focused thumbnail closes the Pages column under it. Focus comes back to the
+    // screen, so Escape still reaches the viewer.
+    await user.click(canvas.getByRole('button', { name: 'Page thumbnails' }));
+    canvas.getByRole('button', { name: 'Go to page 2' }).focus();
+    await user.keyboard('{ArrowRight}');
+    await expect(canvas.getByRole('dialog', { name: 'Site photo.jpg' })).toBeVisible();
+    await waitFor(() => expect(dialog).toHaveFocus());
     await user.keyboard('{Escape}');
     await expect(args.closed).toHaveBeenCalledTimes(1);
   },

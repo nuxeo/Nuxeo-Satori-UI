@@ -3601,6 +3601,7 @@ class NxsViewerComponent {
     protected readonly thumbnailsOpen: import("@angular/core").WritableSignal<boolean>;
     protected readonly fullscreen: import("@angular/core").WritableSignal<boolean>;
     protected readonly noteText: import("@angular/core").WritableSignal<string>;
+    protected readonly propertiesCover: import("@angular/core").WritableSignal<boolean>;
     protected readonly pages: import("@angular/core").Signal<number>;
     protected readonly showThumbnails: import("@angular/core").Signal<boolean>;
     protected readonly screenLabel: import("@angular/core").Signal<string>;
@@ -3611,6 +3612,7 @@ class NxsViewerComponent {
     goToPage(page: number): void;
     note(text: string): void;
     close(): void;
+    protected measureCover(): void;
     protected setZoom(zoom: number): void;
     protected rotatePages(pages: readonly number[]): void;
     protected toggleThumbnails(): void;
@@ -3753,7 +3755,6 @@ class NxsViewerLauncher {
     readonly session: import("@angular/core").Signal<NxsViewerSession<unknown> | null>;
     readonly isOpen: import("@angular/core").Signal<boolean>;
     open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T>;
-    files<T>(): readonly T[];
     close(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerLauncher, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;

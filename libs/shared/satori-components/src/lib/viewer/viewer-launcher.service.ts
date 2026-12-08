@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, type Provider, computed, inject, signal } from '@angular/core';
 
-import { nxsViewerFileList, nxsViewerFocusTarget } from './viewer-math';
+import { nxsViewerFileList, nxsViewerReturnFocus } from './viewer-math';
 
 /** How a page opens the full-screen viewer. */
 export interface NxsViewerOpenRequest<T> {
@@ -32,9 +32,13 @@ export interface NxsViewerSession<T> {
  * the header Preview button, a Filmstrip tile, a citation) calls `open()`; the page that hosts
  * `nxs-viewer` renders it while `session()` is set and calls `close()` on its `closed` event.
  *
- * Closing puts focus back on the first `returnFocus` element still on the page, else on what had
+ * Closing puts focus back on the first `returnFocus` element that takes it, else on what had
  * focus when the viewer opened. Ending an AI review and discarding an unsaved property edit are
  * the host's, as they belong to its own state.
+ *
+ * One launcher serves every entry point, so it cannot know the file type: `session().files` is
+ * `unknown[]`. The host narrows each file to its own type (a type guard, say) rather than the
+ * launcher casting it unchecked. `open()` returns the session typed as it was opened.
  *
  * List `provideNxsViewerLauncher()` once, where the entry points and the page hosting the viewer
  * both see it (a route's or the app's providers), so they share one launcher.
@@ -67,17 +71,12 @@ export class NxsViewerLauncher {
     return { files, index };
   }
 
-  /** The open viewer's files, typed as the host opened them. */
-  files<T>(): readonly T[] {
-    return (this.state()?.files ?? []) as readonly T[];
-  }
-
   /** Closes the viewer and puts focus back. Does nothing when it is closed. */
   close(): void {
     const state = this.state();
     if (!state) return;
     this.state.set(null);
-    nxsViewerFocusTarget(state.returnFocus)?.focus();
+    nxsViewerReturnFocus(state.returnFocus);
   }
 }
 
