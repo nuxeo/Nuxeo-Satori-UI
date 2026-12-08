@@ -251,6 +251,9 @@
     },
     "libs/shared/app-config/src/index.ts": {
       "reason": "No executable statements to measure: re-export barrel. Reported stale if it ever gains a statement."
+    },
+    "libs/shared/nuxeo-client/src/lib/models/collection.model.ts": {
+      "reason": "Only the CollectionSummary interface; no executable statements to measure. Reported stale if it ever gains a statement."
     }
   }
 }

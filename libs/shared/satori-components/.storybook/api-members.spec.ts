@@ -69,6 +69,8 @@ describe('the API page', () => {
     // The pager's `canNext` and `canPrevious` are protected; so are `toggle()` and `press()` on the
     // favorite toggle, and the rich tooltip's event handlers.
     expect(apiMethods(entryFor('NxsPagerComponent')).map((method) => method.name)).toEqual([
+      'goFirst',
+      'goLast',
       'next',
       'previous',
     ]);

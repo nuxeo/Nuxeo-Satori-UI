@@ -12,7 +12,7 @@ import {
 import { ExtensionComponentRegistry } from '@nuxeo/satori-platform/extensions';
 import { SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { BulkPublishActionService } from './bulk-action.services';
+import { BulkAddToCollectionActionService, BulkPublishActionService } from './bulk-action.services';
 
 @Component({ selector: 'app-custom-publish-dialog', template: '' })
 class CustomPublishDialogComponent {}
@@ -96,5 +96,59 @@ describe('BulkPublishActionService', () => {
     await settle();
 
     expect(dialog.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('BulkAddToCollectionActionService', () => {
+  let selected: { id: string; name: string }[];
+  let dialog: { open: jasmine.Spy };
+  let snackBar: { open: jasmine.Spy };
+
+  beforeEach(() => {
+    selected = [];
+    dialog = { open: jasmine.createSpy('open') };
+    snackBar = { open: jasmine.createSpy('open') };
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: SelectionService, useValue: { selectedItems: () => selected } },
+        { provide: MatDialog, useValue: dialog },
+        { provide: MatSnackBar, useValue: snackBar },
+        { provide: TranslateService, useValue: { instant: (key: string) => `t:${key}` } },
+      ],
+    });
+  });
+
+  it('says to select a file first, and opens no picker, when nothing is selected', () => {
+    TestBed.inject(BulkAddToCollectionActionService).execute();
+
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(snackBar.open).toHaveBeenCalledOnceWith(
+      't:app.message.select-a-file-first',
+      't:common.dismiss',
+      { duration: 3000 },
+    );
+  });
+
+  it('opens the picker for the selected files, and says nothing else', async () => {
+    selected = [
+      { id: 'doc-1', name: 'Contract.pdf' },
+      { id: 'doc-2', name: 'Invoice.docx' },
+    ];
+
+    TestBed.inject(BulkAddToCollectionActionService).execute();
+    for (let waited = 0; dialog.open.calls.count() === 0 && waited < 50; waited++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    const [, config] = dialog.open.calls.mostRecent().args as [unknown, { data: unknown }];
+    expect(config.data).toEqual({
+      documents: [
+        { id: 'doc-1', title: 'Contract.pdf' },
+        { id: 'doc-2', title: 'Invoice.docx' },
+      ],
+    });
+    expect(snackBar.open).not.toHaveBeenCalled();
   });
 });

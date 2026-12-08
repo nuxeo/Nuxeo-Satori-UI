@@ -1,0 +1,17 @@
+// The dialog's layout comes from Material's title, content and actions; the search box and the list
+// are `lib-search-pick-list`, which draws the prototype's 320px list with its 12px radius.
+:host {
+  display: block;
+}
+
+// Which file or how many files are being put in collections.
+// The theme sets a paragraph's margin at `html[data-app-theme] .mat-typography p` (0,2,2), which one
+// class (0,2,0) loses to; the class is doubled to (0,3,0) so this margin holds.
+.subtitle.subtitle {
+  margin: 0 0 12px;
+  overflow: hidden;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

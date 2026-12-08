@@ -538,9 +538,11 @@ sat-category-tag {
 }
 
 /*
- * Dialog title: Material's default maps mat-dialog-title to display-medium (~2rem).
- * Reduce to title-large (1.375rem / 1.75rem line-height) for a more compact feel across
- * all dialogs in the application.
+ * Dialogs follow the design (Hyland-Nuxeo-Product-UX-Design, components.md "Dialog"): the
+ * "high" container surface, a soft shadow, 24px padding with 12px between the title, the content
+ * and the buttons, and a 24px / 32px title at weight 400. Material's default maps
+ * mat-dialog-title to display-medium (~2rem); this brings it down to the design's size for all
+ * dialogs in the application.
  *
  * Two rules, because two different things size this element.
  *
@@ -555,18 +557,31 @@ sat-category-tag {
  */
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
 .mat-mdc-dialog-container {
-  --mat-dialog-subhead-size: var(--agentic-dialog-title-font-size, 1.375rem);
-  --mat-dialog-subhead-line-height: var(--agentic-dialog-title-line-height, 1.75rem);
-  --mat-dialog-subhead-weight: var(--agentic-dialog-title-font-weight, 500);
+  --mat-dialog-subhead-size: var(--agentic-dialog-title-font-size, 1.5rem);
+  --mat-dialog-subhead-line-height: var(--agentic-dialog-title-line-height, 2rem);
+  --mat-dialog-subhead-weight: var(--agentic-dialog-title-font-weight, 400);
   --mat-dialog-subhead-tracking: 0;
+  --mat-dialog-container-color: var(--mat-sys-surface-container-high);
+  --mat-dialog-container-elevation-shadow: 0 8px 24px
+    color-mix(in srgb, var(--mat-sys-shadow) 30%, transparent);
+  --mat-dialog-headline-padding: 24px 24px 12px;
+  --mat-dialog-content-padding: 24px 24px 12px;
+  --mat-dialog-actions-padding: 0 24px 24px;
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
 html .mat-mdc-dialog-container .mat-mdc-dialog-title.mat-mdc-dialog-title {
-  font-size: var(--agentic-dialog-title-font-size, 1.375rem);
-  line-height: var(--agentic-dialog-title-line-height, 1.75rem);
-  font-weight: var(--agentic-dialog-title-font-weight, 500);
+  font-size: var(--agentic-dialog-title-font-size, 1.5rem);
+  line-height: var(--agentic-dialog-title-line-height, 2rem);
+  font-weight: var(--agentic-dialog-title-font-weight, 400);
   letter-spacing: 0;
+  // The design has no space under the title of its own and no strut: the 12px to the content is
+  // the title's padding. Material adds a 20px margin and a 40px tall strut before the text.
+  margin: 0;
+
+  &::before {
+    display: none;
+  }
 }
 
 /*

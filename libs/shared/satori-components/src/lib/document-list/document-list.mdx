@@ -148,6 +148,17 @@ with Enter. It runs only on its own page, because it moves this page's focus.
 
 <Canvas of={DocumentListStories.ServerError} />
 
+### Cells the page draws
+
+Two optional inputs let a page draw what the packaged cells do not cover. `cellTemplates` maps a
+column key to a template — a Size column, say — and `nameDetail` is a template drawn under each
+name, inside the name cell, such as the folder a file is in. Each template receives the row's
+document (`let-doc`) and its index. A column with no template shows its packaged cell, and a list
+given neither renders exactly as it always has. A template for `title` replaces the whole name cell,
+icon and button included.
+
+<Canvas of={DocumentListStories.PageSuppliedCells} />
+
 ### Accepting dropped files
 
 <Canvas of={DocumentListStories.AcceptsDroppedFiles} />

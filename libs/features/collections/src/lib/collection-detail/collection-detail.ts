@@ -1,15 +1,11 @@
 import {
-  NxsDateInputComponent,
   NXS_PERMISSIONS_PANEL_ID,
   NXS_PRIMITIVE_IDS,
-  NxsBreadcrumbsComponent,
-  NxsAvatarComponent,
   NxsDeletePermissionDialogComponent,
   NxsDocumentListComponent,
-  NxsFolderHeaderComponent,
-  NxsPermissionsPanelComponent,
+  NxsEmptyStateComponent,
+  NxsRichTooltipComponent,
   NxsShareExternalDialogComponent,
-  NxsSpinnerComponent,
   NxsUpdatePermissionDialogComponent,
   nxsAceTimeFrame,
   nxsErrorStatus,
@@ -30,27 +26,22 @@ import {
   Component,
   DestroyRef,
   LOCALE_ID,
+  ElementRef,
+  effect,
   inject,
   signal,
   computed,
+  viewChild,
+  type TemplateRef,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { forkJoin, map, Observable } from 'rxjs';
+import { concatMap, forkJoin, from, map, Observable, toArray } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatTabsModule } from '@angular/material/tabs';
-import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { MatTableModule } from '@angular/material/table';
-import { MatSortModule, Sort } from '@angular/material/sort';
-import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatDialog } from '@angular/material/dialog';
+import { Sort } from '@angular/material/sort';
+import { PageEvent } from '@angular/material/paginator';
 
 import {
   NuxeoDocument,
@@ -94,59 +85,45 @@ import {
   ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
-  provideSatoriDateAdapter,
-  provideTranslatedDatepickerIntl,
+  PageHeaderService,
 } from '@nuxeo/satori-platform/ui';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
-import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
+import {
+  AddItemsDialogComponent,
+  type AddItemsDialogData,
+} from '../add-items-dialog/add-items-dialog';
+import { CollectionTitleComponent } from '../collection-title/collection-title';
+import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
+import { sharedWith } from '../collection-shared';
+
 /**
- * The property each member column sorts by on the server: the three columns this page shows, each
- * of which Nuxeo Web UI's collection view also sorts, and `default_content_collection` was checked
- * to accept.
+ * The property each member column sorts by on the server: the columns that can be, each of which
+ * Nuxeo Web UI's collection view also sorts, and `default_content_collection` was checked to accept.
+ * Size has no such property, so it does not sort.
  */
 const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   title: 'dc:title',
   modified: 'dc:modified',
-  lastContributor: 'dc:lastContributor',
 };
 
 const MEMBER_PAGE_SIZE = 50;
+/** The page sizes the pager's "Items per page" select offers. */
+const MEMBER_PAGE_SIZES: readonly number[] = [25, 50, 100];
 
 @Component({
   selector: 'lib-collection-detail',
   standalone: true,
-  providers: [
-    provideSatoriDateAdapter(),
-    provideTranslatedDatepickerIntl(),
-    provideNxsToast(),
-    provideNxsThumbnailCache(),
-  ],
+  providers: [provideNxsToast(), provideNxsThumbnailCache()],
   imports: [
-    NxsDateInputComponent,
-    ExtensionOutletComponent,
-    NxsAvatarComponent,
-    NxsBreadcrumbsComponent,
+    CollectionTitleComponent,
     NxsDocumentListComponent,
-    NxsFolderHeaderComponent,
-    NxsPermissionsPanelComponent,
-    NxsSpinnerComponent,
+    NxsEmptyStateComponent,
+    NxsRichTooltipComponent,
     TranslatePipe,
-    DatePipe,
-    FormsModule,
     MatIconModule,
     MatButtonModule,
-    MatTabsModule,
-    MatTooltipModule,
-    MatMenuModule,
-    MatDialogModule,
-    MatTableModule,
-    MatSortModule,
-    MatPaginatorModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
   ],
   templateUrl: './collection-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -166,6 +143,10 @@ export class CollectionDetailComponent {
   private readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly adminAccess = inject(ADMIN_ACCESS_CHECKS);
   private readonly appConfig = inject(AppConfigService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly pageHeader = inject(PageHeaderService);
+  /** The title the page puts in the app header: back arrow, name, pencil. */
+  private readonly headerTitle = viewChild<TemplateRef<unknown>>('headerTitle');
 
   readonly collection = signal<NuxeoDocument | null>(null);
   /**
@@ -182,7 +163,8 @@ export class CollectionDetailComponent {
   /** Which error state `error` shows: the status of the member request that failed. */
   readonly errorStatus = signal<NxsErrorStatus>(500);
   readonly totalSize = signal(0);
-  readonly memberPageSize = MEMBER_PAGE_SIZE;
+  readonly memberPageSize = signal(MEMBER_PAGE_SIZE);
+  readonly memberPageSizes = MEMBER_PAGE_SIZES;
   readonly memberPageIndex = signal(0);
   readonly membersHaveNextPage = signal(false);
   readonly memberSort = signal<NxsDocumentListSort | null>(null);
@@ -195,13 +177,13 @@ export class CollectionDetailComponent {
   readonly memberColumns = computed<readonly NxsDocumentListColumn[]>(() => {
     this.currentLang();
     return [
-      { key: 'title', label: this.translate.instant('collections.collection-detail.title') },
-      { key: 'modified', label: this.translate.instant('collections.collection-detail.modified') },
+      { key: 'title', label: this.translate.instant('collections.collection-detail.column-name') },
       {
-        key: 'lastContributor',
-        label: this.translate.instant('collections.collection-detail.last-contributor'),
+        key: 'modified',
+        label: this.translate.instant('collections.collection-detail.modified'),
       },
-    ].map((column) => ({ ...column, sortable: column.key in MEMBER_SORT_FIELDS }));
+      { key: 'size', label: this.translate.instant('collections.collection-detail.column-size') },
+    ].map((column) => ({ ...column, sortable: false }));
   });
   /** Request token for the members load — see `loadMembers`. */
   private memberGeneration = 0;
@@ -343,13 +325,25 @@ export class CollectionDetailComponent {
   readonly canManagePermissions = computed(() => canManageDocumentPermissions(this.collection()));
 
   constructor() {
+    // The title goes in the app header while this page is on screen, and the header goes back to the
+    // section's name when it leaves, or when the collection did not load.
+    effect((onCleanup) => {
+      const template = this.headerTitle();
+      if (!template) return;
+      this.pageHeader.show(template);
+      onCleanup(() => this.pageHeader.clear(template));
+    });
+
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.releaseLockRequest();
       this.collectionUid = params.get('uid') ?? '';
       this.historyLoaded = false;
+      this.selectedIds.set([]);
+      this.memberPageIndex.set(0);
       if (this.collectionUid) {
         this.loadCollection();
         this.loadMembers();
+        this.loadOtherNames(this.collectionUid);
       }
     });
   }
@@ -440,11 +434,18 @@ export class CollectionDetailComponent {
     const sort = this.memberSort();
     const sortBy = sort ? MEMBER_SORT_FIELDS[sort.key] : undefined;
     this.collectionService
-      .getCollectionMembers(requestedUid, MEMBER_PAGE_SIZE, {
-        currentPageIndex: this.memberPageIndex(),
-        sort:
-          sort && sortBy ? [{ sortBy, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }] : [],
-      })
+      .getCollectionMembers(
+        requestedUid,
+        this.memberPageSize(),
+        {
+          currentPageIndex: this.memberPageIndex(),
+          sort:
+            sort && sortBy
+              ? [{ sortBy, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }]
+              : [],
+        },
+        { withLocation: true },
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
@@ -470,10 +471,9 @@ export class CollectionDetailComponent {
       });
   }
 
-  /** Another page of members, in the same order. */
-  goToMemberPage(pageIndex: number): void {
-    if (pageIndex < 0 || pageIndex === this.memberPageIndex()) return;
-    this.memberPageIndex.set(pageIndex);
+  /** The pager moved to another page, or another size, and already holds the new values. */
+  onMemberPageChange(): void {
+    this.selectedIds.set([]);
     this.loadMembers();
   }
 
@@ -486,6 +486,352 @@ export class CollectionDetailComponent {
 
   onRowClick(doc: NuxeoDocument): void {
     void this.router.navigateByUrl(`/doc/${doc.uid}`);
+  }
+
+  // --- The page as the prototype draws it: title, subtitle, toolbar and members ---
+
+  /** The members ticked in the list. Cleared on another page, size or collection. */
+  readonly selectedIds = signal<readonly string[]>([]);
+  readonly selectedMembers = computed(() => {
+    const ids = new Set(this.selectedIds());
+    return this.members().filter((member) => ids.has(member.uid));
+  });
+  /** Whether a removal, or the Undo of one, is on its way. */
+  readonly removing = signal(false);
+  /** The other collections' names, so renaming can refuse a duplicate. */
+  readonly otherNames = signal<readonly string[]>([]);
+  /** Whether the user may change what is in the collection: it needs write permission on it. */
+  readonly canChangeMembers = computed(() => canShowWriteDocumentAction(this.collection()));
+
+  /** "Remove from collection", or "Remove 3 from collection". */
+  readonly removeLabel = computed(() => {
+    this.currentLang();
+    const count = this.selectedMembers().length;
+    return this.translate.instant(
+      count > 1
+        ? 'collections.collection-detail.remove-many'
+        : 'collections.collection-detail.remove-one',
+      { count },
+    );
+  });
+
+  /**
+   * The line under the title: "6 items · Updated Yesterday · Shared with members", or "· Only you".
+   * The count is what the user can see, which is every member unless some are hidden from them.
+   */
+  readonly subtitle = computed(() => {
+    this.currentLang();
+    const doc = this.collection();
+    if (!doc) return '';
+    const modified = (doc.properties?.['dc:modified'] as string | undefined) ?? doc.lastModified;
+    const justChanged = this.collectionService.changes().has(doc.uid);
+    const people = sharedWith(doc, this.currentUsername());
+    return [
+      itemsText(this.translate, this.visibleCount()),
+      updatedText(this.translate, this.locale, modified, justChanged),
+      people.length
+        ? this.translate.instant('collections.collection-detail.shared-with', {
+            names: people.join(', '),
+          })
+        : this.translate.instant('collections.collection-detail.only-you'),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
+
+  /** What the user can see in the collection: the members read, else the ids the collection holds. */
+  private readonly visibleCount = computed(() => {
+    if (!this.loading() && this.totalSize() >= 0 && !this.error()) return this.totalSize();
+    return this.memberIds().length;
+  });
+
+  private readonly memberIds = computed(
+    () => (this.collection()?.properties?.['collection:documentIds'] as string[] | null) ?? [],
+  );
+
+  /** Members the user cannot see: the collection holds them, but the page provider did not return them. */
+  readonly hiddenCount = computed(() => {
+    if (this.loading() || this.error() || this.totalSize() < 0) return 0;
+    return Math.max(0, this.memberIds().length - this.totalSize());
+  });
+
+  /** The text of the "About this collection" tooltip. */
+  readonly aboutText = computed(() => {
+    this.currentLang();
+    const hidden = this.hiddenCount();
+    // Two paragraphs, as the prototype has them: what a collection is, then who sees what. The
+    // tooltip shows each line of the text on its own line.
+    const access = [
+      hidden > 0
+        ? this.translate.instant(
+            hidden === 1
+              ? 'collections.collection-detail.about-hidden-one'
+              : 'collections.collection-detail.about-hidden-other',
+            { count: hidden },
+          )
+        : '',
+      this.translate.instant('collections.collection-detail.about-access'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return `${this.translate.instant('collections.collection-detail.about-intro')}\n${access}`;
+  });
+
+  /** The member's last change as the prototype writes it: "Today", "Yesterday" or the date. */
+  modifiedText(doc: NuxeoDocument): string {
+    this.currentLang();
+    return whenText(
+      this.translate,
+      this.locale,
+      (doc.properties?.['dc:modified'] as string | undefined) ?? doc.lastModified,
+    );
+  }
+
+  /** The member's size: "8.1 MB". Blank for a document with no file. */
+  sizeText(doc: NuxeoDocument): string {
+    const content = doc.properties?.['file:content'] as { length?: string | number } | null;
+    return content?.length === undefined ? '' : formatFileSize(Number(content.length));
+  }
+
+  /**
+   * Where the member lives, as the folders' titles: "Workspaces / Marketing". The trail comes from
+   * the `breadcrumb` enricher; it starts at the domain and ends at the member itself, and the trail
+   * the user reads leaves out both.
+   */
+  locationText(doc: NuxeoDocument): string {
+    const entries = doc.contextParameters?.breadcrumb?.entries ?? [];
+    return entries
+      .slice(1, -1)
+      .map((entry) => entry.title)
+      .filter(Boolean)
+      .join(' / ');
+  }
+
+  /** The Browse address of the folder a member is in, or `null` when it has none. */
+  private locationUrl(doc: NuxeoDocument): string | null {
+    const parent = doc.path?.slice(0, doc.path.lastIndexOf('/'));
+    return parent ? `/browse${parent}` : null;
+  }
+
+  openLocation(doc: NuxeoDocument): void {
+    const url = this.locationUrl(doc);
+    if (url) void this.router.navigateByUrl(url);
+  }
+
+  /** "Open original location": the folder of the one member ticked. */
+  openSelectedLocation(): void {
+    const [only] = this.selectedMembers();
+    if (this.selectedMembers().length === 1 && only) this.openLocation(only);
+  }
+
+  /** Whether the collection holds nothing the user can see, once it has been read. */
+  readonly isEmpty = computed(
+    () =>
+      !this.loading() && !this.error() && this.totalSize() === 0 && this.memberPageIndex() === 0,
+  );
+
+  /** "Skip to pagination": moves focus past the rows to the pager, for a keyboard user. */
+  skipToPagination(): void {
+    this.host.nativeElement
+      .querySelector<HTMLElement>('nxs-pager button:not([disabled]), nxs-pager mat-select')
+      ?.focus();
+  }
+
+  /**
+   * Opens the dialog that picks files from the repository, and puts the ones picked in the
+   * collection. The page then offers Undo, which takes the same files out again.
+   */
+  addItems(): void {
+    const doc = this.collection();
+    if (!doc) return;
+    const name = doc.title;
+    const uid = doc.uid;
+    const data: AddItemsDialogData = { collectionName: name, memberIds: this.memberIds() };
+    this.dialog
+      .open<AddItemsDialogComponent, AddItemsDialogData, NuxeoDocument[]>(AddItemsDialogComponent, {
+        data,
+        width: '480px',
+        autoFocus: 'input',
+      })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((picked) => {
+        if (picked?.length) this.putIn(uid, name, picked);
+      });
+  }
+
+  private putIn(uid: string, name: string, files: readonly NuxeoDocument[]): void {
+    this.addAll(uid, files)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.reloadAfterChange(uid);
+          this.toast.show(
+            this.translate.instant('collections.collection-detail.added', {
+              items: itemsText(this.translate, files.length),
+              name,
+            }),
+            {
+              action: {
+                label: this.translate.instant('collections.collection-detail.undo'),
+                run: () => this.takeOut(uid, name, files),
+              },
+            },
+          );
+        },
+        error: () => {
+          // Some of the files may have gone in before one failed: show what is there.
+          this.reloadAfterChange(uid);
+          this.toast.error(
+            this.translate.instant('collections.collection-detail.add-failed', { name }),
+          );
+        },
+      });
+  }
+
+  /**
+   * Puts the files in the collection one after another: two changes to one collection at once can
+   * conflict on the server, and one of them fail.
+   */
+  private addAll(uid: string, files: readonly NuxeoDocument[]): Observable<unknown> {
+    return from(files).pipe(
+      concatMap((file) => this.detailService.addToCollection(file.uid, uid)),
+      toArray(),
+    );
+  }
+
+  /** The Undo of an addition: takes the same files out again. */
+  private takeOut(uid: string, name: string, files: readonly NuxeoDocument[]): void {
+    this.collectionService
+      .removeMembers(
+        uid,
+        files.map((file) => file.uid),
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.reloadAfterChange(uid),
+        error: () =>
+          this.toast.error(
+            this.translate.instant('collections.collection-detail.remove-failed', { name }),
+          ),
+      });
+  }
+
+  /**
+   * Takes the ticked members out of the collection. The files are not deleted. The page then offers
+   * Undo, which puts them back. A failure leaves the collection as it was and says so.
+   */
+  removeSelected(): void {
+    const targets = this.selectedMembers();
+    const doc = this.collection();
+    if (!doc || targets.length === 0 || this.removing()) return;
+    const name = doc.title;
+    const uid = doc.uid;
+    this.removing.set(true);
+    this.collectionService
+      .removeMembers(
+        uid,
+        targets.map((member) => member.uid),
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.removing.set(false);
+          this.selectedIds.set([]);
+          this.reloadAfterChange(uid);
+          this.toast.show(
+            this.translate.instant('collections.collection-detail.removed', {
+              items: itemsText(this.translate, targets.length),
+              name,
+            }),
+            {
+              action: {
+                label: this.translate.instant('collections.collection-detail.undo'),
+                run: () => this.putBack(uid, name, targets),
+              },
+            },
+          );
+        },
+        error: () => {
+          this.removing.set(false);
+          // Some of the files may have come out before one failed: show what is there.
+          this.reloadAfterChange(uid);
+          this.toast.error(
+            this.translate.instant('collections.collection-detail.remove-failed', { name }),
+          );
+        },
+      });
+  }
+
+  /** The Undo of a removal: adds the same documents back. */
+  private putBack(uid: string, name: string, targets: readonly NuxeoDocument[]): void {
+    this.addAll(uid, targets)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.reloadAfterChange(uid),
+        error: () =>
+          this.toast.error(
+            this.translate.instant('collections.collection-detail.restore-failed', { name }),
+          ),
+      });
+  }
+
+  /** Reads the page again after a change, unless the user has since gone to another collection. */
+  private reloadAfterChange(uid: string): void {
+    if (uid !== this.collectionUid) return;
+    this.loadCollection();
+    this.loadMembers();
+  }
+
+  /** The title's pencil: renames the collection, and offers Undo. */
+  renameCollection(name: string): void {
+    const doc = this.collection();
+    if (!doc || name === doc.title) return;
+    const previous = doc.title;
+    this.applyTitle(doc.uid, name, () =>
+      this.toast.show(
+        this.translate.instant('collections.collection-detail.renamed', { previous, name }),
+        {
+          action: {
+            label: this.translate.instant('collections.collection-detail.undo'),
+            run: () => this.applyTitle(doc.uid, previous),
+          },
+        },
+      ),
+    );
+  }
+
+  private applyTitle(uid: string, title: string, done?: () => void): void {
+    const previous = this.collection()?.title ?? '';
+    this.collectionService
+      .updateProperties(uid, { 'dc:title': title })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (uid === this.collectionUid) {
+            this.collection.update((current) => (current ? { ...current, title } : current));
+          }
+          this.browseContext.requestTreeRefresh();
+          done?.();
+        },
+        error: () =>
+          this.toast.error(
+            this.translate.instant('collections.collection-detail.rename-failed', { previous }),
+          ),
+      });
+  }
+
+  /** The names of the other collections, for the title's duplicate check. */
+  private loadOtherNames(uid: string): void {
+    this.collectionService
+      .getSummaries()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (all) =>
+          this.otherNames.set(all.filter((item) => item.uid !== uid).map((item) => item.title)),
+        // Without the list a duplicate is not caught here; the server still decides.
+        error: () => this.otherNames.set([]),
+      });
   }
 
   // --- Actions ---

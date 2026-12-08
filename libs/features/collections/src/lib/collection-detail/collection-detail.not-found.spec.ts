@@ -64,6 +64,8 @@ const mockCollectionService = {
     of({ entries: [], totalSize: 0 }),
   ),
   bulkDownload: vi.fn((): Observable<Blob> => of(new Blob())),
+  getSummaries: vi.fn((): Observable<unknown[]> => of([])),
+  changes: () => new Map<string, number>(),
 };
 
 const mockDetailService = {
@@ -162,8 +164,8 @@ describe('CollectionDetailComponent — unresolved collection', () => {
     // The over-correction this guards against is a fix that hides the page for everyone. Without
     // this assertion, returning `not-found` unconditionally would pass the two tests above.
     expect(component.loadState()).toBe('loaded');
-    expect(fixture.nativeElement.textContent).toContain('Q3 Contracts');
-    expect(actionButtons().length).toBeGreaterThan(0);
+    expect(component.collection()?.title).toBe('Q3 Contracts');
+    expect(fixture.nativeElement.querySelector('.view')).not.toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Collection not found');
   });
 
@@ -181,6 +183,7 @@ describe('CollectionDetailComponent — unresolved collection', () => {
     fixture.detectChanges();
 
     expect(component.loadState()).toBe('loaded');
-    expect(actionButtons().length).toBeGreaterThan(0);
+    expect(fixture.nativeElement.querySelector('.view')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.collection-unavailable')).toBeNull();
   });
 });

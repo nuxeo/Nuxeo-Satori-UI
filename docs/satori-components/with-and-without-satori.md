@@ -419,8 +419,8 @@ The same field and calendar button in both, holding 31 December. A typed date is
 ### Pager
 
 `pageSizeOptions` optionally adds the shared Material select and emits `pageSizeChange`.
-`showEdges` adds First/Last navigation (Last requires a known total). Both are opt-in,
-so existing consumers retain their previous controls. Search retains its 40-item default
+`showEdges` shows First/Last navigation (Last requires a known total) and is on by default;
+`[showEdges]="false"` leaves only Previous and Next. Search retains its 40-item default
 and additionally offers 25, 50 and 100 items per page.
 
 `preserveFocus` optionally keeps disabled navigation buttons focusable using Material's
