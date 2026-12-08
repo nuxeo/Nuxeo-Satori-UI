@@ -2106,6 +2106,9 @@ describe('SearchComponent', () => {
 
     it('formats sizes and paths the way the prototype shows them', () => {
       expect(formatResultSize(undefined)).toBe('');
+      expect(formatResultSize(Number.NaN)).toBe('');
+      expect(formatResultSize(-1)).toBe('');
+      expect(formatResultPath(undefined)).toBe('');
       expect(formatResultSize(512)).toBe('512 B');
       expect(formatResultSize(1536)).toBe('1.5 KB');
       expect(formatResultSize(2 * 1024 * 1024)).toBe('2.0 MB');
@@ -2219,6 +2222,18 @@ describe('SearchComponent', () => {
       expect(mockSelectionService.toggle).toHaveBeenCalledWith('b', 'Beta report');
       key(row, 'Enter');
       expect(open).toHaveBeenCalledWith('b');
+
+      // Other keys are left alone, on the row and on its controls.
+      open.mockClear();
+      mockSelectionService.toggle.mockClear();
+      expect(key(row, 'x').defaultPrevented).toBe(false);
+      const name = row.querySelector<HTMLElement>('.row-name-text')!;
+      expect(key(name, ' ').defaultPrevented).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+      expect(mockSelectionService.toggle).not.toHaveBeenCalled();
+      // Escape with no active row changes nothing.
+      component.onDocumentEscape();
+      expect(component.activeRowId()).toBeNull();
     });
 
     it('says what was found across pages, and what is selected', async () => {
@@ -2269,6 +2284,8 @@ describe('SearchComponent', () => {
       // Only the message, as in the prototype: no empty table and no pager.
       expect(element.querySelector<HTMLElement>('.result-table')?.hidden).toBe(true);
       expect(element.querySelector('nxs-pager')).toBeNull();
+      // With no pager there is nowhere to skip to, and nothing breaks.
+      expect(() => fixture.componentInstance.skipToPagination()).not.toThrow();
     });
 
     it('offers this page or every result, with their counts, from the scope menu', async () => {
@@ -2283,6 +2300,95 @@ describe('SearchComponent', () => {
       expect(document.querySelector('.scope-note')?.textContent?.trim()).toBe(
         'The checkbox selects this page only.',
       );
+    });
+
+    it('checks a focused checkbox with Enter, as Space does', async () => {
+      const element = await renderList();
+      const box = listRows(element)[2].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      box.focus();
+      expect(key(box, 'Enter').defaultPrevented).toBe(true);
+      expect(mockSelectionService.toggle).toHaveBeenCalledWith('c', 'Gamma');
+    });
+
+    it('leaves arrow keys to an open control inside a row, and checkbox clicks to the checkbox', async () => {
+      const element = await renderList();
+      const row = listRows(element)[0];
+      const inner = document.createElement('mat-select');
+      row.appendChild(inner);
+      const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+      Object.defineProperty(arrow, 'currentTarget', { value: row });
+      Object.defineProperty(arrow, 'target', { value: inner });
+      component.onRowKeydown(arrow, 'a');
+      expect(arrow.defaultPrevented).toBe(false);
+
+      const box = row.querySelector('mat-checkbox')!;
+      component.activateRow('a', { target: box, currentTarget: row } as unknown as Event);
+      expect(component.activeRowId()).toBeNull();
+    });
+
+    it('keeps the active row while a menu or dialog holds Escape, and for clicks on controls', async () => {
+      const element = await renderList();
+      listRows(element)[0].click();
+      fixture.detectChanges();
+      const backdrop = document.createElement('div');
+      backdrop.className = 'cdk-overlay-backdrop';
+      document.body.appendChild(backdrop);
+      try {
+        component.onDocumentEscape();
+        expect(component.activeRowId()).toBe('a');
+      } finally {
+        backdrop.remove();
+      }
+      component.onDocumentClick({
+        target: element.querySelector('.scope-toggle'),
+      } as unknown as Event);
+      component.onDocumentClick({ target: document.createElement('div') } as unknown as Event);
+      expect(component.activeRowId()).toBe('a');
+    });
+
+    it('drops the active row when it leaves the results', async () => {
+      const element = await renderList();
+      listRows(element)[0].click();
+      fixture.detectChanges();
+      expect(component.activeRowId()).toBe('a');
+      // Results that no longer include it: an AI search's own rows replace the list.
+      component.aiResults.set([resultItem({ id: 'z', title: 'Zeta' })]);
+      component.aiSearchMode.set(true);
+      component.aiSearchExecuted.set(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.activeRowId()).toBeNull();
+    });
+
+    it('says how many results are checked when they were picked one by one', async () => {
+      const element = await renderList();
+      selected.set(2);
+      fixture.detectChanges();
+      expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
+        '2 results selected.',
+      );
+    });
+
+    it('offers Clear selection while Select all loads, and keeps focus on the page after it', async () => {
+      const element = await renderList();
+      component.selectingAll.set(true);
+      fixture.detectChanges();
+      const clear = element.querySelector<HTMLButtonElement>('.results-clear');
+      expect(clear).not.toBeNull();
+      const cancelled = vi.spyOn(component, 'clearSelection');
+      clear?.click();
+      component.selectingAll.set(false);
+      fixture.detectChanges();
+      expect(cancelled).toHaveBeenCalled();
+      expect(element.querySelector('.results-clear')).toBeNull();
+      expect(document.activeElement).toBe(element.querySelector('.list-header mat-checkbox input'));
+
+      // In the grid view, with no header checkbox, focus goes to the line above the list.
+      component.setViewMode('grid');
+      selected.set(1);
+      fixture.detectChanges();
+      element.querySelector<HTMLButtonElement>('.results-clear')?.click();
+      expect(document.activeElement).toBe(element.querySelector('.results-count'));
     });
 
     it('skips from before the rows straight to the pager', async () => {
