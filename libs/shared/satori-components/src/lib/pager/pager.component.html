@@ -43,26 +43,28 @@
       }
     </div>
     <div class="nxs-pager__buttons">
-      <button
-        mat-icon-button
-        type="button"
-        class="nxs-pager__first"
-        [disabled]="!canPrevious()"
-        [disabledInteractive]="preserveFocus()"
-        [matTooltip]="firstLabel"
-        [attr.aria-label]="firstLabel"
-        (click)="goFirst()"
-      >
-        <svg
-          class="nxs-pager__icon nxs-pager__chevron"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          focusable="false"
+      @if (showEdges()) {
+        <button
+          mat-icon-button
+          type="button"
+          class="nxs-pager__first"
+          [disabled]="!canPrevious()"
+          [disabledInteractive]="preserveFocus()"
+          [matTooltip]="firstLabel"
+          [attr.aria-label]="firstLabel"
+          (click)="goFirst()"
         >
-          <polyline points="13 6 7 12 13 18" />
-          <polyline points="19 6 13 12 19 18" />
-        </svg>
-      </button>
+          <svg
+            class="nxs-pager__icon nxs-pager__chevron"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <polyline points="13 6 7 12 13 18" />
+            <polyline points="19 6 13 12 19 18" />
+          </svg>
+        </button>
+      }
       <button
         mat-icon-button
         type="button"
@@ -101,7 +103,7 @@
           <polyline points="9 6 15 12 9 18" />
         </svg>
       </button>
-      @if (lastPage() !== null) {
+      @if (showEdges() && lastPage() !== null) {
         <button
           mat-icon-button
           type="button"

@@ -2194,6 +2194,7 @@ class NxsPagerComponent {
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly loading: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly showEdges: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly preserveFocus: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
@@ -2248,6 +2249,11 @@ class NxsPagerComponent {
     };
     "loading": {
     "alias": "loading";
+    "required": false;
+    "isSignal": true;
+    };
+    "showEdges": {
+    "alias": "showEdges";
     "required": false;
     "isSignal": true;
     };

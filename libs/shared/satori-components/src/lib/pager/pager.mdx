@@ -19,7 +19,7 @@ other view of the same pages.
   page index.
 - **A total only when there is one.** "of N" appears only for a real, non-negative `totalSize`.
   A negative total, Nuxeo's "did not count", shows the range alone.
-- **First and Last.** First is always shown and goes to the first page. Last appears only when the
+- **First and Last.** First is shown by default and goes to the first page; `[showEdges]="false"` hides First and Last. Last appears only when the
   total is known, because only then is there a last page to go to.
 - **Items per page, when it can work.** The select appears only when the page passes
   `pageSizeOptions`, such as `[25, 50, 100]`, and handles `pageSizeChange` by loading the first page

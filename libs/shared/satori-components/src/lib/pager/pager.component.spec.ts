@@ -22,6 +22,7 @@ import { NxsPagerComponent } from './pager.component';
       [hasNextPage]="hasNextPage()"
       [disabled]="disabled()"
       [loading]="loading()"
+      [showEdges]="showEdges()"
       [preserveFocus]="preserveFocus()"
       [label]="label()"
       [pageSizeOptions]="pageSizeOptions()"
@@ -38,6 +39,7 @@ class HostComponent {
   readonly hasNextPage = signal(true);
   readonly disabled = signal(false);
   readonly loading = signal(false);
+  readonly showEdges = signal(true);
   readonly preserveFocus = signal(false);
   readonly label = signal('');
   readonly pageSizeOptions = signal<readonly number[]>([]);
@@ -293,6 +295,23 @@ describe('NxsPagerComponent', () => {
 
     expect(host.sizes).toEqual([25]);
     expect(host.asked).toEqual([0]);
+  });
+
+  it('leaves out First and Last when showEdges is false, and keeps Previous and Next', async () => {
+    host.totalSize.set(121);
+    host.pageIndex.set(1);
+    host.showEdges.set(false);
+    await render();
+
+    expect(first()).toBeNull();
+    expect(last()).toBeNull();
+    expect(previous()).not.toBeNull();
+    expect(next()).not.toBeNull();
+
+    host.showEdges.set(true);
+    await render();
+    expect(first()).not.toBeNull();
+    expect(last()).not.toBeNull();
   });
 
   it('names every button, which show only an icon', () => {

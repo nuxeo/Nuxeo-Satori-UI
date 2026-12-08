@@ -86,6 +86,11 @@ export class NxsPagerComponent {
    * load. Unlike `disabled`, which stops everything.
    */
   readonly loading = input(false, { transform: booleanAttribute });
+  /**
+   * Shows First and, once the total is known, Last. On by default, as the design has them;
+   * `[showEdges]="false"` leaves only Previous and Next.
+   */
+  readonly showEdges = input(true, { transform: booleanAttribute });
   /** Keeps disabled navigation buttons focusable; does not prevent the pager itself being hidden. */
   readonly preserveFocus = input(false, { transform: booleanAttribute });
   /**
