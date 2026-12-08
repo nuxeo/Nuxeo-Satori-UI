@@ -17,6 +17,7 @@ import { CollectionTitleComponent } from './collection-title';
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <lib-collection-title
+      [collectionId]="collectionId()"
       [name]="name()"
       [existingNames]="existingNames()"
       [renamable]="renamable()"
@@ -26,6 +27,7 @@ import { CollectionTitleComponent } from './collection-title';
   `,
 })
 class HostComponent {
+  readonly collectionId = signal<string | null>('c-a');
   readonly name = signal('Brand assets 2026');
   readonly existingNames = signal<readonly string[]>(['Contract review', 'Event photos']);
   readonly renamable = signal(true);
@@ -187,6 +189,22 @@ describe('CollectionTitleComponent', () => {
       await settle();
       expect(field()).toBeNull();
       expect(host.renames).toEqual([]);
+    });
+
+    it('drops a name being typed when the page is reused for another collection', async () => {
+      await startEditing();
+      await type('Typed for the first');
+      expect(field()).not.toBeNull();
+
+      // Back or Forward to another collection: the same title component, another collection.
+      host.collectionId.set('c-b');
+      host.name.set('Another collection');
+      await settle();
+
+      expect(field()).toBeNull();
+      expect(host.renames).toEqual([]);
+      await startEditing();
+      expect(field()?.value).toBe('Another collection');
     });
 
     it('starts again from the current name each time it is opened', async () => {

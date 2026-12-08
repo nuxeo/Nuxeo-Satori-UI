@@ -6,10 +6,12 @@ import {
   afterNextRender,
   booleanAttribute,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -45,6 +47,11 @@ export class CollectionTitleComponent {
   readonly name = input.required<string>();
   /** The other collections' names, to refuse a duplicate. */
   readonly existingNames = input<readonly string[]>([]);
+  /**
+   * Which collection this is. When it changes the page was reused for another collection, so a name
+   * being typed for the first is dropped rather than saved onto the second.
+   */
+  readonly collectionId = input<string | null>(null);
   /** Whether the pencil is offered: the user may edit the collection. Accepts a bare attribute. */
   readonly renamable = input(true, { transform: booleanAttribute });
 
@@ -59,6 +66,17 @@ export class CollectionTitleComponent {
   /** The reason the draft was refused, already translated, or blank. */
   protected readonly error = signal('');
   protected readonly hasError = computed(() => this.error() !== '');
+
+  constructor() {
+    effect(() => {
+      this.collectionId();
+      untracked(() => {
+        this.editing.set(false);
+        this.draft.set('');
+        this.error.set('');
+      });
+    });
+  }
 
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly pencil = viewChild('pencil', { read: ElementRef<HTMLButtonElement> });

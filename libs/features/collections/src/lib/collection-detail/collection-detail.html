@@ -35,6 +35,7 @@
          pencil that renames it in place. -->
     <ng-template #headerTitle>
       <lib-collection-title
+        [collectionId]="collection()?.uid ?? null"
         [name]="collection()?.title ?? ('collections.collection' | translate)"
         [existingNames]="otherNames()"
         [renamable]="canEditCollection()"
