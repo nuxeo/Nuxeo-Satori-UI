@@ -90,8 +90,8 @@
 // The prototype's narrow layout: "Showing", "of N" and the separators go, the controls stay. The
 // words are decoration (the page field's own name carries the page count), so hiding them loses
 // nothing for a screen reader. Full screen also goes: on a phone-sized window the viewer already
-// fills the screen.
-@media (max-width: 900px) {
+// fills the screen. 720px is the prototype's and the UX guide's phone width ("720px or less").
+@media (max-width: 720px) {
   .nxs-viewer-controls__bar {
     gap: 2px;
   }
