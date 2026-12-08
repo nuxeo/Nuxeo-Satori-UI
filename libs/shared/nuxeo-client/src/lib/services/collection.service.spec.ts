@@ -80,10 +80,27 @@ describe('CollectionService', () => {
 
   describe('findFiles', () => {
     const URL = '/nuxeo/api/v1/search/lang/NXQL/execute';
+    const queryOf = (r: { params: { get(name: string): string | null } }): string =>
+      r.params.get('query') ?? '';
+
+    /**
+     * A search with text first asks which folders have that name; this answers it (with `folders`)
+     * and returns the request for the files, which is made once the folders are known.
+     */
+    function fileRequest(folders: { path: string }[] = []) {
+      for (const asked of httpMock.match(
+        (r) => r.url === URL && queryOf(r).includes("ecm:mixinType = 'Folderish'"),
+      )) {
+        asked.flush({ entries: folders, totalSize: folders.length });
+      }
+      return httpMock.expectOne(
+        (r) => r.url === URL && !queryOf(r).includes("ecm:mixinType = 'Folderish'"),
+      );
+    }
 
     it('asks for files by title, with each one’s folder trail, in title order', async () => {
       const pending = firstValueFrom(service.findFiles('logo'));
-      const req = httpMock.expectOne((r) => r.url === URL);
+      const req = fileRequest();
       const query = req.request.params.get('query') ?? '';
       expect(query).toContain("ecm:mixinType != 'Folderish'");
       expect(query).toContain('ecm:isTrashed = 0');
@@ -99,12 +116,10 @@ describe('CollectionService', () => {
 
     it('leaves out the excluded files and reads on until a page of others is found', async () => {
       const pending = firstValueFrom(service.findFiles('x', new Set(['m1', 'm2']), 2));
-      httpMock
-        .expectOne((r) => r.url === URL && !r.params.has('currentPageIndex'))
-        .flush({
-          entries: [{ uid: 'm1' }, { uid: 'm2' }],
-          isNextPageAvailable: true,
-        });
+      fileRequest().flush({
+        entries: [{ uid: 'm1' }, { uid: 'm2' }],
+        isNextPageAvailable: true,
+      });
       httpMock
         .expectOne((r) => r.url === URL && r.params.get('currentPageIndex') === '1')
         .flush({ entries: [{ uid: 'a' }, { uid: 'b' }], isNextPageAvailable: true });
@@ -114,9 +129,49 @@ describe('CollectionService', () => {
       httpMock.expectNone((r) => r.params.get('currentPageIndex') === '2');
     });
 
+    it('also finds files inside a folder whose name matches, by asking for the folders first', async () => {
+      const pending = firstValueFrom(service.findFiles('Legal'));
+      const folderRequest = httpMock.expectOne(
+        (r) => r.url === URL && queryOf(r).includes("ecm:mixinType = 'Folderish'"),
+      );
+      expect(queryOf(folderRequest.request)).toContain("dc:title LIKE '%Legal%'");
+      expect(folderRequest.request.params.get('pageSize')).toBe('10');
+      folderRequest.flush({
+        entries: [{ path: '/default-domain/workspaces/Legal' }, { path: "/default-domain/O'Neil" }],
+        totalSize: 2,
+      });
+
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(queryOf(req.request)).toContain(
+        "OR ecm:path STARTSWITH '/default-domain/workspaces/Legal' OR ecm:path STARTSWITH '/default-domain/O\\'Neil')",
+      );
+      req.flush({ entries: [{ uid: 'contract' }], totalSize: 1 });
+      expect(await pending).toEqual([{ uid: 'contract' }]);
+    });
+
+    it('searches by name alone when the folder search fails', async () => {
+      const pending = firstValueFrom(service.findFiles('Legal'));
+      httpMock
+        .expectOne((r) => r.url === URL && queryOf(r).includes("ecm:mixinType = 'Folderish'"))
+        .flush('down', { status: 500, statusText: 'Server Error' });
+
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(queryOf(req.request)).not.toContain('STARTSWITH');
+      req.flush({ entries: [{ uid: 'a' }], totalSize: 1 });
+      expect(await pending).toEqual([{ uid: 'a' }]);
+    });
+
+    it('asks for no folders when nothing is typed', async () => {
+      const pending = firstValueFrom(service.findFiles('  '));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(queryOf(req.request)).not.toContain("ecm:mixinType = 'Folderish'");
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+
     it('lists every file when nothing is typed', async () => {
       const pending = firstValueFrom(service.findFiles('   '));
-      const req = httpMock.expectOne((r) => r.url === URL);
+      const req = fileRequest();
       expect(req.request.params.get('query')).not.toContain('LIKE');
       req.flush({ entries: [], totalSize: 0 });
       await pending;
@@ -124,7 +179,7 @@ describe('CollectionService', () => {
 
     it('escapes quotes and backslashes, so a name cannot break out of the query', async () => {
       const pending = firstValueFrom(service.findFiles("O'Brien \\ 'x"));
-      const req = httpMock.expectOne((r) => r.url === URL);
+      const req = fileRequest();
       expect(req.request.params.get('query')).toContain("LIKE '%O\\'Brien \\\\ \\'x%'");
       req.flush({ entries: [], totalSize: 0 });
       await pending;
@@ -132,7 +187,7 @@ describe('CollectionService', () => {
 
     it('matches % and _ as themselves, not as wildcards', async () => {
       const pending = firstValueFrom(service.findFiles('100%_a'));
-      const req = httpMock.expectOne((r) => r.url === URL);
+      const req = fileRequest();
       expect(req.request.params.get('query')).toContain("LIKE '%100\\%\\_a%'");
       req.flush({ entries: [], totalSize: 0 });
       await pending;
@@ -140,7 +195,7 @@ describe('CollectionService', () => {
 
     it('also asks the title’s full-text index for every typed word, which ignores case', async () => {
       const pending = firstValueFrom(service.findFiles('INVOICE contract-2026'));
-      const req = httpMock.expectOne((r) => r.url === URL);
+      const req = fileRequest();
       // The words as typed, and the same with the last one as a prefix, for a word still being typed.
       expect(req.request.params.get('query')).toContain(
         "OR ecm:fulltext.dc:title = 'INVOICE contract 2026' OR ecm:fulltext.dc:title = 'INVOICE contract 2026*')",
@@ -151,7 +206,7 @@ describe('CollectionService', () => {
 
     it('asks the full-text index for nothing when only symbols are typed', async () => {
       const pending = firstValueFrom(service.findFiles('%'));
-      const req = httpMock.expectOne((r) => r.url === URL);
+      const req = fileRequest();
       expect(req.request.params.get('query')).not.toContain('ecm:fulltext');
       req.flush({ entries: [], totalSize: 0 });
       await pending;

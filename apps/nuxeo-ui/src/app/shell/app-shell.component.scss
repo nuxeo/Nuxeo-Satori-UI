@@ -885,7 +885,8 @@ $ai-radius: 14px;
   }
 }
 
-.search-expanded h1[satAppHeaderTitle] {
+.search-expanded h1[satAppHeaderTitle],
+.search-expanded .app-shell-page-title {
   display: block;
   position: absolute;
   width: 1px;
@@ -895,4 +896,15 @@ $ai-radius: 14px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+// A page's own title (a collection's name with its back arrow and pencil) keeps its heading for
+// assistive technology while search is open, but its controls are hidden, so nothing invisible can
+// be focused.
+.search-expanded .app-shell-page-title {
+  button,
+  input,
+  form {
+    display: none;
+  }
 }

@@ -22,6 +22,9 @@ import { type BrowsePageRequest, withSort } from './browse.service';
 /** A search is read page by page up to this many pages, so a runaway result cannot loop for ever. */
 const MAX_SEARCH_PAGES = 25;
 
+/** How many folders whose name matches the typed text are searched inside, so one search stays small. */
+const MAX_MATCHING_FOLDERS = 10;
+
 function toSummary(doc: NuxeoDocument): CollectionSummary {
   const props = doc.properties ?? {};
   const memberIds = (props['collection:documentIds'] as string[] | null | undefined) ?? [];
@@ -170,7 +173,9 @@ export class CollectionService {
    * whose title contains `query`, by title. Each comes with the trail of
    * folders it is in (the `breadcrumb` enricher), for the line under its name.
    *
-   * Nuxeo cannot match a substring of a path, so a search is by title only. Its `LIKE` is case
+   * A file matches by its own title, or by being inside a folder whose title matches (at most
+   * {@link MAX_MATCHING_FOLDERS} folders). Nuxeo cannot match a substring of a path, so it is the
+   * folders that are searched by name first. Its `LIKE` is case
    * sensitive and `ILIKE` is not honoured, so a title matches when it contains the text as typed
    * (in the three spellings people use) or when the title's full-text index has every typed word as
    * the start of a word, which ignores case. A `%`, `_` or backslash the user types is matched as
@@ -205,30 +210,54 @@ export class CollectionService {
     const fullText = words.length
       ? ` OR ecm:fulltext.dc:title = '${plain}' OR ecm:fulltext.dc:title = '${prefix}'`
       : '';
-    const clauses = [
-      'ecm:isTrashed = 0',
-      'ecm:isVersion = 0',
-      "ecm:mixinType != 'Folderish'",
-      "ecm:mixinType != 'HiddenInNavigation'",
-      "ecm:mixinType != 'NotCollectionMember'",
-      ...(typed
-        ? [
-            `(${spellings.map((text) => `dc:title LIKE '%${escape(text)}%'`).join(' OR ')}${fullText})`,
-          ]
-        : []),
-    ];
-    const nxql = `SELECT * FROM Document WHERE ${clauses.join(' AND ')} ORDER BY dc:title`;
+    // A title matches the text as typed, in the spellings people use, or by the full-text index.
+    const titleMatches = `(${spellings.map((text) => `dc:title LIKE '%${escape(text)}%'`).join(' OR ')}${fullText})`;
     const headers = { properties: 'dublincore', 'enrichers.document': 'breadcrumb' };
-    const readFrom = (index: number, found: NuxeoDocument[]): Observable<NuxeoDocument[]> =>
-      this.api.nxqlSearch(nxql, pageSize, headers, index).pipe(
-        switchMap((res) => {
-          const all = [...found, ...res.entries.filter((doc) => !exclude.has(doc.uid))];
-          return all.length < pageSize && res.isNextPageAvailable && index + 1 < MAX_SEARCH_PAGES
-            ? readFrom(index + 1, all)
-            : of(all);
-        }),
-      );
-    return readFrom(0, []);
+
+    // The folders whose name matches: files inside them match too, which is what searching "by
+    // folder" means. Nuxeo cannot match part of a path, so the folders are found first, by title,
+    // and their paths are put in the file search. A failed folder search leaves a name-only search.
+    const folderPaths$: Observable<string[]> = typed
+      ? this.api
+          .nxqlSearch(
+            `SELECT * FROM Document WHERE ecm:isTrashed = 0 AND ecm:isVersion = 0 AND ` +
+              `ecm:mixinType = 'Folderish' AND ecm:mixinType != 'HiddenInNavigation' AND ` +
+              `${titleMatches}`,
+            MAX_MATCHING_FOLDERS,
+            { properties: 'dublincore' },
+          )
+          .pipe(
+            map((res) => res.entries.map((folder) => folder.path).filter(Boolean)),
+            catchError(() => of<string[]>([])),
+          )
+      : of<string[]>([]);
+
+    return folderPaths$.pipe(
+      switchMap((paths) => {
+        const inMatchingFolder = paths.map((path) => `ecm:path STARTSWITH '${quote(path)}'`);
+        const clauses = [
+          'ecm:isTrashed = 0',
+          'ecm:isVersion = 0',
+          "ecm:mixinType != 'Folderish'",
+          "ecm:mixinType != 'HiddenInNavigation'",
+          "ecm:mixinType != 'NotCollectionMember'",
+          ...(typed ? [`(${[titleMatches, ...inMatchingFolder].join(' OR ')})`] : []),
+        ];
+        const nxql = `SELECT * FROM Document WHERE ${clauses.join(' AND ')} ORDER BY dc:title`;
+        const readFrom = (index: number, found: NuxeoDocument[]): Observable<NuxeoDocument[]> =>
+          this.api.nxqlSearch(nxql, pageSize, headers, index).pipe(
+            switchMap((res) => {
+              const all = [...found, ...res.entries.filter((doc) => !exclude.has(doc.uid))];
+              return all.length < pageSize &&
+                res.isNextPageAvailable &&
+                index + 1 < MAX_SEARCH_PAGES
+                ? readFrom(index + 1, all)
+                : of(all);
+            }),
+          );
+        return readFrom(0, []);
+      }),
+    );
   }
 
   /**
