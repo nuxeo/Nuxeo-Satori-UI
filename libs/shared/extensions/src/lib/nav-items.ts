@@ -124,7 +124,8 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     path: '/collections',
     icon: 'bookmark',
     order: 50,
-    hasDrawer: true,
+    // No drawer: the Collections page is the list of collections, as a grid of cards, so the entry
+    // goes straight to it (NXSAT-863). A drawer listing the same collections beside it said it twice.
     // Hidden from an external share recipient, who can open none of these (NXSAT-211).
     rule: { type: 'core.not', parameters: ['app.rules.isExternalUser'] },
   },

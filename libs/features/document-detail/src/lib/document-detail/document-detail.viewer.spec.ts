@@ -321,13 +321,14 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
       expect(mockDialog.open).toHaveBeenCalledTimes(1);
     });
 
-    it('adds to a collection from Add to collection', async () => {
+    it('opens the collection picker from Add to collection', async () => {
       await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of('col-1') }));
 
       component.runToolbarAction(offered('app.toolbar.addToCollection'));
 
-      expect(mockDetailService.addToCollection).toHaveBeenCalledWith('doc-1', 'col-1');
+      expect(mockDialog.open.mock.calls.at(-1)?.[1]?.data).toEqual({
+        documents: [{ id: 'doc-1', title: expect.any(String) }],
+      });
     });
 
     it('trashes the document from Delete', async () => {

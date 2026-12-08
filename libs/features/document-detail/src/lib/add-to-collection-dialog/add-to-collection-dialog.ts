@@ -1,160 +1,284 @@
 import {
+  ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  computed,
+  effect,
   inject,
   signal,
-  computed,
-  OnInit,
-  ChangeDetectionStrategy,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { MatDialogRef, MatDialogModule } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
-import { MatInputModule } from '@angular/material/input';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { Observable, concatMap, from, map, of, toArray } from 'rxjs';
 
-import { NuxeoDocument, DocumentDetailService } from '@nuxeo/satori-platform/nuxeo-client';
-import { TranslatePipe } from '@ngx-translate/core';
-import { NxsSpinnerComponent } from '@nuxeo/satori-platform/components';
+import {
+  CollectionService,
+  DocumentDetailService,
+  type CollectionSummary,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  SearchPickListComponent,
+  validateCollectionName,
+  type SearchPickItem,
+  type SearchPickToggle,
+} from '@nuxeo/satori-platform/ui';
 
+/** The files the picker puts into collections. */
+export interface AddToCollectionDialogData {
+  readonly documents: readonly { readonly id: string; readonly title: string }[];
+}
+
+/**
+ * Puts one or more files in collections, as a `MatDialog` (design prototype, "Add to collection"):
+ * a search box over every collection, each with a checkbox that applies at once. A collection that
+ * holds only some of the files shows a mixed checkbox and "2 of 3 already in". What was typed can be
+ * made into a new collection that takes the files, and a line below the list says what just
+ * happened. Done closes the dialog; the closing value says whether anything changed.
+ *
+ * Nothing is applied on Done: every tick is a change made when it is ticked, as in the prototype.
+ */
 @Component({
   selector: 'lib-add-to-collection-dialog',
   standalone: true,
-  imports: [
-    NxsSpinnerComponent,
-    TranslatePipe,
-    FormsModule,
-    MatDialogModule,
-    MatFormFieldModule,
-    MatSelectModule,
-    MatInputModule,
-    MatButtonModule,
-    MatIconModule,
-    MatProgressSpinnerModule,
-  ],
+  imports: [MatButtonModule, MatDialogModule, SearchPickListComponent, TranslatePipe],
   templateUrl: './add-to-collection-dialog.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [
-    `
-      :host {
-        display: block;
-        min-width: 400px;
-      }
-
-      mat-dialog-content {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        padding-top: 8px !important;
-      }
-
-      .collection-field,
-      .search-field {
-        width: 100%;
-      }
-
-      .dialog-loading {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 16px 0;
-        color: var(--mat-sys-on-surface-variant);
-        font-size: 13px;
-      }
-
-      .create-collection-btn {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        border: 1px dashed var(--mat-sys-primary);
-        border-radius: 6px;
-        background: var(--mat-sys-primary-container);
-        cursor: pointer;
-        font-size: 13px;
-        color: var(--mat-sys-on-primary-container);
-        font-weight: 500;
-        transition: background 0.15s;
-
-        &:hover:not(:disabled) {
-          background: color-mix(in srgb, var(--mat-sys-primary) 12%, var(--mat-sys-surface));
-        }
-
-        &:disabled {
-          opacity: 0.6;
-          cursor: default;
-        }
-
-        .mat-icon {
-          font-size: 20px;
-          width: 20px;
-          height: 20px;
-          color: var(--mat-sys-on-primary-container);
-        }
-      }
-
-      mat-dialog-actions {
-        padding: 8px 24px 16px;
-      }
-    `,
-  ],
+  styleUrl: './add-to-collection-dialog.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class AddToCollectionDialogComponent implements OnInit {
-  private readonly dialogRef = inject(MatDialogRef<AddToCollectionDialogComponent>);
+export class AddToCollectionDialogComponent {
+  private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
+  private readonly translate = inject(TranslateService);
+  private readonly dialogRef =
+    inject<MatDialogRef<AddToCollectionDialogComponent, boolean>>(MatDialogRef);
+  protected readonly data = inject<AddToCollectionDialogData>(MAT_DIALOG_DATA);
+  private readonly destroyRef = inject(DestroyRef);
 
-  readonly collections = signal<NuxeoDocument[]>([]);
-  readonly loading = signal(true);
-  readonly adding = signal(false);
-  readonly creating = signal(false);
-  readonly searchTerm = signal('');
-  selectedCollectionId: string | null = null;
+  protected readonly query = signal('');
+  protected readonly collections = signal<readonly CollectionSummary[]>([]);
+  protected readonly loading = signal(true);
+  /** True while a change is being made, so a second tick cannot overlap the first. */
+  protected readonly busy = signal(false);
+  protected readonly status = signal('');
 
-  readonly filteredCollections = computed(() => {
-    const term = this.searchTerm().toLowerCase();
-    const all = this.collections();
-    if (!term) return all;
-    return all.filter((c) => c.title.toLowerCase().includes(term));
+  private changed = false;
+  private readonly fileIds = [...new Set(this.data.documents.map((file) => file.id))];
+
+  protected readonly subtitle = computed(() =>
+    this.data.documents.length === 1
+      ? this.data.documents[0].title
+      : this.translate.instant('document-detail.add-to-collection-dialog.files-selected', {
+          count: this.data.documents.length,
+        }),
+  );
+
+  protected readonly items = computed<readonly SearchPickItem[]>(() => {
+    const wanted = this.query().trim().toLocaleLowerCase();
+    return this.collections()
+      .filter((collection) => collection.title.toLocaleLowerCase().includes(wanted))
+      .map((collection) => {
+        const have = this.countIn(collection);
+        const partial = have > 0 && have < this.fileIds.length;
+        const size = this.itemsText(collection.memberIds.length);
+        return {
+          id: collection.uid,
+          label: collection.title,
+          meta: partial
+            ? this.translate.instant('document-detail.add-to-collection-dialog.meta-partial', {
+                items: size,
+                have,
+                total: this.fileIds.length,
+              })
+            : size,
+          state: have === this.fileIds.length ? 'checked' : partial ? 'mixed' : 'unchecked',
+        };
+      });
   });
 
-  readonly showCreateOption = computed(() => {
-    const term = this.searchTerm().trim();
-    if (!term) return false;
-    const exact = this.collections().some((c) => c.title.toLowerCase() === term.toLowerCase());
-    return !exact;
+  /** "Create “Launch”", offered when something is typed and no collection has that name. */
+  protected readonly createLabel = computed(() => {
+    const typed = this.query().trim();
+    if (!typed || this.loading()) return null;
+    const taken = validateCollectionName(
+      typed,
+      this.collections().map((collection) => collection.title),
+    );
+    return taken === null
+      ? this.translate.instant('document-detail.add-to-collection-dialog.create-named', {
+          name: typed,
+        })
+      : null;
   });
 
-  ngOnInit(): void {
-    this.detailService.getCollections().subscribe({
-      next: (res) => {
-        this.collections.set(res.entries);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
+  protected readonly emptyText = computed(() =>
+    this.translate.instant(
+      this.loading()
+        ? 'document-detail.add-to-collection-dialog.loading-collections'
+        : 'document-detail.add-to-collection-dialog.empty',
+    ),
+  );
+
+  constructor() {
+    this.load();
+    // Closing destroys the dialog and stops the changes still on their way, which could leave a
+    // bulk change half made and unreported. Escape and a click outside wait until it is done.
+    effect(() => {
+      this.dialogRef.disableClose = this.busy();
     });
   }
 
-  createNewCollection(): void {
-    const title = this.searchTerm().trim();
-    if (!title || this.creating()) return;
-    this.creating.set(true);
+  protected onToggled(toggle: SearchPickToggle): void {
+    const collection = this.collections().find((candidate) => candidate.uid === toggle.id);
+    if (!collection || this.busy()) return;
+    this.busy.set(true);
 
-    this.detailService.createCollection(title).subscribe({
-      next: (newDoc) => {
-        this.collections.update((cols) => [...cols, newDoc]);
-        this.selectedCollectionId = newDoc.uid;
-        this.searchTerm.set('');
-        this.creating.set(false);
+    const [change, say]: [Observable<unknown>, () => string] = toggle.checked
+      ? [
+          this.putIn(collection.uid, this.missingFrom(collection)),
+          () =>
+            this.translate.instant('document-detail.add-to-collection-dialog.added', {
+              items: this.itemsText(this.missingFrom(collection).length),
+              name: collection.title,
+            }),
+        ]
+      : [
+          this.collectionService.removeMembers(collection.uid, this.presentIn(collection)),
+          () =>
+            this.translate.instant('document-detail.add-to-collection-dialog.removed', {
+              items: this.itemsText(this.presentIn(collection).length),
+              name: collection.title,
+            }),
+        ];
+
+    // The sentence is worded before the membership changes, from what the change did.
+    const sentence = say();
+    change.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.changed = true;
+        this.setMembers(
+          collection.uid,
+          toggle.checked
+            ? [...new Set([...collection.memberIds, ...this.fileIds])]
+            : collection.memberIds.filter((id) => !this.fileIds.includes(id)),
+        );
+        this.status.set(sentence);
+        this.busy.set(false);
       },
-      error: () => this.creating.set(false),
+      error: () => this.failed(),
     });
   }
 
-  add(): void {
-    if (!this.selectedCollectionId) return;
-    this.adding.set(true);
-    this.dialogRef.close(this.selectedCollectionId);
+  protected create(): void {
+    const name = this.query().trim();
+    if (!name || this.busy() || this.createLabel() === null) return;
+    this.busy.set(true);
+
+    this.detailService
+      .createCollection(name)
+      .pipe(
+        concatMap((created) => this.putIn(created.uid, this.fileIds).pipe(map(() => created))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (created) => {
+          this.changed = true;
+          this.query.set('');
+          this.collections.update((all) => [
+            {
+              uid: created.uid,
+              title: created.title || name,
+              itemCount: this.fileIds.length,
+              memberIds: [...this.fileIds],
+              modified: new Date().toISOString(),
+              creator: '',
+              doc: created,
+            },
+            ...all,
+          ]);
+          this.status.set(
+            this.translate.instant('document-detail.add-to-collection-dialog.created-and-added', {
+              name,
+              items: this.itemsText(this.fileIds.length),
+            }),
+          );
+          this.busy.set(false);
+        },
+        error: () => this.failed(),
+      });
+  }
+
+  protected done(): void {
+    if (this.busy()) return;
+    this.dialogRef.close(this.changed);
+  }
+
+  private load(): void {
+    this.collectionService
+      .getSummaries()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (summaries) => {
+          this.collections.set(summaries);
+          this.loading.set(false);
+        },
+        error: () => {
+          this.loading.set(false);
+          this.status.set(
+            this.translate.instant('document-detail.add-to-collection-dialog.load-failed'),
+          );
+        },
+      });
+  }
+
+  /** A change failed part way: say so and read the collections again, so the boxes tell the truth. */
+  private failed(): void {
+    this.changed = true;
+    this.status.set(
+      this.translate.instant('document-detail.add-to-collection-dialog.change-failed'),
+    );
+    this.busy.set(false);
+    this.load();
+  }
+
+  /** One file at a time: two changes to one collection at once can conflict on the server. */
+  private putIn(collectionUid: string, ids: readonly string[]): Observable<unknown> {
+    if (ids.length === 0) return of(undefined);
+    return from(ids).pipe(
+      concatMap((id) => this.detailService.addToCollection(id, collectionUid)),
+      toArray(),
+    );
+  }
+
+  private setMembers(uid: string, memberIds: readonly string[]): void {
+    this.collections.update((all) =>
+      all.map((collection) =>
+        collection.uid === uid
+          ? { ...collection, memberIds, itemCount: memberIds.length }
+          : collection,
+      ),
+    );
+  }
+
+  private countIn(collection: CollectionSummary): number {
+    return this.presentIn(collection).length;
+  }
+
+  private presentIn(collection: CollectionSummary): string[] {
+    return this.fileIds.filter((id) => collection.memberIds.includes(id));
+  }
+
+  private missingFrom(collection: CollectionSummary): string[] {
+    return this.fileIds.filter((id) => !collection.memberIds.includes(id));
+  }
+
+  private itemsText(count: number): string {
+    return this.translate.instant(
+      count === 1
+        ? 'document-detail.add-to-collection-dialog.item-one'
+        : 'document-detail.add-to-collection-dialog.item-other',
+      { count },
+    );
   }
 }

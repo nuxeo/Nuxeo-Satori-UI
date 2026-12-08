@@ -1,0 +1,74 @@
+@if (editing()) {
+  <form
+    class="title title--editing"
+    (submit)="$event.preventDefault(); save()"
+    novalidate
+    (keydown.escape)="cancel()"
+  >
+    <button
+      mat-icon-button
+      type="button"
+      class="icon"
+      [attr.aria-label]="'collections.collection-title.back' | translate"
+      (click)="back.emit()"
+    >
+      <mat-icon class="back-icon" svgIcon="arrow_left" aria-hidden="true" />
+    </button>
+    <input
+      #field
+      name="name"
+      type="text"
+      class="field"
+      autocomplete="off"
+      [attr.maxlength]="maxLength"
+      [attr.aria-label]="'collections.collection-title.name-label' | translate"
+      [attr.aria-invalid]="hasError() ? 'true' : null"
+      aria-describedby="collection-title-error"
+      [value]="draft()"
+      (input)="onInput($event)"
+    />
+    <button
+      mat-icon-button
+      type="submit"
+      class="icon"
+      [attr.aria-label]="'collections.collection-title.save' | translate"
+    >
+      <mat-icon svgIcon="check" aria-hidden="true" />
+    </button>
+    <button
+      mat-icon-button
+      type="button"
+      class="icon"
+      [attr.aria-label]="'collections.collection-title.cancel' | translate"
+      (click)="cancel()"
+    >
+      <mat-icon svgIcon="x_large" aria-hidden="true" />
+    </button>
+    <span id="collection-title-error" class="error" role="alert">{{ error() }}</span>
+  </form>
+} @else {
+  <span class="title">
+    <button
+      mat-icon-button
+      type="button"
+      class="icon"
+      [attr.aria-label]="'collections.collection-title.back' | translate"
+      (click)="back.emit()"
+    >
+      <mat-icon class="back-icon" svgIcon="arrow_left" aria-hidden="true" />
+    </button>
+    <span class="text" role="heading" aria-level="1">{{ name() }}</span>
+    @if (renamable()) {
+      <button
+        #pencil
+        mat-icon-button
+        type="button"
+        class="icon"
+        [attr.aria-label]="'collections.collection-title.rename' | translate"
+        (click)="startEditing()"
+      >
+        <mat-icon svgIcon="pencil" aria-hidden="true" />
+      </button>
+    }
+  </span>
+}

@@ -7,7 +7,11 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsPropertiesPanelComponent, type NxsVocabularyLabel } from './properties-panel.component';
+import {
+  NxsPropertiesPanelComponent,
+  type NxsPanelCollection,
+  type NxsVocabularyLabel,
+} from './properties-panel.component';
 import { nxsInitial, nxsPropertyText } from './property-text';
 
 const FILE: NuxeoDocument = {
@@ -52,7 +56,12 @@ const FILE: NuxeoDocument = {
       [publications]="publications()"
       [format]="format()"
       [headingLevel]="3"
+      [collectionActions]="collectionActions()"
+      [collectionsBusy]="collectionsBusy()"
       (publicationsSelected)="publicationClicks = publicationClicks + 1"
+      (collectionOpened)="opened.push($event)"
+      (collectionRemoved)="removed.push($event)"
+      (addToCollectionRequested)="addRequests = addRequests + 1"
     >
       <section class="host-extra">Attachments</section>
     </nxs-properties-panel>
@@ -65,7 +74,12 @@ class HostComponent {
   readonly version = signal('1.0+');
   readonly publications = signal<number | null>(2);
   readonly format = signal('');
+  readonly collectionActions = signal(false);
+  readonly collectionsBusy = signal(false);
   publicationClicks = 0;
+  readonly opened: NxsPanelCollection[] = [];
+  readonly removed: NxsPanelCollection[] = [];
+  addRequests = 0;
 }
 
 @Component({
@@ -334,6 +348,84 @@ describe('NxsPropertiesPanelComponent', () => {
     );
     expect(chips).toContain('Board pack');
     expect(chips).not.toContain('Favorites');
+  });
+
+  describe('with collectionActions', () => {
+    const pills = (): string[] =>
+      [...el().querySelectorAll('.nxs-properties-panel__collection-open')].map(
+        (n) => n.textContent?.trim() ?? '',
+      );
+    const button = (selector: string, index = 0): HTMLButtonElement =>
+      el().querySelectorAll<HTMLButtonElement>(selector)[index];
+
+    beforeEach(async () => {
+      host.collectionActions.set(true);
+      await render();
+    });
+
+    it('shows each collection as a pill instead of the read-only chips, leaving out Favorites', () => {
+      expect(pills()).toEqual(['Board pack']);
+      const chips = [...el().querySelectorAll('.nxs-properties-panel__chips nxs-tag')];
+      expect(chips.map((n) => n.textContent?.trim())).not.toContain('Board pack');
+    });
+
+    it('opens a collection when its name is pressed', async () => {
+      button('.nxs-properties-panel__collection-open').click();
+      await render();
+      expect(host.opened).toEqual([{ uid: 'c-1', title: 'Board pack' }]);
+    });
+
+    it('turns the remove buttons off while a change to the collections is on its way', async () => {
+      host.collectionsBusy.set(true);
+      await render();
+      const remove = button('.nxs-properties-panel__collection-remove');
+      expect(remove.disabled).toBe(true);
+      remove.click();
+      await render();
+      expect(host.removed).toEqual([]);
+
+      host.collectionsBusy.set(false);
+      await render();
+      expect(remove.disabled).toBe(false);
+    });
+
+    it('names each remove button for its collection, and removes it when pressed', async () => {
+      const remove = button('.nxs-properties-panel__collection-remove');
+      expect(remove.getAttribute('aria-label')).toBe('Remove from Board pack');
+      remove.click();
+      await render();
+      expect(host.removed).toEqual([{ uid: 'c-1', title: 'Board pack' }]);
+    });
+
+    it('offers Add to collection below the pills', async () => {
+      const add = button('.nxs-properties-panel__add-collection');
+      expect(add.textContent?.trim()).toBe('Add to collection');
+      add.click();
+      await render();
+      expect(host.addRequests).toBe(1);
+    });
+
+    it('still shows the section, with a line saying so, when the document is in no collection', async () => {
+      host.doc.set({ ...FILE, contextParameters: { collections: [] } });
+      await render();
+
+      expect(pills()).toEqual([]);
+      expect(
+        el().querySelector('.nxs-properties-panel__collections-empty')?.textContent?.trim(),
+      ).toBe('This file is not in any collection');
+      expect(button('.nxs-properties-panel__add-collection')).toBeTruthy();
+    });
+  });
+
+  it('keeps the section to read-only chips, and only when there are some, without collectionActions', async () => {
+    host.doc.set({ ...FILE, contextParameters: { collections: [] } });
+    await render();
+
+    expect(el().querySelector('.nxs-properties-panel__add-collection')).toBeNull();
+    expect(el().querySelector('.nxs-properties-panel__collections-empty')).toBeNull();
+    expect(
+      [...el().querySelectorAll('[role="heading"]')].map((h) => h.textContent?.trim()),
+    ).toEqual(['Indexing properties']);
   });
 
   it('hides the file name of a document whose blob is not persisted, and empty rows', async () => {

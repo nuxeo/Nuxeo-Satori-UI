@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   DestroyRef,
@@ -540,6 +541,11 @@ export class SearchComponent {
     this.session.setPageIndex(pageIndex);
   }
 
+  /** Another page size, from the first page. A page still loading is superseded by the new size. */
+  setPageSize(size: number): void {
+    this.session.setPageSize(size);
+  }
+
   readonly visibleColumns = computed(() =>
     ALL_COLUMNS.filter((c) => this.visibleColumnKeys().includes(c.key)),
   );
@@ -595,22 +601,25 @@ export class SearchComponent {
   /** Every match the server counted, or the rows on screen when it counted none. */
   readonly totalCount = computed(() => {
     // An AI search's rows are not the standard search's results, so its total is not theirs.
-    // An AI search's rows are not the standard search's results, so its total is not theirs.
     if (this.aiSearchMode() && this.aiSearchExecuted()) return this.resultCount();
     const total = this.resultsState().totalSize;
     return total >= 0 ? total : this.resultCount();
   });
-  get pageSize(): number {
-    return this.session.pageSize();
-  }
-  changePageSize(value: number): void {
-    this.session.setPageSize(value);
-  }
+  readonly pageSize = this.session.pageSize;
+  /** The sizes the pager offers; the URL accepts the same four. */
+  readonly pageSizeOptions: readonly number[] = [25, 40, 50, 100];
   /**
    * The paging of the last answer, which the pager reads. It stays on screen while the next page
    * loads: a control removed while focused loses the keyboard user's place.
    */
   readonly pager = signal({ pageIndex: 0, itemCount: 0, totalSize: -1, hasNextPage: false });
+  /**
+   * The page the pager shows. It follows the pager when the user moves, and goes back to the last
+   * answer's page whenever an answer arrives, even one for the page it already showed. So a move
+   * that was superseded (Next, then a new filter before page 1 came back) cannot leave the pager
+   * on page 1 above page 0's results.
+   */
+  readonly shownPage = linkedSignal(() => this.pager().pageIndex);
   /** The page the URL asked for, as the last applied URL; the URL follows the pager through it. */
   private urlPageIndex = 0;
   private urlPageSize = SEARCH_PAGE_SIZE;

@@ -68,7 +68,9 @@ export { nxsCsvText, nxsDownloadCsv, type NxsCsvCell } from './lib/csv-export/cs
 export { NxsDocTypeIconComponent } from './lib/doc-type-icon/doc-type-icon.component';
 export {
   NxsDocumentListComponent,
+  type NxsDocumentListCellContext,
   type NxsDocumentListColumn,
+  type NxsDocumentListNameDetailContext,
   type NxsDocumentListRowAction,
   type NxsDocumentListSort,
 } from './lib/document-list/document-list.component';
@@ -129,6 +131,7 @@ export {
 } from './lib/permissions-panel/permissions-panel.component';
 export {
   NxsPropertiesPanelComponent,
+  type NxsPanelCollection,
   type NxsVocabularyLabel,
 } from './lib/properties-panel/properties-panel.component';
 export { nxsPropertyText } from './lib/properties-panel/property-text';

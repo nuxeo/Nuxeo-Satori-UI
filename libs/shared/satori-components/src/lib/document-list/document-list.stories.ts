@@ -1,4 +1,4 @@
-import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
+import { applicationConfig, moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
 import { throwError } from 'rxjs';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
@@ -129,6 +129,15 @@ const meta: Meta<NxsDocumentListComponent> = {
       description: 'The level of the empty and error states’ headings.',
     },
     rowActions: { control: 'object', description: 'Each row’s menu entries, by document id.' },
+    cellTemplates: {
+      control: false,
+      description:
+        'Cell content a page draws itself, by column key. A column with none shows its packaged cell.',
+    },
+    nameDetail: {
+      control: false,
+      description: 'Content drawn under each row’s name, such as the folder a file is in.',
+    },
     dropEnabled: { control: 'boolean', description: 'Accepts files dragged onto the list.' },
     dropLabel: { control: 'text', description: 'What the list says while files are over it.' },
     sortChange: { control: false, description: 'The order asked for, or null when cleared.' },
@@ -224,4 +233,34 @@ export const ServerError: Story = {
 /** Accepts files dragged from the computer; dropping one reports the files to the host. */
 export const AcceptsDroppedFiles: Story = {
   args: { dropEnabled: true, dropLabel: 'Drop files to upload them to Claims' },
+};
+
+/**
+ * A page that draws what the packaged cells do not cover: its own Size column, and the folder under
+ * each name. The templates are the page's own, so they use the page's data and handlers. A column
+ * with no template, and a list given none, render exactly as before.
+ */
+export const PageSuppliedCells: Story = {
+  decorators: [moduleMetadata({ imports: [NxsDocumentListComponent] })],
+  args: {
+    columns: [
+      { key: 'title', label: 'Name' },
+      { key: 'modified', label: 'Modified' },
+      { key: 'size', label: 'Size' },
+    ],
+  },
+  render: (args) => ({
+    props: args,
+    template: `
+      <ng-template #sizeCell let-doc><span>{{ doc.title.length }} KB</span></ng-template>
+      <ng-template #folderLink let-doc><a href="#">{{ doc.path }}</a></ng-template>
+      <nxs-document-list
+        [documents]="documents"
+        [columns]="columns"
+        [label]="label"
+        [totalSize]="totalSize"
+        [cellTemplates]="{ size: sizeCell }"
+        [nameDetail]="folderLink"
+      />`,
+  }),
 };

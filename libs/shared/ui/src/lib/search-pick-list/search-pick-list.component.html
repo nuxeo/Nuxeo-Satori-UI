@@ -1,0 +1,51 @@
+<mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+  <input
+    matInput
+    type="search"
+    autocomplete="off"
+    [attr.aria-label]="searchLabel()"
+    [placeholder]="searchPlaceholder()"
+    [value]="query()"
+    (input)="onQuery($event)"
+  />
+</mat-form-field>
+
+<div class="list">
+  @if (createLabel(); as label) {
+    <button type="button" class="create" [disabled]="disabled()" (click)="create.emit()">
+      <mat-icon svgIcon="plus_large" aria-hidden="true" />
+      <span>{{ label }}</span>
+    </button>
+  }
+  @if (items().length > 0) {
+    <ul class="rows">
+      @for (item of items(); track item.id) {
+        <li class="row" [attr.data-item-id]="item.id">
+          <mat-checkbox
+            class="check"
+            [checked]="item.state === 'checked'"
+            [indeterminate]="item.state === 'mixed'"
+            [disabled]="disabled()"
+            (change)="onToggle(item, $event)"
+          >
+            <span class="content">
+              @if (item.icon) {
+                <mat-icon class="icon" [svgIcon]="item.icon" aria-hidden="true" />
+              }
+              <span class="text">
+                <span class="name">{{ item.label }}</span>
+                @if (item.meta) {
+                  <span class="meta">{{ item.meta }}</span>
+                }
+              </span>
+            </span>
+          </mat-checkbox>
+        </li>
+      }
+    </ul>
+  } @else if (!createLabel() && emptyText()) {
+    <p class="empty">{{ emptyText() }}</p>
+  }
+</div>
+
+<p class="status" role="status">{{ status() }}</p>

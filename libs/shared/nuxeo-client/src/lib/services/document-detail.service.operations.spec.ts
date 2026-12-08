@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { CURRENT_USERNAME } from '../current-user.token';
 import { NUXEO_API_ORIGIN } from '../nuxeo-api.config';
 import type { NuxeoDocument } from '../models/document.model';
+import { CollectionService } from './collection.service';
 import { DocumentDetailService } from './document-detail.service';
 
 function doc(overrides: Partial<NuxeoDocument> = {}): NuxeoDocument {
@@ -402,6 +403,43 @@ describe('DocumentDetailService', () => {
       expect(req.request.body.params).toEqual({ name: 'My Collection', description: '' });
       req.flush(doc({ type: 'Collection' }));
       await pending;
+    });
+
+    describe('telling the collections grid what changed', () => {
+      it('records the collection a document was added to, once the add has succeeded', async () => {
+        const collections = TestBed.inject(CollectionService);
+        const pending = firstValueFrom(service.addToCollection('doc-1', 'col-1'));
+        expect(collections.changes().has('col-1')).toBe(false);
+
+        httpMock.expectOne('/nuxeo/api/v1/id/doc-1/@op/Document.AddToCollection').flush(doc());
+        await pending;
+
+        expect(collections.changes().has('col-1')).toBe(true);
+      });
+
+      it('records a newly created collection under its own uid', async () => {
+        const collections = TestBed.inject(CollectionService);
+        const pending = firstValueFrom(service.createCollection('My Collection'));
+
+        httpMock
+          .expectOne('/nuxeo/api/v1/automation/Collection.Create')
+          .flush(doc({ uid: 'new-col', type: 'Collection' }));
+        await pending;
+
+        expect(collections.changes().has('new-col')).toBe(true);
+      });
+
+      it('records nothing when the add fails', async () => {
+        const collections = TestBed.inject(CollectionService);
+        const pending = firstValueFrom(service.addToCollection('doc-1', 'col-1'));
+
+        httpMock
+          .expectOne('/nuxeo/api/v1/id/doc-1/@op/Document.AddToCollection')
+          .flush('no', { status: 403, statusText: 'Forbidden' });
+        await expect(pending).rejects.toBeDefined();
+
+        expect(collections.changes().size).toBe(0);
+      });
     });
 
     it('permanently deletes with DELETE, not an operation', async () => {
