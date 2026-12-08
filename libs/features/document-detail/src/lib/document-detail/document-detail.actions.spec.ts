@@ -1112,6 +1112,17 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('doc-1');
       expect(collectionUids()).toEqual(['c-3']);
     });
+
+    it('keeps the collections it shows when reading them again fails, without an unhandled error', async () => {
+      await build(withCollections());
+      mockDetailService.getFullDocument.mockReturnValue(throwError(() => new Error('offline')));
+
+      expect(() =>
+        (component as unknown as { refreshCollections(): void }).refreshCollections(),
+      ).not.toThrow();
+
+      expect(collectionUids()).toEqual(['c-1', 'c-2']);
+    });
   });
 
   describe('share and export', () => {

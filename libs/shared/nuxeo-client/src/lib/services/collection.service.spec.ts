@@ -129,6 +129,32 @@ describe('CollectionService', () => {
       req.flush({ entries: [], totalSize: 0 });
       await pending;
     });
+
+    it('matches % and _ as themselves, not as wildcards', async () => {
+      const pending = firstValueFrom(service.findFiles('100%_a'));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.params.get('query')).toContain("LIKE '%100\\%\\_a%'");
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+
+    it('also asks the title’s full-text index for every typed word, which ignores case', async () => {
+      const pending = firstValueFrom(service.findFiles('INVOICE contract-2026'));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.params.get('query')).toContain(
+        "OR ecm:fulltext.dc:title = 'INVOICE* contract* 2026*')",
+      );
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
+
+    it('asks the full-text index for nothing when only symbols are typed', async () => {
+      const pending = firstValueFrom(service.findFiles('%'));
+      const req = httpMock.expectOne((r) => r.url === URL);
+      expect(req.request.params.get('query')).not.toContain('ecm:fulltext');
+      req.flush({ entries: [], totalSize: 0 });
+      await pending;
+    });
   });
 
   describe('getSummaries', () => {

@@ -1282,8 +1282,12 @@ class NxsDocumentListComponent {
     readonly sort: import("@angular/core").InputSignal<NxsDocumentListSort | null>;
     readonly selectedIds: import("@angular/core").ModelSignal<readonly string[]>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
-    readonly pageIndex: import("@angular/core").ModelSignal<number>;
-    readonly pageSize: import("@angular/core").ModelSignal<number>;
+    readonly pageIndex: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageIndexChange: import("@angular/core").OutputEmitterRef<number>;
+    readonly pageSizeChange: import("@angular/core").OutputEmitterRef<number>;
+    protected readonly page: import("@angular/core").WritableSignal<number>;
+    protected readonly size: import("@angular/core").WritableSignal<number>;
     readonly pageSizeOptions: import("@angular/core").InputSignal<readonly number[]>;
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -1331,6 +1335,8 @@ class NxsDocumentListComponent {
     protected icon(doc: NuxeoDocument): string;
     protected rowName(doc: NuxeoDocument): string;
     protected accessibleName(doc: NuxeoDocument): string;
+    protected onPageIndex(index: number): void;
+    protected onPageSize(size: number): void;
     protected rowIndex(index: number): number;
     protected contributor(doc: NuxeoDocument): string;
     protected initials(name: string): string;
@@ -1461,8 +1467,8 @@ class NxsDocumentListComponent {
     };
     }, {
     "selectedIds": "selectedIdsChange";
-    "pageIndex": "pageIndexChange";
-    "pageSize": "pageSizeChange";
+    "pageIndexChange": "pageIndexChange";
+    "pageSizeChange": "pageSizeChange";
     "sortChange": "sortChange";
     "pageChange": "pageChange";
     "open": "open";
@@ -2177,8 +2183,12 @@ interface NxsOpenPublishDialogOptions {
     }
 }
 class NxsPagerComponent {
-    readonly pageIndex: import("@angular/core").ModelSignal<number>;
-    readonly pageSize: import("@angular/core").ModelSignal<number>;
+    readonly pageIndex: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageIndexChange: import("@angular/core").OutputEmitterRef<number>;
+    readonly pageSizeChange: import("@angular/core").OutputEmitterRef<number>;
+    protected readonly page: import("@angular/core").WritableSignal<number>;
+    protected readonly size: import("@angular/core").WritableSignal<number>;
     readonly itemCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -2257,8 +2267,8 @@ class NxsPagerComponent {
     "isSignal": true;
     };
     }, {
-    "pageIndex": "pageIndexChange";
-    "pageSize": "pageSizeChange";
+    "pageIndexChange": "pageIndexChange";
+    "pageSizeChange": "pageSizeChange";
     "pageChange": "pageChange";
     }, never, never, true, never>;
     }

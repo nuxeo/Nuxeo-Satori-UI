@@ -295,6 +295,21 @@ describe('CollectionsGridComponent', () => {
       );
     });
 
+    it('offers no delete button on a collection the user may not remove, which still opens', async () => {
+      const readOnly: CollectionSummary = {
+        ...LEGAL,
+        doc: {
+          ...LEGAL.doc,
+          contextParameters: { ...LEGAL.doc.contextParameters, permissions: ['Read'] },
+        },
+      };
+      await render([BRAND, readOnly]);
+
+      const card = cards()[names().indexOf('Contract review')];
+      expect(card.querySelector('.collection-card__delete')).toBeNull();
+      expect(deleteButton('Brand assets')).not.toBeNull();
+    });
+
     it('asks first, saying the files are not deleted, and does nothing if it is declined', async () => {
       await render();
       dialogResult = undefined;

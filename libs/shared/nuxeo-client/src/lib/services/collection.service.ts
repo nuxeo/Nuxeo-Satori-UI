@@ -171,9 +171,11 @@ export class CollectionService {
    * folders it is in (the `breadcrumb` enricher), for the line under its name.
    *
    * Nuxeo cannot match a substring of a path, so a search is by title only. Its `LIKE` is case
-   * sensitive and `ILIKE` is not honoured, so the text is matched as typed, in capitals, and with a
-   * capital first letter: how titles are usually written. Documents the user cannot read are not
-   * returned, as everywhere else.
+   * sensitive and `ILIKE` is not honoured, so a title matches when it contains the text as typed
+   * (in the three spellings people use) or when the title's full-text index has every typed word as
+   * the start of a word, which ignores case. A `%`, `_` or backslash the user types is matched as
+   * itself, not as a wildcard. Documents the user cannot read are not returned, as everywhere
+   * else.
    *
    * `exclude` is the ids to leave out, such as a collection's members. They are left out as each page
    * arrives, and pages are read until `pageSize` files are found or the matches run out, so a first
@@ -188,7 +190,15 @@ export class CollectionService {
     const spellings = [
       ...new Set([typed, typed.toUpperCase(), typed.charAt(0).toUpperCase() + typed.slice(1)]),
     ];
-    const escape = (text: string): string => text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    // For a quoted string: the backslash and the quote. For a LIKE pattern, `%` and `_` are wildcards
+    // until a backslash is put before them, which is done last so that it is not doubled.
+    const quote = (text: string): string => text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const escape = (text: string): string => quote(text).replace(/[%_]/g, '\\$&');
+    // Words only: the full-text syntax has operators and quotes the user did not mean.
+    const words = typed.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const fullText = words.length
+      ? ` OR ecm:fulltext.dc:title = '${words.map((word) => `${quote(word)}*`).join(' ')}'`
+      : '';
     const clauses = [
       'ecm:isTrashed = 0',
       'ecm:isVersion = 0',
@@ -196,7 +206,9 @@ export class CollectionService {
       "ecm:mixinType != 'HiddenInNavigation'",
       "ecm:mixinType != 'NotCollectionMember'",
       ...(typed
-        ? [`(${spellings.map((text) => `dc:title LIKE '%${escape(text)}%'`).join(' OR ')})`]
+        ? [
+            `(${spellings.map((text) => `dc:title LIKE '%${escape(text)}%'`).join(' OR ')}${fullText})`,
+          ]
         : []),
     ];
     const nxql = `SELECT * FROM Document WHERE ${clauses.join(' AND ')} ORDER BY dc:title`;

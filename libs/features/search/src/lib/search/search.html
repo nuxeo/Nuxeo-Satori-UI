@@ -619,7 +619,7 @@
   }
   @if (!resultsError() && !(aiSearchMode() && aiSearchExecuted())) {
     <nxs-pager
-      [pageIndex]="pager().pageIndex"
+      [(pageIndex)]="shownPage"
       [pageSize]="pageSize()"
       [pageSizeOptions]="pageSizeOptions"
       [preserveFocus]="true"

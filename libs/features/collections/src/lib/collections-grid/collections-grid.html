@@ -47,6 +47,7 @@
             "
             [memberIds]="row.summary.memberIds"
             [deleting]="row.deleting"
+            [deletable]="row.canDelete"
             [deleteLabel]="
               'collections.collections-grid.delete-label' | translate: { name: row.summary.title }
             "

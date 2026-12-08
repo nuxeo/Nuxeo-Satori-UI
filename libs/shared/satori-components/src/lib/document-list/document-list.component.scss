@@ -90,7 +90,8 @@
 .nxs-document-list__name {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  // Stretched, not `flex-start`, so the name takes the column's width and its ellipsis can apply.
+  align-items: stretch;
   min-width: 0;
   gap: 2px;
 }

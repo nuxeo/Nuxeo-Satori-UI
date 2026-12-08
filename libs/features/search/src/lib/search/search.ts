@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   DestroyRef,
@@ -612,6 +613,13 @@ export class SearchComponent {
    * loads: a control removed while focused loses the keyboard user's place.
    */
   readonly pager = signal({ pageIndex: 0, itemCount: 0, totalSize: -1, hasNextPage: false });
+  /**
+   * The page the pager shows. It follows the pager when the user moves, and goes back to the last
+   * answer's page whenever an answer arrives, even one for the page it already showed. So a move
+   * that was superseded (Next, then a new filter before page 1 came back) cannot leave the pager
+   * on page 1 above page 0's results.
+   */
+  readonly shownPage = linkedSignal(() => this.pager().pageIndex);
   /** The page the URL asked for, as the last applied URL; the URL follows the pager through it. */
   private urlPageIndex = 0;
   private urlPageSize = SEARCH_PAGE_SIZE;

@@ -1,6 +1,7 @@
 import {
   Component,
   provideZonelessChangeDetection,
+  linkedSignal,
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -43,6 +44,95 @@ class HostComponent {
   readonly asked: number[] = [];
   readonly sizes: number[] = [];
 }
+
+/** Attributes, as a template writes them: strings that the pager must read as numbers. */
+@Component({
+  standalone: true,
+  imports: [NxsPagerComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `
+    <nxs-pager
+      pageIndex="1"
+      pageSize="25"
+      itemCount="25"
+      hasNextPage="true"
+      (pageChange)="asked.push($event)"
+    />
+  `,
+})
+class AttributeHostComponent {
+  readonly asked: number[] = [];
+}
+
+/**
+ * A page that, like Search, shows the pager the page of the last answer: the move the user made is
+ * kept until an answer arrives, even an answer for the page the pager was already on.
+ */
+@Component({
+  standalone: true,
+  imports: [NxsPagerComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `
+    <nxs-pager
+      [(pageIndex)]="shown"
+      [itemCount]="50"
+      [totalSize]="121"
+      [hasNextPage]="true"
+      (pageChange)="asked.push($event)"
+    />
+  `,
+})
+class AnswerHostComponent {
+  readonly answer = signal({ pageIndex: 0 });
+  readonly shown = linkedSignal(() => this.answer().pageIndex);
+  readonly asked: number[] = [];
+}
+
+describe('NxsPagerComponent with attributes and answers', () => {
+  it('reads pageIndex="1" and pageSize="25" as numbers, so Next asks for page 2, not "11"', async () => {
+    await TestBed.configureTestingModule({
+      imports: [AttributeHostComponent],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AttributeHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('.nxs-pager__range')?.textContent?.trim()).toBe('Showing 26–50');
+    el.querySelector<HTMLButtonElement>('.nxs-pager__next')?.click();
+    expect(fixture.componentInstance.asked).toEqual([2]);
+  });
+
+  it('goes back to the page of the last answer when a superseded move leaves no new page', async () => {
+    await TestBed.configureTestingModule({
+      imports: [AnswerHostComponent],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AnswerHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const range = (): string | undefined =>
+      el.querySelector('.nxs-pager__range')?.textContent?.trim();
+
+    // Next from page 0: the user is on page 1 as far as the pager knows.
+    el.querySelector<HTMLButtonElement>('.nxs-pager__next')?.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.asked).toEqual([1]);
+    expect(range()).toContain('51');
+
+    // A new filter supersedes it, and the answer is for page 0 again, as before.
+    fixture.componentInstance.answer.set({ pageIndex: 0 });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(range()).toContain('1–50');
+
+    // So the next click asks for page 1, not page 2.
+    el.querySelector<HTMLButtonElement>('.nxs-pager__next')?.click();
+    expect(fixture.componentInstance.asked).toEqual([1, 1]);
+  });
+});
 
 describe('NxsPagerComponent', () => {
   let fixture: ComponentFixture<HostComponent>;

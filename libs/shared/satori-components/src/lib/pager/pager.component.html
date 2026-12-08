@@ -30,7 +30,7 @@
         >
           <mat-select
             hideSingleSelectionIndicator
-            [value]="pageSize()"
+            [value]="size()"
             [disabled]="disabled()"
             [aria-label]="'satori-components.pager.items-per-page' | translate"
             (selectionChange)="onSizeChange($event.value)"

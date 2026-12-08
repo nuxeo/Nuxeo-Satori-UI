@@ -30,6 +30,7 @@ import {
 import {
   CURRENT_USERNAME,
   CollectionService,
+  canShowRemoveDocumentAction,
   DocumentDetailService,
   type CollectionSummary,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -52,6 +53,8 @@ interface CollectionRow {
   readonly summary: CollectionSummary;
   readonly meta: string;
   readonly deleting: boolean;
+  /** Whether the user holds Remove on the collection; without it the card has no delete button. */
+  readonly canDelete: boolean;
 }
 
 /**
@@ -138,6 +141,7 @@ export class CollectionsGridComponent {
     return ordered.map((summary) => ({
       summary,
       deleting: deleting.has(summary.uid),
+      canDelete: canShowRemoveDocumentAction(summary.doc),
       meta: this.metaLine(summary, changes.has(summary.uid), isSharedCollection(summary.doc, user)),
     }));
   });
@@ -204,6 +208,8 @@ export class CollectionsGridComponent {
   }
 
   protected deleteCollection(summary: CollectionSummary): void {
+    // Hiding the button is not the control: the server decides, but a user without Remove is not asked.
+    if (!canShowRemoveDocumentAction(summary.doc)) return;
     const items = this.itemsText(summary.itemCount);
     const data: NxsConfirmDialogData = {
       title: this.translate.instant('collections.collections-grid.delete-title'),

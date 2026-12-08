@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -205,6 +205,20 @@ describe('AddItemsDialogComponent', () => {
         'The files could not be loaded.',
       );
       expect(names()).toEqual([]);
+    });
+
+    it('claims nothing is missing before a search has answered, or after one failed', async () => {
+      const answer = new Subject<NuxeoDocument[]>();
+      findFiles.mockReturnValue(answer);
+      await search('zzz');
+      expect(el().querySelector('.empty')).toBeNull();
+
+      answer.error(new Error('down'));
+      await settle();
+      expect(el().querySelector('.empty')).toBeNull();
+      expect(el().querySelector('.status')?.textContent?.trim()).toBe(
+        'The files could not be loaded.',
+      );
     });
 
     it('clears the failure when the next search starts, so it is not said beside new results', async () => {

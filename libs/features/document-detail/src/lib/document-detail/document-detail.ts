@@ -3175,6 +3175,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
             },
           });
         },
+        // A failed read leaves the memberships already shown as they are. They were right a moment
+        // ago and the next change or visit reads them again.
+        error: () => undefined,
       });
   }
 

@@ -63,6 +63,8 @@ export class CollectionCardComponent {
   readonly deleting = input(false, { transform: booleanAttribute });
   /** The delete button's accessible name, "Delete collection Brand assets". */
   readonly deleteLabel = input('');
+  /** Whether the user may delete the collection. Without it the card opens but has no delete button. */
+  readonly deletable = input(true, { transform: booleanAttribute });
 
   /** The card was opened. */
   readonly open = output<void>();
@@ -96,7 +98,7 @@ export class CollectionCardComponent {
     selectionHandler: null,
     openHandler: this.deleting() ? null : () => this.open.emit(),
     media: this.mediaTemplate() ?? null,
-    headerAction: this.deleting() ? null : (this.deleteTemplate() ?? null),
+    headerAction: this.deleting() || !this.deletable() ? null : (this.deleteTemplate() ?? null),
     actions: null,
   }));
 }

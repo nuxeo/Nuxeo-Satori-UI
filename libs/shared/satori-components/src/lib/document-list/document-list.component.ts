@@ -11,6 +11,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   model,
   numberAttribute,
   output,
@@ -168,13 +169,20 @@ export class NxsDocumentListComponent {
   readonly selectedIds = model<readonly string[]>([]);
   /** Shows the selection checkboxes. Accepts a bare attribute. */
   readonly selectable = input(true, { transform: booleanAttribute });
-  /** The page on screen, from zero. Two-way: `[(pageIndex)]`. */
-  readonly pageIndex = model(0);
+  /** The page on screen, from zero, as a number. Two-way: `[(pageIndex)]`. */
+  readonly pageIndex = input(0, { transform: numberAttribute });
   /**
-   * How many documents a full page holds. Two-way: `[(pageSize)]`; `pageSizeChange` fires when the
-   * user picks another size in the pager.
+   * How many documents a full page holds, as a number. Two-way: `[(pageSize)]`; `pageSizeChange`
+   * fires when the user picks another size in the pager.
    */
-  readonly pageSize = model(50);
+  readonly pageSize = input(50, { transform: numberAttribute });
+  /** The user moved to this page. Half of `[(pageIndex)]`. */
+  readonly pageIndexChange = output<number>();
+  /** The user chose this page size. Half of `[(pageSize)]`. */
+  readonly pageSizeChange = output<number>();
+  /** What the list shows: the host's value until the user moves, then where they moved to. */
+  protected readonly page = linkedSignal(() => this.pageIndex());
+  protected readonly size = linkedSignal(() => this.pageSize());
   /**
    * The page sizes the pager's "Items per page" select offers, such as `[25, 50, 100]`. None, the
    * default, shows no select. The host loads on `pageChange`.
@@ -386,8 +394,18 @@ export class NxsDocumentListComponent {
     return this.accessibleNames().get(doc.uid) ?? this.rowName(doc);
   }
 
+  protected onPageIndex(index: number): void {
+    this.page.set(index);
+    this.pageIndexChange.emit(index);
+  }
+
+  protected onPageSize(size: number): void {
+    this.size.set(size);
+    this.pageSizeChange.emit(size);
+  }
+
   protected rowIndex(index: number): number {
-    return this.pageIndex() * this.pageSize() + index + 2;
+    return this.page() * this.size() + index + 2;
   }
 
   protected contributor(doc: NuxeoDocument): string {

@@ -4,7 +4,7 @@ import {
   booleanAttribute,
   computed,
   input,
-  model,
+  linkedSignal,
   numberAttribute,
   output,
 } from '@angular/core';
@@ -51,15 +51,27 @@ import { nxsVisibleText } from '../visible-text';
 })
 export class NxsPagerComponent {
   /**
-   * The page on screen, from zero. Two-way: `[(pageIndex)]`. A page that binds it one way and
-   * handles `pageChange` works too.
+   * The page on screen, from zero. Two-way: `[(pageIndex)]`, with `pageIndexChange` firing when the
+   * user moves. A page that binds it one way and handles `pageChange` works too. Coerced to a
+   * number, so `pageIndex="1"` is a number, not the string "1".
    */
-  readonly pageIndex = model(0);
+  readonly pageIndex = input(0, { transform: numberAttribute });
   /**
-   * How many items a full page holds. Two-way: `[(pageSize)]`; its `pageSizeChange` fires when the
-   * user picks another size.
+   * How many items a full page holds. Two-way: `[(pageSize)]`, with `pageSizeChange` firing when
+   * the user picks another size. Coerced to a number.
    */
-  readonly pageSize = model(50);
+  readonly pageSize = input(50, { transform: numberAttribute });
+  /** The user moved to this page. Half of `[(pageIndex)]`. */
+  readonly pageIndexChange = output<number>();
+  /** The user chose this page size. Half of `[(pageSize)]`. */
+  readonly pageSizeChange = output<number>();
+  /**
+   * What the pager shows: the host's value until the user moves, then where they moved to, until the
+   * host sets another value. The host's value stays the source of truth: a host that does not
+   * accept a move sets the old value again, or ignores it by binding `loading`.
+   */
+  protected readonly page = linkedSignal(() => this.pageIndex());
+  protected readonly size = linkedSignal(() => this.pageSize());
   /** How many items the page on screen holds. */
   readonly itemCount = input(0, { transform: numberAttribute });
   /** Every item across every page; negative when the server did not count them. */
@@ -96,13 +108,12 @@ export class NxsPagerComponent {
 
   protected readonly hasSizeSelect = computed(() => this.pageSizeOptions().length > 0);
   protected readonly visible = computed(
-    () =>
-      this.pageIndex() > 0 || this.hasNextPage() || (this.hasSizeSelect() && this.itemCount() > 0),
+    () => this.page() > 0 || this.hasNextPage() || (this.hasSizeSelect() && this.itemCount() > 0),
   );
   protected readonly first = computed(() =>
-    this.itemCount() > 0 ? this.pageIndex() * this.pageSize() + 1 : 0,
+    this.itemCount() > 0 ? this.page() * this.size() + 1 : 0,
   );
-  protected readonly last = computed(() => this.pageIndex() * this.pageSize() + this.itemCount());
+  protected readonly last = computed(() => this.page() * this.size() + this.itemCount());
   protected readonly knownTotal = computed((): number | null => {
     const total = this.totalSize();
     return Number.isFinite(total) && total >= 0 ? total : null;
@@ -110,22 +121,22 @@ export class NxsPagerComponent {
   /** The last page's index, or `null` when the server did not count the items. */
   protected readonly lastPage = computed((): number | null => {
     const total = this.knownTotal();
-    return total === null ? null : Math.max(1, Math.ceil(total / this.pageSize())) - 1;
+    return total === null ? null : Math.max(1, Math.ceil(total / this.size())) - 1;
   });
   private readonly navigable = computed(() => !this.disabled() && !this.loading());
-  protected readonly canPrevious = computed(() => this.navigable() && this.pageIndex() > 0);
+  protected readonly canPrevious = computed(() => this.navigable() && this.page() > 0);
   protected readonly canNext = computed(() => this.navigable() && this.hasNextPage());
   protected readonly canLast = computed(() => {
     const last = this.lastPage();
-    return this.navigable() && last !== null && this.pageIndex() < last;
+    return this.navigable() && last !== null && this.page() < last;
   });
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
   /** The sizes offered, with the current one included so the select never shows a blank. */
   protected readonly sizes = computed(() => {
     const options = this.pageSizeOptions();
-    return options.includes(this.pageSize())
+    return options.includes(this.size())
       ? options
-      : [...options, this.pageSize()].sort((a, b) => a - b);
+      : [...options, this.size()].sort((a, b) => a - b);
   });
 
   goFirst(): void {
@@ -133,11 +144,11 @@ export class NxsPagerComponent {
   }
 
   previous(): void {
-    if (this.canPrevious()) this.moveTo(this.pageIndex() - 1);
+    if (this.canPrevious()) this.moveTo(this.page() - 1);
   }
 
   next(): void {
-    if (this.canNext()) this.moveTo(this.pageIndex() + 1);
+    if (this.canNext()) this.moveTo(this.page() + 1);
   }
 
   goLast(): void {
@@ -146,15 +157,17 @@ export class NxsPagerComponent {
   }
 
   protected onSizeChange(size: number): void {
-    if (this.disabled() || !(size > 0) || size === this.pageSize()) return;
-    this.pageSize.set(size);
+    if (this.disabled() || !(size > 0) || size === this.size()) return;
+    this.size.set(size);
+    this.pageSizeChange.emit(size);
     // Page three of 25 is not page three of 100.
     this.moveTo(0);
   }
 
   /** Remembers the page, then tells the host to load it. */
   private moveTo(index: number): void {
-    this.pageIndex.set(index);
+    this.page.set(index);
+    this.pageIndexChange.emit(index);
     this.pageChange.emit(index);
   }
 }

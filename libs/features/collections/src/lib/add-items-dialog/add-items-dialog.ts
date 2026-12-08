@@ -10,7 +10,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { catchError, of, switchMap, timer } from 'rxjs';
+import { catchError, of, switchMap, tap, timer } from 'rxjs';
 
 import {
   CollectionService,
@@ -66,6 +66,8 @@ export class AddItemsDialogComponent {
   protected readonly found = signal<readonly NuxeoDocument[]>([]);
   /** The files ticked, across every search. */
   protected readonly picked = signal<ReadonlyMap<string, NuxeoDocument>>(new Map());
+  /** Whether the search for what is typed has answered. Not while it waits, and not if it failed. */
+  protected readonly searched = signal(false);
   /** Said below the list when the search failed, and spoken. */
   protected readonly status = signal('');
   /** Cancel closes with nothing, so a caller checking the result sees no files. */
@@ -86,12 +88,15 @@ export class AddItemsDialogComponent {
       }));
   });
 
+  /** Only a search that answered can say nothing was found, so a wait or a failure claims nothing. */
   protected readonly emptyText = computed(() =>
-    this.translate.instant(
-      this.query().trim()
-        ? 'collections.add-items-dialog.no-match'
-        : 'collections.add-items-dialog.all-in',
-    ),
+    this.searched()
+      ? this.translate.instant(
+          this.query().trim()
+            ? 'collections.add-items-dialog.no-match'
+            : 'collections.add-items-dialog.all-in',
+        )
+      : '',
   );
 
   protected readonly addLabel = computed(() => {
@@ -110,8 +115,13 @@ export class AddItemsDialogComponent {
         switchMap((query) => {
           // A new search starts clean: the last one's failure is not said beside this one's results.
           this.status.set('');
+          this.searched.set(false);
           return (query.trim() ? timer(SEARCH_DELAY) : of(0)).pipe(
-            switchMap(() => this.collections.findFiles(query, this.inCollection)),
+            switchMap(() =>
+              this.collections
+                .findFiles(query, this.inCollection)
+                .pipe(tap(() => this.searched.set(true))),
+            ),
             catchError(() => {
               this.status.set(this.translate.instant('collections.add-items-dialog.load-failed'));
               return of<NuxeoDocument[]>([]);

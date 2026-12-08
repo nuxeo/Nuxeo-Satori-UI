@@ -12,7 +12,7 @@
   />
 } @else if (documents().length === 0) {
   <!-- An empty page past the first is not an empty folder: the pager says there is nothing more. -->
-  @if (pageIndex() === 0) {
+  @if (page() === 0) {
     <nxs-empty-state
       icon="folder_open"
       [heading]="emptyHeading().trim() || ('satori-components.document-list.empty' | translate)"
@@ -141,8 +141,10 @@
 
 @if (!error()) {
   <nxs-pager
-    [(pageIndex)]="pageIndex"
-    [(pageSize)]="pageSize"
+    [pageIndex]="page()"
+    (pageIndexChange)="onPageIndex($event)"
+    [pageSize]="size()"
+    (pageSizeChange)="onPageSize($event)"
     [pageSizeOptions]="pageSizeOptions()"
     [itemCount]="documents().length"
     [totalSize]="totalSize()"
