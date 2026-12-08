@@ -614,6 +614,8 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private docUid = '';
   /** Token of the newest `loadDocument` read; the page is reused across `:uid` changes. */
   private documentLoadGeneration = 0;
+  /** A change to this document's collections (a removal, or its Undo) is on its way. */
+  readonly collectionBusy = signal(false);
   /** Token of the newest read or edit of the Collections section, so an older answer cannot overwrite it. */
   private collectionsGeneration = 0;
   private metadataRefreshAttempt = 0;
@@ -3081,11 +3083,17 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
 
   /** Takes this document out of a collection, with Undo. The document itself is not deleted. */
   removeFromCollection(collection: NxsPanelCollection): void {
+    // One change at a time: a second press (or its Undo) must not overlap a removal on its way.
+    if (this.collectionBusy()) return;
+    this.collectionBusy.set(true);
     const uid = this.docUid;
     const loadGeneration = this.documentLoadGeneration;
     this.collectionService
       .removeMembers(collection.uid, [uid])
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => this.collectionBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: () => {
           // The section changes at once; the reload the change causes then confirms it.
@@ -3131,9 +3139,15 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   }
 
   private putBackInCollection(uid: string, collection: NxsPanelCollection): void {
+    // Undo is a change too: removals wait until it ends, so one cannot take the document out again
+    // while it is being put back.
+    this.collectionBusy.set(true);
     this.detailService
       .addToCollection(uid, collection.uid)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => this.collectionBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         error: () => {
           this.toast.error(

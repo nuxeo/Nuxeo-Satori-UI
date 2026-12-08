@@ -1,5 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  booleanAttribute,
+  computed,
+  input,
+  output,
+} from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -81,6 +88,12 @@ export class NxsPropertiesPanelComponent {
    * the read-only chips it has always been, and only when there is something to show.
    */
   readonly collectionActions = input(false);
+  /**
+   * A change to the document's collections is on its way. Each collection's remove button is off
+   * until it ends, so two removals cannot overlap. Only with `collectionActions`. Accepts a bare
+   * attribute.
+   */
+  readonly collectionsBusy = input(false, { transform: booleanAttribute });
 
   /** The publication count was pressed. Only offered when there is at least one. */
   readonly publicationsSelected = output<void>();

@@ -236,6 +236,7 @@
                 'satori-components.properties-panel.remove-from-collection'
                   | translate: { name: collection.title }
               "
+              [disabled]="collectionsBusy()"
               (click)="collectionRemoved.emit(collection)"
             >
               <mat-icon svgIcon="x_small" aria-hidden="true" />

@@ -1034,6 +1034,41 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(options.action.label).toBe('Undo');
     });
 
+    it('takes no second removal while one is on its way, and takes one once it has ended', async () => {
+      await build(withCollections());
+      const first = new Subject<void>();
+      mockCollections.removeMembers.mockReturnValue(first);
+
+      component.removeFromCollection(board);
+      expect(component.collectionBusy()).toBe(true);
+      component.removeFromCollection({ uid: 'c-2', title: 'Launch' });
+      expect(mockCollections.removeMembers).toHaveBeenCalledTimes(1);
+
+      first.next();
+      first.complete();
+      expect(component.collectionBusy()).toBe(false);
+      mockCollections.removeMembers.mockReturnValue(of(undefined));
+      component.removeFromCollection({ uid: 'c-2', title: 'Launch' });
+      expect(mockCollections.removeMembers).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes no removal while Undo is putting the document back', async () => {
+      await build(withCollections());
+      const putBack = new Subject<void>();
+      mockDetailService.addToCollection.mockReturnValue(putBack);
+      component.removeFromCollection(board);
+      mockCollections.removeMembers.mockClear();
+
+      toast.show.mock.calls[0][1].action.run();
+      expect(component.collectionBusy()).toBe(true);
+      component.removeFromCollection(board);
+      expect(mockCollections.removeMembers).not.toHaveBeenCalled();
+
+      putBack.next();
+      putBack.complete();
+      expect(component.collectionBusy()).toBe(false);
+    });
+
     it('puts the document back when Undo is pressed', async () => {
       await build(withCollections());
       component.removeFromCollection(board);

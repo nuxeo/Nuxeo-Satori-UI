@@ -43,7 +43,9 @@ const SEARCH_DELAY = 250;
  * together. The dialog closes with the files ticked, or with nothing on Cancel; the page adds them,
  * so a failed request is reported where the user is.
  *
- * A search matches the title only: Nuxeo cannot match part of a path.
+ * A search matches a file by its title, or by being inside a folder whose title matches
+ * (`CollectionService.findFiles` finds those folders first, as Nuxeo cannot match part of a path),
+ * which is what "Search files by name or folder" says.
  */
 @Component({
   selector: 'lib-add-items-dialog',

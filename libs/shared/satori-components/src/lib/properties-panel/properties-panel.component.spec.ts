@@ -57,6 +57,7 @@ const FILE: NuxeoDocument = {
       [format]="format()"
       [headingLevel]="3"
       [collectionActions]="collectionActions()"
+      [collectionsBusy]="collectionsBusy()"
       (publicationsSelected)="publicationClicks = publicationClicks + 1"
       (collectionOpened)="opened.push($event)"
       (collectionRemoved)="removed.push($event)"
@@ -74,6 +75,7 @@ class HostComponent {
   readonly publications = signal<number | null>(2);
   readonly format = signal('');
   readonly collectionActions = signal(false);
+  readonly collectionsBusy = signal(false);
   publicationClicks = 0;
   readonly opened: NxsPanelCollection[] = [];
   readonly removed: NxsPanelCollection[] = [];
@@ -371,6 +373,20 @@ describe('NxsPropertiesPanelComponent', () => {
       button('.nxs-properties-panel__collection-open').click();
       await render();
       expect(host.opened).toEqual([{ uid: 'c-1', title: 'Board pack' }]);
+    });
+
+    it('turns the remove buttons off while a change to the collections is on its way', async () => {
+      host.collectionsBusy.set(true);
+      await render();
+      const remove = button('.nxs-properties-panel__collection-remove');
+      expect(remove.disabled).toBe(true);
+      remove.click();
+      await render();
+      expect(host.removed).toEqual([]);
+
+      host.collectionsBusy.set(false);
+      await render();
+      expect(remove.disabled).toBe(false);
     });
 
     it('names each remove button for its collection, and removes it when pressed', async () => {

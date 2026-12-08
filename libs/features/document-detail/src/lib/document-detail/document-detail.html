@@ -1123,6 +1123,7 @@
               [publications]="publicationCount()"
               [format]="isNoteDocument() ? noteFormatDisplay() : ''"
               [collectionActions]="true"
+              [collectionsBusy]="collectionBusy()"
               (publicationsSelected)="goToPublishingTab()"
               (collectionOpened)="openCollection($event)"
               (collectionRemoved)="removeFromCollection($event)"

@@ -2392,6 +2392,7 @@ class NxsPropertiesPanelComponent {
     readonly format: import("@angular/core").InputSignal<string>;
     readonly headingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
     readonly collectionActions: import("@angular/core").InputSignal<boolean>;
+    readonly collectionsBusy: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly publicationsSelected: import("@angular/core").OutputEmitterRef<void>;
     readonly collectionOpened: import("@angular/core").OutputEmitterRef<NxsPanelCollection>;
     readonly collectionRemoved: import("@angular/core").OutputEmitterRef<NxsPanelCollection>;
@@ -2453,6 +2454,11 @@ class NxsPropertiesPanelComponent {
     };
     "collectionActions": {
     "alias": "collectionActions";
+    "required": false;
+    "isSignal": true;
+    };
+    "collectionsBusy": {
+    "alias": "collectionsBusy";
     "required": false;
     "isSignal": true;
     };
