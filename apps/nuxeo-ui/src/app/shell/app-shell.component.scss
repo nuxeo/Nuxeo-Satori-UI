@@ -55,10 +55,34 @@ sat-platform-nav-container.has-selection-topbar {
 }
 
 sat-platform-nav-main-content {
+  container: shell-workspace / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-width: 0;
+}
+
+// Satori 1.0 exposes only an overlay container. The app's desktop design requires
+// a docked sidebar; keep the native navigation and its public sizing/motion tokens.
+// These scoped container adaptations deliberately leave the mobile overlay intact.
+@media (min-width: 676px) {
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  :host ::ng-deep .app-navigation-layout > .sat-platform-nav-main-content {
+    min-width: 0;
+    transition: margin-inline-start var(--sat-platform-nav-animation-duration, 0.4s)
+      var(--sat-platform-nav-animation-curve, cubic-bezier(0.25, 0.8, 0.25, 1));
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  :host ::ng-deep .app-navigation-layout.navigation-expanded > .sat-platform-nav-main-content {
+    margin-inline-start: var(--sat-platform-nav-expanded-width, 308px);
+    pointer-events: auto;
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  :host ::ng-deep .app-navigation-layout > .sat-platform-nav-backdrop {
+    display: none;
+  }
 }
 
 sat-app-header {
@@ -742,6 +766,11 @@ $ai-radius: 14px;
   h1[satAppHeaderTitle] {
     max-width: max(0px, calc(50cqw - 196px));
   }
+}
+
+// Docking navigation reduces the workspace without changing the viewport. Let
+// the available content width choose the two-row Search header in either mode.
+@container shell-workspace (max-width: 675px) {
   sat-app-header.search-expanded {
     min-height: 112px;
   }
@@ -764,10 +793,40 @@ $ai-radius: 14px;
   }
 }
 
+// Editable page titles need room for their controls as navigation narrows the
+// workspace. Put global Search on a second row before it can cover those controls.
+@container shell-workspace (max-width: 1000px) {
+  sat-app-header.has-page-title:not(.search-expanded) {
+    min-height: 112px;
+
+    .app-brand-logo,
+    sat-word-mark-logo {
+      display: none;
+    }
+
+    .app-shell-page-title {
+      position: absolute;
+      inset-inline: 56px 64px;
+      top: 8px;
+      min-width: 0;
+    }
+
+    .header-search {
+      top: 88px;
+      left: 16px;
+      right: 16px;
+      width: auto;
+      max-width: none;
+      transform: translateY(-50%);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   // Public token exposed by Satori platform-nav/_platform-nav.theme.scss.
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  sat-platform-nav {
+  sat-platform-nav,
+  .app-navigation-layout {
     --sat-platform-nav-animation-duration: 0ms;
   }
   .header-search-label {
