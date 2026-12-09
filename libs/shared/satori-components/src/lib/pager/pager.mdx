@@ -24,8 +24,11 @@ other view of the same pages.
 - **Items per page, when it can work.** The select appears only when the page passes
   `pageSizeOptions`, such as `[25, 50, 100]`, and handles `pageSizeChange` by loading the first page
   at that size. Without options there is no select: a choice that nothing handled would do nothing.
-- **Nothing for a single page.** On a first page with no next page it renders nothing — unless the
-  page offers sizes, so a user who picked a large size can go back.
+- **For any list with items.** It shows even when everything fits on one page, with every button
+  off, and renders nothing only for an empty first page.
+- **Count and next page from the total.** Leave out `itemCount` and `hasNextPage` and a known
+  `totalSize` gives both: the items this page holds and whether a page follows. The admin lists and
+  the audit and history tabs use it this way.
 - **Past the end.** A next page that turns out to be empty says "No more items" and keeps Previous.
 
 ## Demo showcase

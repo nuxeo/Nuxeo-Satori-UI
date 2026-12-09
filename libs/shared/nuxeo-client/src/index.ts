@@ -214,6 +214,12 @@ export { DirectoryService } from './lib/services/directory.service';
 export { SearchService } from './lib/services/search.service';
 export { SearchAggregationService } from './lib/services/search-aggregation.service';
 export { SelectionService } from './lib/services/selection.service';
+export { SelectionMessageService } from './lib/services/selection-message.service';
+export {
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
+  PageSizeService,
+} from './lib/services/page-size.service';
 export { WorkflowService } from './lib/services/workflow.service';
 export { UserService } from './lib/services/user.service';
 export { TagService } from './lib/services/tag.service';
@@ -244,7 +250,12 @@ export {
 } from './lib/services/trash-filter.service';
 
 // Constants
-export { DOC_TYPE_ICONS, docTypeIcon } from './lib/constants/doc-type-icons';
+export {
+  DOC_TYPE_ICONS,
+  MISSING_FILE_ICON,
+  docTypeIcon,
+  fileExtensionIcon,
+} from './lib/constants/doc-type-icons';
 export { DOC_TYPE_LABEL_KEYS, docTypeLabel } from './lib/constants/doc-type-labels';
 export { DocTypeLabelPipe } from './lib/constants/doc-type-label.pipe';
 export { taskDueDistance, type TaskDueDistance } from './lib/utils/task-due-distance';

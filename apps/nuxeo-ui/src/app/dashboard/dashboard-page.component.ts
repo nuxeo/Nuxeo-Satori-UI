@@ -19,8 +19,10 @@ import {
   DocumentDetailService,
   TaskService,
   CollectionService,
+  MISSING_FILE_ICON,
   docTypeIcon,
   docTypeLabel,
+  fileExtensionIcon,
   FOLDERISH_TYPES,
   avatarColor,
   formatRelativeTime,
@@ -256,8 +258,10 @@ export class DashboardPageComponent {
     });
   }
 
+  /** The icon by the file's extension where there is one Satori has, the type's icon otherwise. */
   docIcon(doc: NuxeoDocument): string {
-    return docTypeIcon(doc.type);
+    const byExtension = fileExtensionIcon(doc.title);
+    return byExtension && byExtension !== MISSING_FILE_ICON ? byExtension : docTypeIcon(doc.type);
   }
 
   docTypeLabel(doc: NuxeoDocument): string {

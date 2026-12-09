@@ -78,7 +78,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTableModule } from '@angular/material/table';
 import { MatSortModule, Sort } from '@angular/material/sort';
-import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -141,6 +140,7 @@ import {
   ContentModelService,
   resolveCreatableSubtypes,
   titleFromFileName,
+  PageSizeService,
   type ImportFileEntry,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -227,8 +227,6 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
   author: 'dc:creator',
 };
 
-const PAGE_SIZE = 50;
-
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
  * literal in apps/nuxeo-ui/src/app/auth/share-token.util.ts because a feature library cannot import the
@@ -245,6 +243,9 @@ const SHARED_DOCUMENT_STORAGE_KEY = 'nxs.sharedDocumentPath';
  * short enough that a pause feels like the list is keeping up.
  */
 export const FILTER_DEBOUNCE_MS = 250;
+
+/** The most items "Select all items" takes from a folder in one go. */
+const SELECT_ALL_LIMIT = 1000;
 
 @Component({
   selector: 'lib-browse',
@@ -284,7 +285,6 @@ export const FILTER_DEBOUNCE_MS = 250;
     MatTabsModule,
     MatTableModule,
     MatSortModule,
-    MatPaginatorModule,
     MatMenuModule,
     MatTooltipModule,
     MatDialogModule,
@@ -345,8 +345,10 @@ export class BrowseComponent {
   private openedPath: string | null = null;
   /** Nuxeo's count of the folder's entries; negative when it did not count them. */
   readonly totalSize = signal(0);
-  readonly pageSize = signal(PAGE_SIZE);
-  readonly pageSizeOptions: readonly number[] = [25, 50, 100];
+  /** The page size every list shares: a size chosen on another list is the size here. */
+  private readonly pageSizes = inject(PageSizeService);
+  readonly pageSize = this.pageSizes.size;
+  readonly pageSizeOptions: readonly number[] = this.pageSizes.options;
   readonly pageIndex = signal(0);
   readonly hasNextPage = signal(false);
   /** The server-side order, or `null` for the source's own. Kept across folders, like Web UI. */
@@ -1362,7 +1364,7 @@ export class BrowseComponent {
   /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
   setPageSize(size: number): void {
     if (size === this.pageSize()) return;
-    this.pageSize.set(size);
+    this.pageSizes.set(size);
     this.pageIndex.set(0);
     this.loadContent();
   }
@@ -1383,6 +1385,20 @@ export class BrowseComponent {
   }
 
   /** The list's selection, written back to the shared service with each document's title and type. */
+  /**
+   * The ids of everything in the folder, across every page and in the order on screen, for the
+   * list's "Select all items". Up to a limit, as Search's "Select all results" is.
+   */
+  readonly selectEveryItem = (): Observable<readonly string[]> =>
+    this.browseService
+      .getBrowseFolderContents(
+        this.currentNuxeoPath,
+        SELECT_ALL_LIMIT,
+        { currentPageIndex: 0, sort: this.serverSort() },
+        this.currentFilters(),
+      )
+      .pipe(map((contents) => contents.entries.map((entry) => entry.uid)));
+
   onListSelectionChange(ids: readonly string[]): void {
     const next = new Set(ids);
     const current = this.selectionService.selectedIds();
@@ -1941,9 +1957,13 @@ export class BrowseComponent {
       });
   }
 
-  onAuditPageChange(event: PageEvent): void {
-    this.auditPageSize.set(event.pageSize);
-    this.auditPageIndex.set(event.pageIndex);
+  /** Another audit page size: the pager then asks for page 0 with `onAuditPageChange`. */
+  onAuditPageSize(size: number): void {
+    this.auditPageSize.set(size);
+  }
+
+  onAuditPageChange(pageIndex: number): void {
+    this.auditPageIndex.set(pageIndex);
     this.loadAuditLog();
   }
 

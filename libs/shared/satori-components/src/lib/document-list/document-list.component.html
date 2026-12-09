@@ -1,3 +1,18 @@
+@if (showSelectionMessage() && selectionMessage(); as message) {
+  <div class="nxs-document-list__selection" role="status">
+    <span>{{ message.key | translate: message.params }}</span>
+    <button type="button" class="nxs-document-list__clear" (click)="clearSelection()">
+      {{ 'satori-components.document-list.clear-selection' | translate }}
+    </button>
+  </div>
+}
+
+@if (!loading() && !error() && documents().length > 0) {
+  <button type="button" class="nxs-document-list__skip" (click)="skipToPagination()">
+    {{ 'satori-components.document-list.skip-to-pagination' | translate }}
+  </button>
+}
+
 @if (loading()) {
   <div class="nxs-document-list__state">
     <nxs-spinner diameter="36" [label]="'satori-components.document-list.loading' | translate" />
@@ -47,9 +62,54 @@
           <mat-checkbox
             [checked]="allOnPageSelected()"
             [indeterminate]="someOnPageSelected()"
-            [aria-label]="'satori-components.document-list.select-page' | translate"
+            [aria-label]="
+              (hasScopeMenu()
+                ? 'satori-components.document-list.select-page'
+                : 'satori-components.document-list.select-all'
+              ) | translate
+            "
             (change)="onSelectPage($event)"
           />
+          @if (hasScopeMenu()) {
+            <button
+              type="button"
+              class="nxs-document-list__scope"
+              [matMenuTriggerFor]="scope"
+              [attr.aria-label]="'satori-components.document-list.selection-scope' | translate"
+            >
+              <mat-icon svgIcon="chevron_down" aria-hidden="true" />
+            </button>
+            <mat-menu #scope="matMenu" class="nxs-document-list__scope-menu">
+              <button type="button" mat-menu-item (click)="selectThisPage()">
+                <span class="nxs-document-list__scope-item">
+                  <span>{{ 'satori-components.document-list.scope-page' | translate }}</span
+                  >&ngsp;<small>{{
+                    'satori-components.document-list.scope-page-detail'
+                      | translate: { count: pageIds().length, page: page() + 1, pages: pageCount() }
+                  }}</small>
+                </span>
+              </button>
+              @if (selectAllItems() && pageCount() !== null) {
+                <button
+                  type="button"
+                  mat-menu-item
+                  [disabled]="selectingAll()"
+                  (click)="selectEveryItem()"
+                >
+                  <span class="nxs-document-list__scope-item">
+                    <span>{{ 'satori-components.document-list.scope-all' | translate }}</span
+                    >&ngsp;<small>{{
+                      'satori-components.document-list.scope-all-detail'
+                        | translate: { total: totalSize(), pages: pageCount() }
+                    }}</small>
+                  </span>
+                </button>
+              }
+              <p class="nxs-document-list__scope-note">
+                {{ 'satori-components.document-list.scope-note' | translate }}
+              </p>
+            </mat-menu>
+          }
         </th>
         <td mat-cell *matCellDef="let doc; let i = index" class="nxs-document-list__select">
           <mat-checkbox
@@ -123,6 +183,8 @@
         *matRowDef="let doc; columns: displayedColumns(); let i = index"
         class="nxs-document-list__row"
         [class.nxs-document-list__row--selected]="isSelected(doc)"
+        [class.nxs-document-list__row--active]="isActive(doc)"
+        [attr.aria-current]="isActive(doc) ? 'true' : null"
         [class.nxs-document-list__row--folder]="isFolder(doc)"
         [attr.data-row]="i"
         [attr.data-uid]="doc.uid"
@@ -170,12 +232,40 @@
       @case ('title') {
         <span class="nxs-document-list__title">
           <ng-template #typeIcon>
-            <mat-icon
-              class="nxs-document-list__icon"
-              [class.nxs-document-list__icon--folder]="isFolder(doc)"
-              aria-hidden="true"
-              [svgIcon]="icon(doc)"
-            />
+            @if (iconMissing(doc)) {
+              <!-- Satori has no icon for this file type: loud on purpose, so the gap is reported. -->
+              <svg
+                class="nxs-document-list__icon nxs-document-list__icon--missing"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <title>{{ 'satori-components.document-list.no-file-icon' | translate }}</title>
+                <path
+                  d="M6 3H14L18 7V21H6V3Z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  stroke-dasharray="3 2.5"
+                />
+                <path
+                  d="M9.8 10.6C9.8 9.5 10.8 8.8 12 8.8C13.2 8.8 14.2 9.5 14.2 10.6C14.2 12.2 12 12.2 12 14.2"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <circle cx="12" cy="17.2" r="1.15" fill="currentColor" />
+              </svg>
+            } @else {
+              <mat-icon
+                class="nxs-document-list__icon"
+                [class.nxs-document-list__icon--folder]="isFolder(doc)"
+                aria-hidden="true"
+                [svgIcon]="icon(doc)"
+              />
+            }
           </ng-template>
           @if (hasThumbnail(doc)) {
             <nxs-thumbnail class="nxs-document-list__thumb" [documentId]="doc.uid">
@@ -185,15 +275,33 @@
             <ng-container *ngTemplateOutlet="typeIcon" />
           }
           <ng-template #nameButton>
-            <button
-              type="button"
-              class="nxs-document-list__open"
-              tabindex="-1"
-              [attr.title]="doc.path"
-              (click)="onOpenClick($event, doc, i)"
-            >
-              {{ rowName(doc) }}
-            </button>
+            @if (nameOpens(doc)) {
+              <button
+                type="button"
+                class="nxs-document-list__open"
+                tabindex="-1"
+                [attr.title]="doc.path"
+                (click)="onOpenClick($event, doc, i)"
+              >
+                {{ rowName(doc) }}
+              </button>
+            } @else {
+              <!-- A folder the page cannot open: its name is text, not a link that goes nowhere. -->
+              <span class="nxs-document-list__plain-name" [attr.title]="doc.path">{{
+                rowName(doc)
+              }}</span>
+            }
+            @if (aiCount(doc); as suggestions) {
+              @let aiLabel =
+                (suggestions === 1
+                  ? 'satori-components.document-list.ai-suggestions-one'
+                  : 'satori-components.document-list.ai-suggestions-other'
+                ) | translate: { count: suggestions };
+              <span class="nxs-document-list__ai" [attr.title]="aiLabel">
+                <mat-icon svgIcon="ai" aria-hidden="true" />
+                <span class="cdk-visually-hidden">{{ aiLabel }}</span>
+              </span>
+            }
           </ng-template>
           @if (nameDetail(); as detail) {
             <span class="nxs-document-list__name">

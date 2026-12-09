@@ -58,6 +58,11 @@ export class SelectionTopbarComponent {
   >([]);
   /** Collapses the bar to its label and Clear button — no bulk actions, no popup. */
   readonly clearOnly = input(false);
+  /**
+   * What a list of several pages says about the selection, such as "All 124 items selected across 3
+   * pages.". Shown in place of the plain count; without it the count shows.
+   */
+  readonly message = input<string | null>(null);
   /** Chrome, not an action: clearing the selection dismisses the bar itself. */
   readonly cleared = output<void>();
   readonly selectionPopupOpen = signal(false);

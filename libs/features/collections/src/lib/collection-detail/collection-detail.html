@@ -102,9 +102,6 @@
             </button>
           </ng-template>
         } @else {
-          <button type="button" class="skip-link" (click)="skipToPagination()">
-            {{ 'collections.collection-detail.skip-to-pagination' | translate }}
-          </button>
           <ng-template #modifiedCell let-doc>{{ modifiedText(doc) }}</ng-template>
           <ng-template #sizeCell let-doc>{{ sizeText(doc) }}</ng-template>
           <ng-template #location let-doc>
@@ -132,6 +129,9 @@
             [cellTemplates]="{ modified: modifiedCell, size: sizeCell }"
             [nameDetail]="location"
             [selectable]="canChangeMembers()"
+            [activeRow]="true"
+            [showSelectionMessage]="false"
+            [selectAllItems]="selectEveryMember"
             [(selectedIds)]="selectedIds"
             [(pageIndex)]="memberPageIndex"
             [(pageSize)]="memberPageSize"

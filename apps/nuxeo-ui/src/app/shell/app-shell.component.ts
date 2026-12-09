@@ -45,6 +45,7 @@ import {
   BrowseContextService,
   SearchService,
   SearchAggregationService,
+  SelectionMessageService,
   SelectionService,
   readClipboardDocs,
   isBrowseRouterUrl,
@@ -125,6 +126,8 @@ export class AppShellComponent implements OnDestroy {
   private readonly sessionTimeout = inject(SessionTimeoutService);
   private readonly snackBar = inject(MatSnackBar);
   readonly selectionService = inject(SelectionService);
+  /** What a list of several pages says about the selection, for the selection bar to show. */
+  protected readonly selectionMessage = inject(SelectionMessageService);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly searchService = inject(SearchService);

@@ -58,6 +58,7 @@ import {
   FOLDERISH_TYPES,
   NuxeoApiBase,
   NON_CONTENT_DOCUMENT_TYPES,
+  PAGE_SIZE_OPTIONS,
   type SearchResultItem,
   DocTypeLabelPipe,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -522,7 +523,8 @@ export class SearchComponent {
 
     // The URL counts pages from one; the session from zero. No `page` means the first.
     const pageSize = Number(params.get('pageSize'));
-    this.urlPageSize = [25, 40, 50, 100].includes(pageSize) ? pageSize : SEARCH_PAGE_SIZE;
+    // No (or an unknown) size in the address means the size every list shares, not a reset.
+    this.urlPageSize = PAGE_SIZE_OPTIONS.includes(pageSize) ? pageSize : this.session.pageSize();
     if (this.session.pageSize() !== this.urlPageSize) this.session.setPageSize(this.urlPageSize);
     const page = Number.parseInt(params.get('page') ?? '', 10);
     this.urlPageIndex = Number.isFinite(page) && page > 1 ? page - 1 : 0;
@@ -607,7 +609,7 @@ export class SearchComponent {
   });
   readonly pageSize = this.session.pageSize;
   /** The sizes the pager offers; the URL accepts the same four. */
-  readonly pageSizeOptions: readonly number[] = [25, 40, 50, 100];
+  readonly pageSizeOptions: readonly number[] = PAGE_SIZE_OPTIONS;
   /**
    * The paging of the last answer, which the pager reads. It stays on screen while the next page
    * loads: a control removed while focused loses the keyboard user's place.

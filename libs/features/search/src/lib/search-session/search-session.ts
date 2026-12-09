@@ -25,6 +25,8 @@ import {
   type NxsSearchFilters,
 } from '@nuxeo/satori-platform/components';
 import {
+  DEFAULT_PAGE_SIZE,
+  PageSizeService,
   SearchAggregationService,
   SearchService,
   type SearchAggregations,
@@ -55,8 +57,8 @@ export interface SearchResultsState {
   readonly error: unknown;
 }
 
-/** How many results one page of the search holds. */
-export const SEARCH_PAGE_SIZE = 40;
+/** How many results one page of the search holds until another size is chosen: the shared default. */
+export const SEARCH_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 const LOADING: SearchResultsState = {
   status: 'loading',
@@ -95,17 +97,18 @@ export class SearchSession {
   private urlFilesOnly: boolean | undefined;
   private readonly attempt = signal(0);
   private readonly pageIndexSignal = signal(0);
-  private readonly pageSizeSignal = signal(SEARCH_PAGE_SIZE);
+  /** The page size every list shares: a size chosen elsewhere is the size here. */
+  private readonly pageSizes = inject(PageSizeService);
   /** The page on screen, from zero. */
   readonly pageIndex = this.pageIndexSignal.asReadonly();
-  /** How many results a page holds: `SEARCH_PAGE_SIZE` until the user picks another size. */
-  readonly pageSize = this.pageSizeSignal.asReadonly();
+  /** How many results a page holds: the shared size, `SEARCH_PAGE_SIZE` until one is chosen. */
+  readonly pageSize = this.pageSizes.size.asReadonly();
 
   /** The request the current filters, quick filters, sort and page make. */
   readonly request = computed<SearchQueryParams>(() => ({
     ...nxsSearchFiltersToQuery(this.filters(), this.pageQuery()),
     pageIndex: this.pageIndexSignal(),
-    pageSize: this.pageSizeSignal(),
+    pageSize: this.pageSizes.size(),
   }));
 
   readonly results$: Observable<SearchResultsState> = combineLatest([
@@ -187,8 +190,8 @@ export class SearchSession {
 
   /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
   setPageSize(size: number): void {
-    if (!Number.isFinite(size) || size < 1 || size === this.pageSizeSignal()) return;
-    this.pageSizeSignal.set(Math.floor(size));
+    if (!Number.isFinite(size) || size < 1 || size === this.pageSizes.size()) return;
+    this.pageSizes.set(size);
     this.setPageIndex(0);
   }
 

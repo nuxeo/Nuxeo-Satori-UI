@@ -35,6 +35,7 @@ import {
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
   DocTypeLabelPipe,
+  PageSizeService,
   TrashService,
   docTypeIcon,
   type NuxeoDocument,
@@ -139,6 +140,9 @@ const SETTLE_DELAY_MS = 1_500;
  * Nuxeo checks each permission on the request: a user who may not restore or delete a document is
  * refused by the server, and the refusal is reported.
  */
+/** The most items "Select all items" takes from the trash in one go. */
+const SELECT_ALL_LIMIT = 1000;
+
 @Component({
   selector: 'nxs-trash-list',
   standalone: true,
@@ -183,8 +187,16 @@ export class NxsTrashListComponent {
 
   /** What to search the trash for. A new value goes back to the first page. */
   readonly filters = input<TrashFilters>(NO_FILTERS);
-  /** How many documents a page holds. */
-  readonly pageSize = input(50, { transform: numberAttribute });
+  /**
+   * How many documents a page holds. `0`, the default, is the page size every list shares
+   * (`PageSizeService`), which the "Items per page" select changes.
+   */
+  readonly pageSize = input(0, { transform: numberAttribute });
+  protected readonly pageSizes = inject(PageSizeService);
+  /** The size in use: the one the page passed, or the shared one. */
+  protected readonly size = computed(() =>
+    this.pageSize() > 0 ? this.pageSize() : this.pageSizes.size(),
+  );
   /** The layout shown first; the user can switch. */
   readonly initialView = input<NxsTrashListView>('table');
   /** Called with a document when the user opens it. Without it, documents do not open. */
@@ -291,6 +303,24 @@ export class NxsTrashListComponent {
     return handlers;
   });
 
+  /** The ids of everything in the trash that matches, across pages, for "Select all items". */
+  protected readonly selectEveryItem = (): Observable<readonly string[]> => {
+    const request = this.request();
+    const field = COLUMNS.find((column) => column.key === request.sort.key)?.field;
+    return this.trash
+      .searchTrash({
+        fullText: request.filters.fullText,
+        path: request.filters.path,
+        author: request.filters.author,
+        sizeRanges: request.filters.sizeRanges,
+        sortBy: field ?? 'dc:created',
+        sortOrder: request.sort.direction,
+        pageSize: SELECT_ALL_LIMIT,
+        currentPageIndex: 0,
+      })
+      .pipe(map((list) => list.entries.map((entry) => entry.uid)));
+  };
+
   /** `true` searches again without the loader, after an action, so the rows do not flash. */
   private readonly reload$ = new Subject<boolean>();
   /** Documents this list restored or deleted, by id, with when to stop hiding them. */
@@ -301,7 +331,7 @@ export class NxsTrashListComponent {
     filters: this.filters(),
     sort: this.sort(),
     pageIndex: this.pageIndex(),
-    pageSize: this.pageSize(),
+    pageSize: this.size(),
   }));
 
   constructor() {
@@ -388,9 +418,7 @@ export class NxsTrashListComponent {
         this.totalSize.set(total);
         this.hasNextPage.set(
           list.isNextPageAvailable ??
-            (total >= 0
-              ? (this.pageIndex() + 1) * this.pageSize() < total
-              : all.length >= this.pageSize()),
+            (total >= 0 ? (this.pageIndex() + 1) * this.size() < total : all.length >= this.size()),
         );
         const shown = new Set(entries.map((doc) => doc.uid));
         this.selectedIds.update((ids) => ids.filter((id) => shown.has(id)));

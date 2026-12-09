@@ -206,11 +206,10 @@
       }
     </p>
   }
-  <mat-paginator
-    [length]="page.totalDocuments"
-    [pageSize]="pageSize"
+  <nxs-pager
     [pageIndex]="page.currentPageIndex"
-    [hidePageSize]="true"
-    (page)="pageChanged(groupId, $event)"
+    [pageSize]="pageSize"
+    [totalSize]="page.totalDocuments"
+    (pageChange)="pageChanged(groupId, $event)"
   />
 </ng-template>

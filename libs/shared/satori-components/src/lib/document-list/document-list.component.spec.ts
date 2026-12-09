@@ -9,8 +9,12 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
-import { throwError } from 'rxjs';
+import {
+  DocumentDetailService,
+  SelectionMessageService,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import { of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import type { NxsMenuAction } from '../action-menu/action-menu.component';
@@ -65,6 +69,13 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [emptyHeading]="emptyHeading()"
       [rowActions]="rowActions()"
       [dropEnabled]="dropEnabled()"
+      [activeRow]="activeRow()"
+      [folderOpens]="folderOpens()"
+      [aiSuggestions]="aiSuggestions()"
+      [selectAllItems]="selectAllItems()"
+      [showSelectionMessage]="showSelectionMessage()"
+      (activeRowChange)="activeRows.push($event?.uid ?? null)"
+      (rowFocused)="focused.push($event.uid)"
       (sortChange)="sorts.push($event)"
       (pageChange)="pages.push($event)"
       (pageSizeChange)="sizes.push($event)"
@@ -91,6 +102,13 @@ class HostComponent {
   readonly emptyHeading = signal('');
   readonly rowActions = signal<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
   readonly dropEnabled = signal(false);
+  readonly activeRow = signal(false);
+  readonly folderOpens = signal<((document: NuxeoDocument) => boolean) | null>(null);
+  readonly aiSuggestions = signal<((document: NuxeoDocument) => number) | null>(null);
+  readonly activeRows: (string | null)[] = [];
+  readonly selectAllItems = signal<(() => Observable<readonly string[]>) | null>(null);
+  readonly showSelectionMessage = signal(true);
+  readonly focused: string[] = [];
   readonly sorts: (NxsDocumentListSort | null)[] = [];
   readonly pages: number[] = [];
   readonly sizes: number[] = [];
@@ -154,6 +172,415 @@ describe('NxsDocumentListComponent', () => {
   describe('rows', () => {
     beforeEach(() => configure([provideNxsComponents()]));
 
+    describe('selection across pages', () => {
+      const scopeButton = (): HTMLButtonElement | null =>
+        el().querySelector('.nxs-document-list__scope');
+      const menuItems = (): string[] =>
+        [...document.querySelectorAll('.mat-mdc-menu-item')].map((item) =>
+          (item.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        );
+      const message = (): string | undefined =>
+        el().querySelector('.nxs-document-list__selection span')?.textContent?.trim();
+      const clear = (): HTMLButtonElement | null => el().querySelector('.nxs-document-list__clear');
+      const everyId = Array.from({ length: 124 }, (_, i) => `uid-${i + 1}`);
+      // The newest menu panel: earlier tests leave theirs in the overlay.
+      const menuItem = (index: number): HTMLElement =>
+        [...document.querySelectorAll('.mat-mdc-menu-panel')]
+          .at(-1)!
+          .querySelectorAll<HTMLElement>('.mat-mdc-menu-item')[index];
+
+      describe('with one page', () => {
+        it('has no scope menu and no selection message, and the header checkbox is "Select all"', async () => {
+          checkbox(0).click();
+          await render();
+
+          expect(scopeButton()).toBeNull();
+          expect(message()).toBeUndefined();
+          expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all');
+        });
+      });
+
+      describe('with several pages', () => {
+        beforeEach(async () => {
+          host.totalSize.set(124);
+          host.selectAllItems.set(() => of(everyId));
+          await render();
+        });
+
+        it('labels the header checkbox for the page, and offers the Selection scope menu', () => {
+          expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all on this page');
+          expect(scopeButton()?.getAttribute('aria-label')).toBe('Selection scope');
+        });
+
+        it('opens the menu when the checkbox is pressed with nothing selected', async () => {
+          pageCheckbox().click();
+          await render();
+
+          expect(menuItems()).toEqual([
+            'Select this page 4 items · Page 1 of 3',
+            'Select all items 124 items · All 3 pages',
+          ]);
+          expect(document.querySelector('.nxs-document-list__scope-note')?.textContent).toContain(
+            'The checkbox selects this page only.',
+          );
+          expect(host.selected()).toEqual([]);
+        });
+
+        it('selects the page from the menu, and says so beside the list', async () => {
+          pageCheckbox().click();
+          await render();
+          menuItem(0).click();
+          await render();
+
+          expect(host.selected()).toEqual(['uid-1', 'uid-2', 'uid-3', 'uid-4']);
+          expect(message()).toBe('4 items selected on this page (Page 1 of 3).');
+        });
+
+        it('selects every item across the pages from the menu', async () => {
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          expect(host.selected()).toHaveLength(124);
+          expect(message()).toBe('All 124 items selected across 3 pages.');
+        });
+
+        it('clears the selection when the checkbox is pressed with something selected', async () => {
+          checkbox(1).click();
+          await render();
+          expect(message()).toBe('1 item selected.');
+
+          pageCheckbox().click();
+          await render();
+
+          expect(host.selected()).toEqual([]);
+          expect(message()).toBeUndefined();
+        });
+
+        it('has a Clear selection button only while something is selected', async () => {
+          expect(clear()).toBeNull();
+          checkbox(0).click();
+          await render();
+          expect(clear()?.textContent?.trim()).toBe('Clear selection');
+
+          clear()?.click();
+          await render();
+
+          expect(host.selected()).toEqual([]);
+          expect(clear()).toBeNull();
+        });
+
+        it('says "on this page" only for a selection made with Select this page, as the design does', async () => {
+          checkbox(0).click();
+          checkbox(1).click();
+          await render();
+          expect(message()).toBe('2 items selected.');
+
+          // With a selection the checkbox clears it, so the menu is opened from its own button.
+          scopeButton()?.click();
+          await render();
+          menuItem(0).click();
+          await render();
+          expect(message()).toBe('4 items selected on this page (Page 1 of 3).');
+
+          // Picking one row on its own goes back to the plain count.
+          checkbox(2).click();
+          await render();
+          expect(message()).toBe('3 items selected.');
+        });
+
+        it('publishes the words for the app’s selection bar, and clears them with the selection', async () => {
+          const published = TestBed.inject(SelectionMessageService);
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+          expect(published.message()).toBe('All 124 items selected across 3 pages.');
+
+          clear()?.click();
+          await render();
+          expect(published.message()).toBeNull();
+        });
+
+        it('can leave the message to the app’s bar: nothing above the rows, the words still published', async () => {
+          host.showSelectionMessage.set(false);
+          checkbox(0).click();
+          await render();
+
+          expect(el().querySelector('.nxs-document-list__selection')).toBeNull();
+          expect(TestBed.inject(SelectionMessageService).message()).toBe('1 item selected.');
+        });
+
+        it('stops publishing when the list goes away', async () => {
+          checkbox(0).click();
+          await render();
+          expect(TestBed.inject(SelectionMessageService).message()).not.toBeNull();
+
+          fixture.destroy();
+
+          expect(TestBed.inject(SelectionMessageService).message()).toBeNull();
+        });
+
+        it('says "N items selected" for a selection that is not all on this page', async () => {
+          host.selected.set(['uid-1', 'elsewhere-9']);
+          await render();
+
+          expect(message()).toBe('2 items selected.');
+        });
+
+        it('keeps the selection when the page changes', async () => {
+          checkbox(0).click();
+          await render();
+          host.pageIndex.set(1);
+          host.documents.set([doc(5), doc(6)]);
+          await render();
+
+          expect(host.selected()).toEqual(['uid-1']);
+          expect(message()).toBe('1 item selected.');
+        });
+
+        it('offers only this page when the page cannot supply every id', async () => {
+          host.selectAllItems.set(null);
+          await render();
+          pageCheckbox().click();
+          await render();
+
+          expect(menuItems()).toEqual(['Select this page 4 items · Page 1 of 3']);
+        });
+      });
+    });
+
+    describe('the active row', () => {
+      const nameButton = (row: number): HTMLButtonElement =>
+        rows()[row].querySelector('.nxs-document-list__open') as HTMLButtonElement;
+      const cell = (row: number): HTMLElement =>
+        rows()[row].querySelector('td.mat-column-modified') as HTMLElement;
+
+      beforeEach(async () => {
+        host.activeRow.set(true);
+        await render();
+      });
+
+      it('marks the row that was clicked, instead of opening it', async () => {
+        cell(1).click();
+        await render();
+
+        expect(host.activeRows).toEqual(['uid-2']);
+        expect(rows()[1].classList).toContain('nxs-document-list__row--active');
+        expect(rows()[1].getAttribute('aria-current')).toBe('true');
+        expect(host.opened).toEqual([]);
+      });
+
+      it('still opens a file from its name', async () => {
+        nameButton(2).click();
+        await render();
+
+        expect(host.opened).toEqual(['uid-3']);
+      });
+
+      it('carries the mark to the row focus moves to', async () => {
+        cell(0).click();
+        rows()[2].focus();
+        await render();
+
+        expect(host.activeRows).toEqual(['uid-1', 'uid-3']);
+        expect(rows()[2].classList).toContain('nxs-document-list__row--active');
+        expect(rows()[0].classList).not.toContain('nxs-document-list__row--active');
+      });
+
+      it('does not mark a row while another is checked', async () => {
+        checkbox(0).click();
+        await render();
+        cell(1).click();
+        await render();
+
+        expect(host.activeRows).toEqual([]);
+      });
+
+      it('clears the mark when a row is checked', async () => {
+        cell(1).click();
+        await render();
+        checkbox(3).click();
+        await render();
+
+        expect(host.activeRows).toEqual(['uid-2', null]);
+        expect(rows()[1].classList).not.toContain('nxs-document-list__row--active');
+      });
+
+      it('clears the mark on Escape, and only then', async () => {
+        cell(1).click();
+        await render();
+        rows()[1].focus();
+        key(rows()[1], 'Escape');
+        await render();
+
+        expect(host.activeRows).toEqual(['uid-2', null]);
+        key(rows()[1], 'Escape');
+        expect(host.activeRows).toEqual(['uid-2', null]);
+      });
+
+      it('clears the mark on a click on blank space, not on one in a row', async () => {
+        cell(0).click();
+        await render();
+        el()
+          .querySelector('.nxs-document-list__scroller')
+          ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await render();
+        expect(host.activeRows).toEqual(['uid-1', null]);
+
+        cell(0).click();
+        await render();
+        cell(1).click();
+        await render();
+        expect(host.activeRows).toEqual(['uid-1', null, 'uid-1', 'uid-2']);
+      });
+
+      it('is off by default: a click on a row opens it, as before', async () => {
+        host.activeRow.set(false);
+        await render();
+        cell(1).click();
+        await render();
+
+        expect(host.opened).toEqual(['uid-2']);
+        expect(host.activeRows).toEqual([]);
+      });
+    });
+
+    describe('rows that were focused', () => {
+      it('says which row took focus, for a page that shows a preview', async () => {
+        rows()[1].focus();
+        rows()[3].focus();
+        await render();
+
+        expect(host.focused).toEqual(['uid-2', 'uid-4']);
+      });
+    });
+
+    describe('folder names and AI suggestions', () => {
+      beforeEach(async () => {
+        host.documents.set([
+          doc(1, { title: 'Open folder', type: 'Folder' }),
+          doc(2, { title: 'Hidden folder', type: 'Folder' }),
+          doc(3, { title: 'Terms.pdf' }),
+        ]);
+        host.folderOpens.set((document) => document.uid === 'uid-1');
+        host.aiSuggestions.set((document) =>
+          document.uid === 'uid-3' ? 2 : document.uid === 'uid-1' ? 1 : 0,
+        );
+        await render();
+      });
+
+      it('makes a folder name a link only where the page can open the folder', () => {
+        expect(rows()[0].querySelector('.nxs-document-list__open')).not.toBeNull();
+        expect(rows()[1].querySelector('.nxs-document-list__open')).toBeNull();
+        expect(rows()[1].querySelector('.nxs-document-list__plain-name')?.textContent).toContain(
+          'Hidden folder',
+        );
+      });
+
+      it('always makes a file name a link', () => {
+        expect(rows()[2].querySelector('.nxs-document-list__open')).not.toBeNull();
+      });
+
+      it('shows a sparkle with the number of suggestions, one or several, and none otherwise', () => {
+        const label = (row: number): string | undefined =>
+          rows()[row].querySelector('.nxs-document-list__ai')?.textContent?.trim();
+        expect(label(0)).toBe('1 AI suggestion to review');
+        expect(label(2)).toBe('2 AI suggestions to review');
+        expect(label(1)).toBeUndefined();
+      });
+    });
+
+    describe('skip to pagination', () => {
+      beforeEach(async () => {
+        host.hasNextPage.set(true);
+        await render();
+      });
+
+      const skip = (): HTMLButtonElement | null => el().querySelector('.nxs-document-list__skip');
+
+      it('comes before the rows, and moves focus to the pager', async () => {
+        const link = skip();
+        expect(link?.textContent?.trim()).toBe('Skip to pagination');
+        expect(
+          Boolean(
+            (link?.compareDocumentPosition(rows()[0]) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+        ).toBe(true);
+
+        link?.click();
+        await render();
+
+        expect(document.activeElement?.closest('nxs-pager')).not.toBeNull();
+      });
+
+      it('is not offered while loading, or with nothing to page through', async () => {
+        host.loading.set(true);
+        await render();
+        expect(skip()).toBeNull();
+
+        host.loading.set(false);
+        host.documents.set([]);
+        await render();
+        expect(skip()).toBeNull();
+      });
+    });
+
+    describe('file type icons', () => {
+      const iconOf = (row: number): string | null | undefined =>
+        rows()
+          [row].querySelector('.nxs-document-list__title mat-icon')
+          ?.getAttribute('data-mat-icon-name');
+      const missingIn = (row: number): SVGElement | null =>
+        rows()[row].querySelector<SVGElement>('svg.nxs-document-list__icon--missing');
+
+      beforeEach(async () => {
+        host.documents.set([
+          doc(1, { title: 'Terms.pdf' }),
+          doc(2, { title: 'Letter.DOCX' }),
+          doc(3, { title: 'Model.dwg' }),
+          doc(4, { title: 'Contract review' }),
+          doc(5, { title: 'Version 1.2', type: 'Note' }),
+          doc(6, {
+            title: 'Quarterly',
+            properties: { 'file:content': { name: 'q4.xlsx' } },
+          }),
+          doc(7, { title: 'Archive.zip', type: 'Folder' }),
+        ]);
+        await render();
+      });
+
+      it('goes by the extension of a file, in any case', () => {
+        expect(iconOf(0)).toBe('pdf');
+        expect(iconOf(1)).toBe('word');
+      });
+
+      it('prefers the name of the stored file to the title', () => {
+        expect(iconOf(5)).toBe('excel');
+      });
+
+      it('shows a dashed "missing" icon, named for the gap, for an extension Satori has no icon for', () => {
+        const missing = missingIn(2);
+        expect(missing).not.toBeNull();
+        expect(missing?.querySelector('title')?.textContent?.trim()).toBe(
+          'No Satori icon for this file type',
+        );
+        expect(missing?.querySelector('path[stroke-dasharray]')).not.toBeNull();
+        expect(rows()[2].querySelector('.nxs-document-list__title mat-icon')).toBeNull();
+        expect(missingIn(0)).toBeNull();
+      });
+
+      it('uses the type icon where there is no extension, and for notes and folders', () => {
+        expect(iconOf(3)).toBe('page');
+        expect(missingIn(3)).toBeNull();
+        expect(iconOf(4)).toBe('notepad');
+        expect(missingIn(4)).toBeNull();
+        expect(iconOf(6)).toBe('folder');
+        expect(missingIn(6)).toBeNull();
+      });
+    });
+
     it('renders one row per document, named by its own title', () => {
       expect(rows().map((row) => row.getAttribute('aria-label'))).toEqual([
         'Report 1',
@@ -211,7 +638,7 @@ describe('NxsDocumentListComponent', () => {
         'Select Report 3',
         'Select Report 4',
       ]);
-      expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all on this page');
+      expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all');
     });
 
     it('numbers rows across pages, the header being row one', async () => {

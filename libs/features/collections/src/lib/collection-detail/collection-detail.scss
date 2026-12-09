@@ -144,34 +144,6 @@
   min-height: 0;
 }
 
-// "Skip to pagination": out of sight until it has focus, then a small button at the list's top left
-// (prototype .skip-link).
-.skip-link {
-  position: absolute;
-  inset-block-start: 8px;
-  inset-inline-start: 40px;
-  z-index: 3;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  clip-path: inset(50%);
-  white-space: nowrap;
-
-  &:focus {
-    width: auto;
-    height: 32px;
-    padding: 0 16px;
-    border-radius: 16px;
-    background: var(--mat-sys-primary);
-    color: var(--mat-sys-on-primary);
-    clip-path: none;
-    font: inherit;
-    font-size: 14px;
-  }
-}
-
 // An empty collection: a low-surface block, 12px radius, 64px 24px of room, centred.
 .empty {
   display: flex;

@@ -868,10 +868,13 @@ describe('BrowseComponent — rendered document list', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const rows = fixture.nativeElement.querySelectorAll(ROW) as NodeListOf<HTMLElement>;
 
-    rows[0].click();
+    // The active row is on: a click on the row marks it, and the name opens it.
+    const name = (row: HTMLElement): HTMLElement =>
+      row.querySelector('.nxs-document-list__open') as HTMLElement;
+    name(rows[0]).click();
     expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/ws-1/sub');
 
-    rows[1].click();
+    name(rows[1]).click();
     expect(navigate).toHaveBeenCalledWith('/doc/file-1');
   });
 

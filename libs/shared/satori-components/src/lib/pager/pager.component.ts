@@ -73,7 +73,7 @@ export class NxsPagerComponent {
   protected readonly page = linkedSignal(() => this.pageIndex());
   protected readonly size = linkedSignal(() => this.pageSize());
   /** How many items the page on screen holds. */
-  readonly itemCount = input(0, { transform: numberAttribute });
+  readonly itemCount = input(-1, { transform: numberAttribute });
   /** Every item across every page; negative when the server did not count them. */
   readonly totalSize = input(-1, { transform: numberAttribute });
   /** Whether the server has another page. */
@@ -112,17 +112,33 @@ export class NxsPagerComponent {
   readonly pageChange = output<number>();
 
   protected readonly hasSizeSelect = computed(() => this.pageSizeOptions().length > 0);
-  protected readonly visible = computed(
-    () => this.page() > 0 || this.hasNextPage() || (this.hasSizeSelect() && this.itemCount() > 0),
-  );
-  protected readonly first = computed(() =>
-    this.itemCount() > 0 ? this.page() * this.size() + 1 : 0,
-  );
-  protected readonly last = computed(() => this.page() * this.size() + this.itemCount());
   protected readonly knownTotal = computed((): number | null => {
     const total = this.totalSize();
     return Number.isFinite(total) && total >= 0 ? total : null;
   });
+  /**
+   * How many items the page on screen holds: what the page said, or, when it said nothing and the
+   * total is known, what the total leaves for this page.
+   */
+  protected readonly count = computed(() => {
+    const given = this.itemCount();
+    if (given >= 0) return given;
+    const total = this.knownTotal();
+    return total === null
+      ? 0
+      : Math.max(0, Math.min(this.size(), total - this.page() * this.size()));
+  });
+  /** Whether a page follows: the server says so, or the total leaves items past this page. */
+  private readonly moreAfter = computed(() => {
+    const total = this.knownTotal();
+    return this.hasNextPage() || (total !== null && (this.page() + 1) * this.size() < total);
+  });
+  /** Shown for any list that has items, even one page of them (every button then off). */
+  protected readonly visible = computed(
+    () => this.count() > 0 || this.page() > 0 || this.moreAfter(),
+  );
+  protected readonly first = computed(() => (this.count() > 0 ? this.page() * this.size() + 1 : 0));
+  protected readonly last = computed(() => this.page() * this.size() + this.count());
   /** The last page's index, or `null` when the server did not count the items. */
   protected readonly lastPage = computed((): number | null => {
     const total = this.knownTotal();
@@ -130,7 +146,7 @@ export class NxsPagerComponent {
   });
   private readonly navigable = computed(() => !this.disabled() && !this.loading());
   protected readonly canPrevious = computed(() => this.navigable() && this.page() > 0);
-  protected readonly canNext = computed(() => this.navigable() && this.hasNextPage());
+  protected readonly canNext = computed(() => this.navigable() && this.moreAfter());
   protected readonly canLast = computed(() => {
     const last = this.lastPage();
     return this.navigable() && last !== null && this.page() < last;

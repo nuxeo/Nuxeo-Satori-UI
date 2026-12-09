@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 
 import { NXS_EMPTY_SEARCH_FILTERS } from '@nuxeo/satori-platform/components';
 import {
+  PageSizeService,
   SearchAggregationService,
   SearchService,
   type SearchResponse,
@@ -321,8 +322,23 @@ describe('SearchSession', () => {
         sortBy: 'dc:title',
         sortOrder: 'asc',
         pageIndex: 0,
-        pageSize: 40,
+        pageSize: 50,
       });
+      stop();
+    });
+
+    it('uses the page size every list shares, and sets it when the user picks another', () => {
+      const shared = TestBed.inject(PageSizeService);
+      shared.set(25);
+      const { stop } = watch();
+      flush();
+      expect(search.mock.calls[0][0]).toEqual(expect.objectContaining({ pageSize: 25 }));
+
+      session.setPageSize(100);
+      flush();
+
+      expect(shared.size()).toBe(100);
+      expect(search.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ pageSize: 100 }));
       stop();
     });
 

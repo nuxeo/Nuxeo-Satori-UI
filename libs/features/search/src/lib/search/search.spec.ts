@@ -737,17 +737,18 @@ describe('SearchComponent', () => {
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: '25' }));
       expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 25 }));
       const navigate = vi.spyOn(component['router'], 'navigate');
-      component.setPageSize(50);
+      component.setPageSize(100);
       await fixture.whenStable();
       expect(navigate).toHaveBeenCalledWith(
         [],
         expect.objectContaining({
-          queryParams: { page: null, pageSize: 50 },
+          queryParams: { page: null, pageSize: 100 },
           replaceUrl: true,
         }),
       );
+      // No usable size in the address keeps the size every list shares (100 here), not a reset.
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: 'invalid' }));
-      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 40 }));
+      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 100 }));
     });
     it('discards stale Ask suggestions and recovers when the suggestions request fails', async () => {
       const pending = new Subject<{ suggestions: string[] }>();

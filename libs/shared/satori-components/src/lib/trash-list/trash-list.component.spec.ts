@@ -806,7 +806,10 @@ describe('NxsTrashListComponent', () => {
       const opened: string[] = [];
       await create({ openHandler: (d: NuxeoDocument) => opened.push(d.uid) });
       expect(el().querySelector('table')?.getAttribute('aria-label')).toBe('Trashed documents');
-      (el().querySelector('tr.nxs-document-list__row') as HTMLElement).click();
+      // The active row is on: a click on the row marks it, and the name opens it.
+      (
+        el().querySelector('tr.nxs-document-list__row .nxs-document-list__open') as HTMLElement
+      ).click();
       expect(opened).toEqual(['uid-1']);
     });
 

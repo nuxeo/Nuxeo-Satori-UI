@@ -74,6 +74,7 @@ import {
   canManageDocumentPermissions,
   decodeNuxeoPathSegment,
   permissionRightLabel,
+  PageSizeService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   ShareDialogComponent,
@@ -103,14 +104,13 @@ import { sharedWith } from '../collection-shared';
  * Nuxeo Web UI's collection view also sorts, and `default_content_collection` was checked to accept.
  * Size has no such property, so it does not sort.
  */
+/** The most members "Select all items" takes from a collection in one go. */
+const SELECT_ALL_LIMIT = 1000;
+
 const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   title: 'dc:title',
   modified: 'dc:modified',
 };
-
-const MEMBER_PAGE_SIZE = 50;
-/** The page sizes the pager's "Items per page" select offers. */
-const MEMBER_PAGE_SIZES: readonly number[] = [25, 50, 100];
 
 @Component({
   selector: 'lib-collection-detail',
@@ -163,8 +163,10 @@ export class CollectionDetailComponent {
   /** Which error state `error` shows: the status of the member request that failed. */
   readonly errorStatus = signal<NxsErrorStatus>(500);
   readonly totalSize = signal(0);
-  readonly memberPageSize = signal(MEMBER_PAGE_SIZE);
-  readonly memberPageSizes = MEMBER_PAGE_SIZES;
+  private readonly pageSizes = inject(PageSizeService);
+  /** The page size every list shares: a size chosen on another list is the size here. */
+  readonly memberPageSize = this.pageSizes.size;
+  readonly memberPageSizes = this.pageSizes.options;
   readonly memberPageIndex = signal(0);
   readonly membersHaveNextPage = signal(false);
   readonly memberSort = signal<NxsDocumentListSort | null>(null);
@@ -472,6 +474,12 @@ export class CollectionDetailComponent {
   }
 
   /** The pager moved to another page, or another size, and already holds the new values. */
+  /** The ids of every member the user can read, across pages, for the list's "Select all items". */
+  readonly selectEveryMember = (): Observable<readonly string[]> =>
+    this.collectionService
+      .getCollectionMembers(this.collectionUid, SELECT_ALL_LIMIT, { currentPageIndex: 0 })
+      .pipe(map((list) => list.entries.map((entry) => entry.uid)));
+
   onMemberPageChange(): void {
     this.selectedIds.set([]);
     this.loadMembers();
@@ -629,13 +637,6 @@ export class CollectionDetailComponent {
     () =>
       !this.loading() && !this.error() && this.totalSize() === 0 && this.memberPageIndex() === 0,
   );
-
-  /** "Skip to pagination": moves focus past the rows to the pager, for a keyboard user. */
-  skipToPagination(): void {
-    this.host.nativeElement
-      .querySelector<HTMLElement>('nxs-pager button:not([disabled]), nxs-pager mat-select')
-      ?.focus();
-  }
 
   /**
    * Opens the dialog that picks files from the repository, and puts the ones picked in the

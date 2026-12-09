@@ -317,14 +317,14 @@ describe('NxsAdminUsersGroupsPageComponent', () => {
   });
   it('reports a failed user page change and empties the list', async () => {
     userService['searchUsersPaged'].mockReturnValueOnce(throwError(() => new Error('down')));
-    page()['onUsersPage']({ pageIndex: 1, pageSize: 10, length: 20 });
+    page()['onUsersPage'](1);
     await render();
     expect(page()['usersError']()).toBe(true);
     expect(page()['users']()).toEqual([]);
   });
 
   it('loads the next group page, and reports a failed one', async () => {
-    page()['onGroupsPage']({ pageIndex: 1, pageSize: 10, length: 20 });
+    page()['onGroupsPage'](1);
     await render();
     expect(userService['searchGroupsPaged']).toHaveBeenLastCalledWith(
       expect.any(String),
@@ -332,7 +332,7 @@ describe('NxsAdminUsersGroupsPageComponent', () => {
       1,
     );
     userService['searchGroupsPaged'].mockReturnValueOnce(throwError(() => new Error('down')));
-    page()['onGroupsPage']({ pageIndex: 2, pageSize: 10, length: 30 });
+    page()['onGroupsPage'](2);
     await render();
     expect(page()['groupsError']()).toBe(true);
   });
@@ -416,7 +416,7 @@ describe('NxsAdminUsersGroupsPageComponent', () => {
   });
 
   it('moves the recent list to the page it is asked for', () => {
-    page()['onRecentPage']({ pageIndex: 2, pageSize: 10, length: 30 });
+    page()['onRecentPage'](2);
     expect(page()['recentPage']()).toBe(2);
   });
 

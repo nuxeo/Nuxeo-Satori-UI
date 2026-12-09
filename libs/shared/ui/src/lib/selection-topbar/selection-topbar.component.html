@@ -1,8 +1,11 @@
 <div class="selection-topbar" [class.selection-topbar--clear-only]="clearOnly()">
   <div class="topbar-left">
     <span class="selected-label">{{
-      (selectedCount() === 1 ? 'common.count.all-selected-one' : 'common.count.all-selected-many')
-        | translate: { count: selectedCount() }
+      message() ??
+        ((selectedCount() === 1
+          ? 'common.count.all-selected-one'
+          : 'common.count.all-selected-many'
+        ) | translate: { count: selectedCount() })
     }}</span>
     @if (!clearOnly()) {
       <button mat-button type="button" class="clear-btn" (click)="openSelectionPopup()">

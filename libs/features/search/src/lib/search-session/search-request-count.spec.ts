@@ -182,7 +182,7 @@ describe('one change of the search, one request', () => {
       const sent = searches(paged);
       expect(sent).toHaveLength(1);
       expect(sent[0].request.params.get('currentPageIndex')).toBe('1');
-      expect(sent[0].request.params.get('offset')).toBe('40');
+      expect(sent[0].request.params.get('offset')).toBe('50');
       expect(TestBed.inject(Router).url).toContain('page=2');
       queryParamMap.next(convertToParamMap({}));
       searches(paged);

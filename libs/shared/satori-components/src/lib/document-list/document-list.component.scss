@@ -15,12 +15,14 @@
   padding: 40px 0;
 }
 
+// The design's list: a white container with a 12px radius and no outline, rows scrolling inside it.
 .nxs-document-list__scroller {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-lowest);
 }
 
 .nxs-document-list__table {
@@ -31,7 +33,10 @@
     position: sticky;
     top: 0;
     z-index: 1;
+    height: 40px;
     font: var(--mat-sys-label-large);
+    font-size: 12px;
+    font-weight: 500;
     color: var(--mat-sys-on-surface-variant);
     background: var(--mat-sys-surface-container-low);
     white-space: nowrap;
@@ -77,6 +82,7 @@
 .nxs-document-list__row--selected,
 .nxs-document-list__row--selected:hover {
   background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
 }
 
 .nxs-document-list__title {
@@ -116,6 +122,153 @@
   color: var(--nxs-document-list-folder-color);
 }
 
+// The row the page acts on while nothing is checked (design prototype, `.list-row.is-active`).
+.nxs-document-list__row--active {
+  background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+  box-shadow: inset 3px 0 0 var(--mat-sys-primary);
+}
+
+// A folder the page cannot open: its name is plain text.
+.nxs-document-list__plain-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The sparkle for files with AI suggestions waiting for review.
+// The header's Selection scope button, beside the checkbox.
+// 20 by 24px with a 6px corner (design prototype, `.scope-toggle`).
+.nxs-document-list__scope {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+  }
+
+  // IBM Equal Access's style_focus_visible reads `:focus` only, so the ring is drawn on both.
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+  }
+}
+
+.nxs-document-list__scope-item {
+  display: flex;
+  flex-direction: column;
+
+  small {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 12px;
+  }
+}
+
+.nxs-document-list__scope-note {
+  margin: 0;
+  padding: 8px 16px 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+}
+
+// "N items selected on this page (Page X of Y)." and Clear selection, above the rows.
+.nxs-document-list__selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 0 4px 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+}
+
+.nxs-document-list__clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.nxs-document-list__ai {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-inline-start: 4px;
+  color: var(--mat-sys-primary);
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+}
+
+// "Skip to pagination": out of sight until it has focus, then a small button at the list's top left
+// (design prototype, `.skip-link`).
+.nxs-document-list__skip {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 40px;
+  z-index: 3;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+
+  &:focus {
+    width: auto;
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 16px;
+    background: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
+    clip-path: none;
+    font: inherit;
+    font-size: 14px;
+  }
+}
+
+// No Satori icon for the file type: the error colour on its container, loud on purpose so a gap in
+// the icon set stands out and gets reported (design prototype, `.file-icon-missing`).
+.nxs-document-list__icon--missing {
+  box-sizing: border-box;
+  padding: 1px;
+  border-radius: 6px;
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-error);
+}
+
 // A button for the row's primary action, styled as the row's text.
 .nxs-document-list__open {
   overflow: hidden;
@@ -123,11 +276,16 @@
   border: 0;
   background: none;
   font: inherit;
-  color: inherit;
+  // A name is a link, in the primary colour (design prototype).
+  color: var(--mat-sys-primary);
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 
   &:focus {
     outline: 2px solid var(--mat-sys-primary);
