@@ -31,6 +31,7 @@ import {
   inject,
   signal,
   computed,
+  untracked,
   viewChild,
   type TemplateRef,
 } from '@angular/core';
@@ -341,7 +342,22 @@ export class CollectionDetailComponent {
 
   readonly canManagePermissions = computed(() => canManageDocumentPermissions(this.collection()));
 
+  /** The last tree-refresh count seen: a change means something outside this page changed documents. */
+  private lastTreeRefresh = this.browseContext.treeRefreshTick();
+
   constructor() {
+    // The app's selection bar acts on the members ticked here (Delete, for one), and tells the app
+    // it has by asking for a refresh. Members deleted that way, and the count, are read again. A
+    // refresh that comes with leaving the page (the collection was trashed) is not.
+    effect(() => {
+      const tick = this.browseContext.treeRefreshTick();
+      untracked(() => {
+        if (tick === this.lastTreeRefresh) return;
+        this.lastTreeRefresh = tick;
+        if (!this.collectionUid || this.router.getCurrentNavigation()) return;
+        this.loadMembers();
+      });
+    });
     // The title goes in the app header while this page is on screen, and the header goes back to the
     // section's name when it leaves, or when the collection did not load.
     effect((onCleanup) => {

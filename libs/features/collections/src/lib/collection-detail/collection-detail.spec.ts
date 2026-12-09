@@ -25,6 +25,7 @@ import {
   DirectoryService,
   type NuxeoAce,
   SelectionService,
+  BrowseContextService,
   NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -426,6 +427,20 @@ describe('CollectionDetailComponent', () => {
       expect(selection.selectedTypes().get('doc1')).toBe('File');
       expect(component.selectedIds()).toEqual(['doc1', 'doc2']);
       expect(component.selectedMembers().map((member) => member.uid)).toEqual(['doc1', 'doc2']);
+    });
+  });
+
+  describe('members deleted from the app bar', () => {
+    it('reads the members and the count again when the app asks for a refresh', () => {
+      component['collectionUid'] = 'collection-1';
+      mockCollectionService.getCollectionMembers.mockReturnValue(of({ entries: [], totalSize: 0 }));
+      fixture.detectChanges();
+      mockCollectionService.getCollectionMembers.mockClear();
+
+      TestBed.inject(BrowseContextService).requestTreeRefresh();
+      fixture.detectChanges();
+
+      expect(mockCollectionService.getCollectionMembers).toHaveBeenCalledTimes(1);
     });
   });
 
