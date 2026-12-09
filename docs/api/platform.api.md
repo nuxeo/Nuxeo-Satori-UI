@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-204 exported symbol(s).
+209 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -230,6 +230,9 @@ const NXS_TASK_DETAIL_ID = "nxs.components.taskDetail";
 const NXS_TOAST_DURATION = 4000;
 const NXS_TRASH_LIST_ID = "nxs.components.trashList";
 const NXS_VIEWER_ZOOM_DEFAULT = 100;
+const NXS_VIEWER_ZOOM_MAX: number;
+const NXS_VIEWER_ZOOM_MIN: number;
+const NXS_VIEWER_ZOOM_STEPS: readonly number[];
 interface NxsActionBarInputs {
     readonly actions: InputSignal<readonly NxsToolbarAction[]>;
     readonly label: InputSignal<string>;
@@ -3782,6 +3785,8 @@ function nxsSearchFiltersToSavedParams(filters: NxsSearchFilters): Record<string
 function nxsTermOptions(aggregation: AggregateResult | undefined, selected: readonly string[]): NxsFacetOption[];
 function nxsToggleFavorite(documents: Pick<DocumentDetailService, 'addToFavorites' | 'removeFromFavorites'>, documentId: string, favorite: boolean): Observable<boolean>;
 function nxsVersionLabel(doc: NuxeoDocument): string;
+function nxsViewerZoomIn(zoom: number): number;
+function nxsViewerZoomOut(zoom: number): number;
 function nxsVisibleText(text: string | null | undefined): string;
 function provideNxsComponents(): EnvironmentProviders;
 function provideNxsTagWrites(): Provider;
@@ -5793,6 +5798,8 @@ class DocumentViewerComponent {
     value: string;
     }[]>;
     readonly zoom: import("@angular/core").WritableSignal<number>;
+    readonly canZoomIn: import("@angular/core").Signal<boolean>;
+    readonly canZoomOut: import("@angular/core").Signal<boolean>;
     readonly rotation: import("@angular/core").WritableSignal<number>;
     readonly fitMode: import("@angular/core").WritableSignal<"real" | "width">;
     readonly transform: import("@angular/core").Signal<string>;

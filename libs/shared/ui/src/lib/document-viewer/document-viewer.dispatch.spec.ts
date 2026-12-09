@@ -639,24 +639,37 @@ describe('DocumentViewerComponent — MIME dispatch and viewer state', () => {
       expect(component.transform()).toBe('scale(1) rotate(0deg)');
     });
 
-    it('zooms in and out in quarter steps, and reflects both in the transform', () => {
-      component.zoomIn();
-      expect(component.zoom()).toBe(1.25);
-      expect(component.transform()).toBe('scale(1.25) rotate(0deg)');
+    it('zooms through the full-screen viewer controls bar steps, and reflects them in the transform', () => {
+      // One ladder for both viewers (NXSAT-873): 25, 50, 75, 100, 125, 150, 200, 300, 400%.
+      const upward: number[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        component.zoomIn();
+        upward.push(component.zoom());
+      }
+      expect(upward).toEqual([1.25, 1.5, 2, 3, 4]);
+      expect(component.transform()).toBe('scale(4) rotate(0deg)');
 
-      component.zoomOut();
-      component.zoomOut();
-      expect(component.zoom()).toBe(0.75);
+      component.toggleFit();
+      component.toggleFit();
+      const downward: number[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        component.zoomOut();
+        downward.push(component.zoom());
+      }
+      expect(downward).toEqual([0.75, 0.5, 0.25]);
     });
 
-    it('clamps zoom at 5x and at 0.25x', () => {
+    it('stops at 4x and at 0.25x, and says when a direction has no step left', () => {
+      expect([component.canZoomIn(), component.canZoomOut()]).toEqual([true, true]);
       for (let i = 0; i < 40; i += 1) component.zoomIn();
-      expect(component.zoom()).toBe(5);
+      expect(component.zoom()).toBe(4);
+      expect(component.canZoomIn()).toBe(false);
 
       for (let i = 0; i < 40; i += 1) component.zoomOut();
       // The floor is 0.25, not 0: a zoom of 0 renders a zero-width image the user cannot
       // recover from with the buttons alone.
       expect(component.zoom()).toBe(0.25);
+      expect([component.canZoomIn(), component.canZoomOut()]).toEqual([true, false]);
     });
 
     it('rotates left and right in 90 degree steps, unbounded in both directions', () => {
