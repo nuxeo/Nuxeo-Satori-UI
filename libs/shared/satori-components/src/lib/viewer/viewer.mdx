@@ -142,8 +142,15 @@ container; without it the canvas is Material's surface container.
 
 ## Accessibility
 
-- **A modal dialog.** The screen is a `dialog` with `aria-modal`, named for the file (`label`) or
-  "Document preview". It takes focus when it opens so that the keys below reach it.
+- **A dialog over the page.** The screen is a `dialog`, named for the file (`label`) or "Document
+  preview". It takes focus when it opens so that the keys below reach it.
+- **The page behind is hidden** from assistive technology while the viewer is open, all but the
+  overlay container. The viewer does not use `aria-modal`: a menu or select panel opened from it
+  (the title bar's More menu, a property's select) lies in the overlay container at the end of
+  `<body>`, outside the viewer, and a screen reader treats what is outside an `aria-modal` dialog
+  as unavailable even while it shows. Instead each sibling along the viewer's path to `<body>`
+  gets `aria-hidden="true"`, as the CDK dialog does, and loses it again on close. Live regions,
+  and what was hidden already, are left as they were.
 - **Tab stays inside.** Tab and Shift+Tab wrap inside the viewer.
 - **Escape.** Escape closes the viewer unless something inside handled the key first and called
   `preventDefault()`. The title bar's More menu closes itself first, because its panel lies
@@ -158,9 +165,12 @@ container; without it the canvas is Material's surface container.
   overlay outside the viewer, such as the More menu, is left where it is.
 - **Landmarks.** The file area is a region named "Document" and scrolls with the keyboard. The
   Properties panel is named "Properties", and the Pages column "Pages".
-- **Covered content.** When the Properties panel covers the whole file area (a phone), the file
-  area and the Pages column are inert: out of the Tab order and the accessibility tree. Focus that
-  was in them moves to the panel.
+- **Covered content.** Below 900px the Properties panel lies over the page. What it hides
+  completely, the file area or the Pages column, is inert: out of the Tab order and the
+  accessibility tree. Each is measured on its own, against where the panel really is, whenever the
+  panel or the Pages column opens or closes and on resize: at 400px with the column open the panel
+  hides the file area but not the column, so only the file area is inert. Focus that was in what
+  it now hides moves to the panel.
 - **Focus on close.** `NxsViewerLauncher` puts focus back on the first `returnFocus` element that
   takes it: the eye button if it opened the viewer, then the file's list row. One that is removed,
   hidden or disabled is passed over. Otherwise focus goes to what had focus when the viewer opened.

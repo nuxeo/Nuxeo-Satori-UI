@@ -41,7 +41,12 @@ import {
   nxsViewerSelectionForPage,
 } from '../viewer-pages/viewer-pages-math';
 import { nxsVisibleText } from '../visible-text';
-import { nxsViewerKeyAction, nxsViewerStepFile } from './viewer-math';
+import {
+  nxsViewerCovers,
+  nxsViewerHideBackground,
+  nxsViewerKeyAction,
+  nxsViewerStepFile,
+} from './viewer-math';
 import {
   type NxsViewerPropertiesContext,
   NxsViewerPropertiesDirective,
@@ -67,7 +72,9 @@ export const NXS_VIEWER_NOTE_MS = 3200;
  * as they were: both belong to the session, not to one file.
  *
  * Escape closes it unless something inside handled the key first, Left and Right step through the
- * files, and Tab stays inside. Closing leaves the viewer's own full screen (never the host page's)
+ * files, and Tab stays inside. While it is open the page behind it is hidden from assistive
+ * technology, all but the overlay container, so a menu or select panel opened from it stays
+ * available. Closing leaves the viewer's own full screen (never the host page's)
  * and emits `closed`; the host discards an
  * unsaved property edit, ends any AI review and puts focus back (`NxsViewerLauncher` does that).
  *
@@ -96,6 +103,7 @@ export const NXS_VIEWER_NOTE_MS = 3200;
 })
 export class NxsViewerComponent {
   private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly translate = inject(TranslateService);
 
@@ -126,6 +134,7 @@ export class NxsViewerComponent {
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
   private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
+  private readonly pagesColumn = viewChild('pagesColumn', { read: ElementRef });
 
   /** Each of these starts again whenever the file changes. */
   protected readonly page = linkedSignal({ source: this.index, computation: () => 1 });
@@ -149,10 +158,12 @@ export class NxsViewerComponent {
   protected readonly fullscreen = signal(false);
   protected readonly noteText = signal('');
   /**
-   * The Properties panel covers the whole file area (a phone): what it covers leaves the Tab order
-   * and the accessibility tree.
+   * The Properties panel, lying over the page below 900px, hides all of the file area or all of the
+   * Pages column. Each is measured on its own: at 400px with the column open the panel hides the
+   * file area but not the column. What it hides leaves the Tab order and the accessibility tree.
    */
-  protected readonly propertiesCover = signal(false);
+  protected readonly canvasCovered = signal(false);
+  protected readonly pagesCovered = signal(false);
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private trackFrame = 0;
   private pendingZoomScroll: AfterRenderRef | undefined;
@@ -215,7 +226,12 @@ export class NxsViewerComponent {
     const root = this.document.documentElement;
     const overflow = root.style.overflow;
     root.style.overflow = 'hidden';
-    afterNextRender(() => this.screen().nativeElement.focus());
+    // Once the viewer is in the page, the page behind it leaves the accessibility tree.
+    let showBackground: (() => void) | undefined;
+    afterNextRender(() => {
+      showBackground = nxsViewerHideBackground(this.host.nativeElement);
+      this.screen().nativeElement.focus();
+    });
     // A control can disable itself under focus: Next page on the last page, Zoom out at 25%. The
     // browser then drops focus to <body>, outside the viewer, where Escape and the arrows no longer
     // reach it. After every render, focus that fell out like that comes back to the screen. Focus
@@ -226,12 +242,15 @@ export class NxsViewerComponent {
       this.index();
       untracked(() => this.leaveFile());
     });
+    // The panel opening or closing, or the Pages column, changes what the panel hides.
     effect(() => {
       this.propertiesOpen();
+      this.showThumbnails();
       afterNextRender(() => this.measureCover(), { injector: this.injector });
     });
     inject(DestroyRef).onDestroy(() => {
       root.style.overflow = overflow;
+      showBackground?.();
       clearTimeout(this.noteTimer);
       cancelAnimationFrame(this.trackFrame);
       this.pendingZoomScroll?.destroy();
@@ -263,25 +282,28 @@ export class NxsViewerComponent {
   }
 
   /**
-   * Whether the Properties panel covers the whole file area. Then the file area and the Pages
-   * column are inert, and focus that was in them moves to the panel.
+   * What the Properties panel hides: all of the file area, all of the Pages column, either or both.
+   * What it hides is inert, and focus that was in it moves to the panel.
    */
   protected measureCover(): void {
     const panel = this.propertiesPanel()?.nativeElement;
-    const cover =
-      this.propertiesOpen() &&
-      !!panel &&
-      panel.offsetWidth > 0 &&
-      panel.offsetWidth >= this.body().nativeElement.clientWidth;
-    if (cover === this.propertiesCover()) return;
+    const open = this.propertiesOpen() && !!panel;
+    const edges = open ? panel.getBoundingClientRect() : null;
+    const hides = (element: HTMLElement | undefined) =>
+      !!edges && !!element && nxsViewerCovers(edges, element.getBoundingClientRect());
+    const canvas = this.canvas().nativeElement;
+    const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
+    const canvasCovered = hides(canvas);
+    const pagesCovered = hides(pages);
     const active = this.document.activeElement;
-    const wasCovered =
-      cover &&
+    const wasHidden =
       active instanceof Node &&
-      this.body().nativeElement.contains(active) &&
-      !panel?.contains(active);
-    this.propertiesCover.set(cover);
-    if (wasCovered) panel?.focus();
+      !panel?.contains(active) &&
+      ((canvasCovered && !this.canvasCovered() && canvas.contains(active)) ||
+        (pagesCovered && !this.pagesCovered() && !!pages?.contains(active)));
+    this.canvasCovered.set(canvasCovered);
+    this.pagesCovered.set(pagesCovered);
+    if (wasHidden) panel?.focus();
   }
 
   protected setZoom(zoom: number): void {

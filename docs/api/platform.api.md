@@ -3601,7 +3601,8 @@ class NxsViewerComponent {
     protected readonly thumbnailsOpen: import("@angular/core").WritableSignal<boolean>;
     protected readonly fullscreen: import("@angular/core").WritableSignal<boolean>;
     protected readonly noteText: import("@angular/core").WritableSignal<string>;
-    protected readonly propertiesCover: import("@angular/core").WritableSignal<boolean>;
+    protected readonly canvasCovered: import("@angular/core").WritableSignal<boolean>;
+    protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pages: import("@angular/core").Signal<number>;
     protected readonly showThumbnails: import("@angular/core").Signal<boolean>;
     protected readonly screenLabel: import("@angular/core").Signal<string>;
