@@ -671,7 +671,7 @@ export class SearchComponent {
     // An unknown total (the server sent none) has no page count. `totalCount` then falls back
     // to the rows on screen, which would claim one page while a next page exists.
     if (this.resultsState().totalSize < 0) return null;
-    const size = this.pageSize || 1;
+    const size = this.pageSize() || 1;
     return Math.max(1, Math.ceil(this.totalCount() / size));
   });
   /** The page on screen, counted from one. */
