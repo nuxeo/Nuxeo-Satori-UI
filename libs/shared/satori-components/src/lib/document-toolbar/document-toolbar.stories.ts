@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { Meta, StoryObj } from '@storybook/angular';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
@@ -229,5 +230,69 @@ export const GroupedWithLastEntriesHidden: Story = {
       'acme.toolbar.showDetails',
       null,
     ]);
+  },
+};
+
+/** The header bar with a selected document: Show details is a toggle, and so is Notify Me. */
+const TOGGLE_TOOLBAR: readonly NxsToolbarAction[] = [
+  { id: 'acme.toolbar.copyLink', label: 'Copy link', icon: 'copy' },
+  { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'add_list' },
+  { id: 'acme.toolbar.preview', label: 'Preview', icon: 'view' },
+  { id: 'acme.toolbar.details', label: 'Show details', icon: 'panel_open', pressed: false },
+  { id: 'acme.toolbar.download', label: 'Download', icon: 'download', overflow: true },
+  {
+    id: 'app.toolbar.subscribe',
+    label: 'Notify Me',
+    icon: 'bell',
+    overflow: true,
+    pressed: true,
+  },
+];
+
+/**
+ * Show details is a toggle: `pressed` defined makes it `aria-pressed`, drawn pressed while on. The
+ * toolbar only reports the press; this story's host flips `pressed` on `selected`, as a page does
+ * when it opens or closes its details panel. Notify Me, in the menu, is a checkbox item.
+ */
+export const Toggle: Story = {
+  args: { actions: TOGGLE_TOOLBAR },
+  render: (args) => {
+    const actions = signal<readonly NxsToolbarAction[]>(args.actions);
+    // `fn()` in `args` stands in for the output, so the Actions panel still records the press.
+    const record = args.selected as unknown as (entry: NxsToolbarAction) => void;
+    return {
+      props: {
+        ...args,
+        actions,
+        run: (entry: NxsToolbarAction) => {
+          record(entry);
+          if (entry.pressed === undefined) return;
+          actions.update((list) =>
+            list.map((action) =>
+              action.id === entry.id ? { ...action, pressed: !action.pressed } : action,
+            ),
+          );
+        },
+      },
+      template: `<nxs-document-toolbar [actions]="actions()" [label]="label" [moreLabel]="moreLabel" (selected)="run($event)" />`,
+    };
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const details = canvas.getByRole('button', { name: 'Show details' });
+    await expect(details).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas.getByRole('button', { name: 'Preview' })).not.toHaveAttribute(
+      'aria-pressed',
+    );
+    await userEvent.click(details);
+    await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
+    await expect(args.selected).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'acme.toolbar.details', pressed: false }),
+    );
+    details.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'false'));
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
   },
 };

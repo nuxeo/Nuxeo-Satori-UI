@@ -199,6 +199,146 @@ describe('NxsDocumentToolbarComponent', () => {
     expect(nameOf(inline('x')).startsWith('Share')).toBe(true);
   });
 
+  describe('toggles', () => {
+    const TOGGLES: readonly NxsToolbarAction[] = [
+      { id: 'app.toolbar.details', label: 'Show details', icon: 'side_panel', pressed: true },
+      { id: 'app.toolbar.preview', label: 'Preview', icon: 'eye', pressed: false },
+      { id: 'app.toolbar.edit', label: 'Edit', icon: 'edit' },
+      {
+        id: 'app.toolbar.filmstrip',
+        label: 'Filmstrip',
+        icon: 'filmstrip',
+        pressed: true,
+        disabled: true,
+      },
+      { id: 'app.toolbar.unlock', label: 'Unlock', icon: 'lock', active: true },
+      { id: 'app.toolbar.subscribe', label: 'Notify Me', overflow: true, pressed: true },
+      { id: 'app.toolbar.favorite', label: 'Favourite', overflow: true, pressed: false },
+      { id: 'app.toolbar.export', label: 'Export', overflow: true },
+    ];
+    const PRESSED = 'nxs-document-toolbar__action--pressed';
+    const menuEntry = (id: string): HTMLButtonElement | null =>
+      document.querySelector(`.mat-mdc-menu-panel [data-action-id="${id}"]`);
+
+    beforeEach(async () => {
+      host.actions.set(TOGGLES);
+      await render();
+    });
+
+    it('announces a toggle as aria-pressed true or false, and a plain button not at all', () => {
+      expect(inline('app.toolbar.details')?.getAttribute('aria-pressed')).toBe('true');
+      expect(inline('app.toolbar.preview')?.getAttribute('aria-pressed')).toBe('false');
+      expect(inline('app.toolbar.edit')?.hasAttribute('aria-pressed')).toBe(false);
+    });
+
+    it('draws only a toggle that is on as pressed', () => {
+      expect(inline('app.toolbar.details')?.classList).toContain(PRESSED);
+      expect(inline('app.toolbar.preview')?.classList).not.toContain(PRESSED);
+      expect(inline('app.toolbar.edit')?.classList).not.toContain(PRESSED);
+    });
+
+    it('still announces a disabled toggle as pressed, and refuses its click', () => {
+      const filmstrip = inline('app.toolbar.filmstrip');
+      expect(filmstrip?.getAttribute('aria-pressed')).toBe('true');
+      expect(filmstrip?.getAttribute('aria-disabled')).toBe('true');
+      expect(filmstrip?.classList).toContain(PRESSED);
+      filmstrip?.click();
+      expect(host.chosen).toEqual([]);
+    });
+
+    it('emits the toggle as given and leaves flipping it to the host', async () => {
+      inline('app.toolbar.details')?.click();
+      await render();
+      expect(host.chosen).toEqual(['app.toolbar.details']);
+      expect(inline('app.toolbar.details')?.getAttribute('aria-pressed')).toBe('true');
+      host.actions.set(
+        TOGGLES.map((a) => (a.id === 'app.toolbar.details' ? { ...a, pressed: false } : a)),
+      );
+      await render();
+      expect(inline('app.toolbar.details')?.getAttribute('aria-pressed')).toBe('false');
+      expect(inline('app.toolbar.details')?.classList).not.toContain(PRESSED);
+    });
+
+    it('keeps active a colour only: not announced, not drawn pressed', () => {
+      const unlock = inline('app.toolbar.unlock');
+      expect(unlock?.classList).toContain('nxs-document-toolbar__action--active');
+      expect(unlock?.hasAttribute('aria-pressed')).toBe(false);
+      expect(unlock?.classList).not.toContain(PRESSED);
+    });
+
+    it('makes a toggle menu entry a checkbox item, checked by aria-checked and a check mark', async () => {
+      more()?.click();
+      await render();
+      const on = menuEntry('app.toolbar.subscribe');
+      const off = menuEntry('app.toolbar.favorite');
+      const plain = menuEntry('app.toolbar.export');
+      expect(on?.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(on?.getAttribute('aria-checked')).toBe('true');
+      expect(on?.hasAttribute('aria-pressed')).toBe(false);
+      expect(on?.querySelector('.nxs-document-toolbar__check')?.getAttribute('aria-hidden')).toBe(
+        'true',
+      );
+      expect(nameOf(on)).toBe('Notify Me');
+      expect(off?.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(off?.getAttribute('aria-checked')).toBe('false');
+      expect(off?.querySelector('.nxs-document-toolbar__check')).toBeNull();
+      expect(plain?.getAttribute('role')).toBe('menuitem');
+      expect(plain?.hasAttribute('aria-checked')).toBe(false);
+      on?.click();
+      expect(host.chosen).toEqual(['app.toolbar.subscribe']);
+    });
+  });
+
+  describe('icon rotation', () => {
+    const ROTATED: readonly NxsToolbarAction[] = [
+      {
+        id: 'app.header.showDetails',
+        label: 'Show details',
+        icon: 'thumbnails',
+        iconRotation: 270,
+        pressed: true,
+      },
+      { id: 'app.toolbar.edit', label: 'Edit', icon: 'edit', iconRotation: 0 },
+      {
+        id: 'app.header.details',
+        label: 'Details',
+        icon: 'thumbnails',
+        iconRotation: 270,
+        overflow: true,
+        pressed: true,
+      },
+      { id: 'app.toolbar.share', label: 'Share', icon: 'share', overflow: true, iconRotation: 90 },
+      { id: 'app.toolbar.export', label: 'Export', icon: 'download', overflow: true },
+    ];
+    const iconOf = (control: Element | null): HTMLElement | null =>
+      control?.querySelector<HTMLElement>('mat-icon:not(.nxs-document-toolbar__check-icon)') ??
+      null;
+    const menuEntry = (id: string): HTMLButtonElement | null =>
+      document.querySelector(`.mat-mdc-menu-panel [data-action-id="${id}"]`);
+
+    beforeEach(async () => {
+      host.actions.set(ROTATED);
+      await render();
+    });
+
+    it('turns an inline icon by its rotation, and leaves an unrotated one as drawn', () => {
+      expect(iconOf(inline('app.header.showDetails'))?.style.transform).toBe('rotate(270deg)');
+      expect(iconOf(inline('app.toolbar.edit'))?.style.transform).toBe('');
+    });
+
+    it('turns a menu icon by its rotation, and never the check mark', async () => {
+      more()?.click();
+      await render();
+      const details = menuEntry('app.header.details');
+      expect(iconOf(details)?.style.transform).toBe('rotate(270deg)');
+      expect(
+        details?.querySelector<HTMLElement>('.nxs-document-toolbar__check-icon')?.style.transform,
+      ).toBe('');
+      expect(iconOf(menuEntry('app.toolbar.share'))?.style.transform).toBe('rotate(90deg)');
+      expect(iconOf(menuEntry('app.toolbar.export'))?.style.transform).toBe('');
+    });
+  });
+
   it('renders projected controls inside the group, before the actions', () => {
     const group = el().querySelector('[role="group"]');
     expect(group?.firstElementChild?.classList).toContain('projected');

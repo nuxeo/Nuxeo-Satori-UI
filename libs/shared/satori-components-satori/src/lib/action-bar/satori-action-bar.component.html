@@ -11,6 +11,10 @@
       type="button"
       class="nxs-satori-action-bar__action"
       [class.nxs-satori-action-bar__action--active]="action.active && !action.disabled"
+      [class.nxs-satori-action-bar__action--pressed]="action.pressed === true"
+      [attr.aria-pressed]="
+        action.pressed === true ? 'true' : action.pressed === false ? 'false' : null
+      "
       [attr.data-action-id]="action.id"
       [disabled]="!!action.disabled"
       [attr.aria-disabled]="action.disabled ? 'true' : null"
@@ -19,7 +23,11 @@
       (click)="view.run(action)"
     >
       @if (action.icon) {
-        <mat-icon aria-hidden="true" [svgIcon]="action.icon" />
+        <mat-icon
+          aria-hidden="true"
+          [svgIcon]="action.icon"
+          [style.transform]="action.iconRotation ? 'rotate(' + action.iconRotation + 'deg)' : null"
+        />
       } @else {
         {{ action.label }}
         @if (view.extraOf(action); as extra) {
@@ -58,6 +66,10 @@
       mat-menu-item
       type="button"
       [attr.data-action-id]="action.id"
+      [role]="action.pressed === true || action.pressed === false ? 'menuitemcheckbox' : 'menuitem'"
+      [attr.aria-checked]="
+        action.pressed === true ? 'true' : action.pressed === false ? 'false' : null
+      "
       [disabled]="!!action.disabled"
       [matTooltip]="action.tooltip ?? ''"
       [matTooltipDisabled]="!action.tooltip"
@@ -65,9 +77,19 @@
       (click)="view.run(action)"
     >
       @if (action.icon) {
-        <mat-icon aria-hidden="true" [svgIcon]="action.icon" />
+        <mat-icon
+          aria-hidden="true"
+          [svgIcon]="action.icon"
+          [style.transform]="action.iconRotation ? 'rotate(' + action.iconRotation + 'deg)' : null"
+        />
       }
       <span>{{ action.label }}</span>
+      <!-- A menu item cannot be aria-pressed: a toggle is a checkbox item, its state aria-checked. -->
+      @if (action.pressed === true) {
+        <span class="nxs-satori-action-bar__check" aria-hidden="true"
+          ><mat-icon class="nxs-satori-action-bar__check-icon" svgIcon="check"
+        /></span>
+      }
     </button>
     @if (view.dividersAfter().has(action.id)) {
       <mat-divider class="nxs-satori-action-bar__menu-divider" />

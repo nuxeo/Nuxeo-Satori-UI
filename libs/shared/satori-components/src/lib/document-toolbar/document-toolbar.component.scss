@@ -21,6 +21,32 @@
   color: var(--nxs-document-toolbar-active);
 }
 
+// A toggle that is on: Material 3's selected tonal colours, as the prototype's Show details.
+.nxs-document-toolbar__action--pressed {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+// Disabled but on: still visibly on, in Material 3's disabled container rather than a colour that
+// reads as "you can press this". The state is still announced through aria-pressed.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-document-toolbar__action--pressed.mat-mdc-button-disabled {
+  background-color: color-mix(in srgb, var(--mat-sys-on-surface) 12%, transparent);
+  color: color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent);
+}
+
+// The check of a toggle menu entry that is on, at the end of its row.
+.nxs-document-toolbar__check {
+  display: inline-flex;
+  float: inline-end;
+  margin-inline-start: 12px;
+  color: var(--mat-sys-on-surface-variant);
+
+  .nxs-document-toolbar__check-icon {
+    margin: 0;
+  }
+}
+
 .nxs-document-toolbar__text {
   font-size: 12px;
   font-weight: 500;

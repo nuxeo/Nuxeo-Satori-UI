@@ -21,6 +21,12 @@ export interface NxsToolbarAction {
   readonly label: string;
   /** A Material icon ligature. Decorative; an inline control without one shows its label. */
   readonly icon?: string;
+  /**
+   * Turns the icon clockwise by this many degrees, in the row and in the menu, so a design can use
+   * an icon on its side without a second drawing of it — "Show details" is `thumbnails` turned a
+   * quarter anticlockwise (`270`). Unset or `0`, the icon is drawn as it is.
+   */
+  readonly iconRotation?: 0 | 90 | 180 | 270;
   /** Hover and focus text, already translated. Falls back to `label`. */
   readonly tooltip?: string | null;
   /** Shown but not runnable — the action's enabled rule said no. */
@@ -40,6 +46,14 @@ export interface NxsToolbarAction {
    * divider between the groups that remain.
    */
   readonly group?: string;
+  /**
+   * A toggle, and whether it is on — "Show details" while the details panel is open. Defined
+   * (`true` or `false`), an inline button announces it as `aria-pressed` and is drawn pressed when
+   * `true`, and a menu entry becomes a checkbox item (`aria-checked`) with a check mark. Undefined,
+   * the entry is a plain button. The bar never flips it: it emits the entry as given and the host
+   * passes the new value. Unlike `active`, which only colours and is not announced.
+   */
+  readonly pressed?: boolean;
 }
 
 /**
