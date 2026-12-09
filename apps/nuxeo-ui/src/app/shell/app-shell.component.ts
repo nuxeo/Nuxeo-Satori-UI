@@ -104,6 +104,12 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
   styleUrl: './app-shell.component.scss',
 })
 export class AppShellComponent implements OnDestroy {
+  @ViewChild('platformNavigation', { read: ElementRef })
+  private platformNavigation?: ElementRef<HTMLElement>;
+
+  @ViewChild('mobileNavigationTrigger', { read: ElementRef })
+  private mobileNavigationTrigger?: ElementRef<HTMLButtonElement>;
+
   @ViewChild('globalSearchContainer')
   private globalSearchContainer?: ElementRef<HTMLElement>;
 
@@ -632,7 +638,7 @@ export class AppShellComponent implements OnDestroy {
   onGlobalSearchKeydown(event: Event): void {
     if (!(event instanceof KeyboardEvent) || event.isComposing) return;
     if (event.key === 'Enter') this.submitGlobalSearch();
-    else if (event.key === 'Escape') this.closeSearch();
+    else if (event.key === 'Escape') this.onSearchEscape(event);
   }
 
   clearSearchKeywords(): void {
@@ -789,6 +795,29 @@ export class AppShellComponent implements OnDestroy {
 
   togglePlatformNav(): void {
     this.platformNavState.toggleCollapsed();
+  }
+
+  closePlatformNavigation(event: Event): void {
+    if (event.defaultPrevented || this.platformNavCollapsed()) return;
+    if (event instanceof KeyboardEvent && event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.platformNavState.toggleCollapsed();
+    const trigger = window.matchMedia('(max-width: 675px)').matches
+      ? this.mobileNavigationTrigger?.nativeElement
+      : this.platformNavigation?.nativeElement.querySelector<HTMLButtonElement>(
+          '#sat-platform-nav-title-icon',
+        );
+    trigger?.focus();
+  }
+
+  onSearchEscape(event: Event): void {
+    if (!this.platformNavCollapsed()) {
+      this.closePlatformNavigation(event);
+      return;
+    }
+    event.stopPropagation();
+    this.closeSearch();
   }
 
   signOut(): void {

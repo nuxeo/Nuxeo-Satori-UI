@@ -460,6 +460,132 @@ try {
           result.status = 'passed';
           continue;
         }
+        if (only === 'navigation-layout') {
+          const mobile = width <= 675;
+          const panel = page.locator('.sat-platform-nav-panel');
+          const main = page.locator('#main-content');
+          const toggle = page.locator('#sat-platform-nav-title-icon');
+          const mobileToggle = page.locator('[satAppHeaderPlatformNavMobileTrigger]');
+          const expanded = page.locator('.sat-platform-nav-panel-expanded');
+          const settle = async () => {
+            await page.evaluate(async () => {
+              await Promise.allSettled(
+                document
+                  .getAnimations()
+                  .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+                  .map((a) => a.finished),
+              );
+            });
+            await frames(page);
+          };
+          const open = async () => {
+            await (mobile ? mobileToggle : toggle).click();
+            await expanded.waitFor();
+            await settle();
+          };
+          const measure = async () => ({
+            main: await main.boundingBox(),
+            panel: await panel.boundingBox(),
+            pointerEvents: await main.evaluate((el) => getComputedStyle(el).pointerEvents),
+            backdropVisible: await page.locator('.sat-platform-nav-backdrop').isVisible(),
+          });
+          result.collapsedNavigation = await measure();
+          await open();
+          result.expandedNavigation = await measure();
+          const before = result.collapsedNavigation;
+          const after = result.expandedNavigation;
+          check(after.panel.width === 308, 'Native expanded width changed');
+          check(
+            after.main.x === (mobile ? 0 : after.panel.x + after.panel.width),
+            'Workspace does not meet the desktop push/mobile overlay contract',
+          );
+          check(
+            after.pointerEvents === (mobile ? 'none' : 'auto'),
+            'Workspace interactivity is incorrect',
+          );
+          check(after.backdropVisible === mobile, 'Backdrop must appear only on mobile');
+          check(mobile || after.main.width < before.main.width, 'Desktop workspace did not shrink');
+          await toggle.evaluate((el) => el.blur());
+          await page.mouse.move(width - 12, height - 12);
+          await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+          result.screenshots.push(
+            await screenshot(page, id + '-navigation-push-or-overlay', false, 'allow'),
+          );
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          check(
+            (await main.evaluate((el) => getComputedStyle(el).transitionDuration)) === '0s',
+            'Workspace movement ignores reduced motion',
+          );
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+          if (width === 1440) {
+            await page.setViewportSize({ width: 390, height });
+            await settle();
+            const phone = await measure();
+            check(
+              phone.main.x === 0 && phone.backdropVisible,
+              'Resize did not activate the mobile overlay',
+            );
+            await page.setViewportSize({ width, height });
+            await settle();
+            const desktop = await measure();
+            check(
+              desktop.main.x === 308 && !desktop.backdropVisible,
+              'Resize did not restore desktop push layout',
+            );
+          }
+          if (!mobile) {
+            await page.locator('.filter-trigger').first().click();
+            check(
+              await page.locator('dialog.filter-panel').isVisible(),
+              'Desktop content is blocked by navigation',
+            );
+            await page.keyboard.press('Escape');
+            check((await expanded.count()) === 1, 'Closing a filter also closed navigation');
+          } else {
+            await page.mouse.click(width - 12, 450);
+            check((await expanded.count()) === 0, 'Mobile backdrop did not dismiss navigation');
+            await open();
+          }
+          await toggle.focus();
+          await page.keyboard.press('Escape');
+          check((await expanded.count()) === 0, 'Escape did not close navigation');
+          check(
+            await (mobile ? mobileToggle : toggle).evaluate((el) => el === document.activeElement),
+            'Escape did not restore focus to the visible trigger',
+          );
+          await settle();
+          result.screenshots.push(
+            await screenshot(page, id + '-navigation-escape-closed', false, 'allow'),
+          );
+          await open();
+          if (!mobile) {
+            const keyword = page.locator('.header-search input');
+            await keyword.focus();
+            await keyword.dispatchEvent('keydown', {
+              key: 'Escape',
+              code: 'Escape',
+              isComposing: true,
+              bubbles: true,
+            });
+            check((await expanded.count()) === 1, 'IME Escape closed navigation');
+            check(new URL(page.url()).hash.startsWith('#/search'), 'IME Escape left Search');
+            await keyword.press('Escape');
+            check((await expanded.count()) === 0, 'Keyword Escape did not close navigation');
+            check(
+              new URL(page.url()).hash.startsWith('#/search'),
+              'Navigation Escape also left Search',
+            );
+            await open();
+          }
+          await page.locator('[data-nav-id="app.navbar.dashboard"]').click();
+          await page.waitForURL('**/#/dashboard');
+          check((await expanded.count()) === 0, 'Navigation selection did not collapse the panel');
+          result.checks.push(
+            'Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.',
+          );
+          result.status = 'passed';
+          continue;
+        }
         if (only === 'navigation') {
           check(mode === 'fixture', 'Role audit requires explicit fixture mode');
           const groups = [

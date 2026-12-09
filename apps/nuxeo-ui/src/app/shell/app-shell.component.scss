@@ -61,6 +61,29 @@ sat-platform-nav-main-content {
   min-width: 0;
 }
 
+// Satori 1.0 exposes only an overlay container. The app's desktop design requires
+// a docked sidebar; keep the native navigation and its public sizing/motion tokens.
+// These scoped container adaptations deliberately leave the mobile overlay intact.
+@media (min-width: 676px) {
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  :host ::ng-deep .app-navigation-layout > .sat-platform-nav-main-content {
+    min-width: 0;
+    transition: margin-inline-start var(--sat-platform-nav-animation-duration, 0.4s)
+      var(--sat-platform-nav-animation-curve, cubic-bezier(0.25, 0.8, 0.25, 1));
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  :host ::ng-deep .app-navigation-layout.navigation-expanded > .sat-platform-nav-main-content {
+    margin-inline-start: var(--sat-platform-nav-expanded-width, 308px);
+    pointer-events: auto;
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  :host ::ng-deep .app-navigation-layout > .sat-platform-nav-backdrop {
+    display: none;
+  }
+}
+
 sat-app-header {
   flex-shrink: 0;
   position: relative;
@@ -877,7 +900,8 @@ $ai-radius: 14px;
 @media (prefers-reduced-motion: reduce) {
   // Public token exposed by Satori platform-nav/_platform-nav.theme.scss.
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  sat-platform-nav {
+  sat-platform-nav,
+  .app-navigation-layout {
     --sat-platform-nav-animation-duration: 0ms;
   }
   .header-search-label {

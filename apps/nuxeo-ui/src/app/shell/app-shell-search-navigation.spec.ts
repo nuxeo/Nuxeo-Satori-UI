@@ -173,4 +173,94 @@ describe('AppShellComponent — search return navigation', () => {
     shell.closeSearch();
     expect(navigated).toEqual(['/doc/first?searchQueue=true&quickFilters=noFolder']);
   });
+
+  it('consumes Escape when closing expanded navigation', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    shell.togglePlatformNav();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    shell.closePlatformNavigation(event);
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('keeps navigation and Search open during IME Escape, then closes navigation first', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const shell = fixture.componentInstance;
+    finishNavigation('/search');
+    fixture.detectChanges();
+    shell.togglePlatformNav();
+    shell.onGlobalSearchInput('契約');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }),
+    );
+    expect(shell.platformNavCollapsed()).toBeFalse();
+    expect(shell.globalSearchTerm()).toBe('契約');
+    expect(navigated).toEqual([]);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(shell.globalSearchTerm()).toBe('契約');
+    expect(navigated).toEqual([]);
+  });
+
+  it('leaves Escape available when navigation is already collapsed', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    shell.closePlatformNavigation(event);
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(event.defaultPrevented).toBeFalse();
+  });
+
+  it('does not dismiss navigation when a child already consumed Escape', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    shell.togglePlatformNav();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    event.preventDefault();
+    shell.closePlatformNavigation(event);
+    expect(shell.platformNavCollapsed()).toBeFalse();
+  });
+
+  it('closes navigation before Search when Escape originates in the keyword field', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    const closeSearch = spyOn(shell, 'closeSearch');
+    shell.togglePlatformNav();
+    shell.onSearchEscape(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(closeSearch).not.toHaveBeenCalled();
+  });
+
+  it('retains Search Escape behavior when navigation is collapsed', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    const closeSearch = spyOn(shell, 'closeSearch');
+    shell.onSearchEscape(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closeSearch).toHaveBeenCalledTimes(1);
+  });
+
+  for (const mobile of [false, true]) {
+    it(`restores focus to the ${mobile ? 'mobile' : 'desktop'} navigation trigger`, () => {
+      const fixture = TestBed.createComponent(AppShellComponent);
+      fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      const selector = mobile
+        ? '[satAppHeaderPlatformNavMobileTrigger]'
+        : '#sat-platform-nav-title-icon';
+      const trigger = root.querySelector<HTMLButtonElement>(selector);
+      if (!trigger) throw new Error(`Missing navigation trigger: ${selector}`);
+      const focus = spyOn(trigger, 'focus');
+      const matchMedia = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake((query) => {
+        const media = matchMedia(query);
+        Object.defineProperty(media, 'matches', { value: mobile });
+        return media;
+      });
+      fixture.componentInstance.togglePlatformNav();
+      fixture.componentInstance.closePlatformNavigation(
+        new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }),
+      );
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+  }
 });
