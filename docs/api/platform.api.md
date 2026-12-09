@@ -1353,6 +1353,7 @@ class NxsDocumentListComponent {
     protected readonly plainColumns: import("@angular/core").Signal<NxsDocumentListColumn[]>;
     protected readonly hasRowActions: import("@angular/core").Signal<boolean>;
     protected readonly displayedColumns: import("@angular/core").Signal<string[]>;
+    protected readonly gridTemplate: import("@angular/core").Signal<string>;
     protected readonly pageIds: import("@angular/core").Signal<string[]>;
     protected readonly allOnPageSelected: import("@angular/core").Signal<boolean>;
     protected readonly someOnPageSelected: import("@angular/core").Signal<boolean>;
