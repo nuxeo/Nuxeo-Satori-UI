@@ -142,6 +142,11 @@
     outline: 2px solid var(--mat-sys-primary);
     outline-offset: -2px;
   }
+
+  // Likewise a click on the row itself: the ring is for the keyboard.
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 .nxs-document-list__row--selected,
@@ -368,6 +373,12 @@
   &:focus-visible {
     outline: 2px solid var(--mat-sys-primary);
     outline-offset: 2px;
+  }
+
+  // A click focuses the button too, and its ring showed for the moment before the page changed.
+  // The ring is for the keyboard; a mouse click leaves none.
+  &:focus:not(:focus-visible) {
+    outline: none;
   }
 }
 
