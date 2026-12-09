@@ -1,7 +1,7 @@
 # Navigation layout and Escape follow-up
 
 Verified on 9 December 2026 in the isolated preview at `http://localhost:4206`, on
-`fix/nxsat-820-navigation-overlap`, based on PR commit `f5c61544d` (integration base `f7b0e52f3`).
+`fix/nxsat-820-navigation-overlap`, based on PR commit `25f273d85` (integration base `f7b0e52f3`).
 The browser report records that base plus the working-tree files exercised before committing the review fixes.
 This is a separate app-shell follow-up to #706, targeting `integration/nxsat-ux`.
 
@@ -44,7 +44,7 @@ Department, new search scopes, search APIs and result components are outside thi
 [Reproduction instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) ·
 [Browser report with all case measurements](report.json)
 
-The full local capture is in `output/headless-audit/navigation-assets-ready` (58 screenshots);
+The full local capture is in `output/headless-audit/navigation-assets-backdrop-verified` (58 screenshots);
 representative screenshots are committed below. The literal markup in document titles is
 intentional fixture data used to verify escaped text rendering.
 
@@ -62,7 +62,7 @@ with navigation expanded and collapsed; both pass after removing the propagation
 The navigation guards still prevent duplicate dismissal, and all 12 browser cases pass.
 
 A third round reproduced collection-rename Escape also closing navigation. The collection
-editor, comment editor and Assets column-picker backdrop now prevent the event's default while
+editor and comment editor now prevent the event's default while
 allowing it to bubble for document-level tooltip dismissal. Their three regression tests fail
 before the fix and pass after it. The browser audit exercises the real collection editor inside
 the shell at every desktop width, checking cancellation without an update, unchanged title,
@@ -80,7 +80,10 @@ handles Escape throughout its panel, ignores consumed/composition events, and us
 Angular CDK overlay and focus trap to stay above the filter drawer at narrow desktop widths.
 Reset still buffers the default columns until Done; cancellation never applies pending columns.
 The Chrome audit verifies initial focus, Tab/Shift+Tab containment, dismissal from each control,
-opener focus and unchanged navigation/columns. All 12 cases pass with zero renderer errors.
+opener focus and unchanged navigation/columns. Outside-click dismissal uses the CDK native
+backdrop, so overlay transforms cannot shrink its hit area. The audit clicks outside the picker
+and checks dismissal/focus without closing navigation. All 12 cases pass with zero renderer errors.
+The picker accessible name also has a compiled English fallback for catalogue-load failure.
 
 ![Assets picker remains usable above the feature drawer at 676px](assets-picker-open.png)
 

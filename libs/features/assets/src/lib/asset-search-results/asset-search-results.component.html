@@ -136,17 +136,13 @@
             cdkConnectedOverlay
             [cdkConnectedOverlayOrigin]="columnPanelOrigin"
             [cdkConnectedOverlayOpen]="true"
+            [cdkConnectedOverlayHasBackdrop]="true"
+            cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+            (backdropClick)="closeColumnPanel()"
             [cdkConnectedOverlayPositions]="columnPanelPositions"
             [cdkConnectedOverlayPush]="true"
             [cdkConnectedOverlayViewportMargin]="12"
           >
-            <button
-              type="button"
-              class="col-panel-backdrop"
-              [attr.aria-label]="'assets.asset-search-results.close-column-picker' | translate"
-              (click)="closeColumnPanel()"
-              (keydown.escape)="onColumnPanelEscape($event)"
-            ></button>
             <div
               class="col-panel"
               role="dialog"

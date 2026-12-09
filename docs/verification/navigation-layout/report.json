@@ -1,16 +1,16 @@
 {
   "mode": "deterministic API fixture UI audit; NOT live-server integration or persistence proof",
-  "phase": "navigation-assets-ready",
+  "phase": "navigation-assets-backdrop-verified",
   "fixtureRole": "user",
   "baseURL": "http://127.0.0.1:4206",
-  "startedAt": "2026-12-09T14:48:00.843Z",
-  "head": "f5c61544df32a53c7fccc8e48c244179d1908bab",
+  "startedAt": "2026-12-09T14:58:05.666Z",
+  "head": "25f273d855b130966e1feb3e62f4f4281a74c74f",
   "worktreeChanges": [
     "apps/nuxeo-ui/e2e/nxsat-820-design-audit.mjs",
+    "apps/nuxeo-ui/src/app/i18n/en-fallback.ts",
     "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.html",
     "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.scss",
-    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.spec.ts",
-    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.ts"
+    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.spec.ts"
   ],
   "cases": [
     {
@@ -574,6 +574,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -593,11 +598,6 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -5121,6 +5121,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -5140,11 +5145,6 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -5447,5 +5447,5 @@
     }
   ],
   "failures": [],
-  "finishedAt": "2026-12-09T14:49:19.108Z"
+  "finishedAt": "2026-12-09T14:59:12.546Z"
 }

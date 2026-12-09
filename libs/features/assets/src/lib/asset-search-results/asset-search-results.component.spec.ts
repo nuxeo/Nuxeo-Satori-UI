@@ -127,21 +127,22 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
     await render();
   });
 
-  it('consumes column backdrop Escape so the shell does not also close navigation', async () => {
+  it('dismisses through the CDK backdrop without applying changes and restores focus', async () => {
     component.viewMode.set('list');
-    component.columnPanelOpen.set(true);
     await render();
-    const backdrop = overlay().querySelector<HTMLButtonElement>('.col-panel-backdrop');
+    const columns = [...component.visibleColumnKeys()];
+    const opener = el().querySelector<HTMLButtonElement>('.gear-btn');
+    opener?.focus();
+    opener?.click();
+    await render();
+    component.togglePendingColumn('type');
+    const backdrop = overlay().querySelector<HTMLElement>('.cdk-overlay-backdrop');
     expect(backdrop).not.toBeNull();
-    const escape = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    });
-    backdrop?.dispatchEvent(escape);
+    backdrop?.click();
     await render();
-    expect(escape.defaultPrevented).toBe(true);
     expect(component.columnPanelOpen()).toBe(false);
+    expect(component.visibleColumnKeys()).toEqual(columns);
+    expect(document.activeElement).toBe(opener);
   });
 
   it.each([

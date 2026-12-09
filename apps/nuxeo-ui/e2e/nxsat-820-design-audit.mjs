@@ -729,6 +729,16 @@ try {
                 'Assets picker Escape applied pending columns',
               );
             }
+            await columns.click();
+            await page.locator('.col-panel').waitFor({ state: 'visible' });
+            await page.locator('.cdk-overlay-backdrop').waitFor({ state: 'visible' });
+            await page.mouse.click(5, 5);
+            await page.locator('.col-panel').waitFor({ state: 'hidden' });
+            check((await expanded.count()) === 1, 'Assets backdrop click also closed navigation');
+            check(
+              await columns.evaluate((el) => el === document.activeElement),
+              'Assets backdrop dismissal lost opener focus',
+            );
             result.screenshots.push(
               await screenshot(page, id + '-assets-picker-escape', false, 'allow'),
             );
