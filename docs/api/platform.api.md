@@ -559,12 +559,12 @@ class NxsAssetFacetsDrawerComponent {
     }
 }
 class NxsAssetGridComponent {
-    readonly assets: import("@angular/core").InputSignal<readonly NxsAssetCard[]>;
-    readonly selectedIds: import("@angular/core").InputSignal<ReadonlySet<string> | readonly string[]>;
+    readonly assets: InputSignal<readonly NxsAssetCard[]>;
+    readonly selectedIds: InputSignal<readonly string[] | ReadonlySet<string>>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
-    readonly label: import("@angular/core").InputSignal<string>;
-    readonly openHandler: import("@angular/core").InputSignal<((asset: NxsAssetCard) => void) | null>;
-    readonly selectionToggleHandler: import("@angular/core").InputSignal<((id: string) => void) | null>;
+    readonly label: InputSignal<string>;
+    readonly openHandler: InputSignal<((asset: NxsAssetCard) => void) | null>;
+    readonly selectionToggleHandler: InputSignal<((id: string) => void) | null>;
     readonly assetOpen: import("@angular/core").OutputEmitterRef<NxsAssetCard>;
     readonly selectionToggle: import("@angular/core").OutputEmitterRef<string>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
