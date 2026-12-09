@@ -190,6 +190,10 @@ async function installFixture(context, result) {
         isAdministrator,
         groups: isAdministrator ? ['administrators'] : [],
       };
+    else if (url.pathname.includes('/search/pp/assets_search/execute'))
+      body = { entries: docs.slice(0, 2), resultsCount: 2, aggregations: {} };
+    else if (url.pathname.includes('/search/pp/default_content_collection/execute'))
+      body = { entries: docs.slice(0, 1), resultsCount: 1 };
     else if (url.pathname.includes('/search/pp/default_search/execute')) {
       const size = Number(url.searchParams.get('pageSize') ?? 40),
         pageIndex = Number(url.searchParams.get('currentPageIndex') ?? 0);
@@ -676,6 +680,60 @@ try {
             );
             result.checks.push(
               'Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.',
+            );
+          }
+          if (!mobile) {
+            await page.goto(baseURL + '/#/documents');
+            await page.getByRole('button', { name: 'Table view', exact: true }).click();
+            const columns = page.getByRole('button', { name: 'Manage columns', exact: true });
+            await columns.waitFor({ state: 'visible' });
+            if ((await expanded.count()) === 0) await open();
+            const headers = await page.locator('.list-header').innerText();
+            for (const selector of [
+              'input[type="checkbox"]',
+              '.col-panel-actions button:first-child',
+              '.col-panel-actions button:last-child',
+            ]) {
+              await columns.click();
+              const panel = page.locator('.col-panel');
+              await panel.waitFor({ state: 'visible' });
+              await page.waitForFunction(() =>
+                document.querySelector('.col-panel')?.contains(document.activeElement),
+              );
+              await panel.locator('.col-panel-actions button').last().focus();
+              await page.keyboard.press('Tab');
+              check(
+                await panel.evaluate((el) => el.contains(document.activeElement)),
+                'Tab escaped the Assets picker',
+              );
+              await page.keyboard.press('Shift+Tab');
+              check(
+                await panel.evaluate((el) => el.contains(document.activeElement)),
+                'Shift+Tab escaped the Assets picker',
+              );
+              if (width === 676 && selector === 'input[type="checkbox"]') {
+                result.screenshots.push(
+                  await screenshot(page, id + '-assets-picker-open', false, 'allow'),
+                );
+              }
+              await panel.locator('input[type="checkbox"]').first().click();
+              await panel.locator(selector).first().press('Escape');
+              await panel.waitFor({ state: 'hidden' });
+              check((await expanded.count()) === 1, 'Assets picker Escape also closed navigation');
+              check(
+                await columns.evaluate((el) => el === document.activeElement),
+                'Assets picker lost opener focus',
+              );
+              check(
+                (await page.locator('.list-header').innerText()) === headers,
+                'Assets picker Escape applied pending columns',
+              );
+            }
+            result.screenshots.push(
+              await screenshot(page, id + '-assets-picker-escape', false, 'allow'),
+            );
+            result.checks.push(
+              'Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded.',
             );
           }
           check(result.pageErrors.length === 0, 'Browser renderer error during navigation audit');

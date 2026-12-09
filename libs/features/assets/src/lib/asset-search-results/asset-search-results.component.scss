@@ -415,11 +415,9 @@
 }
 
 .col-panel {
-  position: absolute;
-  top: 43px;
-  right: 0;
+  position: relative;
   z-index: 100;
-  background: #fff;
+  background: var(--mat-sys-surface-container-lowest);
   border: 1px solid var(--mat-sys-outline-variant, #d8dbe2);
   border-radius: 8px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);

@@ -1,21 +1,16 @@
 {
   "mode": "deterministic API fixture UI audit; NOT live-server integration or persistence proof",
-  "phase": "navigation-editors-final",
+  "phase": "navigation-assets-ready",
   "fixtureRole": "user",
   "baseURL": "http://127.0.0.1:4206",
-  "startedAt": "2026-12-09T14:22:02.491Z",
-  "head": "48e019ed149d21ca3b4ffb0ec3313d89e73d8734",
+  "startedAt": "2026-12-09T14:48:00.843Z",
+  "head": "f5c61544df32a53c7fccc8e48c244179d1908bab",
   "worktreeChanges": [
     "apps/nuxeo-ui/e2e/nxsat-820-design-audit.mjs",
-    "apps/nuxeo-ui/src/app/shell/app-shell.component.html",
-    "apps/nuxeo-ui/src/app/shell/app-shell.component.scss",
     "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.html",
+    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.scss",
     "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.spec.ts",
-    "libs/features/collections/src/lib/collection-title/collection-title.html",
-    "libs/features/collections/src/lib/collection-title/collection-title.scss",
-    "libs/features/collections/src/lib/collection-title/collection-title.spec.ts",
-    "libs/shared/satori-components/src/lib/comments/comments.component.html",
-    "libs/shared/satori-components/src/lib/comments/comments.component.spec.ts"
+    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.ts"
   ],
   "cases": [
     {
@@ -27,14 +22,16 @@
         "light-1440-search.png",
         "light-1440-navigation-push-or-overlay.png",
         "light-1440-navigation-escape-closed.png",
-        "light-1440-collection-escape.png"
+        "light-1440-collection-escape.png",
+        "light-1440-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -98,11 +95,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -122,6 +114,11 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -376,6 +373,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -471,14 +501,16 @@
         "light-1024-search.png",
         "light-1024-navigation-push-or-overlay.png",
         "light-1024-navigation-escape-closed.png",
-        "light-1024-collection-escape.png"
+        "light-1024-collection-escape.png",
+        "light-1024-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -820,6 +852,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -915,14 +980,16 @@
         "light-768-search.png",
         "light-768-navigation-push-or-overlay.png",
         "light-768-navigation-escape-closed.png",
-        "light-768-collection-escape.png"
+        "light-768-collection-escape.png",
+        "light-768-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -1264,6 +1331,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -1360,14 +1460,17 @@
         "light-676-navigation-push-or-overlay.png",
         "light-676-navigation-escape-closed.png",
         "light-676-collection-editing.png",
-        "light-676-collection-escape.png"
+        "light-676-collection-escape.png",
+        "light-676-assets-picker-open.png",
+        "light-676-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -1709,6 +1812,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -2602,14 +2738,16 @@
         "dark-1440-search.png",
         "dark-1440-navigation-push-or-overlay.png",
         "dark-1440-navigation-escape-closed.png",
-        "dark-1440-collection-escape.png"
+        "dark-1440-collection-escape.png",
+        "dark-1440-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -2951,6 +3089,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -3046,14 +3217,16 @@
         "dark-1024-search.png",
         "dark-1024-navigation-push-or-overlay.png",
         "dark-1024-navigation-escape-closed.png",
-        "dark-1024-collection-escape.png"
+        "dark-1024-collection-escape.png",
+        "dark-1024-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -3395,6 +3568,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -3490,14 +3696,16 @@
         "dark-768-search.png",
         "dark-768-navigation-push-or-overlay.png",
         "dark-768-navigation-escape-closed.png",
-        "dark-768-collection-escape.png"
+        "dark-768-collection-escape.png",
+        "dark-768-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -3561,6 +3769,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -3580,11 +3793,6 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -3839,6 +4047,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -3935,14 +4176,17 @@
         "dark-676-navigation-push-or-overlay.png",
         "dark-676-navigation-escape-closed.png",
         "dark-676-collection-editing.png",
-        "dark-676-collection-escape.png"
+        "dark-676-collection-escape.png",
+        "dark-676-assets-picker-open.png",
+        "dark-676-assets-picker-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
         "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
-        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.",
+        "Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded."
       ],
       "fixtureRequests": [
         {
@@ -4284,6 +4528,39 @@
             "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
             "pageSize": "200"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "40"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/assets_search/execute",
+          "method": "GET",
+          "params": {
+            "currentPageIndex": "0",
+            "offset": "0",
+            "pageSize": "200"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-1/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-2/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         }
       ],
       "rows": 40,
@@ -4448,6 +4725,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -4467,11 +4749,6 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -4844,11 +5121,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -4868,6 +5140,11 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -5170,5 +5447,5 @@
     }
   ],
   "failures": [],
-  "finishedAt": "2026-12-09T14:23:37.178Z"
+  "finishedAt": "2026-12-09T14:49:19.108Z"
 }

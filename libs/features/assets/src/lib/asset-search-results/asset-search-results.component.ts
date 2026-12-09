@@ -16,6 +16,12 @@ import {
   type NxsAssetCard,
 } from '@nuxeo/satori-platform/components';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import {
+  CdkConnectedOverlay,
+  CdkOverlayOrigin,
+  type ConnectedPosition,
+} from '@angular/cdk/overlay';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { switchMap, map, catchError, of, tap, finalize } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -312,6 +318,9 @@ function inVideoDurationBucket(durationSec: number | undefined, bucket: string):
     NxsAssetGridComponent,
     TranslatePipe,
     MatButtonModule,
+    CdkConnectedOverlay,
+    CdkTrapFocus,
+    CdkOverlayOrigin,
     MatMenuModule,
     MatIconModule,
     MatTooltipModule,
@@ -528,6 +537,10 @@ export class AssetSearchResultsComponent {
     this.selectionService.clear();
   }
 
+  readonly columnPanelPositions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
+  ];
   readonly columnPanelOpen = signal(false);
   readonly pendingColumnKeys = signal<string[]>(['name', 'modified', 'contributor']);
   readonly columnsForPanel = ALL_COLUMNS;
@@ -553,6 +566,12 @@ export class AssetSearchResultsComponent {
 
   closeColumnPanel(): void {
     this.columnPanelOpen.set(false);
+  }
+
+  onColumnPanelEscape(event: Event): void {
+    if (event.defaultPrevented || (event instanceof KeyboardEvent && event.isComposing)) return;
+    event.preventDefault();
+    this.closeColumnPanel();
   }
 
   resetColumns(): void {
