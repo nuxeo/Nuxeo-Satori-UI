@@ -26,6 +26,13 @@ your component runs it.
   groups differ: a vertical one in the row, a separator line in the menu. An entry with no group
   draws none beside it. The row and the menu are judged apart, so none sits before "More actions",
   and hiding an entry, even a group's last, keeps the divider between the groups that remain.
+- **Toggles.** `pressed` makes an entry a toggle, such as Show details: inline it is announced as
+  `aria-pressed` and drawn in the selected tonal colours while on; in the menu it is a checkbox item
+  (`aria-checked`) with a check mark. The toolbar does not flip it: your component passes the new
+  value after `selected`. Unlike `active`, which only colours, the state is announced.
+- **Icons on their side.** `iconRotation` (`90`, `180` or `270`, clockwise) turns an entry's icon in
+  the row and in the menu, never its check mark. The design's Show details is Satori's `thumbnails`
+  at `270`, so no second drawing of the icon is needed.
 - **No empty menu.** With nothing to overflow, no "More actions" button renders.
 - **Room for your own controls.** Content you project renders inside the group, before the actions.
 - **Addressable entries.** Each control carries its ID as `data-action-id`.
@@ -122,6 +129,12 @@ With Preview and Delete, the last entries of their groups, hidden, the dividers 
 
 <Canvas of={DocumentToolbarStories.GroupedWithLastEntriesHidden} />
 
+### A toggle
+
+The **Toggle** story in the sidebar presses and releases Show details by mouse, **Enter** and
+**Space**; its host flips `pressed` on `selected`. Like the open menu, it runs only on its own story
+page, because pressing from the keyboard here would move this page's focus.
+
 ### Nothing overflows
 
 No overflow entries: no menu button.
@@ -143,5 +156,9 @@ No overflow entries: no menu button.
 - **Dividers.** The row's divider is decorative (`aria-hidden="true"`): the row is a group of
   buttons, and a separator there would tell a screen-reader user nothing. The menu's dividers are
   `separator`s, which a menu announces as the boundary between groups.
+
+- **Toggles.** An inline toggle is a button with `aria-pressed="true"` or `"false"`, kept while
+  it is disabled so its state is still heard. A menu entry cannot be pressed, so a toggle there is a
+  `menuitemcheckbox` with `aria-checked`; its check mark is hidden from assistive technology.
 - **Menu.** "More actions" says it opens a menu; **Enter** opens it with focus on the first entry,
   **Up** and **Down** move, **Escape** closes it and returns focus to the button.

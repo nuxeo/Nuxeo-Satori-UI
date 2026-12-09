@@ -3236,11 +3236,13 @@ interface NxsToolbarAction {
     readonly id: string;
     readonly label: string;
     readonly icon?: string;
+    readonly iconRotation?: 0 | 90 | 180 | 270;
     readonly tooltip?: string | null;
     readonly disabled?: boolean;
     readonly active?: boolean;
     readonly overflow?: boolean;
     readonly group?: string;
+    readonly pressed?: boolean;
     }
 }
 class NxsTrashListComponent {
