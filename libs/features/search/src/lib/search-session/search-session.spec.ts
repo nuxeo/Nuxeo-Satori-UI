@@ -110,6 +110,32 @@ describe('SearchSession', () => {
     expect(session.hasFilters()).toBe(false);
   });
 
+  it('runs a saved search it opens, even when its filters match what Clear left on screen', async () => {
+    session.setFilters({ ...NXS_EMPTY_SEARCH_FILTERS, fulltext: 'contract' });
+    session.showNotSearched();
+    expect(session.started()).toBe(false);
+    searchService.getSavedSearchById.mockReturnValue(
+      of({ ...EMPTY_SAVED_PARAMS, ecm_fulltext: 'contract' }),
+    );
+    await firstValueFrom(session.openSavedSearch('same', 'Same filters'));
+    expect(session.filters().fulltext).toBe('contract');
+    expect(session.started()).toBe(true);
+  });
+
+  it('stays started once the request changes after the empty start, until asked again', () => {
+    session.showNotSearched();
+    expect(session.started()).toBe(false);
+    session.setFilters({ ...NXS_EMPTY_SEARCH_FILTERS, fulltext: 'contract' });
+    expect(session.started()).toBe(true);
+    flush();
+    // Back to the criteria the empty start recorded: still started, so the results show.
+    session.setFilters(NXS_EMPTY_SEARCH_FILTERS);
+    flush();
+    expect(session.started()).toBe(true);
+    session.showNotSearched();
+    expect(session.started()).toBe(false);
+  });
+
   it('changes page size and returns to the first page, ignoring unsupported sizes', () => {
     session.setPageIndex(3);
     session.setPageSize(25);

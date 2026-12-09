@@ -629,11 +629,13 @@ export class SearchComponent {
 
   /**
    * The columns the table draws: the chosen ones, or at 720px and narrower only the name, as in
-   * the prototype (Size and Modified drop out). The column picker and the CSV keep the chosen set.
+   * the prototype (Size and Modified drop out) — whether or not the picker has it ticked. The column
+   * picker and the CSV keep the chosen set.
    */
   readonly shownColumns = computed(() =>
     this.narrowViewport()
-      ? this.visibleColumns().filter((c) => c.key === 'name')
+      ? // The name always: it is the row's label and its Open control, even when the picker hides it.
+        ALL_COLUMNS.filter((c) => c.key === 'name')
       : this.visibleColumns(),
   );
 

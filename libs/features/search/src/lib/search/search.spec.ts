@@ -2254,6 +2254,11 @@ describe('SearchComponent', () => {
       expect(component.visibleColumns().map((c) => c.key)).toEqual(['name', 'size', 'modified']);
       expect(component.gridTemplate()).toBe('64px minmax(0, 1fr) 40px');
       expect(listRows(element)[0].querySelector('.list-meta')).toBeNull();
+      // Even with Label unticked in the picker, the name stays: it is the row's label and Open.
+      component.applyColumns(['size', 'modified']);
+      fixture.detectChanges();
+      expect(component.shownColumns().map((c) => c.key)).toEqual(['name']);
+      expect(listRows(element)[0].querySelector('.row-name-text')).not.toBeNull();
     });
 
     it('opens the scope menu from the header checkbox without checking it', async () => {

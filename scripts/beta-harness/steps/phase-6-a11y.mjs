@@ -587,11 +587,18 @@ async function clickIfPresent(page, selector) {
 
 /**
  * Runs the search from the header, as a user does: the page opens empty until then, as in the
- * prototype. Waits for the rows, so a scan that follows sees them — and fails loudly if none come.
+ * prototype. Waits for results in whichever view is showing — `h.goTo('/#/search')` after the grid
+ * step is a same-document hash change, so the page keeps the view it was left in — and fails loudly
+ * if none come, so a scan that follows sees them.
  * @param {import('@playwright/test').Page} page
  */
 async function runSearch(page) {
   await page.locator('#global-header-search-input').press('Enter');
-  await page.locator('lib-search .list-row').first().waitFor({ timeout: 30000 });
+  await page
+    .locator(
+      'lib-search .list-row, lib-search .result-grid .card-outlet, lib-search .simple-list-item',
+    )
+    .first()
+    .waitFor({ timeout: 30000 });
   await page.waitForTimeout(600);
 }

@@ -145,9 +145,14 @@ describe('one change of the search, one request', () => {
     queryParamMap.next(convertToParamMap({ quickFilters: 'noFolder' }));
     await settle();
     expect(searches()).toHaveLength(1);
+    // Removing it again shows the unfiltered results: once run, the search stays started.
     queryParamMap.next(convertToParamMap({}));
     await settle();
-    searches();
+    expect(searches()).toHaveLength(1);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.search-not-searched')).toBeNull();
+    expect(TestBed.inject(SearchSession).started()).toBe(true);
   });
 
   it('sends one request for one Enter in the full-text box', async () => {

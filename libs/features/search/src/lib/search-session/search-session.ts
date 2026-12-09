@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
   type Observable,
@@ -161,6 +161,17 @@ export class SearchSession {
     this.resetCriteria.set(criteriaKey(this.request()));
   }
 
+  /**
+   * Once anything in the request changes after {@link showNotSearched}, the search stays started:
+   * removing the filter again, or going back to what Clear left, shows those results instead of
+   * returning to the empty start. Only another {@link showNotSearched} goes back to it.
+   */
+  private readonly latchStarted = effect(() => {
+    const criteria = this.resetCriteria();
+    if (criteria !== null && criteria !== criteriaKey(this.request()))
+      untracked(() => this.resetCriteria.set(null));
+  });
+
   /** The request and whether it runs, read together so one change sends at most one request. */
   private readonly query = computed(() => ({ request: this.request(), started: this.started() }));
 
@@ -307,6 +318,8 @@ export class SearchSession {
         // screen, which `setFilters` alone would not reset.
         this.setPageIndex(0);
         this.setFilters(filters);
+        // Opening a saved search runs it, even with the filters a Clear left on screen.
+        this.start();
         this.shared.keywordSyncVersion.update((version) => version + 1);
       }),
       catchError((error: unknown) => {
