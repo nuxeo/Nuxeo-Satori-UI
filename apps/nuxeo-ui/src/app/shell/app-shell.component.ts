@@ -12,8 +12,8 @@ import {
   untracked,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import {
   Subject,
@@ -30,7 +30,6 @@ import {
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -45,6 +44,7 @@ import {
   SearchService,
   SearchAggregationService,
   SelectionService,
+  UserService,
   readClipboardDocs,
   isBrowseRouterUrl,
   parseBrowseNuxeoPathFromRouterUrl,
@@ -52,6 +52,11 @@ import {
   type GlobalSearchSuggestion,
   docTypeIcon,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  NxsProfileFlyoutComponent,
+  type NxsProfileItemId,
+  type NxsProfileRowId,
+} from '@nuxeo/satori-platform/components';
 import { SelectionTopbarComponent } from '@nuxeo/satori-platform/ui';
 import { AiChatService, AiFeatureFlagService } from '@agentic-ui/shared/ai-client';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -67,23 +72,23 @@ import { AuthService } from '../auth/auth.service';
 import { SessionTimeoutService } from '../auth/session-timeout.service';
 import { BrandLogoFallbackDirective } from '../config/brand-logo-fallback.directive';
 import { AppNavItem, SETTINGS_DRAWER_ITEMS, navGroup, toAppNavItem } from '../platform-nav-items';
-import { ThemingFeatureFlagService } from '../theme/theming-feature-flag.service';
+import { AppThemeService } from '../theme/app-theme.service';
 import { drawerToOpenForRoute } from './drawer-route-match';
 import { NavDrawerComponent } from './nav-drawer/nav-drawer.component';
 import { PresetBadgeComponent } from './preset-badge/preset-badge.component';
+import { profileDisplayName, profileInitials } from './profile-identity';
+import { profileTimeZoneLabel } from './profile-time-zone';
 import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
 
 @Component({
   selector: 'app-shell',
   imports: [
     RouterOutlet,
-    RouterLink,
     SatPlatformNavModule,
     SatAppHeaderModule,
     SatAvatarModule,
     SatLogoModule,
     MatDialogModule,
-    MatMenuModule,
     MatButtonModule,
     MatIconModule,
     MatSnackBarModule,
@@ -91,6 +96,7 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
     MatTooltipModule,
     NavDrawerComponent,
     PresetBadgeComponent,
+    NxsProfileFlyoutComponent,
     SelectionTopbarComponent,
     BrandLogoFallbackDirective,
     FormsModule,
@@ -144,7 +150,8 @@ export class AppShellComponent implements OnDestroy {
   );
   readonly aiChat = inject(AiChatService);
   readonly featureFlags = inject(AiFeatureFlagService);
-  readonly themingFlags = inject(ThemingFeatureFlagService);
+  private readonly appTheme = inject(AppThemeService);
+  private readonly users = inject(UserService);
 
   readonly aiChatOpen = this.aiChat.panelOpen;
   readonly aiChatInput = signal('');
@@ -163,15 +170,56 @@ export class AppShellComponent implements OnDestroy {
   protected readonly navGroup = navGroup;
   protected readonly navItems = computed(() => this.navDescriptors().map(toAppNavItem));
 
-  readonly displayName = computed(() => this.auth.username() ?? 'User');
   /**
-   * The initials the profile avatar draws, worked out here and passed to the avatar, so the
-   * profile control's accessible name can contain exactly what the avatar shows (WCAG 2.5.3).
-   * At size 28 the avatar upper-cases the first two characters of its input, and one below that.
-   * Upper-casing comes first here because it can lengthen a string ("ﬁ" becomes "FI"): the result
-   * is then two characters the avatar draws unchanged.
+   * The signed-in person's Nuxeo user record: first and last name, email and company. The
+   * session only carries the username, and a failed read leaves the flyout with the username.
    */
-  readonly profileInitials = computed(() => this.displayName().toUpperCase().slice(0, 2));
+  private readonly profileUser = toSignal(
+    toObservable(this.auth.username).pipe(
+      switchMap((username) =>
+        username ? this.users.getUser(username).pipe(catchError(() => of(null))) : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  readonly displayName = computed(() =>
+    profileDisplayName(this.profileUser()?.properties, this.auth.username()),
+  );
+  readonly profileInitials = computed(() =>
+    profileInitials(this.profileUser()?.properties, this.auth.username()),
+  );
+
+  readonly profileEmail = computed(() => this.profileUser()?.properties.email?.trim() ?? '');
+  readonly profileCompany = computed(() => this.profileUser()?.properties.company?.trim() ?? '');
+  /** Nuxeo's user record has no time zone, so this is the browser's. */
+  readonly profileTimeZone = computed(() => profileTimeZoneLabel(this.currentLang()));
+
+  /** The Dark theme switch's state: the person's choice, or `null` to follow the system. */
+  protected readonly profileDarkTheme = computed(() => {
+    const scheme = this.appTheme.colorScheme();
+    return scheme === null ? null : scheme === 'dark';
+  });
+
+  /**
+   * Entries with nothing behind them yet. They say so in the flyout rather than doing nothing
+   * quietly. Settings and Sign out are handled in `onProfileItem`.
+   */
+  protected readonly profileUnavailableItems: readonly NxsProfileItemId[] = [
+    'language',
+    'about',
+    'documentation',
+    'help',
+    'switch-account',
+  ];
+
+  /**
+   * Rows left out of the flyout. The Dark theme switch goes where the theme cannot change
+   * between light and dark: the `dark`, `kawaii` and `light` palettes are one scheme each.
+   */
+  protected readonly profileHiddenItems = computed<readonly NxsProfileRowId[]>(() =>
+    this.appTheme.supportsColorScheme() ? [] : ['dark-theme'],
+  );
   readonly drawerOpen = signal(false);
   readonly activeDrawerItem = signal<AppNavItem | null>(null);
   readonly clipboardCount = signal(this.readClipboardCount());
@@ -553,13 +601,12 @@ export class AppShellComponent implements OnDestroy {
     // is working in, and opening a document from it would otherwise dismiss it.
   }
 
-  toggleSettingsDrawer(): void {
-    if (this.activeDrawerItem()?.path === this.settingsDrawerItem.path && this.drawerOpen()) {
-      this.drawerOpen.set(false);
-      this.activeDrawerItem.set(null);
-      return;
-    }
-
+  /**
+   * Opens the settings drawer. It only opens: the profile flyout's Settings entry is an action
+   * to go to settings, so choosing it while settings is already showing keeps it showing instead
+   * of closing it, as the old sidebar button's toggle did.
+   */
+  openSettingsDrawer(): void {
     if (!this.platformNavState.collapsed()) {
       this.platformNavState.toggleCollapsed();
     }
@@ -785,6 +832,15 @@ export class AppShellComponent implements OnDestroy {
 
   togglePlatformNav(): void {
     this.platformNavState.toggleCollapsed();
+  }
+
+  protected onProfileDarkTheme(dark: boolean | null): void {
+    this.appTheme.setColorScheme(dark === null ? null : dark ? 'dark' : 'light');
+  }
+
+  protected onProfileItem(id: NxsProfileItemId): void {
+    if (id === 'settings') this.openSettingsDrawer();
+    else if (id === 'sign-out') this.signOut();
   }
 
   signOut(): void {

@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-196 exported symbol(s).
+200 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -2325,6 +2325,111 @@ interface NxsPrincipal {
     }
 }
 type NxsPrincipalSearch = 'groups' | 'users' | 'users-and-groups';
+type NxsProfileCopyResult = 'copied' | 'unavailable';
+class NxsProfileFlyoutComponent {
+    readonly initials: import("@angular/core").InputSignal<string>;
+    readonly name: import("@angular/core").InputSignal<string>;
+    readonly title: import("@angular/core").InputSignal<string>;
+    readonly department: import("@angular/core").InputSignal<string>;
+    readonly company: import("@angular/core").InputSignal<string>;
+    readonly email: import("@angular/core").InputSignal<string>;
+    readonly timeZone: import("@angular/core").InputSignal<string>;
+    readonly location: import("@angular/core").InputSignal<string>;
+    readonly darkTheme: import("@angular/core").ModelSignal<boolean | null>;
+    readonly open: import("@angular/core").ModelSignal<boolean>;
+    readonly hiddenItems: import("@angular/core").InputSignal<readonly NxsProfileRowId[]>;
+    readonly unavailableItems: import("@angular/core").InputSignal<readonly NxsProfileItemId[]>;
+    readonly itemSelected: import("@angular/core").OutputEmitterRef<NxsProfileItemId>;
+    readonly copyResult: import("@angular/core").OutputEmitterRef<NxsProfileCopyResult>;
+    protected readonly panelId: string;
+    protected readonly status: import("@angular/core").WritableSignal<ProfileStatus | null>;
+    protected readonly shownInitials: import("@angular/core").Signal<string>;
+    protected readonly isDark: import("@angular/core").Signal<boolean>;
+    constructor();
+    protected toggle(): void;
+    protected close(): void;
+    protected onEscape(): void;
+    protected visible(id: NxsProfileRowId): boolean;
+    protected readonly hasDetails: import("@angular/core").Signal<boolean>;
+    protected readonly hasMainEntries: import("@angular/core").Signal<boolean>;
+    protected readonly hasAccountEntries: import("@angular/core").Signal<boolean>;
+    protected readonly hasMenu: import("@angular/core").Signal<boolean>;
+    protected toggleTheme(): void;
+    protected copyEmail(): Promise<void>;
+    protected chooseItem(id: NxsProfileItemId): void;
+    protected onPanelKeydown(event: KeyboardEvent): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsProfileFlyoutComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsProfileFlyoutComponent, "nxs-profile-flyout", never, {
+    "initials": {
+    "alias": "initials";
+    "required": true;
+    "isSignal": true;
+    };
+    "name": {
+    "alias": "name";
+    "required": true;
+    "isSignal": true;
+    };
+    "title": {
+    "alias": "title";
+    "required": false;
+    "isSignal": true;
+    };
+    "department": {
+    "alias": "department";
+    "required": false;
+    "isSignal": true;
+    };
+    "company": {
+    "alias": "company";
+    "required": false;
+    "isSignal": true;
+    };
+    "email": {
+    "alias": "email";
+    "required": false;
+    "isSignal": true;
+    };
+    "timeZone": {
+    "alias": "timeZone";
+    "required": false;
+    "isSignal": true;
+    };
+    "location": {
+    "alias": "location";
+    "required": false;
+    "isSignal": true;
+    };
+    "darkTheme": {
+    "alias": "darkTheme";
+    "required": false;
+    "isSignal": true;
+    };
+    "open": {
+    "alias": "open";
+    "required": false;
+    "isSignal": true;
+    };
+    "hiddenItems": {
+    "alias": "hiddenItems";
+    "required": false;
+    "isSignal": true;
+    };
+    "unavailableItems": {
+    "alias": "unavailableItems";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "darkTheme": "darkThemeChange";
+    "open": "openChange";
+    "itemSelected": "itemSelected";
+    "copyResult": "copyResult";
+    }, never, never, true, never>;
+    }
+}
+type NxsProfileItemId = 'about' | 'documentation' | 'help' | 'language' | 'settings' | 'sign-out' | 'switch-account';
+type NxsProfileRowId = NxsProfileItemId | 'company' | 'copy-email' | 'dark-theme' | 'department' | 'email' | 'location' | 'time-zone' | 'title';
 class NxsPropertiesPanelComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly vocabularyLabel: import("@angular/core").InputSignal<NxsVocabularyLabel | null>;

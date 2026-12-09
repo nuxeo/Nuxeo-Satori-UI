@@ -219,16 +219,6 @@ h1[satAppHeaderTitle] {
   outline-offset: 2px;
 }
 
-// Same IBM `style_focus_visible` constraints as `.header-search-input:focus` above.
-// Chain Material's own classes so this wins over MDC's `outline-style: none` on icon buttons.
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-.header-settings-menu-button.mat-mdc-icon-button:focus {
-  outline-style: solid;
-  outline-width: 2px;
-  outline-color: var(--mat-sys-primary);
-  outline-offset: 2px;
-}
-
 .header-search-dropdown {
   position: absolute;
   top: calc(100% + 8px);
@@ -776,11 +766,6 @@ $ai-radius: 14px;
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-:host ::ng-deep button[satPlatformNavUserProfile] mat-icon {
-  flex-shrink: 0;
-  // NXENG-894 — CSS codepoint workaround removed in NXSAT-673 — now uses svgIcon="user_circle".
 }
 
 .nav-group-divider {

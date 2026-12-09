@@ -1,0 +1,297 @@
+// The profile flyover from the Nuxeo design guide (layout.md "Panels and overlays"). Sizes, radius,
+// shadow and stacking come from `_tokens.scss`; colours are Satori's roles. Logical properties only,
+// so the flyout sits at the end of the header.
+:host {
+  display: inline-flex;
+}
+
+.nxs-profile-flyout__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: var(--nxs-control-height);
+  block-size: var(--nxs-control-height);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+
+  // IBM Equal Access `style_focus_visible` reads `:focus` only, so each ring is a standalone `:focus` rule
+  // beside its `:focus-visible` twin rather than a list.
+  &:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset);
+  }
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset);
+  }
+}
+
+.nxs-profile-flyout__scrim {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  cursor: default;
+  z-index: calc(var(--nxs-z-flyover) - 1);
+  background: color-mix(
+    in srgb,
+    var(--mat-sys-scrim) calc(var(--nxs-scrim-opacity) * 100%),
+    transparent
+  );
+}
+
+.nxs-profile-flyout__panel {
+  position: fixed;
+  inset-block-start: calc(var(--nxs-header-height) - 4px);
+  inset-inline-end: 16px;
+  z-index: var(--nxs-z-flyover);
+  box-sizing: border-box;
+  inline-size: min(360px, calc(100vw - 32px));
+  max-block-size: calc(100vh - var(--nxs-header-height) - 12px);
+  overflow-y: auto;
+  border-radius: var(--nxs-radius-flyover);
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  box-shadow: var(--nxs-shadow-menu-base);
+  outline: none;
+}
+
+.nxs-profile-flyout__band {
+  block-size: 80px;
+  background: var(--mat-sys-primary);
+}
+
+// The avatar overlaps the band: 64px, centred, 48px from the top of the flyout.
+.nxs-profile-flyout__avatar {
+  position: absolute;
+  inset-block-start: 48px;
+  inset-inline: 0;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 64px;
+  block-size: 64px;
+  border: 3px solid var(--mat-sys-surface-container-lowest);
+  border-radius: 50%;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.nxs-profile-flyout__identity {
+  padding: 48px 16px 12px;
+  text-align: center;
+}
+
+// The app theme's `.mat-typography p` margin would otherwise outrank a single class.
+.nxs-profile-flyout__name.nxs-profile-flyout__name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.nxs-profile-flyout__role.nxs-profile-flyout__role {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.nxs-profile-flyout__details {
+  margin: 0;
+  padding: 12px 16px;
+  list-style: none;
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+.nxs-profile-flyout__detail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 40px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nxs-profile-flyout__icon,
+.nxs-profile-flyout__chevron {
+  flex-shrink: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.nxs-profile-flyout__email {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--mat-sys-primary);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+}
+
+.nxs-profile-flyout__copy {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  inline-size: var(--nxs-control-height);
+  block-size: var(--nxs-control-height);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sat-sys-on-neutral-container);
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) calc(var(--nxs-state-hover-opacity) * 100%),
+      transparent
+    );
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset-inset);
+  }
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset-inset);
+  }
+}
+
+.nxs-profile-flyout__menu {
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+.nxs-profile-flyout__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) calc(var(--nxs-state-hover-opacity) * 100%),
+      transparent
+    );
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset-inset);
+  }
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset-inset);
+  }
+}
+
+.nxs-profile-flyout__chevron {
+  margin-inline-start: auto;
+}
+
+.nxs-profile-flyout__divider {
+  block-size: 1px;
+  margin-block: 8px;
+  background: var(--mat-sys-outline-variant);
+}
+
+// The Dark theme switch. The track outline and the knob position show the state, so it never relies
+// on colour alone.
+.nxs-profile-flyout__switch {
+  position: relative;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  inline-size: 40px;
+  block-size: 24px;
+  margin-inline-start: auto;
+  border: 2px solid var(--mat-sys-outline);
+  border-radius: 12px;
+  background: transparent;
+}
+
+.nxs-profile-flyout__switch-knob {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  background: var(--mat-sys-outline);
+  transition: transform 150ms;
+}
+
+.nxs-profile-flyout__theme[aria-checked='true'] {
+  .nxs-profile-flyout__switch {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary);
+  }
+
+  .nxs-profile-flyout__switch-knob {
+    transform: translateX(16px);
+    background: var(--mat-sys-on-primary);
+  }
+}
+
+.nxs-profile-flyout__note.nxs-profile-flyout__note {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 12px;
+  line-height: 18px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nxs-profile-flyout__switch-knob {
+    transition: none;
+  }
+}
