@@ -495,6 +495,28 @@ describe('NxsTrashListComponent', () => {
       }
     });
 
+    it('shows a trashed folder’s name as plain text, and a trashed file’s as a link', async () => {
+      searchTrash.mockReturnValue(
+        of(page([doc(1, { type: 'Folder', title: 'Old folder' }), doc(2, { title: 'Old note' })])),
+      );
+      await create();
+
+      const rows = el().querySelectorAll('tr.nxs-document-list__row');
+      expect(rows[0].querySelector('.nxs-document-list__open')).toBeNull();
+      expect(rows[0].textContent).toContain('Old folder');
+      expect(rows[1].querySelector('.nxs-document-list__open')?.textContent).toContain('Old note');
+    });
+
+    it('checks and unchecks only this page from the card view’s select-all, keeping other pages', async () => {
+      await create();
+      internals().setSelected('uid-other-page', true);
+      internals().toggleAll(true);
+      expect(internals().selectedIds()).toEqual(['uid-other-page', 'uid-1', 'uid-2', 'uid-3']);
+
+      internals().toggleAll(false);
+      expect(internals().selectedIds()).toEqual(['uid-other-page']);
+    });
+
     it('leaves a document it just restored out of Select all items', async () => {
       await create();
       internals().restore([doc(2)]);
@@ -856,7 +878,7 @@ describe('NxsTrashListComponent', () => {
         internals()
           .columns()
           .map((c) => c.key),
-      ).toEqual(['title', 'type', 'modified', 'lastContributor']);
+      ).toEqual(['title', 'modified', 'size']);
       (el().querySelector('.nxs-trash-list__columns') as HTMLButtonElement).click();
       await render();
       expect(el().querySelector('nxs-column-picker')).not.toBeNull();
@@ -903,8 +925,8 @@ describe('NxsTrashListComponent', () => {
         0xef, 0xbb, 0xbf,
       ]);
       expect(text.split('\r\n')).toEqual([
-        '"Title","Type","Modified","Last contributor"',
-        '"Say ""hi""","Note","2026-11-01T10:00:00.000Z","jdoe"',
+        '"Name","Modified","Size"',
+        '"Say ""hi""","2026-11-01T10:00:00.000Z",""',
       ]);
     });
 

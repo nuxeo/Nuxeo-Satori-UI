@@ -1424,6 +1424,11 @@ export class BrowseComponent {
     return fetchPage(0).pipe(
       expand(({ contents, pageIndex }) => {
         if (!contents.hasNextPage) return EMPTY;
+        if (this.currentNuxeoPath !== path) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: another folder'), { name: 'SelectAllStaleError' }),
+          );
+        }
         if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
           return throwError(() =>
             Object.assign(new Error('select-all: the folder is larger than the limit'), {
@@ -1435,6 +1440,12 @@ export class BrowseComponent {
       }),
       reduce((all, { contents }) => [...all, ...contents.entries], [] as NuxeoDocument[]),
       map((docs) => {
+        // Answered after the user moved to another folder: its ids are not this folder's.
+        if (this.currentNuxeoPath !== path) {
+          throw Object.assign(new Error('select-all: another folder'), {
+            name: 'SelectAllStaleError',
+          });
+        }
         this.offPageDocs.clear();
         for (const doc of docs) {
           this.offPageDocs.set(doc.uid, { title: doc.title ?? doc.uid, type: doc.type });

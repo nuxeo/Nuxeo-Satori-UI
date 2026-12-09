@@ -108,6 +108,8 @@ export interface NxsDocumentListRowAction {
 /** The types that hold a file, whose icon goes by the file's extension. */
 /** The `name` of the error a "Select all items" callback throws when there are more items than it will read. */
 export const SELECT_ALL_LIMIT_ERROR = 'SelectAllLimitError';
+/** The `name` of the error a "Select all items" callback throws when the results changed while it read them. */
+export const SELECT_ALL_STALE_ERROR = 'SelectAllStaleError';
 
 const FILE_TYPES: ReadonlySet<string> = new Set(['File', 'Picture', 'Video', 'Audio']);
 
@@ -378,6 +380,8 @@ export class NxsDocumentListComponent {
   protected readonly selectingAll = signal(false);
   private readonly destroyRef = inject(DestroyRef);
   private pendingAll: Subscription | null = null;
+  /** How many items "Select all items" selected, to see when the page changed the selection since. */
+  private allCount = 0;
   private readonly scopeMenu = viewChild(MatMenuTrigger);
   private readonly selectionMessages = inject(SelectionMessageService);
   private readonly toast = inject(NxsToastService);
@@ -493,6 +497,14 @@ export class NxsDocumentListComponent {
           this.cancelSelectAll();
         });
       }
+    });
+    // The wording "All N items selected" holds only while the selection is what Select all made it:
+    // when the page edits it (an action removes the ones it handled), the plain count says so.
+    effect(() => {
+      const count = this.selectedIds().length;
+      untracked(() => {
+        if (this.scope() === 'all' && count !== this.allCount) this.scope.set(null);
+      });
     });
     // A different result set (another folder, a new search) makes a pending "all items" stale.
     effect(() => {
@@ -657,6 +669,14 @@ export class NxsDocumentListComponent {
   protected cellText(doc: NuxeoDocument, key: string): string {
     const properties = doc.properties ?? {};
     switch (key) {
+      case 'size': {
+        const content = properties['file:content'];
+        const length =
+          typeof content === 'object' && content !== null
+            ? Number((content as { length?: unknown }).length)
+            : NaN;
+        return fileSizeText(length);
+      }
       case 'author':
         return text(properties['dc:creator']);
       case 'state':
@@ -752,11 +772,15 @@ export class NxsDocumentListComponent {
         next: (ids) => {
           this.rangeBase = new Set(ids);
           this.commit(new Set(ids), true);
+          this.allCount = this.selectedIds().length;
           this.scope.set('all');
           this.selectingAll.set(false);
         },
         error: (error: unknown) => {
           this.selectingAll.set(false);
+          // The results changed under it (another folder, a new search): nothing to say, the
+          // answer was for a list that is no longer there.
+          if (error instanceof Error && error.name === SELECT_ALL_STALE_ERROR) return;
           // Said aloud and on screen: the selection is as it was, and "all" was not reached.
           this.toast.error(
             this.translate.instant(
@@ -950,6 +974,20 @@ export class NxsDocumentListComponent {
     // Checking any row clears the active one: the selection is what the page acts on now.
     if (next.size > 0) this.setActive(null);
   }
+}
+
+/** A byte count as the list shows it: "12 KB", "3.4 MB", or nothing when there is no content. */
+export function fileSizeText(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const shown = unit > 0 && value < 10 ? value.toFixed(1) : String(Math.round(value));
+  return `${shown} ${units[unit]}`;
 }
 
 function clamp(value: number, min: number, max: number): number {

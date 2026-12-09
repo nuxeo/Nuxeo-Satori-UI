@@ -3355,6 +3355,7 @@ class NxsTrashListComponent {
     open: (() => void) | null;
     select: (on: boolean) => void;
     }>>;
+    protected readonly folderOpens: () => boolean;
     protected readonly selectEveryItem: () => Observable<readonly string[]>;
     constructor();
     reload(): void;
@@ -3373,6 +3374,7 @@ class NxsTrashListComponent {
     protected setSelected(uid: string, on: boolean): void;
     protected allSelected(): boolean;
     protected toggleAll(on: boolean): void;
+    protected readonly listShowsMessage: import("@angular/core").Signal<boolean>;
     protected clearSelection(): void;
     protected onRowAction({ action, document }: NxsDocumentListRowAction): void;
     protected restoreSelected(): void;

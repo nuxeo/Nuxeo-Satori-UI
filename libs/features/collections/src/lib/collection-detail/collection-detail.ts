@@ -535,6 +535,13 @@ export class CollectionDetailComponent {
     return fetchPage(0).pipe(
       expand(({ list, pageIndex }) => {
         if (!(list as { isNextPageAvailable?: boolean }).isNextPageAvailable) return EMPTY;
+        if (uid !== this.collectionUid) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: another collection'), {
+              name: 'SelectAllStaleError',
+            }),
+          );
+        }
         if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
           return throwError(() =>
             Object.assign(new Error('select-all: the collection is larger than the limit'), {
@@ -546,7 +553,12 @@ export class CollectionDetailComponent {
       }),
       reduce((all, { list }) => [...all, ...list.entries], [] as NuxeoDocument[]),
       map((docs) => {
-        if (uid === this.collectionUid) this.rememberMembers(docs);
+        if (uid !== this.collectionUid) {
+          throw Object.assign(new Error('select-all: another collection'), {
+            name: 'SelectAllStaleError',
+          });
+        }
+        this.rememberMembers(docs);
         return docs.map((doc) => doc.uid);
       }),
     );

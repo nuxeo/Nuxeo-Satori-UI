@@ -727,9 +727,10 @@
       "lastcontributor": "Last Contributor",
       "modified": "Modified",
       "nature": "Nature",
+      "size": "Size",
       "state": "State",
       "subjects": "Subjects",
-      "title": "Title",
+      "title": "Name",
       "type": "Type",
       "version": "Version"
     },
@@ -1100,9 +1101,10 @@
     "document-list-last-contributor": "Last Contributor",
     "document-list-modified": "Modified",
     "document-list-nature": "Nature",
+    "document-list-size": "Size",
     "document-list-state": "State",
     "document-list-subjects": "Subjects",
-    "document-list-title": "Title",
+    "document-list-title": "Name",
     "document-list-type": "Type",
     "document-list-version": "Version"
   },
@@ -2760,8 +2762,9 @@
     },
     "trash-list": {
       "column": {
-        "title": "Title",
+        "title": "Name",
         "type": "Type",
+        "size": "Size",
         "modified": "Modified",
         "last-contributor": "Last contributor",
         "created": "Created",

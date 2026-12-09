@@ -364,6 +364,32 @@ describe('NxsDocumentListComponent', () => {
           expect(document.body.textContent).toContain('Could not select all items. Try again.');
         });
 
+        it('says nothing when Select all items was answered for results that have since changed', async () => {
+          host.selectAllItems.set(() =>
+            throwError(() => Object.assign(new Error('stale'), { name: 'SelectAllStaleError' })),
+          );
+          await render();
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          expect(host.selected()).toEqual([]);
+          expect(document.body.textContent).not.toContain('Could not select all items');
+        });
+
+        it('drops the "All N items" wording once the page changes what is selected', async () => {
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+          expect(message()).toBe('All 124 items selected across 3 pages.');
+
+          host.selected.update((ids) => ids.slice(0, 3));
+          await render();
+          expect(message()).toBe('3 items selected.');
+        });
+
         it('names the limit when the list is larger than Select all items will read', async () => {
           host.selectAllItems.set(() =>
             throwError(() => Object.assign(new Error('limit'), { name: 'SelectAllLimitError' })),

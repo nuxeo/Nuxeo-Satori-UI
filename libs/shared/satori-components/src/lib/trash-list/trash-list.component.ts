@@ -63,6 +63,7 @@ import { nxsCsvText, nxsDownloadCsv } from '../csv-export/csv-export';
 import { type NxsMenuAction } from '../action-menu/action-menu.component';
 import {
   NxsDocumentListComponent,
+  fileSizeText,
   type NxsDocumentListColumn,
   type NxsDocumentListRowAction,
   type NxsDocumentListSort,
@@ -112,6 +113,7 @@ const COLUMNS: readonly { key: string; field: string | null; labelKey: string }[
     field: 'dc:modified',
     labelKey: 'satori-components.trash-list.column.modified',
   },
+  { key: 'size', field: null, labelKey: 'satori-components.trash-list.column.size' },
   {
     key: 'lastContributor',
     field: 'dc:lastContributor',
@@ -120,7 +122,7 @@ const COLUMNS: readonly { key: string; field: string | null; labelKey: string }[
   { key: 'created', field: 'dc:created', labelKey: 'satori-components.trash-list.column.created' },
   { key: 'author', field: 'dc:creator', labelKey: 'satori-components.trash-list.column.author' },
 ];
-const DEFAULT_COLUMNS: readonly string[] = ['title', 'type', 'modified', 'lastContributor'];
+const DEFAULT_COLUMNS: readonly string[] = ['title', 'modified', 'size'];
 const REQUIRED_COLUMNS: readonly string[] = ['title'];
 const DEFAULT_SORT: NxsDocumentListSort = { key: 'created', direction: 'desc' };
 const RESTORE = 'restore';
@@ -325,6 +327,12 @@ export class NxsTrashListComponent {
     return handlers;
   });
 
+  /**
+   * A trashed folder is not in the Browse tree, so its name is plain text: there is no folder to
+   * open it in. A trashed file still opens its preview.
+   */
+  protected readonly folderOpens = (): boolean => false;
+
   /** The ids of everything in the trash that matches, across pages, for "Select all items". */
   protected readonly selectEveryItem = (): Observable<readonly string[]> => {
     const request = this.request();
@@ -347,6 +355,13 @@ export class NxsTrashListComponent {
     return fetchPage(0).pipe(
       expand(({ list, pageIndex }) => {
         if (!list.isNextPageAvailable) return EMPTY;
+        if (this.request() !== request) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: results changed'), {
+              name: 'SelectAllStaleError',
+            }),
+          );
+        }
         if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
           return throwError(() =>
             Object.assign(new Error('select-all: the trash is larger than the limit'), {
@@ -556,9 +571,20 @@ export class NxsTrashListComponent {
     return docs.length > 0 && docs.every((doc) => this.selected().has(doc.uid));
   }
 
+  /** Checks or unchecks this page's rows; what is selected on other pages stays as it is. */
   protected toggleAll(on: boolean): void {
-    this.selectedIds.set(on ? this.documents().map((doc) => doc.uid) : []);
+    const page = new Set(this.documents().map((doc) => doc.uid));
+    this.selectedIds.update((ids) =>
+      on
+        ? [...ids, ...[...page].filter((id) => !ids.includes(id))]
+        : ids.filter((id) => !page.has(id)),
+    );
   }
+
+  /** Whether the list shows its own selection message: it does once there is more than one page. */
+  protected readonly listShowsMessage = computed(
+    () => this.pageIndex() > 0 || this.hasNextPage() || this.totalSize() > this.size(),
+  );
 
   protected clearSelection(): void {
     this.selectedIds.set([]);
@@ -639,6 +665,14 @@ export class NxsTrashListComponent {
         return doc.type ?? '';
       case 'modified':
         return read('dc:modified');
+      case 'size': {
+        const content = properties['file:content'];
+        const length =
+          typeof content === 'object' && content !== null
+            ? Number((content as { length?: unknown }).length)
+            : NaN;
+        return fileSizeText(length);
+      }
       case 'lastContributor':
         return read('dc:lastContributor');
       case 'created':
