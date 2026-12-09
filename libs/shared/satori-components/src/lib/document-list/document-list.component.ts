@@ -751,7 +751,7 @@ export class NxsDocumentListComponent {
       .subscribe({
         next: (ids) => {
           this.rangeBase = new Set(ids);
-          this.commit(new Set(ids));
+          this.commit(new Set(ids), true);
           this.scope.set('all');
           this.selectingAll.set(false);
         },
@@ -939,7 +939,10 @@ export class NxsDocumentListComponent {
   }
 
   /** Keeps the order ids were selected in, so the host's own list does not reshuffle. */
-  private commit(next: ReadonlySet<string>): void {
+  private commit(next: ReadonlySet<string>, fromSelectAll = false): void {
+    // Any other change to the selection while "Select all items" is on its way wins over it: a row
+    // the user unchecked meanwhile must not be checked again by the late answer.
+    if (!fromSelectAll) this.cancelSelectAll();
     const current = this.selectedIds();
     const kept = current.filter((id) => next.has(id));
     const added = [...next].filter((id) => !current.includes(id));

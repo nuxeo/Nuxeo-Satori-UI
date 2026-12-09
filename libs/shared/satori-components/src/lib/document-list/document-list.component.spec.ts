@@ -237,6 +237,26 @@ describe('NxsDocumentListComponent', () => {
           expect(host.selected()).toEqual([]);
         });
 
+        it('does not check a row again that was unchecked while Select all items was loading', async () => {
+          const answer = new Subject<readonly string[]>();
+          host.selectAllItems.set(() => answer);
+          await render();
+          checkbox(0).click();
+          checkbox(1).click();
+          await render();
+          scopeButton()?.click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          checkbox(1).click();
+          await render();
+          answer.next(everyId);
+          await render();
+
+          expect(host.selected()).toEqual(['uid-1']);
+        });
+
         it('labels the header checkbox for the page, and offers the Selection scope menu', () => {
           expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all on this page');
           expect(scopeButton()?.getAttribute('aria-label')).toBe('Selection scope');
