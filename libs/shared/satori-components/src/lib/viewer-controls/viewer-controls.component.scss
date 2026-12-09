@@ -39,14 +39,15 @@
 // the Satori theme. A ring in the primary colour, outside the button, as the app's other icon
 // buttons have. Material's own classes are chained so this wins over its `outline: none`. A
 // button shows its ring however it was focused; the standalone `:focus` twin is what IBM Equal
-// Access reads (AGENTS/08, pattern 17).
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+// Access reads (AGENTS/08, pattern 17). The disables are `//` comments, which Sass drops: a `/* */`
+// one reached the built CSS and the Storybook publication gate rejected its package name.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 .nxs-viewer-controls__bar .mat-mdc-icon-button:focus-visible {
   outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
   outline-offset: var(--nxs-focus-ring-offset);
 }
 
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 .nxs-viewer-controls__bar .mat-mdc-icon-button:focus {
   outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
   outline-offset: var(--nxs-focus-ring-offset);
