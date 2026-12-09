@@ -35,6 +35,10 @@
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-small);
   font-size: 12px;
+  // The prototype's 15px label line, so a thumbnail is 135px high (6px padding, the 104px sheet, a
+  // 4px gap and the label) and the column's pitch 147px. Body-small's 18px made each 3px taller.
+  // The guide does not measure this rail (decisions-and-gaps.md), so the value is the prototype's.
+  line-height: 15px;
   cursor: pointer;
 
   &:hover {
