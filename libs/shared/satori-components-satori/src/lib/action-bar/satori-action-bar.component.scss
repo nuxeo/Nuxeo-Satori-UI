@@ -41,19 +41,22 @@
 
 // The More actions panel, as the UX guide's "Menu (More actions, Satori Menu/Basic)": white
 // (surface-container-lowest) rather than Material's surface-container, 6px corners, a soft 24px
-// shadow, at least 206px wide, items 0 12px with a 12px icon gap. The panel is drawn in the overlay,
-// outside this component, so the rule is global; it is scoped by the panel class this bar sets and
-// only sets Material's own menu tokens.
-::ng-deep .nxs-satori-action-bar__menu {
+// shadow, at least 206px wide, 8px clear of its button. Items are padded 0 12px with a 24px icon in a
+// 32px slot (4px each side) and a 12px gap, so the icon starts 16px in and the label 16px after it.
+// The panel is drawn in the overlay, outside this component, so the rule is global; it is scoped by
+// the panel class this bar sets and only sets Material's own menu tokens. The class is doubled to
+// outrank Material's own `min-width: 112px`, which is injected after this sheet.
+::ng-deep .nxs-satori-action-bar__menu.nxs-satori-action-bar__menu {
   --mat-menu-container-color: var(--mat-sys-surface-container-lowest);
   --mat-menu-container-shape: 6px;
   --mat-menu-container-elevation-shadow: 0 0 24px
     color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent);
-  --mat-menu-item-spacing: 12px;
-  --mat-menu-item-with-icon-leading-spacing: 12px;
+  --mat-menu-item-spacing: 16px;
+  --mat-menu-item-with-icon-leading-spacing: 16px;
   --mat-menu-item-with-icon-trailing-spacing: 12px;
   --mat-menu-item-leading-spacing: 12px;
   --mat-menu-item-trailing-spacing: 12px;
 
   min-width: 206px;
+  margin-block: 8px;
 }
