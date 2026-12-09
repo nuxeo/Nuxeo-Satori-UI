@@ -296,8 +296,9 @@
   }
 }
 
-// "Skip to pagination": out of sight until it has focus, then a small button at the list's top left
-// (design prototype, `.skip-link`).
+// "Skip to pagination": out of sight until it has focus, then a small button above the header row
+// (design prototype, `.skip-link`). Focused, it sits in the flow, not over the sticky header row,
+// which would cover it (WCAG 2.4.11, focus not obscured).
 .nxs-document-list__skip {
   position: absolute;
   inset-block-start: 8px;
@@ -312,8 +313,12 @@
   white-space: nowrap;
 
   &:focus {
+    position: relative;
+    inset: auto;
+    align-self: flex-start;
     width: auto;
     height: 32px;
+    margin: 0 0 8px 4px;
     padding: 0 16px;
     border-radius: 16px;
     background: var(--mat-sys-primary);

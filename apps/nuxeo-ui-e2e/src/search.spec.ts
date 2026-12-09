@@ -151,9 +151,9 @@ test.describe('search', () => {
     // Seeding, indexing (up to 120 s), the UI checks and cleanup run longer than the suite's 45 s
     // default, so this test gets a deadline that covers all of them.
     test.setTimeout(240_000);
-    // An isolated dataset: 41 notes that share one unique term, in a workspace this test makes
+    // An isolated dataset: 51 notes that share one unique term, in a workspace this test makes
     // and deletes. The search is for that term, so the result is exactly these notes, past one
-    // page of 40, whatever else the instance holds.
+    // page of 50, whatever else the instance holds.
     const credentials = nuxeoCredentials();
     const headers = {
       Authorization: `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`,
@@ -175,7 +175,7 @@ test.describe('search', () => {
     expect(created.status(), 'the test workspace is created').toBe(201);
 
     try {
-      for (let i = 1; i <= 41; i++) {
+      for (let i = 1; i <= 51; i++) {
         const note = await page.request.post(`${workspacePath}/`, {
           headers,
           data: {
@@ -188,7 +188,7 @@ test.describe('search', () => {
         expect(note.status(), `note ${i} is created`).toBe(201);
       }
 
-      // Indexing is asynchronous: wait until the term finds all 41 notes before searching for it.
+      // Indexing is asynchronous: wait until the term finds all 51 notes before searching for it.
       await expect
         .poll(
           async () => {
@@ -200,17 +200,17 @@ test.describe('search', () => {
           },
           { timeout: 120_000 },
         )
-        .toBe(41);
+        .toBe(51);
 
       await page.goto('/#/search', { waitUntil: 'networkidle' });
       await fullTextInput(page).fill(term);
       await fullTextInput(page).press('Enter');
 
-      // The count is the server's total, not the rows on screen: 40 rows a page, so 41 matches run
+      // The count is the server's total, not the rows on screen: 50 rows a page, so 51 matches run
       // past one page.
-      // With a keyword applied the count names it: "41 results found for “<term>”".
+      // With a keyword applied the count names it: "51 results found for “<term>”".
       await expect(page.locator('lib-search .results-count')).toHaveText(
-        countText(`41 results found for “${term}”`),
+        countText(`51 results found for “${term}”`),
       );
 
       const next = page.locator('lib-search nxs-pager .nxs-pager__next');
@@ -222,7 +222,7 @@ test.describe('search', () => {
       expect(new URL(second.url()).searchParams.get('currentPageIndex')).toBe('1');
       await expect(page).toHaveURL(/[?&]page=2\b/);
       await expect(page.locator('lib-search .results-count')).toHaveText(
-        countText(`41 results found for “${term}”`),
+        countText(`51 results found for “${term}”`),
       );
     } finally {
       const removed = await page.request.delete(workspacePath, { headers });
