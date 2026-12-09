@@ -1,0 +1,22 @@
+<h2 mat-dialog-title>
+  {{ 'collections.add-items-dialog.title' | translate: { name: data.collectionName } }}
+</h2>
+<mat-dialog-content>
+  <lib-search-pick-list
+    [items]="items()"
+    [(query)]="query"
+    [searchLabel]="'collections.add-items-dialog.search-label' | translate"
+    [searchPlaceholder]="'collections.add-items-dialog.search-placeholder' | translate"
+    [emptyText]="emptyText()"
+    [status]="status()"
+    (toggled)="onToggled($event)"
+  />
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [mat-dialog-close]="cancelResult">
+    {{ 'collections.add-items-dialog.cancel' | translate }}
+  </button>
+  <button mat-flat-button type="button" [disabled]="picked().size === 0" (click)="add()">
+    {{ addLabel() }}
+  </button>
+</mat-dialog-actions>

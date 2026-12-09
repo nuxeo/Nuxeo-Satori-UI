@@ -213,7 +213,50 @@
 
   <ng-content />
 
-  @if (collections().length > 0) {
+  @if (collectionActions()) {
+    <div class="nxs-properties-panel__divider"></div>
+    <div class="nxs-properties-panel__heading" role="heading" [attr.aria-level]="headingLevel()">
+      {{ 'satori-components.properties-panel.collections' | translate }}
+    </div>
+    @if (collections().length > 0) {
+      <ul class="nxs-properties-panel__collections">
+        @for (collection of collections(); track collection.uid || collection.title) {
+          <li class="nxs-properties-panel__collection">
+            <button
+              type="button"
+              class="nxs-properties-panel__collection-open"
+              (click)="collectionOpened.emit(collection)"
+            >
+              {{ collection.title }}
+            </button>
+            <button
+              type="button"
+              class="nxs-properties-panel__collection-remove"
+              [attr.aria-label]="
+                'satori-components.properties-panel.remove-from-collection'
+                  | translate: { name: collection.title }
+              "
+              [disabled]="collectionsBusy()"
+              (click)="collectionRemoved.emit(collection)"
+            >
+              <mat-icon svgIcon="x_small" aria-hidden="true" />
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="nxs-properties-panel__collections-empty">
+        {{ 'satori-components.properties-panel.no-collections' | translate }}
+      </p>
+    }
+    <button
+      type="button"
+      class="nxs-properties-panel__add-collection"
+      (click)="addToCollectionRequested.emit()"
+    >
+      {{ 'satori-components.properties-panel.add-to-collection' | translate }}
+    </button>
+  } @else if (collections().length > 0) {
     <div class="nxs-properties-panel__divider"></div>
     <div class="nxs-properties-panel__heading" role="heading" [attr.aria-level]="headingLevel()">
       {{ 'satori-components.properties-panel.collections' | translate }}

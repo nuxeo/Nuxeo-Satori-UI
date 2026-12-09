@@ -345,7 +345,8 @@ export class BrowseComponent {
   private openedPath: string | null = null;
   /** Nuxeo's count of the folder's entries; negative when it did not count them. */
   readonly totalSize = signal(0);
-  readonly pageSize = PAGE_SIZE;
+  readonly pageSize = signal(PAGE_SIZE);
+  readonly pageSizeOptions: readonly number[] = [25, 50, 100];
   readonly pageIndex = signal(0);
   readonly hasNextPage = signal(false);
   /** The server-side order, or `null` for the source's own. Kept across folders, like Web UI. */
@@ -1102,7 +1103,7 @@ export class BrowseComponent {
           return this.browseService
             .getBrowseFolderContents(
               nuxeoPath,
-              PAGE_SIZE,
+              this.pageSize(),
               { currentPageIndex: pageIndex, sort: this.serverSort() },
               this.currentFilters(),
             )
@@ -1355,6 +1356,14 @@ export class BrowseComponent {
   goToPage(pageIndex: number): void {
     if (pageIndex < 0 || pageIndex === this.pageIndex()) return;
     this.pageIndex.set(pageIndex);
+    this.loadContent();
+  }
+
+  /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
+  setPageSize(size: number): void {
+    if (size === this.pageSize()) return;
+    this.pageSize.set(size);
+    this.pageIndex.set(0);
     this.loadContent();
   }
 

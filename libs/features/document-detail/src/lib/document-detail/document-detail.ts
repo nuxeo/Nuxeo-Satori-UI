@@ -9,6 +9,7 @@ import {
   signal,
   computed,
   effect,
+  untracked,
   ElementRef,
   viewChild,
   ChangeDetectionStrategy,
@@ -49,6 +50,7 @@ import {
   NuxeoAcl,
   AuditEntry,
   BrowseService,
+  CollectionService,
   DirectoryEntry,
   DocumentDetailService,
   DirectoryService,
@@ -150,7 +152,10 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
 } from '@nuxeo/satori-platform/ui';
-import { AddToCollectionDialogComponent } from '../add-to-collection-dialog/add-to-collection-dialog';
+import {
+  AddToCollectionDialogComponent,
+  type AddToCollectionDialogData,
+} from '../add-to-collection-dialog/add-to-collection-dialog';
 import { AttachmentPreviewDialogComponent } from '../attachment-preview-dialog/attachment-preview-dialog';
 import { ReplaceAttachmentDialogComponent } from '../replace-attachment-dialog/replace-attachment-dialog';
 import { RemoveAttachmentDialogComponent } from '../remove-attachment-dialog/remove-attachment-dialog';
@@ -179,6 +184,7 @@ import {
   NxsErrorStateComponent,
   NxsPermissionsPanelComponent,
   NxsPropertiesPanelComponent,
+  type NxsPanelCollection,
   NxsSpinnerComponent,
   NxsBannerComponent,
   NxsTabsComponent,
@@ -325,6 +331,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly browseService = inject(BrowseService);
   private readonly detailService = inject(DocumentDetailService);
+  private readonly collectionService = inject(CollectionService);
   private readonly browseContext = inject(BrowseContextService);
   private readonly directoryService = inject(DirectoryService);
   private readonly http = inject(HttpClient);
@@ -356,6 +363,23 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
    * This page is the only surface with a single document in focus, so it is the
    * one that owns the write; `ngOnDestroy` clears it again.
    */
+  /**
+   * Reads the collections again when one changes anywhere (this page's picker, a collection page,
+   * the bulk action), so the Collections section in the Properties panel is never out of date.
+   * The first run is the starting value, not a change.
+   */
+  private collectionChangesSeen = false;
+  private readonly refreshCollectionsOnChange = effect(() => {
+    this.collectionService.changes();
+    untracked(() => {
+      if (!this.collectionChangesSeen) {
+        this.collectionChangesSeen = true;
+        return;
+      }
+      this.refreshCollections();
+    });
+  });
+
   private readonly publishDocumentToRuleContext = effect(() =>
     this.extensionRuleContext.document.set(this.doc()),
   );
@@ -590,6 +614,10 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private docUid = '';
   /** Token of the newest `loadDocument` read; the page is reused across `:uid` changes. */
   private documentLoadGeneration = 0;
+  /** A change to this document's collections (a removal, or its Undo) is on its way. */
+  readonly collectionBusy = signal(false);
+  /** Token of the newest read or edit of the Collections section, so an older answer cannot overwrite it. */
+  private collectionsGeneration = 0;
   private metadataRefreshAttempt = 0;
   private blobLoadGeneration = 0;
   /** Set when navigating here immediately after create/import with a main blob. */
@@ -3048,27 +3076,132 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  openAddToCollectionDialog(): void {
-    const ref = this.dialog.open(AddToCollectionDialogComponent, {
-      width: '440px',
-      autoFocus: false,
-    });
+  /** The Collections section of the Properties panel: a collection's name opens it. */
+  openCollection(collection: NxsPanelCollection): void {
+    void this.router.navigate(['/collections', collection.uid]);
+  }
 
-    ref.afterClosed().subscribe((collectionId: string | undefined) => {
-      if (!collectionId) return;
-      this.actionInProgress.set('collection');
-      this.detailService.addToCollection(this.docUid, collectionId).subscribe({
+  /** Takes this document out of a collection, with Undo. The document itself is not deleted. */
+  removeFromCollection(collection: NxsPanelCollection): void {
+    // One change at a time: a second press (or its Undo) must not overlap a removal on its way.
+    if (this.collectionBusy()) return;
+    this.collectionBusy.set(true);
+    const uid = this.docUid;
+    const loadGeneration = this.documentLoadGeneration;
+    this.collectionService
+      .removeMembers(collection.uid, [uid])
+      .pipe(
+        finalize(() => this.collectionBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
         next: () => {
-          this.actionInProgress.set(null);
-          this.toast.show(this.translate.instant('document-detail.message.added-to-collection'));
-        },
-        error: () => {
-          this.actionInProgress.set(null);
-          this.toast.error(
-            this.translate.instant('document-detail.message.failed-to-add-to-collection'),
+          // The section changes at once; the reload the change causes then confirms it.
+          // Only while the document the change was for is still the one on screen: a removal that
+          // finishes after the user opened another document must not edit that one's section.
+          const current = this.doc();
+          const listed = current?.contextParameters?.['collections'];
+          const stillHere =
+            uid === this.docUid &&
+            loadGeneration === this.documentLoadGeneration &&
+            current?.uid === uid;
+          if (stillHere && current && Array.isArray(listed)) {
+            this.collectionsGeneration++;
+            this.doc.set({
+              ...current,
+              contextParameters: {
+                ...current.contextParameters,
+                collections: listed.filter(
+                  (entry) => (entry as { uid?: string })?.uid !== collection.uid,
+                ),
+              },
+            });
+          }
+          this.toast.show(
+            this.translate.instant('document-detail.message.removed-from-collection', {
+              name: collection.title,
+            }),
+            {
+              action: {
+                label: this.translate.instant('document-detail.message.undo'),
+                run: () => this.putBackInCollection(uid, collection),
+              },
+            },
           );
         },
+        error: () => {
+          this.toast.error(
+            this.translate.instant('document-detail.message.collection-change-failed'),
+          );
+          this.refreshCollections();
+        },
       });
+  }
+
+  private putBackInCollection(uid: string, collection: NxsPanelCollection): void {
+    // Undo is a change too: removals wait until it ends, so one cannot take the document out again
+    // while it is being put back.
+    this.collectionBusy.set(true);
+    this.detailService
+      .addToCollection(uid, collection.uid)
+      .pipe(
+        finalize(() => this.collectionBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        error: () => {
+          this.toast.error(
+            this.translate.instant('document-detail.message.collection-change-failed'),
+          );
+          this.refreshCollections();
+        },
+      });
+  }
+
+  /** Reads the document's collections again and shows them, leaving the rest of the page alone. */
+  private refreshCollections(): void {
+    const uid = this.docUid;
+    if (!uid || !this.doc()) return;
+    const loadGeneration = this.documentLoadGeneration;
+    const refreshGeneration = ++this.collectionsGeneration;
+    this.detailService
+      .getFullDocument(uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          const current = this.doc();
+          // The newest answer for this document and this visit to it: not one for another document,
+          // not one from before the page was reloaded, and not one an overlapping read has passed.
+          if (
+            !current ||
+            current.uid !== uid ||
+            uid !== this.docUid ||
+            loadGeneration !== this.documentLoadGeneration ||
+            refreshGeneration !== this.collectionsGeneration
+          ) {
+            return;
+          }
+          this.doc.set({
+            ...current,
+            contextParameters: {
+              ...current.contextParameters,
+              collections: fresh.contextParameters?.['collections'],
+            },
+          });
+        },
+        // A failed read leaves the memberships already shown as they are. They were right a moment
+        // ago and the next change or visit reads them again.
+        error: () => undefined,
+      });
+  }
+
+  openAddToCollectionDialog(): void {
+    // The picker makes each change as it is ticked and says what happened itself.
+    this.dialog.open(AddToCollectionDialogComponent, {
+      width: '480px',
+      data: {
+        documents: [{ id: this.docUid, title: this.doc()?.title ?? this.docUid }],
+      } satisfies AddToCollectionDialogData,
     });
   }
 

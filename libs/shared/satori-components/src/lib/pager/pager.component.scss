@@ -1,27 +1,87 @@
+// The pager bar, as the design prototype draws it (.pager): 12px above, 4px at the sides, 12px text,
+// the range and the page-size select at the start, the four page buttons at the end. With the 40px
+// buttons the bar is 52px high.
 :host {
   display: block;
-  font: var(--mat-sys-body-medium);
   color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+  font-size: 12px;
 }
 
 .nxs-pager__nav {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 4px 8px;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 4px 0;
+  box-sizing: border-box;
 }
 
+.nxs-pager__start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.nxs-pager__buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+// The buttons take the muted on-surface colour the prototype gives its icon buttons.
+.nxs-pager__buttons .mat-mdc-icon-button {
+  --mat-icon-button-icon-color: var(--mat-sys-on-surface-variant);
+}
+
+// The chevrons: 24px, 2px strokes, round caps and joins (the prototype's pagerIcon).
+.nxs-pager__icon {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nxs-pager__size-label {
+  white-space: nowrap;
+}
+
+// The page-size select (prototype .pager-size .select-input): 32px high, 1px outline, 4px radius,
+// the lowest surface, 12px text, and a solid-triangle arrow, which is Material's own.
 .nxs-pager__size {
-  width: 64px;
-  padding: 6px 8px;
-  border: 1px solid var(--mat-sys-outline);
-  border-radius: 4px;
-}
+  --mat-form-field-container-height: 32px;
+  --mat-form-field-container-vertical-padding: 4px;
+  --mat-form-field-outlined-outline-width: 1px;
+  --mat-form-field-outlined-focus-outline-width: 2px;
+  --mat-form-field-outlined-outline-color: var(--mat-sys-outline);
+  --mat-form-field-outlined-hover-outline-color: var(--mat-sys-outline);
+  --mat-form-field-outlined-label-text-populated-size: 12px;
+  --mat-select-trigger-text-size: 12px;
+  --mat-select-enabled-trigger-text-color: var(--mat-sys-on-surface);
 
-.nxs-pager__range {
-  margin-inline-end: 8px;
+  width: 72px;
+  font-size: 12px;
+
+  ::ng-deep .mat-mdc-text-field-wrapper {
+    border-radius: 4px;
+    background: var(--mat-sys-surface-container-lowest);
+  }
+
+  ::ng-deep .mdc-notched-outline__leading {
+    border-start-start-radius: 4px;
+    border-end-start-radius: 4px;
+  }
+
+  ::ng-deep .mdc-notched-outline__trailing {
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+  }
 }
 
 // The chevrons point the way the page turns, which reverses with the reading direction.

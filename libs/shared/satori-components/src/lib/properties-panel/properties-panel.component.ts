@@ -1,5 +1,13 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  booleanAttribute,
+  computed,
+  input,
+  output,
+} from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
   avatarColor,
@@ -14,6 +22,12 @@ import { nxsInitial, nxsPropertyText } from './property-text';
 
 /** Turns a vocabulary value into its label: `(directory, id) => label`. */
 export type NxsVocabularyLabel = (directory: string, id: string) => string;
+
+/** A collection the document is in, as the Collections section names it. */
+export interface NxsPanelCollection {
+  readonly uid: string;
+  readonly title: string;
+}
 
 interface NxsPerson {
   readonly name: string;
@@ -47,7 +61,7 @@ const person = (value: unknown): NxsPerson | null => {
   standalone: true,
   templateUrl: './properties-panel.component.html',
   styleUrl: './properties-panel.component.scss',
-  imports: [DatePipe, TranslatePipe, NxsAvatarComponent, NxsTagComponent],
+  imports: [DatePipe, MatIconModule, TranslatePipe, NxsAvatarComponent, NxsTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'nxs-properties-panel' },
 })
@@ -67,8 +81,28 @@ export class NxsPropertiesPanelComponent {
   /** The level of the section headings, so they sit under the page's own. */
   readonly headingLevel = input<NxsHeadingLevel>(4);
 
+  /**
+   * Makes the Collections section work: each collection is a link that opens it, with a button that
+   * takes the document out of it, and an "Add to collection" button follows. The section then shows
+   * even when the document is in no collection, as the design prototype's does. Off, the section is
+   * the read-only chips it has always been, and only when there is something to show.
+   */
+  readonly collectionActions = input(false);
+  /**
+   * A change to the document's collections is on its way. Each collection's remove button is off
+   * until it ends, so two removals cannot overlap. Only with `collectionActions`. Accepts a bare
+   * attribute.
+   */
+  readonly collectionsBusy = input(false, { transform: booleanAttribute });
+
   /** The publication count was pressed. Only offered when there is at least one. */
   readonly publicationsSelected = output<void>();
+  /** A collection's name was pressed. Only with `collectionActions`. */
+  readonly collectionOpened = output<NxsPanelCollection>();
+  /** A collection's remove button was pressed. Only with `collectionActions`. */
+  readonly collectionRemoved = output<NxsPanelCollection>();
+  /** "Add to collection" was pressed. Only with `collectionActions`. */
+  readonly addToCollectionRequested = output<void>();
 
   protected readonly props = computed(
     () => (this.document()?.properties ?? {}) as Readonly<Record<string, unknown>>,

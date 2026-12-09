@@ -5,6 +5,7 @@
 // structure and token names it has in the product, in Material's colours rather than Satori's.
 // `nx run satori-components:build-storybook:satori` swaps in `satori-theme.scss` instead.
 @use '@angular/material' as mat;
+@use '../src/styles/tokens';
 
 html {
   color-scheme: light;

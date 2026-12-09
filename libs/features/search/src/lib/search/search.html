@@ -660,16 +660,16 @@
     (busy() || totalCount() > 0 || pager().pageIndex > 0)
   ) {
     <nxs-pager
-      [pageIndex]="pager().pageIndex"
-      [pageSize]="pageSize"
-      [pageSizeOptions]="[25, 40, 50, 100]"
-      [showEdges]="true"
+      [(pageIndex)]="shownPage"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="pageSizeOptions"
       [preserveFocus]="true"
-      (pageSizeChange)="changePageSize($event)"
+      [loading]="loading()"
       [itemCount]="pager().itemCount"
       [totalSize]="pager().totalSize"
       [hasNextPage]="pager().hasNextPage"
       (pageChange)="goToPage($event)"
+      (pageSizeChange)="setPageSize($event)"
     />
   }
 </div>
