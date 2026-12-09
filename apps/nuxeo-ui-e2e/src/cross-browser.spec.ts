@@ -62,7 +62,8 @@ test.describe('cross-engine behaviour', () => {
       // page element has to show them, because after a same-document hash navigation the previous
       // route's text stays in the DOM for a moment; and the body is read in the same poll that sees
       // them, because the search list can redraw (spinner again) between a wait and a later read.
-      // If no date ever shows, the presence assertion below still fails with its own message.
+      // A listing that never shows a date (and, for Search, its result count) fails here, with the
+      // poll's own message: it is the one assertion that the routed listing itself has content.
       const selector = route === '/#/search' ? 'lib-search' : 'lib-browse';
       let body = '';
       await expect
@@ -79,10 +80,12 @@ test.describe('cross-engine behaviour', () => {
               DATE.test(body)
             );
           },
-          { timeout: 30_000 },
+          {
+            timeout: 30_000,
+            message: `${route}: the listing never showed a date${route === '/#/search' ? ' and its result count' : ''}`,
+          },
         )
-        .toBe(true)
-        .catch(() => undefined);
+        .toBe(true);
 
       // Presence FIRST. The original version asserted only the absence of `Invalid Date` and
       // `NaN`, and the bogus-credentials sensitivity run caught it passing on both engines: with

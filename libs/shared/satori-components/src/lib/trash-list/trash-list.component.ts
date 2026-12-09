@@ -355,7 +355,10 @@ export class NxsTrashListComponent {
     return fetchPage(0).pipe(
       expand(({ list, pageIndex }) => {
         if (!list.isNextPageAvailable) return EMPTY;
-        if (this.request() !== request) {
+        // The search or the order changed: another result set. Moving between pages of this one
+        // does not, so a Next while the ids are being read leaves the read alone.
+        const now = this.request();
+        if (now.filters !== request.filters || now.sort !== request.sort) {
           return throwError(() =>
             Object.assign(new Error('select-all: results changed'), {
               name: 'SelectAllStaleError',
@@ -581,9 +584,14 @@ export class NxsTrashListComponent {
     );
   }
 
-  /** Whether the list shows its own selection message: it does once there is more than one page. */
+  /**
+   * Whether the list shows its own selection message: it does in the table view, once there is more
+   * than one page. The grid and list views have no document list, so this bar keeps the count.
+   */
   protected readonly listShowsMessage = computed(
-    () => this.pageIndex() > 0 || this.hasNextPage() || this.totalSize() > this.size(),
+    () =>
+      this.view() === 'table' &&
+      (this.pageIndex() > 0 || this.hasNextPage() || this.totalSize() > this.size()),
   );
 
   protected clearSelection(): void {

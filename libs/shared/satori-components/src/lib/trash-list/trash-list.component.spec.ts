@@ -517,6 +517,39 @@ describe('NxsTrashListComponent', () => {
       expect(internals().selectedIds()).toEqual(['uid-other-page']);
     });
 
+    it('keeps reading Select all items when the user moves to another page of the same results', async () => {
+      await create();
+      const first = new Subject<NuxeoDocumentList>();
+      searchTrash.mockReturnValue(first);
+      const ids: string[][] = [];
+      const errors: unknown[] = [];
+      internals()
+        .selectEveryItem()
+        .subscribe({ next: (value) => ids.push([...value]), error: (e) => errors.push(e) });
+
+      internals().goToPage(1);
+      await render();
+      searchTrash.mockReturnValue(of(page([doc(2)])));
+      first.next({ ...page([doc(1)]), isNextPageAvailable: true });
+      first.complete();
+
+      expect(errors).toEqual([]);
+      expect(ids).toEqual([['uid-1', 'uid-2']]);
+    });
+
+    it('keeps the count and Clear selection in its own bar in the grid view', async () => {
+      searchTrash.mockReturnValue(of({ ...page([doc(1), doc(2)]), isNextPageAvailable: true }));
+      await create();
+      internals().setSelected('uid-1', true);
+      await render();
+      expect(el().querySelector('.nxs-trash-list__selection-count')).toBeNull();
+
+      internals().setView('grid');
+      await render();
+      expect(el().querySelector('.nxs-trash-list__selection-count')).not.toBeNull();
+      expect(el().querySelector('.nxs-trash-list__selection button')).not.toBeNull();
+    });
+
     it('leaves a document it just restored out of Select all items', async () => {
       await create();
       internals().restore([doc(2)]);
