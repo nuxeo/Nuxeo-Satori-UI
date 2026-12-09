@@ -614,7 +614,7 @@ describe('NxsTrashListComponent', () => {
   });
 
   describe('selection', () => {
-    it('clears, selects the page and drops ids no longer on the page', async () => {
+    it('clears, selects the page and keeps ids that are on other pages', async () => {
       await create();
       internals().toggleAll(true);
       expect(internals().selectedIds()).toEqual(['uid-1', 'uid-2', 'uid-3']);
@@ -626,7 +626,8 @@ describe('NxsTrashListComponent', () => {
       searchTrash.mockReturnValue(of(page([doc(3)])));
       fixture.componentInstance.reload();
       await render();
-      expect(internals().selectedIds()).toEqual(['uid-3']);
+      // A new page keeps the selection: it reaches across pages.
+      expect(internals().selectedIds()).toEqual(['uid-2', 'uid-3']);
 
       await render();
       (el().querySelector('.nxs-trash-list__selection button') as HTMLButtonElement).click();

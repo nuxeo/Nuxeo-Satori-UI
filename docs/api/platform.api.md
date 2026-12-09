@@ -3317,6 +3317,7 @@ class NxsTrashListComponent {
     readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     protected readonly pageSizes: PageSizeService;
     protected readonly size: import("@angular/core").Signal<number>;
+    protected setSize(size: number): void;
     readonly initialView: import("@angular/core").InputSignal<NxsTrashListView>;
     readonly openHandler: import("@angular/core").InputSignal<((document: NuxeoDocument) => void) | null>;
     readonly resultsHandler: import("@angular/core").InputSignal<((results: NxsTrashListResults) => void) | null>;

@@ -14,7 +14,7 @@ import {
   SelectionMessageService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import { of, throwError, type Observable } from 'rxjs';
+import { of, Subject, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import type { NxsMenuAction } from '../action-menu/action-menu.component';
@@ -205,6 +205,23 @@ describe('NxsDocumentListComponent', () => {
           host.totalSize.set(124);
           host.selectAllItems.set(() => of(everyId));
           await render();
+        });
+
+        it('ignores a late "Select all items" answer once the results are a different set', async () => {
+          const answer = new Subject<readonly string[]>();
+          host.selectAllItems.set(() => answer);
+          await render();
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          host.totalSize.set(7);
+          await render();
+          answer.next(everyId);
+          await render();
+
+          expect(host.selected()).toEqual([]);
         });
 
         it('labels the header checkbox for the page, and offers the Selection scope menu', () => {
@@ -510,6 +527,15 @@ describe('NxsDocumentListComponent', () => {
         ).toBe(true);
 
         link?.click();
+        await render();
+
+        expect(document.activeElement?.closest('nxs-pager')).not.toBeNull();
+      });
+
+      it('still moves focus into the pager on a one-page list', async () => {
+        host.totalSize.set(4);
+        await render();
+        skip()?.click();
         await render();
 
         expect(document.activeElement?.closest('nxs-pager')).not.toBeNull();

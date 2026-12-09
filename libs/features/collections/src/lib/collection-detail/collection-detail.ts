@@ -36,7 +36,18 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { concatMap, forkJoin, from, map, Observable, toArray } from 'rxjs';
+import {
+  concatMap,
+  EMPTY,
+  expand,
+  forkJoin,
+  from,
+  map,
+  Observable,
+  reduce,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -106,6 +117,8 @@ import { sharedWith } from '../collection-shared';
  */
 /** The most members "Select all items" takes from a collection in one go. */
 const SELECT_ALL_LIMIT = 1000;
+/** The most pages "Select all items" will read, so a part of a collection is never taken for all. */
+const SELECT_ALL_PAGES_MAX = 20;
 
 const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   title: 'dc:title',
@@ -341,6 +354,7 @@ export class CollectionDetailComponent {
       this.collectionUid = params.get('uid') ?? '';
       this.historyLoaded = false;
       this.selectedIds.set([]);
+      this.memberCache.set(new Map());
       this.memberPageIndex.set(0);
       if (this.collectionUid) {
         this.loadCollection();
@@ -453,6 +467,7 @@ export class CollectionDetailComponent {
         next: (res) => {
           if (generation !== this.memberGeneration || requestedUid !== this.collectionUid) return;
           this.members.set(res.entries);
+          this.rememberMembers(res.entries);
           this.totalSize.set(res.totalSize);
           this.membersHaveNextPage.set(
             (res as { isNextPageAvailable?: boolean }).isNextPageAvailable === true,
@@ -473,15 +488,51 @@ export class CollectionDetailComponent {
       });
   }
 
-  /** The pager moved to another page, or another size, and already holds the new values. */
-  /** The ids of every member the user can read, across pages, for the list's "Select all items". */
-  readonly selectEveryMember = (): Observable<readonly string[]> =>
-    this.collectionService
-      .getCollectionMembers(this.collectionUid, SELECT_ALL_LIMIT, { currentPageIndex: 0 })
-      .pipe(map((list) => list.entries.map((entry) => entry.uid)));
+  /**
+   * Every member seen so far, by id: the pages visited and the answer to "Select all items". The
+   * selection reaches across pages, so what Remove and Undo act on is looked up here, not in the
+   * page on screen.
+   */
+  private readonly memberCache = signal<ReadonlyMap<string, NuxeoDocument>>(new Map());
 
+  private rememberMembers(docs: readonly NuxeoDocument[]): void {
+    this.memberCache.update((cache) => {
+      const next = new Map(cache);
+      for (const doc of docs) next.set(doc.uid, doc);
+      return next;
+    });
+  }
+
+  /**
+   * The ids of every member the user can read, across every page, for the list's "Select all
+   * items". A collection past SELECT_ALL_PAGES_MAX pages fails the request rather than selecting
+   * only a part of it.
+   */
+  readonly selectEveryMember = (): Observable<readonly string[]> => {
+    const uid = this.collectionUid;
+    const fetchPage = (pageIndex: number) =>
+      this.collectionService
+        .getCollectionMembers(uid, SELECT_ALL_LIMIT, { currentPageIndex: pageIndex })
+        .pipe(map((list) => ({ list, pageIndex })));
+    return fetchPage(0).pipe(
+      expand(({ list, pageIndex }) => {
+        if (!(list as { isNextPageAvailable?: boolean }).isNextPageAvailable) return EMPTY;
+        if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
+          return throwError(() => new Error('select-all: the collection is larger than the limit'));
+        }
+        return fetchPage(pageIndex + 1);
+      }),
+      reduce((all, { list }) => [...all, ...list.entries], [] as NuxeoDocument[]),
+      map((docs) => {
+        if (uid === this.collectionUid) this.rememberMembers(docs);
+        return docs.map((doc) => doc.uid);
+      }),
+    );
+  };
+
+  /** The pager moved to another page, or another size, and already holds the new values. */
   onMemberPageChange(): void {
-    this.selectedIds.set([]);
+    // The selection stays: it is cleared by Clear selection, a removal, or another collection.
     this.loadMembers();
   }
 
@@ -498,11 +549,13 @@ export class CollectionDetailComponent {
 
   // --- The page as the prototype draws it: title, subtitle, toolbar and members ---
 
-  /** The members ticked in the list. Cleared on another page, size or collection. */
+  /** The members ticked in the list, on any page. Cleared by another collection or a removal. */
   readonly selectedIds = signal<readonly string[]>([]);
   readonly selectedMembers = computed(() => {
-    const ids = new Set(this.selectedIds());
-    return this.members().filter((member) => ids.has(member.uid));
+    const cache = this.memberCache();
+    return this.selectedIds()
+      .map((id) => cache.get(id))
+      .filter((member): member is NuxeoDocument => member !== undefined);
   });
   /** Whether a removal, or the Undo of one, is on its way. */
   readonly removing = signal(false);

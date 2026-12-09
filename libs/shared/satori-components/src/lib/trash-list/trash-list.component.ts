@@ -4,11 +4,13 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   numberAttribute,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,16 +21,20 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
+  EMPTY,
   type Observable,
   Subject,
   catchError,
+  expand,
   filter,
   finalize,
   forkJoin,
   map,
   merge,
   of,
+  reduce,
   switchMap,
+  throwError,
   timer,
 } from 'rxjs';
 
@@ -142,6 +148,7 @@ const SETTLE_DELAY_MS = 1_500;
  */
 /** The most items "Select all items" takes from the trash in one go. */
 const SELECT_ALL_LIMIT = 1000;
+const SELECT_ALL_PAGES_MAX = 20;
 
 @Component({
   selector: 'nxs-trash-list',
@@ -193,10 +200,21 @@ export class NxsTrashListComponent {
    */
   readonly pageSize = input(0, { transform: numberAttribute });
   protected readonly pageSizes = inject(PageSizeService);
-  /** The size in use: the one the page passed, or the shared one. */
-  protected readonly size = computed(() =>
-    this.pageSize() > 0 ? this.pageSize() : this.pageSizes.size(),
+  /** A size the user chose over a fixed `pageSize`; `null` follows the input. */
+  private readonly chosenSize = linkedSignal<number, number | null>({
+    source: () => this.pageSize(),
+    computation: () => null,
+  });
+  /** The size in use: the user's choice, else the one the page passed, else the shared one. */
+  protected readonly size = computed(
+    () => this.chosenSize() ?? (this.pageSize() > 0 ? this.pageSize() : this.pageSizes.size()),
   );
+
+  /** The "Items per page" select: a fixed `pageSize` is changed here, the shared size elsewhere. */
+  protected setSize(size: number): void {
+    if (this.pageSize() > 0) this.chosenSize.set(size);
+    else this.pageSizes.set(size);
+  }
   /** The layout shown first; the user can switch. */
   readonly initialView = input<NxsTrashListView>('table');
   /** Called with a document when the user opens it. Without it, documents do not open. */
@@ -307,19 +325,42 @@ export class NxsTrashListComponent {
   protected readonly selectEveryItem = (): Observable<readonly string[]> => {
     const request = this.request();
     const field = COLUMNS.find((column) => column.key === request.sort.key)?.field;
-    return this.trash
-      .searchTrash({
-        fullText: request.filters.fullText,
-        path: request.filters.path,
-        author: request.filters.author,
-        sizeRanges: request.filters.sizeRanges,
-        sortBy: field ?? 'dc:created',
-        sortOrder: request.sort.direction,
-        pageSize: SELECT_ALL_LIMIT,
-        currentPageIndex: 0,
-      })
-      .pipe(map((list) => list.entries.map((entry) => entry.uid)));
+    const fetchPage = (pageIndex: number) =>
+      this.trash
+        .searchTrash({
+          fullText: request.filters.fullText,
+          path: request.filters.path,
+          author: request.filters.author,
+          sizeRanges: request.filters.sizeRanges,
+          sortBy: field ?? 'dc:created',
+          sortOrder: request.sort.direction,
+          pageSize: SELECT_ALL_LIMIT,
+          currentPageIndex: pageIndex,
+        })
+        .pipe(map((list) => ({ list, pageIndex })));
+    // Every page is read; a trash past SELECT_ALL_PAGES_MAX pages fails the request rather than
+    // selecting a part of it and calling it all.
+    return fetchPage(0).pipe(
+      expand(({ list, pageIndex }) => {
+        if (!list.isNextPageAvailable) return EMPTY;
+        if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
+          return throwError(() => new Error('select-all: the trash is larger than the limit'));
+        }
+        return fetchPage(pageIndex + 1);
+      }),
+      reduce((all, { list }) => [...all, ...(list.entries ?? [])], [] as NuxeoDocument[]),
+      map((docs) => {
+        this.remember(docs);
+        return docs.map((doc) => doc.uid);
+      }),
+    );
   };
+
+  /** Every document seen, by id, so an action reaches the selection on pages no longer on screen. */
+  private readonly seen = new Map<string, NuxeoDocument>();
+  private remember(docs: readonly NuxeoDocument[]): void {
+    for (const doc of docs) this.seen.set(doc.uid, doc);
+  }
 
   /** `true` searches again without the loader, after an action, so the rows do not flash. */
   private readonly reload$ = new Subject<boolean>();
@@ -335,6 +376,12 @@ export class NxsTrashListComponent {
   }));
 
   constructor() {
+    // Another search or order is another set of rows: what was selected in the last one is not.
+    effect(() => {
+      this.filters();
+      this.sort();
+      untracked(() => this.selectedIds.set([]));
+    });
     merge(
       toObservable(this.request).pipe(map((request) => ({ request, quiet: false }))),
       // Quiet only when nothing is loading: a refresh that arrives during a filter or page search
@@ -420,8 +467,9 @@ export class NxsTrashListComponent {
           list.isNextPageAvailable ??
             (total >= 0 ? (this.pageIndex() + 1) * this.size() < total : all.length >= this.size()),
         );
-        const shown = new Set(entries.map((doc) => doc.uid));
-        this.selectedIds.update((ids) => ids.filter((id) => shown.has(id)));
+        // The selection reaches across pages, so a new page keeps it; it ends with a different
+        // search (see the effect in the constructor), an action, or Clear selection.
+        this.remember(entries);
         this.report();
       });
   }
@@ -591,8 +639,9 @@ export class NxsTrashListComponent {
   }
 
   private selectedDocuments(): NuxeoDocument[] {
-    const selected = this.selected();
-    return this.documents().filter((doc) => selected.has(doc.uid));
+    return this.selectedIds()
+      .map((id) => this.seen.get(id))
+      .filter((doc): doc is NuxeoDocument => doc !== undefined);
   }
 
   /** Runs `step` for every document at once and reports which succeeded, never failing itself. */

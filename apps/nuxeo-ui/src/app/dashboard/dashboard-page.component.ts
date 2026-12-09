@@ -19,7 +19,9 @@ import {
   DocumentDetailService,
   TaskService,
   CollectionService,
+  DOC_TYPE_ICONS,
   MISSING_FILE_ICON,
+  isFolderishDocument,
   docTypeIcon,
   docTypeLabel,
   fileExtensionIcon,
@@ -258,9 +260,22 @@ export class DashboardPageComponent {
     });
   }
 
-  /** The icon by the file's extension where there is one Satori has, the type's icon otherwise. */
+  /**
+   * The icon by the file's own name where the type holds a file and Satori has an icon for it, the
+   * type's icon otherwise. A title is a label, not a filename, so the blob's name is read first; a
+   * folder or a type with an icon of its own (a Note, a Collection) keeps that icon.
+   */
   docIcon(doc: NuxeoDocument): string {
-    const byExtension = fileExtensionIcon(doc.title);
+    const holdsFile = ['File', 'Picture', 'Video', 'Audio'].includes(doc.type);
+    if (isFolderishDocument(doc) || (!holdsFile && doc.type in DOC_TYPE_ICONS)) {
+      return docTypeIcon(doc.type);
+    }
+    const blob = doc.properties?.['file:content'];
+    const blobName =
+      typeof blob === 'object' && blob !== null ? (blob as { name?: unknown }).name : undefined;
+    const byExtension = fileExtensionIcon(
+      typeof blobName === 'string' && blobName ? blobName : doc.title,
+    );
     return byExtension && byExtension !== MISSING_FILE_ICON ? byExtension : docTypeIcon(doc.type);
   }
 

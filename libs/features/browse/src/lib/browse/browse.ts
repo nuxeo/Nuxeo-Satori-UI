@@ -61,14 +61,16 @@ import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { forkJoin, of, Subject, timer, EMPTY, type Observable } from 'rxjs';
+import { forkJoin, of, Subject, throwError, timer, EMPTY, type Observable } from 'rxjs';
 import {
   catchError,
   debounceTime,
   distinctUntilChanged,
+  expand,
   filter,
   finalize,
   map,
+  reduce,
   switchMap,
 } from 'rxjs/operators';
 
@@ -244,8 +246,9 @@ const SHARED_DOCUMENT_STORAGE_KEY = 'nxs.sharedDocumentPath';
  */
 export const FILTER_DEBOUNCE_MS = 250;
 
-/** The most items "Select all items" takes from a folder in one go. */
+/** How many rows "Select all items" asks for at a time, and the most pages it will read. */
 const SELECT_ALL_LIMIT = 1000;
+const SELECT_ALL_PAGES_MAX = 20;
 
 @Component({
   selector: 'lib-browse',
@@ -1384,21 +1387,47 @@ export class BrowseComponent {
     return [{ sortBy: field, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }];
   }
 
-  /** The list's selection, written back to the shared service with each document's title and type. */
+  /** Title and type of items selected from pages other than the one on screen. */
+  private readonly offPageDocs = new Map<string, { title: string; type: string }>();
+
   /**
    * The ids of everything in the folder, across every page and in the order on screen, for the
-   * list's "Select all items". Up to a limit, as Search's "Select all results" is.
+   * list's "Select all items". Every page is read, SELECT_ALL_LIMIT rows at a time; a folder past
+   * SELECT_ALL_PAGES_MAX pages fails the request, so a part of it is never reported as all of it.
    */
-  readonly selectEveryItem = (): Observable<readonly string[]> =>
-    this.browseService
-      .getBrowseFolderContents(
-        this.currentNuxeoPath,
-        SELECT_ALL_LIMIT,
-        { currentPageIndex: 0, sort: this.serverSort() },
-        this.currentFilters(),
-      )
-      .pipe(map((contents) => contents.entries.map((entry) => entry.uid)));
+  readonly selectEveryItem = (): Observable<readonly string[]> => {
+    const path = this.currentNuxeoPath;
+    const sort = this.serverSort();
+    const filters = this.currentFilters();
+    const fetchPage = (pageIndex: number) =>
+      this.browseService
+        .getBrowseFolderContents(
+          path,
+          SELECT_ALL_LIMIT,
+          { currentPageIndex: pageIndex, sort },
+          filters,
+        )
+        .pipe(map((contents) => ({ contents, pageIndex })));
+    return fetchPage(0).pipe(
+      expand(({ contents, pageIndex }) => {
+        if (!contents.hasNextPage) return EMPTY;
+        if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
+          return throwError(() => new Error('select-all: the folder is larger than the limit'));
+        }
+        return fetchPage(pageIndex + 1);
+      }),
+      reduce((all, { contents }) => [...all, ...contents.entries], [] as NuxeoDocument[]),
+      map((docs) => {
+        this.offPageDocs.clear();
+        for (const doc of docs) {
+          this.offPageDocs.set(doc.uid, { title: doc.title ?? doc.uid, type: doc.type });
+        }
+        return docs.map((doc) => doc.uid);
+      }),
+    );
+  };
 
+  /** The list's selection, written back to the shared service with each document's title and type. */
   onListSelectionChange(ids: readonly string[]): void {
     const next = new Set(ids);
     const current = this.selectionService.selectedIds();
@@ -1408,7 +1437,8 @@ export class BrowseComponent {
     for (const id of ids) {
       if (current.has(id)) continue;
       const doc = this.entries().find((entry) => entry.uid === id);
-      this.selectionService.toggle(id, doc?.title ?? id, null, doc?.type);
+      const known = doc ? { title: doc.title, type: doc.type } : this.offPageDocs.get(id);
+      this.selectionService.toggle(id, known?.title ?? id, null, known?.type);
     }
   }
 

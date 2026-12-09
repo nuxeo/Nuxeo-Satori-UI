@@ -21,14 +21,14 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatCheckboxModule, type MatCheckboxChange } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatSortModule, type Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { merge, type Observable } from 'rxjs';
+import { merge, type Observable, type Subscription } from 'rxjs';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
   DOC_TYPE_ICONS,
@@ -371,6 +371,8 @@ export class NxsDocumentListComponent {
   private readonly activeId = signal<string | null>(null);
   /** "Select all items" is fetching the ids of every page. */
   protected readonly selectingAll = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
+  private pendingAll: Subscription | null = null;
   private readonly scopeMenu = viewChild(MatMenuTrigger);
   private readonly selectionMessages = inject(SelectionMessageService);
   /**
@@ -467,14 +469,27 @@ export class NxsDocumentListComponent {
   constructor() {
     // The words about the selection go to whatever bar shows them, in the language of the moment.
     effect(() => {
+      // Read the catalogue signal too, so a language switch re-words a selection that did not change.
+      this.translations();
       const message = this.selectionMessage();
       const text = message ? this.translate.instant(message.key, message.params) : null;
       untracked(() => this.selectionMessages.message.set(text));
     });
-    inject(DestroyRef).onDestroy(() => this.selectionMessages.message.set(null));
-    // Nothing selected, however it was cleared, leaves no scope behind.
+    this.destroyRef.onDestroy(() => this.selectionMessages.message.set(null));
+    // Nothing selected, however it was cleared, leaves no scope behind, and no answer still on its
+    // way is allowed to select into the new context (the page clears the selection when it moves).
     effect(() => {
-      if (this.selectedIds().length === 0) untracked(() => this.scope.set(null));
+      if (this.selectedIds().length === 0) {
+        untracked(() => {
+          this.scope.set(null);
+          this.cancelSelectAll();
+        });
+      }
+    });
+    // A different result set (another folder, a new search) makes a pending "all items" stale.
+    effect(() => {
+      this.totalSize();
+      untracked(() => this.cancelSelectAll());
     });
 
     // A new page starts at its first row, so the Tab stop is never left past the end of a shorter
@@ -544,11 +559,20 @@ export class NxsDocumentListComponent {
 
   /** Moves focus to the pager, the target of the "Skip to pagination" button. */
   protected skipToPagination(): void {
-    this.host.nativeElement
-      .querySelector<HTMLElement>(
-        'nxs-pager button:not([disabled]), nxs-pager mat-select, nxs-pager button[aria-disabled="true"]',
-      )
-      ?.focus();
+    const target = this.host.nativeElement.querySelector<HTMLElement>(
+      'nxs-pager button:not([disabled]), nxs-pager mat-select, nxs-pager button[aria-disabled="true"]',
+    );
+    if (target) {
+      target.focus();
+      return;
+    }
+    // A one-page list without a size select has only disabled buttons, so the pager itself takes
+    // focus, or the skip link would do nothing.
+    const pager = this.host.nativeElement.querySelector<HTMLElement>('nxs-pager');
+    if (pager) {
+      pager.setAttribute('tabindex', '-1');
+      pager.focus();
+    }
   }
 
   protected isSelected(doc: NuxeoDocument): boolean {
@@ -714,19 +738,29 @@ export class NxsDocumentListComponent {
     const fetch = this.selectAllItems();
     if (!fetch || this.selectingAll()) return;
     this.selectingAll.set(true);
-    fetch().subscribe({
-      next: (ids) => {
-        this.rangeBase = new Set(ids);
-        this.commit(new Set(ids));
-        this.scope.set('all');
-        this.selectingAll.set(false);
-      },
-      error: () => this.selectingAll.set(false),
-    });
+    this.pendingAll = fetch()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (ids) => {
+          this.rangeBase = new Set(ids);
+          this.commit(new Set(ids));
+          this.scope.set('all');
+          this.selectingAll.set(false);
+        },
+        error: () => this.selectingAll.set(false),
+      });
+  }
+
+  /** Drops a "Select all items" request still in flight, so a late answer selects nothing. */
+  private cancelSelectAll(): void {
+    this.pendingAll?.unsubscribe();
+    this.pendingAll = null;
+    this.selectingAll.set(false);
   }
 
   /** Clears the whole selection, on every page. */
   protected clearSelection(): void {
+    this.cancelSelectAll();
     this.rangeBase = new Set();
     this.commit(new Set());
     this.scope.set(null);
