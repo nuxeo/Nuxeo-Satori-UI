@@ -235,11 +235,11 @@ export const GroupedWithLastEntriesHidden: Story = {
 
 /** The header bar with a selected document: Show details is a toggle, and so is Notify Me. */
 const TOGGLE_TOOLBAR: readonly NxsToolbarAction[] = [
-  { id: 'app.toolbar.copyLink', label: 'Copy link', icon: 'copy' },
+  { id: 'acme.toolbar.copyLink', label: 'Copy link', icon: 'copy' },
   { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'add_list' },
-  { id: 'app.toolbar.preview', label: 'Preview', icon: 'view' },
-  { id: 'app.toolbar.details', label: 'Show details', icon: 'panel_open', pressed: false },
-  { id: 'app.toolbar.download', label: 'Download', icon: 'download', overflow: true },
+  { id: 'acme.toolbar.preview', label: 'Preview', icon: 'view' },
+  { id: 'acme.toolbar.details', label: 'Show details', icon: 'panel_open', pressed: false },
+  { id: 'acme.toolbar.download', label: 'Download', icon: 'download', overflow: true },
   {
     id: 'app.toolbar.subscribe',
     label: 'Notify Me',
@@ -287,7 +287,7 @@ export const Toggle: Story = {
     await userEvent.click(details);
     await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
     await expect(args.selected).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'app.toolbar.details', pressed: false }),
+      expect.objectContaining({ id: 'acme.toolbar.details', pressed: false }),
     );
     details.focus();
     await userEvent.keyboard('{Enter}');
