@@ -42,6 +42,12 @@ export const usageImport = `import {
 
 <Source language="typescript" dark code={usageImport} />
 
+List `provideNxsViewerFullscreenOverlays()` in the **application's root** providers. In browser
+full screen only the viewer is shown, and the overlay container (tooltips, the More menu, a
+property's select panel) sits outside it at the end of `<body>`; this provider moves it into the
+viewer while it is full screen. `Overlay` is a root singleton, so a route's providers do not reach
+it.
+
 List `provideNxsViewerLauncher()` once where the entry points and the page hosting the viewer both
 see it, a route's or the app's providers, so they share one launcher. An entry point opens the
 viewer with the files visible on its page. The launcher leaves folders
@@ -147,7 +153,9 @@ container; without it the canvas is Material's surface container.
   modifier is held, or a property is being edited. When focus is in the file area and it scrolls
   sideways (a zoomed page wider than the screen), they pan it instead.
 - **Focus stays in the viewer.** When stepping removes what had focus (a thumbnail, as the Pages
-  column closes), focus comes back to the screen, so Escape and the arrows still reach it.
+  column closes), or a control disables itself under focus (Next page on the last page, Zoom out
+  at 25%), focus comes back to the screen, so Escape and the arrows still reach it. Focus in an
+  overlay outside the viewer, such as the More menu, is left where it is.
 - **Landmarks.** The file area is a region named "Document" and scrolls with the keyboard. The
   Properties panel is named "Properties", and the Pages column "Pages".
 - **Covered content.** When the Properties panel covers the whole file area (a phone), the file

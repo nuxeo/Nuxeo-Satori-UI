@@ -7,6 +7,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  afterEveryRender,
   afterNextRender,
   booleanAttribute,
   computed,
@@ -166,9 +167,12 @@ export class NxsViewerComponent {
   );
   protected readonly showThumbnails = computed(() => this.paged() && this.thumbnailsOpen());
 
-  protected readonly screenLabel = computed<string>(
-    () => nxsVisibleText(this.label()) || this.translate.instant('satori-components.viewer.label'),
-  );
+  /**
+   * The host's name for the screen, or blank. The template falls back to "Document preview"
+   * through the translate pipe, which follows a catalogue that loads late or a language change; a
+   * `translate.instant()` here would keep whatever it found the first time.
+   */
+  protected readonly screenLabel = computed<string>(() => nxsVisibleText(this.label()));
 
   private readonly canStep = computed(() => ({
     previous: !this.editing() && nxsViewerStepFile(this.index(), this.count(), -1) !== null,
@@ -212,6 +216,11 @@ export class NxsViewerComponent {
     const overflow = root.style.overflow;
     root.style.overflow = 'hidden';
     afterNextRender(() => this.screen().nativeElement.focus());
+    // A control can disable itself under focus: Next page on the last page, Zoom out at 25%. The
+    // browser then drops focus to <body>, outside the viewer, where Escape and the arrows no longer
+    // reach it. After every render, focus that fell out like that comes back to the screen. Focus
+    // in an overlay outside the viewer (the title bar's More menu) is left where it is.
+    afterEveryRender(() => this.keepFocusInside());
     // A new file, however `index` changed: what belonged to the old one goes.
     effect(() => {
       this.index();
@@ -389,6 +398,16 @@ export class NxsViewerComponent {
       },
       { injector: this.injector },
     );
+  }
+
+  private keepFocusInside(): void {
+    const screen = this.screen().nativeElement;
+    const active = this.document.activeElement;
+    const lost =
+      !active ||
+      active === this.document.body ||
+      (screen.contains(active) && (active as HTMLButtonElement).disabled === true);
+    if (lost) screen.focus();
   }
 
   private ownsFullscreen(): boolean {

@@ -5,6 +5,7 @@ import {
   signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 
 import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
 import { NXS_VIEWER_NOTE_MS, NxsViewerComponent } from './viewer.component';
@@ -152,6 +153,35 @@ describe('NxsViewerComponent', () => {
     host.label.set('Invoice.pdf');
     await render();
     expect(screen().getAttribute('aria-label')).toBe('Invoice.pdf');
+  });
+
+  it('follows a language change in its fallback name', async () => {
+    const translate = TestBed.inject(TranslateService);
+    const before = translate.getCurrentLang() ?? 'en';
+    translate.setTranslation(
+      'fr',
+      { 'satori-components.viewer.label': 'Aperçu du document' },
+      true,
+    );
+    translate.use('fr');
+    await render();
+    expect(screen().getAttribute('aria-label')).toBe('Aperçu du document');
+    translate.use(before);
+    await render();
+    expect(screen().getAttribute('aria-label')).toBe('Document preview');
+  });
+
+  it('brings focus back to the screen when the focused control disables itself', async () => {
+    const next = controlsButton('Next page');
+    next.focus();
+    for (let step = 0; step < 3; step += 1) {
+      next.click();
+      await render();
+    }
+    expect(next.disabled).toBe(true);
+    expect(document.activeElement).toBe(screen());
+    press('Escape', document.activeElement as HTMLElement);
+    expect(host.closes).toBe(1);
   });
 
   it('stops the page behind from scrolling while open, and gives it back on close', async () => {

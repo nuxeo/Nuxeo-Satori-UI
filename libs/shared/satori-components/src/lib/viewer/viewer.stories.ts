@@ -1,8 +1,9 @@
-import { moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
+import { applicationConfig, moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
 import { NxsViewerComponent } from './viewer.component';
+import { provideNxsViewerFullscreenOverlays } from './viewer-fullscreen-overlays';
 import {
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
@@ -59,6 +60,8 @@ const meta: Meta<NxsViewerComponent> = {
   component: NxsViewerComponent,
   tags: ['autodocs'],
   decorators: [
+    // As the app lists it at its root: tooltips stay visible in browser full screen.
+    applicationConfig({ providers: [provideNxsViewerFullscreenOverlays()] }),
     moduleMetadata({
       imports: [
         NxsViewerTitleBarDirective,
@@ -216,6 +219,11 @@ export const KeyboardContract: Story = {
     await expect(canvas.getByRole('button', { name: 'Full screen' })).toHaveFocus();
     await user.tab();
     await expect(nextFile).toHaveFocus();
+    // Next page disables itself on the last page; focus comes back to the screen, not <body>.
+    canvas.getByRole('button', { name: 'Next page' }).focus();
+    for (let step = 0; step < 4; step += 1) await user.keyboard('{Enter}');
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled());
+    await waitFor(() => expect(dialog).toHaveFocus());
     // Stepping from a focused thumbnail closes the Pages column under it. Focus comes back to the
     // screen, so Escape still reaches the viewer.
     await user.click(canvas.getByRole('button', { name: 'Page thumbnails' }));

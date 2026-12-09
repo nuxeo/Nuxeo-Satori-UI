@@ -149,6 +149,7 @@ export {
   type NxsViewerOpenRequest,
   type NxsViewerSession,
 } from './lib/viewer/viewer-launcher.service';
+export { provideNxsViewerFullscreenOverlays } from './lib/viewer/viewer-fullscreen-overlays';
 export { nxsViewerFileList, type NxsViewerFileList } from './lib/viewer/viewer-math';
 export {
   NXS_PERMISSIONS_PANEL_ID,

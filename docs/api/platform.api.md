@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-228 exported symbol(s).
+229 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -4025,6 +4025,7 @@ function provideNxsComponents(): EnvironmentProviders;
 function provideNxsTagWrites(): Provider;
 function provideNxsThumbnailCache(): Provider;
 function provideNxsToast(): Provider;
+function provideNxsViewerFullscreenOverlays(): Provider;
 function provideNxsViewerLauncher(): Provider;
 ```
 
