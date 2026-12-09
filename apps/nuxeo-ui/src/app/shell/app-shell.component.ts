@@ -801,7 +801,6 @@ export class AppShellComponent implements OnDestroy {
     if (event.defaultPrevented || this.platformNavCollapsed()) return;
     if (event instanceof KeyboardEvent && event.isComposing) return;
     event.preventDefault();
-    event.stopPropagation();
     this.platformNavState.toggleCollapsed();
     const trigger = window.matchMedia('(max-width: 675px)').matches
       ? this.mobileNavigationTrigger?.nativeElement
@@ -816,7 +815,6 @@ export class AppShellComponent implements OnDestroy {
       this.closePlatformNavigation(event);
       return;
     }
-    event.stopPropagation();
     this.closeSearch();
   }
 

@@ -1,10 +1,13 @@
 import { signal, ViewContainerRef } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { SearchAggregationService } from '@nuxeo/satori-platform/nuxeo-client';
-import { NxsColumnPickerComponent } from '@nuxeo/satori-platform/components';
+import {
+  NxsColumnPickerComponent,
+  NxsRichTooltipComponent,
+} from '@nuxeo/satori-platform/components';
 
 import { appConfig } from '../app.config';
 import { AuthService } from '../auth/auth.service';
@@ -270,6 +273,48 @@ describe('AppShellComponent — search return navigation', () => {
     shell.onSearchEscape(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(closeSearch).toHaveBeenCalledTimes(1);
   });
+
+  for (const expanded of [false, true]) {
+    it(`dismisses a hovered tooltip from Search with navigation ${expanded ? 'expanded' : 'collapsed'}`, fakeAsync(() => {
+      const fixture = TestBed.createComponent(AppShellComponent);
+      const shell = fixture.componentInstance;
+      finishNavigation('/collections/example');
+      fixture.detectChanges();
+      if (expanded) shell.togglePlatformNav();
+      fixture.detectChanges();
+      const closeSearch = spyOn(shell, 'closeSearch');
+      const content = fixture.nativeElement.querySelector(
+        'sat-platform-nav-main-content',
+      ) as HTMLElement;
+      const tooltip = fixture.componentRef.injector
+        .get(ViewContainerRef)
+        .createComponent(NxsRichTooltipComponent);
+      tooltip.setInput('heading', 'About');
+      tooltip.setInput('content', 'Collection details');
+      tooltip.setInput('triggerLabel', 'About');
+      content.appendChild(tooltip.location.nativeElement);
+      tooltip.changeDetectorRef.detectChanges();
+      const input = content.querySelector('#global-header-search-input') as HTMLInputElement;
+      input.focus();
+      tooltip.location.nativeElement.dispatchEvent(
+        new PointerEvent('pointerenter', { pointerType: 'mouse' }),
+      );
+      tick(200);
+      tooltip.changeDetectorRef.detectChanges();
+      expect(
+        tooltip.location.nativeElement.querySelector('.nxs-rich-tooltip__panel'),
+      ).not.toBeNull();
+      expect(document.activeElement).toBe(input);
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      tooltip.changeDetectorRef.detectChanges();
+      expect(tooltip.location.nativeElement.querySelector('.nxs-rich-tooltip__panel')).toBeNull();
+      expect(shell.platformNavCollapsed()).toBeTrue();
+      expect(closeSearch).toHaveBeenCalledTimes(expanded ? 0 : 1);
+      tooltip.destroy();
+    }));
+  }
 
   for (const mobile of [false, true]) {
     it(`restores focus to the ${mobile ? 'mobile' : 'desktop'} navigation trigger`, () => {

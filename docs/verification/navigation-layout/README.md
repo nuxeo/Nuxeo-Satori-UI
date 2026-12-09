@@ -1,7 +1,7 @@
 # Navigation layout and Escape follow-up
 
 Verified on 9 December 2026 in the isolated preview at `http://localhost:4206`, on
-`fix/nxsat-820-navigation-overlap`, based on PR commit `de8134a9f` (integration base `f7b0e52f3`).
+`fix/nxsat-820-navigation-overlap`, based on PR commit `d1e0aa819` (integration base `f7b0e52f3`).
 The browser report records that base plus the working-tree files exercised before committing the review fixes.
 This is a separate app-shell follow-up to #706, targeting `integration/nxsat-ux`.
 
@@ -34,7 +34,7 @@ Department, new search scopes, search APIs and result components are outside thi
   does not also close navigation. Mobile backdrop dismissal, Escape, focus restoration, Search
   Escape priority, IME Escape, Dashboard selection, resizing and reduced motion pass.
 - `npx nx affected -t lint build test --base=origin/integration/nxsat-ux --parallel=3 --outputStyle=static`
-  passed. The application suite passed **771 ChromeHeadless tests**, including nine new
+  passed. The application suite passed **773 ChromeHeadless tests**, including eleven new
   navigation dismissal/focus/composition regressions. The shared component suite passed 2,215 tests,
   including two new picker Escape tests. Existing lint and build warnings remain.
 - Changed-SCSS stylelint and the repository pre-PR scan passed.
@@ -44,7 +44,7 @@ Department, new search scopes, search APIs and result components are outside thi
 [Reproduction instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) ·
 [Browser report with all case measurements](report.json)
 
-The full local capture is in `output/headless-audit/navigation-review-fixed` (38 screenshots);
+The full local capture is in `output/headless-audit/navigation-review-final` (38 screenshots);
 representative screenshots are committed below. The literal markup in document titles is
 intentional fixture data used to verify escaped text rendering.
 
@@ -55,6 +55,11 @@ pre-fix browser run reproduced picker dismissal failures at 1440px and 676px. Af
 shared picker and using a workspace container query, all 12 cases passed. The expanded audit
 checks picker dismissal/focus, Search and Clear clicks, Settings, actual filter dismissal,
 and absence of renderer errors before reporting success.
+
+A second Copilot round found that shell propagation stops prevented a hovered About tooltip
+from closing while focus was in Search. Two real-component Chrome regressions reproduced this
+with navigation expanded and collapsed; both pass after removing the propagation stops.
+The navigation guards still prevent duplicate dismissal, and all 12 browser cases pass.
 
 ![Narrow desktop Search header without overlapping actions](desktop-narrow.png)
 
