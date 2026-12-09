@@ -491,7 +491,13 @@ describe('NxsCommentsComponent', () => {
         'textarea[id$="-edit-c1"]',
       ) as HTMLTextAreaElement;
       await type(again, 'Changed my mind');
-      again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      again.dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(true);
       await settle();
       expect(el().querySelector('textarea[id$="-edit-c1"]')).toBeNull();
       expect(texts('.nxs-comments__text')[0]).toBe('First comment');

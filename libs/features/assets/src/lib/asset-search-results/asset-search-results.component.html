@@ -137,7 +137,7 @@
             class="col-panel-backdrop"
             [attr.aria-label]="'assets.asset-search-results.close-column-picker' | translate"
             (click)="closeColumnPanel()"
-            (keydown.escape)="closeColumnPanel()"
+            (keydown.escape)="$event.preventDefault(); closeColumnPanel()"
           ></button>
           <div class="col-panel">
             <p class="col-panel-title">

@@ -125,6 +125,23 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
     await render();
   });
 
+  it('consumes column backdrop Escape so the shell does not also close navigation', async () => {
+    component.viewMode.set('list');
+    component.columnPanelOpen.set(true);
+    await render();
+    const backdrop = el().querySelector<HTMLButtonElement>('.col-panel-backdrop');
+    expect(backdrop).not.toBeNull();
+    const escape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    backdrop?.dispatchEvent(escape);
+    await render();
+    expect(escape.defaultPrevented).toBe(true);
+    expect(component.columnPanelOpen()).toBe(false);
+  });
+
   it('turns each result into a card the grid can draw', async () => {
     expect(cardNames()).toEqual(['Beach.png', 'Mountain.png']);
   });

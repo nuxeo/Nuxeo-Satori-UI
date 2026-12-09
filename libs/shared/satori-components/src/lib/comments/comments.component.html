@@ -217,7 +217,7 @@
           (input)="editText.set(textOf($event))"
           (keydown.control.enter)="$event.preventDefault(); saveEdit(comment, parent)"
           (keydown.meta.enter)="$event.preventDefault(); saveEdit(comment, parent)"
-          (keydown.escape)="cancelEdit()"
+          (keydown.escape)="$event.preventDefault(); cancelEdit()"
         ></textarea>
       </mat-form-field>
       <button

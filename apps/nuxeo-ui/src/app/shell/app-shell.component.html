@@ -77,7 +77,10 @@
   </sat-platform-nav>
 
   <sat-platform-nav-main-content>
-    <sat-app-header [class.search-expanded]="searchExpanded()">
+    <sat-app-header
+      [class.search-expanded]="searchExpanded()"
+      [class.has-page-title]="!!pageHeader.template()"
+    >
       <button
         #mobileNavigationTrigger
         type="button"

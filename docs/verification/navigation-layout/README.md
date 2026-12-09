@@ -1,7 +1,7 @@
 # Navigation layout and Escape follow-up
 
 Verified on 9 December 2026 in the isolated preview at `http://localhost:4206`, on
-`fix/nxsat-820-navigation-overlap`, based on PR commit `d1e0aa819` (integration base `f7b0e52f3`).
+`fix/nxsat-820-navigation-overlap`, based on PR commit `48e019ed1` (integration base `f7b0e52f3`).
 The browser report records that base plus the working-tree files exercised before committing the review fixes.
 This is a separate app-shell follow-up to #706, targeting `integration/nxsat-ux`.
 
@@ -44,7 +44,7 @@ Department, new search scopes, search APIs and result components are outside thi
 [Reproduction instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) ·
 [Browser report with all case measurements](report.json)
 
-The full local capture is in `output/headless-audit/navigation-review-final` (38 screenshots);
+The full local capture is in `output/headless-audit/navigation-editors-final` (48 screenshots);
 representative screenshots are committed below. The literal markup in document titles is
 intentional fixture data used to verify escaped text rendering.
 
@@ -60,6 +60,19 @@ A second Copilot round found that shell propagation stops prevented a hovered Ab
 from closing while focus was in Search. Two real-component Chrome regressions reproduced this
 with navigation expanded and collapsed; both pass after removing the propagation stops.
 The navigation guards still prevent duplicate dismissal, and all 12 browser cases pass.
+
+A third round reproduced collection-rename Escape also closing navigation. The collection
+editor, comment editor and Assets column-picker backdrop now prevent the event's default while
+allowing it to bubble for document-level tooltip dismissal. Their three regression tests fail
+before the fix and pass after it. The browser audit exercises the real collection editor inside
+the shell at every desktop width, checking cancellation without an update, unchanged title,
+expanded navigation, pencil focus, and clickable Save/Cancel controls. It also exposed a narrow
+editable-title overlap with global Search; the title and Search now occupy separate rows when
+space is limited, and the editor input can shrink.
+
+![Collection rename controls remain accessible at narrow desktop width](collection-editing.png)
+
+![Escape cancels renaming and keeps desktop navigation expanded](collection-escape.png)
 
 ![Narrow desktop Search header without overlapping actions](desktop-narrow.png)
 

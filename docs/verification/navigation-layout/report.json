@@ -1,13 +1,21 @@
 {
   "mode": "deterministic API fixture UI audit; NOT live-server integration or persistence proof",
-  "phase": "navigation-review-final",
+  "phase": "navigation-editors-final",
   "fixtureRole": "user",
   "baseURL": "http://127.0.0.1:4206",
-  "startedAt": "2026-12-09T13:58:39.727Z",
-  "head": "d1e0aa8196e37ead69a23d095e9820f167426670",
+  "startedAt": "2026-12-09T14:22:02.491Z",
+  "head": "48e019ed149d21ca3b4ffb0ec3313d89e73d8734",
   "worktreeChanges": [
-    "apps/nuxeo-ui/src/app/shell/app-shell-search-navigation.spec.ts",
-    "apps/nuxeo-ui/src/app/shell/app-shell.component.ts"
+    "apps/nuxeo-ui/e2e/nxsat-820-design-audit.mjs",
+    "apps/nuxeo-ui/src/app/shell/app-shell.component.html",
+    "apps/nuxeo-ui/src/app/shell/app-shell.component.scss",
+    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.html",
+    "libs/features/assets/src/lib/asset-search-results/asset-search-results.component.spec.ts",
+    "libs/features/collections/src/lib/collection-title/collection-title.html",
+    "libs/features/collections/src/lib/collection-title/collection-title.scss",
+    "libs/features/collections/src/lib/collection-title/collection-title.spec.ts",
+    "libs/shared/satori-components/src/lib/comments/comments.component.html",
+    "libs/shared/satori-components/src/lib/comments/comments.component.spec.ts"
   ],
   "cases": [
     {
@@ -18,13 +26,15 @@
       "screenshots": [
         "light-1440-search.png",
         "light-1440-navigation-push-or-overlay.png",
-        "light-1440-navigation-escape-closed.png"
+        "light-1440-navigation-escape-closed.png",
+        "light-1440-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -88,6 +98,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -107,11 +122,6 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -343,6 +353,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -438,13 +470,15 @@
       "screenshots": [
         "light-1024-search.png",
         "light-1024-navigation-push-or-overlay.png",
-        "light-1024-navigation-escape-closed.png"
+        "light-1024-navigation-escape-closed.png",
+        "light-1024-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -508,11 +542,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -532,6 +561,11 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -763,6 +797,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -858,13 +914,15 @@
       "screenshots": [
         "light-768-search.png",
         "light-768-navigation-push-or-overlay.png",
-        "light-768-navigation-escape-closed.png"
+        "light-768-navigation-escape-closed.png",
+        "light-768-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -928,6 +986,11 @@
           "params": {}
         },
         {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
+        },
+        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -947,11 +1010,6 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
-        },
-        {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -1183,6 +1241,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -1278,13 +1358,16 @@
       "screenshots": [
         "light-676-search.png",
         "light-676-navigation-push-or-overlay.png",
-        "light-676-navigation-escape-closed.png"
+        "light-676-navigation-escape-closed.png",
+        "light-676-collection-editing.png",
+        "light-676-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -1603,6 +1686,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -2496,13 +2601,15 @@
       "screenshots": [
         "dark-1440-search.png",
         "dark-1440-navigation-push-or-overlay.png",
-        "dark-1440-navigation-escape-closed.png"
+        "dark-1440-navigation-escape-closed.png",
+        "dark-1440-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -2821,6 +2928,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -2916,13 +3045,15 @@
       "screenshots": [
         "dark-1024-search.png",
         "dark-1024-navigation-push-or-overlay.png",
-        "dark-1024-navigation-escape-closed.png"
+        "dark-1024-navigation-escape-closed.png",
+        "dark-1024-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -3241,6 +3372,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -3336,13 +3489,15 @@
       "screenshots": [
         "dark-768-search.png",
         "dark-768-navigation-push-or-overlay.png",
-        "dark-768-navigation-escape-closed.png"
+        "dark-768-navigation-escape-closed.png",
+        "dark-768-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -3406,11 +3561,6 @@
           "params": {}
         },
         {
-          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
-          "method": "GET",
-          "params": {}
-        },
-        {
           "path": "/nuxeo/api/v1/automation/Directory.SuggestEntries",
           "method": "POST",
           "params": {}
@@ -3430,6 +3580,11 @@
             "pageSize": "50",
             "currentPageIndex": "0"
           }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-doc-5/@rendition/thumbnail",
+          "method": "GET",
+          "params": {}
         },
         {
           "path": "/nuxeo/api/v1/id/audit-doc-6/@rendition/thumbnail",
@@ -3661,6 +3816,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -3756,13 +3933,16 @@
       "screenshots": [
         "dark-676-search.png",
         "dark-676-navigation-push-or-overlay.png",
-        "dark-676-navigation-escape-closed.png"
+        "dark-676-navigation-escape-closed.png",
+        "dark-676-collection-editing.png",
+        "dark-676-collection-escape.png"
       ],
       "dialogs": [],
       "pageErrors": [],
       "failedAPI": [],
       "checks": [
-        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works."
+        "Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.",
+        "Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus."
       ],
       "fixtureRequests": [
         {
@@ -4081,6 +4261,28 @@
           "params": {
             "query": "SELECT * FROM Document WHERE ecm:primaryType = 'Favorites' AND ecm:path STARTSWITH '/default-domain/UserWorkspaces/audit-fixture-user'",
             "pageSize": "1"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/id/audit-collection",
+          "method": "GET",
+          "params": {}
+        },
+        {
+          "path": "/nuxeo/api/v1/search/pp/default_content_collection/execute",
+          "method": "GET",
+          "params": {
+            "queryParams": "audit-collection",
+            "pageSize": "50",
+            "currentPageIndex": "0"
+          }
+        },
+        {
+          "path": "/nuxeo/api/v1/search/lang/NXQL/execute",
+          "method": "GET",
+          "params": {
+            "query": "SELECT * FROM Collection WHERE ecm:isTrashed = 0 AND ecm:currentLifeCycleState != 'deleted' ORDER BY dc:modified DESC",
+            "pageSize": "200"
           }
         }
       ],
@@ -4968,5 +5170,5 @@
     }
   ],
   "failures": [],
-  "finishedAt": "2026-12-09T13:59:38.654Z"
+  "finishedAt": "2026-12-09T14:23:37.178Z"
 }

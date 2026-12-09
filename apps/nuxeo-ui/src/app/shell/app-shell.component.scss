@@ -903,6 +903,35 @@ $ai-radius: 14px;
   }
 }
 
+// Editable page titles need room for their controls as navigation narrows the
+// workspace. Put global Search on a second row before it can cover those controls.
+@container shell-workspace (max-width: 1000px) {
+  sat-app-header.has-page-title:not(.search-expanded) {
+    min-height: 112px;
+
+    .app-brand-logo,
+    sat-word-mark-logo {
+      display: none;
+    }
+
+    .app-shell-page-title {
+      position: absolute;
+      inset-inline: 56px 64px;
+      top: 8px;
+      min-width: 0;
+    }
+
+    .header-search {
+      top: 88px;
+      left: 16px;
+      right: 16px;
+      width: auto;
+      max-width: none;
+      transform: translateY(-50%);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   // Public token exposed by Satori platform-nav/_platform-nav.theme.scss.
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */

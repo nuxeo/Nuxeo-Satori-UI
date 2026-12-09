@@ -271,6 +271,16 @@ async function installFixture(context, result) {
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#e6e9ef"/><path d="M24 16h24l10 10v38H24z" fill="#fff" stroke="#657080"/><path d="M30 38h22M30 46h22M30 54h15" stroke="#657080"/></svg>',
       });
+    else if (url.pathname.endsWith('/id/audit-collection'))
+      body = {
+        uid: 'audit-collection',
+        title: 'Quarterly invoices',
+        type: 'Collection',
+        path: '/default-domain/Quarterly invoices',
+        facets: ['Collection'],
+        properties: { 'dc:title': 'Quarterly invoices', 'collection:documentIds': ['audit-doc-1'] },
+        contextParameters: { permissions: ['Read', 'WriteProperties'] },
+      };
     else if (/\/id\//.test(url.pathname))
       body = docs.find((doc) => url.pathname.endsWith(doc.uid)) ?? docs[0];
     await route.fulfill({
@@ -616,6 +626,58 @@ try {
           result.checks.push(
             'Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.',
           );
+          if (!mobile) {
+            await page.goto(baseURL + '/#/collections/audit-collection');
+            const rename = page.getByRole('button', { name: 'Rename collection', exact: true });
+            await rename.waitFor({ state: 'visible' });
+            await open();
+            await rename.click();
+            const name = page.locator('lib-collection-title input[name="name"]');
+            await name.fill('Unsaved collection name');
+            for (const label of ['Save name', 'Cancel renaming']) {
+              const control = page.getByRole('button', { name: label, exact: true });
+              await control.click({ trial: true });
+            }
+            const editorBounds = await page.locator('lib-collection-title form').boundingBox();
+            const searchBounds = await page.locator('.header-search').boundingBox();
+            check(
+              editorBounds.x + editorBounds.width <= searchBounds.x ||
+                editorBounds.y + editorBounds.height <= searchBounds.y,
+              'Collection title editor overlaps global Search',
+            );
+            if (width === 676) {
+              result.screenshots.push(
+                await screenshot(page, id + '-collection-editing', false, 'allow'),
+              );
+            }
+            await name.press('Escape');
+            await name.waitFor({ state: 'hidden' });
+            await settle();
+            check(
+              (await expanded.count()) === 1,
+              'Collection rename Escape also closed navigation',
+            );
+            check(
+              await rename.evaluate((el) => el === document.activeElement),
+              'Rename cancellation lost pencil focus',
+            );
+            check(
+              (await page.locator('lib-collection-title').innerText()).includes(
+                'Quarterly invoices',
+              ),
+              'Cancel changed the collection title',
+            );
+            check(
+              !result.fixtureRequests.some((request) => request.method === 'PUT'),
+              'Cancel sent a document update',
+            );
+            result.screenshots.push(
+              await screenshot(page, id + '-collection-escape', false, 'allow'),
+            );
+            result.checks.push(
+              'Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.',
+            );
+          }
           check(result.pageErrors.length === 0, 'Browser renderer error during navigation audit');
           result.status = 'passed';
           continue;
