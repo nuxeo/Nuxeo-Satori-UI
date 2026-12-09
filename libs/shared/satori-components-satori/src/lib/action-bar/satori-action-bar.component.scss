@@ -23,3 +23,37 @@
 .nxs-satori-action-bar__action--active {
   color: var(--mat-sys-primary);
 }
+
+// The design's divider: 1px by 32px in the outline-variant colour, which is Material's own divider
+// colour, with 8px each side — the group's 4px gap and 4px of its own, as in the design.
+.nxs-satori-action-bar__divider {
+  height: 32px;
+  margin: 0 4px;
+}
+
+// The design's menu separator: flush between the entries rather than Material's 8px above and
+// below, and outline-variant like the row's divider, where a menu's own is surface-variant.
+.nxs-satori-action-bar__menu-divider {
+  --mat-menu-divider-top-spacing: 0;
+  --mat-menu-divider-bottom-spacing: 0;
+  --mat-menu-divider-color: var(--mat-sys-outline-variant);
+}
+
+// The More actions panel, as the UX guide's "Menu (More actions, Satori Menu/Basic)": white
+// (surface-container-lowest) rather than Material's surface-container, 6px corners, a soft 24px
+// shadow, at least 206px wide, items 0 12px with a 12px icon gap. The panel is drawn in the overlay,
+// outside this component, so the rule is global; it is scoped by the panel class this bar sets and
+// only sets Material's own menu tokens.
+::ng-deep .nxs-satori-action-bar__menu {
+  --mat-menu-container-color: var(--mat-sys-surface-container-lowest);
+  --mat-menu-container-shape: 6px;
+  --mat-menu-container-elevation-shadow: 0 0 24px
+    color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent);
+  --mat-menu-item-spacing: 12px;
+  --mat-menu-item-with-icon-leading-spacing: 12px;
+  --mat-menu-item-with-icon-trailing-spacing: 12px;
+  --mat-menu-item-leading-spacing: 12px;
+  --mat-menu-item-trailing-spacing: 12px;
+
+  min-width: 206px;
+}

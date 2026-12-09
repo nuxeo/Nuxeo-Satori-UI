@@ -249,6 +249,7 @@ interface NxsActionBarView {
     readonly overflow: Signal<readonly NxsToolbarAction[]>;
     readonly ownLabel: Signal<string>;
     readonly ownMoreLabel: Signal<string>;
+    readonly dividersAfter: Signal<ReadonlySet<string>>;
     readonly tooltipOf: (action: NxsToolbarAction) => string;
     readonly extraOf: (action: NxsToolbarAction) => string;
     readonly nameOf: (action: NxsToolbarAction) => string;
@@ -560,7 +561,7 @@ class NxsAssetFacetsDrawerComponent {
 }
 class NxsAssetGridComponent {
     readonly assets: import("@angular/core").InputSignal<readonly NxsAssetCard[]>;
-    readonly selectedIds: import("@angular/core").InputSignal<readonly string[] | ReadonlySet<string>>;
+    readonly selectedIds: import("@angular/core").InputSignal<ReadonlySet<string> | readonly string[]>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly openHandler: import("@angular/core").InputSignal<((asset: NxsAssetCard) => void) | null>;
@@ -3239,6 +3240,7 @@ interface NxsToolbarAction {
     readonly disabled?: boolean;
     readonly active?: boolean;
     readonly overflow?: boolean;
+    readonly group?: string;
     }
 }
 class NxsTrashListComponent {

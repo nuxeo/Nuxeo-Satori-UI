@@ -29,6 +29,11 @@
         }
       }
     </button>
+    @if (view.dividersAfter().has(action.id)) {
+      <!-- Decorative, as in the design: the row is a group of buttons, not a menu or toolbar,
+           so a separator there would only add a stop that says nothing. -->
+      <mat-divider vertical class="nxs-document-toolbar__divider" aria-hidden="true" />
+    }
   }
 
   @if (view.overflow().length > 0) {
@@ -66,5 +71,8 @@
       }
       <span>{{ action.label }}</span>
     </button>
+    @if (view.dividersAfter().has(action.id)) {
+      <mat-divider class="nxs-document-toolbar__menu-divider" />
+    }
   }
 </mat-menu>

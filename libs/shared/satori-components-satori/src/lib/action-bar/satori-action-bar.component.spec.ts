@@ -150,4 +150,77 @@ describe('NxsSatoriActionBarComponent', () => {
     await render(ACTIONS.filter((action) => !action.overflow));
     expect(more()).toBeNull();
   });
+
+  describe('dividers', () => {
+    /** The design's header: Copy link, Preview | Show details, and a menu in two groups. */
+    const GROUPED: readonly NxsToolbarAction[] = [
+      { id: 'copy', label: 'Copy link', icon: 'link', group: 'share' },
+      { id: 'preview', label: 'Preview', icon: 'eye', group: 'share' },
+      { id: 'favourite', label: 'Favourite', overflow: true, group: 'actions' },
+      { id: 'details', label: 'Show details', icon: 'panel', group: 'view' },
+      { id: 'clipboard', label: 'Add to Clipboard', overflow: true, group: 'clipboard' },
+      { id: 'delete', label: 'Delete', overflow: true, group: 'clipboard' },
+      { id: 'permissions', label: 'Permissions', overflow: true, group: 'admin' },
+    ];
+    /** The row's buttons and dividers, in order, as `id` and `|`. */
+    const rowSequence = (): string[] =>
+      Array.from(el().querySelectorAll('[role="group"] > *')).map((node) =>
+        node.classList.contains('nxs-satori-action-bar__divider')
+          ? '|'
+          : (node.getAttribute('data-action-id') ?? 'more'),
+      );
+    const menuSequence = (): string[] =>
+      Array.from(document.querySelectorAll('.mat-mdc-menu-content > *')).map((node) =>
+        node.classList.contains('mat-divider') ? '|' : (node.getAttribute('data-action-id') ?? '?'),
+      );
+
+    afterEach(() => document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove()));
+
+    it('draws one where the row changes group, and none before the menu', async () => {
+      await render(GROUPED);
+      expect(rowSequence()).toEqual(['copy', 'preview', '|', 'details', 'more']);
+    });
+
+    it('keeps the row divider out of the accessibility tree, a decoration', async () => {
+      await render(GROUPED);
+      const dividers = el().querySelectorAll('.nxs-satori-action-bar__divider');
+      expect(dividers).toHaveLength(1);
+      expect(dividers[0].getAttribute('aria-hidden')).toBe('true');
+      expect(dividers[0].classList).toContain('mat-divider-vertical');
+    });
+
+    it('draws one where the menu changes group, as a separator, and none after the last', async () => {
+      await render(GROUPED);
+      more()?.click();
+      await render(GROUPED);
+      expect(menuSequence()).toEqual(['favourite', '|', 'clipboard', 'delete', '|', 'permissions']);
+      expect(
+        document.querySelector('.mat-mdc-menu-content .mat-divider')?.getAttribute('role'),
+      ).toBe('separator');
+    });
+
+    it("keeps the divider between groups when a group's last entry is hidden", async () => {
+      const actions = GROUPED.filter((action) => action.id !== 'delete' && action.id !== 'preview');
+      await render(actions);
+      expect(rowSequence()).toEqual(['copy', '|', 'details', 'more']);
+      more()?.click();
+      await render(actions);
+      expect(menuSequence()).toEqual(['favourite', '|', 'clipboard', '|', 'permissions']);
+    });
+
+    it('leaves one divider between the neighbours of a hidden group', async () => {
+      const actions = GROUPED.filter((action) => action.group !== 'clipboard');
+      await render(actions);
+      more()?.click();
+      await render(actions);
+      expect(menuSequence()).toEqual(['favourite', '|', 'permissions']);
+    });
+
+    it('draws none when no entry has a group', async () => {
+      more()?.click();
+      await render();
+      expect(el().querySelectorAll('.mat-divider')).toHaveLength(0);
+      expect(document.querySelectorAll('.mat-mdc-menu-content .mat-divider')).toHaveLength(0);
+    });
+  });
 });

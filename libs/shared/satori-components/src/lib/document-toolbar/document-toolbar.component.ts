@@ -1,6 +1,7 @@
 import { CdkAriaLive } from '@angular/cdk/a11y';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -28,6 +29,17 @@ export interface NxsToolbarAction {
   readonly active?: boolean;
   /** Behind the "More actions" menu rather than inline. */
   readonly overflow?: boolean;
+  /**
+   * The group this entry belongs to. A divider is drawn between two neighbouring entries of the
+   * same bar section (the row, or the More actions menu) whose groups differ. Entries without a
+   * group are in no group: no divider is drawn next to them on account of grouping.
+   *
+   * Both neighbours must have a group, and the two must differ. Neighbours are judged after the
+   * entries are split into the row and the menu, so a divider is never drawn at the start or end
+   * of a section, never twice in a row, and hiding an entry — even a group's last — keeps the
+   * divider between the groups that remain.
+   */
+  readonly group?: string;
 }
 
 /**
@@ -50,6 +62,7 @@ export interface NxsToolbarAction {
   imports: [
     CdkAriaLive,
     MatButtonModule,
+    MatDividerModule,
     MatIconModule,
     MatMenuModule,
     MatTooltipModule,

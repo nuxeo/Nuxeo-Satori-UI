@@ -22,6 +22,10 @@ your component runs it.
   "Locked by Jane Doe on May 3, 2026", is reachable from the keyboard; a click on it is refused.
 - **On state.** `active` draws an entry in the primary colour, as Web UI draws the padlock of a
   locked document. A disabled entry is never drawn as on.
+- **Groups and dividers.** Give entries a `group` and a divider is drawn wherever two neighbours'
+  groups differ: a vertical one in the row, a separator line in the menu. An entry with no group
+  draws none beside it. The row and the menu are judged apart, so none sits before "More actions",
+  and hiding an entry, even a group's last, keeps the divider between the groups that remain.
 - **No empty menu.** With nothing to overflow, no "More actions" button renders.
 - **Room for your own controls.** Content you project renders inside the group, before the actions.
 - **Addressable entries.** Each control carries its ID as `data-action-id`.
@@ -108,6 +112,16 @@ Edit, Unlock and Delete are disabled: shown, focusable for their tooltip, and in
 The **More actions open** story in the sidebar opens the menu from the keyboard. It runs only on its
 own story page, because opening a menu here would move this page's focus.
 
+### Grouped, with dividers
+
+The design's header bar: one divider in the row, between Preview and Show details, and three groups
+in the menu. The **Grouped with dividers** story in the sidebar opens the menu, so like **More
+actions open** it runs only on its own story page.
+
+With Preview and Delete, the last entries of their groups, hidden, the dividers stay:
+
+<Canvas of={DocumentToolbarStories.GroupedWithLastEntriesHidden} />
+
 ### Nothing overflows
 
 No overflow entries: no menu button.
@@ -126,5 +140,8 @@ No overflow entries: no menu button.
 - **Disabled controls.** An inline disabled button is announced as unavailable
   (`aria-disabled="true"`) and keeps focus so its tooltip can be read. A disabled menu entry is
   skipped by the arrow keys.
+- **Dividers.** The row's divider is decorative (`aria-hidden="true"`): the row is a group of
+  buttons, and a separator there would tell a screen-reader user nothing. The menu's dividers are
+  `separator`s, which a menu announces as the boundary between groups.
 - **Menu.** "More actions" says it opens a menu; **Enter** opens it with focus on the first entry,
   **Up** and **Down** move, **Escape** closes it and returns focus to the button.
