@@ -1,7 +1,7 @@
 # Navigation layout and Escape follow-up
 
 Verified on 9 December 2026 in the isolated preview at `http://localhost:4206`, on
-`fix/nxsat-820-navigation-overlap`, based on PR commit `25f273d85` (integration base `f7b0e52f3`).
+`fix/nxsat-820-navigation-overlap`, based on PR commit `778c5479e` (integration base `f7b0e52f3`).
 The browser report records that base plus the working-tree files exercised before committing the review fixes.
 This is a separate app-shell follow-up to #706, targeting `integration/nxsat-ux`.
 
@@ -34,8 +34,8 @@ Department, new search scopes, search APIs and result components are outside thi
   does not also close navigation. Mobile backdrop dismissal, Escape, focus restoration, Search
   Escape priority, IME Escape, Dashboard selection, resizing and reduced motion pass.
 - `npx nx affected -t lint build test --base=origin/integration/nxsat-ux --parallel=3 --outputStyle=static`
-  passed. The application suite passed **773 ChromeHeadless tests**, including eleven new
-  navigation dismissal/focus/composition regressions. The shared component suite passed 2,215 tests,
+  passed. The application suite passed **775 ChromeHeadless tests**, including thirteen new
+  navigation dismissal/focus/composition regressions. The shared component suite passed 2,219 tests,
   including two new picker Escape tests. Existing lint and build warnings remain.
 - Changed-SCSS stylelint and the repository pre-PR scan passed.
 - The browser uses deterministic HTTP fixtures. This verifies client layout and interactions,
@@ -44,7 +44,7 @@ Department, new search scopes, search APIs and result components are outside thi
 [Reproduction instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) ·
 [Browser report with all case measurements](report.json)
 
-The full local capture is in `output/headless-audit/navigation-assets-backdrop-verified` (58 screenshots);
+The full local capture is in `output/headless-audit/navigation-round5-fixed` (58 screenshots);
 representative screenshots are committed below. The literal markup in document titles is
 intentional fixture data used to verify escaped text rendering.
 
@@ -88,6 +88,14 @@ The picker accessible name also has a compiled English fallback for catalogue-lo
 ![Assets picker remains usable above the feature drawer at 676px](assets-picker-open.png)
 
 ![Assets picker Escape restores its opener without collapsing navigation](assets-picker-escape.png)
+
+A fifth round found two boundary cases. CDK's automatic Escape close is disabled so the Assets
+picker's consumed/IME guard owns dismissal; tests now use keyCode 27 and assert the dialog stays
+attached, followed by normal dismissal and reopening. The pre-fix browser run reproduced a
+consumed Escape detaching the dialog. Comment-edit Escape is handled by the whole composer,
+covering its textarea, Save and Cancel buttons for both comments and replies. Four shared
+component regressions and two real-component Chrome shell regressions reproduced the missed
+button cancellation/navigation collapse before the fix and pass afterward.
 
 ![Narrow desktop Search header without overlapping actions](desktop-narrow.png)
 

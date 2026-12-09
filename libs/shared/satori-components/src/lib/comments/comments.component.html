@@ -198,7 +198,11 @@
     }
   </div>
   @if (editing() === comment.id) {
-    <div class="nxs-comments__composer nxs-comments__composer--edit">
+    <div
+      class="nxs-comments__composer nxs-comments__composer--edit"
+      tabindex="-1"
+      (keydown.escape)="$event.preventDefault(); cancelEdit()"
+    >
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{
           (isReply
@@ -217,7 +221,6 @@
           (input)="editText.set(textOf($event))"
           (keydown.control.enter)="$event.preventDefault(); saveEdit(comment, parent)"
           (keydown.meta.enter)="$event.preventDefault(); saveEdit(comment, parent)"
-          (keydown.escape)="$event.preventDefault(); cancelEdit()"
         ></textarea>
       </mat-form-field>
       <button

@@ -187,12 +187,15 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
       key: 'Escape',
       bubbles: true,
       cancelable: true,
+      keyCode: 27,
       isComposing: kind === 'composition',
     });
     if (kind === 'consumed') escape.preventDefault();
     control?.dispatchEvent(escape);
     await render();
     expect(component.columnPanelOpen()).toBe(true);
+    expect(overlay().querySelector('.col-panel')).not.toBeNull();
+    expect(control?.isConnected).toBe(true);
     expect(document.activeElement).toBe(control);
     expect(escape.defaultPrevented).toBe(kind === 'consumed');
   });

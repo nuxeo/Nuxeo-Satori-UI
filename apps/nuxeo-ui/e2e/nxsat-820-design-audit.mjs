@@ -700,6 +700,31 @@ try {
               await page.waitForFunction(() =>
                 document.querySelector('.col-panel')?.contains(document.activeElement),
               );
+              if (selector === 'input[type="checkbox"]') {
+                for (const kind of ['consumed', 'composition']) {
+                  await panel
+                    .locator('input[type="checkbox"]')
+                    .first()
+                    .evaluate((el, kind) => {
+                      const event = new KeyboardEvent('keydown', {
+                        key: 'Escape',
+                        code: 'Escape',
+                        keyCode: 27,
+                        bubbles: true,
+                        cancelable: true,
+                        isComposing: kind === 'composition',
+                      });
+                      if (kind === 'consumed') event.preventDefault();
+                      el.dispatchEvent(event);
+                    }, kind);
+                  await settle();
+                  check(
+                    await panel.isVisible(),
+                    'Guarded Assets Escape detached the picker: ' + kind,
+                  );
+                  check((await expanded.count()) === 1, 'Guarded Assets Escape closed navigation');
+                }
+              }
               await panel.locator('.col-panel-actions button').last().focus();
               await page.keyboard.press('Tab');
               check(

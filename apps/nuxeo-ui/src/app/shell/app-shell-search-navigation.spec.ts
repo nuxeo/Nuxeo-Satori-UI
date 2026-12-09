@@ -2,10 +2,15 @@ import { signal, ViewContainerRef } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
-import { Subject } from 'rxjs';
-import { SearchAggregationService } from '@nuxeo/satori-platform/nuxeo-client';
+import { of, Subject } from 'rxjs';
+import {
+  DocumentDetailService,
+  SearchAggregationService,
+  type NuxeoDocumentList,
+} from '@nuxeo/satori-platform/nuxeo-client';
 import {
   NxsColumnPickerComponent,
+  NxsCommentsComponent,
   NxsRichTooltipComponent,
 } from '@nuxeo/satori-platform/components';
 
@@ -313,6 +318,84 @@ describe('AppShellComponent — search return navigation', () => {
       expect(shell.platformNavCollapsed()).toBeTrue();
       expect(closeSearch).toHaveBeenCalledTimes(expanded ? 0 : 1);
       tooltip.destroy();
+    }));
+  }
+
+  for (const buttonIndex of [0, 1]) {
+    it(`keeps navigation expanded when Escape cancels a comment from edit button ${buttonIndex}`, fakeAsync(() => {
+      const documents = TestBed.inject(DocumentDetailService);
+      spyOn(documents, 'getAllComments').and.returnValue(
+        of({
+          entries: [
+            {
+              uid: 'comment-escape',
+              title: 'Comment',
+              type: 'Comment',
+              path: '/doc/comment',
+              lastModified: '2026-12-01T00:00:00Z',
+              properties: {
+                'comment:parentId': 'doc-escape',
+                'comment:text': 'Original comment',
+                'comment:author': 'test.user',
+                'comment:creationDate': '2026-12-01T00:00:00Z',
+              },
+            },
+          ],
+          resultsCount: 1,
+          totalSize: 1,
+          currentPageSize: 1,
+          currentPageIndex: 0,
+          numberOfPages: 1,
+        } satisfies NuxeoDocumentList),
+      );
+      const update = spyOn(documents, 'updateComment');
+      const fixture = TestBed.createComponent(AppShellComponent);
+      const shell = fixture.componentInstance;
+      finishNavigation('/doc/doc-escape');
+      fixture.detectChanges();
+      shell.togglePlatformNav();
+      fixture.detectChanges();
+      const content = fixture.nativeElement.querySelector(
+        'sat-platform-nav-main-content',
+      ) as HTMLElement;
+      const comments = fixture.componentRef.injector
+        .get(ViewContainerRef)
+        .createComponent(NxsCommentsComponent);
+      comments.setInput('documentUid', 'doc-escape');
+      content.appendChild(comments.location.nativeElement);
+      comments.changeDetectorRef.detectChanges();
+      tick();
+      comments.changeDetectorRef.detectChanges();
+      const root = comments.location.nativeElement as HTMLElement;
+      const menu = root.querySelector<HTMLButtonElement>('.nxs-comments__menu');
+      expect(menu).not.toBeNull();
+      menu?.click();
+      comments.changeDetectorRef.detectChanges();
+      tick(300);
+      const edit = document.querySelector<HTMLButtonElement>('.mat-mdc-menu-panel button');
+      expect(edit).not.toBeNull();
+      edit?.click();
+      tick(500);
+      comments.changeDetectorRef.detectChanges();
+      const editor = root.querySelector('.nxs-comments__composer--edit');
+      expect(editor).not.toBeNull();
+      const control = editor?.querySelectorAll<HTMLButtonElement>('button')[buttonIndex];
+      expect(control).toBeDefined();
+      control?.focus();
+      control?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          keyCode: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      tick();
+      comments.changeDetectorRef.detectChanges();
+      expect(root.querySelector('.nxs-comments__composer--edit')).toBeNull();
+      expect(shell.platformNavCollapsed()).toBeFalse();
+      expect(update).not.toHaveBeenCalled();
+      comments.destroy();
     }));
   }
 

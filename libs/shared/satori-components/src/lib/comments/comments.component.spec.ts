@@ -474,6 +474,39 @@ describe('NxsCommentsComponent', () => {
       );
     });
 
+    it.each([
+      ['First comment', 'c1', 'Save'],
+      ['First comment', 'c1', 'Cancel'],
+      ['Another reply', 'r2', 'Save'],
+      ['Another reply', 'r2', 'Cancel'],
+    ])('consumes Escape from %s edit %s %s without saving', async (text, id, action) => {
+      await mount();
+      if (id === 'r2') {
+        el().querySelector<HTMLButtonElement>('.nxs-comments__summary')?.click();
+        await settle();
+      }
+      (await menuFor(text))[0].click();
+      await settle();
+      const box = el().querySelector<HTMLTextAreaElement>('textarea[id$="-edit-' + id + '"]');
+      expect(box).not.toBeNull();
+      await type(box as HTMLTextAreaElement, 'Unsaved edit');
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        keyCode: 27,
+        bubbles: true,
+        cancelable: true,
+      });
+      const control = button(action);
+      expect(control).toBeDefined();
+      control?.focus();
+      control?.dispatchEvent(escape);
+      await settle();
+      expect(escape.defaultPrevented).toBe(true);
+      expect(el().querySelector('.nxs-comments__composer--edit')).toBeNull();
+      expect(documents.updateComment).not.toHaveBeenCalled();
+      expect(texts('.nxs-comments__text')).toContain(text);
+    });
+
     it('leaves an edit without a request when the text is unchanged, or on Escape', async () => {
       await mount();
       (await menuFor('First comment'))[0].click();
