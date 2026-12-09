@@ -125,3 +125,66 @@ export function nxsViewerReturnFocus(
   }
   return null;
 }
+
+/** The edges `nxsViewerCovers` compares: a `DOMRect` or anything with the same four. */
+export interface NxsViewerEdges {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/**
+ * Whether `cover` (the Properties panel lying over the page) hides all of `element`. Half a pixel
+ * of slack absorbs sub-pixel layout. An element with no size is never covered: there is nothing of
+ * it to hide.
+ */
+export function nxsViewerCovers(cover: NxsViewerEdges, element: NxsViewerEdges): boolean {
+  const slack = 0.5;
+  return (
+    cover.right - cover.left > 0 &&
+    element.right - element.left > 0 &&
+    cover.left <= element.left + slack &&
+    cover.right >= element.right - slack &&
+    cover.top <= element.top + slack &&
+    cover.bottom >= element.bottom - slack
+  );
+}
+
+/** What hiding the page behind the viewer from assistive technology must leave alone. */
+function nxsViewerKeepsVisible(element: Element): boolean {
+  return (
+    ['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK', 'NOSCRIPT'].includes(element.tagName) ||
+    element.classList.contains('cdk-overlay-container') ||
+    element.hasAttribute('aria-live') ||
+    element.getAttribute('aria-hidden') === 'true'
+  );
+}
+
+/**
+ * Hides the page behind the viewer from assistive technology, and returns what puts it back.
+ *
+ * The viewer does not use `aria-modal`: Material and the CDK open a menu or a select panel in the
+ * overlay container at the end of `<body>`, outside the viewer, and a screen reader treats what is
+ * outside an `aria-modal` dialog as unavailable even while it shows. Instead, as the CDK dialog
+ * does, every sibling along the viewer's path up to `<body>` gets `aria-hidden="true"`, except the
+ * overlay container, live regions (the CDK's announcer), scripts and styles, and what is hidden
+ * already, which is left as it was. Inside the overlay container nothing is hidden: the siblings
+ * there are other overlays.
+ */
+export function nxsViewerHideBackground(element: Element): () => void {
+  const hidden: Element[] = [];
+  const body = element.ownerDocument.body;
+  for (let node: Element | null = element; node && node !== body; node = node.parentElement) {
+    const parent: Element | null = node.parentElement;
+    if (!parent || parent.closest('.cdk-overlay-container')) continue;
+    for (const sibling of Array.from(parent.children)) {
+      if (sibling === node || nxsViewerKeepsVisible(sibling)) continue;
+      sibling.setAttribute('aria-hidden', 'true');
+      hidden.push(sibling);
+    }
+  }
+  return () => {
+    for (const sibling of hidden) sibling.removeAttribute('aria-hidden');
+  };
+}

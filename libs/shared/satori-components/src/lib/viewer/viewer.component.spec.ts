@@ -146,13 +146,99 @@ describe('NxsViewerComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('is a modal dialog, named for the file or "Document preview", and takes focus', async () => {
-    expect(screen().getAttribute('aria-modal')).toBe('true');
+  it('is a dialog, named for the file or "Document preview", and takes focus', async () => {
+    // No aria-modal: it would make a menu or select panel in the overlay container unavailable.
+    expect(screen().hasAttribute('aria-modal')).toBe(false);
     expect(screen().getAttribute('aria-label')).toBe('Document preview');
     expect(document.activeElement).toBe(screen());
     host.label.set('Invoice.pdf');
     await render();
     expect(screen().getAttribute('aria-label')).toBe('Invoice.pdf');
+  });
+
+  it('hides the page behind from assistive technology, but not the overlay container', async () => {
+    host.open.set(false);
+    await render();
+    const make = (setup: (element: HTMLElement) => void): HTMLElement => {
+      const element = document.createElement('div');
+      setup(element);
+      document.body.append(element);
+      return element;
+    };
+    const behind = make(() => undefined);
+    const overlays = make((element) => element.classList.add('cdk-overlay-container'));
+    const announcer = make((element) => element.setAttribute('aria-live', 'polite'));
+    const hiddenBefore = make((element) => element.setAttribute('aria-hidden', 'true'));
+    try {
+      host.open.set(true);
+      await render();
+      expect(behind.getAttribute('aria-hidden')).toBe('true');
+      expect(overlays.hasAttribute('aria-hidden')).toBe(false);
+      expect(announcer.hasAttribute('aria-hidden')).toBe(false);
+      // The viewer's own path to <body> stays in the tree.
+      expect(el().closest('[aria-hidden="true"]')).toBeNull();
+      host.open.set(false);
+      await render();
+      expect(behind.hasAttribute('aria-hidden')).toBe(false);
+      // What was hidden before the viewer opened stays hidden.
+      expect(hiddenBefore.getAttribute('aria-hidden')).toBe('true');
+    } finally {
+      for (const element of [behind, overlays, announcer, hiddenBefore]) element.remove();
+    }
+  });
+
+  it('makes inert what the Properties panel hides, the file area and the Pages column apart', async () => {
+    // A 400px viewport with the Pages column open: the 368px panel lies over the page from 32px,
+    // hiding the file area (112px to 400px) but only part of the 112px column.
+    let edges: Record<string, [number, number]> = {
+      '.nxs-viewer__properties': [32, 400],
+      '.nxs-viewer__canvas': [112, 400],
+      '.nxs-viewer__pages': [0, 112],
+    };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const found = Object.entries(edges).find(([selector]) => this.matches(selector));
+      const [left, right] = found ? found[1] : [0, 0];
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    const canvas = (): HTMLElement => q('.nxs-viewer__canvas') as HTMLElement;
+    const pages = (): HTMLElement => q('nxs-viewer-pages') as HTMLElement;
+    controlsButton('Page thumbnails').click();
+    await render();
+    (q('.field') as HTMLElement).focus();
+    host.propertiesOpen.set(true);
+    await render();
+    expect(canvas().hasAttribute('inert')).toBe(true);
+    expect(pages().hasAttribute('inert')).toBe(false);
+    // Focus was in the file area the panel now hides: it moves to the panel.
+    expect(document.activeElement).toBe(q('.nxs-viewer__properties'));
+
+    // Narrower still, the panel hides the column too.
+    edges = { ...edges, '.nxs-viewer__properties': [0, 320], '.nxs-viewer__canvas': [112, 320] };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(pages().hasAttribute('inert')).toBe(true);
+
+    // Wide enough that the panel sits beside the file area: nothing is hidden.
+    edges = {
+      '.nxs-viewer__properties': [832, 1200],
+      '.nxs-viewer__canvas': [112, 832],
+      '.nxs-viewer__pages': [0, 112],
+    };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(canvas().hasAttribute('inert')).toBe(false);
+    expect(pages().hasAttribute('inert')).toBe(false);
+
+    // Closing the panel never leaves anything inert.
+    edges = { ...edges, '.nxs-viewer__properties': [32, 400], '.nxs-viewer__canvas': [112, 400] };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(canvas().hasAttribute('inert')).toBe(true);
+    host.propertiesOpen.set(false);
+    await render();
+    expect(canvas().hasAttribute('inert')).toBe(false);
   });
 
   it('follows a language change in its fallback name', async () => {

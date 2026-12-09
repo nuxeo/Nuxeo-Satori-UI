@@ -1,7 +1,9 @@
 import { vi } from 'vitest';
 
 import {
+  nxsViewerCovers,
   nxsViewerFileList,
+  nxsViewerHideBackground,
   nxsViewerKeyAction,
   nxsViewerReturnFocus,
   nxsViewerStepFile,
@@ -191,5 +193,68 @@ describe('nxsViewerReturnFocus', () => {
       nxsViewerReturnFocus([undefined, document.createElement('button'), disabled]),
     ).toBeNull();
     expect(nxsViewerReturnFocus([])).toBeNull();
+  });
+});
+
+describe('nxsViewerCovers', () => {
+  const box = (left: number, right: number, top = 0, bottom = 600) => ({
+    left,
+    right,
+    top,
+    bottom,
+  });
+
+  it('covers an element only when it spans all of it', () => {
+    expect(nxsViewerCovers(box(32, 400), box(112, 400))).toBe(true);
+    expect(nxsViewerCovers(box(32, 400), box(0, 112))).toBe(false);
+    expect(nxsViewerCovers(box(32, 400), box(112, 400, 0, 700))).toBe(false);
+  });
+
+  it('absorbs half a pixel of sub-pixel layout, and never covers nothing', () => {
+    expect(nxsViewerCovers(box(112.4, 400), box(112, 400))).toBe(true);
+    expect(nxsViewerCovers(box(113, 400), box(112, 400))).toBe(false);
+    expect(nxsViewerCovers(box(0, 0), box(0, 0))).toBe(false);
+    expect(nxsViewerCovers(box(0, 400), box(50, 50))).toBe(false);
+  });
+});
+
+describe('nxsViewerHideBackground', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('hides the siblings along the path to <body>, and puts them back', () => {
+    document.body.innerHTML = `
+      <main id="app"><nav id="nav"></nav><div id="host"><div id="viewer"></div></div></main>
+      <aside id="other"></aside>
+      <div class="cdk-overlay-container"><div class="cdk-overlay-pane"></div></div>
+      <div id="live" aria-live="polite"></div>
+      <script id="script"></script>`;
+    const byId = (id: string) => document.getElementById(id) as HTMLElement;
+    const show = nxsViewerHideBackground(byId('viewer'));
+    expect(byId('nav').getAttribute('aria-hidden')).toBe('true');
+    expect(byId('other').getAttribute('aria-hidden')).toBe('true');
+    expect(byId('app').hasAttribute('aria-hidden')).toBe(false);
+    expect(byId('host').hasAttribute('aria-hidden')).toBe(false);
+    expect(document.querySelector('.cdk-overlay-container')?.hasAttribute('aria-hidden')).toBe(
+      false,
+    );
+    expect(byId('live').hasAttribute('aria-hidden')).toBe(false);
+    expect(byId('script').hasAttribute('aria-hidden')).toBe(false);
+    show();
+    expect(document.querySelectorAll('[aria-hidden]')).toHaveLength(0);
+  });
+
+  it('leaves the other overlays alone when the viewer is itself in the overlay container', () => {
+    document.body.innerHTML = `
+      <main id="app"></main>
+      <div class="cdk-overlay-container">
+        <div id="menu" class="cdk-overlay-pane"></div>
+        <div class="cdk-overlay-pane"><div id="viewer"></div></div>
+      </div>`;
+    const byId = (id: string) => document.getElementById(id) as HTMLElement;
+    const show = nxsViewerHideBackground(byId('viewer'));
+    expect(byId('app').getAttribute('aria-hidden')).toBe('true');
+    expect(byId('menu').hasAttribute('aria-hidden')).toBe(false);
+    show();
+    expect(byId('app').hasAttribute('aria-hidden')).toBe(false);
   });
 });

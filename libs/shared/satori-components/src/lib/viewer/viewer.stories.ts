@@ -1,3 +1,4 @@
+import { MatMenuModule } from '@angular/material/menu';
 import { applicationConfig, moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
@@ -26,6 +27,11 @@ const titleBar = `
       <button type="button" [disabled]="!bar.canNext" (click)="bar.next()">Next file</button>
       <span style="flex: 1"></span>
       <button type="button" [attr.aria-pressed]="bar.propertiesOpen" (click)="bar.toggleProperties()">Properties</button>
+      <button type="button" [matMenuTriggerFor]="more">More actions</button>
+      <mat-menu #more="matMenu">
+        <button mat-menu-item type="button" (click)="bar.note('Link copied')">Copy link</button>
+        <button mat-menu-item type="button">Download</button>
+      </mat-menu>
       <button type="button" (click)="bar.close()">Close preview</button>
     </div>
   </ng-template>`;
@@ -64,6 +70,7 @@ const meta: Meta<NxsViewerComponent> = {
     applicationConfig({ providers: [provideNxsViewerFullscreenOverlays()] }),
     moduleMetadata({
       imports: [
+        MatMenuModule,
         NxsViewerTitleBarDirective,
         NxsViewerStageDirective,
         NxsViewerPropertiesDirective,
@@ -192,6 +199,52 @@ export const WhileEditing: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('button', { name: 'Previous file' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Next file' })).toBeDisabled();
+  },
+};
+
+/**
+ * Opened from a file's menu, as in the app, so the overlay container already exists when the
+ * viewer opens. The title bar's More menu then opens in that container at the end of `<body>`,
+ * outside the viewer. The page behind the viewer is hidden from assistive technology; the
+ * container, and the menu in it, are not.
+ */
+export const MoreMenu: Story = {
+  render: (args) => ({
+    props: { ...args, files, pageNumbers: [1, 2, 3, 4, 5], open: false },
+    template: `
+      <button type="button" [matMenuTriggerFor]="fileMenu">File actions</button>
+      <mat-menu #fileMenu="matMenu">
+        <button mat-menu-item type="button" (click)="open = true">Preview</button>
+      </mat-menu>
+      @if (open) {
+        <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [pageCount]="pageCount" [label]="files[index]" (closed)="open = false">
+          ${titleBar}
+          ${pagedStage}
+        </nxs-viewer>
+      }
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    // The panel fades in and takes no clicks until it has: wait for the animation to end.
+    const ready = (element: HTMLElement) =>
+      waitFor(() => {
+        expect(element).toBeVisible();
+        expect(getComputedStyle(element).pointerEvents).not.toBe('none');
+      });
+    await userEvent.click(canvas.getByRole('button', { name: 'File actions' }));
+    const preview = await page.findByRole('menuitem', { name: 'Preview' });
+    await ready(preview);
+    await userEvent.click(preview);
+    await waitFor(() => expect(canvas.getByRole('dialog')).toHaveFocus());
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    // Found by role only if nothing hides it: a role query skips what is aria-hidden.
+    const menu = await page.findByRole('menu');
+    const copyLink = within(menu).getByRole('menuitem', { name: 'Copy link' });
+    await ready(copyLink);
+    await userEvent.click(copyLink);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Link copied');
   },
 };
 
