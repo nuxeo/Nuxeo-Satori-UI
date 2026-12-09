@@ -157,7 +157,9 @@ container; without it the canvas is Material's surface container.
   outside the viewer. A property editor cancels its edit and calls `preventDefault()`. In browser
   full screen, Escape is left to the browser, which leaves full screen.
 - **Left and Right** step through the files unless focus is in a field, a video or a slider, a
-  modifier is held, or a property is being edited. When focus is in the file area and it scrolls
+  modifier is held, or a property is being edited. A menu, a listbox, tabs, radio buttons, a tree
+  or a grid keep their own arrows, and so does anything in an overlay: in browser full screen the
+  More menu lies inside the viewer, and its arrows must not change the file under it. When focus is in the file area and it scrolls
   sideways (a zoomed page wider than the screen), they pan it instead.
 - **Focus stays in the viewer.** When stepping removes what had focus (a thumbnail, as the Pages
   column closes), or a control disables itself under focus (Next page on the last page, Zoom out

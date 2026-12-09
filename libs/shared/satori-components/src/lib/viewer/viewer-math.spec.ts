@@ -96,6 +96,27 @@ describe('nxsViewerKeyAction', () => {
     expect(nxsViewerKeyAction(key('Escape'), { editing: false, fullscreen: true })).toBeNull();
   });
 
+  it('leaves Left and Right to an overlay and to widgets whose items they walk', () => {
+    // In browser full screen the overlay container moves inside the viewer, so a key in the More
+    // menu bubbles to it; it must not change the file under the menu.
+    document.body.innerHTML = `
+      <div class="cdk-overlay-container"><div class="cdk-overlay-pane"><button id="item"></button></div></div>
+      <div role="menu"><button id="menuitem" role="menuitem"></button></div>
+      <div role="listbox"><div id="option" role="option"></div></div>
+      <div role="tablist"><button id="tab" role="tab"></button></div>
+      <div role="radiogroup"><button id="radio" role="radio"></button></div>
+      <button id="plain"></button>`;
+    try {
+      const at = (id: string) => key('ArrowRight', { target: document.getElementById(id) });
+      for (const id of ['item', 'menuitem', 'option', 'tab', 'radio']) {
+        expect(nxsViewerKeyAction(at(id), idle)).toBeNull();
+      }
+      expect(nxsViewerKeyAction(at('plain'), idle)).toBe('next');
+    } finally {
+      document.body.replaceChildren();
+    }
+  });
+
   it('steps files with Left and Right', () => {
     expect(nxsViewerKeyAction(key('ArrowLeft'), idle)).toBe('previous');
     expect(nxsViewerKeyAction(key('ArrowRight'), idle)).toBe('next');
