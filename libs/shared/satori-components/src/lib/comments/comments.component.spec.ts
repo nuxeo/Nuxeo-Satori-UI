@@ -490,6 +490,8 @@ describe('NxsCommentsComponent', () => {
       const box = el().querySelector<HTMLTextAreaElement>('textarea[id$="-edit-' + id + '"]');
       expect(box).not.toBeNull();
       await type(box as HTMLTextAreaElement, 'Unsaved edit');
+      const opener = box?.closest('.nxs-comments__comment')?.querySelector('.nxs-comments__menu');
+      expect(opener).not.toBeNull();
       const escape = new KeyboardEvent('keydown', {
         key: 'Escape',
         keyCode: 27,
@@ -505,6 +507,7 @@ describe('NxsCommentsComponent', () => {
       expect(el().querySelector('.nxs-comments__composer--edit')).toBeNull();
       expect(documents.updateComment).not.toHaveBeenCalled();
       expect(texts('.nxs-comments__text')).toContain(text);
+      expect(document.activeElement).toBe(opener);
     });
 
     it('leaves an edit without a request when the text is unchanged, or on Escape', async () => {

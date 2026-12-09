@@ -144,9 +144,9 @@
             [cdkConnectedOverlayPush]="true"
             [cdkConnectedOverlayViewportMargin]="12"
           >
-            <div
+            <dialog
+              open
               class="col-panel"
-              role="dialog"
               aria-modal="true"
               [attr.aria-label]="'assets.asset-search-results.column-settings' | translate"
               tabindex="-1"
@@ -175,7 +175,7 @@
                   {{ 'assets.asset-search-results.done' | translate }}
                 </button>
               </div>
-            </div>
+            </dialog>
           </ng-template>
         }
 

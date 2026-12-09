@@ -395,6 +395,8 @@ describe('AppShellComponent — search return navigation', () => {
       expect(root.querySelector('.nxs-comments__composer--edit')).toBeNull();
       expect(shell.platformNavCollapsed()).toBeFalse();
       expect(update).not.toHaveBeenCalled();
+      TestBed.tick();
+      expect(document.activeElement).toBe(menu);
       comments.destroy();
     }));
   }

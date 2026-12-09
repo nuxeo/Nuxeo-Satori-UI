@@ -405,6 +405,7 @@
 /* Column picker panel */
 .col-panel {
   position: relative;
+  margin: 0;
   z-index: 100;
   background: var(--mat-sys-surface-container-lowest);
   border: 1px solid var(--mat-sys-outline-variant, #d8dbe2);

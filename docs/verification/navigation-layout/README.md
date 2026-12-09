@@ -1,7 +1,7 @@
 # Navigation layout and Escape follow-up
 
 Verified on 9 December 2026 in the isolated preview at `http://localhost:4206`, on
-`fix/nxsat-820-navigation-overlap`, based on PR commit `778c5479e` (integration base `f7b0e52f3`).
+`fix/nxsat-820-navigation-overlap`, based on PR commit `7a0b18ec2` (integration base `f7b0e52f3`).
 The browser report records that base plus the working-tree files exercised before committing the review fixes.
 This is a separate app-shell follow-up to #706, targeting `integration/nxsat-ux`.
 
@@ -44,7 +44,7 @@ Department, new search scopes, search APIs and result components are outside thi
 [Reproduction instructions](../../../apps/nuxeo-ui/e2e/README-design-audit.md) ·
 [Browser report with all case measurements](report.json)
 
-The full local capture is in `output/headless-audit/navigation-round5-fixed` (58 screenshots);
+The full local capture is in `output/headless-audit/navigation-round6-fixed` (58 screenshots);
 representative screenshots are committed below. The literal markup in document titles is
 intentional fixture data used to verify escaped text rendering.
 
@@ -96,6 +96,13 @@ consumed Escape detaching the dialog. Comment-edit Escape is handled by the whol
 covering its textarea, Save and Cancel buttons for both comments and replies. Four shared
 component regressions and two real-component Chrome shell regressions reproduced the missed
 button cancellation/navigation collapse before the fix and pass afterward.
+
+A sixth round reproduced focus falling to the document body when Escape canceled editing from
+Save or Cancel. Explicit cancellation now restores focus after rendering to the matching comment
+or reply actions button; background resets do not move focus. Four shared regressions and two
+real-component Chrome shell regressions assert the exact focus destination. Sonar's dialog
+semantics finding is also fixed by using a native dialog element for the Assets picker while
+retaining its CDK focus trap, backdrop and guarded dismissal. All 12 browser cases pass.
 
 ![Narrow desktop Search header without overlapping actions](desktop-narrow.png)
 

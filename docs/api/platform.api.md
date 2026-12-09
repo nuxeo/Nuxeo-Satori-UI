@@ -560,7 +560,7 @@ class NxsAssetFacetsDrawerComponent {
 }
 class NxsAssetGridComponent {
     readonly assets: import("@angular/core").InputSignal<readonly NxsAssetCard[]>;
-    readonly selectedIds: import("@angular/core").InputSignal<readonly string[] | ReadonlySet<string>>;
+    readonly selectedIds: import("@angular/core").InputSignal<ReadonlySet<string> | readonly string[]>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly openHandler: import("@angular/core").InputSignal<((asset: NxsAssetCard) => void) | null>;
@@ -970,7 +970,7 @@ class NxsCommentsComponent {
     protected submitReply(parent: NuxeoComment): void;
     protected choose(action: 'delete' | 'edit', comment: NuxeoComment, parent: NuxeoComment | null): void;
     protected menuClosed(): void;
-    protected cancelEdit(): void;
+    protected cancelEdit(restoreFocus?: boolean): void;
     protected saveEdit(comment: NuxeoComment, parent: NuxeoComment | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsCommentsComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsCommentsComponent, "nxs-comments", never, {
