@@ -71,7 +71,10 @@ export interface NxsViewerKey {
  * Escape belongs to the browser, which leaves full screen.
  *
  * Left and Right arrows step to the previous and next file, unless focus is in a field, a video
- * or editable text, a modifier is held, or a property edit is open. They are also left to the
+ * or editable text, a modifier is held, or a property edit is open. Overlays and composite widgets
+ * keep their own arrows too: in browser full screen the overlay container moves inside the viewer
+ * (`provideNxsViewerFullscreenOverlays`), so Left or Right in the More menu or a select panel would
+ * otherwise bubble here and change the file under it. They are also left to the
  * browser when focus is in the file area and it scrolls sideways (`pansSideways`, a zoomed page
  * wider than the screen): there they are the keyboard's only way to pan.
  */
@@ -94,12 +97,18 @@ export function nxsViewerKeyAction(
   return event.key === 'ArrowLeft' ? 'previous' : 'next';
 }
 
-/** Whether arrows typed at `target` move inside it (a caret, a slider, a video's time). */
+/**
+ * Whether arrows typed at `target` move inside it: a caret, a slider, a video's time, or a widget
+ * whose items the arrows walk (a menu, a listbox, a tree, a grid, radio buttons, tabs), and
+ * anything in an overlay.
+ */
 function nxsViewerTakesArrows(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (
     target.closest(
-      'input, textarea, select, video, audio, [contenteditable=""], [contenteditable="true"]',
+      'input, textarea, select, video, audio, [contenteditable=""], [contenteditable="true"], ' +
+        '.cdk-overlay-container, [role="menu"], [role="menubar"], [role="listbox"], ' +
+        '[role="tree"], [role="grid"], [role="treegrid"], [role="radiogroup"], [role="tablist"]',
     )
   ) {
     return true;
