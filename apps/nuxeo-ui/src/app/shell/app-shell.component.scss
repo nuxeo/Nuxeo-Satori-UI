@@ -55,6 +55,7 @@ sat-platform-nav-container.has-selection-topbar {
 }
 
 sat-platform-nav-main-content {
+  container: shell-workspace / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -875,6 +876,11 @@ $ai-radius: 14px;
   h1[satAppHeaderTitle] {
     max-width: max(0px, calc(50cqw - 196px));
   }
+}
+
+// Docking navigation reduces the workspace without changing the viewport. Let
+// the available content width choose the two-row Search header in either mode.
+@container shell-workspace (max-width: 675px) {
   sat-app-header.search-expanded {
     min-height: 112px;
   }

@@ -534,12 +534,45 @@ try {
             );
           }
           if (!mobile) {
+            const columnsButton = page.getByRole('button', { name: 'Manage columns', exact: true });
+            await columnsButton.click();
+            const picker = page.locator('nxs-column-picker [role="dialog"]');
+            await picker.waitFor({ state: 'visible' });
+            await page.keyboard.press('Escape');
+            await picker.waitFor({ state: 'hidden' });
+            check((await expanded.count()) === 1, 'Closing column picker also closed navigation');
+            check(
+              await columnsButton.evaluate((el) => el === document.activeElement),
+              'Column picker Escape did not restore focus to its opener',
+            );
+            const actions = page.locator('.header-search-actions');
+            const settings = page.locator('.header-settings-menu-button');
+            const actionBounds = await actions.boundingBox();
+            const settingsBounds = await settings.boundingBox();
+            check(
+              actionBounds.x + actionBounds.width <= width &&
+                (actionBounds.x + actionBounds.width <= settingsBounds.x ||
+                  actionBounds.y >= settingsBounds.y + settingsBounds.height),
+              'Search actions overlap settings or overflow the viewport',
+            );
+            await page.locator('.header-search input').fill('navigation regression');
+            await actions.getByRole('button', { name: 'Search', exact: true }).click();
+            await actions.getByRole('button', { name: 'Clear', exact: true }).click();
+            check(
+              (await page.locator('.header-search input').inputValue()) === '',
+              'Clear did not clear keywords',
+            );
+            await settings.click();
+            await page.getByRole('menu').waitFor({ state: 'visible' });
+            await page.keyboard.press('Escape');
+            await page.getByRole('menu').waitFor({ state: 'hidden' });
             await page.locator('.filter-trigger').first().click();
             check(
               await page.locator('dialog.filter-panel').isVisible(),
               'Desktop content is blocked by navigation',
             );
             await page.keyboard.press('Escape');
+            await page.locator('dialog.filter-panel').waitFor({ state: 'hidden' });
             check((await expanded.count()) === 1, 'Closing a filter also closed navigation');
           } else {
             await page.mouse.click(width - 12, 450);
@@ -583,6 +616,7 @@ try {
           result.checks.push(
             'Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.',
           );
+          check(result.pageErrors.length === 0, 'Browser renderer error during navigation audit');
           result.status = 'passed';
           continue;
         }

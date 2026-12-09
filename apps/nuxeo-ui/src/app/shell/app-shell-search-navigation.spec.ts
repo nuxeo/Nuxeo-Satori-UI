@@ -1,9 +1,10 @@
-import { signal } from '@angular/core';
+import { signal, ViewContainerRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { SearchAggregationService } from '@nuxeo/satori-platform/nuxeo-client';
+import { NxsColumnPickerComponent } from '@nuxeo/satori-platform/components';
 
 import { appConfig } from '../app.config';
 import { AuthService } from '../auth/auth.service';
@@ -221,6 +222,37 @@ describe('AppShellComponent — search return navigation', () => {
     event.preventDefault();
     shell.closePlatformNavigation(event);
     expect(shell.platformNavCollapsed()).toBeFalse();
+  });
+
+  it('lets the column picker consume Escape and restore its opener without collapsing navigation', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    const shell = fixture.componentInstance;
+    shell.togglePlatformNav();
+    const content = fixture.nativeElement.querySelector(
+      'sat-platform-nav-main-content',
+    ) as HTMLElement;
+    const opener = document.createElement('button');
+    content.appendChild(opener);
+    opener.focus();
+    const picker = fixture.componentRef.injector
+      .get(ViewContainerRef)
+      .createComponent(NxsColumnPickerComponent);
+    picker.setInput('columns', [{ key: 'title', label: 'Title', visible: true }]);
+    content.appendChild(picker.location.nativeElement);
+    let dismissed = false;
+    picker.instance.dismiss.subscribe(() => {
+      dismissed = true;
+      picker.destroy();
+    });
+    picker.changeDetectorRef.detectChanges();
+    const dialog = picker.location.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(dismissed).toBeTrue();
+    expect(shell.platformNavCollapsed()).toBeFalse();
+    expect(document.activeElement).toBe(opener);
   });
 
   it('closes navigation before Search when Escape originates in the keyword field', () => {
