@@ -318,7 +318,8 @@
     align-self: flex-start;
     width: auto;
     height: 32px;
-    margin: 0 0 8px 4px;
+    margin: 0 0 8px;
+    margin-inline: 4px 0;
     padding: 0 16px;
     border-radius: 16px;
     background: var(--mat-sys-primary);
