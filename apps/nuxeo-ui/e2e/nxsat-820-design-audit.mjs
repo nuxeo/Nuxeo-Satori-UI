@@ -723,31 +723,23 @@ try {
           continue;
         }
         if (only === 'suggestions') {
+          // The header has no type-ahead: typing must neither query suggestions nor open a list.
+          const suggestionRequests = [];
+          const onRequest = (request) => {
+            if (/Suggesters|Suggestion/.test(new URL(request.url()).pathname)) {
+              suggestionRequests.push(request.url());
+            }
+          };
+          page.on('request', onRequest);
           await page.locator('#global-header-search-input').fill('invoice');
-          await page.locator('.header-search-option').nth(3).waitFor({ timeout: 60000 });
+          await page.waitForTimeout(1000);
           await frames(page);
-          result.suggestionHitTests = await page
-            .locator('.header-search-option')
-            .evaluateAll((options) =>
-              options.slice(0, 4).map((option) => {
-                const rect = option.getBoundingClientRect(),
-                  x = rect.x + rect.width / 2,
-                  y = rect.y + rect.height / 2;
-                const top = document.elementFromPoint(x, y);
-                return {
-                  x,
-                  y,
-                  hit: option.contains(top),
-                  topTag: top?.tagName,
-                  topClass: top?.className,
-                };
-              }),
-            );
-          result.screenshots.push(await screenshot(page, `${id}-suggestions`));
-          check(
-            result.suggestionHitTests.every((test) => test.hit),
-            'Search suggestions paint behind overlapping UI',
-          );
+          page.off('request', onRequest);
+          result.suggestionRequests = suggestionRequests;
+          result.dropdownCount = await page.locator('.header-search-dropdown').count();
+          result.screenshots.push(await screenshot(page, `${id}-no-suggestions`));
+          check(suggestionRequests.length === 0, 'Typing in header search sent a suggestion query');
+          check(result.dropdownCount === 0, 'Typing in header search opened a suggestion list');
           result.status = 'passed';
           continue;
         }
