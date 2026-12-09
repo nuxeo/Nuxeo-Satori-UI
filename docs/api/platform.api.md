@@ -890,6 +890,7 @@ class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
     protected reset(): void;
     protected commit(): void;
     protected cancel(): void;
+    protected onEscape(event: Event): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsColumnPickerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsColumnPickerComponent, "nxs-column-picker", never, {
     "columns": {
