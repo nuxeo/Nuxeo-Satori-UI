@@ -61,7 +61,17 @@ import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { forkJoin, of, Subject, throwError, timer, EMPTY, type Observable } from 'rxjs';
+import {
+  forkJoin,
+  from,
+  of,
+  Subject,
+  throwError,
+  timer,
+  toArray,
+  EMPTY,
+  type Observable,
+} from 'rxjs';
 import {
   catchError,
   debounceTime,
@@ -70,6 +80,7 @@ import {
   filter,
   finalize,
   map,
+  mergeMap,
   reduce,
   switchMap,
 } from 'rxjs/operators';
@@ -249,6 +260,8 @@ export const FILTER_DEBOUNCE_MS = 250;
 /** How many rows "Select all items" asks for at a time, and the most pages it will read. */
 const SELECT_ALL_LIMIT = 1000;
 const SELECT_ALL_PAGES_MAX = 20;
+/** How many requests a bulk delete keeps in flight at once. */
+const BULK_CONCURRENCY = 6;
 
 @Component({
   selector: 'lib-browse',
@@ -2511,7 +2524,10 @@ export class BrowseComponent {
         takeUntilDestroyed(this.destroyRef),
         switchMap((confirmed) => {
           if (!confirmed) return EMPTY;
-          return forkJoin(ids.map((uid) => this.resolveSelectedDocumentForDelete(uid)));
+          return from(ids).pipe(
+            mergeMap((uid) => this.resolveSelectedDocumentForDelete(uid), BULK_CONCURRENCY),
+            toArray(),
+          );
         }),
         switchMap((docs) => {
           const resolved = docs.filter((doc): doc is NuxeoDocument => !!doc);
@@ -2593,11 +2609,14 @@ export class BrowseComponent {
           if (docs.length === 0) {
             return EMPTY;
           }
-          return forkJoin(
-            docs.map((doc) =>
-              this.detailService.trashDocument(doc.uid).pipe(catchError(() => of(null))),
+          return from(docs).pipe(
+            mergeMap(
+              (doc) => this.detailService.trashDocument(doc.uid).pipe(catchError(() => of(null))),
+              BULK_CONCURRENCY,
             ),
-          ).pipe(map((results) => ({ docs, trashed: results.filter(Boolean).length })));
+            toArray(),
+            map((results) => ({ docs, trashed: results.filter(Boolean).length })),
+          );
         }),
       )
       .subscribe({

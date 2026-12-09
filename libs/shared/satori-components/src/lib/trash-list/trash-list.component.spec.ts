@@ -10,7 +10,7 @@ import {
   type TrashSearchParams,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { TranslateService } from '@ngx-translate/core';
-import { Subject, of, throwError, type Observable } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import { NxsConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
@@ -54,6 +54,7 @@ function page(docs: NuxeoDocument[], resultsCount = docs.length): NuxeoDocumentL
 
 /** Accessor for the component's protected members, which only its template uses. */
 type Internals = {
+  selectEveryItem(): Observable<readonly string[]>;
   restore(docs: readonly NuxeoDocument[]): void;
   purge(docs: readonly NuxeoDocument[]): void;
   onRowAction(event: NxsDocumentListRowAction): void;
@@ -492,6 +493,17 @@ describe('NxsTrashListComponent', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('leaves a document it just restored out of Select all items', async () => {
+      await create();
+      internals().restore([doc(2)]);
+      await render();
+
+      searchTrash.mockReturnValue(of(page([doc(1), doc(2), doc(3)])));
+      const ids = await firstValueFrom(internals().selectEveryItem());
+
+      expect(ids).toEqual(['uid-1', 'uid-3']);
     });
 
     it('reports a refused restore and keeps the document listed', async () => {

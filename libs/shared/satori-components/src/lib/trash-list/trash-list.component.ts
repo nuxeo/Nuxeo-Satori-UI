@@ -358,8 +358,12 @@ export class NxsTrashListComponent {
       }),
       reduce((all, { list }) => [...all, ...(list.entries ?? [])], [] as NuxeoDocument[]),
       map((docs) => {
-        this.remember(docs);
-        return docs.map((doc) => doc.uid);
+        // Not what this list just restored or deleted: the index lags, and a restored document
+        // that came back into "all items" would be purged while live.
+        const hidden = this.stillHandled();
+        const shown = docs.filter((doc) => !hidden.has(doc.uid));
+        this.remember(shown);
+        return shown.map((doc) => doc.uid);
       }),
     );
   };
