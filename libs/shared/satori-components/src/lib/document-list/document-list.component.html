@@ -85,12 +85,14 @@
                 <span class="nxs-document-list__scope-item">
                   <span>{{ 'satori-components.document-list.scope-page' | translate }}</span
                   >&ngsp;<small>{{
-                    'satori-components.document-list.scope-page-detail'
-                      | translate: { count: pageIds().length, page: page() + 1, pages: pageCount() }
+                    (pageCount() === null
+                      ? 'satori-components.document-list.scope-page-detail-open'
+                      : 'satori-components.document-list.scope-page-detail'
+                    ) | translate: { count: pageIds().length, page: page() + 1, pages: pageCount() }
                   }}</small>
                 </span>
               </button>
-              @if (selectAllItems() && pageCount() !== null) {
+              @if (selectAllItems()) {
                 <button
                   type="button"
                   mat-menu-item
@@ -98,11 +100,13 @@
                   (click)="selectEveryItem()"
                 >
                   <span class="nxs-document-list__scope-item">
-                    <span>{{ 'satori-components.document-list.scope-all' | translate }}</span
-                    >&ngsp;<small>{{
-                      'satori-components.document-list.scope-all-detail'
-                        | translate: { total: totalSize(), pages: pageCount() }
-                    }}</small>
+                    <span>{{ 'satori-components.document-list.scope-all' | translate }}</span>
+                    @if (pageCount() !== null) {
+                      &ngsp;<small>{{
+                        'satori-components.document-list.scope-all-detail'
+                          | translate: { total: totalSize(), pages: pageCount() }
+                      }}</small>
+                    }
                   </span>
                 </button>
               }

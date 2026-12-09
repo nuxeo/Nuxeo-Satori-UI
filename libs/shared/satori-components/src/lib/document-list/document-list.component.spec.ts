@@ -200,6 +200,19 @@ describe('NxsDocumentListComponent', () => {
         });
       });
 
+      describe('when the server did not count the items', () => {
+        it('still offers Select all items, without a total in the menu', async () => {
+          host.totalSize.set(-2);
+          host.hasNextPage.set(true);
+          host.selectAllItems.set(() => of(everyId));
+          await render();
+          pageCheckbox().click();
+          await render();
+
+          expect(menuItems()).toEqual(['Select this page 4 items · Page 1', 'Select all items']);
+        });
+      });
+
       describe('with several pages', () => {
         beforeEach(async () => {
           host.totalSize.set(124);
@@ -305,6 +318,43 @@ describe('NxsDocumentListComponent', () => {
           checkbox(2).click();
           await render();
           expect(message()).toBe('3 items selected.');
+        });
+
+        it('says the full count once a selection holds rows from another page', async () => {
+          scopeButton()?.click();
+          await render();
+          menuItem(0).click();
+          await render();
+          expect(message()).toBe('4 items selected on this page (Page 1 of 3).');
+
+          host.selected.update((ids) => [...ids, 'uid-99']);
+          await render();
+          expect(message()).toBe('5 items selected.');
+        });
+
+        it('says so, and keeps the selection, when Select all items fails', async () => {
+          host.selectAllItems.set(() => throwError(() => new Error('boom')));
+          await render();
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          expect(host.selected()).toEqual([]);
+          expect(document.body.textContent).toContain('Could not select all items. Try again.');
+        });
+
+        it('names the limit when the list is larger than Select all items will read', async () => {
+          host.selectAllItems.set(() =>
+            throwError(() => Object.assign(new Error('limit'), { name: 'SelectAllLimitError' })),
+          );
+          await render();
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          expect(document.body.textContent).toContain('too many items to select at once');
         });
 
         it('publishes the words for the app’s selection bar, and clears them with the selection', async () => {

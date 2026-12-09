@@ -1412,7 +1412,11 @@ export class BrowseComponent {
       expand(({ contents, pageIndex }) => {
         if (!contents.hasNextPage) return EMPTY;
         if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
-          return throwError(() => new Error('select-all: the folder is larger than the limit'));
+          return throwError(() =>
+            Object.assign(new Error('select-all: the folder is larger than the limit'), {
+              name: 'SelectAllLimitError',
+            }),
+          );
         }
         return fetchPage(pageIndex + 1);
       }),
@@ -1429,17 +1433,19 @@ export class BrowseComponent {
 
   /** The list's selection, written back to the shared service with each document's title and type. */
   onListSelectionChange(ids: readonly string[]): void {
-    const next = new Set(ids);
     const current = this.selectionService.selectedIds();
-    for (const id of current) {
-      if (!next.has(id)) this.selectionService.toggle(id);
-    }
+    // One write, not one per id: a selection across pages can be thousands, and toggling each copied
+    // the whole selection every time. Ids already selected keep their label, preview and type.
+    const labels: Record<string, string> = {};
+    const types: Record<string, string> = {};
     for (const id of ids) {
       if (current.has(id)) continue;
       const doc = this.entries().find((entry) => entry.uid === id);
       const known = doc ? { title: doc.title, type: doc.type } : this.offPageDocs.get(id);
-      this.selectionService.toggle(id, known?.title ?? id, null, known?.type);
+      if (known?.title) labels[id] = known.title;
+      if (known?.type) types[id] = known.type;
     }
+    this.selectionService.selectAll([...ids], labels, undefined, types);
   }
 
   /** Runs a row menu's entry through the registry, with the row's document in focus. */

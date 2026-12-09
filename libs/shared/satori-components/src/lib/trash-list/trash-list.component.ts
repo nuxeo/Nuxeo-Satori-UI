@@ -28,14 +28,16 @@ import {
   expand,
   filter,
   finalize,
-  forkJoin,
+  from,
   map,
   merge,
+  mergeMap,
   of,
   reduce,
   switchMap,
   throwError,
   timer,
+  toArray,
 } from 'rxjs';
 
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
@@ -149,6 +151,8 @@ const SETTLE_DELAY_MS = 1_500;
 /** The most items "Select all items" takes from the trash in one go. */
 const SELECT_ALL_LIMIT = 1000;
 const SELECT_ALL_PAGES_MAX = 20;
+/** How many restore or delete requests a bulk action keeps in flight at once. */
+const BULK_CONCURRENCY = 6;
 
 @Component({
   selector: 'nxs-trash-list',
@@ -344,7 +348,11 @@ export class NxsTrashListComponent {
       expand(({ list, pageIndex }) => {
         if (!list.isNextPageAvailable) return EMPTY;
         if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
-          return throwError(() => new Error('select-all: the trash is larger than the limit'));
+          return throwError(() =>
+            Object.assign(new Error('select-all: the trash is larger than the limit'), {
+              name: 'SelectAllLimitError',
+            }),
+          );
         }
         return fetchPage(pageIndex + 1);
       }),
@@ -651,18 +659,26 @@ export class NxsTrashListComponent {
   ): Observable<Outcome> {
     const ids = docs.map((doc) => doc.uid);
     this.busy.update((busy) => new Set([...busy, ...ids]));
-    return forkJoin(
-      docs.map((doc) =>
-        step(doc).pipe(
-          map(() => true),
-          catchError(() => of(false)),
-        ),
+    // At most BULK_CONCURRENCY requests in flight: a selection across pages can be thousands, and
+    // one request each, all at once, would queue them in the browser. Each result keeps its own
+    // success or failure, in the order of `docs`.
+    return from(docs.map((doc, index) => ({ doc, index }))).pipe(
+      mergeMap(
+        ({ doc, index }) =>
+          step(doc).pipe(
+            map(() => ({ index, ok: true })),
+            catchError(() => of({ index, ok: false })),
+          ),
+        BULK_CONCURRENCY,
       ),
-    ).pipe(
-      map((results) => ({
-        done: docs.filter((_, index) => results[index]),
-        failed: docs.filter((_, index) => !results[index]),
-      })),
+      toArray(),
+      map((results) => {
+        const ok = new Set(results.filter((result) => result.ok).map((result) => result.index));
+        return {
+          done: docs.filter((_, index) => ok.has(index)),
+          failed: docs.filter((_, index) => !ok.has(index)),
+        };
+      }),
       finalize(() =>
         this.busy.update((busy) => new Set([...busy].filter((id) => !ids.includes(id)))),
       ),

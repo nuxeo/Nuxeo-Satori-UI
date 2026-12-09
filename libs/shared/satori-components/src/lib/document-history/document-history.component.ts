@@ -160,7 +160,7 @@ export class NxsDocumentHistoryComponent {
     order: 'desc',
   });
   protected readonly pageIndex = signal(0);
-  private readonly chosenPageSize = signal<number | null>(null);
+  protected readonly chosenPageSize = signal<number | null>(null);
   protected readonly size = computed(() => this.chosenPageSize() ?? this.pageSize());
   private readonly retries = signal(0);
 

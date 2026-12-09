@@ -1217,6 +1217,7 @@ class NxsDocumentHistoryComponent {
     order: "asc" | "desc";
     }>;
     protected readonly pageIndex: import("@angular/core").WritableSignal<number>;
+    protected readonly chosenPageSize: import("@angular/core").WritableSignal<number | null>;
     protected readonly size: import("@angular/core").Signal<number>;
     protected readonly entries: import("@angular/core").WritableSignal<readonly AuditEntry[]>;
     protected readonly total: import("@angular/core").WritableSignal<number>;

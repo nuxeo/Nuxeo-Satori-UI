@@ -54,6 +54,7 @@ import { NxsPagerComponent } from '../pager/pager.component';
 import { NXS_PRIMITIVE_IDS, type NxsAvatarColor } from '../primitives';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import { NxsTagComponent } from '../tag/tag.component';
+import { NxsToastService, provideNxsToast } from '../toast/toast.service';
 import { NxsThumbnailComponent } from '../thumbnail/thumbnail.component';
 import { nxsVisibleText } from '../visible-text';
 
@@ -105,6 +106,9 @@ export interface NxsDocumentListRowAction {
 }
 
 /** The types that hold a file, whose icon goes by the file's extension. */
+/** The `name` of the error a "Select all items" callback throws when there are more items than it will read. */
+export const SELECT_ALL_LIMIT_ERROR = 'SelectAllLimitError';
+
 const FILE_TYPES: ReadonlySet<string> = new Set(['File', 'Picture', 'Video', 'Audio']);
 
 /**
@@ -174,6 +178,7 @@ let nextId = 0;
     NxsThumbnailComponent,
     TranslatePipe,
   ],
+  providers: [provideNxsToast()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-document-list',
@@ -375,6 +380,7 @@ export class NxsDocumentListComponent {
   private pendingAll: Subscription | null = null;
   private readonly scopeMenu = viewChild(MatMenuTrigger);
   private readonly selectionMessages = inject(SelectionMessageService);
+  private readonly toast = inject(NxsToastService);
   /**
    * How the selection was made: `'page'` by Select this page, `'all'` by Select all items, `null`
    * for rows picked one by one. It picks the wording of the message, as in the design.
@@ -409,7 +415,9 @@ export class NxsDocumentListComponent {
       return { key: 'satori-components.document-list.selected-all', params: { count, pages } };
     }
     const onPage = this.selectedOnThisPage();
-    if (pages !== null && scope === 'page' && onPage > 0) {
+    // The page's own wording only while every selected row is on this page: a selection that also
+    // holds rows from other pages says its full count, as that is what an action will act on.
+    if (pages !== null && scope === 'page' && onPage > 0 && onPage === count) {
       return {
         key:
           onPage === 1
@@ -747,7 +755,17 @@ export class NxsDocumentListComponent {
           this.scope.set('all');
           this.selectingAll.set(false);
         },
-        error: () => this.selectingAll.set(false),
+        error: (error: unknown) => {
+          this.selectingAll.set(false);
+          // Said aloud and on screen: the selection is as it was, and "all" was not reached.
+          this.toast.error(
+            this.translate.instant(
+              error instanceof Error && error.name === SELECT_ALL_LIMIT_ERROR
+                ? 'satori-components.document-list.select-all-too-many'
+                : 'satori-components.document-list.select-all-failed',
+            ),
+          );
+        },
       });
   }
 

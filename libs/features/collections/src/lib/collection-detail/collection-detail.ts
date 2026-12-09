@@ -518,7 +518,11 @@ export class CollectionDetailComponent {
       expand(({ list, pageIndex }) => {
         if (!(list as { isNextPageAvailable?: boolean }).isNextPageAvailable) return EMPTY;
         if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
-          return throwError(() => new Error('select-all: the collection is larger than the limit'));
+          return throwError(() =>
+            Object.assign(new Error('select-all: the collection is larger than the limit'), {
+              name: 'SelectAllLimitError',
+            }),
+          );
         }
         return fetchPage(pageIndex + 1);
       }),
