@@ -57,8 +57,7 @@ interface SentSearch {
  * request failed. `SearchSession` now sends one, which `one Enter sends one search` asserts.
  *
  * Captured after the page has settled and before Enter, which is the only thing that runs the
- * search. (Typing in the header also asks for suggestions, but through the suggesters operation,
- * not either search endpoint, so those are not counted.) Matched on the endpoint rather than the term, so a term that was dropped, or moved
+ * search. (The header has no type-ahead: typing sends nothing, so only the Enter is counted.) Matched on the endpoint rather than the term, so a term that was dropped, or moved
  * into hand-built NXQL, is judged by the assertions rather than waited for. A settled page cannot
  * be awaited with `waitForLoadState('networkidle')` here: the page reached that state on load, so
  * it resolves at once.
@@ -134,9 +133,18 @@ test.describe('search', () => {
     expect(sent[0].params.get('ecm_fulltext')).toBe('contract');
   });
 
-  test('returns results from the index', async ({ signedIn: page }) => {
+  test('opens empty, then returns results from the index when the user searches', async ({
+    signedIn: page,
+  }) => {
     await page.goto('/#/search', { waitUntil: 'networkidle' });
+    // As in the prototype, an opened search waits for the user: nothing is listed yet.
+    await expect(page.locator('lib-search .search-not-searched')).toContainText(
+      'Enter a keyword and apply filters to show search results.',
+    );
+    await expect(page.locator('lib-search .result-table')).toHaveCount(0);
 
+    // Search with no keyword runs on the filters alone.
+    await fullTextInput(page).press('Enter');
     await expectSurfaceWithData(page, 'lib-search', /\d+\s+results?\b/);
     // A result count of zero would satisfy the pattern above, so assert a non-zero one. This
     // is the difference between "the page rendered" and "search worked".
@@ -152,9 +160,9 @@ test.describe('search', () => {
     // Seeding, indexing (up to 120 s), the UI checks and cleanup run longer than the suite's 45 s
     // default, so this test gets a deadline that covers all of them.
     test.setTimeout(240_000);
-    // An isolated dataset: 41 notes that share one unique term, in a workspace this test makes
+    // An isolated dataset: 51 notes that share one unique term, in a workspace this test makes
     // and deletes. The search is for that term, so the result is exactly these notes, past one
-    // page of 40, whatever else the instance holds.
+    // page of 50 (the prototype's default), whatever else the instance holds.
     const credentials = nuxeoCredentials();
     const headers = {
       Authorization: `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`,
@@ -176,7 +184,7 @@ test.describe('search', () => {
     expect(created.status(), 'the test workspace is created').toBe(201);
 
     try {
-      for (let i = 1; i <= 41; i++) {
+      for (let i = 1; i <= 51; i++) {
         const note = await page.request.post(`${workspacePath}/`, {
           headers,
           data: {
@@ -189,7 +197,7 @@ test.describe('search', () => {
         expect(note.status(), `note ${i} is created`).toBe(201);
       }
 
-      // Indexing is asynchronous: wait until the term finds all 41 notes before searching for it.
+      // Indexing is asynchronous: wait until the term finds all 51 notes before searching for it.
       await expect
         .poll(
           async () => {
@@ -201,18 +209,18 @@ test.describe('search', () => {
           },
           { timeout: 120_000 },
         )
-        .toBe(41);
+        .toBe(51);
 
       await page.goto('/#/search', { waitUntil: 'networkidle' });
       await fullTextInput(page).fill(term);
       await fullTextInput(page).press('Enter');
 
-      // The count is the server's total, not the rows on screen: 40 rows a page, so 41 matches run
+      // The count is the server's total, not the rows on screen: 50 rows a page, so 51 matches run
       // past one page.
       // With a keyword applied the count names it, and the pages it spans, as in the prototype:
-      // "41 results found for “<term>”, across 2 pages. Select results to see actions."
+      // "51 results found for “<term>”, across 2 pages. Click a result or select results to see actions."
       const summary = countText(
-        `41 results found for “${term}”, across 2 pages\\. Select results to see actions\\.`,
+        `51 results found for “${term}”, across 2 pages\\. Click a result or select results to see actions\\.`,
       );
       await expect(page.locator('lib-search .results-count')).toHaveText(summary);
 

@@ -17,6 +17,7 @@ import {
   descriptorLabel,
 } from '@nuxeo/satori-platform/extensions';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -43,7 +44,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDialog } from '@angular/material/dialog';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatMenuModule, type MatMenuTrigger } from '@angular/material/menu';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import {
   ConfirmDialogComponent,
@@ -94,9 +95,11 @@ import {
 
 import { askSavedSearchName } from '../search-session/saved-search-dialogs';
 import { quickFilterQuery } from '../search-session/quick-filter-query';
+import { ScopeCheckboxDirective } from './scope-checkbox.directive';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
   SEARCH_PAGE_SIZE,
+  SEARCH_PAGE_SIZES,
   SearchSession,
   type SearchResultsState,
 } from '../search-session/search-session';
@@ -197,6 +200,8 @@ interface SearchResultViewModel {
   icon: string;
   /** The main file's size for the Size column, such as "1.2 MB"; empty for a document with none. */
   size: string;
+  /** The italic line of content around the keyword, when the server highlighted one. */
+  snippet?: SearchResultItem['snippet'];
 }
 
 /** A byte count as the prototype shows it: one decimal place above a kilobyte. */
@@ -242,6 +247,7 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
     subjects: item.subjects ?? item.tags.join(', '),
     flags: item.flags,
     icon: item.icon,
+    snippet: item.snippet,
   };
 }
 
@@ -273,6 +279,7 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
     MatProgressSpinnerModule,
     MatSelectModule,
     MatMenuModule,
+    ScopeCheckboxDirective,
     MatAutocompleteModule,
     FormsModule,
   ],
@@ -297,6 +304,10 @@ export class SearchComponent {
         this.keywordDraft.set(request.term);
         this.applyKeywords();
         this.session.setPageIndex(0);
+        // The prototype's Search runs even with no keyword (the filters alone); its Clear removes
+        // the keywords and the results and leaves the "not searched yet" state.
+        if (request.clear) this.session.showNotSearched();
+        else this.session.start();
         this.searchState.keywordRequest.set(null);
       });
   });
@@ -529,6 +540,26 @@ export class SearchComponent {
 
   readonly results = computed(() => this.resultsState().items as SearchResultItem[]);
 
+  /**
+   * Whether the page shows the prototype's empty start: a search opened with nothing to search
+   * for, before the user runs it. Not in AI mode, which has its own empty state.
+   */
+  readonly notSearched = computed(
+    () => this.resultsState().status === 'idle' && !this.aiSearchMode(),
+  );
+
+  /**
+   * Opening search shows "Enter a keyword and apply filters to show search results." until the user
+   * runs it, as in the prototype — but only when there is nothing to search for yet. A link with
+   * criteria in it, a saved search, keywords already applied, a keyword just submitted from the
+   * header, or filters already set all search straight away, as before.
+   */
+  private startEmptyWhenOpenedBare(bareUrl: boolean): void {
+    if (!bareUrl || this.searchState.keywordRequest()) return;
+    if (this.session.hasFilters() || this.session.savedSearchId().trim()) return;
+    this.session.showNotSearched();
+  }
+
   /** Run the failed search again, with the same query and filters. */
   retrySearch(): void {
     this.session.retry();
@@ -560,7 +591,7 @@ export class SearchComponent {
 
     // The URL counts pages from one; the session from zero. No `page` means the first.
     const pageSize = Number(params.get('pageSize'));
-    this.urlPageSize = [25, 40, 50, 100].includes(pageSize) ? pageSize : SEARCH_PAGE_SIZE;
+    this.urlPageSize = SEARCH_PAGE_SIZES.includes(pageSize) ? pageSize : SEARCH_PAGE_SIZE;
     if (this.session.pageSize() !== this.urlPageSize) this.session.setPageSize(this.urlPageSize);
     const page = Number.parseInt(params.get('page') ?? '', 10);
     this.urlPageIndex = Number.isFinite(page) && page > 1 ? page - 1 : 0;
@@ -588,8 +619,26 @@ export class SearchComponent {
     ALL_COLUMNS.filter((c) => this.visibleColumnKeys().includes(c.key)),
   );
 
+  /** A phone-width window: the prototype's 720px breakpoint, where only the name column stays. */
+  private readonly narrowViewport = toSignal(
+    inject(BreakpointObserver)
+      .observe('(max-width: 720px)')
+      .pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
+
+  /**
+   * The columns the table draws: the chosen ones, or at 720px and narrower only the name, as in
+   * the prototype (Size and Modified drop out). The column picker and the CSV keep the chosen set.
+   */
+  readonly shownColumns = computed(() =>
+    this.narrowViewport()
+      ? this.visibleColumns().filter((c) => c.key === 'name')
+      : this.visibleColumns(),
+  );
+
   readonly gridTemplate = computed(() =>
-    ['64px', ...this.visibleColumns().map((c) => c.width), '40px'].join(' '),
+    ['64px', ...this.shownColumns().map((c) => c.width), '40px'].join(' '),
   );
 
   readonly filteredResults = computed(() => {
@@ -644,8 +693,8 @@ export class SearchComponent {
     return total >= 0 ? total : this.resultCount();
   });
   readonly pageSize = this.session.pageSize;
-  /** The sizes the pager offers; the URL accepts the same four. */
-  readonly pageSizeOptions: readonly number[] = [25, 40, 50, 100];
+  /** The sizes the pager offers; the URL accepts the same three. */
+  readonly pageSizeOptions = SEARCH_PAGE_SIZES;
   /**
    * The paging of the last answer, which the pager reads. It stays on screen while the next page
    * loads: a control removed while focused loses the keyboard user's place.
@@ -937,22 +986,18 @@ export class SearchComponent {
     this.selectionService.toggle(id, row?.name ?? id);
   }
 
-  toggleAll(): void {
-    this.cancelSelection.next();
-    if (this.isAllSelected()) {
-      this.selectionService.clear();
-    } else {
-      const rows = this.displayResults();
-      const labels: Record<string, string> = {};
-      rows.forEach((row) => {
-        labels[row.id] = row.name;
-      });
-      this.selectionService.selectAll(
-        rows.map((r) => r.id),
-        labels,
-      );
-      this.selectionScope.set('page');
+  /**
+   * The header checkbox, as in the prototype: it never checks itself. With nothing selected it
+   * opens the scope menu, so the user chooses this page or every result; with a selection (or a
+   * Select all still loading) it clears it. `ScopeCheckboxDirective` keeps Material from toggling.
+   */
+  onScopeCheckbox(trigger: MatMenuTrigger): void {
+    if (this.selectedCount() > 0 || this.selectingAll()) {
+      this.clearSelection();
+      return;
     }
+    trigger.openMenu();
+    trigger.menu?.focusFirstItem('keyboard');
   }
 
   readonly selectingAll = signal(false);
@@ -1407,9 +1452,14 @@ export class SearchComponent {
   }
 
   constructor() {
-    this.route.queryParamMap
-      .pipe(takeUntilDestroyed())
-      .subscribe((params) => this.applyPageQuery(params));
+    let firstParams = true;
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.applyPageQuery(params);
+      if (firstParams) {
+        firstParams = false;
+        this.startEmptyWhenOpenedBare(params.keys.length === 0);
+      }
+    });
 
     // Each answer's paging, for the pager. Only an answer moves it: a page being loaded does not.
     effect(() => {

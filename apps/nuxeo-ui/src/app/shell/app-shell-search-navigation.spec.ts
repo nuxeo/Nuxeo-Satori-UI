@@ -158,8 +158,14 @@ describe('AppShellComponent — search return navigation', () => {
       if (key === 'Enter') {
         expect(state.keywordRequest()).toEqual({ term: '契約' });
       } else {
-        expect(navigated).toEqual(['/browse/contracts?page=2']);
+        // As in the prototype: Escape clears typed keywords first, without leaving search...
+        expect(navigated).toEqual([]);
         expect(shell.globalSearchTerm()).toBe('');
+        expect(state.keywordRequest()).toEqual({ term: '', clear: true });
+        // ...and a second Escape, on the empty field, closes it.
+        fixture.detectChanges();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        expect(navigated).toEqual(['/browse/contracts?page=2']);
       }
     });
   }

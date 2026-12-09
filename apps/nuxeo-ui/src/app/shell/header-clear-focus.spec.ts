@@ -67,7 +67,10 @@ describe('Header search Clear browser focus', () => {
       await settle();
 
       expect(shell.globalSearchTerm()).toBe('');
-      expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({ term: '' });
+      expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({
+        term: '',
+        clear: true,
+      });
       expect(document.activeElement).withContext('after Clear empties the search term').toBe(clear);
       expect(clear.disabled).withContext('keep unavailable Clear focusable').toBeFalse();
       expect(clear.getAttribute('aria-disabled')).toBe('true');

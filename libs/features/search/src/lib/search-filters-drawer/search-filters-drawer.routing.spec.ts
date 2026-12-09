@@ -410,8 +410,8 @@ describe('Search drawer route and session integration', () => {
   });
 
   it.each([
-    { pageQuery: '', pageIndex: 0, pageSize: 40 },
-    { pageQuery: '&page=-3&pageSize=12&sortOrder=invalid', pageIndex: 0, pageSize: 40 },
+    { pageQuery: '', pageIndex: 0, pageSize: 50 },
+    { pageQuery: '&page=-3&pageSize=12&sortOrder=invalid', pageIndex: 0, pageSize: 50 },
     { pageQuery: '&page=invalid&pageSize=100', pageIndex: 0, pageSize: 100 },
   ])('validates queue pagination $pageQuery', async ({ pageQuery, pageIndex, pageSize }) => {
     await harness.navigateByUrl(`/doc/first?searchQueue=true${pageQuery}`, DocumentPage);

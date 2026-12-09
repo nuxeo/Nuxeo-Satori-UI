@@ -321,7 +321,7 @@ describe('SearchSession', () => {
         sortBy: 'dc:title',
         sortOrder: 'asc',
         pageIndex: 0,
-        pageSize: 40,
+        pageSize: 50,
       });
       stop();
     });

@@ -363,6 +363,8 @@ try {
         });
         await page.goto(`${baseURL}/#/search`, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.locator('.search-workspace').waitFor({ timeout: 60000 });
+        // Search opens empty until it runs, as in the prototype: Enter in the header runs it.
+        await page.locator('#global-header-search-input').press('Enter');
         await page
           .locator('.list-row, .result-grid .card-outlet, .simple-list-item')
           .first()

@@ -4044,7 +4044,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-321 exported symbol(s).
+322 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5122,6 +5122,7 @@ interface SavedSearchOption {
 class SearchAggregationService {
     readonly keywordRequest: import("@angular/core").WritableSignal<{
     term: string;
+    clear?: boolean;
     } | null>;
     readonly keywordSyncVersion: import("@angular/core").WritableSignal<number>;
     readonly aggregations: import("@angular/core").WritableSignal<SearchAggregations>;
@@ -5199,7 +5200,13 @@ interface SearchResultItem {
     collectionKey: string;
     tags: string[];
     icon: string;
+    snippet?: SearchResultSnippet;
     }
+}
+type SearchResultSnippet = ReadonlyArray<{
+    readonly text: string;
+    readonly matched: boolean;
+    }>;
 }
 class SearchService {
     suggestFromSuggestersLauncher(searchTerm: string, pageSize?: number): Observable<GlobalSearchSuggestion[]>;

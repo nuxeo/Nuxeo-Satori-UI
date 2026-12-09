@@ -2894,7 +2894,8 @@
       "state": "State",
       "table-view": "Table view",
       "title": "Title",
-      "no-results-hint": "No results match your keywords and filters. Try fewer keywords or reset the filters."
+      "no-results-hint": "No results match your keywords and filters. Try fewer keywords or reset the filters.",
+      "not-searched": "Enter a keyword and apply filters to show search results."
     },
     "search-filters": "Search Filters",
     "search-filters-drawer": {
@@ -2966,7 +2967,7 @@
       "results-found": "{{count}} results found",
       "result-found": "{{count}} result found",
       "across-pages": ", across {{pages}} pages",
-      "select-to-see-actions": "Select results to see actions.",
+      "select-to-see-actions": "Click a result or select results to see actions.",
       "selected-all": "All {{count}} results selected across {{pages}} pages.",
       "selected-page": "{{count}} results selected on this page (Page {{page}} of {{pages}}).",
       "selected-one": "{{count}} result selected.",

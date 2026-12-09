@@ -443,6 +443,7 @@
 
     .row-description,
     .row-path,
+    .row-snippet,
     .list-meta {
       color: var(--mat-sys-on-primary-container);
     }
@@ -487,7 +488,8 @@
 }
 
 .row-path,
-.row-description {
+.row-description,
+.row-snippet {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -502,6 +504,14 @@
 .row-path {
   font-size: 12px;
   line-height: 18px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// The prototype's snippet: content around the keyword, under the path, one italic line.
+.row-snippet {
+  font-size: 13px;
+  font-style: italic;
+  line-height: 20px;
   color: var(--mat-sys-on-surface-variant);
 }
 
@@ -1037,6 +1047,7 @@
 
 .row-name-text mark,
 .row-description mark,
+.row-snippet mark,
 .simple-list-title mark {
   background: var(--nxs-search-hit, var(--mat-sys-tertiary-container));
   color: var(--nxs-search-hit-text, var(--mat-sys-on-tertiary-container));
@@ -1102,4 +1113,43 @@
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+// The prototype's search before it runs: a 120px primary-container circle around the search icon,
+// a 36px gap, then a 24px/32px headline, centred in the space the results would use.
+.search-not-searched {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 36px;
+  min-block-size: 60vh;
+  padding: 8px 16px 16px;
+  text-align: center;
+}
+
+.search-not-searched__graphic {
+  display: grid;
+  place-items: center;
+  inline-size: 120px;
+  block-size: 120px;
+  border-radius: 50%;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+
+  mat-icon {
+    inline-size: 64px;
+    block-size: 64px;
+    font-size: 64px;
+  }
+}
+
+// Doubled to outrank the app theme's `.mat-typography h2`, which would set its own size.
+.search-not-searched__headline.search-not-searched__headline {
+  max-inline-size: 480px;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+  color: var(--mat-sys-on-surface);
+  text-wrap: balance;
 }

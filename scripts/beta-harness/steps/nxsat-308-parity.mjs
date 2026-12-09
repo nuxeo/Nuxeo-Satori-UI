@@ -126,7 +126,7 @@ const PAGED = { path: `${ROOT}/paged`, title: 'Paged folder', count: 125, pageSi
  * note names it as the provenance of the correction, which is prose about why and not an
  * expectation.
  */
-const SEARCH_PAGE_SIZE = 40;
+const SEARCH_PAGE_SIZE = 50;
 
 /**
  * Page lengths for `total` items at `pageSize`: whole pages, then whatever is left over.

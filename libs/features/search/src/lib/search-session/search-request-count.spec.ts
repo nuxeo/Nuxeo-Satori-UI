@@ -20,6 +20,7 @@ import { NUXEO_API_ORIGIN, SearchAggregationService } from '@nuxeo/satori-platfo
 
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import { SearchComponent } from '../search/search';
+import { SearchSession } from './search-session';
 
 const EXECUTE = '/nuxeo/api/v1/search/pp/default_search/execute';
 
@@ -81,6 +82,9 @@ describe('one change of the search, one request', () => {
     http = TestBed.inject(HttpTestingController);
     TestBed.inject(SearchAggregationService).drawerFilters.set({});
     fixture = TestBed.createComponent(SearchScreen);
+    // Opened on a bare URL the page waits for the user to search (tested below); these tests are
+    // about what each change sends once it has run.
+    TestBed.inject(SearchSession).start();
     await settle();
   });
 
@@ -109,6 +113,41 @@ describe('one change of the search, one request', () => {
     expect(searches()).toHaveLength(1);
     await settle();
     expect(searches()).toHaveLength(0);
+  });
+
+  it('sends nothing while the search waits to be run, then one request when the user runs it', async () => {
+    searches();
+    await settle();
+    TestBed.inject(SearchSession).showNotSearched();
+    await settle();
+    expect(searches()).toHaveLength(0);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.search-not-searched')?.textContent).toContain(
+      'Enter a keyword and apply filters to show search results.',
+    );
+    expect(root.querySelector('nxs-pager')).toBeNull();
+    expect(root.querySelector('.result-table')).toBeNull();
+
+    // Search with no keyword runs on the filters alone, as the prototype's Search button does.
+    TestBed.inject(SearchAggregationService).keywordRequest.set({ term: '' });
+    await settle();
+    expect(searches()).toHaveLength(1);
+    await settle();
+    expect(root.querySelector('.search-not-searched')).toBeNull();
+  });
+
+  it('runs the search again when a filter changes while it waits', async () => {
+    searches();
+    await settle();
+    TestBed.inject(SearchSession).showNotSearched();
+    await settle();
+    expect(searches()).toHaveLength(0);
+    queryParamMap.next(convertToParamMap({ quickFilters: 'noFolder' }));
+    await settle();
+    expect(searches()).toHaveLength(1);
+    queryParamMap.next(convertToParamMap({}));
+    await settle();
+    searches();
   });
 
   it('sends one request for one Enter in the full-text box', async () => {
@@ -182,7 +221,7 @@ describe('one change of the search, one request', () => {
       const sent = searches(paged);
       expect(sent).toHaveLength(1);
       expect(sent[0].request.params.get('currentPageIndex')).toBe('1');
-      expect(sent[0].request.params.get('offset')).toBe('40');
+      expect(sent[0].request.params.get('offset')).toBe('50');
       expect(TestBed.inject(Router).url).toContain('page=2');
       queryParamMap.next(convertToParamMap({}));
       searches(paged);

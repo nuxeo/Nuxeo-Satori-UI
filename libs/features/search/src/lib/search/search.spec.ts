@@ -18,6 +18,8 @@ import {
   withDisabledInitialNavigation,
 } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
+import type { MatMenuTrigger } from '@angular/material/menu';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -151,7 +153,7 @@ const EMPTY_SAVED_PARAMS: Record<string, string> = {
 const mockSearchAggregationService = {
   keywordSyncVersion: signal(0),
   savedSearchVersion: signal(0),
-  keywordRequest: signal<{ term: string } | null>(null),
+  keywordRequest: signal<{ term: string; clear?: boolean } | null>(null),
   drawerFilters: signal<Record<string, string>>({}),
   aggregations: signal<Record<string, unknown>>({}),
   items: signal<SearchResultItem[]>([]),
@@ -246,6 +248,25 @@ const mockDialog = {
 };
 
 const toast = { show: vi.fn(), error: vi.fn() };
+
+/**
+ * The page as it is once the user has run a search. Opened on a bare `/search` it now waits for
+ * one (the prototype's "Enter a keyword and apply filters" state, tested on its own below), and
+ * most of these tests are about the results that follow.
+ */
+/** A stand-in for the scope menu's trigger, which the header checkbox opens. */
+function scopeTrigger() {
+  return { openMenu: vi.fn(), menu: { focusFirstItem: vi.fn() } } as unknown as MatMenuTrigger & {
+    openMenu: ReturnType<typeof vi.fn>;
+    menu: { focusFirstItem: ReturnType<typeof vi.fn> };
+  };
+}
+
+function createStartedSearch(): ComponentFixture<SearchComponent> {
+  const created = TestBed.createComponent(SearchComponent);
+  TestBed.inject(SearchSession).start();
+  return created;
+}
 
 describe('SearchComponent', () => {
   let component: SearchComponent;
@@ -402,7 +423,7 @@ describe('SearchComponent', () => {
       })
       .compileComponents();
 
-    fixture = TestBed.createComponent(SearchComponent);
+    fixture = createStartedSearch();
     component = fixture.componentInstance;
   });
 
@@ -503,7 +524,7 @@ describe('SearchComponent', () => {
   });
 
   describe('selection', () => {
-    it.each(['header', 'page', 'individual'] as const)(
+    it.each(['page', 'individual'] as const)(
       'keeps a newer %s selection when a pending select-all responds',
       async (entry) => {
         await fixture.whenStable();
@@ -513,10 +534,7 @@ describe('SearchComponent', () => {
         const pending = new Subject<SearchResponseLike>();
         mockSearchService.search.mockReturnValueOnce(pending);
         component.selectAllResults();
-        if (entry === 'header') {
-          mockSelectionService.isAllSelected.mockReturnValueOnce(false);
-          component.toggleAll();
-        } else if (entry === 'page') component.selectPage();
+        if (entry === 'page') component.selectPage();
         else component.toggleSelection('page-a');
         expect(component.selectingAll()).toBe(false);
         const selectCalls = mockSelectionService.selectAll.mock.calls.length;
@@ -539,8 +557,10 @@ describe('SearchComponent', () => {
         mockSearchService.search.mockReturnValueOnce(pending);
         component.selectAllResults();
         if (entry === 'header') {
-          mockSelectionService.isAllSelected.mockReturnValueOnce(true);
-          component.toggleAll();
+          // While Select all loads, the header checkbox clears; it does not open the menu.
+          const trigger = scopeTrigger();
+          component.onScopeCheckbox(trigger);
+          expect(trigger.openMenu).not.toHaveBeenCalled();
         } else mockSelectionService.clear();
         expect(component.selectingAll()).toBe(false);
         pending.next({ items: [resultItem()], aggregations: {} });
@@ -671,24 +691,23 @@ describe('SearchComponent', () => {
       expect(mockSelectionService.isSelected).toHaveBeenCalledWith('doc1');
     });
 
-    it('should select all when none selected', () => {
-      mockSelectionService.isAllSelected.mockReturnValue(false);
-      vi.spyOn(component, 'displayResults').mockReturnValue([
-        row({ id: 'doc1', name: 'Doc 1' }),
-        row({ id: 'doc2', name: 'Doc 2' }),
-      ]);
-      component.toggleAll();
-      // No previews: the selection popup draws its own with nxs-thumbnail.
-      expect(mockSelectionService.selectAll).toHaveBeenCalledWith(['doc1', 'doc2'], {
-        doc1: 'Doc 1',
-        doc2: 'Doc 2',
-      });
+    it('opens the scope menu from the header checkbox when nothing is selected, and selects nothing', () => {
+      mockSelectionService.selectedCount.mockReturnValue(0);
+      const trigger = scopeTrigger();
+      component.onScopeCheckbox(trigger);
+      expect(trigger.openMenu).toHaveBeenCalled();
+      expect(trigger.menu.focusFirstItem).toHaveBeenCalledWith('keyboard');
+      expect(mockSelectionService.selectAll).not.toHaveBeenCalled();
+      expect(mockSelectionService.clear).not.toHaveBeenCalled();
     });
 
-    it('should clear selection when all selected', () => {
-      mockSelectionService.isAllSelected.mockReturnValue(true);
-      component.toggleAll();
+    it('clears the selection from the header checkbox when anything is selected', () => {
+      mockSelectionService.selectedCount.mockReturnValue(2);
+      const trigger = scopeTrigger();
+      component.onScopeCheckbox(trigger);
       expect(mockSelectionService.clear).toHaveBeenCalled();
+      expect(trigger.openMenu).not.toHaveBeenCalled();
+      expect(mockSelectionService.selectAll).not.toHaveBeenCalled();
     });
 
     it('should call clear on clearSelection', () => {
@@ -740,17 +759,20 @@ describe('SearchComponent', () => {
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: '25' }));
       expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 25 }));
       const navigate = vi.spyOn(component['router'], 'navigate');
-      component.setPageSize(50);
+      component.setPageSize(100);
       await fixture.whenStable();
       expect(navigate).toHaveBeenCalledWith(
         [],
         expect.objectContaining({
-          queryParams: { page: null, pageSize: 50 },
+          queryParams: { page: null, pageSize: 100 },
           replaceUrl: true,
         }),
       );
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: 'invalid' }));
-      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 40 }));
+      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 50 }));
+      // A link from before the prototype's sizes, with 40, falls back to the default too.
+      component['applyPageQuery'](convertToParamMap({ page: '2', pageSize: '40' }));
+      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 1, pageSize: 50 }));
     });
     it('discards stale Ask suggestions and recovers when the suggestions request fails', async () => {
       const pending = new Subject<{ suggestions: string[] }>();
@@ -867,7 +889,7 @@ describe('SearchComponent', () => {
     it('clears the saved filter set through its clear button and restores Default', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       mockSearchService.getSavedSearchById.mockReturnValue(of({ ecm_fulltext: 'invoice' }));
       component.selectFilterSet('ss-1', 'Invoices');
@@ -892,7 +914,7 @@ describe('SearchComponent', () => {
     it('keeps the saved filter set visibly selected when options are refreshed', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       mockSearchService.getSavedSearchById.mockReturnValue(
         of({ dc_modified_agg: '["lastMonth"]' }),
@@ -931,7 +953,7 @@ describe('SearchComponent', () => {
           providers: [{ provide: APP_SEARCH_QUEUE_ITEM, useValue: queue }],
         },
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       fixture.detectChanges();
       await fixture.whenStable();
@@ -976,7 +998,7 @@ describe('SearchComponent', () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
       mockAiFeatureFlagService.aiEnabled.set(false);
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       try {
         fixture.detectChanges();
@@ -1067,7 +1089,7 @@ describe('SearchComponent', () => {
     it('keeps Reset enabled when only a quick filter is active', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       fixture.detectChanges();
       await fixture.whenStable();
@@ -1729,7 +1751,7 @@ describe('SearchComponent', () => {
         of({ items, aggregations: { dc_creator: { buckets: [] } } }),
       );
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1750,7 +1772,7 @@ describe('SearchComponent', () => {
       mockSearchAggregationService.items.set([resultItem({ id: 'stale' })]);
       mockSearchService.search.mockReturnValue(throwError(() => new Error('500')));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1767,7 +1789,7 @@ describe('SearchComponent', () => {
     async function renderPage(): Promise<void> {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
       fixture.detectChanges();
@@ -1861,7 +1883,7 @@ describe('SearchComponent', () => {
       });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1880,7 +1902,7 @@ describe('SearchComponent', () => {
       await configure({ sortBy: 'dc:modified', sortOrder: 'desc' });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1898,7 +1920,7 @@ describe('SearchComponent', () => {
       await configure({ sortBy: 'dc:title', sortOrder: 'sideways' });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1910,7 +1932,7 @@ describe('SearchComponent', () => {
       await configure({ quickFilters: 'noFolder,mostRecent' });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1930,7 +1952,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1950,7 +1972,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1963,7 +1985,7 @@ describe('SearchComponent', () => {
       mockSearchService.search.mockReturnValue(
         of({ items: [resultItem({ id: 'normal', title: 'Normal' })], aggregations: {} }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1990,7 +2012,7 @@ describe('SearchComponent', () => {
       );
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       component.setViewMode('list');
       await fixture.whenStable();
@@ -2040,7 +2062,7 @@ describe('SearchComponent', () => {
       );
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
       fixture.detectChanges();
@@ -2092,7 +2114,7 @@ describe('SearchComponent', () => {
       );
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
       fixture.detectChanges();
@@ -2115,6 +2137,139 @@ describe('SearchComponent', () => {
       fixture.detectChanges();
       return event;
     }
+
+    /** The page as a user opens it: on a bare URL, with nothing applied and nothing run yet. */
+    async function openBare(): Promise<HTMLElement> {
+      mockSearchAggregationService.drawerFilters.set({});
+      mockSearchAggregationService.keywordRequest.set(null);
+      mockSearchService.search.mockClear();
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize: 3, hasNextPage: false }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('opens empty and sends nothing until the user runs the search, as in the prototype', async () => {
+      const element = await openBare();
+      expect(component.notSearched()).toBe(true);
+      expect(mockSearchService.search).not.toHaveBeenCalled();
+      expect(element.querySelector('.search-not-searched h2')?.textContent?.trim()).toBe(
+        'Enter a keyword and apply filters to show search results.',
+      );
+      expect(element.querySelector('.search-not-searched')?.getAttribute('role')).toBe('status');
+      expect(element.querySelector('.result-table')).toBeNull();
+      expect(element.querySelector('.results-count')).toBeNull();
+      expect(element.querySelector('nxs-pager')).toBeNull();
+
+      // Search from the header with no keyword runs on the filters alone.
+      mockSearchAggregationService.keywordRequest.set({ term: '' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(1);
+      expect(component.notSearched()).toBe(false);
+      expect(element.querySelector('.search-not-searched')).toBeNull();
+      expect(listRows(element)).toHaveLength(3);
+    });
+
+    it('searches straight away when it opens with something to search for', async () => {
+      mockSearchService.search.mockClear();
+      await renderList();
+      expect(component.notSearched()).toBe(false);
+      expect(mockSearchService.search).toHaveBeenCalled();
+
+      // Applied keywords alone are enough, without the test helper starting the search.
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.notSearched()).toBe(false);
+
+      // So is a URL that names criteria.
+      mockSearchAggregationService.drawerFilters.set({});
+      TestBed.resetTestingModule();
+      await configure({ quickFilters: 'noFolder' }, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.notSearched()).toBe(false);
+    });
+
+    it('returns to the empty start on the header Clear, keeping the filters', async () => {
+      const element = await renderList();
+      expect(listRows(element).length).toBeGreaterThan(0);
+      mockSearchService.search.mockClear();
+      mockSearchAggregationService.keywordRequest.set({ term: '', clear: true });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.notSearched()).toBe(true);
+      expect(element.querySelector('.search-not-searched')).not.toBeNull();
+      expect(listRows(element)).toHaveLength(0);
+      expect(mockSearchService.search).not.toHaveBeenCalled();
+    });
+
+    it('shows the server’s content snippet as an italic line with the keyword marked', async () => {
+      rows[0] = {
+        ...rows[0],
+        snippet: [
+          { text: 'the quarterly ', matched: false },
+          { text: 'report', matched: true },
+          { text: ' is attached', matched: false },
+        ],
+      };
+      try {
+        const element = await renderList();
+        const snippet = listRows(element)[0].querySelector('.row-snippet');
+        expect(snippet?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          '… the quarterly report is attached …',
+        );
+        expect(snippet?.querySelector('mark')?.textContent).toBe('report');
+        expect(listRows(element)[1].querySelector('.row-snippet')).toBeNull();
+      } finally {
+        rows[0] = { ...rows[0], snippet: undefined };
+      }
+    });
+
+    it('keeps only the name column at phone width, as the prototype does under 720px', async () => {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize: 3, hasNextPage: false }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      vi.spyOn(TestBed.inject(BreakpointObserver), 'observe').mockReturnValue(
+        of({ matches: true, breakpoints: {} }),
+      );
+      fixture = createStartedSearch();
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      expect(component.shownColumns().map((c) => c.key)).toEqual(['name']);
+      expect(component.visibleColumns().map((c) => c.key)).toEqual(['name', 'size', 'modified']);
+      expect(component.gridTemplate()).toBe('64px minmax(0, 1fr) 40px');
+      expect(listRows(element)[0].querySelector('.list-meta')).toBeNull();
+    });
+
+    it('opens the scope menu from the header checkbox without checking it', async () => {
+      const element = await renderList();
+      const box = element.querySelector<HTMLInputElement>('.list-header mat-checkbox input');
+      box?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(box?.checked).toBe(false);
+      expect(mockSelectionService.selectAll).not.toHaveBeenCalled();
+      const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]'));
+      expect(
+        items.map((item) => item.querySelector('.scope-option > span')?.textContent?.trim()),
+      ).toEqual(['Select this page', 'Select all results']);
+      expect(document.activeElement).toBe(items[0]);
+    });
 
     it('formats sizes and paths the way the prototype shows them', () => {
       expect(formatResultSize(undefined)).toBe('');
@@ -2252,7 +2407,7 @@ describe('SearchComponent', () => {
       const element = await renderList();
       const summary = () => element.querySelector('.results-count')?.textContent?.trim();
       expect(summary()).toBe(
-        '120 results found for “report”, across 3 pages. Select results to see actions.',
+        '120 results found for “report”, across 3 pages. Click a result or select results to see actions.',
       );
       expect(element.querySelector('.results-clear')).toBeNull();
 
@@ -2277,12 +2432,12 @@ describe('SearchComponent', () => {
     it('drops the page count and the hint for a single page and for no results', async () => {
       let element = await renderList(3);
       expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
-        '3 results found for “report”. Select results to see actions.',
+        '3 results found for “report”. Click a result or select results to see actions.',
       );
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {}, totalSize: 0 }));
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       await fixture.whenStable();
       fixture.detectChanges();
       element = fixture.nativeElement as HTMLElement;
@@ -2314,7 +2469,7 @@ describe('SearchComponent', () => {
       );
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
       fixture.detectChanges();
@@ -2480,7 +2635,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2501,7 +2656,7 @@ describe('SearchComponent', () => {
       mockSearchService.search.mockReturnValue(
         of({ items: [resultItem({ id: '1', title: 'He said "hi"' })], aggregations: {} }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2520,7 +2675,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2540,7 +2695,7 @@ describe('SearchComponent', () => {
       mockSearchService.search.mockReturnValue(
         of({ items: [resultItem({ id: '1', title: 'Café' })], aggregations: {} }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2559,7 +2714,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2576,7 +2731,7 @@ describe('SearchComponent', () => {
     ): Promise<void> {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       fixture.detectChanges();
       await fixture.whenStable();
@@ -2883,7 +3038,7 @@ describe('SearchComponent', () => {
       mockSearchAggregationService.selectedSavedSearchTitle.set('');
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       component.setViewMode('grid');
       await settle();
@@ -2980,7 +3135,7 @@ describe('SearchComponent', () => {
     ): Promise<void> {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       component.aiSearchMode.set(true);
       component.aiError.set('The AI search is unavailable');

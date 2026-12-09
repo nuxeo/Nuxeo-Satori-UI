@@ -4,7 +4,11 @@ import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import type { SearchComponent } from '@agentic-ui/feature-search';
-import { SearchService, type SearchResponse } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  SearchAggregationService,
+  SearchService,
+  type SearchResponse,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
 import { appConfig } from './app.config';
 
@@ -37,6 +41,8 @@ describe('Search selection menu browser behavior', () => {
       .compileComponents();
     spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(SearchComponentClass);
+    // Opened on a bare URL the page waits for a search; the user runs one from the header.
+    TestBed.inject(SearchAggregationService).keywordRequest.set({ term: '' });
     await settle();
     requests.at(-1)?.next({ items: [], aggregations: {}, totalSize: 120, hasNextPage: true });
     requests.at(-1)?.complete();

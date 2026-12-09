@@ -259,7 +259,11 @@ describe('AppShellComponent — the Browse nav entry', () => {
     shell.onGlobalSearchInput('invoice');
     expect(shell.globalSearchTerm()).toBe('invoice');
     shell.clearSearchKeywords();
-    expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({ term: '' });
+    // Clear asks the page for its "not searched yet" state, not for an empty search.
+    expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({
+      term: '',
+      clear: true,
+    });
   });
 
   it('keeps an unsubmitted keyword across metadata updates', () => {

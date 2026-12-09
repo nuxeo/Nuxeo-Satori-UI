@@ -565,10 +565,15 @@ export class AppShellComponent implements OnDestroy {
     else if (event.key === 'Escape') this.onSearchEscape(event);
   }
 
+  /**
+   * Clear, as in the prototype: the keywords and the results go, the filters stay, and the page
+   * shows its "not searched yet" state until the user searches again.
+   */
   clearSearchKeywords(): void {
     this.hasKeywordDraft = true;
     this.globalSearchTerm.set('');
-    this.submitGlobalSearch();
+    this.openSearchWorkspace();
+    this.searchState.keywordRequest.set({ term: '', clear: true });
   }
 
   closeSearch(): void {
@@ -616,9 +621,18 @@ export class AppShellComponent implements OnDestroy {
     trigger?.focus();
   }
 
+  /**
+   * Escape in the search field: an open navigation closes first; then, as in the prototype, typed
+   * keywords are cleared, and only an empty field closes the search.
+   */
   onSearchEscape(event: Event): void {
     if (!this.platformNavCollapsed()) {
       this.closePlatformNavigation(event);
+      return;
+    }
+    if (this.searchExpanded() && this.globalSearchTerm() !== '') {
+      event.preventDefault();
+      this.clearSearchKeywords();
       return;
     }
     this.closeSearch();
