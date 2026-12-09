@@ -561,7 +561,7 @@ class NxsAssetFacetsDrawerComponent {
 }
 class NxsAssetGridComponent {
     readonly assets: import("@angular/core").InputSignal<readonly NxsAssetCard[]>;
-    readonly selectedIds: import("@angular/core").InputSignal<ReadonlySet<string> | readonly string[]>;
+    readonly selectedIds: import("@angular/core").InputSignal<readonly string[] | ReadonlySet<string>>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly openHandler: import("@angular/core").InputSignal<((asset: NxsAssetCard) => void) | null>;
