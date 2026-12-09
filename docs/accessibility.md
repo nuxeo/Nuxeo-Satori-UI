@@ -330,17 +330,20 @@ function, in Chromium:
   Material's focus indicator) against the colour it sits on, 159 focus stops in all. A deliberate
   run with an impossible 30:1 threshold failed all 159.
 
-| Finding                                                                                                  | Where                                                       | Fixed by                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| No visible focus ring (2.4.7, 1.4.11) on the controls bar's seven icon buttons, in every story they show | `nxs-viewer-controls`, and the viewer stories that embed it | A 2px `--mat-sys-primary` outline outside the button, on `:focus-visible` and `:focus`, as the application's other icon buttons have |
-| A thumbnail's focus ring cut off by 2px at the edge of the column when Tab scrolls it into view          | `nxs-viewer-pages`                                          | `scroll-margin-block` on each thumbnail, twice the ring width                                                                        |
-| `label-content-name-mismatch` (serious, 2.5.3) on every thumbnail                                        | Viewer pages: With page images                              | The story's stand-in thumbnail printed "Page N"; it now draws lines only. The Overview tells hosts to put no text in a thumbnail     |
+| Finding                                                                                                  | Where                                                       | Fixed by                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| No visible focus ring (2.4.7, 1.4.11) on the controls bar's seven icon buttons, in every story they show | `nxs-viewer-controls`, and the viewer stories that embed it | A 2px `--mat-sys-primary` outline outside the button, on `:focus-visible` and `:focus`, as the application's other icon buttons have   |
+| A thumbnail's focus ring cut off by 2px at the edge of the column when Tab scrolls it into view          | `nxs-viewer-pages`                                          | `scroll-margin-block` on each thumbnail, twice the ring width                                                                          |
+| `label-content-name-mismatch` (serious, 2.5.3) on every thumbnail                                        | Viewer pages: With page images                              | The story's stand-in thumbnail printed "Page N"; it now draws lines only. The Overview tells hosts to put no text in a thumbnail       |
+| `aria-modal` made a menu or select panel in the overlay container, outside the dialog, unavailable       | `nxs-viewer` (review of PR #829)                            | No `aria-modal`; the page behind is `aria-hidden` while the viewer is open, all but the overlay container. Viewer: More menu proves it |
+| At 400px with the Pages column open, the file area hidden under the Properties panel stayed tabbable     | `nxs-viewer` (review of PR #829)                            | The file area and the column are each measured against the panel's real position, and what it hides is inert                           |
 
 - **Material's icon button.** Its only focus cue is the 12% state layer, under the 3:1 a focus
   indicator needs. Any `nxs-` component that uses `mat-icon-button` needs its own ring:
   `nxs-pager` styles its icon buttons the same way and was not part of this audit.
 - **After the fixes:** 0 axe violations, and every focus ring at 5.53:1 or more with none cut
-  off. The one colour-contrast node axe left for review, a thumbnail's page number, measures
+  off. Re-run on 2026-12-09 after the two review fixes, with the More menu story added: 20 stories,
+  177 focus stops, still 0 violations and 5.53:1 at the lowest. The one colour-contrast node axe left for review, a thumbnail's page number, measures
   9.38:1 when composited.
 - **Not covered here:**
   - Dark mode: the Satori-themed Storybook is light only. Measure it once the viewer runs in the
