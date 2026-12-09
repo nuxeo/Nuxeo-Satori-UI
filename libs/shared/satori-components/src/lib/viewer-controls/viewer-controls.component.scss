@@ -31,6 +31,12 @@
   --mat-icon-button-touch-target-size: 32px;
   inline-size: 32px;
   block-size: 32px;
+  // The 24px icon centred in the 32px button, 4px on every side, as the prototype draws it. Without
+  // Material's padding the button laid its inline-block icon on a text line, 1px from the top and 7px
+  // from the bottom.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
 }
 
