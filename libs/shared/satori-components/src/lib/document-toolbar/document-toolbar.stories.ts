@@ -6,7 +6,7 @@ import { NxsDocumentToolbarComponent, type NxsToolbarAction } from './document-t
 /** The packaged `toolbar` slot for a File the user can edit, locked by someone else. */
 const FILE_TOOLBAR: readonly NxsToolbarAction[] = [
   { id: 'app.toolbar.edit', label: 'Edit', icon: 'pencil' },
-  { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'add_list' },
+  { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'bookmark' },
   {
     id: 'app.toolbar.unlock',
     label: 'Unlock',
