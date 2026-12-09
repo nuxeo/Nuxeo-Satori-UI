@@ -54,7 +54,22 @@ test.describe('cross-engine behaviour', () => {
   }) => {
     for (const route of ['/#/browse', '/#/search']) {
       await page.goto(route, { waitUntil: 'networkidle' });
-      await page.waitForTimeout(1500);
+      // Wait for rows to arrive rather than for a fixed 1.5s: the default search is a real query
+      // and takes several seconds on a cold Nuxeo, so a fixed wait read the spinner as "no dates".
+      // If no date ever shows, the presence assertion below still fails with its own message.
+      await page
+        .waitForFunction(
+          // The page after a same-document hash navigation still holds the previous route's dates
+          // for a moment, so the search route also waits for its own "N results" line.
+          (needsResults) =>
+            (!needsResults || /\d+ results?/.test(document.body.innerText)) &&
+            /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}\b/.test(
+              document.body.innerText,
+            ),
+          route === '/#/search',
+          { timeout: 20_000 },
+        )
+        .catch(() => undefined);
       const body = await page.locator('body').innerText();
 
       // Presence FIRST. The original version asserted only the absence of `Invalid Date` and
