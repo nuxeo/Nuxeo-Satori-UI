@@ -5,7 +5,7 @@
   aria-modal="true"
   tabindex="-1"
   cdkTrapFocus
-  [attr.aria-label]="screenLabel()"
+  [attr.aria-label]="screenLabel() || ('satori-components.viewer.label' | translate)"
   (keydown)="onKeydown($event)"
 >
   <header class="nxs-viewer__bar">
