@@ -121,23 +121,23 @@ export const NothingOverflows: Story = {
 
 /** The design's header bar, each entry in its group: two in the row, three in the menu. */
 const GROUPED_TOOLBAR: readonly NxsToolbarAction[] = [
-  { id: 'app.toolbar.copyLink', label: 'Copy link', icon: 'share', group: 'share' },
+  { id: 'acme.toolbar.copyLink', label: 'Copy link', icon: 'share', group: 'share' },
   {
     id: 'app.toolbar.addToCollection',
     label: 'Add to collection',
     icon: 'add_list',
     group: 'share',
   },
-  { id: 'app.toolbar.preview', label: 'Preview', icon: 'publish', group: 'share' },
+  { id: 'acme.toolbar.preview', label: 'Preview', icon: 'publish', group: 'share' },
   {
-    id: 'app.toolbar.showDetails',
+    id: 'acme.toolbar.showDetails',
     label: 'Show details',
     icon: 'star',
     active: true,
     group: 'view',
   },
   {
-    id: 'app.toolbar.download',
+    id: 'acme.toolbar.download',
     label: 'Download',
     icon: 'import_export',
     overflow: true,
@@ -166,7 +166,7 @@ const GROUPED_TOOLBAR: readonly NxsToolbarAction[] = [
   },
   { id: 'app.toolbar.delete', label: 'Delete', icon: 'trash', overflow: true, group: 'clipboard' },
   {
-    id: 'app.toolbar.permissions',
+    id: 'acme.toolbar.permissions',
     label: 'Permissions',
     icon: 'lock',
     overflow: true,
@@ -189,11 +189,11 @@ export const GroupedWithDividers: Story = {
       node.classList.contains('mat-divider') ? '|' : node.getAttribute('data-action-id'),
     );
     await expect(sequence).toEqual([
-      'app.toolbar.copyLink',
+      'acme.toolbar.copyLink',
       'app.toolbar.addToCollection',
-      'app.toolbar.preview',
+      'acme.toolbar.preview',
       '|',
-      'app.toolbar.showDetails',
+      'acme.toolbar.showDetails',
       null,
     ]);
     (await within(canvasElement).findByRole('button', { name: 'More actions' })).focus();
@@ -214,7 +214,7 @@ export const GroupedWithDividers: Story = {
 export const GroupedWithLastEntriesHidden: Story = {
   args: {
     actions: GROUPED_TOOLBAR.filter(
-      (action) => !['app.toolbar.preview', 'app.toolbar.delete'].includes(action.id),
+      (action) => !['acme.toolbar.preview', 'app.toolbar.delete'].includes(action.id),
     ),
   },
   play: async ({ canvasElement }) => {
@@ -223,10 +223,10 @@ export const GroupedWithLastEntriesHidden: Story = {
       node.classList.contains('mat-divider') ? '|' : node.getAttribute('data-action-id'),
     );
     await expect(sequence).toEqual([
-      'app.toolbar.copyLink',
+      'acme.toolbar.copyLink',
       'app.toolbar.addToCollection',
       '|',
-      'app.toolbar.showDetails',
+      'acme.toolbar.showDetails',
       null,
     ]);
   },
