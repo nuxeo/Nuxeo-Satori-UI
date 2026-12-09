@@ -1,0 +1,5 @@
+// The dialog's own layout comes from Material's title, content and actions; the list and the search box
+// are `lib-search-pick-list`, which draws the prototype's 320px list with its 12px radius.
+:host {
+  display: block;
+}

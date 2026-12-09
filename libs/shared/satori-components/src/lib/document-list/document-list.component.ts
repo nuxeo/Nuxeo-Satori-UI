@@ -11,11 +11,13 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   model,
   numberAttribute,
   output,
   signal,
   untracked,
+  type TemplateRef,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatCheckboxModule, type MatCheckboxChange } from '@angular/material/checkbox';
@@ -69,6 +71,24 @@ export interface NxsDocumentListColumn {
 export interface NxsDocumentListSort {
   readonly key: string;
   readonly direction: 'asc' | 'desc';
+}
+
+/** What a page's cell template for a column is given: the row's document, the column and the row. */
+export interface NxsDocumentListCellContext {
+  /** The row's document. Bind it with `let-doc`. */
+  readonly $implicit: NuxeoDocument;
+  /** The column's key. */
+  readonly key: string;
+  /** The row's position on the page, from zero. */
+  readonly index: number;
+}
+
+/** What a page's template for the content under a row's name is given. */
+export interface NxsDocumentListNameDetailContext {
+  /** The row's document. Bind it with `let-doc`. */
+  readonly $implicit: NuxeoDocument;
+  /** The row's position on the page, from zero. */
+  readonly index: number;
 }
 
 /** A row's action, chosen from that row's menu. */
@@ -149,10 +169,25 @@ export class NxsDocumentListComponent {
   readonly selectedIds = model<readonly string[]>([]);
   /** Shows the selection checkboxes. Accepts a bare attribute. */
   readonly selectable = input(true, { transform: booleanAttribute });
-  /** The page on screen, from zero. */
+  /** The page on screen, from zero, as a number. Two-way: `[(pageIndex)]`. */
   readonly pageIndex = input(0, { transform: numberAttribute });
-  /** How many documents a full page holds. */
+  /**
+   * How many documents a full page holds, as a number. Two-way: `[(pageSize)]`; `pageSizeChange`
+   * fires when the user picks another size in the pager.
+   */
   readonly pageSize = input(50, { transform: numberAttribute });
+  /** The user moved to this page. Half of `[(pageIndex)]`. */
+  readonly pageIndexChange = output<number>();
+  /** The user chose this page size. Half of `[(pageSize)]`. */
+  readonly pageSizeChange = output<number>();
+  /** What the list shows: the host's value until the user moves, then where they moved to. */
+  protected readonly page = linkedSignal(() => this.pageIndex());
+  protected readonly size = linkedSignal(() => this.pageSize());
+  /**
+   * The page sizes the pager's "Items per page" select offers, such as `[25, 50, 100]`. None, the
+   * default, shows no select. The host loads on `pageChange`.
+   */
+  readonly pageSizeOptions = input<readonly number[]>([]);
   /** Every document across every page, or negative when the server did not count them. */
   readonly totalSize = input(-1, { transform: numberAttribute });
   /** Whether the server has another page. */
@@ -174,6 +209,21 @@ export class NxsDocumentListComponent {
   readonly stateHeadingLevel = input<NxsHeadingLevel>(2);
   /** Each row's menu entries, by document id. A row with none has no menu. */
   readonly rowActions = input<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
+  /**
+   * Cell content a page draws itself, by column key, for a column the packaged cells do not cover —
+   * a size, say — or to replace one that they do. A column with no template here shows its packaged
+   * cell, so a list given none renders exactly as it always has. A template for `title` replaces the
+   * whole name cell, icon and button included.
+   */
+  readonly cellTemplates = input<Readonly<Record<string, TemplateRef<NxsDocumentListCellContext>>>>(
+    {},
+  );
+  /**
+   * Content drawn under each row's name, inside the name cell, such as the folder a file is in. The
+   * name keeps its icon and its button; this sits beneath it. Its controls, like every control in a
+   * row, are reached with the arrow keys and not with Tab. Blank, the default, adds nothing.
+   */
+  readonly nameDetail = input<TemplateRef<NxsDocumentListNameDetailContext> | null>(null);
   /** Accepts files dragged onto the list. Accepts a bare attribute. */
   readonly dropEnabled = input(false, { transform: booleanAttribute });
   /** What the list says while files are dragged over it, already translated. */
@@ -181,7 +231,10 @@ export class NxsDocumentListComponent {
 
   /** The order asked for, or `null` when the user cleared it. The host fetches it. */
   readonly sortChange = output<NxsDocumentListSort | null>();
-  /** The page index asked for. The host fetches it. */
+  /**
+   * The user asked for another page, or another size, which starts again at page 0. `pageIndex` and
+   * `pageSize` already hold the new values. The host fetches them.
+   */
   readonly pageChange = output<number>();
   /** A row was opened: clicked, or Enter on it. */
   readonly open = output<NuxeoDocument>();
@@ -303,6 +356,13 @@ export class NxsDocumentListComponent {
     });
   }
 
+  /** The page's own template for a column, or `null` to show the packaged cell. */
+  protected customCell(key: string): TemplateRef<NxsDocumentListCellContext> | null {
+    const templates: Partial<Record<string, TemplateRef<NxsDocumentListCellContext>>> =
+      this.cellTemplates();
+    return templates[key] ?? null;
+  }
+
   protected actionsFor(doc: NuxeoDocument): readonly NxsMenuAction[] {
     const actions: Partial<Record<string, readonly NxsMenuAction[]>> = this.rowActions();
     return actions[doc.uid] ?? [];
@@ -334,8 +394,18 @@ export class NxsDocumentListComponent {
     return this.accessibleNames().get(doc.uid) ?? this.rowName(doc);
   }
 
+  protected onPageIndex(index: number): void {
+    this.page.set(index);
+    this.pageIndexChange.emit(index);
+  }
+
+  protected onPageSize(size: number): void {
+    this.size.set(size);
+    this.pageSizeChange.emit(size);
+  }
+
   protected rowIndex(index: number): number {
-    return this.pageIndex() * this.pageSize() + index + 2;
+    return this.page() * this.size() + index + 2;
   }
 
   protected contributor(doc: NuxeoDocument): string {
@@ -393,10 +463,6 @@ export class NxsDocumentListComponent {
         ? 'satori-components.document-list.sorted-ascending'
         : 'satori-components.document-list.sorted-descending';
     void this.announcer.announce(this.translate.instant(key, { column }), 'polite');
-  }
-
-  protected onPageChange(index: number): void {
-    this.pageChange.emit(index);
   }
 
   protected onRowAction(action: NxsMenuAction, document: NuxeoDocument): void {

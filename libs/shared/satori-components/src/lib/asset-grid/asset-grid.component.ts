@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  type InputSignal,
   booleanAttribute,
   computed,
   input,
@@ -70,7 +71,10 @@ export class NxsAssetGridComponent {
    * Which cards are selected, by id. A `Set` — `SelectionService.selectedIds()` passes straight in —
    * or a list, for a host or a story that has one.
    */
-  readonly selectedIds = input<ReadonlySet<string> | readonly string[]>([]);
+  // Keep declaration output stable across TypeScript resolution orders on Windows and Linux.
+  readonly selectedIds: InputSignal<readonly string[] | ReadonlySet<string>> = input<
+    readonly string[] | ReadonlySet<string>
+  >([]);
   /** Whether to offer the checkboxes at all. A read-only listing passes `false`. */
   readonly selectable = input(true, { transform: booleanAttribute });
   /**

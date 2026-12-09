@@ -8,12 +8,17 @@
   />
 }
 
-<sat-platform-nav-container [class.has-selection-topbar]="selectionService.selectedCount() > 0">
+<sat-platform-nav-container
+  class="app-navigation-layout"
+  [class.navigation-expanded]="!platformNavCollapsed()"
+  [class.has-selection-topbar]="selectionService.selectedCount() > 0"
+  (keydown.escape)="closePlatformNavigation($event)"
+>
   <!-- NXENG-927 (product): icon-only rail expand/collapse — Satori aria-label + matTooltip only.
        Host visible-label workaround from PR 246 removed per product request. IBM input_label_visible
        (4056183850) is expected to recur; track closure via documented a11y exception or upstream
        Satori fix, not by re-adding persistent visible text here. -->
-  <sat-platform-nav>
+  <sat-platform-nav #platformNavigation>
     <sat-platform-nav-menu>
       @for (item of navItems(); track item.id; let index = $index) {
         @if (index > 0 && navGroup(item.id) !== navGroup(navItems()[index - 1].id)) {
@@ -41,18 +46,35 @@
   </sat-platform-nav>
 
   <sat-platform-nav-main-content>
-    <sat-app-header [class.search-expanded]="searchExpanded()">
+    <sat-app-header
+      [class.search-expanded]="searchExpanded()"
+      [class.has-page-title]="!!pageHeader.template()"
+    >
       <button
+        #mobileNavigationTrigger
         type="button"
         mat-icon-button
         satAppHeaderPlatformNavMobileTrigger
+        [attr.aria-expanded]="!platformNavCollapsed()"
         (click)="togglePlatformNav()"
         [attr.aria-label]="'app.nav.toggle' | translate"
       >
         <mat-icon svgIcon="menu" />
       </button>
 
-      <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
+      @if (pageHeader.template(); as pageTitleTemplate) {
+        <!-- A page's own title, such as a collection's name with its back arrow and pencil. -->
+        <div satAppHeaderTitle class="app-shell-page-title">
+          <ng-container [ngTemplateOutlet]="pageTitleTemplate" />
+        </div>
+      } @else {
+        <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
+      }
+      <!--
+        In the title slot, not the trailing one: the global search below is absolutely
+        positioned from the trailing container's left edge, so anything widening that
+        container slides under it.
+      -->
       <app-preset-badge satAppHeaderTitle />
 
       <div

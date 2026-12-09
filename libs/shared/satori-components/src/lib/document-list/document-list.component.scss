@@ -86,6 +86,16 @@
   min-width: 0;
 }
 
+// The name and whatever the page draws under it (`nameDetail`): a column of the two.
+.nxs-document-list__name {
+  display: flex;
+  flex-direction: column;
+  // Stretched, not `flex-start`, so the name takes the column's width and its ellipsis can apply.
+  align-items: stretch;
+  min-width: 0;
+  gap: 2px;
+}
+
 .nxs-document-list__thumb {
   width: 24px;
   height: 24px;

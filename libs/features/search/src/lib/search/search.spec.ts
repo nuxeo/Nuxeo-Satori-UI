@@ -737,7 +737,7 @@ describe('SearchComponent', () => {
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: '25' }));
       expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 25 }));
       const navigate = vi.spyOn(component['router'], 'navigate');
-      component.changePageSize(50);
+      component.setPageSize(50);
       await fixture.whenStable();
       expect(navigate).toHaveBeenCalledWith(
         [],
@@ -823,7 +823,7 @@ describe('SearchComponent', () => {
     it('changes page size through the session and resets the current page', () => {
       const session = TestBed.inject(SearchSession);
       session.setPageIndex(3);
-      component.changePageSize(25);
+      component.setPageSize(25);
       expect(session.pageSize()).toBe(25);
       expect(session.pageIndex()).toBe(0);
     });
@@ -1635,6 +1635,18 @@ describe('SearchComponent', () => {
     it('should compute resultCount', () => {
       vi.spyOn(component, 'displayResults').mockReturnValue([row({ id: '1' }), row({ id: '2' })]);
       expect(component.resultCount()).toBe(2);
+    });
+
+    it('puts the pager back on the last answer’s page, even when that is the page it showed before the move', () => {
+      const answer = { pageIndex: 0, itemCount: 50, totalSize: 121, hasNextPage: true };
+      component.pager.set(answer);
+      expect(component.shownPage()).toBe(0);
+
+      // Next, then a new filter before page 1 came back: the pager says 1, the answer says 0 again.
+      component.shownPage.set(1);
+      component.pager.set({ ...answer });
+
+      expect(component.shownPage()).toBe(0);
     });
 
     it('ignores a pager page asked for while a page loads, and takes it once the page has loaded', () => {

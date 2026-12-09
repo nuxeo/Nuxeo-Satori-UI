@@ -34,8 +34,10 @@ export class NuxeoApiBase {
     query: string,
     pageSize: number,
     headers: Record<string, string> = { properties: 'dublincore' },
+    pageIndex = 0,
   ): Observable<NuxeoDocumentList> {
-    const params = new HttpParams().set('query', query).set('pageSize', pageSize);
+    let params = new HttpParams().set('query', query).set('pageSize', pageSize);
+    if (pageIndex > 0) params = params.set('currentPageIndex', pageIndex);
     return this.http.get<NuxeoDocumentList>(this.apiUrl('/nuxeo/api/v1/search/lang/NXQL/execute'), {
       params,
       headers,

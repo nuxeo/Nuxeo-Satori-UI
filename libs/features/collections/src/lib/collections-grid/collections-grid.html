@@ -1,0 +1,68 @@
+<div class="intro">
+  <p class="subtitle">{{ 'collections.collections-grid.subtitle' | translate }}</p>
+  <div class="tools">
+    <span class="sort-label" aria-hidden="true">{{
+      'collections.collections-grid.sort-by' | translate
+    }}</span>
+    <mat-form-field class="sort" appearance="outline" subscriptSizing="dynamic">
+      <mat-select
+        hideSingleSelectionIndicator
+        [value]="sort()"
+        [aria-label]="'collections.collections-grid.sort-by' | translate"
+        (selectionChange)="setSort($event.value)"
+      >
+        @for (option of sorts; track option) {
+          <mat-option [value]="option">{{
+            'collections.collections-grid.sort-' + option | translate
+          }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-flat-button type="button" class="new" (click)="createCollection()">
+      {{ 'collections.collections-grid.new-collection' | translate }}
+    </button>
+  </div>
+</div>
+
+<div class="body">
+  @if (error(); as status) {
+    <nxs-error-state
+      [status]="status"
+      [heading]="'collections.collections-grid.load-failed' | translate"
+      retryable
+      [retryHandler]="retryHandler"
+    />
+  } @else if (loaded() === null) {
+    <div class="loading">
+      <nxs-spinner [label]="'collections.collections-grid.loading' | translate" />
+    </div>
+  } @else {
+    <ul class="grid" [attr.aria-label]="'collections.collections-grid.list-label' | translate">
+      @for (row of rows(); track row.summary.uid) {
+        <li class="cell">
+          <lib-collection-card
+            [name]="row.summary.title"
+            [meta]="
+              row.deleting ? ('collections.collections-grid.deleting-meta' | translate) : row.meta
+            "
+            [memberIds]="row.summary.memberIds"
+            [deleting]="row.deleting"
+            [deletable]="row.canDelete"
+            [deleteLabel]="
+              'collections.collections-grid.delete-label' | translate: { name: row.summary.title }
+            "
+            (open)="openCollection(row.summary.uid)"
+            (remove)="deleteCollection(row.summary)"
+          />
+        </li>
+      }
+      <li class="cell">
+        <button type="button" class="new-card" (click)="createCollection()">
+          <mat-icon svgIcon="plus_large" aria-hidden="true" />
+          <span>{{ 'collections.collections-grid.new-collection' | translate }}</span>
+        </button>
+      </li>
+    </ul>
+    <p class="footnote">{{ 'collections.collections-grid.footnote' | translate }}</p>
+  }
+</div>

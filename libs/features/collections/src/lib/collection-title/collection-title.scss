@@ -1,0 +1,86 @@
+// The collection title (design prototype, .coll-title): a back arrow, the name in 20px/500 type and a
+// pencil, 4px apart and 8px out to the left so the arrow's glyph lines up with the page's text.
+:host {
+  display: block;
+  min-width: 0;
+  // The arrow's glyph lines up with the page's text. On the host, not the title inside it, so the
+  // host's own width counts the shift and the name keeps its room.
+  margin-inline-start: -8px;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--mat-sys-on-surface);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+// Icon buttons take the neutral-container colour the prototype gives them.
+.icon {
+  --mat-icon-button-icon-color: var(
+    --sat-sys-on-neutral-container,
+    var(--mat-sys-on-surface-variant)
+  );
+  flex-shrink: 0;
+}
+
+.text {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// While editing the title takes the free width: the arrow and the buttons stay fixed and the field
+// grows between them. The reason sits under the field, out of the flow, so the page does not jump.
+.title--editing {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 20px;
+
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -1px;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--sat-sys-important-icon, var(--mat-sys-error));
+  }
+}
+
+.error {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 8px;
+  color: var(--sat-sys-on-important-container, var(--mat-sys-error));
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+// The arrow points the way back, which reverses with the reading direction.
+:host-context([dir='rtl']) .back-icon {
+  transform: scaleX(-1);
+}

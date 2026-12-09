@@ -4,8 +4,10 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import { NxsPagerComponent } from './pager.component';
 
 /**
- * Previous and Next for a list the server pages. Nuxeo counts a folder's children only when they fit
- * on one page, so the pager shows "of N" only for a real total and follows `hasNextPage` for Next.
+ * The pager under a list the server pages: First, Previous, Next and, once the total is known, Last,
+ * with the range and an optional "Items per page" select. Nuxeo counts a folder's children only when
+ * they fit on one page, so the pager shows "of N" and Last only for a real total and follows
+ * `hasNextPage` for Next.
  */
 const meta: Meta<NxsPagerComponent> = {
   title: 'Tables/Pager',
@@ -19,7 +21,9 @@ const meta: Meta<NxsPagerComponent> = {
     hasNextPage: true,
     disabled: false,
     label: '',
+    pageSizeOptions: [],
     pageChange: fn(),
+    pageSizeChange: fn(),
   },
   argTypes: {
     pageIndex: {
@@ -45,7 +49,13 @@ const meta: Meta<NxsPagerComponent> = {
       description:
         'The landmark’s accessible name, already translated. Blank, or only whitespace or zero-width characters, names it “Pages”.',
     },
+    pageSizeOptions: {
+      control: 'object',
+      description:
+        'The sizes the “Items per page” select offers, such as [25, 50, 100]. None shows no select.',
+    },
     pageChange: { control: false, description: 'The page index to load.' },
+    pageSizeChange: { control: false, description: 'The page size chosen in the select.' },
   },
 };
 
@@ -57,7 +67,7 @@ type Story = StoryObj<NxsPagerComponent>;
 export const UncountedFolder: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('51–100')).toBeVisible();
+    await expect(canvas.getByText('Showing 51–100')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Next page' }));
     await expect(args.pageChange).toHaveBeenCalledWith(2);
   },
@@ -66,6 +76,34 @@ export const UncountedFolder: Story = {
 /** The last page of a collection, which Nuxeo counts: "of N" appears and Next is disabled. */
 export const LastPageOfACountedList: Story = {
   args: { itemCount: 10, totalSize: 60, hasNextPage: false },
+};
+
+/**
+ * A list Nuxeo counted, with room for more pages: "of N" appears and so does Last, which goes to the
+ * last page. First is always there, and is disabled on the first page.
+ */
+export const KnownTotal: Story = {
+  args: { itemCount: 50, totalSize: 172, hasNextPage: true },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Showing 51–100 of 172')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Last page' }));
+    await expect(args.pageChange).toHaveBeenCalledWith(3);
+    await userEvent.click(canvas.getByRole('button', { name: 'First page' }));
+    await expect(args.pageChange).toHaveBeenCalledWith(0);
+  },
+};
+
+/**
+ * A page that offers sizes and handles the choice shows the "Items per page" select. A page that
+ * passes none shows no select, because a choice nothing handled would do nothing.
+ */
+export const WithPageSize: Story = {
+  args: { itemCount: 50, totalSize: 172, hasNextPage: true, pageSizeOptions: [25, 50, 100] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('combobox', { name: 'Items per page' })).toBeVisible();
+  },
 };
 
 /** The server offered a next page that was empty: the range gives way to "No more items". */
@@ -89,7 +127,8 @@ export const KeyboardContract: Story = {
     await userEvent.tab();
     await expect(next).toHaveFocus();
     await userEvent.keyboard(' ');
-    await expect(args.pageChange).toHaveBeenLastCalledWith(2);
+    // The pager remembers the page Previous moved to (0), so Next asks for 1, not 2.
+    await expect(args.pageChange).toHaveBeenLastCalledWith(1);
     await userEvent.tab({ shift: true });
     await expect(previous).toHaveFocus();
   },

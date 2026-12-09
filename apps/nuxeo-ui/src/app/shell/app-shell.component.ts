@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -57,7 +58,7 @@ import {
   type NxsProfileItemId,
   type NxsProfileRowId,
 } from '@nuxeo/satori-platform/components';
-import { SelectionTopbarComponent } from '@nuxeo/satori-platform/ui';
+import { PageHeaderService, SelectionTopbarComponent } from '@nuxeo/satori-platform/ui';
 import { AiChatService, AiFeatureFlagService } from '@agentic-ui/shared/ai-client';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
@@ -83,6 +84,7 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
 @Component({
   selector: 'app-shell',
   imports: [
+    NgTemplateOutlet,
     RouterOutlet,
     SatPlatformNavModule,
     SatAppHeaderModule,
@@ -108,6 +110,12 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
   styleUrl: './app-shell.component.scss',
 })
 export class AppShellComponent implements OnDestroy {
+  @ViewChild('platformNavigation', { read: ElementRef })
+  private platformNavigation?: ElementRef<HTMLElement>;
+
+  @ViewChild('mobileNavigationTrigger', { read: ElementRef })
+  private mobileNavigationTrigger?: ElementRef<HTMLButtonElement>;
+
   @ViewChild('globalSearchContainer')
   private globalSearchContainer?: ElementRef<HTMLElement>;
 
@@ -121,6 +129,8 @@ export class AppShellComponent implements OnDestroy {
   };
 
   private readonly router = inject(Router);
+  /** The title a page puts in the header in place of the section name, if it does. */
+  protected readonly pageHeader = inject(PageHeaderService);
   private readonly platformNavState = inject(SatPlatformNavState);
   readonly platformNavCollapsed = this.platformNavState.collapsed;
   private readonly auth = inject(AuthService);
@@ -675,7 +685,7 @@ export class AppShellComponent implements OnDestroy {
   onGlobalSearchKeydown(event: Event): void {
     if (!(event instanceof KeyboardEvent) || event.isComposing) return;
     if (event.key === 'Enter') this.submitGlobalSearch();
-    else if (event.key === 'Escape') this.closeSearch();
+    else if (event.key === 'Escape') this.onSearchEscape(event);
   }
 
   clearSearchKeywords(): void {
@@ -841,6 +851,27 @@ export class AppShellComponent implements OnDestroy {
   protected onProfileItem(id: NxsProfileItemId): void {
     if (id === 'settings') this.openSettingsDrawer();
     else if (id === 'sign-out') this.signOut();
+  }
+
+  closePlatformNavigation(event: Event): void {
+    if (event.defaultPrevented || this.platformNavCollapsed()) return;
+    if (event instanceof KeyboardEvent && event.isComposing) return;
+    event.preventDefault();
+    this.platformNavState.toggleCollapsed();
+    const trigger = window.matchMedia('(max-width: 675px)').matches
+      ? this.mobileNavigationTrigger?.nativeElement
+      : this.platformNavigation?.nativeElement.querySelector<HTMLButtonElement>(
+          '#sat-platform-nav-title-icon',
+        );
+    trigger?.focus();
+  }
+
+  onSearchEscape(event: Event): void {
+    if (!this.platformNavCollapsed()) {
+      this.closePlatformNavigation(event);
+      return;
+    }
+    this.closeSearch();
   }
 
   signOut(): void {

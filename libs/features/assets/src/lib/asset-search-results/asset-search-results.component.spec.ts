@@ -5,6 +5,7 @@ import {
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
@@ -76,6 +77,7 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
   const queryParamMap = new BehaviorSubject(convertToParamMap({}));
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const overlay = (): HTMLElement => TestBed.inject(OverlayContainer).getContainerElement();
   const cardNames = (): string[] =>
     Array.from(el().querySelectorAll('.nxs-asset-grid__name'), (n) => (n.textContent ?? '').trim());
 
@@ -123,6 +125,98 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
     component = fixture.componentInstance;
     component.viewMode.set('grid');
     await render();
+  });
+
+  it('dismisses through the CDK backdrop without applying changes and restores focus', async () => {
+    component.viewMode.set('list');
+    await render();
+    const columns = [...component.visibleColumnKeys()];
+    const opener = el().querySelector<HTMLButtonElement>('.gear-btn');
+    opener?.focus();
+    opener?.click();
+    await render();
+    component.togglePendingColumn('type');
+    const backdrop = overlay().querySelector<HTMLElement>('.cdk-overlay-backdrop');
+    expect(backdrop).not.toBeNull();
+    backdrop?.click();
+    await render();
+    expect(component.columnPanelOpen()).toBe(false);
+    expect(component.visibleColumnKeys()).toEqual(columns);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it.each([
+    '.col-panel input[type="checkbox"]',
+    '.col-panel-actions button:first-child',
+    '.col-panel-actions button:last-child',
+  ])(
+    'dismisses the picker from %s without applying changes or closing navigation',
+    async (selector) => {
+      component.viewMode.set('list');
+      await render();
+      const opener = el().querySelector<HTMLButtonElement>('.gear-btn');
+      opener?.focus();
+      opener?.click();
+      await render();
+      const columns = [...component.visibleColumnKeys()];
+      component.togglePendingColumn('type');
+      const control = overlay().querySelector<HTMLElement>(selector);
+      expect(control).not.toBeNull();
+      control?.focus();
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      control?.dispatchEvent(escape);
+      await render();
+      expect(escape.defaultPrevented).toBe(true);
+      expect(component.columnPanelOpen()).toBe(false);
+      expect(component.visibleColumnKeys()).toEqual(columns);
+      expect(document.activeElement).toBe(opener);
+    },
+  );
+
+  it.each(['consumed', 'composition'])('leaves the picker open for %s Escape', async (kind) => {
+    component.viewMode.set('list');
+    component.openColumnPanel();
+    await render();
+    const control = overlay().querySelector<HTMLInputElement>('.col-panel input[type="checkbox"]');
+    control?.focus();
+    const escape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+      keyCode: 27,
+      isComposing: kind === 'composition',
+    });
+    if (kind === 'consumed') escape.preventDefault();
+    control?.dispatchEvent(escape);
+    await render();
+    expect(component.columnPanelOpen()).toBe(true);
+    expect(overlay().querySelector('.col-panel')).not.toBeNull();
+    expect(control?.isConnected).toBe(true);
+    expect(document.activeElement).toBe(control);
+    expect(escape.defaultPrevented).toBe(kind === 'consumed');
+  });
+
+  it('buffers Reset until Done, then applies the default columns and restores focus', async () => {
+    component.viewMode.set('list');
+    component.visibleColumnKeys.set(['type']);
+    await render();
+    const opener = el().querySelector<HTMLButtonElement>('.gear-btn');
+    opener?.focus();
+    opener?.click();
+    await render();
+    // CDK initial focus and Tab containment need layout; the Chrome audit covers them.
+    overlay().querySelector<HTMLButtonElement>('.col-panel-actions button:first-child')?.click();
+    await render();
+    expect(component.visibleColumnKeys()).toEqual(['type']);
+    overlay().querySelector<HTMLButtonElement>('.col-panel-actions button:last-child')?.click();
+    await render();
+    expect(component.visibleColumnKeys()).toEqual(['name', 'modified', 'contributor']);
+    expect(component.columnPanelOpen()).toBe(false);
+    expect(document.activeElement).toBe(opener);
   });
 
   it('turns each result into a card the grid can draw', async () => {
