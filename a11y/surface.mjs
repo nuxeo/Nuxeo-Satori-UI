@@ -96,6 +96,8 @@ export const NOT_A_SURFACE_ERROR = {
   'nxs-folder-picker-dialog__failure':
     'Failure inside the folder-picker dialog; the page rendered.',
   'nxs-rename-dialog__failure': 'Failure inside the rename dialog; the page rendered.',
+  'nxs-publish-dialog__status--failed':
+    'Failure loading the sections inside the publish dialog; the page rendered.',
   'nxs-share-external-dialog__error':
     'Failure inside the external-share dialog; the page rendered.',
   'nxs-update-permission-dialog__error':
