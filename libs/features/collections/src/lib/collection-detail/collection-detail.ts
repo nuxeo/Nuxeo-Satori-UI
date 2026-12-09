@@ -86,6 +86,7 @@ import {
   decodeNuxeoPathSegment,
   permissionRightLabel,
   PageSizeService,
+  SelectionService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   ShareDialogComponent,
@@ -151,6 +152,7 @@ export class CollectionDetailComponent {
   private readonly detailService = inject(DocumentDetailService);
   private readonly directoryService = inject(DirectoryService);
   private readonly toast = inject(NxsToastService);
+  private readonly selection = inject(SelectionService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly currentUsername = inject(CURRENT_USERNAME);
@@ -353,7 +355,7 @@ export class CollectionDetailComponent {
       this.releaseLockRequest();
       this.collectionUid = params.get('uid') ?? '';
       this.historyLoaded = false;
-      this.selectedIds.set([]);
+      this.selection.clear();
       this.memberCache.set(new Map());
       this.memberPageIndex.set(0);
       if (this.collectionUid) {
@@ -553,8 +555,25 @@ export class CollectionDetailComponent {
 
   // --- The page as the prototype draws it: title, subtitle, toolbar and members ---
 
-  /** The members ticked in the list, on any page. Cleared by another collection or a removal. */
-  readonly selectedIds = signal<readonly string[]>([]);
+  /**
+   * The members ticked in the list, on any page, held in the shared `SelectionService` so the app's
+   * selection bar offers its item actions for them, as it does in Browse. Cleared by another
+   * collection or a removal.
+   */
+  readonly selectedIds = computed(() => [...this.selection.selectedIds()]);
+
+  /** The list's selection, written to the shared service with each member's title and type. */
+  onSelectionChange(ids: readonly string[]): void {
+    const cache = this.memberCache();
+    const labels: Record<string, string> = {};
+    const types: Record<string, string> = {};
+    for (const id of ids) {
+      const doc = cache.get(id);
+      if (doc?.title) labels[id] = doc.title;
+      if (doc?.type) types[id] = doc.type;
+    }
+    this.selection.selectAll([...ids], labels, undefined, types);
+  }
   readonly selectedMembers = computed(() => {
     const cache = this.memberCache();
     return this.selectedIds()
@@ -795,7 +814,7 @@ export class CollectionDetailComponent {
       .subscribe({
         next: () => {
           this.removing.set(false);
-          this.selectedIds.set([]);
+          this.selection.clear();
           this.reloadAfterChange(uid);
           this.toast.show(
             this.translate.instant('collections.collection-detail.removed', {

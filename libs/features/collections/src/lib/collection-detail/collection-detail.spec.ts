@@ -24,6 +24,7 @@ import {
   DocumentDetailService,
   DirectoryService,
   type NuxeoAce,
+  SelectionService,
   NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -400,6 +401,31 @@ describe('CollectionDetailComponent', () => {
       component.onRowClick(doc);
 
       expect(navigateSpy).toHaveBeenCalledWith('/doc/doc-123');
+    });
+  });
+
+  describe('selection', () => {
+    it('keeps the ticked members in the shared selection, so the app bar offers their actions', () => {
+      const selection = TestBed.inject(SelectionService);
+      component['collectionUid'] = 'collection-1';
+      mockCollectionService.getCollectionMembers.mockReturnValue(
+        of({
+          entries: [
+            docWith({ uid: 'doc1', title: 'Doc 1', type: 'File' }),
+            docWith({ uid: 'doc2', title: 'Doc 2', type: 'Note' }),
+          ],
+          totalSize: 2,
+        }),
+      );
+      component.loadMembers();
+
+      component.onSelectionChange(['doc1', 'doc2']);
+
+      expect([...selection.selectedIds()]).toEqual(['doc1', 'doc2']);
+      expect(selection.selectedLabels().get('doc2')).toBe('Doc 2');
+      expect(selection.selectedTypes().get('doc1')).toBe('File');
+      expect(component.selectedIds()).toEqual(['doc1', 'doc2']);
+      expect(component.selectedMembers().map((member) => member.uid)).toEqual(['doc1', 'doc2']);
     });
   });
 
