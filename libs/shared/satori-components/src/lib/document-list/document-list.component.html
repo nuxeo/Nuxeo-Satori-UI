@@ -53,6 +53,7 @@
       (matSortChange)="onSortChange($event)"
       [attr.aria-label]="label()"
       [attr.aria-rowcount]="rowCount()"
+      [style.--nxs-document-list-grid]="gridTemplate()"
     >
       <ng-container [matColumnDef]="selectColumn">
         <th mat-header-cell *matHeaderCellDef class="nxs-document-list__select">

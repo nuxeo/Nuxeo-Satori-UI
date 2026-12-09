@@ -107,6 +107,23 @@ export interface NxsDocumentListRowAction {
 /** The types that hold a file, whose icon goes by the file's extension. */
 const FILE_TYPES: ReadonlySet<string> = new Set(['File', 'Picture', 'Video', 'Audio']);
 
+/**
+ * How wide each column is in the design's grid (prototype `.list-row`): the name takes what is left,
+ * a date 140px, a size 96px. A column it does not know shares the room, never narrower than 96px.
+ */
+const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
+  __select: '40px',
+  title: 'minmax(0, 1fr)',
+  type: '120px',
+  modified: '140px',
+  created: '140px',
+  size: '96px',
+  lastContributor: '180px',
+  author: '160px',
+  __actions: '40px',
+};
+const OTHER_COLUMN_WIDTH = 'minmax(96px, 1fr)';
+
 const SELECT_COLUMN = '__select';
 const ACTIONS_COLUMN = '__actions';
 /** What a row's controls are found by, to keep them out of the Tab sequence. */
@@ -424,6 +441,12 @@ export class NxsDocumentListComponent {
     ...this.columns().map((column) => column.key),
     ...(this.hasRowActions() ? [ACTIONS_COLUMN] : []),
   ]);
+  /** The grid the header and every row share: one track per column shown. */
+  protected readonly gridTemplate = computed(() =>
+    this.displayedColumns()
+      .map((key) => COLUMN_WIDTHS[key] ?? OTHER_COLUMN_WIDTH)
+      .join(' '),
+  );
   protected readonly pageIds = computed(() => this.documents().map((doc) => doc.uid));
   protected readonly allOnPageSelected = computed(() => {
     const ids = this.pageIds();

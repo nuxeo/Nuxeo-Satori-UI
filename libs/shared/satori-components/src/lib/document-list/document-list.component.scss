@@ -25,46 +25,111 @@
   background: var(--mat-sys-surface-container-lowest);
 }
 
+// The design draws the Material table as grid rows (prototype `.list`): a 40px header on the low
+// surface at 12px/500, rows of at least 52px with a 1px line between them and 20px at the sides, and
+// the columns on one grid, 16px apart. `--nxs-document-list-grid` has a track for each column shown.
+// The cells are blocks so each sits in its track; names of the table's own classes outrank Material's.
 .nxs-document-list__table {
+  display: block;
   width: 100%;
+  background: transparent;
+
+  // The row groups are drawn by the table, not by this template, so only `::ng-deep` reaches them.
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  ::ng-deep thead,
+  ::ng-deep tbody {
+    display: block;
+  }
 
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
-  th.mat-mdc-header-cell {
+  tr.mat-mdc-header-row,
+  tr.mat-mdc-row {
+    display: grid;
+    grid-template-columns: var(--nxs-document-list-grid);
+    align-items: center;
+    column-gap: 16px;
+    box-sizing: border-box;
+    padding-inline: 20px;
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  tr.mat-mdc-header-row {
     position: sticky;
     top: 0;
     z-index: 1;
     height: 40px;
+    min-height: 40px;
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface-variant);
     font: var(--mat-sys-label-large);
     font-size: 12px;
     font-weight: 500;
-    color: var(--mat-sys-on-surface-variant);
-    background: var(--mat-sys-surface-container-low);
     white-space: nowrap;
   }
 
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
-  td.mat-mdc-cell {
+  tr.mat-mdc-row {
+    height: auto;
+    min-height: 52px;
+    padding-block: 0;
+    border-top: 1px solid var(--mat-sys-outline-variant);
     font: var(--mat-sys-body-medium);
+
+    &:first-child {
+      border-top: 0;
+    }
+
+    // A name with something under it (a folder trail) needs 10px above and below, as in the design.
+    &:has(.nxs-document-list__name) {
+      padding-block: 10px;
+    }
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  th.mat-mdc-header-cell,
+  td.mat-mdc-cell {
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    position: static;
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  td.mat-mdc-cell {
+    color: var(--mat-sys-on-surface-variant);
+    white-space: nowrap;
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  td.mat-column-title {
+    color: var(--mat-sys-on-surface);
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  tr.mat-mdc-row.nxs-document-list__row--selected td.mat-mdc-cell {
+    color: inherit;
   }
 }
 
+// The checkbox's box is 18px inside a 40px target; the design's box starts at the row's padding.
 .nxs-document-list__select {
-  width: 48px;
-  padding-inline: 4px;
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .mat-mdc-checkbox {
+    margin-inline-start: -11px;
+  }
 }
 
 .nxs-document-list__actions {
-  width: 48px;
-  padding-inline: 0;
   text-align: center;
 }
 
 .nxs-document-list__row {
   cursor: pointer;
-
-  &:hover {
-    background: var(--mat-sys-surface-container);
-  }
 
   // IBM Equal Access's style_focus_visible reads `:focus` only, so each ring here is also drawn
   // on a standalone `:focus` (NXSAT-547).
@@ -88,7 +153,7 @@
 .nxs-document-list__title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -99,7 +164,7 @@
   // Stretched, not `flex-start`, so the name takes the column's width and its ellipsis can apply.
   align-items: stretch;
   min-width: 0;
-  gap: 2px;
+  gap: 0;
 }
 
 .nxs-document-list__thumb {
@@ -278,6 +343,8 @@
   font: inherit;
   // A name is a link, in the primary colour (design prototype).
   color: var(--mat-sys-primary);
+  // A 24px line, the icon's height: a two-line name (name over folder) is 42px, as in the design.
+  line-height: 24px;
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
