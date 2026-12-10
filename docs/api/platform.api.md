@@ -560,12 +560,12 @@ class NxsAssetFacetsDrawerComponent {
     }
 }
 class NxsAssetGridComponent {
-    readonly assets: import("@angular/core").InputSignal<readonly NxsAssetCard[]>;
-    readonly selectedIds: import("@angular/core").InputSignal<readonly string[] | ReadonlySet<string>>;
+    readonly assets: InputSignal<readonly NxsAssetCard[]>;
+    readonly selectedIds: InputSignal<readonly string[] | ReadonlySet<string>>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
-    readonly label: import("@angular/core").InputSignal<string>;
-    readonly openHandler: import("@angular/core").InputSignal<((asset: NxsAssetCard) => void) | null>;
-    readonly selectionToggleHandler: import("@angular/core").InputSignal<((id: string) => void) | null>;
+    readonly label: InputSignal<string>;
+    readonly openHandler: InputSignal<((asset: NxsAssetCard) => void) | null>;
+    readonly selectionToggleHandler: InputSignal<((id: string) => void) | null>;
     readonly assetOpen: import("@angular/core").OutputEmitterRef<NxsAssetCard>;
     readonly selectionToggle: import("@angular/core").OutputEmitterRef<string>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
@@ -891,6 +891,7 @@ class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
     protected reset(): void;
     protected commit(): void;
     protected cancel(): void;
+    protected onEscape(event: Event): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsColumnPickerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsColumnPickerComponent, "nxs-column-picker", never, {
     "columns": {
@@ -970,7 +971,7 @@ class NxsCommentsComponent {
     protected submitReply(parent: NuxeoComment): void;
     protected choose(action: 'delete' | 'edit', comment: NuxeoComment, parent: NuxeoComment | null): void;
     protected menuClosed(): void;
-    protected cancelEdit(): void;
+    protected cancelEdit(restoreFocus?: boolean): void;
     protected saveEdit(comment: NuxeoComment, parent: NuxeoComment | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsCommentsComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsCommentsComponent, "nxs-comments", never, {
