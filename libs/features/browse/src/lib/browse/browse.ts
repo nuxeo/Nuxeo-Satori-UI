@@ -76,6 +76,7 @@ import {
   finalize,
   map,
   switchMap,
+  tap,
 } from 'rxjs/operators';
 
 import { MatIconModule } from '@angular/material/icon';
@@ -570,7 +571,7 @@ export class BrowseComponent {
         icon: action.icon,
         tooltip: notCollectable
           ? this.translate.instant('browse.header-actions.not-collectable')
-          : null,
+          : (action.tooltip ?? null),
         disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
         overflow: !!action.overflow,
         ...(group ? { group } : {}),
@@ -1381,7 +1382,12 @@ export class BrowseComponent {
         this.loading.set(false);
         this.filtering.set(false);
         this.syncClipboardTarget(folder, payload.nuxeoPath);
-        if (folder.uid && folder.uid !== 'virtual-root') {
+        // The panel's document, which is a target rather than the folder when there is one: a
+        // reload after copying it would otherwise put the folder's activity under its heading.
+        const details = this.detailsDoc();
+        if (details && details.uid !== folder.uid && details.uid !== 'virtual-root') {
+          this.loadActivity(details.uid, details);
+        } else if (folder.uid && folder.uid !== 'virtual-root') {
           this.loadActivity(folder.uid);
         }
       });
@@ -1834,6 +1840,8 @@ export class BrowseComponent {
         );
         this.browseContext.requestTreeRefresh();
         this.reloadAfterContentChange();
+        // The header's full read of the target is cached by uid, which a rename keeps.
+        this.refreshTarget(doc.uid);
       });
   }
 
@@ -2460,6 +2468,7 @@ export class BrowseComponent {
               if (updatedDoc) {
                 this.browseContext.requestTreeRefresh();
                 this.reloadAfterContentChange();
+                this.refreshTarget(doc.uid);
                 this.toast.show(this.translate.instant('browse.message.collection-updated'));
               }
             });
@@ -2916,15 +2925,30 @@ export class BrowseComponent {
 
   /** Reads the one target again, after an operation changed its state. */
   private refreshTarget(uid: string): void {
-    this.detailService
-      .getFullDocument(uid)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (doc) => {
-          if (this.singleTargetId() === uid) this.targetState.set({ uid, doc });
-        },
-        error: () => undefined,
-      });
+    this.rereadTarget(uid).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+  }
+
+  /**
+   * Reads the target again after a toggle, inside the toggle's busy chain so the control stays
+   * disabled until its new state is known. When the read fails, `changed` applies what the
+   * successful operation did to the state held, so the next click reverses it rather than repeating
+   * it.
+   */
+  private rereadTarget(
+    uid: string,
+    changed?: (doc: NuxeoDocument) => NuxeoDocument,
+  ): Observable<unknown> {
+    const apply = (doc: NuxeoDocument): void => {
+      if (this.singleTargetId() === uid) this.targetState.set({ uid, doc });
+    };
+    return this.detailService.getFullDocument(uid).pipe(
+      tap(apply),
+      catchError(() => {
+        const state = this.targetState();
+        if (changed && state?.uid === uid) apply(changed(state.doc));
+        return EMPTY;
+      }),
+    );
   }
 
   /** The list's active row changed: a row was clicked or focused, or it ended. */
@@ -3000,7 +3024,9 @@ export class BrowseComponent {
       this.openEditCollectionDialog(doc);
       return;
     }
-    if (!canWriteDocument(doc)) {
+    // As in Rename: the packaged rule's Immutable restriction, held here because a manifest may
+    // clear the rule, and a version's permissions still list Write.
+    if (!canWriteDocument(doc) || doc.facets?.includes('Immutable')) {
       this.toast.error(this.translate.instant(PERMISSION_DENIED_KEY));
       return;
     }
@@ -3042,6 +3068,12 @@ export class BrowseComponent {
     }
     const here = this.currentDoc()?.path;
     const count = targets.length;
+    // Nuxeo refuses to put a folder inside itself: no selected folder, nor anything in one, is a
+    // destination, as `copyOrMoveEntry` excludes the one folder.
+    const excludePaths = targets
+      .map((target) => this.entries().find((entry) => entry.uid === target.id))
+      .filter((doc): doc is NuxeoDocument => !!doc && this.isFolderish(doc) && !!doc.path)
+      .map((doc) => doc.path);
     const data: NxsFolderPickerDialogData = {
       heading: this.translate.instant(
         operation === 'copy'
@@ -3053,6 +3085,7 @@ export class BrowseComponent {
         operation === 'copy' ? 'browse.row-actions.copy-here' : 'browse.row-actions.move-here',
       ),
       initialPath: here,
+      excludePaths,
       currentParentPath: operation === 'move' ? here : undefined,
     };
     const ids = targets.map((target) => target.id);
@@ -3065,6 +3098,9 @@ export class BrowseComponent {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         filter((target): target is NxsFolderPickerDialogResult => !!target),
+        filter(
+          (target) => !excludePaths.some((path) => nuxeoPathIsSameOrInside(target.path, path)),
+        ),
         switchMap((target) =>
           (operation === 'copy'
             ? this.browseService.copyDocuments(ids, target.uid)
@@ -3116,11 +3152,7 @@ export class BrowseComponent {
     this.targetBusy.set(true);
     nxsToggleFavorite(this.detailService, doc.uid, favorite)
       .pipe(
-        finalize(() => this.targetBusy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (nowFavorite) => {
+        tap((nowFavorite) =>
           this.toast.show(
             this.translate.instant(
               nowFavorite
@@ -3128,9 +3160,21 @@ export class BrowseComponent {
                 : 'browse.header-actions.removed-from-favorites',
               { name: this.documentName(doc) },
             ),
-          );
-          this.refreshTarget(doc.uid);
-        },
+          ),
+        ),
+        switchMap((nowFavorite) =>
+          this.rereadTarget(doc.uid, (held) => ({
+            ...held,
+            contextParameters: {
+              ...held.contextParameters,
+              favorites: { ...held.contextParameters?.favorites, isFavorite: nowFavorite },
+            },
+          })),
+        ),
+        finalize(() => this.targetBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
         error: () =>
           this.toast.error(this.translate.instant('browse.header-actions.favorites-failed')),
       });
@@ -3146,19 +3190,25 @@ export class BrowseComponent {
       : this.detailService.lockDocument(doc.uid)
     )
       .pipe(
-        finalize(() => this.targetBusy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: () => {
+        tap(() =>
           this.toast.show(
             this.translate.instant(
               wasLocked ? 'browse.header-actions.unlocked' : 'browse.header-actions.locked',
               { name: this.documentName(doc) },
             ),
-          );
-          this.refreshTarget(doc.uid);
-        },
+          ),
+        ),
+        switchMap(() =>
+          this.rereadTarget(doc.uid, (held) =>
+            wasLocked
+              ? { ...held, lockOwner: undefined, lockCreated: undefined }
+              : { ...held, lockCreated: new Date().toISOString() },
+          ),
+        ),
+        finalize(() => this.targetBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
         error: (err: unknown) => {
           const status = (err as { status?: number } | null)?.status;
           this.toast.error(
@@ -3188,20 +3238,29 @@ export class BrowseComponent {
       : this.detailService.subscribe(doc.uid)
     )
       .pipe(
-        finalize(() => this.targetBusy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: () => {
+        tap(() =>
           this.toast.show(
             this.translate.instant(
               wasSubscribed
                 ? 'browse.message.unsubscribed'
                 : 'browse.message.subscribed-to-notifications',
             ),
-          );
-          this.refreshTarget(doc.uid);
-        },
+          ),
+        ),
+        switchMap(() =>
+          this.rereadTarget(doc.uid, (held) => ({
+            ...held,
+            contextParameters: {
+              ...held.contextParameters,
+              // Which notifications the subscription holds is Nuxeo's; only "some or none" is read.
+              subscribedNotifications: wasSubscribed ? [] : ['Modification'],
+            },
+          })),
+        ),
+        finalize(() => this.targetBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
         error: () =>
           this.toast.error(this.translate.instant('browse.message.failed-to-update-notifications')),
       });
@@ -3492,4 +3551,15 @@ export class BrowseComponent {
         },
       });
   }
+}
+
+/** `path` is `container` or somewhere inside it, compared segment by segment. */
+function nuxeoPathIsSameOrInside(path: string, container: string): boolean {
+  const inner = normalizeNuxeoPath(path).split('/').filter(Boolean);
+  const outer = normalizeNuxeoPath(container).split('/').filter(Boolean);
+  return (
+    outer.length > 0 &&
+    outer.length <= inner.length &&
+    outer.every((segment, i) => segment === inner[i])
+  );
 }

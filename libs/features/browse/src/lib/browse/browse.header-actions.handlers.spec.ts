@@ -5,7 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -319,6 +319,49 @@ describe('BrowseComponent — header action handlers', () => {
       expect(error).toHaveBeenCalledTimes(1);
     });
 
+    it('stays busy until the target is read again, and keeps the new state if that read fails', async () => {
+      await target();
+      expect(component.headerEntries().find((e) => e.id.endsWith('.favorite'))?.pressed).toBe(
+        false,
+      );
+      const reread = new Subject<NuxeoDocument>();
+      getFullDocument.mockReturnValue(reread);
+      run('favorite');
+      await settle();
+      const favourite = () =>
+        component.headerEntries().find((e) => e.id === 'app.headerActions.favorite');
+      expect(favourite()?.disabled).toBe(true);
+      // A second click while the read is out does not add it again.
+      run('favorite');
+      expect(detail()['addToFavorites']).toHaveBeenCalledTimes(1);
+
+      reread.error(new Error('offline'));
+      await settle();
+      expect(favourite()?.disabled).toBe(false);
+      expect(favourite()?.pressed).toBe(true);
+    });
+
+    it('keeps the lock and subscription it made when the read after it fails', async () => {
+      await target();
+      getFullDocument.mockReturnValue(throwError(() => new Error('offline')));
+      run('lock');
+      await settle();
+      const entry = (id: string) =>
+        component.headerEntries().find((e) => e.id === `app.headerActions.${id}`);
+      expect(entry('unlock')).toBeDefined();
+      run('unlock');
+      await settle();
+      expect(detail()['unlockDocument']).toHaveBeenCalledWith(file.uid);
+      expect(entry('lock')).toBeDefined();
+
+      run('subscribe');
+      await settle();
+      expect(entry('subscribe')?.pressed).toBe(true);
+      run('subscribe');
+      await settle();
+      expect(detail()['unsubscribe']).toHaveBeenCalledWith(file.uid);
+    });
+
     it('ignores a second toggle while the first is in flight', async () => {
       await target();
       detail()['lockDocument'].mockReturnValue(EMPTY.pipe());
@@ -387,6 +430,20 @@ describe('BrowseComponent — header action handlers', () => {
       expect(browse()['moveDocuments']).not.toHaveBeenCalled();
     });
 
+    it('offers no checked folder, nor anything inside one, as the destination for several', async () => {
+      await render();
+      component.onListSelectionChange([file.uid, sub.uid]);
+      await settle();
+      dialogResult = { uid: 'inner', title: 'Inner', path: `${sub.path}/inner` };
+      run('move');
+      await settle();
+      const data = (dialogOpen.mock.calls.at(-1) as unknown[])[1] as {
+        data: { excludePaths?: readonly string[] };
+      };
+      expect(data.data.excludePaths).toEqual([sub.path]);
+      expect(browse()['moveDocuments']).not.toHaveBeenCalled();
+    });
+
     it('moves one target through the row action', async () => {
       await target();
       const entry = vi.spyOn(component, 'copyOrMoveEntry').mockImplementation(() => undefined);
@@ -444,6 +501,37 @@ describe('BrowseComponent — header action handlers', () => {
     expect(names[0].map((r) => r.name)).toEqual(['pdf', 'custom']);
     expect(names[0][1].label).toBe('custom');
     expect(names[1].map((r) => r.name)).toEqual(['thumbnail', 'pdf', 'zipExport', 'xmlExport']);
+  });
+
+  it('refuses to edit an immutable document, as Rename does', async () => {
+    await target();
+    const error = vi.spyOn(toast(), 'error');
+    component.editEntry({ ...file, facets: [...(file.facets ?? []), 'Immutable'] });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(dialogOpen).not.toHaveBeenCalled();
+  });
+
+  it('reads the target again after a rename, so the header and panel show the new title', async () => {
+    await target();
+    dialogResult = { ...file, title: 'Renamed.md' };
+    getFullDocument.mockClear();
+    component.renameEntry(file);
+    await settle();
+    expect(getFullDocument).toHaveBeenCalledWith(file.uid);
+  });
+
+  it('reloads the panel target’s activity, not the folder’s, when the listing reloads', async () => {
+    await target();
+    component.panelOpen.set(true);
+    await settle();
+    const audit = detail()['getAuditLog'];
+    dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+    audit.mockClear();
+    component.copyOrMoveEntry('copy', file);
+    await settle();
+    expect(browse()['copyDocuments']).toHaveBeenCalled();
+    expect(audit).toHaveBeenCalled();
+    expect(audit.mock.calls.every((call: unknown[]) => call[0] === file.uid)).toBe(true);
   });
 
   it('keeps the row state when reading the target fails', async () => {

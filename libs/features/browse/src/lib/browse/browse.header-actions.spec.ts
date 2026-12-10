@@ -13,6 +13,7 @@ import {
   EXTENSION_SLOTS,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
+  type ExtensionActionDescriptor,
 } from '@nuxeo/satori-platform/extensions';
 import {
   BrowseService,
@@ -99,7 +100,10 @@ describe('BrowseComponent — header actions', () => {
   let selection: SelectionService;
   let getFullDocument: ReturnType<typeof vi.fn>;
 
-  async function render(full: (uid: string) => NuxeoDocument | undefined = () => undefined) {
+  async function render(
+    full: (uid: string) => NuxeoDocument | undefined = () => undefined,
+    extra: readonly ExtensionActionDescriptor[] = [],
+  ) {
     getFullDocument = vi.fn((uid: string) => {
       const doc = full(uid);
       return doc ? of(doc) : EMPTY;
@@ -150,7 +154,7 @@ describe('BrowseComponent — header actions', () => {
         },
         { provide: AppConfigService, useValue: { manifest: signal({ extensionLayers: [] }) } },
         provideSatoriExtensions({
-          slots: { [EXTENSION_SLOTS.headerActions]: PACKAGED_HEADER_ACTIONS },
+          slots: { [EXTENSION_SLOTS.headerActions]: [...PACKAGED_HEADER_ACTIONS, ...extra] },
         }),
       ],
     }).compileComponents();
@@ -395,6 +399,43 @@ describe('BrowseComponent — header actions', () => {
       component.headerEntries().find((entry) => entry.id === 'app.headerActions.showDetails')
         ?.pressed,
     ).toBe(true);
+  });
+
+  it('keeps a contributed action’s own tooltip, and Add to collection’s when it applies', async () => {
+    await render(undefined, [
+      {
+        id: 'acme.headerActions.archive',
+        label: 'Archive',
+        icon: 'archive',
+        tooltip: 'Archive needs a records licence',
+        rule: 'app.rules.hasSelection',
+      },
+    ]);
+    component.onActiveRowChange(file.uid);
+    await settle();
+    const entry = (id: string) => component.headerEntries().find((e) => e.id === id);
+    expect(entry('acme.headerActions.archive')?.tooltip).toBe('Archive needs a records licence');
+    expect(entry('app.headerActions.addToCollection')?.tooltip).toBeNull();
+  });
+
+  it('offers a collection neither Start Process nor Permissions, which its page cannot open', async () => {
+    const collection: NuxeoDocument = {
+      ...file,
+      uid: 'col-1',
+      title: 'Claims',
+      type: 'Collection',
+      facets: ['Collection', 'NotCollectionMember'],
+    };
+    await render((uid) => (uid === collection.uid ? collection : undefined));
+    component.entries.set([file, collection]);
+    component.onActiveRowChange(collection.uid);
+    await settle();
+    expect(ids(menu())).not.toContain('startProcess');
+    expect(ids(menu())).not.toContain('permissions');
+
+    component.onActiveRowChange(file.uid);
+    await settle();
+    expect(ids(menu())).toEqual(expect.arrayContaining(['startProcess', 'permissions']));
   });
 
   it('ends the active row when the list view changes to cards', async () => {

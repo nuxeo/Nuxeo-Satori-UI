@@ -2005,6 +2005,7 @@ interface NxsFolderPickerDialogData {
     readonly confirmLabel: string;
     readonly initialPath?: string;
     readonly excludePath?: string;
+    readonly excludePaths?: readonly string[];
     readonly currentParentPath?: string;
     }
 }
