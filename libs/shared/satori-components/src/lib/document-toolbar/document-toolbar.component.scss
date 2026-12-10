@@ -21,7 +21,69 @@
   color: var(--nxs-document-toolbar-active);
 }
 
+// A toggle that is on: Material 3's selected tonal colours, as the prototype's Show details.
+.nxs-document-toolbar__action--pressed {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+// Disabled but on: still visibly on, in Material 3's disabled container rather than a colour that
+// reads as "you can press this". The state is still announced through aria-pressed.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-document-toolbar__action--pressed.mat-mdc-button-disabled {
+  background-color: color-mix(in srgb, var(--mat-sys-on-surface) 12%, transparent);
+  color: color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent);
+}
+
+// The check of a toggle menu entry that is on, at the end of its row.
+.nxs-document-toolbar__check {
+  display: inline-flex;
+  float: inline-end;
+  margin-inline-start: 12px;
+  color: var(--mat-sys-on-surface-variant);
+
+  .nxs-document-toolbar__check-icon {
+    margin: 0;
+  }
+}
+
 .nxs-document-toolbar__text {
   font-size: 12px;
   font-weight: 500;
+}
+
+// The design's divider: 1px by 32px in the outline-variant colour, which is Material's own divider
+// colour. The group's 8px gap is the design's spacing on each side, so it takes no margin.
+.nxs-document-toolbar__divider {
+  height: 32px;
+}
+
+// The design's menu separator: flush between the entries rather than Material's 8px above and
+// below, and outline-variant like the row's divider, where a menu's own is surface-variant.
+.nxs-document-toolbar__menu-divider {
+  --mat-menu-divider-top-spacing: 0;
+  --mat-menu-divider-bottom-spacing: 0;
+  --mat-menu-divider-color: var(--mat-sys-outline-variant);
+}
+
+// The More actions panel, as the UX guide's "Menu (More actions, Satori Menu/Basic)": white
+// (surface-container-lowest) rather than Material's surface-container, 6px corners, a soft 24px
+// shadow, at least 206px wide, 8px clear of its button. Items are padded 0 12px with a 24px icon in a
+// 32px slot (4px each side) and a 12px gap, so the icon starts 16px in and the label 16px after it.
+// The panel is drawn in the overlay, outside this component, so the rule is global; it is scoped by
+// the panel class this bar sets and only sets Material's own menu tokens. The class is doubled to
+// outrank Material's own `min-width: 112px`, which is injected after this sheet.
+::ng-deep .nxs-document-toolbar__menu.nxs-document-toolbar__menu {
+  --mat-menu-container-color: var(--mat-sys-surface-container-lowest);
+  --mat-menu-container-shape: 6px;
+  --mat-menu-container-elevation-shadow: 0 0 24px
+    color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent);
+  --mat-menu-item-spacing: 16px;
+  --mat-menu-item-with-icon-leading-spacing: 16px;
+  --mat-menu-item-with-icon-trailing-spacing: 12px;
+  --mat-menu-item-leading-spacing: 12px;
+  --mat-menu-item-trailing-spacing: 12px;
+
+  min-width: 206px;
+  margin-block: 8px;
 }
