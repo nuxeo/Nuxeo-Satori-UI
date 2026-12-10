@@ -985,12 +985,12 @@ The faceted filter panel inside the assets drawer: a full-text box, a collapsibl
 
 ### Profile flyout
 
-| Field           | Value                        |
-| --------------- | ---------------------------- |
-| Component       | `NxsProfileFlyoutComponent`  |
-| Registered ID   | —                            |
-| With Satori     | Same component; theme only   |
-| Storybook story | `shell-profile-flyout--open` |
+| Field           | Value                          |
+| --------------- | ------------------------------ |
+| Component       | `NxsProfileFlyoutComponent`    |
+| Registered ID   | `nxs.components.profileFlyout` |
+| With Satori     | Same component; theme only     |
+| Storybook story | `shell-profile-flyout--open`   |
 
 ![Profile flyout: without Satori on the left, with Satori on the right](profile-flyout-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
 
@@ -1112,7 +1112,7 @@ The components in the library today:
 | Storyboard                      | `nxs.components.storyboard`                                                                                                  | Same component; theme only   |
 | Asset grid                      | `nxs.components.assetGrid`                                                                                                   | Same component; theme only   |
 | Asset facets drawer             | `nxs.components.assetFacetsDrawer`                                                                                           | Same component; theme only   |
-| Profile flyout                  | —                                                                                                                            | Same component; theme only   |
+| Profile flyout                  | `nxs.components.profileFlyout`                                                                                               | Same component; theme only   |
 
 This table and the screenshots are kept current as components are added.
 

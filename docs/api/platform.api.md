@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-203 exported symbol(s).
+204 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -223,6 +223,7 @@ const NXS_PRIMITIVE_IDS: Readonly<{
     readonly upload: "nxs.primitives.upload";
     }>;
 }
+const NXS_PROFILE_FLYOUT_ID = "nxs.components.profileFlyout";
 const NXS_PUBLISH_DIALOG_ID = "nxs.components.publishDialog";
 const NXS_SIZE_RANGES: readonly ["tiny", "small", "medium", "big", "huge"];
 const NXS_STORYBOARD_ID = "nxs.components.storyboard";
@@ -2398,6 +2399,8 @@ class NxsProfileFlyoutComponent {
     readonly open: import("@angular/core").ModelSignal<boolean>;
     readonly hiddenItems: import("@angular/core").InputSignal<readonly NxsProfileRowId[]>;
     readonly unavailableItems: import("@angular/core").InputSignal<readonly NxsProfileItemId[]>;
+    readonly selectHandler: import("@angular/core").InputSignal<((id: NxsProfileItemId) => void) | null>;
+    readonly darkThemeHandler: import("@angular/core").InputSignal<((dark: boolean) => void) | null>;
     readonly itemSelected: import("@angular/core").OutputEmitterRef<NxsProfileItemId>;
     readonly copyResult: import("@angular/core").OutputEmitterRef<NxsProfileCopyResult>;
     protected readonly panelId: string;
@@ -2407,6 +2410,7 @@ class NxsProfileFlyoutComponent {
     constructor();
     protected toggle(): void;
     protected close(): void;
+    protected onHostEscape(event: Event): void;
     protected onEscape(): void;
     protected visible(id: NxsProfileRowId): boolean;
     protected readonly hasDetails: import("@angular/core").Signal<boolean>;
@@ -2476,6 +2480,16 @@ class NxsProfileFlyoutComponent {
     };
     "unavailableItems": {
     "alias": "unavailableItems";
+    "required": false;
+    "isSignal": true;
+    };
+    "selectHandler": {
+    "alias": "selectHandler";
+    "required": false;
+    "isSignal": true;
+    };
+    "darkThemeHandler": {
+    "alias": "darkThemeHandler";
     "required": false;
     "isSignal": true;
     };

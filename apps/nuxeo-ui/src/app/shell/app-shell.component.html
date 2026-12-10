@@ -234,18 +234,27 @@
             <mat-icon svgIcon="ai" />
           </button>
         }
-        <nxs-profile-flyout
-          [initials]="profileInitials()"
-          [name]="displayName()"
-          [company]="profileCompany()"
-          [email]="profileEmail()"
-          [timeZone]="profileTimeZone()"
-          [darkTheme]="profileDarkTheme()"
-          (darkThemeChange)="onProfileDarkTheme($event)"
-          [hiddenItems]="profileHiddenItems()"
-          [unavailableItems]="profileUnavailableItems"
-          (itemSelected)="onProfileItem($event)"
+        <!-- The account profile flyout. A customer library can re-register this ID; the packaged
+             flyout follows when nothing is registered. -->
+        <lib-extension-outlet
+          #profileOutlet
+          [componentId]="profileFlyoutId"
+          [componentInputs]="profileFlyoutInputs()"
         />
+        @if (profileOutlet.unresolved()) {
+          <nxs-profile-flyout
+            [initials]="profileInitials()"
+            [name]="displayName()"
+            [company]="profileCompany()"
+            [email]="profileEmail()"
+            [timeZone]="profileTimeZone()"
+            [darkTheme]="profileDarkTheme()"
+            (darkThemeChange)="onProfileDarkTheme($event)"
+            [hiddenItems]="profileHiddenItems()"
+            [unavailableItems]="profileUnavailableItems"
+            (itemSelected)="onProfileItem($event)"
+          />
+        }
       </div>
     </sat-app-header>
 

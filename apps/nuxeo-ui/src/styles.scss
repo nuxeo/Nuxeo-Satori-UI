@@ -8,6 +8,9 @@
 :root {
   --nxs-search-hit: light-dark(#ffcc80, #7a5200);
   --nxs-search-hit-text: light-dark(#1a1c1e, #ffffff);
+  // The guide's softer icon-button grey (decisions-and-gaps.md, "Deviations from Satori"). It lives here,
+  // not in the component, because the published Storybook may not carry a raw Satori token.
+  --nxs-icon-button-color: var(--sat-sys-on-neutral-container, var(--mat-sys-on-surface-variant));
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */

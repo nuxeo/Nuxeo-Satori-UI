@@ -93,6 +93,9 @@
 .nxs-profile-flyout__identity {
   padding: 48px 16px 12px;
   text-align: center;
+  // A long unbroken name (a username when there is no first or last name) wraps instead of
+  // widening the panel.
+  overflow-wrap: anywhere;
 }
 
 // The app theme's `.mat-typography p` margin would otherwise outrank a single class.
@@ -166,7 +169,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--sat-sys-on-neutral-container);
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
   cursor: pointer;
 
   &:hover {
@@ -263,7 +266,7 @@
   block-size: 12px;
   border-radius: 50%;
   background: var(--mat-sys-outline);
-  transition: transform 150ms;
+  transition: inset-inline-start 150ms;
 }
 
 .nxs-profile-flyout__theme[aria-checked='true'] {
@@ -273,7 +276,8 @@
   }
 
   .nxs-profile-flyout__switch-knob {
-    transform: translateX(16px);
+    // Logical, so the knob moves inward in both directions: 4px start inset plus the 16px of travel.
+    inset-inline-start: 20px;
     background: var(--mat-sys-on-primary);
   }
 }

@@ -54,6 +54,7 @@ import {
   docTypeIcon,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
+  NXS_PROFILE_FLYOUT_ID,
   NxsProfileFlyoutComponent,
   type NxsProfileItemId,
   type NxsProfileRowId,
@@ -64,6 +65,7 @@ import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   APP_NAV_ITEMS,
   APP_SEARCH_QUEUE_ITEM,
+  ExtensionOutletComponent,
   PACKAGED_NAV_ITEMS,
   PACKAGED_SEARCH_QUEUE_ITEM,
 } from '@nuxeo/satori-platform/extensions';
@@ -97,6 +99,7 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
     MatSidenavModule,
     MatTooltipModule,
     NavDrawerComponent,
+    ExtensionOutletComponent,
     PresetBadgeComponent,
     NxsProfileFlyoutComponent,
     SelectionTopbarComponent,
@@ -843,6 +846,25 @@ export class AppShellComponent implements OnDestroy {
   togglePlatformNav(): void {
     this.platformNavState.toggleCollapsed();
   }
+
+  protected readonly profileFlyoutId = NXS_PROFILE_FLYOUT_ID;
+
+  /**
+   * What a flyout registered under that ID is given. Handlers rather than output bindings, because
+   * `lib-extension-outlet` sets inputs only.
+   */
+  protected readonly profileFlyoutInputs = computed(() => ({
+    initials: this.profileInitials(),
+    name: this.displayName(),
+    company: this.profileCompany(),
+    email: this.profileEmail(),
+    timeZone: this.profileTimeZone(),
+    darkTheme: this.profileDarkTheme(),
+    hiddenItems: this.profileHiddenItems(),
+    unavailableItems: this.profileUnavailableItems,
+    selectHandler: (id: NxsProfileItemId): void => this.onProfileItem(id),
+    darkThemeHandler: (dark: boolean): void => this.onProfileDarkTheme(dark),
+  }));
 
   protected onProfileDarkTheme(dark: boolean | null): void {
     this.appTheme.setColorScheme(dark === null ? null : dark ? 'dark' : 'light');

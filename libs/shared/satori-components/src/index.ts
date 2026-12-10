@@ -191,6 +191,7 @@ export {
 export { NxsAvatarComponent } from './lib/avatar/avatar.component';
 export {
   NxsProfileFlyoutComponent,
+  NXS_PROFILE_FLYOUT_ID,
   type NxsProfileCopyResult,
   type NxsProfileItemId,
   type NxsProfileRowId,

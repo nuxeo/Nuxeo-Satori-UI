@@ -10,12 +10,17 @@ import {
   input,
   model,
   output,
+  effect,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 
 import { nxsInitials, nxsVisibleText } from '../visible-text';
+
+/** The ID the host renders the profile flyout under, through `lib-extension-outlet`. */
+export const NXS_PROFILE_FLYOUT_ID = 'nxs.components.profileFlyout';
 
 /** The entries of the profile menu below the theme switch, in display order. */
 export type NxsProfileItemId =
@@ -70,6 +75,7 @@ let nextPanelId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-profile-flyout',
+    '(keydown.escape)': 'onHostEscape($event)',
     '(document:keydown.escape)': 'onEscape()',
   },
 })
@@ -109,6 +115,14 @@ export class NxsProfileFlyoutComponent {
    */
   readonly unavailableItems = input<readonly NxsProfileItemId[]>([]);
 
+  /**
+   * Called with the entry chosen, as well as `itemSelected` firing. `lib-extension-outlet` sets inputs only
+   * and cannot bind an output, so a host that renders the flyout through its ID passes this instead.
+   */
+  readonly selectHandler = input<((id: NxsProfileItemId) => void) | null>(null);
+  /** Called with the choice when the Dark theme switch is used, for the same reason as `selectHandler`. */
+  readonly darkThemeHandler = input<((dark: boolean) => void) | null>(null);
+
   /** A menu entry the host handles was chosen. The flyout closes after it. */
   readonly itemSelected = output<NxsProfileItemId>();
   /** The email address was copied, or the browser would not allow it. */
@@ -127,7 +141,25 @@ export class NxsProfileFlyoutComponent {
   /** The theme the switch shows: the choice, or the system's until one is made. */
   protected readonly isDark = computed(() => this.darkTheme() ?? this.systemDark());
 
+  /** What the `open` model was last seen as, so a host-driven change gets the same focus handling. */
+  private wasOpen = false;
+
   constructor() {
+    // Opening and closing go through the `open` model, so a host that binds `[open]` or sets it gets
+    // the same behaviour as the avatar: focus moves into the flyout, and returns to the avatar after.
+    effect(() => {
+      const isOpen = this.open();
+      if (isOpen === this.wasOpen) return;
+      this.wasOpen = isOpen;
+      untracked(() => {
+        if (isOpen) {
+          this.status.set(null);
+          afterNextRender(() => this.panel()?.nativeElement.focus(), { injector: this.injector });
+        } else {
+          this.trigger()?.nativeElement.focus();
+        }
+      });
+    });
     const query =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
         ? window.matchMedia('(prefers-color-scheme: dark)')
@@ -149,11 +181,21 @@ export class NxsProfileFlyoutComponent {
   }
 
   protected close(): void {
-    if (!this.open()) return;
     this.open.set(false);
-    this.trigger()?.nativeElement.focus();
   }
 
+  /**
+   * Escape from inside the flyout is consumed here, before it reaches an ancestor that dismisses on
+   * Escape (the shell's expanded navigation would otherwise collapse as well).
+   */
+  protected onHostEscape(event: Event): void {
+    if (!this.open()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.close();
+  }
+
+  /** Escape with focus elsewhere in the page. */
   protected onEscape(): void {
     this.close();
   }
@@ -189,6 +231,7 @@ export class NxsProfileFlyoutComponent {
   protected toggleTheme(): void {
     const dark = !this.isDark();
     this.darkTheme.set(dark);
+    this.darkThemeHandler()?.(dark);
     this.status.set({
       key: dark
         ? 'satori-components.profile-flyout.dark-theme-on'
@@ -219,6 +262,7 @@ export class NxsProfileFlyoutComponent {
       return;
     }
     this.itemSelected.emit(id);
+    this.selectHandler()?.(id);
     this.close();
   }
 
@@ -237,7 +281,12 @@ export class NxsProfileFlyoutComponent {
       controls[(next + controls.length) % controls.length].focus();
     } else if (event.key === 'Tab') {
       const focusable = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button'));
-      if (focusable.length === 0) return;
+      if (focusable.length === 0) {
+        // Nothing to move to, so Tab stays on the panel rather than reaching the page behind the scrim.
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
@@ -252,8 +301,6 @@ export class NxsProfileFlyoutComponent {
   }
 
   private openFlyout(): void {
-    this.status.set(null);
     this.open.set(true);
-    afterNextRender(() => this.panel()?.nativeElement.focus(), { injector: this.injector });
   }
 }

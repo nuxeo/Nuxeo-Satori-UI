@@ -34,6 +34,8 @@ import {
       [unavailableItems]="unavailableItems()"
       (itemSelected)="chosen.push($event)"
       (copyResult)="copied.push($event)"
+      [selectHandler]="handleSelect"
+      [darkThemeHandler]="handleDark"
     />
   `,
 })
@@ -52,6 +54,14 @@ class HostComponent {
   readonly unavailableItems = signal<readonly NxsProfileItemId[]>([]);
   readonly chosen: NxsProfileItemId[] = [];
   readonly copied: NxsProfileCopyResult[] = [];
+  readonly handled: NxsProfileItemId[] = [];
+  readonly darkChoices: boolean[] = [];
+  readonly handleSelect = (id: NxsProfileItemId): void => {
+    this.handled.push(id);
+  };
+  readonly handleDark = (dark: boolean): void => {
+    this.darkChoices.push(dark);
+  };
 }
 
 /** Arrow-key order: the copy button comes first in the document, then the menu. */
@@ -513,6 +523,86 @@ describe('NxsProfileFlyoutComponent', () => {
       expect(item('help')).toBeNull();
       expect(item('sign-out')).toBeNull();
       expect(el().querySelectorAll('.nxs-profile-flyout__divider')).toHaveLength(1);
+    });
+  });
+
+  describe('as a modal dialog and when the host drives it', () => {
+    beforeEach(create);
+
+    it('says it is modal, since the area behind it cannot be used', async () => {
+      await open();
+      expect(panel()?.getAttribute('aria-modal')).toBe('true');
+    });
+
+    it('moves focus into the flyout when the host opens it', async () => {
+      host.open.set(true);
+      await render();
+      await render();
+      expect(panel()).not.toBeNull();
+      expect(document.activeElement).toBe(panel());
+    });
+
+    it('returns focus to the avatar when the host closes it', async () => {
+      await open();
+      (item('settings') as HTMLElement).focus();
+      host.open.set(false);
+      await render();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it('starts with a clear status line each time the host opens it', async () => {
+      host.unavailableItems.set(['language']);
+      await open();
+      (item('language') as HTMLElement).click();
+      await render();
+      expect(note()).not.toBe('');
+      host.open.set(false);
+      await render();
+      host.open.set(true);
+      await render();
+      expect(note()).toBe('');
+    });
+
+    it('consumes Escape inside the flyout, so an ancestor that dismisses on it does not also act', async () => {
+      await open();
+      const ancestor = vi.fn();
+      el().parentElement?.addEventListener('keydown', ancestor);
+      press(theme(), 'Escape');
+      await render();
+      expect(panel()).toBeNull();
+      expect(ancestor).not.toHaveBeenCalled();
+      el().parentElement?.removeEventListener('keydown', ancestor);
+    });
+
+    it('keeps Tab on the panel when there is nothing to move to', async () => {
+      host.hiddenItems.set([
+        'email',
+        'dark-theme',
+        'settings',
+        'language',
+        'about',
+        'documentation',
+        'help',
+        'switch-account',
+        'sign-out',
+      ]);
+      await open();
+      const event = press(panel() as HTMLElement, 'Tab');
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(panel());
+      expect(press(panel() as HTMLElement, 'Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    });
+
+    it('calls the handlers a host passes through lib-extension-outlet, which cannot bind outputs', async () => {
+      await open();
+      (item('settings') as HTMLElement).click();
+      await render();
+      expect(host.handled).toEqual(['settings']);
+      await open();
+      theme().click();
+      await render();
+      expect(host.darkChoices).toHaveLength(1);
     });
   });
 });
