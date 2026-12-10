@@ -3,7 +3,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  HostListener,
   OnDestroy,
   ViewChild,
   computed,
@@ -16,18 +15,7 @@ import {
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import {
-  Subject,
-  catchError,
-  distinctUntilChanged,
-  filter,
-  finalize,
-  map,
-  of,
-  switchMap,
-  Subscription,
-  timer,
-} from 'rxjs';
+import { filter, map } from 'rxjs';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -41,16 +29,13 @@ import { SatLogoModule } from '@hylandsoftware/satori-ui/logo';
 import { SatPlatformNavModule, SatPlatformNavState } from '@hylandsoftware/satori-ui/platform-nav';
 import {
   CollectionService,
-  DocumentDetailService,
   BrowseContextService,
-  SearchService,
   SearchAggregationService,
   SelectionService,
   readClipboardDocs,
   isBrowseRouterUrl,
   parseBrowseNuxeoPathFromRouterUrl,
   toBrowseRouterUrl,
-  type GlobalSearchSuggestion,
   docTypeIcon,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { PageHeaderService, SelectionTopbarComponent } from '@nuxeo/satori-platform/ui';
@@ -139,8 +124,6 @@ export class AppShellComponent implements OnDestroy {
     () => this.selectionService.selectedCount() > 0 && !this.selectionService.pageActions(),
   );
   private readonly collectionService = inject(CollectionService);
-  private readonly detailService = inject(DocumentDetailService);
-  private readonly searchService = inject(SearchService);
   private readonly searchState = inject(SearchAggregationService);
   private readonly browseContext = inject(BrowseContextService);
   private readonly destroyRef = inject(DestroyRef);
@@ -165,7 +148,6 @@ export class AppShellComponent implements OnDestroy {
 
   readonly aiChatOpen = this.aiChat.panelOpen;
   readonly aiChatInput = signal('');
-  private readonly searchInput$ = new Subject<string>();
 
   /**
    * The navigation, resolved from the extension registry.
@@ -202,14 +184,13 @@ export class AppShellComponent implements OnDestroy {
   });
   readonly favoritesCount = signal(0);
   readonly globalSearchTerm = signal('');
-  readonly globalSearchLoading = signal(false);
-  readonly globalSearchError = signal<string | null>(null);
-  readonly globalSearchResults = signal<GlobalSearchSuggestion[]>([]);
-  readonly globalSearchOpen = signal(false);
-  readonly thumbnailMap = signal<Record<string, string>>({});
-  private thumbnailSubs: Subscription[] = [];
-
-  readonly highlightedSearchTerm = computed(() => this.globalSearchTerm().trim());
+  /**
+   * Clear has something to do while there is a keyword, or once a search has run without one: it
+   * removes the keywords and the results and returns the page to "not searched yet".
+   */
+  readonly canClearSearch = computed(
+    () => this.globalSearchTerm() !== '' || this.searchState.searchRun(),
+  );
 
   private lastCompletedUrl = this.router.url;
   private readonly currentUrl = signal(this.lastCompletedUrl.split('?')[0]);
@@ -379,36 +360,6 @@ export class AppShellComponent implements OnDestroy {
         }
       });
     });
-
-    this.searchInput$
-      .pipe(
-        distinctUntilChanged(),
-        switchMap((value) => {
-          const term = value.trim();
-          if (term.length < 2) {
-            this.globalSearchLoading.set(false);
-            this.globalSearchError.set(null);
-            return of<GlobalSearchSuggestion[]>([]);
-          }
-
-          // Every input/reset cancels the previous timer/request immediately. Debounce only the
-          // next request, so a reset cannot be swallowed by a rapid same-keyword reopen.
-          return timer(250).pipe(
-            switchMap(() => {
-              this.globalSearchLoading.set(true);
-              this.globalSearchError.set(null);
-              return this.searchService
-                .suggestFromSuggestersLauncher(term)
-                .pipe(finalize(() => this.globalSearchLoading.set(false)));
-            }),
-          );
-        }),
-        takeUntilDestroyed(),
-      )
-      .subscribe((results) => {
-        this.globalSearchResults.set(results);
-        this.loadThumbnailsForResults(results);
-      });
   }
 
   ngOnDestroy(): void {
@@ -416,20 +367,6 @@ export class AppShellComponent implements OnDestroy {
     window.removeEventListener('storage', this.storageListener);
     window.removeEventListener('clipboard-changed', this.clipboardChangedListener);
     window.removeEventListener('favorites-changed', this.favoritesChangedListener);
-    this.revokeThumbnails();
-  }
-
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    const searchContainer = this.globalSearchContainer?.nativeElement;
-    const clickPath = event.composedPath?.() ?? [];
-    if (
-      searchContainer &&
-      (clickPath.includes(searchContainer) || searchContainer.contains(event.target as Node))
-    ) {
-      return;
-    }
-    this.globalSearchOpen.set(false);
   }
 
   private readClipboardCount(): number {
@@ -600,22 +537,18 @@ export class AppShellComponent implements OnDestroy {
     this.refreshClipboardCount();
   }
 
+  /**
+   * Typing only records the draft. Searching is explicit, on Enter or the Search button: the
+   * type-ahead that queried `Search.SuggestersLauncher` on every keystroke was removed, because a
+   * request per keystroke is a cost the explicit search does not need.
+   */
   onGlobalSearchInput(value: string): void {
     this.hasKeywordDraft = true;
     this.globalSearchTerm.set(value);
-    const hasEnoughChars = value.trim().length >= 2;
-    this.globalSearchOpen.set(hasEnoughChars);
-    this.searchInput$.next(value);
-  }
-
-  onGlobalSearchFocus(): void {
-    this.globalSearchOpen.set(this.globalSearchTerm().trim().length >= 2);
-    if (this.globalSearchOpen()) this.searchInput$.next(this.globalSearchTerm());
   }
 
   onGlobalSearchActivate(): void {
     this.openSearchWorkspace();
-    this.onGlobalSearchFocus();
   }
 
   private openSearchWorkspace(): void {
@@ -637,8 +570,6 @@ export class AppShellComponent implements OnDestroy {
 
   submitGlobalSearch(): void {
     this.openSearchWorkspace();
-    this.globalSearchOpen.set(false);
-    this.searchInput$.next('');
     this.searchState.keywordRequest.set({ term: this.globalSearchTerm().trim() });
   }
 
@@ -648,10 +579,15 @@ export class AppShellComponent implements OnDestroy {
     else if (event.key === 'Escape') this.onSearchEscape(event);
   }
 
+  /**
+   * Clear, as in the prototype: the keywords and the results go, the filters stay, and the page
+   * shows its "not searched yet" state until the user searches again.
+   */
   clearSearchKeywords(): void {
     this.hasKeywordDraft = true;
     this.globalSearchTerm.set('');
-    this.submitGlobalSearch();
+    this.openSearchWorkspace();
+    this.searchState.keywordRequest.set({ term: '', clear: true });
   }
 
   closeSearch(): void {
@@ -664,127 +600,9 @@ export class AppShellComponent implements OnDestroy {
     if (this.searchExpanded()) void this.router.navigateByUrl(this.searchReturnUrl);
   }
 
-  onGlobalSearchFocusOut(event: FocusEvent): void {
-    const container = this.globalSearchContainer?.nativeElement;
-    const nextTarget = event.relatedTarget as Node | null;
-
-    if (container && nextTarget && container.contains(nextTarget)) {
-      return;
-    }
-
-    this.globalSearchOpen.set(false);
-  }
-
-  onGlobalSearchSelect(result: GlobalSearchSuggestion): void {
-    this.clearGlobalSearch();
-    if (result.kind === 'user') {
-      void this.router.navigate(['/administration/users-groups/user', result.id]);
-    } else if (result.kind === 'group') {
-      void this.router.navigate(['/administration/users-groups/group', result.id]);
-    } else {
-      const documentUid = result.documentUid ?? result.id;
-      void this.router.navigate(['/doc', documentUid]);
-    }
-  }
-
   private clearGlobalSearch(): void {
     this.hasKeywordDraft = false;
-    this.searchInput$.next('');
     this.globalSearchTerm.set('');
-    this.globalSearchLoading.set(false);
-    this.globalSearchError.set(null);
-    this.globalSearchResults.set([]);
-    this.globalSearchOpen.set(false);
-    this.revokeThumbnails();
-  }
-
-  thumbnailUrl(result: GlobalSearchSuggestion): string | null {
-    const uid = result.documentUid ?? result.id;
-    return this.thumbnailMap()[uid] ?? null;
-  }
-
-  private loadThumbnailsForResults(results: GlobalSearchSuggestion[]): void {
-    this.revokeThumbnails();
-
-    const docResults = results.filter((r) => r.kind === 'document');
-    for (const result of docResults) {
-      const uid = result.documentUid ?? result.id;
-      const sub = this.detailService
-        .fetchThumbnail(uid)
-        .pipe(catchError(() => of(null)))
-        .subscribe((blob) => {
-          if (!blob) return;
-          const url = URL.createObjectURL(blob);
-          this.thumbnailMap.update((map) => ({ ...map, [uid]: url }));
-        });
-      this.thumbnailSubs.push(sub);
-    }
-  }
-
-  private revokeThumbnails(): void {
-    for (const sub of this.thumbnailSubs) sub.unsubscribe();
-    this.thumbnailSubs = [];
-    const map = this.thumbnailMap();
-    for (const url of Object.values(map)) {
-      URL.revokeObjectURL(url);
-    }
-    this.thumbnailMap.set({});
-  }
-
-  userGroupIcon(result: GlobalSearchSuggestion): string {
-    if (result.kind === 'group') return 'group';
-    if (result.kind === 'user') return 'person';
-    return 'insert_drive_file';
-  }
-
-  userGroupSubtext(result: GlobalSearchSuggestion): string {
-    return result.kind === 'group' ? 'Group' : 'User';
-  }
-
-  highlightText(value: string | null | undefined): Array<{ text: string; matched: boolean }> {
-    const text = value ?? '';
-    const term = this.highlightedSearchTerm();
-    if (!text || term.length < 2) {
-      return [{ text, matched: false }];
-    }
-
-    const loweredText = text.toLowerCase();
-    const loweredTerm = term.toLowerCase();
-    const parts: Array<{ text: string; matched: boolean }> = [];
-
-    let from = 0;
-    while (from < text.length) {
-      const matchStart = loweredText.indexOf(loweredTerm, from);
-      if (matchStart === -1) {
-        parts.push({ text: text.slice(from), matched: false });
-        break;
-      }
-
-      if (matchStart > from) {
-        parts.push({ text: text.slice(from, matchStart), matched: false });
-      }
-
-      const matchEnd = matchStart + loweredTerm.length;
-      parts.push({ text: text.slice(matchStart, matchEnd), matched: true });
-      from = matchEnd;
-    }
-
-    return parts.length > 0 ? parts : [{ text, matched: false }];
-  }
-
-  labelHighlightParts(result: GlobalSearchSuggestion): Array<{ text: string; matched: boolean }> {
-    return result.displayLabelHighlights?.length
-      ? result.displayLabelHighlights
-      : this.highlightText(result.displayLabel);
-  }
-
-  subtextHighlightParts(result: GlobalSearchSuggestion): Array<{ text: string; matched: boolean }> {
-    if (result.kind === 'document') {
-      if (result.pathHighlights?.length) return result.pathHighlights;
-      return this.highlightText(result.path || '/');
-    }
-
-    return this.highlightText(this.userGroupSubtext(result));
   }
 
   refreshClipboardCount(): void {
@@ -817,9 +635,18 @@ export class AppShellComponent implements OnDestroy {
     trigger?.focus();
   }
 
+  /**
+   * Escape in the search field: an open navigation closes first; then, as in the prototype, typed
+   * keywords are cleared, and only an empty field closes the search.
+   */
   onSearchEscape(event: Event): void {
     if (!this.platformNavCollapsed()) {
       this.closePlatformNavigation(event);
+      return;
+    }
+    if (this.searchExpanded() && this.globalSearchTerm() !== '') {
+      event.preventDefault();
+      this.clearSearchKeywords();
       return;
     }
     this.closeSearch();

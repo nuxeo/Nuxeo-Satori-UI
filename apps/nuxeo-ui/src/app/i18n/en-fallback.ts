@@ -146,6 +146,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'search.workspace.selection-scope': 'Selection scope',
   'search.workspace.select-page': 'Select this page',
   'search.workspace.select-all': 'Select all results',
+  'search.workspace.results-label': 'Search results',
   'search.workspace.clear-selection': 'Clear selection',
   'search.workspace.selection-failed': 'Could not select all results. Please try again.',
   'app.nav.toggle': 'Toggle navigation menu',

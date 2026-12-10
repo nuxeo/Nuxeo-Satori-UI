@@ -408,6 +408,11 @@ const NOT_TRASHED_TARGETS: ExtensionRuleRef = not(TRASHED_TARGETS);
 const SINGLE_FILE: ExtensionRuleRef = every('app.rules.isNotTrashed', 'app.rules.hasFile');
 
 /** Not a version or a publication, which Nuxeo marks `Immutable`: Edit, Rename and the lock pair. */
+/** Not a collection: one opens in Collections, which has no Start Process panel or Permissions tab. */
+const NOT_COLLECTION: ExtensionRule = not({
+  type: 'app.rules.hasFacet',
+  parameters: ['Collection'],
+});
 const MUTABLE: ExtensionRule = not({ type: 'app.rules.hasFacet', parameters: ['Immutable'] });
 
 /**
@@ -465,7 +470,8 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
-    // Files only: Browse disables it, saying "Select a file first", when every target is a folder.
+    // Folders and workspaces are collectable. Browse disables it, saying "Can't be added to a
+    // collection", only when Nuxeo refuses every target: each carries `NotCollectionMember`.
     // Not for trashed targets: Nuxeo adds one, but a collection's member list leaves trashed
     // documents out, so the document would vanish from the collection it was added to.
     id: 'app.headerActions.addToCollection',
@@ -482,9 +488,11 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Preview',
     icon: 'view',
     order: 30,
+    // A collection opens in Collections; there is no document to view.
     rule: every(
       'app.rules.isNotTrashed',
       not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
+      NOT_COLLECTION,
     ),
   },
   {
@@ -525,10 +533,12 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'processes',
     order: 210,
     overflow: true,
-    // Workflows run on documents; a folder opens in Browse, where there is nothing to start.
+    // Workflows run on documents; a folder opens in Browse, where there is nothing to start. A
+    // collection opens in Collections, which has no Start Process panel.
     rule: every(
       'app.rules.isNotTrashed',
       not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
+      NOT_COLLECTION,
     ),
   },
   {
@@ -681,7 +691,8 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'users',
     order: 430,
     overflow: true,
-    rule: 'app.rules.isNotTrashed',
+    // A collection opens in Collections, which has no Permissions tab to send it to.
+    rule: every('app.rules.isNotTrashed', NOT_COLLECTION),
   },
   {
     id: 'app.headerActions.share',

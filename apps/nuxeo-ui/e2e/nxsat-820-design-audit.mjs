@@ -363,6 +363,8 @@ try {
         });
         await page.goto(`${baseURL}/#/search`, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.locator('.search-workspace').waitFor({ timeout: 60000 });
+        // Search opens empty until it runs, as in the prototype: Enter in the header runs it.
+        await page.locator('#global-header-search-input').press('Enter');
         await page
           .locator('.list-row, .result-grid .card-outlet, .simple-list-item')
           .first()
@@ -1038,31 +1040,23 @@ try {
           continue;
         }
         if (only === 'suggestions') {
+          // The header has no type-ahead: typing must neither query suggestions nor open a list.
+          const suggestionRequests = [];
+          const onRequest = (request) => {
+            if (/Suggesters|Suggestion/.test(new URL(request.url()).pathname)) {
+              suggestionRequests.push(request.url());
+            }
+          };
+          page.on('request', onRequest);
           await page.locator('#global-header-search-input').fill('invoice');
-          await page.locator('.header-search-option').nth(3).waitFor({ timeout: 60000 });
+          await page.waitForTimeout(1000);
           await frames(page);
-          result.suggestionHitTests = await page
-            .locator('.header-search-option')
-            .evaluateAll((options) =>
-              options.slice(0, 4).map((option) => {
-                const rect = option.getBoundingClientRect(),
-                  x = rect.x + rect.width / 2,
-                  y = rect.y + rect.height / 2;
-                const top = document.elementFromPoint(x, y);
-                return {
-                  x,
-                  y,
-                  hit: option.contains(top),
-                  topTag: top?.tagName,
-                  topClass: top?.className,
-                };
-              }),
-            );
-          result.screenshots.push(await screenshot(page, `${id}-suggestions`));
-          check(
-            result.suggestionHitTests.every((test) => test.hit),
-            'Search suggestions paint behind overlapping UI',
-          );
+          page.off('request', onRequest);
+          result.suggestionRequests = suggestionRequests;
+          result.dropdownCount = await page.locator('.header-search-dropdown').count();
+          result.screenshots.push(await screenshot(page, `${id}-no-suggestions`));
+          check(suggestionRequests.length === 0, 'Typing in header search sent a suggestion query');
+          check(result.dropdownCount === 0, 'Typing in header search opened a suggestion list');
           result.status = 'passed';
           continue;
         }
@@ -1262,10 +1256,11 @@ try {
         await viewButtons.nth(1).click();
         const selection = page.locator('.list-header .col-checkbox button');
         await selection.click();
-        await page.getByRole('menuitem', { name: 'Select this page', exact: true }).click();
+        // The scope menu's items carry their counts ("3 results · Page 1 of 3") after the label.
+        await page.getByRole('menuitem', { name: /^Select this page\b/ }).click();
         await page.locator('.list-row.selected').first().waitFor();
-        await selection.click();
-        await page.getByRole('menuitem', { name: 'Clear selection', exact: true }).click();
+        // Clear selection sits beside the line above the list, as in the prototype.
+        await page.locator('.results-clear').click();
         await page.waitForFunction(
           () => document.querySelectorAll('.list-row.selected').length === 0,
         );

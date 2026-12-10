@@ -161,128 +161,435 @@
       />
     </div>
   }
-  <div class="results-toolbar">
-    <div class="results-summary">
-      @if (!busy() && !resultsError()) {
-        <span class="results-count">
-          @if (!aiSearchMode() && appliedKeyword().trim()) {
-            {{
-              (totalCount() === 1 ? 'search.workspace.result-for' : 'search.workspace.results-for')
-                | translate: { count: totalCount(), query: appliedKeyword() }
-            }}
-          } @else {
-            {{
-              (totalCount() === 1 ? 'common.count.result-one' : 'common.count.result-many')
-                | translate: { count: totalCount() }
-            }}
-          }
-        </span>
-      }
-
-      <div class="quick-filters">
-        @for (filter of quickFilterOptions; track filter.value) {
-          @if (filter.value !== 'noFolder') {
-            <button
-              mat-stroked-button
-              type="button"
-              class="quick-filter-btn"
-              [class.active]="isQuickFilterSelected(filter.value)"
-              (click)="toggleQuickFilter(filter.value)"
-            >
-              {{ filter | descriptorLabel }}
+  <!--
+    Before the user runs the search there is nothing to list: the prototype shows this in place of
+    the toolbar, the results and the pager. SearchSession lists nothing in this state; it only
+    fetches the aggregates the filter menus offer.
+  -->
+  @if (notSearched()) {
+    <div class="search-not-searched" role="status">
+      <span class="search-not-searched__graphic" aria-hidden="true">
+        <mat-icon svgIcon="search" />
+      </span>
+      <h2 class="search-not-searched__headline">
+        {{ 'search.search.not-searched' | translate }}
+      </h2>
+    </div>
+  } @else {
+    <div class="results-toolbar">
+      <div class="results-summary">
+        @if (!busy() && !resultsError()) {
+          <!-- The prototype's line above the list: what was found, or what is selected. -->
+          <span class="results-count" tabindex="-1" aria-live="polite">{{ summaryText() }}</span>
+          <!-- Also while "Select all results" loads: nothing is selected yet, and this cancels it. -->
+          @if (selectedCount() > 0 || selectingAll()) {
+            <button mat-button type="button" class="results-clear" (click)="clearFromSummary()">
+              {{ 'search.workspace.clear-selection' | translate }}
             </button>
           }
         }
-      </div>
-    </div>
 
-    <div class="toolbar-actions">
-      @if (queueItem()) {
+        <div class="quick-filters">
+          @for (filter of quickFilterOptions; track filter.value) {
+            @if (filter.value !== 'noFolder') {
+              <button
+                mat-stroked-button
+                type="button"
+                class="quick-filter-btn"
+                [class.active]="isQuickFilterSelected(filter.value)"
+                (click)="toggleQuickFilter(filter.value)"
+              >
+                {{ filter | descriptorLabel }}
+              </button>
+            }
+          }
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        @if (queueItem()) {
+          <button
+            mat-icon-button
+            [attr.aria-label]="'search.switch-to-queue-view' | translate"
+            [matTooltip]="'search.switch-to-queue-view' | translate"
+            (click)="openQueue()"
+            [disabled]="busy()"
+          >
+            <mat-icon svgIcon="bullet_list" />
+          </button>
+        }
         <button
           mat-icon-button
-          [attr.aria-label]="'search.switch-to-queue-view' | translate"
-          [matTooltip]="'search.switch-to-queue-view' | translate"
-          (click)="openQueue()"
-          [disabled]="busy()"
+          [matTooltip]="'search.search.export-csv' | translate"
+          [attr.aria-label]="'search.search.export-csv' | translate"
+          (click)="exportCsv()"
+          class="toolbar-btn"
         >
-          <mat-icon svgIcon="bullet_list" />
+          <mat-icon svgIcon="download" />
         </button>
-      }
-      <button
-        mat-icon-button
-        [matTooltip]="'search.search.export-csv' | translate"
-        [attr.aria-label]="'search.search.export-csv' | translate"
-        (click)="exportCsv()"
-        class="toolbar-btn"
-      >
-        <mat-icon svgIcon="download" />
-      </button>
 
-      <!--
+        <!--
         The label is static and the *state* is carried by `aria-pressed`, rather than folding
         both into a conditional tooltip. The tooltip below is deliberately empty for the active
         view — sensible for a sighted user, but as an accessible name it left the selected
         button with no name at all, which is the `button-name` violation this fixes.
       -->
-      <button
-        mat-icon-button
-        [class.active]="viewMode() === 'grid'"
-        [matTooltip]="viewMode() !== 'grid' ? ('search.switch-to-grid-view' | translate) : ''"
-        [attr.aria-label]="'search.search.grid-view' | translate"
-        [attr.aria-pressed]="viewMode() === 'grid'"
-        (click)="setViewMode('grid')"
-        class="toolbar-btn"
-      >
-        <mat-icon svgIcon="grid_view" />
-      </button>
+        <button
+          mat-icon-button
+          [class.active]="viewMode() === 'grid'"
+          [matTooltip]="viewMode() !== 'grid' ? ('search.switch-to-grid-view' | translate) : ''"
+          [attr.aria-label]="'search.search.grid-view' | translate"
+          [attr.aria-pressed]="viewMode() === 'grid'"
+          (click)="setViewMode('grid')"
+          class="toolbar-btn"
+        >
+          <mat-icon svgIcon="grid_view" />
+        </button>
 
-      <button
-        mat-icon-button
-        [class.active]="viewMode() === 'table'"
-        [matTooltip]="viewMode() !== 'table' ? ('search.switch-to-table-view' | translate) : ''"
-        [attr.aria-label]="'search.search.table-view' | translate"
-        [attr.aria-pressed]="viewMode() === 'table'"
-        (click)="setViewMode('table')"
-        class="toolbar-btn"
-      >
-        <mat-icon svgIcon="bullet_list" />
-      </button>
+        <button
+          mat-icon-button
+          [class.active]="viewMode() === 'table'"
+          [matTooltip]="viewMode() !== 'table' ? ('search.switch-to-table-view' | translate) : ''"
+          [attr.aria-label]="'search.search.table-view' | translate"
+          [attr.aria-pressed]="viewMode() === 'table'"
+          (click)="setViewMode('table')"
+          class="toolbar-btn"
+        >
+          <mat-icon svgIcon="bullet_list" />
+        </button>
 
-      <button
-        mat-icon-button
-        class="toolbar-btn list-view-btn"
-        [class.active]="viewMode() === 'list'"
-        [matTooltip]="viewMode() !== 'list' ? ('search.switch-to-list-view' | translate) : ''"
-        [attr.aria-label]="'search.search.list-view' | translate"
-        [attr.aria-pressed]="viewMode() === 'list'"
-        (click)="setViewMode('list')"
-      >
-        <mat-icon svgIcon="bullet_list" />
-      </button>
+        <button
+          mat-icon-button
+          class="toolbar-btn list-view-btn"
+          [class.active]="viewMode() === 'list'"
+          [matTooltip]="viewMode() !== 'list' ? ('search.switch-to-list-view' | translate) : ''"
+          [attr.aria-label]="'search.search.list-view' | translate"
+          [attr.aria-pressed]="viewMode() === 'list'"
+          (click)="setViewMode('list')"
+        >
+          <mat-icon svgIcon="bullet_list" />
+        </button>
+      </div>
     </div>
-  </div>
 
-  @if (busy()) {
-    <div class="results-loading">
-      <nxs-spinner diameter="32" [label]="'search.search.loading' | translate" />
-    </div>
-  } @else if (resultsError(); as message) {
-    <nxs-error-state
-      [status]="errorStatus()"
-      [heading]="message"
-      retryable
-      (retry)="retrySearch()"
-    />
-  }
+    @if (busy()) {
+      <div class="results-loading">
+        <nxs-spinner diameter="32" [label]="'search.search.loading' | translate" />
+      </div>
+    } @else if (resultsError(); as message) {
+      <nxs-error-state
+        [status]="errorStatus()"
+        [heading]="message"
+        retryable
+        (retry)="retrySearch()"
+      />
+    }
 
-  @if (!busy() && !resultsError() && viewMode() === 'grid') {
-    <div class="grid-container">
-      <div class="grid-action-bar">
-        <div class="grid-actions-left">
+    @if (!busy() && !resultsError() && viewMode() === 'grid') {
+      <div class="grid-container">
+        <div class="grid-action-bar">
+          <div class="grid-actions-left">
+            <mat-select
+              [value]="gridGroupBy()"
+              (selectionChange)="setGridGroupBy($event.value)"
+              class="grid-select"
+            >
+              <mat-option value="title">{{ 'search.search.title' | translate }}</mat-option>
+              <mat-option value="created">{{ 'search.search.created' | translate }}</mat-option>
+              <mat-option value="modified">{{ 'search.search.modified' | translate }}</mat-option>
+              <mat-option value="contributor">{{
+                'search.search.last-contributor' | translate
+              }}</mat-option>
+              <mat-option value="state">{{ 'search.search.state' | translate }}</mat-option>
+              <mat-option value="nature">{{ 'search.search.nature' | translate }}</mat-option>
+              <mat-option value="coverage">{{ 'search.search.coverage' | translate }}</mat-option>
+            </mat-select>
+
+            <button
+              mat-icon-button
+              [matTooltip]="'search.search.revert-sort-order' | translate"
+              [attr.aria-label]="'search.search.revert-sort-order' | translate"
+              (click)="setGridSortOrder(gridSortOrder() === 'asc' ? 'desc' : 'asc')"
+              class="action-btn"
+            >
+              <mat-icon [svgIcon]="gridSortOrder() === 'asc' ? 'arrow_up' : 'arrow_down'" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Each card renders by ID, with the built-in card as the fallback. -->
+        <div class="result-grid">
+          @for (card of gridCards(); track card.row.id) {
+            @let row = card.row;
+            <ng-template #resultThumbnail>
+              <nxs-thumbnail class="result-thumbnail-image" [documentId]="row.id">
+                <mat-icon class="result-icon" [svgIcon]="row.icon" />
+              </nxs-thumbnail>
+            </ng-template>
+            <ng-template #resultActions>
+              <nxs-favorite-toggle
+                [documentId]="row.id"
+                [favorite]="isFavorited(row.id)"
+                (changed)="onFavoriteChanged(row.id, $event)"
+                (failed)="onFavoriteFailed($event)"
+              />
+              @if (isDownloadableType(row.type)) {
+                <button
+                  mat-icon-button
+                  [matTooltip]="'search.search.download' | translate"
+                  [attr.aria-label]="'search.search.download' | translate"
+                  class="action-btn"
+                  (click)="downloadDocument(row.id, row.name, $event)"
+                >
+                  <mat-icon class="action-icon" svgIcon="download" />
+                </button>
+              }
+            </ng-template>
+            @let cardInputs =
+              {
+                heading: card.name,
+                subheading: row.type | docTypeLabel,
+                selected: isSelected(row.id),
+                selectionLabel: 'common.select-item' | translate: { name: card.name },
+                selectionHandler: card.select,
+                openHandler: card.open,
+                media: resultThumbnail,
+                headerAction: null,
+                actions: resultActions,
+              };
+            <lib-extension-outlet
+              #cardOutlet
+              class="card-outlet"
+              [componentId]="cardId"
+              [componentInputs]="cardInputs"
+            />
+            @if (cardOutlet.unresolved()) {
+              <nxs-card
+                [heading]="cardInputs.heading"
+                [subheading]="cardInputs.subheading"
+                [selected]="cardInputs.selected"
+                [selectionLabel]="cardInputs.selectionLabel"
+                [selectionHandler]="cardInputs.selectionHandler"
+                [openHandler]="cardInputs.openHandler"
+                [media]="cardInputs.media"
+                [actions]="cardInputs.actions"
+              />
+            }
+          }
+
+          @if (resultCount() === 0) {
+            <div class="results-empty results-empty--grid">
+              {{ 'search.search.no-results-hint' | translate }}
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (!busy() && !resultsError() && viewMode() === 'table') {
+      <div class="list-wrapper">
+        @if (columnPanelOpen()) {
+          <nxs-column-picker
+            [columns]="pickerColumns()"
+            [defaults]="defaultColumnKeys"
+            (apply)="applyColumns($event)"
+            (dismiss)="closeColumnPanel()"
+          />
+        }
+
+        @if (resultCount() > 0 && !(aiSearchMode() && aiSearchExecuted())) {
+          <button type="button" class="skip-link" (click)="skipToPagination()">
+            {{ 'search.workspace.skip-to-pagination' | translate }}
+          </button>
+        }
+
+        <div class="result-list">
+          <!-- With no results the prototype shows only its message, not an empty table. -->
+          <div
+            class="result-table"
+            role="table"
+            [hidden]="totalCount() === 0"
+            [attr.aria-label]="'search.workspace.results-label' | translate"
+          >
+            <div class="list-header" role="row" [style.grid-template-columns]="gridTemplate()">
+              <span class="col-checkbox scope-cell" role="columnheader">
+                <mat-checkbox
+                  libScopeCheckbox
+                  [checked]="isAllSelected()"
+                  [indeterminate]="isIndeterminate()"
+                  [aria-label]="'search.workspace.select-page' | translate"
+                  (click)="onScopeCheckbox(scopeTrigger)"
+                />
+                <button
+                  type="button"
+                  class="scope-toggle"
+                  #scopeTrigger="matMenuTrigger"
+                  [matMenuTriggerFor]="selectionMenu"
+                  [attr.aria-label]="'search.workspace.selection-scope' | translate"
+                >
+                  <mat-icon svgIcon="chevron_down" />
+                </button>
+                <mat-menu #selectionMenu="matMenu">
+                  <button mat-menu-item [disabled]="selectingAll()" (click)="selectPage()">
+                    <span class="scope-option">
+                      <span>{{ 'search.workspace.select-page' | translate }}</span>
+                      <span class="scope-meta">{{ scopePageMeta() }}</span>
+                    </span>
+                  </button>
+                  <button mat-menu-item [disabled]="selectingAll()" (click)="selectAllResults()">
+                    <span class="scope-option">
+                      <span>{{ 'search.workspace.select-all' | translate }}</span>
+                      <span class="scope-meta">{{ scopeAllMeta() }}</span>
+                    </span>
+                  </button>
+                  <p class="scope-note">{{ 'search.workspace.scope-note' | translate }}</p>
+                </mat-menu>
+              </span>
+              @for (col of shownColumns(); track col.key) {
+                @if (SORTABLE_COLUMNS.has(col.key)) {
+                  <span
+                    role="columnheader"
+                    [class.col-name]="col.key === 'name'"
+                    [attr.aria-sort]="
+                      sortColumn() === col.key && sortDirection()
+                        ? sortDirection() === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : null
+                    "
+                  >
+                    <button type="button" class="col-sortable" (click)="sortBy(col.key)">
+                      {{ col | descriptorLabel }}
+                      <mat-icon
+                        class="sort-icon"
+                        [class.sort-active]="sortColumn() === col.key"
+                        [svgIcon]="
+                          sortColumn() === col.key && sortDirection() === 'desc'
+                            ? 'arrow_down'
+                            : 'arrow_up'
+                        "
+                      />
+                    </button>
+                  </span>
+                } @else {
+                  <span role="columnheader">{{ col | descriptorLabel }}</span>
+                }
+              }
+              <span class="col-gear" role="columnheader">
+                <button
+                  mat-icon-button
+                  class="gear-btn"
+                  [matTooltip]="'search.search.manage-columns' | translate"
+                  [attr.aria-label]="'search.search.manage-columns' | translate"
+                  (click)="openColumnPanel()"
+                >
+                  <mat-icon svgIcon="settings" />
+                </button>
+              </span>
+            </div>
+
+            <!--
+            Each row is a Tab stop of its own, then its checkbox, then its name, as in the
+            prototype. A click on the row makes it active; only the name opens the document.
+          -->
+            @for (row of sortedResults(); track row.id) {
+              <div
+                class="list-row"
+                role="row"
+                tabindex="0"
+                [attr.data-row-id]="row.id"
+                [class.selected]="isSelected(row.id)"
+                [class.active]="isActiveRow(row.id)"
+                [style.grid-template-columns]="gridTemplate()"
+                (click)="activateRow(row.id, $event)"
+                (keydown)="onRowKeydown($event, row.id)"
+                (focusin)="followActiveRow(row.id)"
+              >
+                <span class="col-checkbox" role="cell">
+                  <mat-checkbox
+                    [checked]="isSelected(row.id)"
+                    [aria-label]="'common.select-item' | translate: { name: row.name }"
+                    (click)="$event.stopPropagation()"
+                    (change)="toggleSelection(row.id)"
+                  ></mat-checkbox>
+                </span>
+                @for (col of shownColumns(); track col.key) {
+                  @if (col.key === 'name') {
+                    <span class="col-name" role="cell">
+                      <mat-icon class="row-icon" aria-hidden="true" [svgIcon]="row.icon" />
+                      <span class="row-name-details">
+                        <button
+                          type="button"
+                          class="row-name-text"
+                          [title]="row.name"
+                          (click)="openDocument(row.id); $event.stopPropagation()"
+                        >
+                          @for (part of highlightedTitle(row.name); track $index) {
+                            @if (part.matched) {
+                              <mark>{{ part.text }}</mark>
+                            } @else {
+                              {{ part.text }}
+                            }
+                          }
+                        </button>
+                        @if (row.description) {
+                          <span class="row-description" [title]="row.description">
+                            @for (part of highlightedTitle(row.description); track $index) {
+                              @if (part.matched) {
+                                <mark>{{ part.text }}</mark>
+                              } @else {
+                                {{ part.text }}
+                              }
+                            }
+                          </span>
+                        }
+                        @if (row.path) {
+                          <span class="row-path" [title]="row.path">{{
+                            formatPath(row.path)
+                          }}</span>
+                        }
+                        @if (row.snippet?.length) {
+                          <span class="row-snippet"
+                            >…&#32;
+                            @for (part of row.snippet; track $index) {
+                              @if (part.matched) {
+                                <mark>{{ part.text }}</mark>
+                              } @else {
+                                <span>{{ part.text }}</span>
+                              }
+                            }
+                            &#32;…</span
+                          >
+                        }
+                      </span>
+                    </span>
+                  } @else if (col.key === 'type') {
+                    <span class="list-meta" role="cell">{{ row.type | docTypeLabel }}</span>
+                  } @else {
+                    <span class="list-meta" role="cell">{{ getCellValue(row, col.key) }}</span>
+                  }
+                }
+                <span class="col-gear" role="cell"></span>
+              </div>
+            }
+          </div>
+
+          @if (resultCount() === 0) {
+            <p class="results-empty">
+              {{ 'search.search.no-results-hint' | translate }}
+            </p>
+          }
+        </div>
+      </div>
+    }
+
+    @if (!busy() && !resultsError() && viewMode() === 'list') {
+      <div class="list-action-bar">
+        <div class="list-actions-left">
           <mat-select
             [value]="gridGroupBy()"
             (selectionChange)="setGridGroupBy($event.value)"
-            class="grid-select"
+            class="list-select"
           >
             <mat-option value="title">{{ 'search.search.title' | translate }}</mat-option>
             <mat-option value="created">{{ 'search.search.created' | translate }}</mat-option>
@@ -307,317 +614,85 @@
         </div>
       </div>
 
-      <!-- Each card renders by ID, with the built-in card as the fallback. -->
-      <div class="result-grid">
-        @for (card of gridCards(); track card.row.id) {
-          @let row = card.row;
-          <ng-template #resultThumbnail>
-            <nxs-thumbnail class="result-thumbnail-image" [documentId]="row.id">
-              <mat-icon class="result-icon" [svgIcon]="row.icon" />
-            </nxs-thumbnail>
-          </ng-template>
-          <ng-template #resultActions>
-            <nxs-favorite-toggle
-              [documentId]="row.id"
-              [favorite]="isFavorited(row.id)"
-              (changed)="onFavoriteChanged(row.id, $event)"
-              (failed)="onFavoriteFailed($event)"
-            />
-            @if (isDownloadableType(row.type)) {
-              <button
-                mat-icon-button
-                [matTooltip]="'search.search.download' | translate"
-                [attr.aria-label]="'search.search.download' | translate"
-                class="action-btn"
-                (click)="downloadDocument(row.id, row.name, $event)"
-              >
-                <mat-icon class="action-icon" svgIcon="download" />
-              </button>
-            }
-          </ng-template>
-          @let cardInputs =
-            {
-              heading: card.name,
-              subheading: row.type | docTypeLabel,
-              selected: isSelected(row.id),
-              selectionLabel: 'common.select-item' | translate: { name: card.name },
-              selectionHandler: card.select,
-              openHandler: card.open,
-              media: resultThumbnail,
-              headerAction: null,
-              actions: resultActions,
-            };
-          <lib-extension-outlet
-            #cardOutlet
-            class="card-outlet"
-            [componentId]="cardId"
-            [componentInputs]="cardInputs"
-          />
-          @if (cardOutlet.unresolved()) {
-            <nxs-card
-              [heading]="cardInputs.heading"
-              [subheading]="cardInputs.subheading"
-              [selected]="cardInputs.selected"
-              [selectionLabel]="cardInputs.selectionLabel"
-              [selectionHandler]="cardInputs.selectionHandler"
-              [openHandler]="cardInputs.openHandler"
-              [media]="cardInputs.media"
-              [actions]="cardInputs.actions"
-            />
-          }
-        }
-
-        @if (resultCount() === 0) {
-          <div class="results-empty results-empty--grid">
-            {{ 'search.search.no-documents-match-the-search-criteria' | translate }}
-          </div>
-        }
-      </div>
-    </div>
-  }
-
-  @if (!busy() && !resultsError() && viewMode() === 'table') {
-    <div class="list-wrapper">
-      @if (columnPanelOpen()) {
-        <nxs-column-picker
-          [columns]="pickerColumns()"
-          [defaults]="defaultColumnKeys"
-          (apply)="applyColumns($event)"
-          (dismiss)="closeColumnPanel()"
-        />
-      }
-
-      <div class="result-list">
-        <div class="list-header" [style.grid-template-columns]="gridTemplate()">
-          <span class="col-checkbox">
-            <mat-checkbox
-              [checked]="isAllSelected()"
-              [indeterminate]="isIndeterminate()"
-              [aria-label]="'search.workspace.select-page' | translate"
-              (change)="toggleAll()"
-            />
-            <button
-              mat-icon-button
-              [matMenuTriggerFor]="selectionMenu"
-              [attr.aria-label]="'search.workspace.selection-scope' | translate"
-            >
-              <mat-icon svgIcon="chevron_down" />
-            </button>
-            <mat-menu #selectionMenu="matMenu">
-              <button mat-menu-item [disabled]="selectingAll()" (click)="selectPage()">
-                {{ 'search.workspace.select-page' | translate }}
-              </button>
-              <button mat-menu-item [disabled]="selectingAll()" (click)="selectAllResults()">
-                {{ 'search.workspace.select-all' | translate }}
-              </button>
-              <button mat-menu-item (click)="clearSelection()">
-                {{ 'search.workspace.clear-selection' | translate }}
-              </button>
-            </mat-menu>
-          </span>
-          @for (col of visibleColumns(); track col.key) {
-            @if (SORTABLE_COLUMNS.has(col.key)) {
-              <button
-                type="button"
-                [class.col-name]="col.key === 'name'"
-                class="col-sortable"
-                (click)="sortBy(col.key)"
-              >
-                {{ col | descriptorLabel }}
-                <mat-icon
-                  class="sort-icon"
-                  [class.sort-active]="sortColumn() === col.key"
-                  [svgIcon]="
-                    sortColumn() === col.key && sortDirection() === 'desc'
-                      ? 'arrow_down'
-                      : 'arrow_up'
-                  "
+      <div class="simple-list">
+        @for (row of displayResults(); track row.id) {
+          <div class="simple-list-item" [class.selected]="isSelected(row.id)">
+            <div class="simple-list-thumb-wrap">
+              <nxs-thumbnail class="simple-list-thumb" [documentId]="row.id">
+                <mat-icon class="simple-list-icon" [svgIcon]="row.icon" />
+              </nxs-thumbnail>
+              <span class="simple-list-checkbox col-hover-select">
+                <mat-checkbox
+                  [checked]="isSelected(row.id)"
+                  [aria-label]="'common.select-item' | translate: { name: row.name }"
+                  (click)="$event.stopPropagation()"
+                  (change)="toggleSelection(row.id)"
+                ></mat-checkbox>
+              </span>
+            </div>
+            <div class="simple-list-body">
+              <div class="simple-list-header">
+                <button
+                  type="button"
+                  class="simple-list-title"
+                  [title]="row.name"
+                  (click)="openDocument(row.id); $event.stopPropagation()"
+                >
+                  @for (part of highlightedTitle(row.name); track $index) {
+                    @if (part.matched) {
+                      <mark>{{ part.text }}</mark>
+                    } @else {
+                      {{ part.text }}
+                    }
+                  }
+                </button>
+                <span class="simple-list-type" [title]="row.type | docTypeLabel">
+                  <ng-container
+                    *ngTemplateOutlet="
+                      primitiveTag;
+                      context: { $implicit: (row.type | docTypeLabel) }
+                    "
+                  />
+                </span>
+              </div>
+              <div class="simple-list-actions col-hover-actions">
+                <nxs-favorite-toggle
+                  [documentId]="row.id"
+                  [favorite]="isFavorited(row.id)"
+                  (changed)="onFavoriteChanged(row.id, $event)"
+                  (failed)="onFavoriteFailed($event)"
                 />
-              </button>
-            } @else {
-              <span>{{ col | descriptorLabel }}</span>
-            }
-          }
-          <span class="col-gear">
-            <button
-              mat-icon-button
-              class="gear-btn"
-              [matTooltip]="'search.search.manage-columns' | translate"
-              [attr.aria-label]="'search.search.manage-columns' | translate"
-              (click)="openColumnPanel()"
-            >
-              <mat-icon svgIcon="settings" />
-            </button>
-          </span>
-        </div>
-
-        @for (row of sortedResults(); track row.id) {
-          <div
-            class="list-row"
-            [class.selected]="isSelected(row.id)"
-            [style.grid-template-columns]="gridTemplate()"
-          >
-            <span class="col-checkbox col-hover-select">
-              <mat-checkbox
-                [checked]="isSelected(row.id)"
-                [aria-label]="'common.select-item' | translate: { name: row.name }"
-                (click)="$event.stopPropagation()"
-                (change)="toggleSelection(row.id)"
-              ></mat-checkbox>
-            </span>
-            @for (col of visibleColumns(); track col.key) {
-              @if (col.key === 'name') {
-                <div class="col-name">
-                  <nxs-thumbnail class="row-thumbnail-image" [documentId]="row.id">
-                    <mat-icon class="row-icon" [svgIcon]="row.icon" />
-                  </nxs-thumbnail>
-                  <div class="row-name-details">
-                    <button
-                      type="button"
-                      class="row-name-text"
-                      [title]="row.name"
-                      (click)="openDocument(row.id); $event.stopPropagation()"
-                    >
-                      @for (part of highlightedTitle(row.name); track $index) {
-                        @if (part.matched) {
-                          <mark>{{ part.text }}</mark>
-                        } @else {
-                          {{ part.text }}
-                        }
-                      }
-                    </button>
-                    @if (row.description) {
-                      <span class="row-description" [title]="row.description">{{
-                        row.description
-                      }}</span>
-                    }
-                    @if (row.path) {
-                      <span class="row-path" [title]="row.path">{{ row.path }}</span>
-                    }
-                  </div>
-                </div>
-              } @else if (col.key === 'type') {
-                <span>{{ row.type | docTypeLabel }}</span>
-              } @else {
-                <span>{{ getCellValue(row, col.key) }}</span>
-              }
-            }
-            <span class="col-gear"></span>
+                @if (isDownloadableType(row.type)) {
+                  <button
+                    mat-icon-button
+                    [matTooltip]="'search.search.download' | translate"
+                    [attr.aria-label]="'search.search.download' | translate"
+                    class="action-btn"
+                    (click)="downloadDocument(row.id, row.name, $event)"
+                  >
+                    <mat-icon class="action-icon" svgIcon="download" />
+                  </button>
+                }
+              </div>
+            </div>
           </div>
         }
 
         @if (resultCount() === 0) {
           <div class="results-empty">
-            {{ 'search.search.no-documents-match-the-search-criteria' | translate }}
+            {{ 'search.search.no-results-hint' | translate }}
           </div>
         }
       </div>
-    </div>
+    }
   }
-
-  @if (!busy() && !resultsError() && viewMode() === 'list') {
-    <div class="list-action-bar">
-      <div class="list-actions-left">
-        <mat-select
-          [value]="gridGroupBy()"
-          (selectionChange)="setGridGroupBy($event.value)"
-          class="list-select"
-        >
-          <mat-option value="title">{{ 'search.search.title' | translate }}</mat-option>
-          <mat-option value="created">{{ 'search.search.created' | translate }}</mat-option>
-          <mat-option value="modified">{{ 'search.search.modified' | translate }}</mat-option>
-          <mat-option value="contributor">{{
-            'search.search.last-contributor' | translate
-          }}</mat-option>
-          <mat-option value="state">{{ 'search.search.state' | translate }}</mat-option>
-          <mat-option value="nature">{{ 'search.search.nature' | translate }}</mat-option>
-          <mat-option value="coverage">{{ 'search.search.coverage' | translate }}</mat-option>
-        </mat-select>
-
-        <button
-          mat-icon-button
-          [matTooltip]="'search.search.revert-sort-order' | translate"
-          [attr.aria-label]="'search.search.revert-sort-order' | translate"
-          (click)="setGridSortOrder(gridSortOrder() === 'asc' ? 'desc' : 'asc')"
-          class="action-btn"
-        >
-          <mat-icon [svgIcon]="gridSortOrder() === 'asc' ? 'arrow_up' : 'arrow_down'" />
-        </button>
-      </div>
-    </div>
-
-    <div class="simple-list">
-      @for (row of displayResults(); track row.id) {
-        <div class="simple-list-item" [class.selected]="isSelected(row.id)">
-          <div class="simple-list-thumb-wrap">
-            <nxs-thumbnail class="simple-list-thumb" [documentId]="row.id">
-              <mat-icon class="simple-list-icon" [svgIcon]="row.icon" />
-            </nxs-thumbnail>
-            <span class="simple-list-checkbox col-hover-select">
-              <mat-checkbox
-                [checked]="isSelected(row.id)"
-                [aria-label]="'common.select-item' | translate: { name: row.name }"
-                (click)="$event.stopPropagation()"
-                (change)="toggleSelection(row.id)"
-              ></mat-checkbox>
-            </span>
-          </div>
-          <div class="simple-list-body">
-            <div class="simple-list-header">
-              <button
-                type="button"
-                class="simple-list-title"
-                [title]="row.name"
-                (click)="openDocument(row.id); $event.stopPropagation()"
-              >
-                @for (part of highlightedTitle(row.name); track $index) {
-                  @if (part.matched) {
-                    <mark>{{ part.text }}</mark>
-                  } @else {
-                    {{ part.text }}
-                  }
-                }
-              </button>
-              <span class="simple-list-type" [title]="row.type | docTypeLabel">
-                <ng-container
-                  *ngTemplateOutlet="
-                    primitiveTag;
-                    context: { $implicit: (row.type | docTypeLabel) }
-                  "
-                />
-              </span>
-            </div>
-            <div class="simple-list-actions col-hover-actions">
-              <nxs-favorite-toggle
-                [documentId]="row.id"
-                [favorite]="isFavorited(row.id)"
-                (changed)="onFavoriteChanged(row.id, $event)"
-                (failed)="onFavoriteFailed($event)"
-              />
-              @if (isDownloadableType(row.type)) {
-                <button
-                  mat-icon-button
-                  [matTooltip]="'search.search.download' | translate"
-                  [attr.aria-label]="'search.search.download' | translate"
-                  class="action-btn"
-                  (click)="downloadDocument(row.id, row.name, $event)"
-                >
-                  <mat-icon class="action-icon" svgIcon="download" />
-                </button>
-              }
-            </div>
-          </div>
-        </div>
-      }
-
-      @if (resultCount() === 0) {
-        <div class="results-empty">
-          {{ 'search.search.no-documents-match-the-search-criteria' | translate }}
-        </div>
-      }
-    </div>
-  }
-  @if (!resultsError() && !(aiSearchMode() && aiSearchExecuted())) {
+  <!-- No pager for an empty answer, as in the prototype; past the last page it stays, to go back. -->
+  @if (
+    !notSearched() &&
+    !resultsError() &&
+    !(aiSearchMode() && aiSearchExecuted()) &&
+    (busy() || totalCount() > 0 || pager().pageIndex > 0)
+  ) {
     <nxs-pager
       [(pageIndex)]="shownPage"
       [pageSize]="pageSize()"

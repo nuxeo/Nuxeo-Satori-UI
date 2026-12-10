@@ -60,6 +60,15 @@ describe('PACKAGED_HEADER_ACTIONS', () => {
     expect(JSON.stringify(byId.get('app.headerActions.download')?.rule)).toContain('hasFile');
   });
 
+  it('offers a collection neither Start Process nor Permissions, which Collections cannot open', () => {
+    const byId = new Map(PACKAGED_HEADER_ACTIONS.map((action) => [action.id, action]));
+    for (const id of ['app.headerActions.startProcess', 'app.headerActions.permissions']) {
+      expect(JSON.stringify(byId.get(id)?.rule), id).toContain(
+        '{"type":"core.not","parameters":[{"type":"app.rules.hasFacet","parameters":["Collection"]}]}',
+      );
+    }
+  });
+
   it('runs the four bulk-backed entries through the bulk handlers, which act on the targets', () => {
     const delegated = PACKAGED_HEADER_ACTIONS.filter((action) => action.action).map((action) => [
       action.id,
