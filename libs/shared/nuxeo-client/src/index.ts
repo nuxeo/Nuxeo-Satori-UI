@@ -82,6 +82,7 @@ export type {
   SearchAggregations,
   SearchResponse,
   SearchResultItem,
+  SearchResultSnippet,
 } from './lib/models/search.model';
 export type {
   AuthorizedApplication,

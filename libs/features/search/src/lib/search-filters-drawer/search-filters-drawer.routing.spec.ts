@@ -410,14 +410,28 @@ describe('Search drawer route and session integration', () => {
   });
 
   it.each([
-    { pageQuery: '', pageIndex: 0, pageSize: 40 },
-    { pageQuery: '&page=-3&pageSize=12&sortOrder=invalid', pageIndex: 0, pageSize: 40 },
+    { pageQuery: '', pageIndex: 0, pageSize: 50 },
+    { pageQuery: '&page=-3&pageSize=12&sortOrder=invalid', pageIndex: 0, pageSize: 50 },
     { pageQuery: '&page=invalid&pageSize=100', pageIndex: 0, pageSize: 100 },
   ])('validates queue pagination $pageQuery', async ({ pageQuery, pageIndex, pageSize }) => {
     await harness.navigateByUrl(`/doc/first?searchQueue=true${pageQuery}`, DocumentPage);
     await drawer.whenStable();
 
     expect(searchService.search).toHaveBeenLastCalledWith({ pageIndex, pageSize });
+  });
+
+  it('runs the queue’s search after a bare Search left the shared session waiting', async () => {
+    // A bare Search in this tab: nothing to search for, so the root session waits.
+    await harness.navigateByUrl('/search', SearchComponent);
+    await drawer.whenStable();
+    expect(session.started()).toBe(false);
+    searchService.search.mockClear();
+
+    // The queue link names the same (empty) criteria; it must still list the results.
+    await harness.navigateByUrl('/doc/first?searchQueue=true', DocumentPage);
+    await drawer.whenStable();
+    expect(session.started()).toBe(true);
+    expect(searchService.search).toHaveBeenCalledTimes(1);
   });
 
   it('retains the shared search when visiting a document without a queue', async () => {

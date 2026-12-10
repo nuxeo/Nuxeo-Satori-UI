@@ -54,6 +54,9 @@ test.describe('cross-engine behaviour', () => {
   }) => {
     for (const route of ['/#/browse', '/#/search']) {
       await page.goto(route, { waitUntil: 'networkidle' });
+      // Search opens empty, as in the prototype, until the user runs it: Enter in the header
+      // field searches on the filters alone.
+      if (route === '/#/search') await page.locator('#global-header-search-input').press('Enter');
       await page.waitForTimeout(1500);
       const body = await page.locator('body').innerText();
 
