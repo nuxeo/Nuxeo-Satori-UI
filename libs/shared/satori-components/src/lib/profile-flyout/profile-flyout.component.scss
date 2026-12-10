@@ -323,8 +323,10 @@
   font-size: 12px;
   line-height: 18px;
 
+  // Rendered even when empty, so the live region is already in the accessibility tree when its first
+  // message arrives and a screen reader announces it; only its padding collapses.
   &:empty {
-    display: none;
+    padding: 0;
   }
 }
 

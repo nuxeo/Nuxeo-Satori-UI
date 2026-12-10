@@ -535,6 +535,19 @@ describe('NxsProfileFlyoutComponent', () => {
   describe('as a modal dialog and when the host drives it', () => {
     beforeEach(create);
 
+    it('keeps at most two characters when upper-casing lengthens a letter', async () => {
+      host.initials.set('ﬁl');
+      await render();
+      expect(trigger().textContent?.trim()).toBe('FI');
+    });
+
+    it('renders the empty status region on opening, so the first message reaches a live region that is already there', async () => {
+      await open();
+      const region = el().querySelector('[role="status"]');
+      expect(region).not.toBeNull();
+      expect(region?.textContent?.trim()).toBe('');
+    });
+
     it('says it is modal, since the area behind it cannot be used', async () => {
       await open();
       expect(panel()?.getAttribute('aria-modal')).toBe('true');

@@ -146,7 +146,10 @@ export class NxsProfileFlyoutComponent {
     return top === null ? null : `calc(100vh - ${top}px - 12px)`;
   });
 
-  protected readonly shownInitials = computed(() => nxsInitials(this.initials(), 2));
+  protected readonly shownInitials = computed(() =>
+    // Cut again after upper-casing, which can lengthen a letter ("ﬁ" becomes "FI"): two characters at most.
+    nxsInitials(nxsInitials(this.initials(), 2), 2),
+  );
 
   /** The theme the switch shows: the choice, or the system's until one is made. */
   protected readonly isDark = computed(() => this.darkTheme() ?? this.systemDark());
