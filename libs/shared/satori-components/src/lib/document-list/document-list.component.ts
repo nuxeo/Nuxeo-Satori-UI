@@ -4,6 +4,7 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterEveryRender,
   booleanAttribute,
@@ -17,21 +18,27 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
   type TemplateRef,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatCheckboxModule, type MatCheckboxChange } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatSortModule, type Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { merge } from 'rxjs';
+import { merge, type Observable, type Subscription } from 'rxjs';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
+  DOC_TYPE_ICONS,
   DocTypeLabelPipe,
+  MISSING_FILE_ICON,
   NON_CONTENT_DOCUMENT_TYPES,
+  SelectionMessageService,
   avatarColor,
   docTypeIcon,
+  fileExtensionIcon,
   isFolderishDocument,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -47,6 +54,7 @@ import { NxsPagerComponent } from '../pager/pager.component';
 import { NXS_PRIMITIVE_IDS, type NxsAvatarColor } from '../primitives';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import { NxsTagComponent } from '../tag/tag.component';
+import { NxsToastService, provideNxsToast } from '../toast/toast.service';
 import { NxsThumbnailComponent } from '../thumbnail/thumbnail.component';
 import { nxsVisibleText } from '../visible-text';
 
@@ -97,6 +105,34 @@ export interface NxsDocumentListRowAction {
   readonly document: NuxeoDocument;
 }
 
+/** The types that hold a file, whose icon goes by the file's extension. */
+/** The `name` of the error a "Select all items" callback throws when there are more items than it will read. */
+export const SELECT_ALL_LIMIT_ERROR = 'SelectAllLimitError';
+/** The `name` of the error a "Select all items" callback throws when the results changed while it read them. */
+export const SELECT_ALL_STALE_ERROR = 'SelectAllStaleError';
+
+const FILE_TYPES: ReadonlySet<string> = new Set(['File', 'Picture', 'Video', 'Audio']);
+
+/**
+ * How wide each column is in the design's grid (prototype `.list-row`): the name takes what is left,
+ * a date 140px, a size 96px. A column it does not know shares the room, never narrower than 96px.
+ */
+const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
+  __select: '40px',
+  title: 'minmax(0, 1fr)',
+  type: '120px',
+  modified: '140px',
+  created: '140px',
+  size: '96px',
+  lastContributor: '180px',
+  author: '160px',
+  __actions: '40px',
+};
+const OTHER_COLUMN_WIDTH = 'minmax(96px, 1fr)';
+/** The columns a narrow list drops first: every one but the checkbox, the name, the size and the row menu. */
+const DROPPED_FIRST = (key: string): boolean =>
+  key !== '__select' && key !== 'title' && key !== 'size' && key !== '__actions';
+
 const SELECT_COLUMN = '__select';
 const ACTIONS_COLUMN = '__actions';
 /** What a row's controls are found by, to keep them out of the Tab sequence. */
@@ -133,6 +169,7 @@ let nextId = 0;
     ExtensionOutletComponent,
     MatCheckboxModule,
     MatIconModule,
+    MatMenuModule,
     MatSortModule,
     MatTableModule,
     NgTemplateOutlet,
@@ -146,6 +183,7 @@ let nextId = 0;
     NxsThumbnailComponent,
     TranslatePipe,
   ],
+  providers: [provideNxsToast()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-document-list',
@@ -154,6 +192,7 @@ let nextId = 0;
     '(dragover)': 'drop.overTarget($event)',
     '(dragleave)': 'drop.leave($event)',
     '(drop)': 'onDrop($event)',
+    '(click)': 'onHostClick($event)',
   },
 })
 export class NxsDocumentListComponent {
@@ -224,6 +263,36 @@ export class NxsDocumentListComponent {
    * row, are reached with the arrow keys and not with Tab. Blank, the default, adds nothing.
    */
   readonly nameDetail = input<TemplateRef<NxsDocumentListNameDetailContext> | null>(null);
+  /**
+   * Turns on the active row (design prototype). Clicking a row with nothing checked makes it the
+   * active row instead of opening it (its name still opens it); focus moving to another row carries
+   * the mark along; checking a row, clicking blank space or Escape clears it. Off, a click anywhere
+   * on a row opens it.
+   */
+  readonly activeRow = input(false, { transform: booleanAttribute });
+  /**
+   * Tells whether a folder's name can open it. A folder the page cannot open (not in the Browse
+   * tree) shows its name as plain text; a file's name always opens its preview. Without it, every
+   * name is a link.
+   */
+  readonly folderOpens = input<((document: NuxeoDocument) => boolean) | null>(null);
+  /**
+   * How many AI suggestions a row's file has waiting for review. A row with some shows a sparkle
+   * saying so. Without it, no sparkle.
+   */
+  readonly aiSuggestions = input<((document: NuxeoDocument) => number) | null>(null);
+  /**
+   * Gives the ids of every item across every page, which "Select all items" selects. Without it the
+   * Selection scope menu offers this page only. The page knows how to ask for them: the list only
+   * ever holds one page.
+   */
+  readonly selectAllItems = input<(() => Observable<readonly string[]>) | null>(null);
+  /**
+   * Shows the selection message ("N items selected on this page (Page X of Y).") and Clear
+   * selection above the rows. A page whose app already shows the message elsewhere, as the app's
+   * selection bar does, turns it off; the words are published either way to `SelectionMessageService`.
+   */
+  readonly showSelectionMessage = input(true, { transform: booleanAttribute });
   /** Accepts files dragged onto the list. Accepts a bare attribute. */
   readonly dropEnabled = input(false, { transform: booleanAttribute });
   /** What the list says while files are dragged over it, already translated. */
@@ -238,6 +307,16 @@ export class NxsDocumentListComponent {
   readonly pageChange = output<number>();
   /** A row was opened: clicked, or Enter on it. */
   readonly open = output<NuxeoDocument>();
+  /**
+   * The row marked as the one the page acts on, or `null` when it was cleared. Only with
+   * `activeRow`.
+   */
+  readonly activeRowChange = output<NuxeoDocument | null>();
+  /**
+   * A row, or a control in it, took keyboard focus. The page can show that file in its preview.
+   * Hovering does not fire it.
+   */
+  readonly rowFocused = output<NuxeoDocument>();
   /** An entry of a row's menu was chosen. */
   readonly rowAction = output<NxsDocumentListRowAction>();
   /** Files were dropped on the list. Only while `dropEnabled`. */
@@ -298,6 +377,70 @@ export class NxsDocumentListComponent {
 
   /** The row in the Tab sequence. */
   protected readonly activeIndex = signal(0);
+  /** The id of the row marked as active (`activeRow`), or `null`. */
+  private readonly activeId = signal<string | null>(null);
+  /** "Select all items" is fetching the ids of every page. */
+  protected readonly selectingAll = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
+  private pendingAll: Subscription | null = null;
+  /** How many items "Select all items" selected, to see when the page changed the selection since. */
+  private allCount = 0;
+  private readonly scopeMenu = viewChild(MatMenuTrigger);
+  private readonly selectionMessages = inject(SelectionMessageService);
+  private readonly toast = inject(NxsToastService);
+  /**
+   * How the selection was made: `'page'` by Select this page, `'all'` by Select all items, `null`
+   * for rows picked one by one. It picks the wording of the message, as in the design.
+   */
+  private readonly scope = signal<'page' | 'all' | null>(null);
+
+  /** How many pages there are, or `null` when the server did not count the items. */
+  protected readonly pageCount = computed((): number | null => {
+    const total = this.totalSize();
+    return total >= 0 ? Math.max(1, Math.ceil(total / this.size())) : null;
+  });
+  /** Whether there is more than one page: with a count, from it; without, from what is known. */
+  protected readonly multiPage = computed(() => {
+    const pages = this.pageCount();
+    return pages !== null ? pages > 1 : this.page() > 0 || this.hasNextPage();
+  });
+  /** The header's Selection scope menu: with more than one page and something to select. */
+  protected readonly hasScopeMenu = computed(() => this.selectable() && this.multiPage());
+  protected readonly selectedCount = computed(() => this.selectedIds().length);
+  /** How many of the selected rows are on the page on screen. */
+  private readonly selectedOnThisPage = computed(() => {
+    const onPage = new Set(this.pageIds());
+    return this.selectedIds().filter((id) => onPage.has(id)).length;
+  });
+  /** The words beside a list of several pages: what is selected, and where. */
+  protected readonly selectionMessage = computed(() => {
+    const count = this.selectedCount();
+    if (!this.hasScopeMenu() || count === 0) return null;
+    const pages = this.pageCount();
+    const scope = this.scope();
+    if (pages !== null && scope === 'all') {
+      return { key: 'satori-components.document-list.selected-all', params: { count, pages } };
+    }
+    const onPage = this.selectedOnThisPage();
+    // The page's own wording only while every selected row is on this page: a selection that also
+    // holds rows from other pages says its full count, as that is what an action will act on.
+    if (pages !== null && scope === 'page' && onPage > 0 && onPage === count) {
+      return {
+        key:
+          onPage === 1
+            ? 'satori-components.document-list.selected-page-one'
+            : 'satori-components.document-list.selected-page-other',
+        params: { count: onPage, page: this.page() + 1, pages },
+      };
+    }
+    return {
+      key:
+        count === 1
+          ? 'satori-components.document-list.selected-n-one'
+          : 'satori-components.document-list.selected-n-other',
+      params: { count },
+    };
+  });
   /** Where a Shift selection extends from, and what was selected before it began. */
   private anchor = 0;
   private rangeBase: ReadonlySet<string> = new Set();
@@ -315,6 +458,23 @@ export class NxsDocumentListComponent {
     ...this.columns().map((column) => column.key),
     ...(this.hasRowActions() ? [ACTIONS_COLUMN] : []),
   ]);
+  /** The grid the header and every row share: one track per column shown. */
+  protected readonly gridTemplate = computed(() => this.gridFor(this.displayedColumns()));
+  /**
+   * The same grid on a narrow list (design `@container doclist (max-width: 520px)`): Modified goes
+   * first, with every column but the name and the size, so the names keep their room.
+   */
+  protected readonly gridTemplateNarrow = computed(() =>
+    this.gridFor(this.displayedColumns().filter((key) => !DROPPED_FIRST(key))),
+  );
+  /** At 340px only the checkbox, the name and the row menu are left (design `max-width: 340px`). */
+  protected readonly gridTemplateNarrowest = computed(() =>
+    this.gridFor(this.displayedColumns().filter((key) => !DROPPED_FIRST(key) && key !== 'size')),
+  );
+
+  private gridFor(keys: readonly string[]): string {
+    return keys.map((key) => COLUMN_WIDTHS[key] ?? OTHER_COLUMN_WIDTH).join(' ');
+  }
   protected readonly pageIds = computed(() => this.documents().map((doc) => doc.uid));
   protected readonly allOnPageSelected = computed(() => {
     const ids = this.pageIds();
@@ -333,6 +493,42 @@ export class NxsDocumentListComponent {
   protected readonly matSortDirection = computed(() => this.sort()?.direction ?? '');
 
   constructor() {
+    // The words about the selection go to whatever bar shows them, in the language of the moment.
+    effect(() => {
+      // Read the catalogue signal too, so a language switch re-words a selection that did not change.
+      this.translations();
+      const message = this.selectionMessage();
+      const text = message ? this.translate.instant(message.key, message.params) : null;
+      untracked(() => this.selectionMessages.message.set(text));
+    });
+    this.destroyRef.onDestroy(() => this.selectionMessages.message.set(null));
+    // Nothing selected, however it was cleared, leaves no scope behind, and no answer still on its
+    // way is allowed to select into the new context (the page clears the selection when it moves).
+    effect(() => {
+      if (this.selectedIds().length === 0) {
+        untracked(() => {
+          this.scope.set(null);
+          this.cancelSelectAll();
+          // However it was cleared, the page's Clear included, a Shift range starts again from
+          // nothing; it must not bring back what "Select all items" had selected.
+          this.rangeBase = new Set();
+        });
+      }
+    });
+    // The wording "All N items selected" holds only while the selection is what Select all made it:
+    // when the page edits it (an action removes the ones it handled), the plain count says so.
+    effect(() => {
+      const count = this.selectedIds().length;
+      untracked(() => {
+        if (this.scope() === 'all' && count !== this.allCount) this.scope.set(null);
+      });
+    });
+    // A different result set (another folder, a new search) makes a pending "all items" stale.
+    effect(() => {
+      this.totalSize();
+      untracked(() => this.cancelSelectAll());
+    });
+
     // A new page starts at its first row, so the Tab stop is never left past the end of a shorter
     // one, and a Shift selection never extends from a row of the previous page.
     effect(() => {
@@ -368,6 +564,54 @@ export class NxsDocumentListComponent {
     return actions[doc.uid] ?? [];
   }
 
+  protected isActive(doc: NuxeoDocument): boolean {
+    return this.activeRow() && this.activeId() === doc.uid;
+  }
+
+  /** Whether a row's name is a link: every name but a folder the page cannot open. */
+  protected nameOpens(doc: NuxeoDocument): boolean {
+    const rule = this.folderOpens();
+    return !rule || !this.isFolder(doc) || rule(doc);
+  }
+
+  protected aiCount(doc: NuxeoDocument): number {
+    return Math.max(0, Math.floor(this.aiSuggestions()?.(doc) ?? 0));
+  }
+
+  /** Marks a row as the active one, or clears the mark, and says so once. */
+  private setActive(doc: NuxeoDocument | null): void {
+    const id = doc?.uid ?? null;
+    if (this.activeId() === id) return;
+    this.activeId.set(id);
+    this.activeRowChange.emit(doc);
+  }
+
+  /** A click on blank space, outside any row, the header or the pager, clears the active row. */
+  protected onHostClick(event: MouseEvent): void {
+    if (!this.activeRow() || this.activeId() === null) return;
+    const target = event.target as Element | null;
+    if (target?.closest('tr.nxs-document-list__row, th, nxs-pager, button, a')) return;
+    this.setActive(null);
+  }
+
+  /** Moves focus to the pager, the target of the "Skip to pagination" button. */
+  protected skipToPagination(): void {
+    const target = this.host.nativeElement.querySelector<HTMLElement>(
+      'nxs-pager button:not([disabled]), nxs-pager mat-select, nxs-pager button[aria-disabled="true"]',
+    );
+    if (target) {
+      target.focus();
+      return;
+    }
+    // A one-page list without a size select has only disabled buttons, so the pager itself takes
+    // focus, or the skip link would do nothing.
+    const pager = this.host.nativeElement.querySelector<HTMLElement>('nxs-pager');
+    if (pager) {
+      pager.setAttribute('tabindex', '-1');
+      pager.focus();
+    }
+  }
+
   protected isSelected(doc: NuxeoDocument): boolean {
     return this.selected().has(doc.uid);
   }
@@ -382,8 +626,25 @@ export class NxsDocumentListComponent {
     return type.length > 0 && !NON_CONTENT_DOCUMENT_TYPES.has(type);
   }
 
+  /** The icon by the file's extension where the type holds a file; `MISSING_FILE_ICON` for one Satori has no icon for. */
+  private extensionIcon(doc: NuxeoDocument): string | null {
+    if (this.isFolder(doc)) return null;
+    // Notes, collections and the like have an icon of their own; files and custom types go by name.
+    if (!FILE_TYPES.has(doc.type) && doc.type in DOC_TYPE_ICONS) return null;
+    const blob = doc.properties?.['file:content'];
+    const blobName =
+      typeof blob === 'object' && blob !== null ? (blob as { name?: unknown }).name : undefined;
+    return fileExtensionIcon(typeof blobName === 'string' && blobName ? blobName : doc.title);
+  }
+
   protected icon(doc: NuxeoDocument): string {
-    return docTypeIcon(doc.type);
+    const byExtension = this.extensionIcon(doc);
+    return byExtension && byExtension !== MISSING_FILE_ICON ? byExtension : docTypeIcon(doc.type);
+  }
+
+  /** A file type Satori has no icon for: a dashed page in the error colour, so the gap is noticed. */
+  protected iconMissing(doc: NuxeoDocument): boolean {
+    return this.extensionIcon(doc) === MISSING_FILE_ICON;
   }
 
   protected rowName(doc: NuxeoDocument): string {
@@ -425,6 +686,14 @@ export class NxsDocumentListComponent {
   protected cellText(doc: NuxeoDocument, key: string): string {
     const properties = doc.properties ?? {};
     switch (key) {
+      case 'size': {
+        const content = properties['file:content'];
+        const length =
+          typeof content === 'object' && content !== null
+            ? Number((content as { length?: unknown }).length)
+            : NaN;
+        return fileSizeText(length);
+      }
       case 'author':
         return text(properties['dc:creator']);
       case 'state':
@@ -490,14 +759,80 @@ export class NxsDocumentListComponent {
   }
 
   protected onSelectPage(change: MatCheckboxChange): void {
+    if (this.hasScopeMenu()) {
+      // Several pages: with nothing selected the checkbox asks which scope, and with a selection it
+      // clears it, so one click always undoes what the last did.
+      if (this.selectedCount() > 0) this.clearSelection();
+      else this.scopeMenu()?.openMenu();
+      change.source.checked = this.allOnPageSelected();
+      return;
+    }
     if (this.allOnPageSelected()) this.deselectPage();
     else this.selectPage();
     change.source.checked = this.allOnPageSelected();
   }
 
+  /** The menu's "Select this page". */
+  protected selectThisPage(): void {
+    this.selectPage();
+    this.scope.set('page');
+  }
+
+  /** The menu's "Select all items": every id across every page, from the page that knows them. */
+  protected selectEveryItem(): void {
+    const fetch = this.selectAllItems();
+    if (!fetch || this.selectingAll()) return;
+    this.selectingAll.set(true);
+    this.pendingAll = fetch()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (ids) => {
+          this.rangeBase = new Set(ids);
+          this.commit(new Set(ids), true);
+          this.allCount = this.selectedIds().length;
+          this.scope.set('all');
+          this.selectingAll.set(false);
+        },
+        error: (error: unknown) => {
+          this.selectingAll.set(false);
+          // The results changed under it (another folder, a new search): nothing to say, the
+          // answer was for a list that is no longer there.
+          if (error instanceof Error && error.name === SELECT_ALL_STALE_ERROR) return;
+          // Said aloud and on screen: the selection is as it was, and "all" was not reached.
+          this.toast.error(
+            this.translate.instant(
+              error instanceof Error && error.name === SELECT_ALL_LIMIT_ERROR
+                ? 'satori-components.document-list.select-all-too-many'
+                : 'satori-components.document-list.select-all-failed',
+            ),
+          );
+        },
+      });
+  }
+
+  /** Drops a "Select all items" request still in flight, so a late answer selects nothing. */
+  private cancelSelectAll(): void {
+    this.pendingAll?.unsubscribe();
+    this.pendingAll = null;
+    this.selectingAll.set(false);
+  }
+
+  /** Clears the whole selection, on every page. */
+  protected clearSelection(): void {
+    this.cancelSelectAll();
+    this.rangeBase = new Set();
+    this.commit(new Set());
+    this.scope.set(null);
+  }
+
   protected onRowClick(event: MouseEvent, doc: NuxeoDocument, index: number): void {
     this.activeIndex.set(index);
     if (isInsideControl(event.target, event.currentTarget)) return;
+    if (this.activeRow() && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      // With the active row on, a click on the row itself marks it, and opening is the name's job.
+      if (this.selectedIds().length === 0) this.setActive(doc);
+      return;
+    }
     if (this.selectable() && event.shiftKey) {
       this.selectRange(index);
       return;
@@ -506,7 +841,8 @@ export class NxsDocumentListComponent {
       this.toggleAt(index);
       return;
     }
-    this.open.emit(doc);
+    // A folder the page cannot open has a plain name, and no other way to open it either.
+    if (this.nameOpens(doc)) this.open.emit(doc);
   }
 
   protected onOpenClick(event: MouseEvent, doc: NuxeoDocument, index: number): void {
@@ -517,6 +853,11 @@ export class NxsDocumentListComponent {
 
   protected onRowFocusIn(index: number): void {
     this.activeIndex.set(index);
+    const doc = this.documents()[index];
+    if (!doc) return;
+    // Moving focus carries the active mark along.
+    if (this.activeRow() && this.activeId() !== null) this.setActive(doc);
+    this.rowFocused.emit(doc);
   }
 
   protected onRowKeydown(event: KeyboardEvent, doc: NuxeoDocument, index: number): void {
@@ -549,7 +890,7 @@ export class NxsDocumentListComponent {
       case 'Enter':
         if (!onRow) return;
         event.preventDefault();
-        this.open.emit(doc);
+        if (this.nameOpens(doc)) this.open.emit(doc);
         return;
       case 'a':
       case 'A':
@@ -558,7 +899,16 @@ export class NxsDocumentListComponent {
         this.selectPage();
         return;
       case 'Escape':
-        if (onRow) return;
+        // One press clears the active mark wherever focus is in the row; a control then also hands
+        // focus back to its row, as before.
+        if (onRow) {
+          if (this.activeRow() && this.activeId() !== null) {
+            event.preventDefault();
+            this.setActive(null);
+          }
+          return;
+        }
+        if (this.activeRow() && this.activeId() !== null) this.setActive(null);
         event.preventDefault();
         row.focus();
         return;
@@ -605,6 +955,7 @@ export class NxsDocumentListComponent {
     else next.add(id);
     this.anchor = index;
     this.rangeBase = next;
+    this.scope.set(null);
     this.commit(next);
   }
 
@@ -614,6 +965,7 @@ export class NxsDocumentListComponent {
     const [from, to] = this.anchor <= index ? [this.anchor, index] : [index, this.anchor];
     const next = new Set(this.rangeBase);
     for (const id of ids.slice(from, to + 1)) next.add(id);
+    this.scope.set(null);
     this.commit(next);
   }
 
@@ -632,12 +984,34 @@ export class NxsDocumentListComponent {
   }
 
   /** Keeps the order ids were selected in, so the host's own list does not reshuffle. */
-  private commit(next: ReadonlySet<string>): void {
+  private commit(next: ReadonlySet<string>, fromSelectAll = false): void {
+    // Any other change to the selection while "Select all items" is on its way wins over it: a row
+    // the user unchecked meanwhile must not be checked again by the late answer.
+    if (!fromSelectAll) this.cancelSelectAll();
     const current = this.selectedIds();
+    // A Set for the membership test: the selection can be thousands, and `includes` on an array
+    // made every change quadratic.
+    const have = this.selected();
     const kept = current.filter((id) => next.has(id));
-    const added = [...next].filter((id) => !current.includes(id));
+    const added = [...next].filter((id) => !have.has(id));
     this.selectedIds.set([...kept, ...added]);
+    // Checking any row clears the active one: the selection is what the page acts on now.
+    if (next.size > 0) this.setActive(null);
   }
+}
+
+/** A byte count as the list shows it: "12 KB", "3.4 MB", or nothing when there is no content. */
+export function fileSizeText(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const shown = unit > 0 && value < 10 ? value.toFixed(1) : String(Math.round(value));
+  return `${shown} ${units[unit]}`;
 }
 
 function clamp(value: number, min: number, max: number): number {

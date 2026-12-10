@@ -153,4 +153,20 @@ describe('SelectionTopbarComponent — bulk-actions slot', () => {
     expect(button.getAttribute('data-action-id')).toBe('acme.bulkActions.ghost');
     expect(() => button.click()).not.toThrow();
   });
+
+  it('shows its own count, and a list of several pages’ message in its place when there is one', () => {
+    const fixture = render(26);
+    const label = (): string | undefined =>
+      fixture.nativeElement.querySelector('.selected-label')?.textContent?.trim();
+    expect(label()).toContain('26');
+    expect(label()).not.toContain('pages');
+
+    fixture.componentRef.setInput('message', 'All 26 items selected across 2 pages.');
+    fixture.detectChanges();
+    expect(label()).toBe('All 26 items selected across 2 pages.');
+
+    fixture.componentRef.setInput('message', null);
+    fixture.detectChanges();
+    expect(label()).not.toContain('pages');
+  });
 });

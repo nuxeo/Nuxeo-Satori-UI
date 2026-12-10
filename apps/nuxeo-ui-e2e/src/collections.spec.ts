@@ -35,7 +35,9 @@ test.describe('collections', () => {
     expect(uid).toBeTruthy();
 
     await page.goto(`/#/collections/${uid}`, { waitUntil: 'networkidle' });
-    await expect(page.locator('lib-collection-detail')).toContainText(name);
+    // The name is the page's heading in the app header, outside the page's own host.
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page.locator('lib-collection-detail')).toBeVisible();
   });
 
   test('an unknown collection id does not render a collection', async ({ signedIn: page }) => {

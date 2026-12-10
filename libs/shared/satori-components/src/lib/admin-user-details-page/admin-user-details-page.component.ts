@@ -14,7 +14,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -36,6 +35,7 @@ import {
   NxsChangePasswordDialogComponent,
   type NxsChangePasswordDialogData,
 } from '../change-password-dialog/change-password-dialog.component';
+import { NxsPagerComponent } from '../pager/pager.component';
 import { type NxsConfirmDialogData } from '../confirm-dialog/confirm-dialog.component';
 
 /** Permission rows per page, in each permissions table. */
@@ -83,7 +83,7 @@ import { saveEditedUser, confirmAction } from '../admin-edit-flows';
     MatButtonModule,
     NgTemplateOutlet,
     MatIconModule,
-    MatPaginatorModule,
+    NxsPagerComponent,
     MatProgressSpinnerModule,
     MatTableModule,
     MatTooltipModule,
@@ -229,12 +229,12 @@ export class NxsAdminUserDetailsPageComponent {
   }
 
   /** Turns to another page of one permissions table: the direct ones when `groupId` is null. */
-  protected pageChanged(groupId: string | null, event: PageEvent): void {
+  protected pageChanged(groupId: string | null, pageIndex: number): void {
     if (groupId === null) {
-      this.localPage.set(event.pageIndex);
+      this.localPage.set(pageIndex);
       this.loadLocalPermissions(this.userId());
     } else {
-      this.loadGroupPermissionPage(groupId, event.pageIndex);
+      this.loadGroupPermissionPage(groupId, pageIndex);
     }
   }
 

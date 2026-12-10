@@ -26,6 +26,9 @@ import {
 import { TranslatePipe } from '@ngx-translate/core';
 import { NxsThumbnailComponent, provideNxsThumbnailCache } from '@nuxeo/satori-platform/components';
 
+/** How many selected items the "Display selection" popup draws at a time. */
+const POPUP_PAGE_SIZE = 100;
+
 @Component({
   selector: 'lib-selection-topbar',
   standalone: true,
@@ -58,9 +61,29 @@ export class SelectionTopbarComponent {
   >([]);
   /** Collapses the bar to its label and Clear button — no bulk actions, no popup. */
   readonly clearOnly = input(false);
+  /**
+   * What a list of several pages says about the selection, such as "All 124 items selected across 3
+   * pages.". Shown in place of the plain count; without it the count shows.
+   */
+  readonly message = input<string | null>(null);
   /** Chrome, not an action: clearing the selection dismisses the bar itself. */
   readonly cleared = output<void>();
   readonly selectionPopupOpen = signal(false);
+  /**
+   * How many of the selected items the popup draws. A selection across pages can be thousands, and
+   * each item draws a preview, so the popup shows a page of them and offers the rest on request;
+   * the selection itself, and what the bulk actions act on, is all of it.
+   */
+  protected readonly popupLimit = signal(POPUP_PAGE_SIZE);
+  protected readonly popupItems = computed(() => this.selectedItems().slice(0, this.popupLimit()));
+  protected readonly popupHasMore = computed(() => this.selectedItems().length > this.popupLimit());
+
+  protected showMoreItems(): void {
+    this.popupLimit.update((limit) => limit + POPUP_PAGE_SIZE);
+    // The last batch removes the button that has focus. Keyboard focus stays in the dialog, on its
+    // panel, instead of falling to the page behind it.
+    if (!this.popupHasMore()) this.selectionPopupPanel?.nativeElement.focus();
+  }
 
   private readonly closePopupInClearOnlyMode = effect(() => {
     if (this.clearOnly()) {
@@ -98,6 +121,7 @@ export class SelectionTopbarComponent {
 
   openSelectionPopup(): void {
     this.lastFocusedElement = document.activeElement as HTMLElement | null;
+    this.popupLimit.set(POPUP_PAGE_SIZE);
     this.selectionPopupOpen.set(true);
     queueMicrotask(() => {
       this.selectionPopupPanel?.nativeElement.focus();

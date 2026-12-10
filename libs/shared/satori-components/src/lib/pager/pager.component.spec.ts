@@ -166,10 +166,52 @@ describe('NxsPagerComponent', () => {
     await render();
   });
 
-  it('renders nothing while everything fits on one page', async () => {
+  it('keeps its own hasNextPage when the page says how many items it holds, whatever the total says', async () => {
+    // Browse can hold 51 rows on its only page after an optimistic paste, with a total of 51: the
+    // total would put another page after it, and the host said there is none.
+    host.itemCount.set(51);
+    host.totalSize.set(51);
     host.hasNextPage.set(false);
     await render();
+
+    expect(next()?.disabled).toBe(true);
+  });
+
+  it('shows for a list with items even when everything fits on one page, every button off', async () => {
+    host.hasNextPage.set(false);
+    await render();
+
+    expect(el().querySelector('nav')).not.toBeNull();
+    expect(
+      [...el().querySelectorAll<HTMLButtonElement>('.nxs-pager__buttons button')].every(
+        (button) => button.disabled,
+      ),
+    ).toBe(true);
+  });
+
+  it('renders nothing for a list with no items on its first page', async () => {
+    host.hasNextPage.set(false);
+    host.itemCount.set(0);
+    await render();
+
     expect(el().querySelector('nav')).toBeNull();
+  });
+
+  it('works out how many items the page holds, and whether a page follows, from the total', async () => {
+    host.itemCount.set(-1);
+    host.hasNextPage.set(false);
+    host.totalSize.set(124);
+    host.pageSize.set(50);
+    host.pageIndex.set(2);
+    await render();
+
+    expect(range()).toBe('Showing 101–124 of 124');
+    expect(next()?.disabled).toBe(true);
+
+    host.pageIndex.set(0);
+    await render();
+    expect(range()).toBe('Showing 1–50 of 124');
+    expect(next()?.disabled).toBe(false);
   });
 
   it('shows the range without a total when the server did not count', () => {
@@ -454,11 +496,12 @@ describe('NxsPagerComponent', () => {
     it('stays on screen for a single page, so the size can be changed back', async () => {
       host.hasNextPage.set(false);
       await render();
-      expect(el().querySelector('nav')).toBeNull();
+      expect(el().querySelector('mat-select')).toBeNull();
 
       host.pageSizeOptions.set([25, 50, 100]);
       await render();
       expect(el().querySelector('nav')).not.toBeNull();
+      expect(el().querySelector('mat-select')).not.toBeNull();
     });
 
     it('is disabled while a page loads', async () => {

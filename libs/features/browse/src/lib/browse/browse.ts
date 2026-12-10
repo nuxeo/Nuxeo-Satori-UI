@@ -61,14 +61,27 @@ import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { forkJoin, of, Subject, timer, EMPTY, type Observable } from 'rxjs';
+import {
+  forkJoin,
+  from,
+  of,
+  Subject,
+  throwError,
+  timer,
+  toArray,
+  EMPTY,
+  type Observable,
+} from 'rxjs';
 import {
   catchError,
   debounceTime,
   distinctUntilChanged,
+  expand,
   filter,
   finalize,
   map,
+  mergeMap,
+  reduce,
   switchMap,
 } from 'rxjs/operators';
 
@@ -78,7 +91,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTableModule } from '@angular/material/table';
 import { MatSortModule, Sort } from '@angular/material/sort';
-import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -141,6 +153,7 @@ import {
   ContentModelService,
   resolveCreatableSubtypes,
   titleFromFileName,
+  PageSizeService,
   type ImportFileEntry,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -227,8 +240,6 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
   author: 'dc:creator',
 };
 
-const PAGE_SIZE = 50;
-
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
  * literal in apps/nuxeo-ui/src/app/auth/share-token.util.ts because a feature library cannot import the
@@ -245,6 +256,12 @@ const SHARED_DOCUMENT_STORAGE_KEY = 'nxs.sharedDocumentPath';
  * short enough that a pause feels like the list is keeping up.
  */
 export const FILTER_DEBOUNCE_MS = 250;
+
+/** How many rows "Select all items" asks for at a time, and the most pages it will read. */
+const SELECT_ALL_LIMIT = 1000;
+const SELECT_ALL_PAGES_MAX = 20;
+/** How many requests a bulk delete keeps in flight at once. */
+const BULK_CONCURRENCY = 6;
 
 @Component({
   selector: 'lib-browse',
@@ -284,7 +301,6 @@ export const FILTER_DEBOUNCE_MS = 250;
     MatTabsModule,
     MatTableModule,
     MatSortModule,
-    MatPaginatorModule,
     MatMenuModule,
     MatTooltipModule,
     MatDialogModule,
@@ -345,8 +361,10 @@ export class BrowseComponent {
   private openedPath: string | null = null;
   /** Nuxeo's count of the folder's entries; negative when it did not count them. */
   readonly totalSize = signal(0);
-  readonly pageSize = signal(PAGE_SIZE);
-  readonly pageSizeOptions: readonly number[] = [25, 50, 100];
+  /** The page size every list shares: a size chosen on another list is the size here. */
+  private readonly pageSizes = inject(PageSizeService);
+  readonly pageSize = this.pageSizes.size;
+  readonly pageSizeOptions: readonly number[] = this.pageSizes.options;
   readonly pageIndex = signal(0);
   readonly hasNextPage = signal(false);
   /** The server-side order, or `null` for the source's own. Kept across folders, like Web UI. */
@@ -1362,7 +1380,7 @@ export class BrowseComponent {
   /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
   setPageSize(size: number): void {
     if (size === this.pageSize()) return;
-    this.pageSize.set(size);
+    this.pageSizes.set(size);
     this.pageIndex.set(0);
     this.loadContent();
   }
@@ -1382,18 +1400,76 @@ export class BrowseComponent {
     return [{ sortBy: field, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }];
   }
 
+  /** Title and type of items selected from pages other than the one on screen. */
+  private readonly offPageDocs = new Map<string, { title: string; type: string }>();
+
+  /**
+   * The ids of everything in the folder, across every page and in the order on screen, for the
+   * list's "Select all items". Every page is read, SELECT_ALL_LIMIT rows at a time; a folder past
+   * SELECT_ALL_PAGES_MAX pages fails the request, so a part of it is never reported as all of it.
+   */
+  readonly selectEveryItem = (): Observable<readonly string[]> => {
+    const path = this.currentNuxeoPath;
+    const sort = this.serverSort();
+    const filters = this.currentFilters();
+    const fetchPage = (pageIndex: number) =>
+      this.browseService
+        .getBrowseFolderContents(
+          path,
+          SELECT_ALL_LIMIT,
+          { currentPageIndex: pageIndex, sort },
+          filters,
+        )
+        .pipe(map((contents) => ({ contents, pageIndex })));
+    return fetchPage(0).pipe(
+      expand(({ contents, pageIndex }) => {
+        if (!contents.hasNextPage) return EMPTY;
+        if (this.currentNuxeoPath !== path) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: another folder'), { name: 'SelectAllStaleError' }),
+          );
+        }
+        if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: the folder is larger than the limit'), {
+              name: 'SelectAllLimitError',
+            }),
+          );
+        }
+        return fetchPage(pageIndex + 1);
+      }),
+      reduce((all, { contents }) => [...all, ...contents.entries], [] as NuxeoDocument[]),
+      map((docs) => {
+        // Answered after the user moved to another folder: its ids are not this folder's.
+        if (this.currentNuxeoPath !== path) {
+          throw Object.assign(new Error('select-all: another folder'), {
+            name: 'SelectAllStaleError',
+          });
+        }
+        this.offPageDocs.clear();
+        for (const doc of docs) {
+          this.offPageDocs.set(doc.uid, { title: doc.title ?? doc.uid, type: doc.type });
+        }
+        return docs.map((doc) => doc.uid);
+      }),
+    );
+  };
+
   /** The list's selection, written back to the shared service with each document's title and type. */
   onListSelectionChange(ids: readonly string[]): void {
-    const next = new Set(ids);
     const current = this.selectionService.selectedIds();
-    for (const id of current) {
-      if (!next.has(id)) this.selectionService.toggle(id);
-    }
+    // One write, not one per id: a selection across pages can be thousands, and toggling each copied
+    // the whole selection every time. Ids already selected keep their label, preview and type.
+    const labels: Record<string, string> = {};
+    const types: Record<string, string> = {};
     for (const id of ids) {
       if (current.has(id)) continue;
       const doc = this.entries().find((entry) => entry.uid === id);
-      this.selectionService.toggle(id, doc?.title ?? id, null, doc?.type);
+      const known = doc ? { title: doc.title, type: doc.type } : this.offPageDocs.get(id);
+      if (known?.title) labels[id] = known.title;
+      if (known?.type) types[id] = known.type;
     }
+    this.selectionService.selectAll([...ids], labels, undefined, types);
   }
 
   /** Runs a row menu's entry through the registry, with the row's document in focus. */
@@ -1941,9 +2017,13 @@ export class BrowseComponent {
       });
   }
 
-  onAuditPageChange(event: PageEvent): void {
-    this.auditPageSize.set(event.pageSize);
-    this.auditPageIndex.set(event.pageIndex);
+  /** Another audit page size: the pager then asks for page 0 with `onAuditPageChange`. */
+  onAuditPageSize(size: number): void {
+    this.auditPageSize.set(size);
+  }
+
+  onAuditPageChange(pageIndex: number): void {
+    this.auditPageIndex.set(pageIndex);
     this.loadAuditLog();
   }
 
@@ -2455,7 +2535,10 @@ export class BrowseComponent {
         takeUntilDestroyed(this.destroyRef),
         switchMap((confirmed) => {
           if (!confirmed) return EMPTY;
-          return forkJoin(ids.map((uid) => this.resolveSelectedDocumentForDelete(uid)));
+          return from(ids).pipe(
+            mergeMap((uid) => this.resolveSelectedDocumentForDelete(uid), BULK_CONCURRENCY),
+            toArray(),
+          );
         }),
         switchMap((docs) => {
           const resolved = docs.filter((doc): doc is NuxeoDocument => !!doc);
@@ -2537,11 +2620,14 @@ export class BrowseComponent {
           if (docs.length === 0) {
             return EMPTY;
           }
-          return forkJoin(
-            docs.map((doc) =>
-              this.detailService.trashDocument(doc.uid).pipe(catchError(() => of(null))),
+          return from(docs).pipe(
+            mergeMap(
+              (doc) => this.detailService.trashDocument(doc.uid).pipe(catchError(() => of(null))),
+              BULK_CONCURRENCY,
             ),
-          ).pipe(map((results) => ({ docs, trashed: results.filter(Boolean).length })));
+            toArray(),
+            map((results) => ({ docs, trashed: results.filter(Boolean).length })),
+          );
         }),
       )
       .subscribe({

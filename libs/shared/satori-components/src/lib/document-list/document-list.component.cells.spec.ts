@@ -84,10 +84,10 @@ describe('NxsDocumentListComponent page-supplied cells', () => {
   });
 
   it('shows a list given no templates as it always has: packaged cells, and nothing for an unknown key', () => {
-    // select, name, modified, size — there is no packaged "size" cell and no template for it.
+    // select, name, modified, size — the size is the packaged cell, from the file's length.
     expect(cells(0)[1]).toBe('Report 1');
     expect(cells(0)[2]).toContain('Mar 4, 2026');
-    expect(cells(0)[3]).toBe('');
+    expect(cells(0)[3]).toBe('1.0 KB');
     expect(el().querySelector('.probe-size')).toBeNull();
     expect(el().querySelector('.nxs-document-list__name')).toBeNull();
   });
@@ -121,7 +121,7 @@ describe('NxsDocumentListComponent page-supplied cells', () => {
 
     await render({ cellTemplates: {} });
     expect(el().querySelector('.probe-size')).toBeNull();
-    expect(cells(0)[3]).toBe('');
+    expect(cells(0)[3]).toBe('1.0 KB');
   });
 
   it('draws the name detail under each name, keeping the icon and the name button', async () => {
