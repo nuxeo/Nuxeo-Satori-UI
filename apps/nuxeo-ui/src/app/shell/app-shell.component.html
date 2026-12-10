@@ -141,8 +141,8 @@
             <button
               matButton="tonal"
               type="button"
-              (click)="globalSearchTerm() && clearSearchKeywords()"
-              [disabled]="!globalSearchTerm()"
+              (click)="canClearSearch() && clearSearchKeywords()"
+              [disabled]="!canClearSearch()"
               [disabledInteractive]="true"
             >
               {{ 'search.workspace.clear-search' | translate }}

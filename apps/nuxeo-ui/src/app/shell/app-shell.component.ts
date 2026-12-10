@@ -177,6 +177,13 @@ export class AppShellComponent implements OnDestroy {
   });
   readonly favoritesCount = signal(0);
   readonly globalSearchTerm = signal('');
+  /**
+   * Clear has something to do while there is a keyword, or once a search has run without one: it
+   * removes the keywords and the results and returns the page to "not searched yet".
+   */
+  readonly canClearSearch = computed(
+    () => this.globalSearchTerm() !== '' || this.searchState.searchRun(),
+  );
 
   private lastCompletedUrl = this.router.url;
   private readonly currentUrl = signal(this.lastCompletedUrl.split('?')[0]);

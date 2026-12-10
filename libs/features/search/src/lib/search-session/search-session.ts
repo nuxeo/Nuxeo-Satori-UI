@@ -206,6 +206,7 @@ export class SearchSession {
     ),
     tap((state) => {
       if (state.status === 'loading') return;
+      this.shared.searchRun.set(state.status !== 'idle');
       this.shared.items.set([...state.items]);
       this.shared.aggregations.set(state.aggregations);
     }),

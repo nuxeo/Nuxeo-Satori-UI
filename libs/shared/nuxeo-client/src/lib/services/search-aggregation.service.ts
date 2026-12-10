@@ -9,6 +9,11 @@ export class SearchAggregationService {
    * running an empty search.
    */
   readonly keywordRequest = signal<{ term: string; clear?: boolean } | null>(null);
+  /**
+   * Whether the search page has run its search (with or without a keyword), rather than waiting in
+   * its "not searched yet" state. The header offers Clear while it is true, even with no keyword.
+   */
+  readonly searchRun = signal(false);
   /** Explicit reset/open actions resynchronize keyword drafts even if the applied term is unchanged. */
   readonly keywordSyncVersion = signal(0);
   readonly aggregations = signal<SearchAggregations>({});

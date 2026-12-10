@@ -121,6 +121,8 @@ describe('one change of the search, one request', () => {
     TestBed.inject(SearchSession).showNotSearched();
     await settle();
     expect(searches()).toHaveLength(0);
+    // The header reads this to offer Clear without a keyword.
+    expect(TestBed.inject(SearchAggregationService).searchRun()).toBe(false);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.search-not-searched')?.textContent).toContain(
       'Enter a keyword and apply filters to show search results.',
@@ -134,6 +136,7 @@ describe('one change of the search, one request', () => {
     expect(searches()).toHaveLength(1);
     await settle();
     expect(root.querySelector('.search-not-searched')).toBeNull();
+    expect(TestBed.inject(SearchAggregationService).searchRun()).toBe(true);
   });
 
   it('runs the search again when a filter changes while it waits', async () => {

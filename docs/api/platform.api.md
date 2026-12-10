@@ -5124,6 +5124,7 @@ class SearchAggregationService {
     term: string;
     clear?: boolean;
     } | null>;
+    readonly searchRun: import("@angular/core").WritableSignal<boolean>;
     readonly keywordSyncVersion: import("@angular/core").WritableSignal<number>;
     readonly aggregations: import("@angular/core").WritableSignal<SearchAggregations>;
     readonly items: import("@angular/core").WritableSignal<SearchResultItem[]>;

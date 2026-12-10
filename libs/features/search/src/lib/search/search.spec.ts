@@ -152,6 +152,7 @@ const EMPTY_SAVED_PARAMS: Record<string, string> = {
 
 const mockSearchAggregationService = {
   keywordSyncVersion: signal(0),
+  searchRun: signal(false),
   savedSearchVersion: signal(0),
   keywordRequest: signal<{ term: string; clear?: boolean } | null>(null),
   drawerFilters: signal<Record<string, string>>({}),

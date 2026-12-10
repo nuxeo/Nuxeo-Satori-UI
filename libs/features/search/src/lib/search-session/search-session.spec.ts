@@ -44,6 +44,7 @@ describe('SearchSession', () => {
   };
   const shared = {
     keywordSyncVersion: signal(0),
+    searchRun: signal(false),
     drawerFilters: signal<Record<string, string>>({}),
     items: signal<SearchResultItem[]>([]),
     aggregations: signal({}),
