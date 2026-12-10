@@ -18,10 +18,12 @@ import {
   withDisabledInitialNavigation,
 } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
+import type { MatMenuTrigger } from '@angular/material/menu';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
-import { SearchComponent } from './search';
+import { SearchComponent, formatResultPath, formatResultSize } from './search';
 import { SearchSession } from '../search-session/search-session';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
@@ -56,6 +58,7 @@ type SearchResponseLike = {
   items: SearchResultItem[];
   aggregations: Record<string, unknown>;
   hasNextPage?: boolean;
+  totalSize?: number;
 };
 
 /** A customer's tag, registered under `nxs.primitives.tag`. */
@@ -149,8 +152,9 @@ const EMPTY_SAVED_PARAMS: Record<string, string> = {
 
 const mockSearchAggregationService = {
   keywordSyncVersion: signal(0),
+  searchRun: signal(false),
   savedSearchVersion: signal(0),
-  keywordRequest: signal<{ term: string } | null>(null),
+  keywordRequest: signal<{ term: string; clear?: boolean } | null>(null),
   drawerFilters: signal<Record<string, string>>({}),
   aggregations: signal<Record<string, unknown>>({}),
   items: signal<SearchResultItem[]>([]),
@@ -245,6 +249,25 @@ const mockDialog = {
 };
 
 const toast = { show: vi.fn(), error: vi.fn() };
+
+/**
+ * The page as it is once the user has run a search. Opened on a bare `/search` it now waits for
+ * one (the prototype's "Enter a keyword and apply filters" state, tested on its own below), and
+ * most of these tests are about the results that follow.
+ */
+/** A stand-in for the scope menu's trigger, which the header checkbox opens. */
+function scopeTrigger() {
+  return { openMenu: vi.fn(), menu: { focusFirstItem: vi.fn() } } as unknown as MatMenuTrigger & {
+    openMenu: ReturnType<typeof vi.fn>;
+    menu: { focusFirstItem: ReturnType<typeof vi.fn> };
+  };
+}
+
+function createStartedSearch(): ComponentFixture<SearchComponent> {
+  const created = TestBed.createComponent(SearchComponent);
+  TestBed.inject(SearchSession).start();
+  return created;
+}
 
 describe('SearchComponent', () => {
   let component: SearchComponent;
@@ -355,6 +378,8 @@ describe('SearchComponent', () => {
     // override a test installs must be reset here or it leaks into later tests.
     mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
     mockSelectionService.clear.mockImplementation(() => mockSelectionService.cleared$.next());
+    mockSelectionService.selectedCount.mockReturnValue(0);
+    mockSelectionService.isSelected.mockReturnValue(false);
     mockDocumentDetailService.fetchThumbnail.mockReturnValue(of(null));
     mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
     mockSearchAggregationService.keywordRequest.set(null);
@@ -399,7 +424,7 @@ describe('SearchComponent', () => {
       })
       .compileComponents();
 
-    fixture = TestBed.createComponent(SearchComponent);
+    fixture = createStartedSearch();
     component = fixture.componentInstance;
   });
 
@@ -500,7 +525,7 @@ describe('SearchComponent', () => {
   });
 
   describe('selection', () => {
-    it.each(['header', 'page', 'individual'] as const)(
+    it.each(['page', 'individual'] as const)(
       'keeps a newer %s selection when a pending select-all responds',
       async (entry) => {
         await fixture.whenStable();
@@ -510,10 +535,7 @@ describe('SearchComponent', () => {
         const pending = new Subject<SearchResponseLike>();
         mockSearchService.search.mockReturnValueOnce(pending);
         component.selectAllResults();
-        if (entry === 'header') {
-          mockSelectionService.isAllSelected.mockReturnValueOnce(false);
-          component.toggleAll();
-        } else if (entry === 'page') component.selectPage();
+        if (entry === 'page') component.selectPage();
         else component.toggleSelection('page-a');
         expect(component.selectingAll()).toBe(false);
         const selectCalls = mockSelectionService.selectAll.mock.calls.length;
@@ -536,8 +558,10 @@ describe('SearchComponent', () => {
         mockSearchService.search.mockReturnValueOnce(pending);
         component.selectAllResults();
         if (entry === 'header') {
-          mockSelectionService.isAllSelected.mockReturnValueOnce(true);
-          component.toggleAll();
+          // While Select all loads, the header checkbox clears; it does not open the menu.
+          const trigger = scopeTrigger();
+          component.onScopeCheckbox(trigger);
+          expect(trigger.openMenu).not.toHaveBeenCalled();
         } else mockSelectionService.clear();
         expect(component.selectingAll()).toBe(false);
         pending.next({ items: [resultItem()], aggregations: {} });
@@ -668,24 +692,23 @@ describe('SearchComponent', () => {
       expect(mockSelectionService.isSelected).toHaveBeenCalledWith('doc1');
     });
 
-    it('should select all when none selected', () => {
-      mockSelectionService.isAllSelected.mockReturnValue(false);
-      vi.spyOn(component, 'displayResults').mockReturnValue([
-        row({ id: 'doc1', name: 'Doc 1' }),
-        row({ id: 'doc2', name: 'Doc 2' }),
-      ]);
-      component.toggleAll();
-      // No previews: the selection popup draws its own with nxs-thumbnail.
-      expect(mockSelectionService.selectAll).toHaveBeenCalledWith(['doc1', 'doc2'], {
-        doc1: 'Doc 1',
-        doc2: 'Doc 2',
-      });
+    it('opens the scope menu from the header checkbox when nothing is selected, and selects nothing', () => {
+      mockSelectionService.selectedCount.mockReturnValue(0);
+      const trigger = scopeTrigger();
+      component.onScopeCheckbox(trigger);
+      expect(trigger.openMenu).toHaveBeenCalled();
+      expect(trigger.menu.focusFirstItem).toHaveBeenCalledWith('keyboard');
+      expect(mockSelectionService.selectAll).not.toHaveBeenCalled();
+      expect(mockSelectionService.clear).not.toHaveBeenCalled();
     });
 
-    it('should clear selection when all selected', () => {
-      mockSelectionService.isAllSelected.mockReturnValue(true);
-      component.toggleAll();
+    it('clears the selection from the header checkbox when anything is selected', () => {
+      mockSelectionService.selectedCount.mockReturnValue(2);
+      const trigger = scopeTrigger();
+      component.onScopeCheckbox(trigger);
       expect(mockSelectionService.clear).toHaveBeenCalled();
+      expect(trigger.openMenu).not.toHaveBeenCalled();
+      expect(mockSelectionService.selectAll).not.toHaveBeenCalled();
     });
 
     it('should call clear on clearSelection', () => {
@@ -749,6 +772,9 @@ describe('SearchComponent', () => {
       // No usable size in the address keeps the size every list shares (100 here), not a reset.
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: 'invalid' }));
       expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 100 }));
+      // A link from before the prototype's sizes, with 40, keeps the shared size too.
+      component['applyPageQuery'](convertToParamMap({ page: '2', pageSize: '40' }));
+      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 1, pageSize: 100 }));
     });
     it('discards stale Ask suggestions and recovers when the suggestions request fails', async () => {
       const pending = new Subject<{ suggestions: string[] }>();
@@ -865,7 +891,7 @@ describe('SearchComponent', () => {
     it('clears the saved filter set through its clear button and restores Default', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       mockSearchService.getSavedSearchById.mockReturnValue(of({ ecm_fulltext: 'invoice' }));
       component.selectFilterSet('ss-1', 'Invoices');
@@ -890,7 +916,7 @@ describe('SearchComponent', () => {
     it('keeps the saved filter set visibly selected when options are refreshed', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       mockSearchService.getSavedSearchById.mockReturnValue(
         of({ dc_modified_agg: '["lastMonth"]' }),
@@ -929,7 +955,7 @@ describe('SearchComponent', () => {
           providers: [{ provide: APP_SEARCH_QUEUE_ITEM, useValue: queue }],
         },
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       fixture.detectChanges();
       await fixture.whenStable();
@@ -974,7 +1000,7 @@ describe('SearchComponent', () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
       mockAiFeatureFlagService.aiEnabled.set(false);
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       try {
         fixture.detectChanges();
@@ -1065,7 +1091,7 @@ describe('SearchComponent', () => {
     it('keeps Reset enabled when only a quick filter is active', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       fixture.detectChanges();
       await fixture.whenStable();
@@ -1142,7 +1168,8 @@ describe('SearchComponent', () => {
     });
 
     it('gives the picker translated labels, not keys', () => {
-      expect(component.pickerColumns().find((c) => c.key === 'name')?.label).toBe('Title');
+      expect(component.pickerColumns().find((c) => c.key === 'name')?.label).toBe('Label');
+      expect(component.pickerColumns().find((c) => c.key === 'size')?.label).toBe('Size');
     });
 
     it('should open column panel', () => {
@@ -1157,7 +1184,8 @@ describe('SearchComponent', () => {
     });
 
     it('resets to the default columns', () => {
-      expect(component.defaultColumnKeys).toEqual(['name', 'modified', 'contributor']);
+      // The prototype's search columns: Label, Size and Modified.
+      expect(component.defaultColumnKeys).toEqual(['name', 'size', 'modified']);
     });
 
     it('should apply column changes and close the panel', () => {
@@ -1725,7 +1753,7 @@ describe('SearchComponent', () => {
         of({ items, aggregations: { dc_creator: { buckets: [] } } }),
       );
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1746,7 +1774,7 @@ describe('SearchComponent', () => {
       mockSearchAggregationService.items.set([resultItem({ id: 'stale' })]);
       mockSearchService.search.mockReturnValue(throwError(() => new Error('500')));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1763,7 +1791,7 @@ describe('SearchComponent', () => {
     async function renderPage(): Promise<void> {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
       fixture.detectChanges();
@@ -1857,7 +1885,7 @@ describe('SearchComponent', () => {
       });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1876,7 +1904,7 @@ describe('SearchComponent', () => {
       await configure({ sortBy: 'dc:modified', sortOrder: 'desc' });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1894,7 +1922,7 @@ describe('SearchComponent', () => {
       await configure({ sortBy: 'dc:title', sortOrder: 'sideways' });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1906,7 +1934,7 @@ describe('SearchComponent', () => {
       await configure({ quickFilters: 'noFolder,mostRecent' });
       mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {} }));
 
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1926,7 +1954,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1946,7 +1974,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1959,7 +1987,7 @@ describe('SearchComponent', () => {
       mockSearchService.search.mockReturnValue(
         of({ items: [resultItem({ id: 'normal', title: 'Normal' })], aggregations: {} }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -1986,7 +2014,7 @@ describe('SearchComponent', () => {
       );
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       component.setViewMode('list');
       await fixture.whenStable();
@@ -2036,7 +2064,7 @@ describe('SearchComponent', () => {
       );
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
       fixture.detectChanges();
@@ -2060,15 +2088,561 @@ describe('SearchComponent', () => {
     it('renders the existing path as text and preserves document activation', async () => {
       const element = await renderResults();
       const path = element.querySelector('.row-path');
-      expect(path?.textContent).toBe('/workspaces/<img src=x>/NEV');
+      // The prototype's path line: segments joined by "›", the full path on hover.
+      expect(path?.textContent).toBe('workspaces › <img src=x> › NEV');
+      expect(path?.getAttribute('title')).toBe('/workspaces/<img src=x>/NEV');
       expect(path?.querySelector('img')).toBeNull();
-      expect(element.querySelector('.row-description')?.textContent).toBe(
+      expect(element.querySelector('.row-description')?.textContent?.trim()).toBe(
         '<script>literal description</script>',
       );
       expect(element.querySelector('.row-description script')).toBeNull();
       const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
       element.querySelector<HTMLButtonElement>('.row-name-text')?.click();
       expect(open).toHaveBeenCalledWith('doc1');
+    });
+  });
+
+  describe('prototype results list', () => {
+    const rows = [
+      resultItem({ id: 'a', title: 'Alpha report', sizeInBytes: 1536, path: '/ws/a' }),
+      resultItem({ id: 'b', title: 'Beta report', sizeInBytes: 2 * 1024 * 1024 }),
+      resultItem({ id: 'c', title: 'Gamma' }),
+    ];
+
+    async function renderList(totalSize = 120): Promise<HTMLElement> {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize, hasNextPage: totalSize > rows.length }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = createStartedSearch();
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    // The real service's count is a signal; a signal here lets the component's computed state follow it.
+    const selected = signal(0);
+    beforeEach(() => {
+      selected.set(0);
+      mockSelectionService.selectedCount.mockImplementation(() => selected());
+    });
+
+    const listRows = (element: HTMLElement) =>
+      Array.from(element.querySelectorAll<HTMLElement>('.result-list .list-row'));
+
+    function key(target: HTMLElement, name: string): KeyboardEvent {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    }
+
+    /** The page as a user opens it: on a bare URL, with nothing applied and nothing run yet. */
+    async function openBare(): Promise<HTMLElement> {
+      mockSearchAggregationService.drawerFilters.set({});
+      mockSearchAggregationService.keywordRequest.set(null);
+      mockSearchService.search.mockClear();
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize: 3, hasNextPage: false }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('opens empty, asking only for the filter options, until the user runs the search', async () => {
+      const element = await openBare();
+      expect(component.notSearched()).toBe(true);
+      // One result a page, for the aggregates the filter menus list; the answer's rows are not shown.
+      expect(mockSearchService.search).toHaveBeenCalledTimes(1);
+      expect(mockSearchService.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageIndex: 0, pageSize: 1 }),
+      );
+      expect(listRows(element)).toHaveLength(0);
+      expect(element.querySelector('.search-not-searched h2')?.textContent?.trim()).toBe(
+        'Enter a keyword and apply filters to show search results.',
+      );
+      expect(element.querySelector('.search-not-searched')?.getAttribute('role')).toBe('status');
+      expect(element.querySelector('.result-table')).toBeNull();
+      expect(element.querySelector('.results-count')).toBeNull();
+      expect(element.querySelector('nxs-pager')).toBeNull();
+
+      // Search from the header with no keyword runs on the filters alone.
+      mockSearchAggregationService.keywordRequest.set({ term: '' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(2);
+      expect(mockSearchService.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageSize: 50 }),
+      );
+      expect(component.notSearched()).toBe(false);
+      expect(element.querySelector('.search-not-searched')).toBeNull();
+      expect(listRows(element)).toHaveLength(3);
+    });
+
+    it('searches straight away when it opens with something to search for', async () => {
+      mockSearchService.search.mockClear();
+      await renderList();
+      expect(component.notSearched()).toBe(false);
+      expect(mockSearchService.search).toHaveBeenCalled();
+
+      // Applied keywords alone are enough, without the test helper starting the search.
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.notSearched()).toBe(false);
+
+      // So is a URL that names criteria.
+      mockSearchAggregationService.drawerFilters.set({});
+      TestBed.resetTestingModule();
+      await configure({ quickFilters: 'noFolder' }, { rendered: true });
+      fixture = TestBed.createComponent(SearchComponent);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.notSearched()).toBe(false);
+    });
+
+    it('returns to the empty start on the header Clear, keeping the filters', async () => {
+      const element = await renderList();
+      expect(listRows(element).length).toBeGreaterThan(0);
+      mockSearchService.search.mockClear();
+      mockSearchAggregationService.keywordRequest.set({ term: '', clear: true });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.notSearched()).toBe(true);
+      expect(element.querySelector('.search-not-searched')).not.toBeNull();
+      expect(listRows(element)).toHaveLength(0);
+      // Only the filter options are asked for again.
+      expect(mockSearchService.search).toHaveBeenCalledTimes(1);
+      expect(mockSearchService.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageIndex: 0, pageSize: 1 }),
+      );
+    });
+
+    it('shows the server’s content snippet as an italic line with the keyword marked', async () => {
+      rows[0] = {
+        ...rows[0],
+        snippet: [
+          { text: 'the quarterly ', matched: false },
+          { text: 'report', matched: true },
+          { text: ' is attached', matched: false },
+        ],
+      };
+      try {
+        const element = await renderList();
+        const snippet = listRows(element)[0].querySelector('.row-snippet');
+        expect(snippet?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          '… the quarterly report is attached …',
+        );
+        expect(snippet?.querySelector('mark')?.textContent).toBe('report');
+        expect(listRows(element)[1].querySelector('.row-snippet')).toBeNull();
+      } finally {
+        rows[0] = { ...rows[0], snippet: undefined };
+      }
+    });
+
+    it('keeps only the name column at phone width, as the prototype does under 720px', async () => {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize: 3, hasNextPage: false }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      vi.spyOn(TestBed.inject(BreakpointObserver), 'observe').mockReturnValue(
+        of({ matches: true, breakpoints: {} }),
+      );
+      fixture = createStartedSearch();
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      expect(component.shownColumns().map((c) => c.key)).toEqual(['name']);
+      expect(component.visibleColumns().map((c) => c.key)).toEqual(['name', 'size', 'modified']);
+      expect(component.gridTemplate()).toBe('64px minmax(0, 1fr) 40px');
+      expect(listRows(element)[0].querySelector('.list-meta')).toBeNull();
+      // Even with Label unticked in the picker, the name stays: it is the row's label and Open.
+      component.applyColumns(['size', 'modified']);
+      fixture.detectChanges();
+      expect(component.shownColumns().map((c) => c.key)).toEqual(['name']);
+      expect(listRows(element)[0].querySelector('.row-name-text')).not.toBeNull();
+    });
+
+    it('opens the scope menu from the header checkbox without checking it', async () => {
+      const element = await renderList();
+      const box = element.querySelector<HTMLInputElement>('.list-header mat-checkbox input');
+      box?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(box?.checked).toBe(false);
+      expect(mockSelectionService.selectAll).not.toHaveBeenCalled();
+      const items = Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]'));
+      expect(
+        items.map((item) => item.querySelector('.scope-option > span')?.textContent?.trim()),
+      ).toEqual(['Select this page', 'Select all results']);
+      expect(document.activeElement).toBe(items[0]);
+    });
+
+    it('formats sizes and paths the way the prototype shows them', () => {
+      expect(formatResultSize(undefined)).toBe('');
+      expect(formatResultSize(Number.NaN)).toBe('');
+      expect(formatResultSize(-1)).toBe('');
+      expect(formatResultPath(undefined)).toBe('');
+      expect(formatResultSize(512)).toBe('512 B');
+      expect(formatResultSize(1536)).toBe('1.5 KB');
+      expect(formatResultSize(2 * 1024 * 1024)).toBe('2.0 MB');
+      expect(formatResultPath('/default-domain/workspaces/Sites')).toBe(
+        'default-domain › workspaces › Sites',
+      );
+      const long = formatResultPath(
+        '/' + Array.from({ length: 12 }, (_, i) => `folder${i}`).join('/'),
+      );
+      expect(long.startsWith('…')).toBe(true);
+      expect(long.endsWith('folder11')).toBe(true);
+      expect(long.length).toBe(55);
+    });
+
+    it('shows Label, Size and Modified as a table with a size per row', async () => {
+      const element = await renderList();
+      expect(element.querySelector('.result-table')?.getAttribute('role')).toBe('table');
+      const headers = Array.from(
+        element.querySelectorAll('.list-header [role="columnheader"]'),
+      ).map((cell) => cell.textContent?.trim());
+      expect(headers.slice(1, 4)).toEqual(['Label', 'Size', 'Modified']);
+      const first = listRows(element)[0];
+      expect(first.getAttribute('tabindex')).toBe('0');
+      expect(
+        Array.from(first.querySelectorAll('.list-meta')).map((c) => c.textContent?.trim()),
+      ).toEqual(['1.5 KB', '2026-08-24']);
+      // A type icon, not a thumbnail, beside the label.
+      expect(first.querySelector('nxs-thumbnail')).toBeNull();
+      expect(first.querySelector('.row-icon')).not.toBeNull();
+    });
+
+    it('makes a clicked row active without opening it; Escape and a blank click end it', async () => {
+      const element = await renderList();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      const [first, second] = listRows(element);
+      first.querySelector<HTMLElement>('.list-meta')?.click();
+      fixture.detectChanges();
+      expect(open).not.toHaveBeenCalled();
+      expect(first.classList).toContain('active');
+      expect(document.activeElement).toBe(first);
+
+      // Focus moving to another row carries the active row with it.
+      second.focus();
+      fixture.detectChanges();
+      expect(second.classList).toContain('active');
+      expect(first.classList).not.toContain('active');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+
+      first.click();
+      fixture.detectChanges();
+      expect(first.classList).toContain('active');
+      element.querySelector<HTMLElement>('.results-page')?.click();
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+    });
+
+    it('opens the document only from its name', async () => {
+      const element = await renderList();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      listRows(element)[1].querySelector<HTMLButtonElement>('.row-name-text')?.click();
+      expect(open).toHaveBeenCalledWith('b');
+    });
+
+    it('shows no active row while results are checked', async () => {
+      const element = await renderList();
+      listRows(element)[0].click();
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).not.toBeNull();
+      selected.set(1);
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+      // Clearing the selection does not bring the old active row back.
+      selected.set(0);
+      fixture.detectChanges();
+      expect(element.querySelector('.list-row.active')).toBeNull();
+    });
+
+    it('moves between rows with the arrow keys, Home and End', async () => {
+      const element = await renderList();
+      const all = listRows(element);
+      all[0].focus();
+      expect(key(all[0], 'ArrowDown').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(all[1]);
+      key(all[1], 'End');
+      expect(document.activeElement).toBe(all[2]);
+      key(all[2], 'Home');
+      expect(document.activeElement).toBe(all[0]);
+      key(all[0], 'ArrowUp');
+      expect(document.activeElement).toBe(all[0]);
+
+      // From a checkbox, the neighbouring row's checkbox; from a name, the neighbouring name.
+      const box = all[0].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      box.focus();
+      key(box, 'ArrowDown');
+      expect(document.activeElement).toBe(all[1].querySelector('input[type="checkbox"]'));
+      const name = all[1].querySelector<HTMLElement>('.row-name-text')!;
+      name.focus();
+      key(name, 'ArrowDown');
+      expect(document.activeElement).toBe(all[2].querySelector('.row-name-text'));
+    });
+
+    it('toggles a row with Space and opens it with Enter', async () => {
+      const element = await renderList();
+      const open = vi.spyOn(component, 'openDocument').mockImplementation(() => undefined);
+      const row = listRows(element)[1];
+      row.focus();
+      expect(key(row, ' ').defaultPrevented).toBe(true);
+      expect(mockSelectionService.toggle).toHaveBeenCalledWith('b', 'Beta report');
+      key(row, 'Enter');
+      expect(open).toHaveBeenCalledWith('b');
+
+      // Other keys are left alone, on the row and on its controls.
+      open.mockClear();
+      mockSelectionService.toggle.mockClear();
+      expect(key(row, 'x').defaultPrevented).toBe(false);
+      const name = row.querySelector<HTMLElement>('.row-name-text')!;
+      expect(key(name, ' ').defaultPrevented).toBe(false);
+      expect(open).not.toHaveBeenCalled();
+      expect(mockSelectionService.toggle).not.toHaveBeenCalled();
+      // Escape with no active row changes nothing.
+      component.onDocumentEscape();
+      expect(component.activeRowId()).toBeNull();
+    });
+
+    it('says what was found across pages, and what is selected', async () => {
+      const element = await renderList();
+      const summary = () => element.querySelector('.results-count')?.textContent?.trim();
+      expect(summary()).toBe(
+        '120 results found for “report”, across 3 pages. Click a result or select results to see actions.',
+      );
+      expect(element.querySelector('.results-clear')).toBeNull();
+
+      selected.set(3);
+      mockSelectionService.isSelected.mockReturnValue(true);
+      component.selectPage();
+      fixture.detectChanges();
+      expect(summary()).toBe('3 results selected on this page (Page 1 of 3).');
+      expect(element.querySelector('.results-clear')).not.toBeNull();
+
+      component.selectionScope.set('all');
+      selected.set(120);
+      fixture.detectChanges();
+      expect(summary()).toBe('All 120 results selected across 3 pages.');
+
+      selected.set(1);
+      component.toggleSelection('a');
+      fixture.detectChanges();
+      expect(summary()).toBe('1 result selected.');
+    });
+
+    it('drops the page count and the hint for a single page and for no results', async () => {
+      let element = await renderList(3);
+      expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
+        '3 results found for “report”. Click a result or select results to see actions.',
+      );
+      mockSearchService.search.mockReturnValue(of({ items: [], aggregations: {}, totalSize: 0 }));
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = createStartedSearch();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
+        '0 results found for “report”.',
+      );
+      expect(element.querySelector('.results-empty')?.textContent?.trim()).toBe(
+        'No results match your keywords and filters. Try fewer keywords or reset the filters.',
+      );
+      expect(element.querySelector('.skip-link')).toBeNull();
+      // Only the message, as in the prototype: no empty table and no pager.
+      expect(element.querySelector<HTMLElement>('.result-table')?.hidden).toBe(true);
+      expect(element.querySelector('nxs-pager')).toBeNull();
+      // With no pager there is nowhere to skip to, and nothing breaks.
+      expect(() => fixture.componentInstance.skipToPagination()).not.toThrow();
+
+      // A selection kept from an earlier search: clearing it must not aim focus at the checkbox
+      // of the hidden table, which cannot take it.
+      selected.set(1);
+      fixture.detectChanges();
+      element.querySelector<HTMLButtonElement>('.results-clear')?.click();
+      expect(document.activeElement).toBe(element.querySelector('.results-count'));
+    });
+
+    it('drops page totals it cannot know when the server reports no total', async () => {
+      mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
+      mockSearchService.search.mockReturnValue(
+        of({ items: rows, aggregations: {}, totalSize: -1, hasNextPage: true }),
+      );
+      TestBed.resetTestingModule();
+      await configure({}, { rendered: true });
+      fixture = createStartedSearch();
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+      const summary = () => element.querySelector('.results-count')?.textContent?.trim();
+
+      expect(component.pageCount()).toBeNull();
+      expect(summary()).not.toContain('across');
+      expect(component.scopePageMeta()).toBe('3 results · Page 1');
+      expect(component.scopeAllMeta()).toBe('Every page');
+
+      mockSelectionService.isSelected.mockReturnValue(true);
+      selected.set(3);
+      component.selectPage();
+      fixture.detectChanges();
+      expect(summary()).toBe('3 results selected on this page (Page 1).');
+      component.selectionScope.set('all');
+      selected.set(500);
+      fixture.detectChanges();
+      expect(summary()).toBe('All 500 results selected.');
+    });
+
+    it('forgets "all results" when the search changes, as the selection no longer matches it', async () => {
+      const element = await renderList();
+      const summary = () => element.querySelector('.results-count')?.textContent?.trim();
+      selected.set(120);
+      component.selectionScope.set('all');
+      fixture.detectChanges();
+      expect(summary()).toBe('All 120 results selected across 3 pages.');
+
+      // Paging and sorting keep it: the same results, another view of them.
+      component.goToPage(1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.selectionScope()).toBe('all');
+
+      component.keywordDraft.set('other');
+      component.applyKeywords();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.selectionScope()).toBeNull();
+      expect(summary()).toBe('120 results selected.');
+    });
+
+    it('offers this page or every result, with their counts, from the scope menu', async () => {
+      const element = await renderList();
+      element.querySelector<HTMLButtonElement>('.scope-toggle')?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const meta = Array.from(document.querySelectorAll('.scope-meta')).map((m) =>
+        m.textContent?.trim(),
+      );
+      expect(meta).toEqual(['3 results · Page 1 of 3', '120 results · All 3 pages']);
+      expect(document.querySelector('.scope-note')?.textContent?.trim()).toBe(
+        'The checkbox selects this page only.',
+      );
+    });
+
+    it('checks a focused checkbox with Enter, as Space does', async () => {
+      const element = await renderList();
+      const box = listRows(element)[2].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      box.focus();
+      expect(key(box, 'Enter').defaultPrevented).toBe(true);
+      expect(mockSelectionService.toggle).toHaveBeenCalledWith('c', 'Gamma');
+    });
+
+    it('leaves arrow keys to an open control inside a row, and checkbox clicks to the checkbox', async () => {
+      const element = await renderList();
+      const row = listRows(element)[0];
+      const inner = document.createElement('mat-select');
+      row.appendChild(inner);
+      const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+      Object.defineProperty(arrow, 'currentTarget', { value: row });
+      Object.defineProperty(arrow, 'target', { value: inner });
+      component.onRowKeydown(arrow, 'a');
+      expect(arrow.defaultPrevented).toBe(false);
+
+      const box = row.querySelector('mat-checkbox')!;
+      component.activateRow('a', { target: box, currentTarget: row } as unknown as Event);
+      expect(component.activeRowId()).toBeNull();
+    });
+
+    it('keeps the active row while a menu or dialog holds Escape, and for clicks on controls', async () => {
+      const element = await renderList();
+      listRows(element)[0].click();
+      fixture.detectChanges();
+      const backdrop = document.createElement('div');
+      backdrop.className = 'cdk-overlay-backdrop';
+      document.body.appendChild(backdrop);
+      try {
+        component.onDocumentEscape();
+        expect(component.activeRowId()).toBe('a');
+      } finally {
+        backdrop.remove();
+      }
+      component.onDocumentClick({
+        target: element.querySelector('.scope-toggle'),
+      } as unknown as Event);
+      component.onDocumentClick({ target: document.createElement('div') } as unknown as Event);
+      expect(component.activeRowId()).toBe('a');
+    });
+
+    it('drops the active row when it leaves the results', async () => {
+      const element = await renderList();
+      listRows(element)[0].click();
+      fixture.detectChanges();
+      expect(component.activeRowId()).toBe('a');
+      // Results that no longer include it: an AI search's own rows replace the list.
+      component.aiResults.set([resultItem({ id: 'z', title: 'Zeta' })]);
+      component.aiSearchMode.set(true);
+      component.aiSearchExecuted.set(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.activeRowId()).toBeNull();
+    });
+
+    it('says how many results are checked when they were picked one by one', async () => {
+      const element = await renderList();
+      selected.set(2);
+      fixture.detectChanges();
+      expect(element.querySelector('.results-count')?.textContent?.trim()).toBe(
+        '2 results selected.',
+      );
+    });
+
+    it('offers Clear selection while Select all loads, and keeps focus on the page after it', async () => {
+      const element = await renderList();
+      component.selectingAll.set(true);
+      fixture.detectChanges();
+      const clear = element.querySelector<HTMLButtonElement>('.results-clear');
+      expect(clear).not.toBeNull();
+      const cancelled = vi.spyOn(component, 'clearSelection');
+      clear?.click();
+      component.selectingAll.set(false);
+      fixture.detectChanges();
+      expect(cancelled).toHaveBeenCalled();
+      expect(element.querySelector('.results-clear')).toBeNull();
+      expect(document.activeElement).toBe(element.querySelector('.list-header mat-checkbox input'));
+
+      // In the grid view, with no header checkbox, focus goes to the line above the list.
+      component.setViewMode('grid');
+      selected.set(1);
+      fixture.detectChanges();
+      element.querySelector<HTMLButtonElement>('.results-clear')?.click();
+      expect(document.activeElement).toBe(element.querySelector('.results-count'));
+    });
+
+    it('skips from before the rows straight to the pager', async () => {
+      const element = await renderList();
+      const skip = element.querySelector<HTMLButtonElement>('.skip-link');
+      expect(skip?.textContent?.trim()).toBe('Skip to pagination');
+      skip?.click();
+      expect(element.querySelector('nxs-pager')?.contains(document.activeElement)).toBe(true);
     });
   });
 
@@ -2080,7 +2654,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2101,7 +2675,7 @@ describe('SearchComponent', () => {
       mockSearchService.search.mockReturnValue(
         of({ items: [resultItem({ id: '1', title: 'He said "hi"' })], aggregations: {} }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2120,7 +2694,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2140,7 +2714,7 @@ describe('SearchComponent', () => {
       mockSearchService.search.mockReturnValue(
         of({ items: [resultItem({ id: '1', title: 'Café' })], aggregations: {} }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2159,7 +2733,7 @@ describe('SearchComponent', () => {
           aggregations: {},
         }),
       );
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       await fixture.whenStable();
 
@@ -2176,7 +2750,7 @@ describe('SearchComponent', () => {
     ): Promise<void> {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       fixture.detectChanges();
       await fixture.whenStable();
@@ -2483,7 +3057,7 @@ describe('SearchComponent', () => {
       mockSearchAggregationService.selectedSavedSearchTitle.set('');
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       component.setViewMode('grid');
       await settle();
@@ -2580,7 +3154,7 @@ describe('SearchComponent', () => {
     ): Promise<void> {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true, providers });
-      fixture = TestBed.createComponent(SearchComponent);
+      fixture = createStartedSearch();
       component = fixture.componentInstance;
       component.aiSearchMode.set(true);
       component.aiError.set('The AI search is unavailable');

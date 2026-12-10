@@ -57,6 +57,9 @@ test.describe('cross-engine behaviour', () => {
       /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}\b/;
     for (const route of ['/#/browse', '/#/search']) {
       await page.goto(route, { waitUntil: 'networkidle' });
+      // Search opens empty, as in the prototype, until the user runs it: Enter in the header
+      // field searches on the filters alone.
+      if (route === '/#/search') await page.locator('#global-header-search-input').press('Enter');
       // Wait for rows to arrive rather than for a fixed 1.5s: the default search is a real query
       // and takes several seconds, so a fixed wait read the spinner as "no dates". The route's own
       // page element has to show them, because after a same-document hash navigation the previous

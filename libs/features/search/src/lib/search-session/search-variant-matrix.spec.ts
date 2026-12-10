@@ -16,6 +16,8 @@ import { NUXEO_API_ORIGIN, SearchService } from '@nuxeo/satori-platform/nuxeo-cl
 
 const EXECUTE = '/nuxeo/api/v1/search/pp/default_search/execute';
 const PAGING = ['currentPageIndex', 'offset', 'pageSize', 'quickFilters', 'sortBy', 'sortOrder'];
+/** Not a filter: asked for with every keyword, for the results' snippet line. Checked on its own. */
+const SNIPPET = 'highlight';
 
 interface Variant {
   readonly name: string;
@@ -170,9 +172,14 @@ describe('search variant matrix — filters in, request and saved search out', (
 
         const sent: Record<string, string> = {};
         for (const key of req.request.params.keys()) {
-          if (!PAGING.includes(key)) sent[key] = req.request.params.get(key) ?? '';
+          if (!PAGING.includes(key) && key !== SNIPPET)
+            sent[key] = req.request.params.get(key) ?? '';
         }
         expect(sent).toEqual(variant.wire);
+        // Highlights are asked for exactly when there is a keyword to highlight.
+        expect(req.request.params.get(SNIPPET)).toBe(
+          variant.wire['ecm_fulltext'] ? 'ecm:binarytext,note:note.fulltext' : null,
+        );
       });
 
       it('reads back the same filters from a saved search, stored as the server stores it', async () => {

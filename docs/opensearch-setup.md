@@ -172,9 +172,12 @@ The `count` should match the number of documents in your Nuxeo repository.
 3. Type a search term in the full-text search field
 4. Results should appear with facet aggregations in the sidebar
 
-### Check the suggest/typeahead
+### The header search has no type-ahead
 
-Type in the global search bar in the app header. Suggestions should appear from the `Search.SuggestersLauncher` automation.
+The search field in the app header searches only when the user presses Enter or clicks
+**Search**. It no longer calls `Search.SuggestersLauncher` while the user types: one request per
+keystroke was a cost the explicit search does not need. `SearchService.suggest()` remains in the
+shared library for any surface that wants suggestions, but nothing in the header calls it.
 
 ## How Search Works in the Angular App
 
@@ -191,12 +194,12 @@ The Angular app uses two main Nuxeo page providers:
 
 Key methods:
 
-| Method             | Endpoint                                                  | Description                         |
-| ------------------ | --------------------------------------------------------- | ----------------------------------- |
-| `search(params)`   | `GET /nuxeo/api/v1/search/pp/default_search/execute`      | Full-text + faceted document search |
-| `suggest(term)`    | `POST /nuxeo/api/v1/automation/Search.SuggestersLauncher` | Global typeahead suggestions        |
-| `getSavedSearches` | `GET /nuxeo/api/v1/search/saved`                          | List saved searches                 |
-| `saveSavedSearch`  | `POST /nuxeo/api/v1/search/saved`                         | Create a saved search               |
+| Method             | Endpoint                                                  | Description                           |
+| ------------------ | --------------------------------------------------------- | ------------------------------------- |
+| `search(params)`   | `GET /nuxeo/api/v1/search/pp/default_search/execute`      | Full-text + faceted document search   |
+| `suggest(term)`    | `POST /nuxeo/api/v1/automation/Search.SuggestersLauncher` | Typeahead suggestions (header unused) |
+| `getSavedSearches` | `GET /nuxeo/api/v1/search/saved`                          | List saved searches                   |
+| `saveSavedSearch`  | `POST /nuxeo/api/v1/search/saved`                         | Create a saved search                 |
 
 #### Search parameters
 

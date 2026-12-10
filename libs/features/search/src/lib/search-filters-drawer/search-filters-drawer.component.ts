@@ -181,6 +181,9 @@ export class SearchFiltersDrawerComponent {
     if (pageSize !== this.session.pageSize()) this.session.setPageSize(pageSize);
     const page = Number.parseInt(params.get('page') ?? '', 10);
     this.session.setPageIndex(Number.isFinite(page) && page > 1 ? page - 1 : 0);
+    // A queue lists the results of a search, so it runs one — even when a bare Search opened
+    // earlier in this tab left the shared session waiting with these same criteria.
+    this.session.start();
   }
 
   onFiltersChange(filters: NxsSearchFilters): void {

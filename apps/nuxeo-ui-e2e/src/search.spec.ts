@@ -57,8 +57,7 @@ interface SentSearch {
  * request failed. `SearchSession` now sends one, which `one Enter sends one search` asserts.
  *
  * Captured after the page has settled and before Enter, which is the only thing that runs the
- * search. (Typing in the header also asks for suggestions, but through the suggesters operation,
- * not either search endpoint, so those are not counted.) Matched on the endpoint rather than the term, so a term that was dropped, or moved
+ * search. (The header has no type-ahead: typing sends nothing, so only the Enter is counted.) Matched on the endpoint rather than the term, so a term that was dropped, or moved
  * into hand-built NXQL, is judged by the assertions rather than waited for. A settled page cannot
  * be awaited with `waitForLoadState('networkidle')` here: the page reached that state on load, so
  * it resolves at once.
@@ -134,14 +133,24 @@ test.describe('search', () => {
     expect(sent[0].params.get('ecm_fulltext')).toBe('contract');
   });
 
-  test('returns results from the index', async ({ signedIn: page }) => {
+  test('opens empty, then returns results from the index when the user searches', async ({
+    signedIn: page,
+  }) => {
     await page.goto('/#/search', { waitUntil: 'networkidle' });
+    // As in the prototype, an opened search waits for the user: nothing is listed yet.
+    await expect(page.locator('lib-search .search-not-searched')).toContainText(
+      'Enter a keyword and apply filters to show search results.',
+    );
+    await expect(page.locator('lib-search .result-table')).toHaveCount(0);
 
+    // Search with no keyword runs on the filters alone.
+    await fullTextInput(page).press('Enter');
     await expectSurfaceWithData(page, 'lib-search', /\d+\s+results?\b/);
     // A result count of zero would satisfy the pattern above, so assert a non-zero one. This
     // is the difference between "the page rendered" and "search worked".
     await expect(page.locator('lib-search .results-count')).toHaveText(
-      countText('[1-9]\\d*\\s+results?'),
+      // The line above the list goes on to say how to act on them; the count leads it.
+      countText('[1-9]\\d*\\s+results? found\\b.*'),
     );
   });
 
@@ -153,7 +162,7 @@ test.describe('search', () => {
     test.setTimeout(240_000);
     // An isolated dataset: 51 notes that share one unique term, in a workspace this test makes
     // and deletes. The search is for that term, so the result is exactly these notes, past one
-    // page of 50, whatever else the instance holds.
+    // page of 50 (the prototype's default), whatever else the instance holds.
     const credentials = nuxeoCredentials();
     const headers = {
       Authorization: `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`,
@@ -208,10 +217,12 @@ test.describe('search', () => {
 
       // The count is the server's total, not the rows on screen: 50 rows a page, so 51 matches run
       // past one page.
-      // With a keyword applied the count names it: "51 results found for “<term>”".
-      await expect(page.locator('lib-search .results-count')).toHaveText(
-        countText(`51 results found for “${term}”`),
+      // With a keyword applied the count names it, and the pages it spans, as in the prototype:
+      // "51 results found for “<term>”, across 2 pages. Click a result or select results to see actions."
+      const summary = countText(
+        `51 results found for “${term}”, across 2 pages\\. Click a result or select results to see actions\\.`,
       );
+      await expect(page.locator('lib-search .results-count')).toHaveText(summary);
 
       const next = page.locator('lib-search nxs-pager .nxs-pager__next');
       await expect(next, 'the pager offers a next page').toBeEnabled();
@@ -221,9 +232,7 @@ test.describe('search', () => {
       ]);
       expect(new URL(second.url()).searchParams.get('currentPageIndex')).toBe('1');
       await expect(page).toHaveURL(/[?&]page=2\b/);
-      await expect(page.locator('lib-search .results-count')).toHaveText(
-        countText(`51 results found for “${term}”`),
-      );
+      await expect(page.locator('lib-search .results-count')).toHaveText(summary);
     } finally {
       const removed = await page.request.delete(workspacePath, { headers });
       expect(removed.status(), 'the test workspace is removed').toBe(204);

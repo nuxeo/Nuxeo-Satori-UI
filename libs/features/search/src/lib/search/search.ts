@@ -8,6 +8,7 @@ import {
   untracked,
   DestroyRef,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import {
   APP_SEARCH_QUEUE_ITEM,
@@ -16,6 +17,7 @@ import {
   descriptorLabel,
 } from '@nuxeo/satori-platform/extensions';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -42,7 +44,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDialog } from '@angular/material/dialog';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatMenuModule, type MatMenuTrigger } from '@angular/material/menu';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import {
   ConfirmDialogComponent,
@@ -94,6 +96,7 @@ import {
 
 import { askSavedSearchName } from '../search-session/saved-search-dialogs';
 import { quickFilterQuery } from '../search-session/quick-filter-query';
+import { ScopeCheckboxDirective } from './scope-checkbox.directive';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
   SEARCH_PAGE_SIZE,
@@ -120,12 +123,18 @@ interface QuickFilterOption {
 }
 
 /** The columns a search table starts with, and what the picker's Reset returns to. */
-const DEFAULT_COLUMN_KEYS: readonly string[] = ['name', 'modified', 'contributor'];
+const DEFAULT_COLUMN_KEYS: readonly string[] = ['name', 'size', 'modified'];
 
+/**
+ * The prototype's search columns are Label, Size and Modified, with the fixed 110px and 130px
+ * widths of the design guide; the label column takes the rest. The other columns stay available
+ * through the column picker.
+ */
 const ALL_COLUMNS: ColumnDef[] = [
-  { key: 'name', labelKey: 'search.column.name', label: 'Title', width: '2fr' },
+  { key: 'name', labelKey: 'search.column.label', label: 'Label', width: 'minmax(0, 1fr)' },
   { key: 'type', labelKey: 'search.column.type', label: 'Type', width: '1fr' },
-  { key: 'modified', labelKey: 'search.column.modified', label: 'Modified', width: '1fr' },
+  { key: 'size', labelKey: 'search.column.size', label: 'Size', width: '110px' },
+  { key: 'modified', labelKey: 'search.column.modified', label: 'Modified', width: '130px' },
   {
     key: 'contributor',
     labelKey: 'search.column.contributor',
@@ -189,6 +198,34 @@ interface SearchResultViewModel {
   subjects?: string;
   flags?: string;
   icon: string;
+  /** The main file's size for the Size column, such as "1.2 MB"; empty for a document with none. */
+  size: string;
+  /** The italic line of content around the keyword, when the server highlighted one. */
+  snippet?: SearchResultItem['snippet'];
+}
+
+/** A byte count as the prototype shows it: one decimal place above a kilobyte. */
+export function formatResultSize(bytes: number | undefined): string {
+  if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
+}
+
+/**
+ * A document path as the prototype shows it under the label: segments joined by "›", and a long
+ * path keeps its end ("… Sites › swdp › documentLibrary"), which is the part that tells results apart.
+ */
+export function formatResultPath(path: string | undefined): string {
+  if (!path) return '';
+  const readable = path.split('/').filter(Boolean).join(' › ');
+  return readable.length > 56 ? '…' + readable.slice(readable.length - 54) : readable;
 }
 
 function mapToView(item: SearchResultItem): SearchResultViewModel {
@@ -196,6 +233,7 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
     id: item.id,
     name: item.title,
     path: item.path,
+    size: formatResultSize(item.sizeInBytes),
     description: item.description,
     type: item.type,
     modifiedDate: item.modifiedDate,
@@ -209,6 +247,7 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
     subjects: item.subjects ?? item.tags.join(', '),
     flags: item.flags,
     icon: item.icon,
+    snippet: item.snippet,
   };
 }
 
@@ -240,6 +279,7 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
     MatProgressSpinnerModule,
     MatSelectModule,
     MatMenuModule,
+    ScopeCheckboxDirective,
     MatAutocompleteModule,
     FormsModule,
   ],
@@ -247,6 +287,10 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
   templateUrl: './search.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './search.scss',
+  host: {
+    '(document:click)': 'onDocumentClick($event)',
+    '(document:keydown.escape)': 'onDocumentEscape()',
+  },
 })
 export class SearchComponent {
   readonly advancedFiltersOpen = signal(true);
@@ -260,6 +304,10 @@ export class SearchComponent {
         this.keywordDraft.set(request.term);
         this.applyKeywords();
         this.session.setPageIndex(0);
+        // The prototype's Search runs even with no keyword (the filters alone); its Clear removes
+        // the keywords and the results and leaves the "not searched yet" state.
+        if (request.clear) this.session.showNotSearched();
+        else this.session.start();
         this.searchState.keywordRequest.set(null);
       });
   });
@@ -492,6 +540,26 @@ export class SearchComponent {
 
   readonly results = computed(() => this.resultsState().items as SearchResultItem[]);
 
+  /**
+   * Whether the page shows the prototype's empty start: a search opened with nothing to search
+   * for, before the user runs it. Not in AI mode, which has its own empty state.
+   */
+  readonly notSearched = computed(
+    () => this.resultsState().status === 'idle' && !this.aiSearchMode(),
+  );
+
+  /**
+   * Opening search shows "Enter a keyword and apply filters to show search results." until the user
+   * runs it, as in the prototype — but only when there is nothing to search for yet. A link with
+   * criteria in it, a saved search, keywords already applied, a keyword just submitted from the
+   * header, or filters already set all search straight away, as before.
+   */
+  private startEmptyWhenOpenedBare(bareUrl: boolean): void {
+    if (!bareUrl || this.searchState.keywordRequest()) return;
+    if (this.session.hasFilters() || this.session.savedSearchId().trim()) return;
+    this.session.showNotSearched();
+  }
+
   /** Run the failed search again, with the same query and filters. */
   retrySearch(): void {
     this.session.retry();
@@ -552,8 +620,28 @@ export class SearchComponent {
     ALL_COLUMNS.filter((c) => this.visibleColumnKeys().includes(c.key)),
   );
 
+  /** A phone-width window: the prototype's 720px breakpoint, where only the name column stays. */
+  private readonly narrowViewport = toSignal(
+    inject(BreakpointObserver)
+      .observe('(max-width: 720px)')
+      .pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
+
+  /**
+   * The columns the table draws: the chosen ones, or at 720px and narrower only the name, as in
+   * the prototype (Size and Modified drop out) — whether or not the picker has it ticked. The column
+   * picker and the CSV keep the chosen set.
+   */
+  readonly shownColumns = computed(() =>
+    this.narrowViewport()
+      ? // The name always: it is the row's label and its Open control, even when the picker hides it.
+        ALL_COLUMNS.filter((c) => c.key === 'name')
+      : this.visibleColumns(),
+  );
+
   readonly gridTemplate = computed(() =>
-    ['80px', ...this.visibleColumns().map((c) => c.width), '40px'].join(' '),
+    ['64px', ...this.shownColumns().map((c) => c.width), '40px'].join(' '),
   );
 
   readonly filteredResults = computed(() => {
@@ -629,6 +717,218 @@ export class SearchComponent {
   readonly selectedCount = computed(() => this.selectionService.selectedCount());
   readonly SORTABLE_COLUMNS = new Set(['name', 'modified', 'contributor', 'author', 'created']);
 
+  /** Pages in the current answer, for the scope menu and the line above the list. Never below one. */
+  readonly pageCount = computed((): number | null => {
+    if (this.aiSearchMode() && this.aiSearchExecuted()) return 1;
+    // An unknown total (the server sent none) has no page count. `totalCount` then falls back
+    // to the rows on screen, which would claim one page while a next page exists.
+    if (this.resultsState().totalSize < 0) return null;
+    const size = this.pageSize() || 1;
+    return Math.max(1, Math.ceil(this.totalCount() / size));
+  });
+  /** The page on screen, counted from one. */
+  readonly currentPage = computed(() => this.pager().pageIndex + 1);
+
+  /** The scope menu's lines under "Select this page" and "Select all results". */
+  readonly scopePageMeta = computed(() => {
+    this.currentLang();
+    const pages = this.pageCount();
+    const params = { count: this.resultCount(), page: this.currentPage(), pages };
+    return pages === null
+      ? this.translate.instant('search.workspace.select-page-meta-unknown', params)
+      : this.translate.instant('search.workspace.select-page-meta', params);
+  });
+  readonly scopeAllMeta = computed(() => {
+    this.currentLang();
+    const pages = this.pageCount();
+    return pages === null
+      ? this.translate.instant('search.workspace.select-all-meta-unknown')
+      : this.translate.instant('search.workspace.select-all-meta', {
+          count: this.totalCount(),
+          pages,
+        });
+  });
+
+  /**
+   * How the current selection was made, so the line above the list can say "on this page" or
+   * "across N pages" as the prototype does. Picking single rows forgets it, and so does a change
+   * of search: the selection outlives one (the shell clears it only on navigation), but "all
+   * results" then no longer describes it.
+   */
+  readonly selectionScope = signal<'page' | 'all' | null>(null);
+  private readonly forgetScope = effect(() => {
+    if (this.selectionService.selectedCount() === 0) untracked(() => this.selectionScope.set(null));
+  });
+  /** What was searched for: the request without its paging and sort, and which search ran it. */
+  private readonly searchCriteria = computed(() => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { pageIndex, pageSize, sortBy, sortOrder, ...criteria } = this.session.request();
+    return JSON.stringify(criteria) + (this.aiSearchMode() ? '|ai' : '');
+  });
+  private lastSearchCriteria: string | null = null;
+  private readonly forgetScopeOnNewSearch = effect(() => {
+    const criteria = this.searchCriteria();
+    if (this.lastSearchCriteria !== null && this.lastSearchCriteria !== criteria)
+      untracked(() => this.selectionScope.set(null));
+    this.lastSearchCriteria = criteria;
+  });
+
+  /** The line above the list: what was found, or what is selected. */
+  readonly summaryText = computed(() => {
+    this.currentLang();
+    const count = this.selectedCount();
+    const pages = this.pageCount();
+    const t = (key: string, params?: Record<string, unknown>) =>
+      this.translate.instant(key, params);
+    if (count === 0) {
+      const total = this.totalCount();
+      const query = this.aiSearchMode() ? '' : this.appliedKeyword().trim();
+      const found = query
+        ? t(total === 1 ? 'search.workspace.result-for' : 'search.workspace.results-for', {
+            count: total,
+            query,
+          })
+        : t(total === 1 ? 'search.workspace.result-found' : 'search.workspace.results-found', {
+            count: total,
+          });
+      if (total === 0) return `${found}.`;
+      const across =
+        pages !== null && pages > 1 ? t('search.workspace.across-pages', { pages }) : '';
+      return `${found}${across}. ${t('search.workspace.select-to-see-actions')}`;
+    }
+    const scope = this.selectionScope();
+    if (scope === 'all')
+      return pages === null
+        ? t('search.workspace.selected-all-unknown', { count })
+        : t('search.workspace.selected-all', { count, pages });
+    const onPage = this.displayResults().filter((row) => this.isSelected(row.id)).length;
+    if (scope === 'page' && onPage > 0)
+      return t(
+        pages === null
+          ? 'search.workspace.selected-page-unknown'
+          : 'search.workspace.selected-page',
+        { count: onPage, page: this.currentPage(), pages },
+      );
+    return t(count === 1 ? 'search.workspace.selected-one' : 'search.workspace.selected-many', {
+      count,
+    });
+  });
+
+  // ── Active row ────────────────────────────────────────────────────────────────
+  // The prototype's row click makes a row active (a tint and a bar at its start) rather than
+  // opening it; the name opens it. Escape or a click on blank space ends it, and a checked row
+  // replaces it: the selection, not the active row, is what actions apply to then.
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly activeRowId = signal<string | null>(null);
+  private readonly dropStaleActiveRow = effect(() => {
+    const rows = this.displayResults();
+    const active = untracked(() => this.activeRowId());
+    if (active && !rows.some((row) => row.id === active))
+      untracked(() => this.activeRowId.set(null));
+  });
+
+  /** A selection ends the active row for good, as in the prototype: clearing it does not bring it back. */
+  private readonly endActiveRowOnSelection = effect(() => {
+    if (this.selectedCount() > 0) untracked(() => this.activeRowId.set(null));
+  });
+
+  isActiveRow(id: string): boolean {
+    return this.activeRowId() === id && this.selectedCount() === 0;
+  }
+
+  /** A click on a row's body: focus it, and make it active while nothing is checked. */
+  activateRow(id: string, event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('mat-checkbox, input, a, select')) return;
+    (event.currentTarget as HTMLElement | null)?.focus();
+    if (this.selectedCount() === 0) this.activeRowId.set(id);
+  }
+
+  /** Once a row is active, focus moving from row to row carries it along. */
+  followActiveRow(id: string): void {
+    if (this.activeRowId() && this.selectedCount() === 0 && this.activeRowId() !== id)
+      this.activeRowId.set(id);
+  }
+
+  onDocumentEscape(): void {
+    if (!this.activeRowId()) return;
+    // An open menu or dialog takes Escape for itself. Both put a backdrop up; a tooltip, whose
+    // pane can outlive it, does not, so it never swallows the key.
+    if (document.querySelector('.cdk-overlay-backdrop')) return;
+    this.activeRowId.set(null);
+  }
+
+  onDocumentClick(event: Event): void {
+    if (!this.activeRowId()) return;
+    const target = event.target as HTMLElement | null;
+    if (!target || !target.isConnected) return;
+    if (
+      target.closest(
+        '.list-row, .list-header, button, a, input, select, textarea, label, [role="tab"], .cdk-overlay-container',
+      )
+    )
+      return;
+    this.activeRowId.set(null);
+  }
+
+  /**
+   * Row keys, as in the prototype: Up, Down, Home and End move between rows — from a checkbox or a
+   * name to the same control in the neighbouring row, so a run can be checked from the keyboard.
+   * Space on a row toggles its checkbox, Enter opens it, and Enter on a checkbox checks it.
+   */
+  onRowKeydown(event: KeyboardEvent, id: string): void {
+    const row = event.currentTarget as HTMLElement;
+    const target = event.target as HTMLElement;
+    const rows = Array.from(
+      this.host.nativeElement.querySelectorAll<HTMLElement>('.result-list .list-row'),
+    );
+    const index = rows.indexOf(row);
+    const move = (
+      { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: rows.length - 1 } as Record<
+        string,
+        number
+      >
+    )[event.key];
+    if (move !== undefined) {
+      if (target.closest('mat-select, .mat-mdc-menu-panel')) return;
+      event.preventDefault();
+      const destination = rows[move];
+      if (!destination) return;
+      let control: HTMLElement | null = null;
+      if (target !== row)
+        control = target.matches('input[type="checkbox"]')
+          ? destination.querySelector<HTMLElement>('input[type="checkbox"]')
+          : destination.querySelector<HTMLElement>('.row-name-text');
+      (control ?? destination).focus();
+      return;
+    }
+    if (event.key === 'Enter' && target.matches('input[type="checkbox"]')) {
+      event.preventDefault();
+      target.click();
+      return;
+    }
+    if (target !== row) return;
+    if (event.key === ' ') {
+      event.preventDefault();
+      this.toggleSelection(id);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      this.openDocument(id);
+    }
+  }
+
+  /** The skip link before the rows: straight to the pagination controls. */
+  skipToPagination(): void {
+    const pager = this.host.nativeElement.querySelector('nxs-pager');
+    const target =
+      pager?.querySelector<HTMLElement>('button:not([disabled]):not([aria-disabled="true"])') ??
+      pager?.querySelector<HTMLElement>('mat-select, button');
+    target?.focus();
+  }
+
+  /** The path line under a result's label, for the template. */
+  readonly formatPath = formatResultPath;
+
   readonly isAllSelected = computed(() => {
     const rows = this.displayResults();
     return this.selectionService.isAllSelected(rows.map((r) => r.id));
@@ -684,25 +984,23 @@ export class SearchComponent {
 
   toggleSelection(id: string): void {
     this.cancelSelection.next();
+    this.selectionScope.set(null);
     const row = this.displayResults().find((r) => r.id === id);
     this.selectionService.toggle(id, row?.name ?? id);
   }
 
-  toggleAll(): void {
-    this.cancelSelection.next();
-    if (this.isAllSelected()) {
-      this.selectionService.clear();
-    } else {
-      const rows = this.displayResults();
-      const labels: Record<string, string> = {};
-      rows.forEach((row) => {
-        labels[row.id] = row.name;
-      });
-      this.selectionService.selectAll(
-        rows.map((r) => r.id),
-        labels,
-      );
+  /**
+   * The header checkbox, as in the prototype: it never checks itself. With nothing selected it
+   * opens the scope menu, so the user chooses this page or every result; with a selection (or a
+   * Select all still loading) it clears it. `ScopeCheckboxDirective` keeps Material from toggling.
+   */
+  onScopeCheckbox(trigger: MatMenuTrigger): void {
+    if (this.selectedCount() > 0 || this.selectingAll()) {
+      this.clearSelection();
+      return;
     }
+    trigger.openMenu();
+    trigger.menu?.focusFirstItem('keyboard');
   }
 
   readonly selectingAll = signal(false);
@@ -720,6 +1018,7 @@ export class SearchComponent {
       rows.map((row) => row.id),
       Object.fromEntries(rows.map((row) => [row.id, row.name])),
     );
+    this.selectionScope.set('page');
   }
 
   selectAllResults(): void {
@@ -748,11 +1047,13 @@ export class SearchComponent {
         finalize(() => this.selectingAll.set(false)),
       )
       .subscribe({
-        next: (items) =>
+        next: (items) => {
           this.selectionService.selectAll(
             items.map((item) => item.id),
             Object.fromEntries(items.map((item) => [item.id, item.title])),
-          ),
+          );
+          this.selectionScope.set('all');
+        },
         error: () => this.savedSearchFailed('search.workspace.selection-failed'),
       });
   }
@@ -768,6 +1069,22 @@ export class SearchComponent {
   clearSelection(): void {
     this.cancelSelection.next();
     this.selectionService.clear();
+  }
+
+  /**
+   * Clear selection beside the line above the list. The button leaves once nothing is selected,
+   * so focus moves to the table's header checkbox — or, in the grid and list views, to the line
+   * itself, which then reads the result count — rather than being dropped on the page.
+   */
+  clearFromSummary(): void {
+    this.clearSelection();
+    const root = this.host.nativeElement;
+    // Not the checkbox of a table hidden for an empty answer: focusing that does nothing.
+    (
+      root.querySelector<HTMLElement>(
+        '.result-table:not([hidden]) .list-header mat-checkbox input',
+      ) ?? root.querySelector<HTMLElement>('.results-count')
+    )?.focus();
   }
 
   openColumnPanel(): void {
@@ -823,6 +1140,8 @@ export class SearchComponent {
         return row.name;
       case 'type':
         return row.type;
+      case 'size':
+        return row.size || '—';
       case 'modified':
         return row.modifiedDate;
       case 'contributor':
@@ -1136,9 +1455,14 @@ export class SearchComponent {
   }
 
   constructor() {
-    this.route.queryParamMap
-      .pipe(takeUntilDestroyed())
-      .subscribe((params) => this.applyPageQuery(params));
+    let firstParams = true;
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.applyPageQuery(params);
+      if (firstParams) {
+        firstParams = false;
+        this.startEmptyWhenOpenedBare(params.keys.length === 0);
+      }
+    });
 
     // Each answer's paging, for the pager. Only an answer moves it: a page being loaded does not.
     effect(() => {
