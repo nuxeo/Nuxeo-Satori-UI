@@ -166,6 +166,17 @@ describe('NxsPagerComponent', () => {
     await render();
   });
 
+  it('keeps its own hasNextPage when the page says how many items it holds, whatever the total says', async () => {
+    // Browse can hold 51 rows on its only page after an optimistic paste, with a total of 51: the
+    // total would put another page after it, and the host said there is none.
+    host.itemCount.set(51);
+    host.totalSize.set(51);
+    host.hasNextPage.set(false);
+    await render();
+
+    expect(next()?.disabled).toBe(true);
+  });
+
   it('shows for a list with items even when everything fits on one page, every button off', async () => {
     host.hasNextPage.set(false);
     await render();

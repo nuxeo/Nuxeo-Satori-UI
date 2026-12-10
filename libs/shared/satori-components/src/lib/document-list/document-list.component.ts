@@ -884,6 +884,8 @@ export class NxsDocumentListComponent {
         this.selectPage();
         return;
       case 'Escape':
+        // One press clears the active mark wherever focus is in the row; a control then also hands
+        // focus back to its row, as before.
         if (onRow) {
           if (this.activeRow() && this.activeId() !== null) {
             event.preventDefault();
@@ -891,6 +893,7 @@ export class NxsDocumentListComponent {
           }
           return;
         }
+        if (this.activeRow() && this.activeId() !== null) this.setActive(null);
         event.preventDefault();
         row.focus();
         return;
@@ -971,8 +974,11 @@ export class NxsDocumentListComponent {
     // the user unchecked meanwhile must not be checked again by the late answer.
     if (!fromSelectAll) this.cancelSelectAll();
     const current = this.selectedIds();
+    // A Set for the membership test: the selection can be thousands, and `includes` on an array
+    // made every change quadratic.
+    const have = this.selected();
     const kept = current.filter((id) => next.has(id));
-    const added = [...next].filter((id) => !current.includes(id));
+    const added = [...next].filter((id) => !have.has(id));
     this.selectedIds.set([...kept, ...added]);
     // Checking any row clears the active one: the selection is what the page acts on now.
     if (next.size > 0) this.setActive(null);

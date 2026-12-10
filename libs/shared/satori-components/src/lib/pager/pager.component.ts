@@ -128,10 +128,17 @@ export class NxsPagerComponent {
       ? 0
       : Math.max(0, Math.min(this.size(), total - this.page() * this.size()));
   });
-  /** Whether a page follows: the server says so, or the total leaves items past this page. */
+  /**
+   * Whether a page follows: the server says so, or, when the host did not say how many items the
+   * page holds, the total leaves items past this page. A host that gives `itemCount` has told us
+   * what is on screen (a page can hold more rows than the total accounts for, after an optimistic
+   * paste), so its `hasNextPage` is the answer and the total does not override it.
+   */
   private readonly moreAfter = computed(() => {
+    if (this.hasNextPage()) return true;
+    if (this.itemCount() >= 0) return false;
     const total = this.knownTotal();
-    return this.hasNextPage() || (total !== null && (this.page() + 1) * this.size() < total);
+    return total !== null && (this.page() + 1) * this.size() < total;
   });
   /** Shown for any list that has items, even one page of them (every button then off). */
   protected readonly visible = computed(

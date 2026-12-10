@@ -533,6 +533,21 @@ describe('NxsDocumentListComponent', () => {
         expect(host.activeRows).toEqual(['uid-2', null]);
       });
 
+      it('clears the mark on one Escape pressed in the row’s own controls, and returns to the row', async () => {
+        cell(1).click();
+        await render();
+        const row = rows()[1];
+        row.focus();
+        key(row, 'ArrowRight');
+        expect(document.activeElement).toBe(checkbox(1));
+
+        key(checkbox(1), 'Escape');
+        await render();
+
+        expect(host.activeRows).toEqual(['uid-2', null]);
+        expect(document.activeElement).toBe(row);
+      });
+
       it('clears the mark on a click on blank space, not on one in a row', async () => {
         cell(0).click();
         await render();
