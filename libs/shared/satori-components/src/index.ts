@@ -213,6 +213,13 @@ export {
   type NxsToastOptions,
 } from './lib/toast/toast.service';
 export { NxsAvatarComponent } from './lib/avatar/avatar.component';
+export {
+  NxsProfileFlyoutComponent,
+  NXS_PROFILE_FLYOUT_ID,
+  type NxsProfileCopyResult,
+  type NxsProfileItemId,
+  type NxsProfileRowId,
+} from './lib/profile-flyout/profile-flyout.component';
 export { NxsBreadcrumbsComponent } from './lib/breadcrumbs/breadcrumbs.component';
 export { NxsTagComponent } from './lib/tag/tag.component';
 export { NxsStatusTagComponent } from './lib/status-tag/status-tag.component';

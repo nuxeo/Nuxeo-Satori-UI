@@ -1032,6 +1032,21 @@ The grid view of the asset search screen: a thumbnail, the document's name and i
 
 The faceted filter panel inside the assets drawer: a full-text box, a collapsible group per facet with its result counts, and a footer that resets, saves the search or runs it. The same component in both; the theme sets the type, the switch and the buttons.
 
+### Profile flyout
+
+| Field           | Value                          |
+| --------------- | ------------------------------ |
+| Component       | `NxsProfileFlyoutComponent`    |
+| Registered ID   | `nxs.components.profileFlyout` |
+| With Satori     | Same component; theme only     |
+| Storybook story | `shell-profile-flyout--open`   |
+
+![Profile flyout: without Satori on the left, with Satori on the right](profile-flyout-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The account button at the end of the header with its flyout open: the person's avatar, name, title, department, email with a copy button, time zone and location, the Dark theme switch and the account menu. The same flyout in both; the theme sets the type, the colours of the band, the avatar and the switch, and the highlight on the focused entry.
+
+The page gives it the person's details and handles what it reports: the theme choice, and a menu entry such as Settings or Sign out. An entry the page lists as not available shows a message in the flyout instead. A page that wants a shorter flyout lists the rows to leave out in `hiddenItems`, by ID: `title`, `department`, `company`, `email`, `copy-email`, `time-zone`, `location`, `dark-theme` or any menu entry.
+
 <!-- satori:comparison:components -->
 
 ## Full screenshots
@@ -1148,6 +1163,7 @@ The components in the library today:
 | Storyboard                      | `nxs.components.storyboard`                                                                                                  | Same component; theme only   |
 | Asset grid                      | `nxs.components.assetGrid`                                                                                                   | Same component; theme only   |
 | Asset facets drawer             | `nxs.components.assetFacetsDrawer`                                                                                           | Same component; theme only   |
+| Profile flyout                  | `nxs.components.profileFlyout`                                                                                               | Same component; theme only   |
 
 This table and the screenshots are kept current as components are added.
 

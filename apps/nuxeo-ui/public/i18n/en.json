@@ -1963,6 +1963,27 @@
     "action-menu": {
       "more-actions": "More actions"
     },
+    "profile-flyout": {
+      "label": "Your profile",
+      "menu": "Profile actions",
+      "close": "Close",
+      "copy-email": "Copy email address",
+      "email-copied": "Email address copied.",
+      "copy-unavailable": "Copy is not available in this browser.",
+      "dark-theme": "Dark theme",
+      "dark-theme-on": "Dark theme on.",
+      "light-theme-on": "Light theme on.",
+      "item-unavailable": "{{ name }} is not available yet.",
+      "item": {
+        "settings": "Settings",
+        "language": "Language",
+        "about": "About",
+        "documentation": "Documentation",
+        "help": "Help",
+        "switch-account": "Switch account",
+        "sign-out": "Sign out"
+      }
+    },
     "breadcrumbs": {
       "show-more": "Show more breadcrumbs"
     },
