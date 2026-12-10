@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
   type Observable,
@@ -42,9 +42,15 @@ export interface SearchPageQuery {
   readonly sortOrder: 'asc' | 'desc' | null;
 }
 
-/** Where the search for the current query is: running, answered, or failed. */
+/**
+ * Where the search for the current query is: not run yet, running, answered, or failed.
+ *
+ * `idle` is the prototype's search before it runs: the page shows "Enter a keyword and apply
+ * filters to show search results." and lists nothing; one small request (a single result) fetches
+ * only the aggregates the filter menus offer. See {@link SearchSession.showNotSearched}.
+ */
 export interface SearchResultsState {
-  readonly status: 'loading' | 'loaded' | 'failed';
+  readonly status: 'idle' | 'loading' | 'loaded' | 'failed';
   readonly items: readonly SearchResultItem[];
   readonly aggregations: SearchAggregations;
   /** Every match across every page; negative when the server did not count them. */
@@ -55,8 +61,14 @@ export interface SearchResultsState {
   readonly error: unknown;
 }
 
-/** How many results one page of the search holds. */
-export const SEARCH_PAGE_SIZE = 40;
+/** How many results one page of the search holds by default: 50, as in the prototype. */
+export const SEARCH_PAGE_SIZE = 50;
+
+/**
+ * The page sizes the pager offers, and the only ones the URL accepts: 25, 50 and 100, as in the
+ * prototype. A link from before, with `pageSize=40`, falls back to {@link SEARCH_PAGE_SIZE}.
+ */
+export const SEARCH_PAGE_SIZES: readonly number[] = [25, 50, 100];
 
 const LOADING: SearchResultsState = {
   status: 'loading',
@@ -66,6 +78,18 @@ const LOADING: SearchResultsState = {
   hasNextPage: false,
   error: null,
 };
+const IDLE: SearchResultsState = {
+  status: 'idle',
+  items: [],
+  aggregations: {},
+  totalSize: 0,
+  hasNextPage: false,
+  error: null,
+};
+
+/** The criteria of a request, as one comparable string. */
+const criteriaKey = (request: SearchQueryParams): string => JSON.stringify(request);
+
 const EMPTY_PAGE_QUERY: SearchPageQuery = { quickFilters: '', sortBy: null, sortOrder: null };
 
 const samePageQuery = (a: SearchPageQuery, b: SearchPageQuery) =>
@@ -108,35 +132,97 @@ export class SearchSession {
     pageSize: this.pageSizeSignal(),
   }));
 
+  /**
+   * The request's criteria when the search was last put back to "not searched yet", or `null` once
+   * it runs. Starts as `null`, so everything that does not ask for the prototype's empty start —
+   * the filters drawer, the queue, a deep link — searches as it always did.
+   */
+  private readonly resetCriteria = signal<string | null>(null);
+
+  /**
+   * Whether the search runs. False only after {@link showNotSearched}, until the user runs it ({@link start})
+   * or changes anything in the request: a filter, a quick filter, the sort or the page.
+   */
+  readonly started = computed(() => {
+    const criteria = this.resetCriteria();
+    return criteria === null || criteria !== criteriaKey(this.request());
+  });
+
+  /** Runs the search, even with no keyword and no filter: the prototype's Search button. */
+  start(): void {
+    this.resetCriteria.set(null);
+  }
+
+  /**
+   * Back to "not searched yet", as the prototype opens a search and as its Clear leaves it: no
+   * results listed — only the filters' options are fetched, see {@link filterOptions} — and an
+   * empty state that asks for a keyword or a filter. The filters stay as they are; changing any of
+   * them runs the search again.
+   */
+  showNotSearched(): void {
+    this.resetCriteria.set(criteriaKey(this.request()));
+  }
+
+  /**
+   * Once anything in the request changes after {@link showNotSearched}, the search stays started:
+   * removing the filter again, or going back to what Clear left, shows those results instead of
+   * returning to the empty start. Only another {@link showNotSearched} goes back to it.
+   */
+  private readonly latchStarted = effect(() => {
+    const criteria = this.resetCriteria();
+    if (criteria !== null && criteria !== criteriaKey(this.request()))
+      untracked(() => this.resetCriteria.set(null));
+  });
+
+  /**
+   * While the search waits to be run, the filters still need their options: People, Categories,
+   * Coverage and the like list the buckets of the server's aggregates. So the waiting state asks for
+   * one result and keeps only the aggregates — the page still lists nothing. Without an answer the
+   * menus are empty, as before; the empty state does not depend on it.
+   */
+  private filterOptions(request: SearchQueryParams): Observable<SearchResultsState> {
+    return this.searchService.search({ ...request, pageIndex: 0, pageSize: 1 }).pipe(
+      map((response): SearchResultsState => ({ ...IDLE, aggregations: response.aggregations })),
+      catchError(() => of(IDLE)),
+      startWith(IDLE),
+    );
+  }
+
+  /** The request and whether it runs, read together so one change sends at most one request. */
+  private readonly query = computed(() => ({ request: this.request(), started: this.started() }));
+
   readonly results$: Observable<SearchResultsState> = combineLatest([
-    toObservable(this.request),
+    toObservable(this.query),
     toObservable(this.attempt),
   ]).pipe(
-    switchMap(([request]) =>
-      this.searchService.search(request).pipe(
-        map((response): SearchResultsState => ({
-          status: 'loaded',
-          items: response.items,
-          aggregations: response.aggregations,
-          totalSize: response.totalSize,
-          hasNextPage: response.hasNextPage,
-          error: null,
-        })),
-        catchError((error: unknown) =>
-          of<SearchResultsState>({
-            status: 'failed',
-            items: [],
-            aggregations: {},
-            totalSize: -1,
-            hasNextPage: false,
-            error,
-          }),
-        ),
-        startWith(LOADING),
-      ),
+    switchMap(([{ request, started }]) =>
+      !started
+        ? this.filterOptions(request)
+        : this.searchService.search(request).pipe(
+            map((response): SearchResultsState => ({
+              status: 'loaded',
+              items: response.items,
+              aggregations: response.aggregations,
+              totalSize: response.totalSize,
+              hasNextPage: response.hasNextPage,
+              error: null,
+            })),
+            catchError((error: unknown) =>
+              of<SearchResultsState>({
+                status: 'failed',
+                items: [],
+                aggregations: {},
+                totalSize: -1,
+                hasNextPage: false,
+                error,
+              }),
+            ),
+            startWith(LOADING),
+          ),
     ),
     tap((state) => {
       if (state.status === 'loading') return;
+      this.shared.searchRun.set(state.status !== 'idle');
       this.shared.items.set([...state.items]);
       this.shared.aggregations.set(state.aggregations);
     }),
@@ -249,6 +335,8 @@ export class SearchSession {
         // screen, which `setFilters` alone would not reset.
         this.setPageIndex(0);
         this.setFilters(filters);
+        // Opening a saved search runs it, even with the filters a Clear left on screen.
+        this.start();
         this.shared.keywordSyncVersion.update((version) => version + 1);
       }),
       catchError((error: unknown) => {

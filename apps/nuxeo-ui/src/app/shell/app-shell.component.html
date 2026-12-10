@@ -77,12 +77,7 @@
       -->
       <app-preset-badge satAppHeaderTitle />
 
-      <div
-        #globalSearchContainer
-        class="header-search"
-        satAppHeaderActions
-        (focusout)="onGlobalSearchFocusOut($event)"
-      >
+      <div #globalSearchContainer class="header-search" satAppHeaderActions>
         <div
           class="header-search-input-wrap"
           [class.header-search-filled]="globalSearchTerm().trim().length > 0"
@@ -94,7 +89,6 @@
             class="header-search-input"
             placeholder=" "
             [value]="globalSearchTerm()"
-            (focus)="onGlobalSearchFocus()"
             (click)="!searchExpanded() && onGlobalSearchActivate()"
             (input)="onGlobalSearchInput($any($event.target).value)"
             (keydown.enter)="onGlobalSearchKeydown($event)"
@@ -116,8 +110,8 @@
             <button
               matButton="tonal"
               type="button"
-              (click)="globalSearchTerm() && clearSearchKeywords()"
-              [disabled]="!globalSearchTerm()"
+              (click)="canClearSearch() && clearSearchKeywords()"
+              [disabled]="!canClearSearch()"
               [disabledInteractive]="true"
             >
               {{ 'search.workspace.clear-search' | translate }}
@@ -133,64 +127,6 @@
             >
               <mat-icon svgIcon="x_large" />
             </button>
-          </div>
-        }
-
-        @if (globalSearchOpen()) {
-          <div class="header-search-dropdown">
-            @if (globalSearchLoading()) {
-              <div class="header-search-state">{{ 'shell.search.searching' | translate }}</div>
-            } @else if (globalSearchError()) {
-              <div class="header-search-state">{{ globalSearchError() }}</div>
-            } @else if (globalSearchResults().length === 0) {
-              <div class="header-search-state">{{ 'shell.search.no-results' | translate }}</div>
-            } @else {
-              @for (result of globalSearchResults(); track result.kind + ':' + result.id) {
-                <button
-                  type="button"
-                  class="header-search-option"
-                  (click)="onGlobalSearchSelect(result)"
-                >
-                  @if (result.kind === 'document') {
-                    @if (thumbnailUrl(result); as thumb) {
-                      <img
-                        class="header-search-option-preview"
-                        [src]="thumb"
-                        [alt]="result.displayLabel"
-                      />
-                    } @else {
-                      <span class="header-search-option-preview header-search-option-preview--icon">
-                        <mat-icon [svgIcon]="docTypeIcon(result.kind)" />
-                      </span>
-                    }
-                  } @else {
-                    <span class="header-search-option-avatar">
-                      <mat-icon [svgIcon]="userGroupIcon(result)" />
-                    </span>
-                  }
-                  <span class="header-search-option-meta">
-                    <span class="header-search-option-text" [title]="result.displayLabel">
-                      @for (part of labelHighlightParts(result); track $index) {
-                        @if (part.matched) {
-                          <mark class="header-search-highlight">{{ part.text }}</mark>
-                        } @else {
-                          <span>{{ part.text }}</span>
-                        }
-                      }
-                    </span>
-                    <span class="header-search-option-path">
-                      @for (part of subtextHighlightParts(result); track $index) {
-                        @if (part.matched) {
-                          <mark class="header-search-highlight">{{ part.text }}</mark>
-                        } @else {
-                          <span>{{ part.text }}</span>
-                        }
-                      }
-                    </span>
-                  </span>
-                </button>
-              }
-            }
           </div>
         }
       </div>

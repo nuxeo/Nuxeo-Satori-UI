@@ -250,6 +250,7 @@ interface NxsActionBarView {
     readonly overflow: Signal<readonly NxsToolbarAction[]>;
     readonly ownLabel: Signal<string>;
     readonly ownMoreLabel: Signal<string>;
+    readonly dividersAfter: Signal<ReadonlySet<string>>;
     readonly tooltipOf: (action: NxsToolbarAction) => string;
     readonly extraOf: (action: NxsToolbarAction) => string;
     readonly nameOf: (action: NxsToolbarAction) => string;
@@ -3355,10 +3356,13 @@ interface NxsToolbarAction {
     readonly id: string;
     readonly label: string;
     readonly icon?: string;
+    readonly iconRotation?: 0 | 90 | 180 | 270;
     readonly tooltip?: string | null;
     readonly disabled?: boolean;
     readonly active?: boolean;
     readonly overflow?: boolean;
+    readonly group?: string;
+    readonly pressed?: boolean;
     }
 }
 class NxsTrashListComponent {
@@ -4163,7 +4167,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-321 exported symbol(s).
+322 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5241,7 +5245,9 @@ interface SavedSearchOption {
 class SearchAggregationService {
     readonly keywordRequest: import("@angular/core").WritableSignal<{
     term: string;
+    clear?: boolean;
     } | null>;
+    readonly searchRun: import("@angular/core").WritableSignal<boolean>;
     readonly keywordSyncVersion: import("@angular/core").WritableSignal<number>;
     readonly aggregations: import("@angular/core").WritableSignal<SearchAggregations>;
     readonly items: import("@angular/core").WritableSignal<SearchResultItem[]>;
@@ -5318,7 +5324,13 @@ interface SearchResultItem {
     collectionKey: string;
     tags: string[];
     icon: string;
+    snippet?: SearchResultSnippet;
     }
+}
+type SearchResultSnippet = ReadonlyArray<{
+    readonly text: string;
+    readonly matched: boolean;
+    }>;
 }
 class SearchService {
     suggestFromSuggestersLauncher(searchTerm: string, pageSize?: number): Observable<GlobalSearchSuggestion[]>;

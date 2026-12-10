@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { NUXEO_API_ORIGIN } from '../nuxeo-api.config';
-import { SearchService, type SearchQueryParams } from './search.service';
+import { SearchService, snippetFromHighlights, type SearchQueryParams } from './search.service';
 
 const EXECUTE = '/nuxeo/api/v1/search/pp/default_search/execute';
 
@@ -213,6 +213,74 @@ describe('SearchService', () => {
       expect(request.params.get('quickFilters')).toBe('noFolder,mostRecent');
       expect(request.params.get('currentPageIndex')).toBe('2');
       expect(request.params.get('offset')).toBe('20');
+    });
+  });
+
+  describe('search — the content snippet', () => {
+    it('asks for content highlights with a keyword, and only then', async () => {
+      const keyword = await send({ ecmFulltext: 'contract' });
+      expect(keyword.request.params.get('highlight')).toBe('ecm:binarytext,note:note.fulltext');
+      expect(keyword.request.headers.get('enrichers.document')).toBe('favorites,highlight');
+      const none = await send({});
+      expect(none.request.params.has('highlight')).toBe(false);
+      expect(none.request.headers.get('enrichers.document')).toBe('favorites');
+    });
+
+    it('returns the first highlighted fragment of the file text as the snippet', async () => {
+      const result = firstValueFrom(service.search({ ecmFulltext: 'terms' }));
+      const req = http.expectOne((r) => r.url === EXECUTE);
+      req.flush({
+        ...executeResponse,
+        entries: [
+          {
+            ...executeResponse.entries[0],
+            contextParameters: {
+              highlight: [
+                { field: 'dc:title.fulltext', segments: ['<em>Terms</em>'] },
+                {
+                  field: 'ecm:binarytext',
+                  segments: ['the payment\n <em>terms</em>  are net 30', 'more <em>terms</em>'],
+                },
+              ],
+            },
+          },
+        ],
+      });
+      expect((await result).items[0].snippet).toEqual([
+        { text: 'the payment ', matched: false },
+        { text: 'terms', matched: true },
+        { text: ' are net 30', matched: false },
+      ]);
+    });
+
+    it.each([
+      { name: 'no enricher', value: undefined },
+      { name: 'not a list', value: { field: 'ecm:binarytext' } },
+      { name: 'title only', value: [{ field: 'dc:title.fulltext', segments: ['<em>a</em>'] }] },
+      { name: 'no match marked', value: [{ field: 'ecm:binarytext', segments: ['plain text'] }] },
+      {
+        name: 'malformed entries',
+        value: [null, 3, { field: 1, segments: [] }, { field: 'ecm:binarytext' }],
+      },
+    ])('has no snippet for $name', ({ value }) => {
+      expect(snippetFromHighlights(value)).toBeUndefined();
+    });
+
+    it('prefers the file text, falls back to a note body, and never reads markup but <em>', () => {
+      expect(
+        snippetFromHighlights([
+          { field: 'note:note.fulltext', segments: ['a <b>bold</b> <em>note</em>'] },
+        ]),
+      ).toEqual([
+        { text: 'a <b>bold</b> ', matched: false },
+        { text: 'note', matched: true },
+      ]);
+      expect(
+        snippetFromHighlights([
+          { field: 'note:note.fulltext', segments: ['<em>note</em>'] },
+          { field: 'ecm:binarytext', segments: ['<em>file</em>'] },
+        ]),
+      ).toEqual([{ text: 'file', matched: true }]);
     });
   });
 
