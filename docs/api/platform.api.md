@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-199 exported symbol(s).
+209 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -229,6 +229,10 @@ const NXS_STORYBOARD_ID = "nxs.components.storyboard";
 const NXS_TASK_DETAIL_ID = "nxs.components.taskDetail";
 const NXS_TOAST_DURATION = 4000;
 const NXS_TRASH_LIST_ID = "nxs.components.trashList";
+const NXS_VIEWER_ZOOM_DEFAULT = 100;
+const NXS_VIEWER_ZOOM_MAX: number;
+const NXS_VIEWER_ZOOM_MIN: number;
+const NXS_VIEWER_ZOOM_STEPS: readonly number[];
 interface NxsActionBarInputs {
     readonly actions: InputSignal<readonly NxsToolbarAction[]>;
     readonly label: InputSignal<string>;
@@ -3663,6 +3667,90 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     }, never, never, true, never>;
     }
 }
+class NxsViewerControlsComponent {
+    readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly zoom: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly paged: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly thumbnailsOpen: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly selectedPages: import("@angular/core").InputSignal<readonly number[]>;
+    readonly fullscreen: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
+    readonly zoomChange: import("@angular/core").OutputEmitterRef<number>;
+    readonly rotate: import("@angular/core").OutputEmitterRef<readonly number[]>;
+    readonly thumbnailsToggle: import("@angular/core").OutputEmitterRef<void>;
+    readonly fullscreenToggle: import("@angular/core").OutputEmitterRef<void>;
+    protected readonly count: import("@angular/core").Signal<number>;
+    protected readonly currentPage: import("@angular/core").Signal<number>;
+    protected readonly currentZoom: import("@angular/core").Signal<number>;
+    protected readonly available: import("@angular/core").Signal<NxsViewerControlsAvailability>;
+    protected readonly rotateTargets: import("@angular/core").Signal<readonly number[]>;
+    protected readonly rotateKind: import("@angular/core").Signal<"pages" | "selected-page" | "this-page">;
+    protected readonly ownLabel: import("@angular/core").Signal<string>;
+    protected readonly zoomText: import("@angular/core").Signal<string>;
+    previousPage(): void;
+    nextPage(): void;
+    zoomIn(): void;
+    zoomOut(): void;
+    rotatePages(): void;
+    protected commitPage(field: HTMLInputElement): void;
+    protected commitZoom(field: HTMLInputElement): void;
+    protected resetPage(field: HTMLInputElement): void;
+    protected resetZoom(field: HTMLInputElement): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerControlsComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerControlsComponent, "nxs-viewer-controls", never, {
+    "page": {
+    "alias": "page";
+    "required": false;
+    "isSignal": true;
+    };
+    "pageCount": {
+    "alias": "pageCount";
+    "required": false;
+    "isSignal": true;
+    };
+    "zoom": {
+    "alias": "zoom";
+    "required": false;
+    "isSignal": true;
+    };
+    "paged": {
+    "alias": "paged";
+    "required": false;
+    "isSignal": true;
+    };
+    "thumbnailsOpen": {
+    "alias": "thumbnailsOpen";
+    "required": false;
+    "isSignal": true;
+    };
+    "selectedPages": {
+    "alias": "selectedPages";
+    "required": false;
+    "isSignal": true;
+    };
+    "fullscreen": {
+    "alias": "fullscreen";
+    "required": false;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "pageChange": "pageChange";
+    "zoomChange": "zoomChange";
+    "rotate": "rotate";
+    "thumbnailsToggle": "thumbnailsToggle";
+    "fullscreenToggle": "fullscreenToggle";
+    }, never, never, true, never>;
+    }
+}
+type NxsViewerRotation = 0 | 90 | 180 | 270;
+type NxsViewerRotations = ReadonlyMap<number, NxsViewerRotation>;
 type NxsVocabularyLabel = (directory: string, id: string) => string;
 class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, DoCheck {
     readonly directory: import("@angular/core").InputSignal<string>;
@@ -3767,6 +3855,7 @@ function nxsOfferedRights(visible: readonly string[] | null | undefined, current
 function nxsOpenPublishDialog(dialog: MatDialog, components: ExtensionComponentRegistry, data: NxsPublishDialogData, options?: NxsOpenPublishDialogOptions): Promise<MatDialogRef<unknown, NxsPublishDialogResult> | undefined>;
 function nxsPropertyText(value: unknown): string;
 function nxsRangeOptions(ranges: readonly string[], aggregation: AggregateResult | undefined): NxsFacetOption[];
+function nxsRotateViewerPages(rotations: NxsViewerRotations, pages: readonly number[]): NxsViewerRotations;
 function nxsSameSearchFilters(a: NxsSearchFilters, b: NxsSearchFilters): boolean;
 function nxsSavedParamsToClear(loaded: Readonly<Record<string, unknown>> | null | undefined): Record<string, string>;
 function nxsSearchFiltersFromParams(params: Readonly<Record<string, unknown>> | null | undefined): NxsSearchFilters;
@@ -3781,6 +3870,8 @@ function nxsSearchFiltersToSavedParams(filters: NxsSearchFilters): Record<string
 function nxsTermOptions(aggregation: AggregateResult | undefined, selected: readonly string[]): NxsFacetOption[];
 function nxsToggleFavorite(documents: Pick<DocumentDetailService, 'addToFavorites' | 'removeFromFavorites'>, documentId: string, favorite: boolean): Observable<boolean>;
 function nxsVersionLabel(doc: NuxeoDocument): string;
+function nxsViewerZoomIn(zoom: number): number;
+function nxsViewerZoomOut(zoom: number): number;
 function nxsVisibleText(text: string | null | undefined): string;
 function provideNxsComponents(): EnvironmentProviders;
 function provideNxsTagWrites(): Provider;
@@ -5818,6 +5909,8 @@ class DocumentViewerComponent {
     value: string;
     }[]>;
     readonly zoom: import("@angular/core").WritableSignal<number>;
+    readonly canZoomIn: import("@angular/core").Signal<boolean>;
+    readonly canZoomOut: import("@angular/core").Signal<boolean>;
     readonly rotation: import("@angular/core").WritableSignal<number>;
     readonly fitMode: import("@angular/core").WritableSignal<"real" | "width">;
     readonly transform: import("@angular/core").Signal<string>;
