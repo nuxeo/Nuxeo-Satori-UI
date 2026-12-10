@@ -283,6 +283,9 @@
                     'browse.browse.contents-of' | translate: { name: currentDoc()?.title ?? '' }
                   "
                   [sort]="listSort()"
+                  [activeRow]="true"
+                  [showSelectionMessage]="false"
+                  [selectAllItems]="selectEveryItem"
                   [selectedIds]="listSelectedIds()"
                   [pageIndex]="listPageIndex()"
                   [pageSize]="pageSize()"
@@ -714,13 +717,13 @@
                   </table>
                 </div>
 
-                <mat-paginator
-                  [length]="auditTotalSize()"
-                  [pageSize]="auditPageSize()"
+                <nxs-pager
                   [pageIndex]="auditPageIndex()"
+                  [pageSize]="auditPageSize()"
                   [pageSizeOptions]="[10, 20, 50]"
-                  (page)="onAuditPageChange($event)"
-                  showFirstLastButtons
+                  [totalSize]="auditTotalSize()"
+                  (pageSizeChange)="onAuditPageSize($event)"
+                  (pageChange)="onAuditPageChange($event)"
                 />
               }
             </div>

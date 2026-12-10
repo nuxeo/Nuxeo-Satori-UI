@@ -1,8 +1,11 @@
 <div class="selection-topbar" [class.selection-topbar--clear-only]="clearOnly()">
   <div class="topbar-left">
     <span class="selected-label">{{
-      (selectedCount() === 1 ? 'common.count.all-selected-one' : 'common.count.all-selected-many')
-        | translate: { count: selectedCount() }
+      message() ??
+        ((selectedCount() === 1
+          ? 'common.count.all-selected-one'
+          : 'common.count.all-selected-many'
+        ) | translate: { count: selectedCount() })
     }}</span>
     @if (!clearOnly()) {
       <button mat-button type="button" class="clear-btn" (click)="openSelectionPopup()">
@@ -67,13 +70,18 @@
     </div>
 
     <div class="selection-popup-body">
-      @for (item of selectedItems(); track item.id) {
+      @for (item of popupItems(); track item.id) {
         <div class="selection-item">
           <nxs-thumbnail class="selection-item-preview" [documentId]="item.id">
             <span class="selection-item-preview selection-item-preview--placeholder"></span>
           </nxs-thumbnail>
           <span class="selection-item-name">{{ item.name }}</span>
         </div>
+      }
+      @if (popupHasMore()) {
+        <button mat-button type="button" class="selection-popup-more" (click)="showMoreItems()">
+          {{ 'shared-ui.selection-topbar.show-more' | translate }}
+        </button>
       }
     </div>
   </div>

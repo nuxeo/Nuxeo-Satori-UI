@@ -168,13 +168,13 @@
   }
 
   @if (total() > 0) {
-    <mat-paginator
-      [length]="total()"
-      [pageSize]="size()"
+    <nxs-pager
       [pageIndex]="pageIndex()"
+      [pageSize]="size()"
       [pageSizeOptions]="[10, 20, 50]"
-      showFirstLastButtons
-      (page)="paged($event)"
+      [totalSize]="total()"
+      (pageSizeChange)="chosenPageSize.set($event)"
+      (pageChange)="pageIndex.set($event)"
     />
   }
 </div>

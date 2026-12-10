@@ -4,6 +4,7 @@
     [selectedCount]="selectionService.selectedCount()"
     [selectedItems]="selectionService.selectedItems()"
     [clearOnly]="selectionService.clearOnlyMode()"
+    [message]="selectionMessage.message()"
     (cleared)="selectionService.clear()"
   />
 }
