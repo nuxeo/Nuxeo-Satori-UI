@@ -2406,6 +2406,8 @@ class NxsProfileFlyoutComponent {
     readonly copyResult: import("@angular/core").OutputEmitterRef<NxsProfileCopyResult>;
     protected readonly panelId: string;
     protected readonly status: import("@angular/core").WritableSignal<ProfileStatus | null>;
+    protected readonly panelTop: import("@angular/core").WritableSignal<number | null>;
+    protected readonly panelMaxHeight: import("@angular/core").Signal<string | null>;
     protected readonly shownInitials: import("@angular/core").Signal<string>;
     protected readonly isDark: import("@angular/core").Signal<boolean>;
     constructor();
