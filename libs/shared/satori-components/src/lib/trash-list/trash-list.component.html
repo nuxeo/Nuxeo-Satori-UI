@@ -3,15 +3,18 @@
     class="nxs-trash-list__selection"
     [attr.aria-label]="'satori-components.trash-list.selection' | translate"
   >
-    <span class="nxs-trash-list__selection-count">{{
-      (selectedCount() === 1
-        ? 'satori-components.trash-list.selected-one'
-        : 'satori-components.trash-list.selected-many'
-      ) | translate: { count: selectedCount() }
-    }}</span>
-    <button mat-button type="button" (click)="clearSelection()">
-      {{ 'satori-components.trash-list.clear-selection' | translate }}
-    </button>
+    <!-- With more than one page the list says what is selected, and offers Clear selection. -->
+    @if (!listShowsMessage()) {
+      <span class="nxs-trash-list__selection-count">{{
+        (selectedCount() === 1
+          ? 'satori-components.trash-list.selected-one'
+          : 'satori-components.trash-list.selected-many'
+        ) | translate: { count: selectedCount() }
+      }}</span>
+      <button mat-button type="button" (click)="clearSelection()">
+        {{ 'satori-components.trash-list.clear-selection' | translate }}
+      </button>
+    }
     <span class="nxs-trash-list__spacer"></span>
     <button
       mat-flat-button
@@ -142,11 +145,14 @@
       [sort]="sort()"
       [selectedIds]="selectedIds()"
       (selectedIdsChange)="writeSelection($event)"
-      [activatable]="activatable()"
-      [activeId]="activeId()"
-      (activeIdChange)="writeActive($event)"
+      [activeRow]="activatable()"
+      (activeRowChange)="writeActive($event?.uid ?? null)"
       [pageIndex]="pageIndex()"
-      [pageSize]="pageSize()"
+      [pageSize]="size()"
+      [pageSizeOptions]="pageSizes.options"
+      (pageSizeChange)="setSize($event)"
+      [folderOpens]="folderOpens"
+      [selectAllItems]="selectEveryItem"
       [totalSize]="totalSize()"
       [hasNextPage]="hasNextPage()"
       [loading]="loading()"
@@ -305,7 +311,9 @@
 @if (view() !== 'table' && !error()) {
   <nxs-pager
     [pageIndex]="pageIndex()"
-    [pageSize]="pageSize()"
+    [pageSize]="size()"
+    [pageSizeOptions]="pageSizes.options"
+    (pageSizeChange)="setSize($event)"
     [itemCount]="documents().length"
     [totalSize]="totalSize()"
     [hasNextPage]="hasNextPage()"

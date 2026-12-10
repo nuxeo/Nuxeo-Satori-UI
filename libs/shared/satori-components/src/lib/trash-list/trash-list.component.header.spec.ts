@@ -47,6 +47,7 @@ type Internals = {
   restore(docs: readonly NuxeoDocument[]): void;
   purge(docs: readonly NuxeoDocument[]): void;
   documents(): readonly NuxeoDocument[];
+  goToPage(index: number): void;
 };
 
 describe('NxsTrashListComponent for a page header', () => {
@@ -132,10 +133,15 @@ describe('NxsTrashListComponent for a page header', () => {
       expect(handler).toHaveBeenCalledTimes(1);
     });
 
-    it('drops checked ids a new page no longer holds, and says so', async () => {
+    it('keeps the selection across pages (NXSAT-865), and ends it with another search, saying so', async () => {
       const handler = vi.fn();
       await create({ selectedIds: ['uid-1', 'uid-3'], selectionHandler: handler });
-      searchTrash.mockReturnValue(of(page([doc(1), doc(2)])));
+      searchTrash.mockReturnValue(of(page([doc(4), doc(5)])));
+      internals().goToPage(1);
+      await render();
+      expect(fixture.componentInstance.selectedIds()).toEqual(['uid-1', 'uid-3']);
+      expect(handler).not.toHaveBeenCalled();
+
       fixture.componentRef.setInput('filters', {
         fullText: 'x',
         path: '/',
@@ -143,7 +149,7 @@ describe('NxsTrashListComponent for a page header', () => {
         sizeRanges: [],
       });
       await render();
-      expect(handler).toHaveBeenLastCalledWith(['uid-1']);
+      expect(handler).toHaveBeenLastCalledWith([]);
     });
   });
 
@@ -183,15 +189,28 @@ describe('NxsTrashListComponent for a page header', () => {
       await create({ activatable: true, activeHandler: active });
       row(0).click();
       await render();
-      internals().setSelected('uid-3', true);
+      expect(active).toHaveBeenLastCalledWith('uid-1');
+      // The user ticks a row in the table: the selection is what the page acts on now.
+      row(2).querySelector<HTMLInputElement>('mat-checkbox input')!.click();
       await render();
       expect(active).toHaveBeenLastCalledWith(null);
+      expect(fixture.componentInstance.selectedIds()).toEqual(['uid-3']);
     });
 
-    it('opens a clicked row as before when not activatable', async () => {
+    it('has an active row by default, as the list has had since NXSAT-865', async () => {
       const opened = vi.fn();
       const active = vi.fn();
-      await create({ openHandler: opened, activeHandler: active });
+      await create({ activeHandler: active, openHandler: opened });
+      row(0).click();
+      await render();
+      expect(active).toHaveBeenLastCalledWith('uid-1');
+      expect(opened).not.toHaveBeenCalled();
+    });
+
+    it('opens a clicked row when activatable is turned off', async () => {
+      const opened = vi.fn();
+      const active = vi.fn();
+      await create({ activatable: false, openHandler: opened, activeHandler: active });
       row(0).click();
       await render();
       expect(opened).toHaveBeenCalledWith(doc(1));
@@ -230,7 +249,20 @@ describe('NxsTrashListComponent for a page header', () => {
       expect(second).toHaveBeenLastCalledWith(null);
     });
 
-    it('does nothing for ids none of which is on the page', async () => {
+    it('reaches a document checked on an earlier page (NXSAT-865)', async () => {
+      let control: NxsTrashListControl | null = null;
+      await create({ controlHandler: (c: NxsTrashListControl | null) => (control = c) });
+      searchTrash.mockReturnValue(of(page([doc(4), doc(5)])));
+      internals().goToPage(1);
+      await render();
+      expect(titles()).toEqual(['Note 4', 'Note 5']);
+
+      control!.restore(['uid-2', 'uid-4']);
+      await render();
+      expect(restoreDocument.mock.calls.map(([uid]) => uid).sort()).toEqual(['uid-2', 'uid-4']);
+    });
+
+    it('does nothing for ids the list has never shown', async () => {
       let control: NxsTrashListControl | null = null;
       await create({ controlHandler: (c: NxsTrashListControl | null) => (control = c) });
       control!.restore([]);

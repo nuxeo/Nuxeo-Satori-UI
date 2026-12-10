@@ -1,3 +1,4 @@
+import { NxsPagerComponent } from '../pager/pager.component';
 import { NxsDateInputComponent } from '../date-input/date-input.component';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
@@ -5,7 +6,6 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, type Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
@@ -117,7 +117,7 @@ function readable(entry: DirectoryEntry, fallback: (id: string) => string): stri
     FormsModule,
     MatFormFieldModule,
     MatInputModule,
-    MatPaginatorModule,
+    NxsPagerComponent,
     MatSelectModule,
     MatSortModule,
     MatTableModule,
@@ -160,7 +160,7 @@ export class NxsDocumentHistoryComponent {
     order: 'desc',
   });
   protected readonly pageIndex = signal(0);
-  private readonly chosenPageSize = signal<number | null>(null);
+  protected readonly chosenPageSize = signal<number | null>(null);
   protected readonly size = computed(() => this.chosenPageSize() ?? this.pageSize());
   private readonly retries = signal(0);
 
@@ -274,11 +274,6 @@ export class NxsDocumentHistoryComponent {
       by && event.direction ? { by, order: event.direction } : { by: 'eventDate', order: 'desc' },
     );
     this.pageIndex.set(0);
-  }
-
-  protected paged(event: PageEvent): void {
-    this.chosenPageSize.set(event.pageSize);
-    this.pageIndex.set(event.pageIndex);
   }
 
   protected retry(): void {

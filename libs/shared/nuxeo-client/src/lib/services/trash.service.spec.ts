@@ -42,6 +42,40 @@ describe('TrashService', () => {
     return query;
   }
 
+  describe('permanentlyDelete', () => {
+    it('deletes a document that is still in the trash', () => {
+      let done = false;
+      service.permanentlyDelete('doc-1').subscribe(() => (done = true));
+
+      httpMock.expectOne((r) => r.method === 'GET').flush({ uid: 'doc-1', isTrashed: true });
+      httpMock.expectOne((r) => r.method === 'DELETE').flush(null);
+
+      expect(done).toBe(true);
+    });
+
+    it('leaves a document alone that was restored since it was selected', () => {
+      let failure: unknown = null;
+      service.permanentlyDelete('doc-1').subscribe({ error: (e: unknown) => (failure = e) });
+
+      httpMock.expectOne((r) => r.method === 'GET').flush({ uid: 'doc-1', isTrashed: false });
+
+      httpMock.expectNone((r) => r.method === 'DELETE');
+      expect((failure as Error).message).toContain('no longer in the trash');
+    });
+
+    it('does not delete when the document cannot be read', () => {
+      let failed = false;
+      service.permanentlyDelete('doc-1').subscribe({ error: () => (failed = true) });
+
+      httpMock
+        .expectOne((r) => r.method === 'GET')
+        .flush('gone', { status: 404, statusText: 'Not Found' });
+
+      httpMock.expectNone((r) => r.method === 'DELETE');
+      expect(failed).toBe(true);
+    });
+  });
+
   describe('searchTrash escapes every user-supplied literal', () => {
     it('escapes an apostrophe in the full-text term', () => {
       service.searchTrash({ fullText: "O'Brien" }).subscribe();

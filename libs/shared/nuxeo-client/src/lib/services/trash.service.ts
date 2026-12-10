@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, map } from 'rxjs';
+import { Observable, map, switchMap, throwError } from 'rxjs';
 
 import { NuxeoDocument, NuxeoDocumentList } from '../models/document.model';
 import { escapeNxqlLiteral } from '../utils/nxql.utils';
@@ -97,8 +97,23 @@ export class TrashService {
     });
   }
 
+  /**
+   * Deletes a document for good, but only while it is still in the trash. A selection can outlive
+   * the state it was made in (the document was restored in another tab, or by someone else), and
+   * deleting it then would destroy a live document, so the document is read first and a document
+   * that is no longer trashed is left alone and reported as an error.
+   */
   permanentlyDelete(uid: string): Observable<void> {
-    return this.http.delete<void>(this.api.apiUrl(`/nuxeo/api/v1/id/${uid}`));
+    const url = this.api.apiUrl(`/nuxeo/api/v1/id/${uid}`);
+    return this.http
+      .get<NuxeoDocument>(url)
+      .pipe(
+        switchMap((doc) =>
+          doc.isTrashed === true
+            ? this.http.delete<void>(url)
+            : throwError(() => new Error('The document is no longer in the trash')),
+        ),
+      );
   }
 
   saveSearch(title: string, params: Record<string, unknown>): Observable<SavedSearch> {

@@ -74,13 +74,14 @@ outputs.
 ### In a page whose header has the actions
 
 The application's `/trash` page offers Restore and Delete permanently in its own header, for the
-checked rows or the active row (NXSAT-883). It binds four more inputs, all optional and all off by
-default, so a host that sets none of them gets the list as before:
+checked rows or the active row (NXSAT-883). It binds these inputs, all optional, so a host that
+sets none of them gets the list as before:
 
 - `selectedIds`, two-way (`[(selectedIds)]`), with `selectionHandler` for a host rendering by ID;
-- `activatable`, with `activeId` (two-way) and `activeHandler`: a click on a table row makes it the
-  active row rather than opening it, as `nxs-document-list`'s `activatable` does — its name still
-  opens it. The grid and list views have no active row;
+- `activatable`, on by default, read with `(activeIdChange)` or `activeHandler`: a click on a table
+  row makes it the active row rather than opening it, as `nxs-document-list`'s `activeRow` does —
+  its name still opens it. `[activatable]="false"` turns it off. The grid and list views have no
+  active row;
 - `hideSelectionBar`, which leaves the list's own selection bar out;
 - `controlHandler`, called with an `NxsTrashListControl` — `restore(ids)` and `purge(ids)` — so the
   header runs the list's own actions, with the same Undo, confirmation and failure handling.

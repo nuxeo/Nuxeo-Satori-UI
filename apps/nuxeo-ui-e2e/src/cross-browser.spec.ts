@@ -52,13 +52,43 @@ test.describe('cross-engine behaviour', () => {
   test('dates render on every listing surface, with no Invalid Date or NaN', async ({
     signedIn: page,
   }) => {
+    // The three shapes a date takes on screen: `2026-08-24`, `8/24/2026` and `Aug 24, 2026`.
+    const DATE =
+      /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}\b/;
     for (const route of ['/#/browse', '/#/search']) {
       await page.goto(route, { waitUntil: 'networkidle' });
       // Search opens empty, as in the prototype, until the user runs it: Enter in the header
       // field searches on the filters alone.
       if (route === '/#/search') await page.locator('#global-header-search-input').press('Enter');
-      await page.waitForTimeout(1500);
-      const body = await page.locator('body').innerText();
+      // Wait for rows to arrive rather than for a fixed 1.5s: the default search is a real query
+      // and takes several seconds, so a fixed wait read the spinner as "no dates". The route's own
+      // page element has to show them, because after a same-document hash navigation the previous
+      // route's text stays in the DOM for a moment; and the body is read in the same poll that sees
+      // them, because the search list can redraw (spinner again) between a wait and a later read.
+      // A listing that never shows a date (and, for Search, its result count) fails here, with the
+      // poll's own message: it is the one assertion that the routed listing itself has content.
+      const selector = route === '/#/search' ? 'lib-search' : 'lib-browse';
+      let body = '';
+      await expect
+        .poll(
+          async () => {
+            const own = await page
+              .locator(selector)
+              .innerText()
+              .catch(() => '');
+            body = await page.locator('body').innerText();
+            return (
+              DATE.test(own) &&
+              (route !== '/#/search' || /\d+ results?/.test(own)) &&
+              DATE.test(body)
+            );
+          },
+          {
+            timeout: 30_000,
+            message: `${route}: the listing never showed a date${route === '/#/search' ? ' and its result count' : ''}`,
+          },
+        )
+        .toBe(true);
 
       // Presence FIRST. The original version asserted only the absence of `Invalid Date` and
       // `NaN`, and the bogus-credentials sensitivity run caught it passing on both engines: with
@@ -70,10 +100,7 @@ test.describe('cross-engine behaviour', () => {
       // out of scope here — noted rather than silently accommodated — but a pattern matching only
       // one of them would make this spec vacuous on the other surface, which is the defect it was
       // just fixed for.
-      const dates =
-        body.match(
-          /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4}\b/g,
-        ) ?? [];
+      const dates = body.match(new RegExp(DATE.source, 'g')) ?? [];
       expect(
         dates.length,
         `${route} rendered no date at all, so there is nothing to check for parse failures`,

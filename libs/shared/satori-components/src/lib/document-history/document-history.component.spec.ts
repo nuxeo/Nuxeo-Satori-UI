@@ -203,7 +203,7 @@ describe('NxsDocumentHistoryComponent', () => {
   });
 
   it('filters by action on the server, from the first page', async () => {
-    el().querySelector<HTMLButtonElement>('.mat-mdc-paginator-navigation-next')?.click();
+    el().querySelector<HTMLButtonElement>('.nxs-pager__next')?.click();
     await settle();
     expect(lastCall()[2]).toBe(1);
     await choose('Performed action', 'Document locked');
@@ -254,8 +254,8 @@ describe('NxsDocumentHistoryComponent', () => {
   });
 
   it('pages through every entry on the server', async () => {
-    expect(el().querySelector('.mat-mdc-paginator-range-label')?.textContent).toContain('45');
-    el().querySelector<HTMLButtonElement>('.mat-mdc-paginator-navigation-next')?.click();
+    expect(el().querySelector('.nxs-pager__range')?.textContent).toContain('45');
+    el().querySelector<HTMLButtonElement>('.nxs-pager__next')?.click();
     await settle();
     expect(lastCall().slice(1, 3)).toEqual([20, 1]);
   });
