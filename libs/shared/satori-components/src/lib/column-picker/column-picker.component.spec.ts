@@ -195,11 +195,42 @@ describe('NxsColumnPickerComponent', () => {
 
   it('discards pending changes on Escape and emits dismiss, not apply', async () => {
     await click(checkbox('Author'));
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    checkbox('Author').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await render();
     expect(host.dismissed).toBe(1);
     expect(host.applied).toEqual([]);
     expect(panel()).toBeNull();
+  });
+
+  it('consumes Escape before ancestor navigation handlers run', async () => {
+    let bubbled = false;
+    el().addEventListener('keydown', () => {
+      bubbled = true;
+    });
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    checkbox('Author').dispatchEvent(event);
+    await render();
+    expect(event.defaultPrevented).toBe(true);
+    expect(bubbled).toBe(false);
+    expect(host.dismissed).toBe(1);
+  });
+
+  it('ignores Escape during composition or when a child consumed it', async () => {
+    checkbox('Author').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }),
+    );
+    const consumed = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    consumed.preventDefault();
+    checkbox('Author').dispatchEvent(consumed);
+    await render();
+    expect(host.dismissed).toBe(0);
+    expect(panel()).not.toBeNull();
   });
 
   it('discards pending changes on a backdrop click', async () => {
@@ -211,7 +242,9 @@ describe('NxsColumnPickerComponent', () => {
 
   it('opens fresh from the host’s state after a discarded edit', async () => {
     await click(checkbox('Author'));
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    checkbox('Author').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await render();
     host.open.set(true);
     await render();

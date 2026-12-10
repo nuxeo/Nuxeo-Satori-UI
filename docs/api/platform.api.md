@@ -253,6 +253,7 @@ interface NxsActionBarView {
     readonly overflow: Signal<readonly NxsToolbarAction[]>;
     readonly ownLabel: Signal<string>;
     readonly ownMoreLabel: Signal<string>;
+    readonly dividersAfter: Signal<ReadonlySet<string>>;
     readonly tooltipOf: (action: NxsToolbarAction) => string;
     readonly extraOf: (action: NxsToolbarAction) => string;
     readonly nameOf: (action: NxsToolbarAction) => string;
@@ -563,12 +564,12 @@ class NxsAssetFacetsDrawerComponent {
     }
 }
 class NxsAssetGridComponent {
-    readonly assets: import("@angular/core").InputSignal<readonly NxsAssetCard[]>;
-    readonly selectedIds: import("@angular/core").InputSignal<readonly string[] | ReadonlySet<string>>;
+    readonly assets: InputSignal<readonly NxsAssetCard[]>;
+    readonly selectedIds: InputSignal<readonly string[] | ReadonlySet<string>>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
-    readonly label: import("@angular/core").InputSignal<string>;
-    readonly openHandler: import("@angular/core").InputSignal<((asset: NxsAssetCard) => void) | null>;
-    readonly selectionToggleHandler: import("@angular/core").InputSignal<((id: string) => void) | null>;
+    readonly label: InputSignal<string>;
+    readonly openHandler: InputSignal<((asset: NxsAssetCard) => void) | null>;
+    readonly selectionToggleHandler: InputSignal<((id: string) => void) | null>;
     readonly assetOpen: import("@angular/core").OutputEmitterRef<NxsAssetCard>;
     readonly selectionToggle: import("@angular/core").OutputEmitterRef<string>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
@@ -894,6 +895,7 @@ class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
     protected reset(): void;
     protected commit(): void;
     protected cancel(): void;
+    protected onEscape(event: Event): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsColumnPickerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsColumnPickerComponent, "nxs-column-picker", never, {
     "columns": {
@@ -973,7 +975,7 @@ class NxsCommentsComponent {
     protected submitReply(parent: NuxeoComment): void;
     protected choose(action: 'delete' | 'edit', comment: NuxeoComment, parent: NuxeoComment | null): void;
     protected menuClosed(): void;
-    protected cancelEdit(): void;
+    protected cancelEdit(restoreFocus?: boolean): void;
     protected saveEdit(comment: NuxeoComment, parent: NuxeoComment | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsCommentsComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsCommentsComponent, "nxs-comments", never, {
@@ -3239,10 +3241,13 @@ interface NxsToolbarAction {
     readonly id: string;
     readonly label: string;
     readonly icon?: string;
+    readonly iconRotation?: 0 | 90 | 180 | 270;
     readonly tooltip?: string | null;
     readonly disabled?: boolean;
     readonly active?: boolean;
     readonly overflow?: boolean;
+    readonly group?: string;
+    readonly pressed?: boolean;
     }
 }
 class NxsTrashListComponent {
@@ -4134,7 +4139,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-321 exported symbol(s).
+322 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5212,7 +5217,9 @@ interface SavedSearchOption {
 class SearchAggregationService {
     readonly keywordRequest: import("@angular/core").WritableSignal<{
     term: string;
+    clear?: boolean;
     } | null>;
+    readonly searchRun: import("@angular/core").WritableSignal<boolean>;
     readonly keywordSyncVersion: import("@angular/core").WritableSignal<number>;
     readonly aggregations: import("@angular/core").WritableSignal<SearchAggregations>;
     readonly items: import("@angular/core").WritableSignal<SearchResultItem[]>;
@@ -5289,7 +5296,13 @@ interface SearchResultItem {
     collectionKey: string;
     tags: string[];
     icon: string;
+    snippet?: SearchResultSnippet;
     }
+}
+type SearchResultSnippet = ReadonlyArray<{
+    readonly text: string;
+    readonly matched: boolean;
+    }>;
 }
 class SearchService {
     suggestFromSuggestersLauncher(searchTerm: string, pageSize?: number): Observable<GlobalSearchSuggestion[]>;

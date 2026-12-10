@@ -2842,7 +2842,9 @@
       "state": "State",
       "subjects": "Subjects",
       "type": "Type",
-      "version": "Version"
+      "version": "Version",
+      "label": "Label",
+      "size": "Size"
     },
     "filter": {
       "last-month": "Last month",
@@ -2908,7 +2910,9 @@
       "share": "Share",
       "state": "State",
       "table-view": "Table view",
-      "title": "Title"
+      "title": "Title",
+      "no-results-hint": "No results match your keywords and filters. Try fewer keywords or reset the filters.",
+      "not-searched": "Enter a keyword and apply filters to show search results."
     },
     "search-filters": "Search Filters",
     "search-filters-drawer": {
@@ -2976,7 +2980,24 @@
       "clear-selection": "Clear selection",
       "selection-failed": "Could not select all results. Please try again.",
       "results-for": "{{count}} results found for “{{query}}”",
-      "result-for": "{{count}} result found for “{{query}}”"
+      "result-for": "{{count}} result found for “{{query}}”",
+      "results-found": "{{count}} results found",
+      "result-found": "{{count}} result found",
+      "across-pages": ", across {{pages}} pages",
+      "select-to-see-actions": "Click a result or select results to see actions.",
+      "selected-all": "All {{count}} results selected across {{pages}} pages.",
+      "selected-page": "{{count}} results selected on this page (Page {{page}} of {{pages}}).",
+      "selected-one": "{{count}} result selected.",
+      "selected-many": "{{count}} results selected.",
+      "select-page-meta": "{{count}} results · Page {{page}} of {{pages}}",
+      "select-all-meta": "{{count}} results · All {{pages}} pages",
+      "scope-note": "The checkbox selects this page only.",
+      "skip-to-pagination": "Skip to pagination",
+      "results-label": "Search results",
+      "selected-all-unknown": "All {{count}} results selected.",
+      "selected-page-unknown": "{{count}} results selected on this page (Page {{page}}).",
+      "select-page-meta-unknown": "{{count}} results · Page {{page}}",
+      "select-all-meta-unknown": "Every page"
     }
   },
   "settings": {

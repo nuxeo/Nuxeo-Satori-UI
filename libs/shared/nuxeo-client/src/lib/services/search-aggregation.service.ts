@@ -3,8 +3,17 @@ import type { SearchAggregations, SearchResultItem } from '../models/search.mode
 
 @Injectable({ providedIn: 'root' })
 export class SearchAggregationService {
-  /** Header submissions are consumed by the search page's existing search session. */
-  readonly keywordRequest = signal<{ term: string } | null>(null);
+  /**
+   * Header submissions are consumed by the search page's existing search session. `clear` is the
+   * header's Clear: the keywords go and the page returns to its "not searched yet" state instead of
+   * running an empty search.
+   */
+  readonly keywordRequest = signal<{ term: string; clear?: boolean } | null>(null);
+  /**
+   * Whether the search page has run its search (with or without a keyword), rather than waiting in
+   * its "not searched yet" state. The header offers Clear while it is true, even with no keyword.
+   */
+  readonly searchRun = signal(false);
   /** Explicit reset/open actions resynchronize keyword drafts even if the applied term is unchanged. */
   readonly keywordSyncVersion = signal(0);
   readonly aggregations = signal<SearchAggregations>({});
