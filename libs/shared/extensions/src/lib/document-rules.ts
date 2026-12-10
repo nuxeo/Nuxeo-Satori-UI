@@ -118,4 +118,12 @@ export const DOCUMENT_RULE_EVALUATORS: Readonly<Record<string, ExtensionRuleEval
   /** Every selected document is removable — gates bulk delete. */
   'app.rules.canRemoveSelection': (context) =>
     context.selection.length > 0 && context.selection.every(canRemoveDocument),
+  /**
+   * Every selected document is in the trash — the several-target counterpart of `isTrashed`, which
+   * reads the one focused document. Only a surface that publishes the selection's documents can
+   * make it true: the Trash page's header does (NXSAT-883); everywhere else `selection` is empty and
+   * it answers `false`.
+   */
+  'app.rules.isTrashedSelection': (context) =>
+    context.selection.length > 0 && context.selection.every(isTrashedDocument),
 };

@@ -85,6 +85,7 @@ describe('NxsTrashListComponent', () => {
     typeof vi.fn<(params: TrashSearchParams) => Observable<NuxeoDocumentList>>
   >;
   let restoreDocument: ReturnType<typeof vi.fn<(uid: string) => Observable<unknown>>>;
+  let moveToTrash: ReturnType<typeof vi.fn<(uid: string) => Observable<unknown>>>;
   let permanentlyDelete: ReturnType<typeof vi.fn<(uid: string) => Observable<void>>>;
   let confirmResult: true | undefined;
   let dialogOpen: ReturnType<typeof vi.fn>;
@@ -109,6 +110,7 @@ describe('NxsTrashListComponent', () => {
   beforeEach(async () => {
     searchTrash = vi.fn(() => of(page([doc(1), doc(2), doc(3)])));
     restoreDocument = vi.fn(() => of({}));
+    moveToTrash = vi.fn(() => of({}));
     permanentlyDelete = vi.fn(() => of(undefined));
     confirmResult = true;
     dialogOpen = vi.fn(() => ({ afterClosed: () => of(confirmResult) }));
@@ -118,7 +120,10 @@ describe('NxsTrashListComponent', () => {
       imports: [NxsTrashListComponent],
       providers: [
         provideZonelessChangeDetection(),
-        { provide: TrashService, useValue: { searchTrash, restoreDocument, permanentlyDelete } },
+        {
+          provide: TrashService,
+          useValue: { searchTrash, restoreDocument, moveToTrash, permanentlyDelete },
+        },
         { provide: MatDialog, useValue: { open: dialogOpen } },
         {
           provide: DocumentDetailService,
@@ -323,7 +328,10 @@ describe('NxsTrashListComponent', () => {
       internals().onRowAction({ action: { id: 'restore', label: 'Restore' }, document: doc(2) });
       await render();
       expect(restoreDocument).toHaveBeenCalledWith('uid-2');
-      expect(toastShow).toHaveBeenCalledWith('Restored "Note 2".');
+      expect(toastShow).toHaveBeenCalledWith(
+        'Restored “Note 2” to its original location.',
+        expect.objectContaining({ dismissible: false }),
+      );
       expect(searchTrash.mock.calls).toHaveLength(before + 1);
       expect(el().querySelectorAll('tr.nxs-document-list__row')).toHaveLength(2);
       expect(el().querySelector('.nxs-trash-list__count')?.textContent).toContain(
@@ -541,7 +549,10 @@ describe('NxsTrashListComponent', () => {
       internals().toggleAll(true);
       internals().restore([doc(1), doc(2)]);
       await render();
-      expect(toastShow).toHaveBeenCalledWith('Restored 2 documents.');
+      expect(toastShow).toHaveBeenCalledWith(
+        '2 items restored to their original locations.',
+        expect.objectContaining({ dismissible: false }),
+      );
     });
   });
 
@@ -555,10 +566,15 @@ describe('NxsTrashListComponent', () => {
           title: 'Delete permanently',
           message: 'Delete "Note 1" permanently? This cannot be undone.',
           confirmLabel: 'Delete permanently',
+          acknowledgement: 'I understand this cannot be undone.',
+          destructive: true,
         },
+        width: '480px',
       });
       expect(permanentlyDelete).toHaveBeenCalledWith('uid-1');
-      expect(toastShow).toHaveBeenCalledWith('Deleted "Note 1" permanently.');
+      expect(toastShow).toHaveBeenCalledWith('Permanently deleted “Note 1”.', {
+        dismissible: false,
+      });
     });
 
     it('sends nothing when the user cancels', async () => {
@@ -601,7 +617,9 @@ describe('NxsTrashListComponent', () => {
       await create();
       internals().purge([doc(1), doc(2)]);
       await render();
-      expect(toastShow).toHaveBeenCalledWith('Deleted 2 documents permanently.');
+      expect(toastShow).toHaveBeenCalledWith('Permanently deleted 2 items.', {
+        dismissible: false,
+      });
     });
 
     it('does nothing for a document already in flight', async () => {

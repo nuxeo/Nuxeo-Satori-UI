@@ -1,3 +1,12 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+import type { NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+
+import { AppExtensionsService } from './app-extensions.service';
+import { DOCUMENT_RULE_EVALUATORS } from './document-rules';
+import { EMPTY_EXTENSION_RULE_CONTEXT, type ExtensionRuleContext } from './extension-rules';
 import {
   PACKAGED_HEADER_ACTION_GROUPS,
   PACKAGED_HEADER_ACTIONS,
@@ -18,11 +27,12 @@ describe('PACKAGED_HEADER_ACTIONS', () => {
     expect(Object.keys(PACKAGED_HEADER_ACTION_GROUPS).sort()).toEqual([...ids].sort());
   });
 
-  it('keeps the four icon actions in the row and every other entry in More', () => {
+  it('keeps the five icon actions in the row, Restore first, and every other entry in More', () => {
     const inline = PACKAGED_HEADER_ACTIONS.filter((action) => !action.overflow)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .map((action) => action.id);
     expect(inline).toEqual([
+      'app.headerActions.restore',
       'app.headerActions.copyLink',
       'app.headerActions.addToCollection',
       'app.headerActions.preview',
@@ -87,5 +97,160 @@ describe('headerActionGroups', () => {
       undefined,
       'manage',
     ]);
+  });
+});
+
+/**
+ * NXSAT-883: the same slot in the Trash. What each packaged entry does for trashed targets, one and
+ * several, and that Browse's targets see exactly the set they saw before.
+ */
+describe('PACKAGED_HEADER_ACTIONS on trashed and live targets', () => {
+  const ALL_PERMISSIONS = ['Read', 'ReadWrite', 'Write', 'WriteVersion', 'Remove', 'Everything'];
+
+  function document(uid: string, extra: Partial<NuxeoDocument> = {}): NuxeoDocument {
+    return {
+      'entity-type': 'document',
+      uid,
+      title: uid,
+      type: 'File',
+      path: `/ws/${uid}`,
+      facets: ['Versionable', 'Publishable', 'Downloadable'],
+      isTrashed: false,
+      properties: { 'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf' } },
+      contextParameters: { permissions: ALL_PERMISSIONS },
+      ...extra,
+    } as NuxeoDocument;
+  }
+
+  let service: AppExtensionsService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AppConfigService, useValue: { manifest: signal({ extensionLayers: [] }) } },
+      ],
+    });
+    service = TestBed.inject(AppExtensionsService);
+    TestBed.tick();
+  });
+
+  /** The ids the slot shows for this context, in order. */
+  const shown = (context: Partial<ExtensionRuleContext>): string[] =>
+    [...PACKAGED_HEADER_ACTIONS]
+      .filter((action) =>
+        service.evaluateRule(action.rule, { ...EMPTY_EXTENSION_RULE_CONTEXT, ...context }),
+      )
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((action) => action.id.replace('app.headerActions.', ''));
+
+  it('offers one trashed target Restore and Delete permanently, and nothing else', () => {
+    const trashed = document('t1', { isTrashed: true });
+    expect(shown({ document: trashed, selection: [trashed], selectionCount: 1 })).toEqual([
+      'restore',
+      'deletePermanently',
+    ]);
+    // Published without `selection`, as a host that only knows the focused document would.
+    expect(shown({ document: trashed, selectionCount: 1 })).toEqual([
+      'restore',
+      'deletePermanently',
+    ]);
+  });
+
+  it('offers several trashed targets the same two, through the selection’s documents', () => {
+    const selection = [document('t1', { isTrashed: true }), document('t2', { isTrashed: true })];
+    expect(shown({ document: null, selection, selectionCount: 2 })).toEqual([
+      'restore',
+      'deletePermanently',
+    ]);
+  });
+
+  it('hides Copy link and Add to Clipboard for trashed targets, as the guide says', () => {
+    const trashed = document('t1', { isTrashed: true });
+    const ids = shown({ document: trashed, selection: [trashed], selectionCount: 1 });
+    expect(ids).not.toContain('copyLink');
+    expect(ids).not.toContain('addToClipboard');
+  });
+
+  it('keeps Browse’s one live target exactly as before, and never offers it Restore', () => {
+    const live = document('f1');
+    expect(shown({ document: live, selectionCount: 1 })).toEqual([
+      'copyLink',
+      'addToCollection',
+      'preview',
+      'showDetails',
+      'download',
+      'startProcess',
+      'favorite',
+      'edit',
+      'rename',
+      'lock',
+      'addToClipboard',
+      'move',
+      'copy',
+      'delete',
+      'information',
+      'manageVersions',
+      'permissions',
+      'share',
+      'publish',
+      'export',
+      'subscribe',
+    ]);
+  });
+
+  it('keeps Browse’s several targets exactly as before: no document, no selection documents', () => {
+    expect(shown({ document: null, selectionCount: 3 })).toEqual([
+      'addToCollection',
+      'downloadZip',
+      'addToClipboard',
+      'move',
+      'copy',
+      'delete',
+      'compare',
+    ]);
+  });
+
+  it('does not treat a mixed selection as trashed', () => {
+    const selection = [document('t1', { isTrashed: true }), document('f1')];
+    const ids = shown({ document: null, selection, selectionCount: 2 });
+    expect(ids).not.toContain('restore');
+    expect(ids).not.toContain('deletePermanently');
+    expect(ids).toContain('move');
+  });
+
+  it('shows nothing with no target, trashed or not', () => {
+    expect(shown({ document: null, selectionCount: 0 })).toEqual([]);
+    const trashed = document('t1', { isTrashed: true });
+    expect(shown({ document: null, selection: [trashed], selectionCount: 0 })).toEqual([]);
+  });
+
+  it('puts Restore in the target group and Delete permanently with Delete', () => {
+    expect(PACKAGED_HEADER_ACTION_GROUPS['app.headerActions.restore']).toBe('target');
+    expect(PACKAGED_HEADER_ACTION_GROUPS['app.headerActions.deletePermanently']).toBe('organise');
+    const byId = new Map(PACKAGED_HEADER_ACTIONS.map((action) => [action.id, action]));
+    expect(byId.get('app.headerActions.restore')?.icon).toBe('restore');
+    expect(byId.get('app.headerActions.restore')?.overflow).toBeFalsy();
+    expect(byId.get('app.headerActions.deletePermanently')?.icon).toBe('trash_x');
+    expect(byId.get('app.headerActions.deletePermanently')?.overflow).toBe(true);
+  });
+});
+
+describe('app.rules.isTrashedSelection', () => {
+  const rule = DOCUMENT_RULE_EVALUATORS['app.rules.isTrashedSelection'];
+  const at = (selection: readonly Partial<NuxeoDocument>[]): boolean =>
+    rule(
+      { ...EMPTY_EXTENSION_RULE_CONTEXT, selection: selection as NuxeoDocument[] },
+      [],
+      () => false,
+    );
+
+  it('is true only when every selected document is trashed', () => {
+    expect(at([{ isTrashed: true }, { isTrashed: true }])).toBe(true);
+    expect(at([{ isTrashed: true }, { isTrashed: false }])).toBe(false);
+    expect(at([{ isTrashed: true }, {}])).toBe(false);
+  });
+
+  it('is false for an empty selection, as Browse publishes', () => {
+    expect(at([])).toBe(false);
   });
 });

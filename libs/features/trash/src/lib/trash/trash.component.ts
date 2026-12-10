@@ -3,10 +3,12 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -16,10 +18,24 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { of, finalize, filter, switchMap, map } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
-import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
+  AppExtensionsService,
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionOutletComponent,
+  ExtensionRuleContextService,
+  descriptorLabel,
+  headerActionGroups,
+  type ExtensionActionDescriptor,
+  type ExtensionRuleContext,
+} from '@nuxeo/satori-platform/extensions';
+import {
+  NXS_PRIMITIVE_IDS,
   NXS_TRASH_LIST_ID,
+  NxsDocumentToolbarComponent,
   NxsTrashListComponent,
+  type NxsToolbarAction,
+  type NxsTrashListControl,
   type NxsTrashListResults,
 } from '@nuxeo/satori-platform/components';
 import { SatHeaderBar } from '@hylandsoftware/satori-ui/header-bar';
@@ -32,6 +48,7 @@ import {
 } from '@nuxeo/satori-platform/ui';
 
 import {
+  SelectionService,
   TrashService,
   TrashFilterService,
   SearchService,
@@ -39,13 +56,23 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
+/** The one header action that destroys for good, drawn in the error colour in More actions. */
+const DELETE_PERMANENTLY = 'app.headerActions.deletePermanently';
+
 /**
- * The `/trash` route: the page header with the saved-search actions, and the trash list.
+ * The `/trash` route: the page header with the saved-search actions and the selection's actions, and
+ * the trash list.
  *
  * The list is rendered through its registered ID, `nxs.components.trashList`, so a customer library
  * can replace it, and the packaged `nxs-trash-list` is the fallback when nothing resolves. It is
  * searched with the filters the trash drawer sets in `TrashFilterService`, and what it shows is
  * mirrored back there for the drawer's result list.
+ *
+ * With rows checked, or an active row when none is, the header offers the `headerActions` slot after
+ * Save as and Save, through the same action bar as Browse (NXSAT-883): Restore, then Delete
+ * permanently under More actions. The list's selection is the shared `SelectionService` one, its own
+ * selection bar is off and so is the shell's, and both actions run through the list's
+ * `NxsTrashListControl`, so they behave exactly as its row actions do.
  */
 @Component({
   selector: 'lib-trash',
@@ -58,6 +85,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
     MatMenuModule,
     MatDialogModule,
     ExtensionOutletComponent,
+    NxsDocumentToolbarComponent,
     NxsTrashListComponent,
     SatHeaderBar,
   ],
@@ -74,17 +102,190 @@ export class TrashComponent {
   private readonly trashService = inject(TrashService);
   private readonly searchService = inject(SearchService);
   readonly trashFilterService = inject(TrashFilterService);
+  readonly selectionService = inject(SelectionService);
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly ruleContext = inject(ExtensionRuleContextService);
+  private readonly actionRegistry = inject(ExtensionActionRegistry);
+  /** Changes with the language, so the header's labels follow it. */
+  private readonly currentLang = toSignal(
+    this.translate.onLangChange.pipe(map((event) => event.lang)),
+    { initialValue: this.translate.getCurrentLang() ?? 'en' },
+  );
 
   protected readonly listId = NXS_TRASH_LIST_ID;
+  protected readonly actionBarId = NXS_PRIMITIVE_IDS.actionBar;
   readonly saving = signal(false);
   readonly deletingSavedSearch = signal(false);
 
-  /** The list's inputs: the drawer's filters, and the two callbacks the outlet cannot bind as outputs. */
+  // ── Header actions on the checked rows, or the active row (NXSAT-883) ──
+
+  /** The page of trashed documents the list shows, as its `resultsHandler` last reported it. */
+  readonly shownDocuments = signal<readonly NuxeoDocument[]>([]);
+  /** The list's active row: clicked or focused while nothing is checked. */
+  readonly activeRowId = signal<string | null>(null);
+  /** The checked ids, in the shared selection. */
+  readonly checkedIds = computed<readonly string[]>(() => [...this.selectionService.selectedIds()]);
+  /** The active row's document, while it is on the page. */
+  readonly activeEntry = computed(() => {
+    const id = this.activeRowId();
+    return id ? (this.shownDocuments().find((doc) => doc.uid === id) ?? null) : null;
+  });
+  /** The documents the header's actions apply to: the checked ones, or the active row. */
+  readonly targetDocuments = computed<readonly NuxeoDocument[]>(() => {
+    const ids = this.checkedIds();
+    if (ids.length > 0) {
+      const checked = new Set(ids);
+      return this.shownDocuments().filter((doc) => checked.has(doc.uid));
+    }
+    const active = this.activeEntry();
+    return active ? [active] : [];
+  });
+  /** How many documents the header's actions apply to. */
+  readonly targetCount = computed(() => {
+    const checked = this.selectionService.selectedCount();
+    return checked > 0 ? checked : this.activeEntry() ? 1 : 0;
+  });
+  /** Whether the header shows the selection's actions at all. */
+  readonly hasHeaderTargets = computed(() => this.targetCount() > 0);
+
+  /**
+   * The rule context the header's actions are resolved and run against, as Browse's: one target is
+   * the focused document, `selectionCount` counts targets. The targets' documents are published as
+   * `selection` too — the trash search returns them in full — so `app.rules.isTrashedSelection` can
+   * tell that several targets are all trashed.
+   */
+  readonly headerActionContext = computed<ExtensionRuleContext>(() => {
+    const targets = this.targetDocuments();
+    const count = this.targetCount();
+    return {
+      ...this.ruleContext.context(),
+      document: count === 1 ? (targets[0] ?? null) : null,
+      selection: targets,
+      selectionCount: count,
+      flags: {},
+    };
+  });
+
+  /** The `headerActions` slot, resolved for the targets. Empty with no target. */
+  readonly headerActions = computed<readonly ExtensionActionDescriptor[]>(() => {
+    if (!this.hasHeaderTargets()) return [];
+    return this.extensions.resolve<ExtensionActionDescriptor>(
+      EXTENSION_SLOTS.headerActions,
+      this.headerActionContext(),
+    );
+  });
+
+  /** The header's actions as the action bar renders them: labels, enabled rules and groups. */
+  readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    const context = this.headerActionContext();
+    const actions = this.headerActions();
+    const groups = new Map<string, string | undefined>();
+    for (const section of [
+      actions.filter((action) => !action.overflow),
+      actions.filter((action) => action.overflow),
+    ]) {
+      const assigned = headerActionGroups(section.map((action) => action.id));
+      section.forEach((action, index) => groups.set(action.id, assigned[index]));
+    }
+    return actions.map((action) => {
+      const group = groups.get(action.id);
+      return {
+        id: action.id,
+        label: descriptorLabel(action, (key) => this.translate.instant(key)),
+        icon: action.icon,
+        disabled: !this.extensions.evaluateRule(action.enabledRule, context),
+        overflow: !!action.overflow,
+        ...(group ? { group } : {}),
+        // UX guide, Components, "Expired Records": Delete permanently's label is in the error colour.
+        ...(action.id === DELETE_PERMANENTLY ? { destructive: true } : {}),
+      };
+    });
+  });
+
+  /** The bar's handler, for the action bar rendered by ID, which binds no outputs. */
+  readonly headerActionHandler = (entry: NxsToolbarAction): void => this.runHeaderEntry(entry);
+
+  /** The list's control, once it has handed it over: what Restore and Delete permanently run. */
+  private listControl: NxsTrashListControl | null = null;
+
+  /**
+   * The list's inputs: the drawer's filters, the shared selection and active row, and the callbacks
+   * the outlet cannot bind as outputs. The list's own selection bar is off: the header has the
+   * actions.
+   */
   protected readonly listInputs = computed(() => ({
     filters: this.trashFilterService.filters(),
     openHandler: this.openDocument,
     resultsHandler: this.mirrorResults,
+    selectedIds: this.checkedIds(),
+    selectionHandler: this.writeSelection,
+    activatable: true,
+    activeId: this.activeRowId(),
+    activeHandler: this.writeActive,
+    hideSelectionBar: true,
+    controlHandler: this.takeControl,
   }));
+
+  constructor() {
+    const registration = this.actionRegistry.registerPackaged({
+      'app.headerActions.restore': { execute: () => this.listControl?.restore(this.targetIds()) },
+      [DELETE_PERMANENTLY]: {
+        execute: () => this.listControl?.purge(this.targetIds()),
+      },
+    });
+    // The page offers the selection's actions itself, so the shell shows no selection bar here.
+    this.selectionService.setPageActions(true);
+    this.destroyRef.onDestroy(() => {
+      registration.unregister();
+      this.selectionService.setPageActions(false);
+      this.selectionService.setActive(null);
+    });
+    // The active row is handed to SelectionService, so `targets()` includes it for any handler.
+    effect(() => {
+      const doc = this.activeEntry();
+      untracked(() =>
+        this.selectionService.setActive(
+          doc ? { id: doc.uid, name: doc.title || doc.uid, preview: null, type: doc.type } : null,
+        ),
+      );
+    });
+  }
+
+  /** The descriptor behind the header entry chosen, run against the targets. */
+  runHeaderEntry(entry: NxsToolbarAction): void {
+    const action = this.headerActions().find((candidate) => candidate.id === entry.id);
+    if (action) this.actionRegistry.execute(action, this.headerActionContext());
+  }
+
+  /** The targets' ids, as `SelectionService.targets()` gives them. */
+  private targetIds(): string[] {
+    return this.selectionService.targets().map((target) => target.id);
+  }
+
+  /** The list's selection, written to the shared service with each document's title and type. */
+  private readonly writeSelection = (ids: readonly string[]): void => {
+    const next = new Set(ids);
+    const current = this.selectionService.selectedIds();
+    for (const id of current) {
+      if (!next.has(id)) this.selectionService.toggle(id);
+    }
+    for (const id of ids) {
+      if (current.has(id)) continue;
+      const doc = this.shownDocuments().find((shown) => shown.uid === id);
+      this.selectionService.toggle(id, doc?.title || id, null, doc?.type);
+    }
+  };
+
+  /** The list's active row changed: a row was clicked or focused, or it ended. */
+  private readonly writeActive = (id: string | null): void => {
+    this.activeRowId.set(id);
+  };
+
+  /** The list hands over its control when it is created, and `null` when it goes. */
+  private readonly takeControl = (control: NxsTrashListControl | null): void => {
+    this.listControl = control;
+  };
 
   private readonly openDocument = (doc: NuxeoDocument): void => {
     void this.router.navigateByUrl(`/doc/${doc.uid}`);
@@ -93,6 +294,7 @@ export class TrashComponent {
   /** The drawer's "results" layout lists what the page shows. */
   private readonly mirrorResults = (results: NxsTrashListResults): void => {
     this.trashFilterService.resultsLoading.set(results.loading);
+    this.shownDocuments.set(results.documents);
     if (results.loading) return;
     this.trashFilterService.results.set(
       results.documents.map((d) => ({ uid: d.uid, title: d.title, type: d.type })),

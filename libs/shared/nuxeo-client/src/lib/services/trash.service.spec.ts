@@ -96,4 +96,28 @@ describe('TrashService', () => {
 
     expect(flushSearch()).toContain(String.raw`ecm:path STARTSWITH '/ws/o\'brien'`);
   });
+
+  // NXSAT-883: Undo after a restore.
+  it('moveToTrash sends the document back to the trash with Document.Trash', () => {
+    let result: unknown;
+    service.moveToTrash('doc-1').subscribe((doc) => (result = doc));
+    const req = httpMock.expectOne((r) =>
+      r.url.endsWith('/nuxeo/api/v1/id/doc-1/@op/Document.Trash'),
+    );
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ params: {}, context: {} });
+    req.flush({ uid: 'doc-1', isTrashed: true });
+    expect(result).toEqual({ uid: 'doc-1', isTrashed: true });
+  });
+
+  it('moveToTrash passes a refusal on to the caller', () => {
+    let status = 0;
+    service
+      .moveToTrash('doc-1')
+      .subscribe({ error: (error: { status: number }) => (status = error.status) });
+    httpMock
+      .expectOne((r) => r.url.endsWith('/@op/Document.Trash'))
+      .flush('Forbidden', { status: 403, statusText: 'Forbidden' });
+    expect(status).toBe(403);
+  });
 });

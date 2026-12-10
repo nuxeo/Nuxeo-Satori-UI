@@ -345,22 +345,22 @@ that is not `true` or `false` is ignored, and a later fragment's value wins.
 A slot is a named, ordered list of descriptors. Fourteen exist for Beta, of which eight
 carry packaged entries.
 
-| Slot               | What it addresses                                    | Status in Beta                                     |
-| ------------------ | ---------------------------------------------------- | -------------------------------------------------- |
-| `navbar`           | Primary platform navigation entries                  | **Populated** — packaged entries in section 3      |
-| `bulk-actions`     | Actions over a multi-document selection              | **Populated** — packaged entries in section 5      |
-| `sidebar`          | Drawer content behind a navbar entry                 | Resolves; **no packaged entries** — see section 6  |
-| `routes`           | Application routes                                   | Resolves; **no packaged entries** — see section 11 |
-| `toolbar`          | Document-detail toolbar and overflow menu            | **Populated** — 16 packaged actions, section 8     |
-| `contextMenu`      | The browse "More actions" menu                       | **Populated** — 4 packaged actions, section 10     |
-| `rowActions`       | The menu on each row of browse's list                | **Populated** — 5 packaged actions, section 10a    |
-| `headerActions`    | Browse's header actions on the checked or active row | **Populated** — 24 packaged actions, section 10b   |
-| `tabs`             | Document-detail tab children                         | **Populated** — 6 packaged tabs, section 9         |
-| `documentList`     | Document list columns                                | **Populated** — 12 packaged columns, section 7     |
-| `documentView`     | The View tab body on document detail                 | Resolves; **no packaged entries** — see section 9a |
-| `documentMetadata` | A type's layout in the document-detail Properties    | Resolves; **no packaged entries** — see section 9c |
-| `documentEdit`     | The form of the document-detail Edit dialog          | Resolves; **no packaged entries** — see section 9c |
-| `documentCreate`   | The form filling in a new document of a given type   | Resolves; **no packaged entries** — see section 9c |
+| Slot               | What it addresses                                                    | Status in Beta                                     |
+| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------- |
+| `navbar`           | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
+| `bulk-actions`     | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
+| `sidebar`          | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
+| `routes`           | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
+| `toolbar`          | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
+| `contextMenu`      | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
+| `rowActions`       | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
+| `headerActions`    | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
+| `tabs`             | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
+| `documentList`     | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
+| `documentView`     | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
+| `documentMetadata` | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
+| `documentEdit`     | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
+| `documentCreate`   | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
 
 Read the three states precisely, because they are different promises:
 
@@ -797,21 +797,25 @@ That is fixed; the remaining limit is which surfaces have a focused document.
 
 ### Selection rules
 
-| ID                               | True when                            |
-| -------------------------------- | ------------------------------------ |
-| `app.rules.hasSelection`         | At least one document is selected    |
-| `app.rules.hasSingleSelection`   | Exactly one document is selected     |
-| `app.rules.hasMultipleSelection` | More than one document is selected   |
-| `app.rules.canWriteSelection`    | Every selected document is writable  |
-| `app.rules.canRemoveSelection`   | Every selected document is removable |
+| ID                               | True when                               |
+| -------------------------------- | --------------------------------------- |
+| `app.rules.hasSelection`         | At least one document is selected       |
+| `app.rules.hasSingleSelection`   | Exactly one document is selected        |
+| `app.rules.hasMultipleSelection` | More than one document is selected      |
+| `app.rules.canWriteSelection`    | Every selected document is writable     |
+| `app.rules.canRemoveSelection`   | Every selected document is removable    |
+| `app.rules.isTrashedSelection`   | Every selected document is in the trash |
 
 The first three read the selection **count**, which the shell publishes, so they
 are live and `app.bulkActions.compare` uses one of them today.
 
-**Caveat, unchanged:** the last two are still inert. `SelectionService` tracks
-IDs, labels and previews — not documents — so there are no permissions to test
-and both answer `false`. Populating them would cost a fetch per selected row.
-Do not reference those two yet.
+**Caveat:** the last three read the selection's **documents**, which only the Trash page's
+header publishes (section 10b, NXSAT-883: the trash search returns the documents it lists). Everywhere
+else `SelectionService` tracks IDs, labels and previews — not documents — so there is nothing to
+test and all three answer `false`. In the Trash the documents come from a search that asks for no
+permissions, so `canWriteSelection` and `canRemoveSelection` still answer `false` there. Reference
+`isTrashedSelection` only together with `app.rules.isTrashed`, as the packaged entries do:
+`core.some(isTrashed, isTrashedSelection)` is "the targets are in the trash", one or several.
 
 ### User rules
 
@@ -996,7 +1000,7 @@ Components are referenced by ID and must already be compiled in. Contributing a 
 | `nxs.components.adminGroupDetailsPage` | One group at `/administration/users-groups/group/:groupId`: members, nested groups, and permissions                                                      |
 | `nxs.components.publishDialog`         | The Publish dialog that `app.toolbar.publish` and `app.bulkActions.publish` both open                                                                    |
 | `nxs.components.taskDetail`            | The task panel of the Tasks page at `/tasks/:taskId`: a task's actions, abandon, delegate, reassign, workflow graph                                      |
-| `nxs.components.trashList`             | The trash at `/trash`: trashed documents as a table, grid or list, with restore and permanent delete for one document or a selection                     |
+| `nxs.components.trashList`             | The trash at `/trash`: trashed documents as a table, grid or list, with restore (and Undo) and permanent delete for one document or a selection          |
 | `nxs.components.storyboard`            | The strip of frames under a video that seeks it, wherever the document viewer shows a video — the document page's View tab and the asset screens         |
 | `nxs.components.assetGrid`             | The cards of the asset search screen's grid view at `/documents`: thumbnail, name, type pill and the selection checkbox                                  |
 | `nxs.components.assetFacetsDrawer`     | The faceted filter panel inside the assets drawer: full-text box, a collapsible group per facet with its counts, and reset / save-as / search            |
@@ -2005,11 +2009,11 @@ move, the rename and the delete on the request itself.
 
 ---
 
-## 10b. `headerActions` — Browse's header actions on its targets
+## 10b. `headerActions` — Browse's and the Trash's header actions on their targets
 
 Registered by `PACKAGED_HEADER_ACTIONS` in `libs/shared/extensions/src/lib/packaged-actions.ts`,
-rendered by Browse's header through the action bar (`nxs.primitives.actionBar`, section 6a) after a
-divider (NXSAT-882, UX guide v0.3, Layout, "App header"). The actions apply to the **targets**: the
+rendered by Browse's header (NXSAT-882) and the Trash's (NXSAT-883) through the action bar
+(`nxs.primitives.actionBar`, section 6a) after a divider (UX guide v0.3, Layout, "App header"). The actions apply to the **targets**: the
 checked rows, or, when none is checked, the **active row** — the row last clicked or focused. With
 no target the header shows the folder's own Download all and More actions menu (section 10) instead.
 
@@ -2023,35 +2027,37 @@ Inline, as 40 x 40 icon buttons:
 
 | ID                                  | Label             | Icon         | Order | Shown when                       |
 | ----------------------------------- | ----------------- | ------------ | ----- | -------------------------------- |
-| `app.headerActions.copyLink`        | Copy link         | `url`        | 10    | one target                       |
-| `app.headerActions.addToCollection` | Add to collection | `bookmark`   | 20    | any target¹                      |
+| `app.headerActions.restore`         | Restore           | `restore`    | 5     | any target, all trashed⁴         |
+| `app.headerActions.copyLink`        | Copy link         | `url`        | 10    | one target, not trashed          |
+| `app.headerActions.addToCollection` | Add to collection | `bookmark`   | 20    | any target, not trashed¹         |
 | `app.headerActions.preview`         | Preview           | `view`       | 30    | one target, not trashed, a file² |
-| `app.headerActions.showDetails`     | Show details      | `thumbnails` | 40    | one target                       |
+| `app.headerActions.showDetails`     | Show details      | `thumbnails` | 40    | one target, not trashed          |
 
 In the More actions menu (`overflow: true`), with a divider between groups:
 
-| ID                                 | Label            | Icon              | Order | Group      | Shown when                                     |
-| ---------------------------------- | ---------------- | ----------------- | ----- | ---------- | ---------------------------------------------- |
-| `app.headerActions.download`       | Download         | `download`        | 110   | `download` | one target, not trashed, holds a file          |
-| `app.headerActions.downloadZip`    | Download zip     | `download`        | 110   | `download` | several targets                                |
-| `app.headerActions.startProcess`   | Start Process    | `processes`       | 210   | `work`     | one target, not trashed, not a folder          |
-| `app.headerActions.favorite`       | Favourite        | `star`            | 220   | `work`     | one target, not trashed³                       |
-| `app.headerActions.edit`           | Edit             | `pencil`          | 230   | `work`     | one target, not trashed, `canWrite`, mutable   |
-| `app.headerActions.rename`         | Rename           | `note_edit`       | 240   | `work`     | as Edit                                        |
-| `app.headerActions.lock`           | Lock             | `unlocked`        | 250   | `work`     | as the document page's Lock³                   |
-| `app.headerActions.unlock`         | Unlock           | `lock`            | 250   | `work`     | locked; enabled with `canWrite`³               |
-| `app.headerActions.addToClipboard` | Add to Clipboard | `content_paste`   | 310   | `organise` | any target                                     |
-| `app.headerActions.move`           | Move             | `folder_shortcut` | 320   | `organise` | any target                                     |
-| `app.headerActions.copy`           | Copy             | `copy`            | 330   | `organise` | any target                                     |
-| `app.headerActions.delete`         | Delete           | `trash`           | 340   | `organise` | any target                                     |
-| `app.headerActions.compare`        | Compare          | `compare`         | 350   | `organise` | several targets                                |
-| `app.headerActions.information`    | Information      | `info`            | 410   | `manage`   | one target                                     |
-| `app.headerActions.manageVersions` | Manage Versions  | `restore`         | 420   | `manage`   | one target, not trashed, `Versionable`, a file |
-| `app.headerActions.permissions`    | Permissions      | `users`           | 430   | `manage`   | one target, not trashed                        |
-| `app.headerActions.share`          | Share            | `share`           | 440   | `manage`   | one target, not trashed                        |
-| `app.headerActions.publish`        | Publish          | `publish`         | 450   | `manage`   | one target, not trashed, `canPublish`          |
-| `app.headerActions.export`         | Export           | `file_export`     | 460   | `manage`   | one target                                     |
-| `app.headerActions.subscribe`      | Notify Me        | `bell`            | 470   | `manage`   | one target, not trashed³                       |
+| ID                                    | Label              | Icon              | Order | Group      | Shown when                                     |
+| ------------------------------------- | ------------------ | ----------------- | ----- | ---------- | ---------------------------------------------- |
+| `app.headerActions.download`          | Download           | `download`        | 110   | `download` | one target, not trashed, holds a file          |
+| `app.headerActions.downloadZip`       | Download zip       | `download`        | 110   | `download` | several targets, not trashed                   |
+| `app.headerActions.startProcess`      | Start Process      | `processes`       | 210   | `work`     | one target, not trashed, not a folder          |
+| `app.headerActions.favorite`          | Favourite          | `star`            | 220   | `work`     | one target, not trashed³                       |
+| `app.headerActions.edit`              | Edit               | `pencil`          | 230   | `work`     | one target, not trashed, `canWrite`, mutable   |
+| `app.headerActions.rename`            | Rename             | `note_edit`       | 240   | `work`     | as Edit                                        |
+| `app.headerActions.lock`              | Lock               | `unlocked`        | 250   | `work`     | as the document page's Lock³                   |
+| `app.headerActions.unlock`            | Unlock             | `lock`            | 250   | `work`     | locked; enabled with `canWrite`³               |
+| `app.headerActions.addToClipboard`    | Add to Clipboard   | `content_paste`   | 310   | `organise` | any target, not trashed                        |
+| `app.headerActions.move`              | Move               | `folder_shortcut` | 320   | `organise` | any target, not trashed                        |
+| `app.headerActions.copy`              | Copy               | `copy`            | 330   | `organise` | any target, not trashed                        |
+| `app.headerActions.delete`            | Delete             | `trash`           | 340   | `organise` | any target, not trashed                        |
+| `app.headerActions.deletePermanently` | Delete permanently | `trash_x`         | 345   | `organise` | any target, all trashed⁴                       |
+| `app.headerActions.compare`           | Compare            | `compare`         | 350   | `organise` | several targets, not trashed                   |
+| `app.headerActions.information`       | Information        | `info`            | 410   | `manage`   | one target, not trashed                        |
+| `app.headerActions.manageVersions`    | Manage Versions    | `restore`         | 420   | `manage`   | one target, not trashed, `Versionable`, a file |
+| `app.headerActions.permissions`       | Permissions        | `users`           | 430   | `manage`   | one target, not trashed                        |
+| `app.headerActions.share`             | Share              | `share`           | 440   | `manage`   | one target, not trashed                        |
+| `app.headerActions.publish`           | Publish            | `publish`         | 450   | `manage`   | one target, not trashed, `canPublish`          |
+| `app.headerActions.export`            | Export             | `file_export`     | 460   | `manage`   | one target, not trashed                        |
+| `app.headerActions.subscribe`         | Notify Me          | `bell`            | 470   | `manage`   | one target, not trashed³                       |
 
 ¹ Follows Nuxeo's own rule (`CollectionManager.isCollectable`): a document with the
 `NotCollectionMember` facet — a Domain, a root, a collection, Favorites — cannot be a member, so it
@@ -2060,6 +2066,60 @@ is left out of what is added, and when every target is one the entry is disabled
 the document page, whose View tab is today's viewer. ³ Disabled until the target's state has been
 read and while a change to it is in flight: `enabledRule: app.rules.isNotBusy('target')`. Favourite
 and Notify Me are single toggles whose `pressed` state Browse sets, rather than two descriptors.
+⁴ "Trashed" and "not trashed" read the targets: `core.some(app.rules.isTrashed,
+app.rules.isTrashedSelection)` and its `core.not`. With no document in focus and no selection
+documents, as in Browse with several targets, "not trashed" is true.
+
+**In the Trash** (NXSAT-883, decided with the product owner on 10 Dec 2026) the page resolves the same slot with the targets' documents published
+as `selection` too, so the rules can tell that several targets are all trashed. What shows there,
+packaged: Restore, first in the row, and Delete permanently under More actions. Every other entry
+is gated on targets that are not trashed and drops out:
+
+| Entry                                                                                                                            | In the Trash | Why                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Copy link                                                                                                                        | hidden       | UX guide, Behaviours: "In Trash the first action is Restore"; the prototype hides it                                               |
+| Add to Clipboard                                                                                                                 | hidden       | UX guide, Components, "Menu": "hidden in the Clipboard and the Trash"                                                              |
+| Add to collection                                                                                                                | hidden       | decided: Nuxeo adds a trashed document (HTTP 200), but a collection's member list leaves trashed documents out, so it would vanish |
+| Show details, Information                                                                                                        | hidden       | decided: the Trash page has no details panel. The prototype shows Show details; the product owner chose to hide it                 |
+| Move, Copy                                                                                                                       | hidden       | Restore is the way out of the trash                                                                                                |
+| Delete                                                                                                                           | hidden       | the target is in the trash already; Delete permanently is the Trash's delete                                                       |
+| Download zip, Compare, Export                                                                                                    | hidden       | as Download, which was already "not trashed"                                                                                       |
+| Preview, Download, Start Process, Favourite, Edit, Rename, Lock, Unlock, Manage Versions, Permissions, Share, Publish, Notify Me | hidden       | already `app.rules.isNotTrashed` (NXSAT-882)                                                                                       |
+
+Restore runs `Document.Untrash` and shows the UX guide's snackbar — `Restored “name” to its original
+location.` or `N items restored to their original locations.` — with Undo, which runs `Document.Trash`
+on the same documents; it has no Dismiss button and closes after 8 seconds, without pausing on hover
+or focus, as the prototype's. Delete permanently, its label in the error colour in More actions
+(UX guide, Components, "Expired Records"), asks first in a 480px dialog whose error-filled button
+stays disabled until "I understand this cannot be undone." is ticked, then sends `DELETE` and shows
+the same snackbar with no Undo — `Permanently deleted “name”.` or `Permanently deleted N items.` Both run through the trash list's
+`NxsTrashListControl`, so they behave as its row actions do: a document that fails stays listed and
+selected, with an error. The Trash shows neither the shell's selection bar nor the list's own.
+A replacement for `nxs.components.trashList` must call the `controlHandler` it is given, or the two
+packaged handlers have nothing to run.
+
+A manifest customises the Trash's header as it does Browse's — the same slot, the same rules. An
+entry only the Trash shows names the trashed rule:
+
+```json
+{
+  "slots": {
+    "headerActions": [
+      {
+        "id": "acme.headerActions.archiveTrashed",
+        "label": "Archive",
+        "icon": "archive",
+        "order": 346,
+        "overflow": true,
+        "rule": {
+          "type": "core.some",
+          "parameters": ["app.rules.isTrashed", "app.rules.isTrashedSelection"]
+        }
+      }
+    ]
+  }
+}
+```
 
 Four entries run the selection bar's handlers through `action`, because those already act on the
 targets: Add to collection, Download zip, Add to Clipboard and Compare

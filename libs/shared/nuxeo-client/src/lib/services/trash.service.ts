@@ -89,6 +89,14 @@ export class TrashService {
     });
   }
 
+  /** Moves a document back to the trash, with `Document.Trash`: what undoes a restore. */
+  moveToTrash(uid: string): Observable<NuxeoDocument> {
+    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.Trash`, {
+      params: {},
+      context: {},
+    });
+  }
+
   permanentlyDelete(uid: string): Observable<void> {
     return this.http.delete<void>(this.api.apiUrl(`/nuxeo/api/v1/id/${uid}`));
   }

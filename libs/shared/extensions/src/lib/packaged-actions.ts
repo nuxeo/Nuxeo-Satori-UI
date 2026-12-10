@@ -11,6 +11,11 @@ function every(...rules: readonly ExtensionRule[]): ExtensionRuleRef {
   return { type: 'core.every', parameters: rules };
 }
 
+/** `core.some` over the listed rules. */
+function some(...rules: readonly ExtensionRule[]): ExtensionRuleRef {
+  return { type: 'core.some', parameters: rules };
+}
+
 /** `app.rules.isNotBusy` for one named operation. */
 function notBusy(operation: string): ExtensionRuleRef {
   return { type: 'app.rules.isNotBusy', parameters: [operation] };
@@ -385,6 +390,20 @@ export const PACKAGED_ROW_ACTIONS: readonly ExtensionActionDescriptor[] = [
   },
 ];
 
+/**
+ * The header's targets are in the trash: the one target (`app.rules.isTrashed`), or every one of
+ * several (`app.rules.isTrashedSelection`, which reads the documents the Trash page publishes as
+ * `selection`). A rule, not a page check, so a manifest can move an entry in or out of the Trash's
+ * header exactly as it customises Browse's (NXSAT-883).
+ */
+const TRASHED_TARGETS: ExtensionRuleRef = some(
+  'app.rules.isTrashed',
+  'app.rules.isTrashedSelection',
+);
+
+/** The negation of {@link TRASHED_TARGETS}: true with no document in focus, as in Browse. */
+const NOT_TRASHED_TARGETS: ExtensionRuleRef = not(TRASHED_TARGETS);
+
 /** Visible only for one target, a file: what Download and Preview need. */
 const SINGLE_FILE: ExtensionRuleRef = every('app.rules.isNotTrashed', 'app.rules.hasFile');
 
@@ -399,7 +418,8 @@ const MUTABLE: ExtensionRule = not({ type: 'app.rules.hasFacet', parameters: ['I
  * rules read the target's own permissions and state. With several targets `document` is `null`, so
  * every entry gated by a document rule — `app.rules.isNotTrashed` among them — is hidden then.
  *
- * Inline, in this order: Copy link, Add to collection, Preview, then Show details after a divider.
+ * Inline, in this order: Restore (trashed targets only), Copy link, Add to collection, Preview,
+ * then Show details after a divider.
  * The rest are in the More actions menu, in the guide's order and groups (Components, "Menu (More
  * actions, Satori Menu/Basic)") — Download | Start Process, Favourite | Add to Clipboard, Move, Copy,
  * Delete | Information, Manage Versions, Permissions — with the existing Nuxeo actions placed as
@@ -412,6 +432,11 @@ const MUTABLE: ExtensionRule = not({ type: 'app.rules.hasFacet', parameters: ['I
  * The groups are in {@link PACKAGED_HEADER_ACTION_GROUPS}; an entry a manifest adds joins the group
  * of the entry before it ({@link headerActionGroups}).
  *
+ * The Trash page resolves the same slot (NXSAT-883), with the target documents also published as
+ * `selection`, so {@link TRASHED_TARGETS} can tell trashed targets apart however many there are.
+ * There Restore comes first in the row and Delete permanently is in the menu; every other entry is
+ * gated on targets that are not trashed, or was already `app.rules.isNotTrashed`, and drops out.
+ *
  * Four entries run the bulk-action handlers through `action`, because those already act on the
  * targets (`SelectionService.targets()`): Add to collection, Download zip, Add to Clipboard and
  * Compare. A customer handler registered for the `app.bulkActions.*` ID therefore changes both bars.
@@ -421,21 +446,34 @@ const MUTABLE: ExtensionRule = not({ type: 'app.rules.hasFacet', parameters: ['I
  */
 export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
   {
+    // The Trash's first action (UX guide, Behaviours, "Header actions": "In Trash the first action
+    // is Restore"). Satori `restore`, the prototype's Restore icon.
+    id: 'app.headerActions.restore',
+    labelKey: 'action.header-actions-restore',
+    label: 'Restore',
+    icon: 'restore',
+    order: 5,
+    rule: every('app.rules.hasSelection', TRASHED_TARGETS),
+  },
+  {
+    // Not in the Trash, where Restore takes its place (UX guide and prototype).
     id: 'app.headerActions.copyLink',
     labelKey: 'action.header-actions-copy-link',
     label: 'Copy link',
     icon: 'url',
     order: 10,
-    rule: 'app.rules.hasSingleSelection',
+    rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
     // Files only: Browse disables it, saying "Select a file first", when every target is a folder.
+    // Not for trashed targets: Nuxeo adds one, but a collection's member list leaves trashed
+    // documents out, so the document would vanish from the collection it was added to.
     id: 'app.headerActions.addToCollection',
     labelKey: 'action.header-actions-add-to-collection',
     label: 'Add to collection',
     icon: 'bookmark',
     order: 20,
-    rule: 'app.rules.hasSelection',
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
     action: 'app.bulkActions.addToCollection',
   },
   {
@@ -457,7 +495,8 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Show details',
     icon: 'thumbnails',
     order: 40,
-    rule: 'app.rules.hasSingleSelection',
+    // Not for a trashed target: the Trash page has no details panel to open (NXSAT-883).
+    rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
     id: 'app.headerActions.download',
@@ -475,7 +514,8 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'download',
     order: 110,
     overflow: true,
-    rule: 'app.rules.hasMultipleSelection',
+    // Not trashed, as Download is not.
+    rule: every('app.rules.hasMultipleSelection', NOT_TRASHED_TARGETS),
     action: 'app.bulkActions.downloadZip',
   },
   {
@@ -549,13 +589,14 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     enabledRule: every(notBusy('target'), 'app.rules.canWrite'),
   },
   {
+    // "Hidden in the Clipboard and the Trash" (UX guide, Components, "Menu").
     id: 'app.headerActions.addToClipboard',
     labelKey: 'action.header-actions-add-to-clipboard',
     label: 'Add to Clipboard',
     icon: 'content_paste',
     order: 310,
     overflow: true,
-    rule: 'app.rules.hasSelection',
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
     action: 'app.bulkActions.addToClipboard',
   },
   {
@@ -565,7 +606,8 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'folder_shortcut',
     order: 320,
     overflow: true,
-    rule: 'app.rules.hasSelection',
+    // Not for trashed targets: Restore is the way out of the Trash.
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
   },
   {
     id: 'app.headerActions.copy',
@@ -574,7 +616,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'copy',
     order: 330,
     overflow: true,
-    rule: 'app.rules.hasSelection',
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
   },
   {
     id: 'app.headerActions.delete',
@@ -583,7 +625,20 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'trash',
     order: 340,
     overflow: true,
-    rule: 'app.rules.hasSelection',
+    // A trashed target is in the trash already; Delete permanently is the Trash's delete.
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
+  },
+  {
+    // The Trash's delete, which cannot be undone: it asks first, with an "I understand" tick (the UX
+    // guide's Expired Records pattern; the Trash's own is not designed). Satori `trash_x`, as the
+    // trash list's own Delete permanently.
+    id: 'app.headerActions.deletePermanently',
+    labelKey: 'action.header-actions-delete-permanently',
+    label: 'Delete permanently',
+    icon: 'trash_x',
+    order: 345,
+    overflow: true,
+    rule: every('app.rules.hasSelection', TRASHED_TARGETS),
   },
   {
     id: 'app.headerActions.compare',
@@ -592,7 +647,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'compare',
     order: 350,
     overflow: true,
-    rule: 'app.rules.hasMultipleSelection',
+    rule: every('app.rules.hasMultipleSelection', NOT_TRASHED_TARGETS),
     action: 'app.bulkActions.compare',
   },
   {
@@ -603,7 +658,8 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'info',
     order: 410,
     overflow: true,
-    rule: 'app.rules.hasSingleSelection',
+    // As Show details: the Trash page has no details panel.
+    rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
     id: 'app.headerActions.manageVersions',
@@ -652,7 +708,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'file_export',
     order: 460,
     overflow: true,
-    rule: 'app.rules.hasSingleSelection',
+    rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
     // A toggle: Browse sets `pressed` from the target's subscription, so the menu shows a check.
@@ -672,6 +728,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
  * (Preview | Show details) and in the More actions menu (UX guide, Components, "Menu").
  */
 export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
+  'app.headerActions.restore': 'target',
   'app.headerActions.copyLink': 'target',
   'app.headerActions.addToCollection': 'target',
   'app.headerActions.preview': 'target',
@@ -688,6 +745,7 @@ export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
   'app.headerActions.move': 'organise',
   'app.headerActions.copy': 'organise',
   'app.headerActions.delete': 'organise',
+  'app.headerActions.deletePermanently': 'organise',
   'app.headerActions.compare': 'organise',
   'app.headerActions.information': 'manage',
   'app.headerActions.manageVersions': 'manage',

@@ -437,9 +437,9 @@ describe('BrowseComponent — header action handlers', () => {
     });
     component.openPublishDialog(file);
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-    const names = open.mock.calls.map(
-      (call) =>
-        (call[1] as { data: { renditions: { name: string; label: string }[] } }).data.renditions,
+    type Rendition = { name: string; label: string };
+    const names: Rendition[][] = open.mock.calls.map(
+      (call: unknown[]) => (call[1] as { data: { renditions: Rendition[] } }).data.renditions,
     );
     expect(names[0].map((r) => r.name)).toEqual(['pdf', 'custom']);
     expect(names[0][1].label).toBe('custom');

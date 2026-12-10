@@ -3,12 +3,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  booleanAttribute,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
+  model,
   numberAttribute,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -67,7 +71,7 @@ import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import { NxsTagComponent } from '../tag/tag.component';
 import { provideNxsThumbnailCache } from '../thumbnail/thumbnail-cache';
 import { NxsThumbnailComponent } from '../thumbnail/thumbnail.component';
-import { NxsToastService, provideNxsToast } from '../toast/toast.service';
+import { NxsToastService, provideNxsToast, type NxsToastAction } from '../toast/toast.service';
 import { nxsVisibleText } from '../visible-text';
 
 /** The ID the host renders the trash list under, through `lib-extension-outlet`. */
@@ -84,6 +88,19 @@ export interface NxsTrashListResults {
   readonly documents: readonly NuxeoDocument[];
   /** Every trashed document matching the filters, across pages, or `-1` when the server did not count them. */
   readonly totalSize: number;
+}
+
+/**
+ * What a host can ask of the trash list it shows, handed to `controlHandler`: restore or permanently
+ * delete documents on the page, by id, exactly as the list's own buttons do — the same Undo, the
+ * same confirmation, and a document that fails stays listed and selected. Ids not on the page are
+ * ignored. A page header that offers the actions itself (`hideSelectionBar`) runs them through it.
+ */
+export interface NxsTrashListControl {
+  /** Restores the documents, with an Undo snackbar that moves them back to the trash. */
+  restore(ids: readonly string[]): void;
+  /** Asks, with an "I understand" tick, then deletes the documents for good. No Undo. */
+  purge(ids: readonly string[]): void;
 }
 
 /** Which documents an action ran on, and which of them it failed for. */
@@ -130,9 +147,17 @@ const SETTLE_DELAY_MS = 1_500;
  * selection, in a table, a grid of cards or a list.
  *
  * It searches through `TrashService` with the `filters` it is given, a page at a time in the
- * server's order, and restores with `Document.Untrash` and purges with a `DELETE`. A permanent
- * delete asks first. Outcomes are toasts; a document an action succeeded for leaves the page, and
- * one it failed for stays listed and stays selected, so it can be tried again.
+ * server's order, and restores with `Document.Untrash` and purges with a `DELETE`. A restore says so
+ * in a snackbar with Undo, which moves the documents back with `Document.Trash`; a permanent delete
+ * asks first, with an "I understand this cannot be undone." tick, and has no Undo. A document an
+ * action succeeded for leaves the page, and one it failed for stays listed and stays selected, so it
+ * can be tried again.
+ *
+ * Its selection is two-way (`[(selectedIds)]`, or `selectionHandler` for a host that renders it by
+ * ID), and like `nxs-document-list` it can have an active row (`activatable`, `[(activeId)]` or
+ * `activeHandler`), in the table. A host whose page header offers the selection's actions turns the
+ * list's own selection bar off with `hideSelectionBar` and runs Restore and Delete permanently
+ * through the `NxsTrashListControl` handed to `controlHandler`.
  *
  * It does not navigate. Opening a document calls `openHandler`, and every change to what is shown
  * is reported to `resultsHandler`, so a host can mirror it elsewhere — a drawer's result list.
@@ -191,6 +216,38 @@ export class NxsTrashListComponent {
   readonly openHandler = input<((document: NuxeoDocument) => void) | null>(null);
   /** Called with what is shown whenever it changes: loading, then the page and the total. */
   readonly resultsHandler = input<((results: NxsTrashListResults) => void) | null>(null);
+  /**
+   * The checked documents' ids. Two-way: `[(selectedIds)]`. Ids not on the page are dropped when a
+   * page arrives. Optional: the list keeps its own selection when nothing is bound.
+   */
+  readonly selectedIds = model<readonly string[]>([]);
+  /**
+   * Called with the checked ids whenever the user or the list changes them — the same values as
+   * `selectedIdsChange`, for a host rendering the list by ID, which binds no outputs.
+   */
+  readonly selectionHandler = input<((ids: readonly string[]) => void) | null>(null);
+  /**
+   * Gives the table an active row, as `nxs-document-list`'s `activatable`: with nothing checked a
+   * click on a row, or focus on it, makes it active rather than opening it — its name still opens
+   * it — and a page header's actions apply to it. Off by default, so a click opens as it always has.
+   * The grid and list views have no active row. Accepts a bare attribute.
+   */
+  readonly activatable = input(false, { transform: booleanAttribute });
+  /** The active row's document id, or `null`. Two-way: `[(activeId)]`. Only written while `activatable`. */
+  readonly activeId = model<string | null>(null);
+  /** Called with the active row's id whenever it changes, for a host rendering the list by ID. */
+  readonly activeHandler = input<((id: string | null) => void) | null>(null);
+  /**
+   * Hides the list's own selection bar (the count, Clear selection, Restore and Delete permanently),
+   * for a host whose page header offers those actions instead. Off by default. Accepts a bare
+   * attribute.
+   */
+  readonly hideSelectionBar = input(false, { transform: booleanAttribute });
+  /**
+   * Called with the list's {@link NxsTrashListControl} once it is created, and with `null` when it is
+   * destroyed, so a host can run Restore and Delete permanently from its own controls.
+   */
+  readonly controlHandler = input<((control: NxsTrashListControl | null) => void) | null>(null);
 
   protected readonly tagId = NXS_PRIMITIVE_IDS.tag;
   protected readonly cardId = NXS_PRIMITIVE_IDS.card;
@@ -208,7 +265,6 @@ export class NxsTrashListComponent {
   protected readonly totalSize = signal(0);
   protected readonly loading = signal(true);
   protected readonly error = signal<NxsErrorStatus | null>(null);
-  protected readonly selectedIds = signal<readonly string[]>([]);
   /** Documents with a request in flight; their actions are disabled until it answers. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   protected readonly visibleColumns = signal<readonly string[]>(DEFAULT_COLUMNS);
@@ -295,6 +351,16 @@ export class NxsTrashListComponent {
   private readonly reload$ = new Subject<boolean>();
   /** Documents this list restored or deleted, by id, with when to stop hiding them. */
   private readonly handled = new Map<string, number>();
+  /**
+   * Documents an Undo moved back to the trash, by id, with when to stop waiting for them. Until the
+   * index lists them again a refresh without them is tried again rather than shown.
+   */
+  private readonly returning = new Map<string, number>();
+  /** What the host is handed through `controlHandler`. */
+  private readonly control: NxsTrashListControl = {
+    restore: (ids) => this.restore(this.documentsWithIds(ids)),
+    purge: (ids) => this.purge(this.documentsWithIds(ids)),
+  };
   /** Refreshes left for a page emptied only by hidden documents to fill as the index catches up. */
   private settleAttempts = 0;
   private readonly request = computed(() => ({
@@ -305,6 +371,18 @@ export class NxsTrashListComponent {
   }));
 
   constructor() {
+    let handedTo: ((control: NxsTrashListControl | null) => void) | null = null;
+    effect(() => {
+      const handler = this.controlHandler();
+      untracked(() => {
+        if (handler === handedTo) return;
+        handedTo?.(null);
+        handedTo = handler;
+        handler?.(this.control);
+      });
+    });
+    this.destroyRef.onDestroy(() => handedTo?.(null));
+
     merge(
       toObservable(this.request).pipe(map((request) => ({ request, quiet: false }))),
       // Quiet only when nothing is loading: a refresh that arrives during a filter or page search
@@ -355,13 +433,25 @@ export class NxsTrashListComponent {
           this.documents.set([]);
           this.totalSize.set(0);
           this.hasNextPage.set(false);
-          this.selectedIds.set([]);
+          this.writeSelection([]);
           this.error.set(failure);
           this.report();
           return;
         }
         const hidden = this.stillHandled();
         const all = list.entries ?? [];
+        // An Undo's documents are on screen already; a refresh the index has not caught up with is
+        // tried again, a few times, rather than taking them away.
+        const listed = new Set(all.map((doc) => doc.uid));
+        const awaited = [...this.stillReturning()].filter((uid) => !listed.has(uid));
+        for (const uid of this.returning.keys()) if (listed.has(uid)) this.returning.delete(uid);
+        if (quiet && awaited.length > 0 && this.settleAttempts > 0) {
+          this.settleAttempts -= 1;
+          timer(SETTLE_DELAY_MS)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(() => this.reload$.next(true));
+          return;
+        }
         const entries = all.filter((doc) => !hidden.has(doc.uid));
         const counted = [list.resultsCount, list.totalSize].find(
           (count): count is number => typeof count === 'number' && count >= 0,
@@ -393,7 +483,7 @@ export class NxsTrashListComponent {
               : all.length >= this.pageSize()),
         );
         const shown = new Set(entries.map((doc) => doc.uid));
-        this.selectedIds.update((ids) => ids.filter((id) => shown.has(id)));
+        this.writeSelection(this.selectedIds().filter((id) => shown.has(id)));
         this.report();
       });
   }
@@ -457,10 +547,24 @@ export class NxsTrashListComponent {
   }
 
   protected setSelected(uid: string, on: boolean): void {
-    this.selectedIds.update((ids) => {
-      if (!on) return ids.filter((id) => id !== uid);
-      return ids.includes(uid) ? ids : [...ids, uid];
-    });
+    const ids = this.selectedIds();
+    if (!on) this.writeSelection(ids.filter((id) => id !== uid));
+    else if (!ids.includes(uid)) this.writeSelection([...ids, uid]);
+  }
+
+  /** Writes the selection, and tells `selectionHandler`, only when it changes. */
+  protected writeSelection(ids: readonly string[]): void {
+    const current = this.selectedIds();
+    if (current.length === ids.length && current.every((id, index) => id === ids[index])) return;
+    this.selectedIds.set(ids);
+    this.selectionHandler()?.(ids);
+  }
+
+  /** Writes the active row, and tells `activeHandler`, only when it changes. */
+  protected writeActive(id: string | null): void {
+    if (this.activeId() === id) return;
+    this.activeId.set(id);
+    this.activeHandler()?.(id);
   }
 
   protected allSelected(): boolean {
@@ -469,11 +573,11 @@ export class NxsTrashListComponent {
   }
 
   protected toggleAll(on: boolean): void {
-    this.selectedIds.set(on ? this.documents().map((doc) => doc.uid) : []);
+    this.writeSelection(on ? this.documents().map((doc) => doc.uid) : []);
   }
 
   protected clearSelection(): void {
-    this.selectedIds.set([]);
+    this.writeSelection([]);
   }
 
   protected onRowAction({ action, document }: NxsDocumentListRowAction): void {
@@ -493,9 +597,59 @@ export class NxsTrashListComponent {
   protected restore(docs: readonly NuxeoDocument[]): void {
     const ready = docs.filter((doc) => !this.busy().has(doc.uid));
     if (ready.length === 0) return;
-    this.run(ready, (doc) => this.trash.restoreDocument(doc.uid)).subscribe((outcome) =>
-      this.announce(outcome, 'restored', 'restore-failed'),
-    );
+    // Where each was, so an Undo can put it back in the same place.
+    const positions = new Map(this.documents().map((doc, index) => [doc.uid, index]));
+    this.run(ready, (doc) => this.trash.restoreDocument(doc.uid)).subscribe((outcome) => {
+      const undo: NxsToastAction | undefined =
+        outcome.failed.length === 0
+          ? {
+              label: this.translate.instant('satori-components.trash-list.undo'),
+              run: () => this.undoRestore(outcome.done, positions),
+            }
+          : undefined;
+      this.announce(outcome, 'restored', 'restore-failed', { undo });
+    });
+  }
+
+  /**
+   * Undo for a restore: moves the documents back to the trash with `Document.Trash`, and puts them
+   * back on the page where they were. One that fails stays restored, and says so.
+   */
+  private undoRestore(
+    docs: readonly NuxeoDocument[],
+    positions: ReadonlyMap<string, number>,
+  ): void {
+    this.run(docs, (doc) => this.trash.moveToTrash(doc.uid)).subscribe(({ done, failed }) => {
+      const until = Date.now() + HANDLED_TTL_MS;
+      for (const doc of done) {
+        this.handled.delete(doc.uid);
+        this.returning.set(doc.uid, until);
+      }
+      if (done.length > 0) {
+        const next = [...this.documents()];
+        const back = [...done].sort(
+          (a, b) => (positions.get(a.uid) ?? 0) - (positions.get(b.uid) ?? 0),
+        );
+        for (const doc of back) {
+          if (next.some((shown) => shown.uid === doc.uid)) continue;
+          next.splice(Math.min(positions.get(doc.uid) ?? 0, next.length), 0, doc);
+        }
+        this.documents.set(next);
+        if (this.totalSize() >= 0) this.totalSize.update((total) => total + back.length);
+        this.report();
+        this.settleAttempts = SETTLE_ATTEMPTS;
+        this.reload$.next(true);
+      }
+      if (failed.length > 0) {
+        const total = done.length + failed.length;
+        this.toast.error(
+          this.translate.instant(
+            `satori-components.trash-list.undo-failed-${total === 1 ? 'one' : 'many'}`,
+            { title: this.title(failed[0]), count: total, failed: failed.length },
+          ),
+        );
+      }
+    });
   }
 
   /** Deletes the documents for good, once the user confirms. */
@@ -513,11 +667,15 @@ export class NxsTrashListComponent {
             count: ready.length,
           }),
       confirmLabel: this.translate.instant('satori-components.trash-list.purge'),
+      // UX guide, Components, "Expired Records dialogs", Delete permanently: the Trash's own is not
+      // designed, so it takes that one's tick and error-filled button. 480px wide, as the guide's.
+      acknowledgement: this.translate.instant('satori-components.trash-list.purge-acknowledge'),
+      destructive: true,
     };
     this.dialog
       .open<NxsConfirmDialogComponent, NxsConfirmDialogData, true | undefined>(
         NxsConfirmDialogComponent,
-        { data },
+        { data, width: '480px' },
       )
       .afterClosed()
       .pipe(
@@ -525,7 +683,8 @@ export class NxsTrashListComponent {
         switchMap(() => this.run(ready, (doc) => this.trash.permanentlyDelete(doc.uid))),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((outcome) => this.announce(outcome, 'purged', 'purge-failed'));
+      // The guide's snackbar, as Restore's, but with no Undo: nothing can bring the documents back.
+      .subscribe((outcome) => this.announce(outcome, 'purged', 'purge-failed', { plain: true }));
   }
 
   /** Writes the page on screen as CSV, with the columns shown, and downloads it. */
@@ -562,6 +721,12 @@ export class NxsTrashListComponent {
     }
   }
 
+  /** The documents on the page with these ids, in page order. */
+  private documentsWithIds(ids: readonly string[]): NuxeoDocument[] {
+    const wanted = new Set(ids);
+    return this.documents().filter((doc) => wanted.has(doc.uid));
+  }
+
   private selectedDocuments(): NuxeoDocument[] {
     const selected = this.selected();
     return this.documents().filter((doc) => selected.has(doc.uid));
@@ -593,16 +758,30 @@ export class NxsTrashListComponent {
     );
   }
 
-  private announce(outcome: Outcome, done: string, failed: string): void {
+  /**
+   * Says how an action went. With `undo`, or `plain`, the message is the UX guide's snackbar
+   * (Components, "Snackbar"): no Dismiss button, closing itself after `NXS_UNDO_TOAST_DURATION`, and
+   * an Undo text button when there is an `undo`.
+   */
+  private announce(
+    outcome: Outcome,
+    done: string,
+    failed: string,
+    { undo, plain = false }: { undo?: NxsToastAction; plain?: boolean } = {},
+  ): void {
     const total = outcome.done.length + outcome.failed.length;
     const key = (base: string) =>
       `satori-components.trash-list.${base}-${total === 1 ? 'one' : 'many'}`;
     const removed = new Set(outcome.done.map((doc) => doc.uid));
-    this.selectedIds.update((ids) => ids.filter((id) => !removed.has(id)));
+    this.writeSelection(this.selectedIds().filter((id) => !removed.has(id)));
     if (outcome.failed.length === 0) {
-      this.toast.show(
-        this.translate.instant(key(done), { title: this.title(outcome.done[0]), count: total }),
-      );
+      const message = this.translate.instant(key(done), {
+        title: this.title(outcome.done[0]),
+        count: total,
+      });
+      if (undo) this.toast.show(message, { action: undo, dismissible: false });
+      else if (plain) this.toast.show(message, { dismissible: false });
+      else this.toast.show(message);
     } else {
       this.toast.error(
         this.translate.instant(key(failed), {
@@ -632,6 +811,13 @@ export class NxsTrashListComponent {
     this.report();
     this.settleAttempts = SETTLE_ATTEMPTS;
     this.reload$.next(true);
+  }
+
+  /** The documents an Undo put back that the index may not list yet; forgets the ones whose time is up. */
+  private stillReturning(): ReadonlySet<string> {
+    const now = Date.now();
+    for (const [uid, until] of this.returning) if (until <= now) this.returning.delete(uid);
+    return new Set(this.returning.keys());
   }
 
   /** The handled documents still to hide; forgets the ones whose time is up. */

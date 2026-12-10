@@ -16,6 +16,7 @@
     "header-actions-copy": "Copy",
     "header-actions-copy-link": "Copy link",
     "header-actions-delete": "Delete",
+    "header-actions-delete-permanently": "Delete permanently",
     "header-actions-download": "Download",
     "header-actions-download-zip": "Download zip",
     "header-actions-edit": "Edit",
@@ -29,6 +30,7 @@
     "header-actions-preview": "Preview",
     "header-actions-publish": "Publish",
     "header-actions-rename": "Rename",
+    "header-actions-restore": "Restore",
     "header-actions-share": "Share",
     "header-actions-show-details": "Show details",
     "header-actions-start-process": "Start Process",
@@ -2820,12 +2822,16 @@
       "confirm-purge-title": "Delete permanently",
       "confirm-purge-one": "Delete \"{{title}}\" permanently? This cannot be undone.",
       "confirm-purge-many": "Delete {{count}} documents permanently? This cannot be undone.",
-      "restored-one": "Restored \"{{title}}\".",
-      "restored-many": "Restored {{count}} documents.",
+      "purge-acknowledge": "I understand this cannot be undone.",
+      "restored-one": "Restored “{{title}}” to its original location.",
+      "restored-many": "{{count}} items restored to their original locations.",
       "restore-failed-one": "Could not restore \"{{title}}\".",
       "restore-failed-many": "Could not restore {{failed}} of {{count}} documents.",
-      "purged-one": "Deleted \"{{title}}\" permanently.",
-      "purged-many": "Deleted {{count}} documents permanently.",
+      "undo": "Undo",
+      "undo-failed-one": "Could not move “{{title}}” back to the trash.",
+      "undo-failed-many": "Could not move {{failed}} of {{count}} items back to the trash.",
+      "purged-one": "Permanently deleted “{{title}}”.",
+      "purged-many": "Permanently deleted {{count}} items.",
       "purge-failed-one": "Could not delete \"{{title}}\".",
       "purge-failed-many": "Could not delete {{failed}} of {{count}} documents."
     },
@@ -3478,6 +3484,10 @@
       "search-for-something": "Search for something...",
       "size": "Size",
       "trash-is-empty": "Trash is empty."
+    },
+    "header-actions": {
+      "label": "Selected item actions",
+      "more-actions": "More actions"
     }
   },
   "ui": {

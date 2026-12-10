@@ -1,4 +1,4 @@
-@if (selectedCount() > 0) {
+@if (selectedCount() > 0 && !hideSelectionBar()) {
   <section
     class="nxs-trash-list__selection"
     [attr.aria-label]="'satori-components.trash-list.selection' | translate"
@@ -141,7 +141,10 @@
       [label]="'satori-components.trash-list.label' | translate"
       [sort]="sort()"
       [selectedIds]="selectedIds()"
-      (selectedIdsChange)="selectedIds.set($event)"
+      (selectedIdsChange)="writeSelection($event)"
+      [activatable]="activatable()"
+      [activeId]="activeId()"
+      (activeIdChange)="writeActive($event)"
       [pageIndex]="pageIndex()"
       [pageSize]="pageSize()"
       [totalSize]="totalSize()"

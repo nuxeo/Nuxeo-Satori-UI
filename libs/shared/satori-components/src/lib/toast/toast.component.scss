@@ -18,3 +18,45 @@
 .nxs-toast__dismiss {
   color: var(--mat-snack-bar-supporting-text-color, var(--mat-sys-inverse-on-surface));
 }
+
+// ---- The UX guide's snackbar: `dismissible: false` -------------------------------------------
+// UX guide (11fd426), Components, "Snackbar": padding 6px 8px 6px 16px and an 8px gap; Layout:
+// bottom 24px, centred, max width min(560px, 100vw - 32px); Foundations: a `0 3px 8px` shadow at
+// 30%. Only this form: every other toast keeps Material's metrics.
+//
+// The bar's 6px 0 6px 16px is ours; its 8px on the right is Material's surface padding, kept. The
+// message drops Material's 14px 8px 14px 16px label padding, so the bar is 6 + 40 (the Undo text
+// button) + 6 = 52px, the prototype's height, and 6 + 20 + 6 = 32px with no action: the message is
+// on the guide's 14px/20px body line (Foundations, "Typography"), where Satori's body-medium is 22px.
+:host(.nxs-toast--plain) {
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 16px 0;
+}
+
+:host(.nxs-toast--plain) .nxs-toast__message {
+  padding: 0;
+  line-height: 20px;
+}
+
+:host(.nxs-toast--plain) .nxs-toast__actions {
+  gap: 8px;
+}
+
+// Material's container, which `NxsToastService` marks `nxs-toast-panel--plain`. It is outside this
+// component, so the rule is global; the panel class keeps it to the plain form.
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+::ng-deep .mat-mdc-snack-bar-container.nxs-toast-panel--plain {
+  // Material: 8px all round. The guide's 24px from the bottom; the sides keep Material's 8px.
+  margin-block-end: 24px;
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  .mat-mdc-snackbar-surface {
+    // Material: min 344px, max 672px. The guide gives a maximum only; the prototype's bar is as wide
+    // as its text, so there is no minimum.
+    min-width: 0;
+    max-width: min(560px, calc(100vw - 32px));
+    // Material: its level-3 elevation.
+    box-shadow: 0 3px 8px color-mix(in srgb, var(--mat-sys-shadow) 30%, transparent);
+  }
+}
