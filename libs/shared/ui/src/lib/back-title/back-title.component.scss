@@ -1,0 +1,33 @@
+// A back arrow and a 20px/500 name, 4px apart, 8px out to the left so the arrow's glyph lines up with
+// the page's text (prototype .coll-title).
+:host {
+  display: block;
+  min-width: 0;
+  margin-inline-start: -8px;
+}
+
+.back-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--mat-sys-on-surface);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.back-title__back {
+  --mat-icon-button-icon-color: var(
+    --sat-sys-on-neutral-container,
+    var(--mat-sys-on-surface-variant)
+  );
+  flex-shrink: 0;
+}
+
+.back-title__text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

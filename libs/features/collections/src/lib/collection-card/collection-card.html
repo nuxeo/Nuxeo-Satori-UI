@@ -26,16 +26,13 @@
   </span>
 </ng-template>
 
-<ng-template #deleteButton>
-  <button
-    mat-icon-button
-    type="button"
-    class="collection-card__delete"
-    [attr.aria-label]="deleteLabel()"
-    (click)="remove.emit()"
-  >
-    <mat-icon svgIcon="trash" aria-hidden="true" />
-  </button>
+<ng-template #menu>
+  <nxs-action-menu
+    class="collection-card__menu"
+    [actions]="menuActions()"
+    [label]="menuLabel()"
+    (selected)="action.emit($event)"
+  />
 </ng-template>
 
 <lib-extension-outlet

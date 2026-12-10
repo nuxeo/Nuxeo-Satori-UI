@@ -1,0 +1,53 @@
+<ng-template #headerTitle>
+  <lib-back-title [title]="title()" [backLabel]="backLabel()" (back)="goBack()" />
+</ng-template>
+
+<lib-page-intro [subtitle]="collection()?.title ?? ''" />
+
+<div class="body">
+  @if (error(); as status) {
+    <nxs-error-state
+      [status]="status"
+      [heading]="'collections.collection-detail.the-collection-could-not-be-loaded' | translate"
+      retryable
+      [retryHandler]="reload"
+    />
+  } @else if (collection(); as current) {
+    @if (kind() === 'history') {
+      <!-- The history draws its own cards: the filters, then the table. -->
+      <nxs-document-history class="history" variant="screen" [documentUid]="current.uid" />
+    } @else {
+      <div class="card">
+        <!-- Local and inherited entries: the nxs- panel, by its registered ID so a customer library
+             can re-register a replacement. -->
+        <lib-extension-outlet
+          #permissionsOutlet
+          [componentId]="permissionsPanelId"
+          [componentInputs]="{
+            documentId: current.uid,
+            permissionsChanged: reload,
+            variant: 'screen',
+          }"
+        />
+        @if (permissionsOutlet.unresolved()) {
+          <nxs-permissions-panel
+            variant="screen"
+            [documentId]="current.uid"
+            [permissionsChanged]="reload"
+          />
+        }
+        <lib-external-shares
+          [headingLevel]="2"
+          [document]="current"
+          [note]="'collections.collection-screen.external-note' | translate"
+          [emptyText]="'collections.collection-screen.external-empty' | translate"
+          (changed)="load()"
+        />
+      </div>
+    }
+  } @else {
+    <div class="loading">
+      <nxs-spinner [label]="'collections.collection-screen.loading' | translate" />
+    </div>
+  }
+</div>

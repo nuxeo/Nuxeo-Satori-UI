@@ -60,34 +60,13 @@
   background: var(--mat-sys-surface);
 }
 
-// The intro row: 64px high at least, 12px 32px, what the collection is at the start and what can be
-// done to the ticked files at the end.
-.intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  box-sizing: border-box;
-  min-height: 64px;
-  padding: 12px 32px;
-}
-
-.subtitle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 14px;
-
+// The info button after the subtitle. PageIntro draws the row and the subtitle's text itself.
+.about {
   // The info button takes the neutral-container colour the prototype gives its icon buttons.
-  nxs-rich-tooltip {
-    --mat-icon-button-icon-color: var(
-      --sat-sys-on-neutral-container,
-      var(--mat-sys-on-surface-variant)
-    );
-  }
+  --mat-icon-button-icon-color: var(
+    --sat-sys-on-neutral-container,
+    var(--mat-sys-on-surface-variant)
+  );
 
   // The panel the button opens (prototype .rich-tip): a 12px radius and a 0 2px 8px shadow at 24%, a
   // 16px/500 title 8px above 14px text on a 20px line. Its two paragraphs are two lines.
@@ -109,9 +88,14 @@
   }
 }
 
-.tools {
-  display: flex;
-  gap: 8px;
+// Add items, the header's primary: a filled button, 40px high, 14px/500.
+.add {
+  --mat-button-filled-container-height: 40px;
+  --mat-button-filled-label-text-size: 14px;
+  --mat-button-filled-label-text-weight: 500;
+
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 // Outlined buttons: 40px high, 14px/500, a 20px radius, the primary colour on a 1px outline.
@@ -129,14 +113,33 @@
   white-space: nowrap;
 }
 
-// The list starts flush under the intro row with 32px at the sides and 24px under it.
+// The list starts flush under the intro row with 32px at the sides and 24px under it. With the details
+// panel open it is the list, 16px of gap, then the 368px panel; under 1100px the panel drops below.
 .body {
   position: relative;
   display: flex;
   flex: 1;
-  flex-direction: column;
+  flex-direction: row;
+  gap: 16px;
   min-height: 0;
   padding: 0 32px 24px;
+
+  @media (max-width: 1100px) {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.details {
+  flex: none;
 }
 
 .members-list {
@@ -201,5 +204,36 @@
     border-radius: 4px;
     outline: 2px solid var(--mat-sys-primary);
     outline-offset: 2px;
+  }
+}
+
+// Remove N from collection, with the files ticked: the label shows in full, and below 1600px, where
+// the item actions need the room, it is a 40px icon button with the same words as its name and
+// tooltip (prototype .coll-remove).
+.remove__icon {
+  display: none;
+}
+
+@media (max-width: 1600px) {
+  .remove {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .remove__label {
+    // Out of sight, not out of the accessibility tree: the button's name is also its aria-label.
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .remove__icon {
+    display: block;
+    margin: 0;
   }
 }

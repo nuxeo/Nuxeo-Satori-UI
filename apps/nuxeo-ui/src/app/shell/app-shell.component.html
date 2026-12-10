@@ -1,4 +1,6 @@
-@if (selectionService.selectedCount() > 0) {
+<!-- A page that shows the selection itself (Clear selection in its intro row, the item actions in
+     the header) turns this bar off while it is on screen: `bindPageHeader({ ownsSelection: true })`. -->
+@if (selectionService.selectedCount() > 0 && !pageHeader.ownsSelection()) {
   <lib-selection-topbar
     class="selection-topbar--sticky"
     [selectedCount]="selectionService.selectedCount()"
@@ -12,7 +14,7 @@
 <sat-platform-nav-container
   class="app-navigation-layout"
   [class.navigation-expanded]="!platformNavCollapsed()"
-  [class.has-selection-topbar]="selectionService.selectedCount() > 0"
+  [class.has-selection-topbar]="selectionService.selectedCount() > 0 && !pageHeader.ownsSelection()"
   (keydown.escape)="closePlatformNavigation($event)"
 >
   <!-- NXENG-927 (product): icon-only rail expand/collapse — Satori aria-label + matTooltip only.
@@ -187,6 +189,13 @@
         />
       } @else {
         <sat-word-mark-logo satAppHeaderLogo aria-hidden="true" />
+      }
+
+      @if (pageHeader.actions(); as pageActionsTemplate) {
+        <!-- A page's own actions, drawn in the page's context: New collection, Add items. -->
+        <div satAppHeaderActions class="app-shell-page-actions">
+          <ng-container [ngTemplateOutlet]="pageActionsTemplate" />
+        </div>
       }
 
       <div satAppHeaderActions>

@@ -1,24 +1,18 @@
 import {
-  NXS_PERMISSIONS_PANEL_ID,
   NXS_PRIMITIVE_IDS,
-  NxsDeletePermissionDialogComponent,
   NxsDocumentListComponent,
+  NxsDocumentToolbarComponent,
   NxsEmptyStateComponent,
   NxsRichTooltipComponent,
-  NxsShareExternalDialogComponent,
-  NxsUpdatePermissionDialogComponent,
-  nxsAceTimeFrame,
   nxsErrorStatus,
   provideNxsThumbnailCache,
   NxsToastService,
   provideNxsToast,
   type NxsBreadcrumbItem,
-  type NxsDeletePermissionDialogData,
   type NxsDocumentListColumn,
   type NxsDocumentListSort,
   type NxsErrorStatus,
-  type NxsShareExternalDialogData,
-  type NxsUpdatePermissionDialogData,
+  type NxsToolbarAction,
 } from '@nuxeo/satori-platform/components';
 
 import {
@@ -37,35 +31,16 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import {
-  concatMap,
-  EMPTY,
-  expand,
-  forkJoin,
-  from,
-  map,
-  Observable,
-  reduce,
-  throwError,
-  toArray,
-} from 'rxjs';
+import { concatMap, EMPTY, expand, from, map, Observable, reduce, throwError, toArray } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { Sort } from '@angular/material/sort';
-import { PageEvent } from '@angular/material/paginator';
 
 import {
   NuxeoDocument,
-  NuxeoAce,
-  NuxeoAcl,
-  AuditEntry,
   CollectionService,
   DocumentDetailService,
-  DirectoryService,
-  DirectoryEntry,
   avatarColor,
-  canViewDocumentAuditLog,
   canWriteDocument,
   canRemoveDocument,
   canShowWriteDocumentAction,
@@ -73,8 +48,6 @@ import {
   hasDocumentPermissionsEnricher,
   PERMISSION_DENIED_KEY,
   isPermissionDeniedError,
-  isMailSendError,
-  mailSendFailureMessage,
   readClipboardDocs,
   writeClipboardDocs,
   type ClipboardDoc,
@@ -83,9 +56,7 @@ import {
   shouldShowUserWorkspaceBreadcrumbs,
   postTrashBrowseRouterUrl,
   BrowseContextService,
-  canManageDocumentPermissions,
   decodeNuxeoPathSegment,
-  permissionRightLabel,
   PageSizeService,
   SelectionService,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -99,9 +70,16 @@ import {
   ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
-  PageHeaderService,
+  CollectionDetailsComponent,
+  PageIntroComponent,
+  SelectionActionsComponent,
+  SelectionClearComponent,
+  bindPageHeader,
 } from '@nuxeo/satori-platform/ui';
-import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+import {
+  ExtensionOutletComponent,
+  ExtensionRuleContextService,
+} from '@nuxeo/satori-platform/extensions';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -132,10 +110,16 @@ const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   standalone: true,
   providers: [provideNxsToast(), provideNxsThumbnailCache()],
   imports: [
+    CollectionDetailsComponent,
     CollectionTitleComponent,
+    ExtensionOutletComponent,
     NxsDocumentListComponent,
+    NxsDocumentToolbarComponent,
     NxsEmptyStateComponent,
     NxsRichTooltipComponent,
+    PageIntroComponent,
+    SelectionActionsComponent,
+    SelectionClearComponent,
     TranslatePipe,
     MatIconModule,
     MatButtonModule,
@@ -151,18 +135,17 @@ export class CollectionDetailComponent {
   private readonly router = inject(Router);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
-  private readonly directoryService = inject(DirectoryService);
   private readonly toast = inject(NxsToastService);
   private readonly selection = inject(SelectionService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly adminAccess = inject(ADMIN_ACCESS_CHECKS);
-  private readonly appConfig = inject(AppConfigService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly pageHeader = inject(PageHeaderService);
   /** The title the page puts in the app header: back arrow, name, pencil. */
   private readonly headerTitle = viewChild<TemplateRef<unknown>>('headerTitle');
+  /** The page's actions, drawn in the app header while the page is on screen. */
+  private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
 
   readonly collection = signal<NuxeoDocument | null>(null);
   /**
@@ -223,35 +206,6 @@ export class CollectionDetailComponent {
 
   private collectionUid = '';
 
-  // History tab state
-  readonly auditEntries = signal<AuditEntry[]>([]);
-  readonly auditLoading = signal(false);
-  readonly auditTotalSize = signal(0);
-  readonly auditPageSize = signal(20);
-  readonly auditPageIndex = signal(0);
-  readonly historyDisplayedColumns = [
-    'eventId',
-    'eventDate',
-    'principalName',
-    'category',
-    'comment',
-    'docLifeCycle',
-  ];
-  private historyLoaded = false;
-  private readonly activeTabIndex = signal(0);
-
-  readonly filterUsername = signal('');
-  readonly filterDateFrom = signal<Date | null>(null);
-  readonly filterDateTo = signal<Date | null>(null);
-  readonly filterAction = signal('');
-  readonly filterCategory = signal('');
-
-  readonly availableActions = signal<DirectoryEntry[]>([]);
-  readonly availableCategories = signal<DirectoryEntry[]>([]);
-  private eventTypeLabelMap = new Map<string, string>();
-  private eventCategoryLabelMap = new Map<string, string>();
-  private sortActive = signal('');
-  private sortDirection = signal<'asc' | 'desc' | ''>('');
   private breadcrumbPathCache: string | null = null;
   private breadcrumbItemsCache: NxsBreadcrumbItem[] = [];
   /** Rendered by ID, so the product shows Satori's and a host without it the built-in one. */
@@ -264,6 +218,11 @@ export class CollectionDetailComponent {
   readonly isInClipboard = computed(() =>
     this.clipboardDocs().some((d) => d.uid === this.collectionUid),
   );
+
+  /** Rendered by ID, so the product shows Satori's action bar and a host without it the built-in one. */
+  readonly actionBarId = NXS_PRIMITIVE_IDS.actionBar;
+  /** What the action bar rendered by ID calls in place of `(selected)`. */
+  readonly toolbarActionHandler = (entry: NxsToolbarAction): void => this.runToolbarEntry(entry);
 
   readonly canEditCollection = computed(() => canShowWriteDocumentAction(this.collection()));
   readonly canDeleteCollection = computed(() => canShowRemoveDocumentAction(this.collection()));
@@ -312,36 +271,6 @@ export class CollectionDetailComponent {
     );
   });
 
-  /** The collection's local and inherited entries: the `nxs-` panel, resolved by its ID. */
-  readonly permissionsPanelId = NXS_PERMISSIONS_PANEL_ID;
-  /** The panel's writes can change the external shares this tab lists itself. */
-  readonly onPermissionsChanged = () => this.loadCollection();
-
-  /**
-   * Web UI's external-user card: the collection's own pending and effective shares. An inherited
-   * share is the parent's to edit, and an archived one has expired.
-   */
-  readonly externalAces = computed<(NuxeoAce & { aclName: string })[]>(() => {
-    const acls = this.collection()?.contextParameters?.['acls'] as NuxeoAcl[] | undefined;
-    if (!acls) return [];
-    return acls
-      .filter((acl) => acl.name !== 'inherited')
-      .flatMap((acl) => acl.aces.map((ace) => ({ ...ace, aclName: acl.name })))
-      .filter(
-        (ace) =>
-          ace.externalUser &&
-          ace.granted &&
-          (ace.status === 'pending' || ace.status === 'effective'),
-      );
-  });
-
-  /** Web UI's `org.nuxeo.web.ui.permissions.externalUsers`, on unless a package turns it off. */
-  readonly showExternalShares = computed(() =>
-    this.appConfig.featureToggle('permissions.externalUsers', true),
-  );
-
-  readonly canManagePermissions = computed(() => canManageDocumentPermissions(this.collection()));
-
   /** The last tree-refresh count seen: a change means something outside this page changed documents. */
   private lastTreeRefresh = this.browseContext.treeRefreshTick();
 
@@ -358,20 +287,29 @@ export class CollectionDetailComponent {
         this.loadMembers();
       });
     });
-    // The title goes in the app header while this page is on screen, and the header goes back to the
-    // section's name when it leaves, or when the collection did not load.
-    effect((onCleanup) => {
-      const template = this.headerTitle();
-      if (!template) return;
-      this.pageHeader.show(template);
-      onCleanup(() => this.pageHeader.clear(template));
+    // The title and the actions go in the app header while this page is on screen, and the header
+    // goes back to the section's name when it leaves, or when the collection did not load.
+    bindPageHeader({
+      title: this.headerTitle,
+      actions: this.headerActions,
+      // Clear selection is in the intro row and the item actions are in the header, so the shell's
+      // selection bar stays out while this page is on screen.
+      ownsSelection: true,
     });
+    // Publishes which page the selection is on, so a registered action's rule can be about it
+    // ("only in a collection") without the page knowing the action.
+    const ruleContext = inject(ExtensionRuleContextService);
+    ruleContext.flags.update((flags) => ({ ...flags, 'page.collection': true }));
+    this.destroyRef.onDestroy(() =>
+      ruleContext.flags.update(({ 'page.collection': _gone, ...rest }) => rest),
+    );
 
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.releaseLockRequest();
       this.collectionUid = params.get('uid') ?? '';
-      this.historyLoaded = false;
       this.selection.clear();
+      this.editingDetails.set(false);
+      this.detailsSaved.set(false);
       this.memberCache.set(new Map());
       this.memberPageIndex.set(0);
       if (this.collectionUid) {
@@ -385,6 +323,56 @@ export class CollectionDetailComponent {
   /** Retry after a transport or permission failure. Not offered for `not-found`, which retrying cannot change. */
   retryLoad(): void {
     this.loadCollection();
+  }
+
+  /** Edit: the details panel, open, with its fields ready. */
+  private openDetailsForEdit(): void {
+    this.detailsSaved.set(false);
+    this.detailsOpen.set(true);
+    this.editingDetails.set(true);
+  }
+
+  /** Writes the Dublin Core fields the panel gives, and says how it went through the panel. */
+  saveDetails(properties: Record<string, unknown>): void {
+    const doc = this.collection();
+    if (!doc || this.savingDetails()) return;
+    const uid = doc.uid;
+    this.savingDetails.set(true);
+    this.collectionService
+      .updateProperties(uid, properties)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.savingDetails.set(false);
+          if (uid !== this.collectionUid) return;
+          this.collection.update((current) =>
+            current
+              ? {
+                  ...current,
+                  properties: { ...current.properties, ...properties, ...updated.properties },
+                }
+              : current,
+          );
+          this.editingDetails.set(false);
+          this.detailsSaved.set(true);
+        },
+        error: (err: unknown) => {
+          this.savingDetails.set(false);
+          this.toast.error(
+            isPermissionDeniedError(err)
+              ? this.translate.instant(PERMISSION_DENIED_KEY)
+              : this.translate.instant('collections.collection-detail.details-save-failed', {
+                  name: doc.title,
+                }),
+          );
+        },
+      });
+  }
+
+  /** Permissions or History: a full screen of this collection, Back returning here. */
+  private openScreen(screen: 'permissions' | 'history'): void {
+    if (this.collectionUid)
+      void this.router.navigateByUrl(`/collections/${this.collectionUid}/${screen}`);
   }
 
   goToCollections(): void {
@@ -409,9 +397,6 @@ export class CollectionDetailComponent {
           this.collection.set(doc);
           this.loadState.set('loaded');
           this.syncActionStates(doc);
-          if (this.activeTabIndex() === 2 && !this.historyLoaded) {
-            this.loadAuditLog();
-          }
         },
         error: () => {
           if (!isCurrent()) return;
@@ -424,9 +409,6 @@ export class CollectionDetailComponent {
                 this.collection.set(doc);
                 this.loadState.set('loaded');
                 this.syncActionStates(doc);
-                if (this.activeTabIndex() === 2 && !this.historyLoaded) {
-                  this.loadAuditLog();
-                }
               },
               // Both reads failed. A 404 means the collection is genuinely absent — a mistyped,
               // stale or deleted link — and is reported as such; anything else is a transport or
@@ -608,6 +590,23 @@ export class CollectionDetailComponent {
       .map((id) => cache.get(id))
       .filter((member): member is NuxeoDocument => member !== undefined);
   });
+  /** Whether the details panel is open beside the list. */
+  readonly detailsOpen = signal(false);
+  /** Whether its Dublin Core fields are open for editing, a save is on its way, and it was saved. */
+  readonly editingDetails = signal(false);
+  readonly savingDetails = signal(false);
+  readonly detailsSaved = signal(false);
+
+  /** What the details panel says about the collection that only this page knows. */
+  readonly sharedWithText = computed(() => {
+    const doc = this.collection();
+    return doc ? sharedWith(doc, this.currentUsername()).join(', ') : '';
+  });
+  readonly itemsLabel = computed(() => {
+    this.currentLang();
+    return itemsText(this.translate, this.visibleCount());
+  });
+
   /** Whether a removal, or the Undo of one, is on its way. */
   readonly removing = signal(false);
   /** The other collections' names, so renaming can refuse a duplicate. */
@@ -939,6 +938,159 @@ export class CollectionDetailComponent {
       });
   }
 
+  // --- The header's action bar ---
+
+  /**
+   * What the header's action bar holds, in the design's order. With nothing ticked it is the
+   * collection's own: Notify me (a pressed toggle) in the row, then Lock or Unlock, Export and
+   * Delete collection behind More. With members ticked the row's slots belong to the files, and the
+   * only collection entry is Open original location, for exactly one file.
+   *
+   * Edit and Render with template are not here yet: an entry with nothing
+   * behind it would be a button that does nothing.
+   */
+  readonly toolbarEntries = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    const t = (key: string): string =>
+      this.translate.instant(`collections.collection-detail.${key}`);
+    if (this.loadState() !== 'loaded') return [];
+    // With members ticked the row's slots belong to the files: `lib-selection-actions` shows them.
+    if (this.selectedMembers().length > 0) return [];
+    const busy = this.actionInProgress() !== null;
+    const entries: NxsToolbarAction[] = [];
+    // Edit opens the details panel with its fields ready; there is no edit dialog.
+    if (this.canEditCollection()) {
+      entries.push({
+        id: 'collection.edit',
+        label: t('edit-details'),
+        icon: 'pencil',
+        disabled: busy,
+        group: 'row',
+      });
+    }
+    entries.push(
+      {
+        id: 'collection.notify',
+        label: t(this.isSubscribed() ? 'notify-stop' : 'notify'),
+        icon: 'bell',
+        pressed: this.isSubscribed(),
+        disabled: busy,
+        group: 'row',
+      },
+      this.detailsEntry(),
+    );
+    entries.push(
+      {
+        id: 'collection.permissions',
+        label: t('permissions'),
+        icon: 'users',
+        overflow: true,
+        group: 'manage',
+      },
+      {
+        id: 'collection.history',
+        label: t('history'),
+        icon: 'restore',
+        overflow: true,
+        group: 'manage',
+      },
+    );
+    if (this.showsLockAction()) {
+      entries.push({
+        id: 'collection.lock',
+        label: t(this.isLocked() ? 'unlock' : 'lock'),
+        tooltip: this.lockTooltip(),
+        icon: this.isLocked() ? 'unlocked' : 'lock',
+        overflow: true,
+        disabled: busy,
+        group: 'manage',
+      });
+    }
+    entries.push({
+      id: 'collection.export',
+      label: t('export'),
+      icon: 'file_export',
+      overflow: true,
+      group: 'manage',
+    });
+    if (this.canDeleteCollection()) {
+      entries.push({
+        id: 'collection.delete',
+        label: t('delete-collection'),
+        icon: 'trash',
+        overflow: true,
+        disabled: busy,
+        group: 'danger',
+      });
+    }
+    return entries;
+  });
+
+  /**
+   * The collection's own entries among the selected files' actions, behind More: Open original
+   * location, for exactly one file.
+   */
+  readonly selectionExtras = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    const t = (key: string): string =>
+      this.translate.instant(`collections.collection-detail.${key}`);
+    return [
+      // Show details stays while files are ticked, as the design has it, after a divider.
+      this.detailsEntry(),
+      ...(this.selectedMembers().length === 1
+        ? [{ id: 'collection.openLocation', label: t('open-location'), overflow: true }]
+        : []),
+    ];
+  });
+
+  /** The Show details toggle, which the row shows with or without files ticked. */
+  private detailsEntry(): NxsToolbarAction {
+    const key = this.detailsOpen() ? 'hide-details' : 'show-details';
+    return {
+      id: 'collection.details',
+      label: this.translate.instant(`collections.collection-detail.${key}`),
+      // Satori's `thumbnails` turned a quarter anticlockwise, as the design draws Show details.
+      icon: 'thumbnails',
+      iconRotation: 270,
+      pressed: this.detailsOpen(),
+      overflow: false,
+      group: 'panel',
+    };
+  }
+
+  /** Runs the entry the action bar reports. Never called for a disabled one. */
+  runToolbarEntry(entry: NxsToolbarAction): void {
+    switch (entry.id) {
+      case 'collection.edit':
+        this.openDetailsForEdit();
+        break;
+      case 'collection.details':
+        this.detailsOpen.update((open) => !open);
+        break;
+      case 'collection.notify':
+        this.toggleSubscription();
+        break;
+      case 'collection.permissions':
+        this.openScreen('permissions');
+        break;
+      case 'collection.history':
+        this.openScreen('history');
+        break;
+      case 'collection.lock':
+        this.toggleLock();
+        break;
+      case 'collection.export':
+        this.exportCollection();
+        break;
+      case 'collection.delete':
+        this.deleteCollection();
+        break;
+      case 'collection.openLocation':
+        this.openSelectedLocation();
+        break;
+    }
+  }
+
   // --- Actions ---
 
   editCollection(): void {
@@ -1172,253 +1324,6 @@ export class CollectionDetailComponent {
       } satisfies ShareDialogData,
       width: '520px',
     });
-  }
-
-  permissionLabel(permission: string): string {
-    return permissionRightLabel(permission, (key) => this.translate.instant(key));
-  }
-
-  /** The day each date's writer picked, as the panel and the dialogs show it. */
-  aceTimeFrame(ace: NuxeoAce): string {
-    return nxsAceTimeFrame(ace, (key, params) => this.translate.instant(key, params), this.locale);
-  }
-
-  deletePermission(ace: NuxeoAce & { aclName?: string }): void {
-    const dialogRef = this.dialog.open(NxsDeletePermissionDialogComponent, {
-      width: '560px',
-      maxWidth: '95vw',
-      role: 'alertdialog',
-      data: {
-        documentUid: this.collectionUid,
-        ace,
-        acl: ace.aclName,
-      } satisfies NxsDeletePermissionDialogData,
-    });
-
-    dialogRef
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((deleted: boolean | undefined) => {
-        if (deleted) {
-          this.loadCollection();
-          this.toast.show(this.translate.instant('browse.message.permission-deleted'));
-        }
-      });
-  }
-
-  displayUsername(ace: NuxeoAce): string {
-    return ace.username.replace(/^transient\//, '');
-  }
-
-  editExternalPermission(ace: NuxeoAce): void {
-    this.withVisiblePermissions((permissions) =>
-      this.dialog
-        .open(NxsUpdatePermissionDialogComponent, {
-          maxWidth: '95vw',
-          data: {
-            documentUid: this.collectionUid,
-            ace,
-            permissions,
-          } satisfies NxsUpdatePermissionDialogData,
-        })
-        .afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((updated: boolean | undefined) => {
-          if (updated) this.loadCollection();
-        }),
-    );
-  }
-
-  sendNotificationEmail(ace: NuxeoAce): void {
-    if (this.actionInProgress()) return;
-    this.actionInProgress.set('notify-' + ace.id);
-
-    this.detailService.sendNotificationEmailForPermission(this.collectionUid, ace.id).subscribe({
-      next: () => {
-        this.actionInProgress.set(null);
-        this.toast.show(this.translate.instant('browse.message.notification-email-sent'));
-      },
-      error: (err) => {
-        this.actionInProgress.set(null);
-        this.toast.error(
-          isMailSendError(err)
-            ? mailSendFailureMessage('send', (key) => this.translate.instant(key))
-            : this.translate.instant('collections.message.failed-to-send-notification'),
-        );
-      },
-    });
-  }
-
-  shareWithExternal(): void {
-    this.withVisiblePermissions((permissions) =>
-      this.dialog
-        .open(NxsShareExternalDialogComponent, {
-          maxWidth: '95vw',
-          data: {
-            documentUid: this.collectionUid,
-            permissions,
-          } satisfies NxsShareExternalDialogData,
-        })
-        .afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((shared: boolean | undefined) => {
-          if (shared) this.loadCollection();
-        }),
-    );
-  }
-
-  /**
-   * The rights a Collection offers, from the `userVisiblePermissions` enricher — Read,
-   * ReadCanCollect, ReadWrite and Everything on a stock server — rather than a fixed list. A
-   * failed read leaves the dialogs to their own default.
-   */
-  private withVisiblePermissions(open: (permissions: readonly string[] | null) => void): void {
-    const requestedFor = this.collectionUid;
-    this.detailService
-      .getDocumentPermissions(requestedFor)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (doc) => {
-          if (requestedFor !== this.collectionUid) return;
-          const visible = doc.contextParameters?.['userVisiblePermissions'];
-          open(Array.isArray(visible) ? (visible as string[]) : null);
-        },
-        error: () => {
-          if (requestedFor === this.collectionUid) open(null);
-        },
-      });
-  }
-
-  // --- History tab ---
-
-  readonly filteredAuditEntries = computed(() => {
-    let entries = this.auditEntries();
-    const username = this.filterUsername();
-    const dateFrom = this.filterDateFrom();
-    const dateTo = this.filterDateTo();
-    const action = this.filterAction();
-    const category = this.filterCategory();
-    const active = this.sortActive();
-    const direction = this.sortDirection();
-
-    if (username) {
-      const lower = username.toLowerCase();
-      entries = entries.filter((e) => e.principalName.toLowerCase().includes(lower));
-    }
-    if (dateFrom) {
-      const from = dateFrom.getTime();
-      entries = entries.filter((e) => new Date(e.eventDate).getTime() >= from);
-    }
-    if (dateTo) {
-      const to = new Date(dateTo);
-      to.setHours(23, 59, 59, 999);
-      entries = entries.filter((e) => new Date(e.eventDate).getTime() <= to.getTime());
-    }
-    if (action) {
-      entries = entries.filter((e) => e.eventId === action);
-    }
-    if (category) {
-      entries = entries.filter((e) => e.category === category);
-    }
-
-    if (active && direction) {
-      const dir = direction === 'asc' ? 1 : -1;
-      const key = active as keyof AuditEntry;
-      entries = [...entries].sort((a, b) => {
-        const va = a[key] ?? '';
-        const vb = b[key] ?? '';
-        return va < vb ? -dir : va > vb ? dir : 0;
-      });
-    }
-
-    return entries;
-  });
-
-  onTabChange(index: number): void {
-    this.activeTabIndex.set(index);
-    if (index === 2 && !this.historyLoaded) {
-      this.loadDirectoryEntries();
-      this.loadAuditLog();
-    }
-  }
-
-  private loadDirectoryEntries(): void {
-    forkJoin({
-      types: this.directoryService.getEventTypes(),
-      categories: this.directoryService.getEventCategories(),
-    }).subscribe({
-      next: ({ types, categories }) => {
-        this.availableActions.set(types);
-        this.availableCategories.set(categories);
-        this.eventTypeLabelMap = new Map(types.map((t) => [t.id, t.displayLabel]));
-        this.eventCategoryLabelMap = new Map(categories.map((c) => [c.id, c.displayLabel]));
-      },
-    });
-  }
-
-  loadAuditLog(): void {
-    if (!this.collectionUid) return;
-
-    const collection = this.collection();
-    if (!collection) {
-      this.auditLoading.set(false);
-      return;
-    }
-
-    if (!canViewDocumentAuditLog(collection)) {
-      this.auditEntries.set([]);
-      this.auditTotalSize.set(0);
-      this.auditLoading.set(false);
-      this.historyLoaded = true;
-      return;
-    }
-
-    this.auditLoading.set(true);
-
-    this.detailService
-      .getAuditLog(this.collectionUid, this.auditPageSize(), this.auditPageIndex())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          this.auditEntries.set(res.entries);
-          this.auditTotalSize.set(res.resultsCount ?? res.totalSize ?? res.entries.length);
-          this.auditLoading.set(false);
-          this.historyLoaded = true;
-        },
-        error: () => {
-          this.auditLoading.set(false);
-          this.historyLoaded = false;
-        },
-      });
-  }
-
-  onAuditPageChange(event: PageEvent): void {
-    this.auditPageSize.set(event.pageSize);
-    this.auditPageIndex.set(event.pageIndex);
-    this.loadAuditLog();
-  }
-
-  onAuditSort(sort: Sort): void {
-    this.sortActive.set(sort.active);
-    this.sortDirection.set(sort.direction);
-  }
-
-  eventLabel(eventId: string): string {
-    return (
-      this.eventTypeLabelMap.get(eventId) ??
-      eventId.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
-    );
-  }
-
-  categoryLabel(category: string): string {
-    return (
-      this.eventCategoryLabelMap.get(category) ??
-      category
-        .replace(/([A-Z])/g, ' $1')
-        .replace(/^./, (c) => c.toUpperCase())
-        .replace('event ', '')
-        .replace(' Category', '')
-    );
   }
 
   avatarColor = avatarColor;

@@ -6,12 +6,13 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
+  type TemplateRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -25,6 +26,7 @@ import {
   provideNxsThumbnailCache,
   provideNxsToast,
   type NxsConfirmDialogData,
+  type NxsMenuAction,
   type NxsErrorStatus,
 } from '@nuxeo/satori-platform/components';
 import {
@@ -34,6 +36,7 @@ import {
   DocumentDetailService,
   type CollectionSummary,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
 import { itemsText, updatedText } from '../collection-format';
@@ -53,8 +56,8 @@ interface CollectionRow {
   readonly summary: CollectionSummary;
   readonly meta: string;
   readonly deleting: boolean;
-  /** Whether the user holds Remove on the collection; without it the card has no delete button. */
-  readonly canDelete: boolean;
+  /** The card's 3-dot menu: Open, Permissions, History, and Delete for a user who holds Remove. */
+  readonly menu: readonly NxsMenuAction[];
 }
 
 /**
@@ -77,10 +80,10 @@ interface CollectionRow {
     CollectionCardComponent,
     MatButtonModule,
     MatFormFieldModule,
-    MatIconModule,
     MatSelectModule,
     NxsErrorStateComponent,
     NxsSpinnerComponent,
+    PageIntroComponent,
     TranslatePipe,
   ],
   providers: [provideNxsToast(), provideNxsThumbnailCache()],
@@ -98,6 +101,8 @@ export class CollectionsGridComponent {
   private readonly currentUser = inject(CURRENT_USERNAME);
   private readonly locale = inject(LOCALE_ID);
   private readonly destroyRef = inject(DestroyRef);
+  /** The page's actions, drawn in the app header while the page is on screen. */
+  private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
 
   protected readonly sorts = SORTS;
   protected readonly sort = signal<CollectionSort>('recent');
@@ -141,12 +146,13 @@ export class CollectionsGridComponent {
     return ordered.map((summary) => ({
       summary,
       deleting: deleting.has(summary.uid),
-      canDelete: canShowRemoveDocumentAction(summary.doc),
+      menu: this.menuFor(summary),
       meta: this.metaLine(summary, changes.has(summary.uid), isSharedCollection(summary.doc, user)),
     }));
   });
 
   constructor() {
+    bindPageHeader({ actions: this.headerActions });
     this.load();
     this.translate.onLangChange
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -172,6 +178,40 @@ export class CollectionsGridComponent {
 
   protected openCollection(uid: string): void {
     void this.router.navigate(['/collections', uid]);
+  }
+
+  /** What a card's menu offers. Hiding Delete is not the control: the server decides. */
+  private menuFor(summary: CollectionSummary): readonly NxsMenuAction[] {
+    const label = (key: string): string =>
+      this.translate.instant(`collections.collections-grid.${key}`);
+    return [
+      // The icons are the design's: the eye the Preview button uses, two people, the history
+      // arrow the Restore action uses, and the trash.
+      { id: 'open', label: label('menu-open'), icon: 'view', group: 'view' },
+      { id: 'permissions', label: label('menu-permissions'), icon: 'users', group: 'view' },
+      { id: 'history', label: label('menu-history'), icon: 'restore', group: 'view' },
+      ...(canShowRemoveDocumentAction(summary.doc)
+        ? [{ id: 'delete', label: label('menu-delete'), icon: 'trash', group: 'danger' }]
+        : []),
+    ];
+  }
+
+  protected runCardAction(action: NxsMenuAction, summary: CollectionSummary): void {
+    switch (action.id) {
+      case 'open':
+        this.openCollection(summary.uid);
+        break;
+      case 'permissions':
+      case 'history':
+        // `from=card` sends Back to this grid rather than to the collection.
+        void this.router.navigate(['/collections', summary.uid, action.id], {
+          queryParams: { from: 'card' },
+        });
+        break;
+      case 'delete':
+        this.deleteCollection(summary);
+        break;
+    }
   }
 
   protected createCollection(): void {

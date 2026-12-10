@@ -1,0 +1,158 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  provideZonelessChangeDetection,
+} from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, of, throwError } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { testTranslateModule } from '@agentic-ui/testing/i18n';
+import {
+  NxsDocumentHistoryComponent,
+  NxsPermissionsPanelComponent,
+} from '@nuxeo/satori-platform/components';
+import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
+import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+import { ExternalSharesComponent, PageHeaderService } from '@nuxeo/satori-platform/ui';
+
+import { CollectionScreenComponent, type CollectionScreenKind } from './collection-screen';
+
+@Component({ selector: 'nxs-permissions-panel', standalone: true, template: 'panel' })
+class PanelStub {
+  readonly documentId = input.required<string>();
+  readonly permissionsChanged = input<(() => void) | null>(null);
+}
+@Component({ selector: 'nxs-document-history', standalone: true, template: 'history' })
+class HistoryStub {
+  readonly documentUid = input.required<string>();
+}
+@Component({ selector: 'lib-external-shares', standalone: true, template: 'shares' })
+class SharesStub {
+  readonly document = input<NuxeoDocument | null>(null);
+}
+@Component({ selector: 'lib-extension-outlet', standalone: true, template: '' })
+class OutletStub {
+  readonly componentId = input('');
+  readonly componentInputs = input<unknown>({});
+  unresolved(): boolean {
+    return true;
+  }
+}
+
+@Component({
+  standalone: true,
+  imports: [CollectionScreenComponent, NgTemplateOutlet],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `
+    <div class="header"><ng-container [ngTemplateOutlet]="header.template()" /></div>
+    <lib-collection-screen />
+  `,
+})
+class HostComponent {
+  readonly header = inject(PageHeaderService);
+}
+
+const DOC = { uid: 'c-1', title: 'Brand assets', type: 'Collection' } as NuxeoDocument;
+
+describe('CollectionScreenComponent', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let navigate: ReturnType<typeof vi.fn>;
+  let details: { getFullDocument: ReturnType<typeof vi.fn> };
+  let query: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+
+  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  async function render(kind: CollectionScreenKind, from: string | null = null): Promise<void> {
+    query.next(convertToParamMap(from ? { from } : {}));
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        data: of({ screen: kind }),
+        paramMap: of(convertToParamMap({ uid: 'c-1' })),
+        queryParamMap: query,
+      },
+    });
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  beforeEach(async () => {
+    query = new BehaviorSubject(convertToParamMap({}));
+    navigate = vi.fn().mockResolvedValue(true);
+    details = { getFullDocument: vi.fn(() => of(DOC)) };
+    await TestBed.configureTestingModule({
+      imports: [testTranslateModule(), HostComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: DocumentDetailService, useValue: details },
+        { provide: Router, useValue: { navigateByUrl: navigate } },
+        { provide: ActivatedRoute, useValue: {} },
+      ],
+    })
+      .overrideComponent(CollectionScreenComponent, {
+        remove: {
+          imports: [
+            NxsPermissionsPanelComponent,
+            NxsDocumentHistoryComponent,
+            ExternalSharesComponent,
+            ExtensionOutletComponent,
+          ],
+        },
+        add: { imports: [PanelStub, HistoryStub, SharesStub, OutletStub] },
+      })
+      .compileComponents();
+  });
+
+  it('is the Permissions screen: its name beside the arrow, the collection under it', async () => {
+    await render('permissions');
+
+    expect(el().querySelector('.header [role="heading"]')?.textContent?.trim()).toBe('Permissions');
+    expect(el().querySelector('lib-page-intro')?.textContent).toContain('Brand assets');
+    expect(el().querySelector('nxs-permissions-panel')).not.toBeNull();
+    expect(el().querySelector('lib-external-shares')).not.toBeNull();
+    expect(el().querySelector('nxs-document-history')).toBeNull();
+  });
+
+  it('is the History screen: the document history, with no permissions on it', async () => {
+    await render('history');
+
+    expect(el().querySelector('.header [role="heading"]')?.textContent?.trim()).toBe('History');
+    expect(el().querySelector('nxs-document-history')).not.toBeNull();
+    expect(el().querySelector('nxs-permissions-panel')).toBeNull();
+    expect(el().querySelector('lib-external-shares')).toBeNull();
+  });
+
+  it('goes back to the collection, and names it', async () => {
+    await render('permissions');
+    const back = el().querySelector('.header button') as HTMLButtonElement;
+
+    expect(back.getAttribute('aria-label')).toBe('Back to “Brand assets”');
+    back.click();
+    expect(navigate).toHaveBeenCalledWith('/collections/c-1');
+  });
+
+  it('goes back to the grid when it was opened from a card’s menu', async () => {
+    await render('history', 'card');
+    const back = el().querySelector('.header button') as HTMLButtonElement;
+
+    expect(back.getAttribute('aria-label')).toBe('Back to all collections');
+    back.click();
+    expect(navigate).toHaveBeenCalledWith('/collections');
+  });
+
+  it('says it could not load the collection, and draws no content', async () => {
+    details.getFullDocument.mockReturnValue(throwError(() => ({ status: 500 })));
+    await render('permissions');
+
+    expect(el().querySelector('nxs-error-state')).not.toBeNull();
+    expect(el().querySelector('nxs-permissions-panel')).toBeNull();
+  });
+});

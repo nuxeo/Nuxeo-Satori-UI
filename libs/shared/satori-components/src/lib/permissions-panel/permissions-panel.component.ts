@@ -124,7 +124,10 @@ interface EditorState {
   ],
   providers: [NxsPermissionsService, provideNxsDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'nxs-permissions-panel' },
+  host: {
+    class: 'nxs-permissions-panel',
+    '[class.nxs-permissions-panel--screen]': "variant() === 'screen'",
+  },
 })
 export class NxsPermissionsPanelComponent {
   private readonly beginDateControl = viewChild<NgModel>('beginDateControl');
@@ -148,6 +151,18 @@ export class NxsPermissionsPanelComponent {
    * so editing never changes it silently.
    */
   readonly offer = input<'all' | 'type'>('type');
+  /**
+   * `embedded`, the default, is a panel inside a page's own section: it names itself and the
+   * document. `screen` is the panel as a full screen's content, where the screen's header already
+   * names both, so the panel draws only its sections, each divided from the next and its tables
+   * edge to edge, as the design's Permissions screen has them.
+   */
+  readonly variant = input<'embedded' | 'screen'>('embedded');
+  /**
+   * The level of the section headings in the page outline. One below the page's own heading: on a
+   * full screen whose title is the page's level 1, they are level 2, not 3 (WCAG 1.3.1).
+   */
+  protected readonly sectionLevel = computed(() => (this.variant() === 'screen' ? 2 : 3));
 
   private readonly service = inject(NxsPermissionsService);
   private readonly translate = inject(TranslateService);

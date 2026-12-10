@@ -123,6 +123,23 @@
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   .mat-mdc-checkbox {
     margin-inline-start: -11px;
+
+    // Material draws a circle behind the box: while the pointer is over it (hover, 8%) and on any
+    // focus, so a mouse click leaves one behind — the box keeps focus once pressed, and the pointer
+    // is still on it. The design's box has no circle; its focus is a ring for the keyboard. So the
+    // circles are off, and back for keyboard focus only.
+    --mat-checkbox-selected-hover-state-layer-opacity: 0;
+    --mat-checkbox-unselected-hover-state-layer-opacity: 0;
+    --mat-checkbox-selected-pressed-state-layer-opacity: 0;
+    --mat-checkbox-unselected-pressed-state-layer-opacity: 0;
+    --mat-checkbox-selected-focus-state-layer-opacity: 0;
+    --mat-checkbox-unselected-focus-state-layer-opacity: 0;
+
+    // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+    &:has(.mdc-checkbox__native-control:focus-visible) {
+      --mat-checkbox-selected-focus-state-layer-opacity: var(--mat-sys-focus-state-layer-opacity);
+      --mat-checkbox-unselected-focus-state-layer-opacity: var(--mat-sys-focus-state-layer-opacity);
+    }
   }
 }
 

@@ -155,6 +155,13 @@ function collectionDoc(local: Ace[], visible: string[] | undefined): NuxeoDocume
   return { ...doc, type: 'Collection' };
 }
 
+@Component({
+  standalone: true,
+  imports: [NxsPermissionsPanelComponent],
+  template: `<nxs-permissions-panel documentId="doc-1" variant="screen" />`,
+})
+class ScreenHostComponent {}
+
 describe('NxsPermissionsPanelComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let documents: {
@@ -516,14 +523,14 @@ describe('NxsPermissionsPanelComponent', () => {
           inherited: null,
         }),
       );
-      expect(text()).toContain('No permissions are set on this document itself.');
+      expect(text()).toContain('There are no local permissions.');
       expect(text()).toContain('Inheritance is blocked');
-      expect(buttonByText('Unblock inheritance')).not.toBeNull();
+      expect(buttonByText('Allow inheritance')).not.toBeNull();
     });
 
     it('says when nothing is inherited', async () => {
       await mount(serverDoc([], { inherited: [] }));
-      expect(text()).toContain('No permissions are inherited.');
+      expect(text()).toContain('Nothing is inherited.');
       expect(buttonByText('Block inheritance')).not.toBeNull();
     });
 
@@ -568,7 +575,7 @@ describe('NxsPermissionsPanelComponent', () => {
         }),
       );
       expect(el().querySelector('mat-select')).toBeNull();
-      expect(buttonByText('Add')).toBeNull();
+      expect(buttonByText('New')).toBeNull();
       expect(buttonByText('Block inheritance')).toBeNull();
       expect(el().querySelector('[aria-label^="Remove"]')).toBeNull();
       expect(text()).toContain('Edit');
@@ -735,7 +742,7 @@ describe('NxsPermissionsPanelComponent', () => {
         },
       ]);
       await mount(PARITY, PARITY, after);
-      buttonByText('Add')?.click();
+      buttonByText('New')?.click();
       await render();
       expect(text()).toContain('Add a permission');
 
@@ -1183,7 +1190,7 @@ describe('NxsPermissionsPanelComponent', () => {
 
   describe('while a write is in flight', () => {
     const controls = () => ({
-      add: buttonByText('Add'),
+      add: buttonByText('New'),
       selects: Array.from(all('section')[0]?.querySelectorAll<HTMLElement>('mat-select') ?? []),
       rowButtons: all('button[aria-label^="Remove"], button[aria-label^="Edit the permission"]'),
     });
@@ -1496,6 +1503,37 @@ describe('NxsPermissionsPanelComponent', () => {
     expect(panel()['serverMessage']({ error: { message: '  ' }, status: 0 })).toBe(
       'The server gave no reason.',
     );
+  });
+
+  describe('as a full screen', () => {
+    it('draws only its sections: the screen’s header already names it and the document', async () => {
+      documents.getDocumentPermissions.mockReturnValueOnce(of(serverDoc([])));
+      fixture = TestBed.createComponent(
+        ScreenHostComponent,
+      ) as unknown as ComponentFixture<HostComponent>;
+      await render();
+
+      expect(
+        el().classList.contains('nxs-permissions-panel--screen') ||
+          !!el().querySelector('.nxs-permissions-panel--screen'),
+      ).toBe(true);
+      expect(el().querySelector('.nxs-permissions-panel__header')).toBeNull();
+      expect(
+        all('section').map((s) => s.querySelector('[role="heading"]')?.textContent?.trim()),
+      ).toEqual(['Permissions defined locally', 'Permissions inherited from upper levels']);
+    });
+
+    it('explains what blocking inheritance does, under the inherited heading', async () => {
+      documents.getDocumentPermissions.mockReturnValueOnce(of(serverDoc([], { inherited: [] })));
+      fixture = TestBed.createComponent(
+        ScreenHostComponent,
+      ) as unknown as ComponentFixture<HostComponent>;
+      await render();
+
+      expect(all('.nxs-permissions-panel__note')[0]?.textContent).toContain(
+        'To control access explicitly you can block the inheritance of permissions.',
+      );
+    });
   });
 });
 

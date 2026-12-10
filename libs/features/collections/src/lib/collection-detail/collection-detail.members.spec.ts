@@ -5,6 +5,7 @@ import {
   ViewChild,
   inject,
   provideZonelessChangeDetection,
+  signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -27,7 +28,7 @@ import {
   DocumentDetailService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import { PageHeaderService } from '@nuxeo/satori-platform/ui';
+import { BulkActionsService, PageHeaderService } from '@nuxeo/satori-platform/ui';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
 import { CollectionDetailComponent } from './collection-detail';
@@ -37,8 +38,8 @@ import { CollectionDetailComponent } from './collection-detail';
  * in the app header, the line under it, the members with the folder each is in, and what can be done
  * to the ones ticked.
  *
- * The title is not in the page's own markup: the page hands the app header a template, so the host
- * here draws that template beside the page, as the shell does.
+ * The title and the actions are not in the page's own markup: the page hands the app header a
+ * template for each, so the host here draws them beside the page, as the shell does.
  */
 @Component({
   standalone: true,
@@ -46,6 +47,7 @@ import { CollectionDetailComponent } from './collection-detail';
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="header"><ng-container [ngTemplateOutlet]="header.template()" /></div>
+    <div class="header-actions"><ng-container [ngTemplateOutlet]="header.actions()" /></div>
     <lib-collection-detail />
   `,
 })
@@ -154,9 +156,19 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   const tick = (row: number): void => {
     (rows()[row].querySelector('input[type=checkbox]') as HTMLInputElement).click();
   };
-  const toolTexts = (): string[] => all('.tool').map((b) => b.textContent?.trim() ?? '');
+  // The header's text buttons, in the order the header draws them: Remove, then Add items.
+  const toolTexts = (): string[] =>
+    all('.header-actions .tool, .header-actions .add').map((b) => b.textContent?.trim() ?? '');
   const tool = (text: string): HTMLButtonElement =>
-    all('.tool').find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+    all('.header-actions .tool, .header-actions .add, nxs-empty-state .tool').find(
+      (b) => b.textContent?.trim() === text,
+    ) as HTMLButtonElement;
+  /** The entries behind the action bar's More button, opened. */
+  const moreEntries = async (): Promise<HTMLElement[]> => {
+    (one('.nxs-document-toolbar__more') as HTMLButtonElement).click();
+    await settle();
+    return [...document.querySelectorAll<HTMLElement>('.mat-mdc-menu-panel [data-action-id]')];
+  };
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
@@ -209,7 +221,20 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         { provide: CURRENT_USERNAME, useValue: () => 'jdoe' },
         { provide: CollectionService, useValue: collections },
         { provide: DocumentDetailService, useValue: details },
-        { provide: DirectoryService, useValue: { getDirectoryEntries: vi.fn(() => of([])) } },
+        {
+          provide: DirectoryService,
+          useValue: {
+            getDirectoryEntries: vi.fn(() => of([])),
+            getEntries: vi.fn(() => of([])),
+            getAllL10nEntries: vi.fn(() => of([])),
+          },
+        },
+        {
+          // No registered bulk actions here: the registry has its own specs. The page's own entries
+          // are what this spec is about.
+          provide: BulkActionsService,
+          useValue: { actions: signal([]), isEnabled: () => true, run: vi.fn() },
+        },
         {
           provide: AppConfigService,
           useValue: { featureToggle: (_id: string, fallback: boolean) => fallback },
@@ -283,7 +308,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('tells the size, the last change and who it is shared with', async () => {
       await render();
 
-      expect(one('.subtitle span')?.textContent?.trim()).toBe(
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
         '2 items · Updated Today · Shared with members',
       );
     });
@@ -291,12 +316,14 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('says "Only you" for a collection nobody else has access to', async () => {
       await render(collectionDoc(['m-1', 'm-2'], { contextParameters: { acls: [] } }));
 
-      expect(one('.subtitle span')?.textContent?.trim()).toBe('2 items · Updated Today · Only you');
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        '2 items · Updated Today · Only you',
+      );
     });
 
     it('offers an "About this collection" explanation from the info button', async () => {
       await render();
-      const button = one('.subtitle button') as HTMLButtonElement;
+      const button = one('lib-page-intro button') as HTMLButtonElement;
       expect(button.getAttribute('aria-label')).toBe('About this collection');
 
       expect(component.aboutText()).toBe(
@@ -398,7 +425,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(one('nxs-empty-state p')?.textContent).toContain('The files stay where they are.');
       expect(one('nxs-empty-state button')?.textContent?.trim()).toBe('Add items');
       expect(one('nxs-document-list')).toBeNull();
-      expect(one('.subtitle span')?.textContent?.trim()).toBe(
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
         '0 items · Updated Today · Shared with members',
       );
     });
@@ -411,22 +438,160 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     });
   });
 
+  describe('the collection’s own actions in the header', () => {
+    const row = (): HTMLElement[] => all('.header-actions [data-action-id]');
+
+    it('offers Notify me in the row, then Lock, Export and Delete collection behind More', async () => {
+      await render();
+
+      expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual([
+        'collection.edit',
+        'collection.notify',
+        'collection.details',
+      ]);
+      expect(one('[data-action-id="collection.notify"]')?.getAttribute('aria-pressed')).toBe(
+        'false',
+      );
+      const entries = await moreEntries();
+      expect(entries.map((e) => e.textContent?.trim())).toEqual([
+        'Permissions',
+        'History',
+        'Lock',
+        'Export',
+        'Delete collection',
+      ]);
+    });
+
+    it('opens Permissions and History as screens of this collection', async () => {
+      await render();
+      (await moreEntries())[0].click();
+      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/permissions');
+
+      (await moreEntries())[1].click();
+      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/history');
+    });
+
+    it('shows and hides the collection’s details beside the list, from a toggle', async () => {
+      await render();
+      const toggle = (): HTMLElement => one('[data-action-id="collection.details"]') as HTMLElement;
+      expect(one('lib-collection-details')).toBeNull();
+      expect(toggle().getAttribute('aria-pressed')).toBe('false');
+
+      toggle().click();
+      await settle();
+      expect(one('lib-collection-details')).not.toBeNull();
+      expect(toggle().getAttribute('aria-pressed')).toBe('true');
+      expect(one('lib-collection-details .details__title')?.textContent?.trim()).toBe(
+        'Brand assets',
+      );
+
+      (one('lib-collection-details .details__close') as HTMLButtonElement).click();
+      await settle();
+      expect(one('lib-collection-details')).toBeNull();
+    });
+
+    it('opens the details with the fields ready on Edit, and writes them on Save', async () => {
+      await render();
+      collections.updateProperties.mockReturnValue(
+        of({ properties: { 'dc:description': 'Launch photos' } }),
+      );
+      (one('[data-action-id="collection.edit"]') as HTMLElement).click();
+      await settle();
+
+      expect(one('lib-collection-details textarea')).not.toBeNull();
+      const area = one('lib-collection-details textarea') as HTMLTextAreaElement;
+      area.value = 'Launch photos';
+      area.dispatchEvent(new Event('input'));
+      await settle();
+      (
+        all('lib-collection-details button').find(
+          (b) => b.textContent?.trim() === 'Save',
+        ) as HTMLButtonElement
+      ).click();
+      await settle();
+
+      expect(collections.updateProperties).toHaveBeenCalledWith(
+        'collection-1',
+        expect.objectContaining({ 'dc:description': 'Launch photos' }),
+      );
+      expect(one('lib-collection-details textarea')).toBeNull();
+      expect(one('lib-collection-details [role="status"]')?.textContent?.trim()).toBe(
+        'Changes saved',
+      );
+    });
+
+    it('says so and keeps the fields open when the save fails', async () => {
+      await render();
+      collections.updateProperties.mockReturnValue(throwError(() => ({ status: 500 })));
+      (one('[data-action-id="collection.edit"]') as HTMLElement).click();
+      await settle();
+      (
+        all('lib-collection-details button').find(
+          (b) => b.textContent?.trim() === 'Save',
+        ) as HTMLButtonElement
+      ).click();
+      await settle();
+
+      expect(toast.error).toHaveBeenCalledWith('The changes to “Brand assets” could not be saved.');
+      expect(one('lib-collection-details textarea')).not.toBeNull();
+    });
+
+    it('takes the selection over from the shell’s bar, and says Clear selection in the intro row', async () => {
+      await render();
+      expect(TestBed.inject(PageHeaderService).ownsSelection()).toBe(true);
+      expect(one('lib-selection-clear button')).toBeNull();
+
+      tick(0);
+      await settle();
+      const clear = one('lib-page-intro lib-selection-clear button') as HTMLButtonElement;
+      expect(clear.textContent?.trim()).toBe('Clear selection');
+      clear.click();
+      await settle();
+
+      expect(
+        rows().every(
+          (row) => !(row.querySelector('input[type=checkbox]') as HTMLInputElement).checked,
+        ),
+      ).toBe(true);
+    });
+
+    it('gives the shell its bar back when the page goes', async () => {
+      await render();
+      fixture.destroy();
+      expect(TestBed.inject(PageHeaderService).ownsSelection()).toBe(false);
+    });
+
+    it('swaps them for the files’ own while rows are ticked, keeping Show details', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+
+      expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual(['collection.details']);
+      expect(one('.nxs-document-toolbar__more')).toBeNull();
+    });
+
+    it('is a plain Add items in an empty collection, with no files to act on', async () => {
+      await render(collectionDoc([]), [], 0);
+
+      expect(toolTexts()).toEqual(['Add items']);
+    });
+  });
+
   describe('what can be done to the files', () => {
     it('always offers Add items, and nothing else until a file is ticked', async () => {
       await render();
       expect(toolTexts()).toEqual(['Add items']);
     });
 
-    it('offers Remove and Open original location for one file, before Add items', async () => {
+    it('offers Remove before Add items for one file, and Open original location behind More', async () => {
       await render();
       tick(0);
       await settle();
 
-      expect(toolTexts()).toEqual([
-        'Remove from collection',
-        'Open original location',
-        'Add items',
-      ]);
+      expect(toolTexts()).toEqual(['Remove 1 from collection', 'Add items']);
+      const entries = await moreEntries();
+      expect(entries.map((e) => e.textContent?.trim())).toEqual(['Open original location']);
     });
 
     it('offers only Remove, with the count, for several', async () => {
@@ -442,7 +607,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
       tick(1);
       await settle();
-      tool('Open original location').click();
+      (await moreEntries())[0].click();
 
       expect(navigate).toHaveBeenCalledWith(
         '/browse/default-domain/workspaces/Marketing/Campaigns',
@@ -454,7 +619,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       tick(0);
       await settle();
       collections.getCollectionMembers.mockReturnValue(of({ entries: [LOGO], totalSize: 1 }));
-      tool('Remove from collection').click();
+      tool('Remove 1 from collection').click();
       await settle();
 
       expect(collections.removeMembers).toHaveBeenCalledWith('collection-1', ['m-1']);
@@ -488,7 +653,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await settle();
       collections.removeMembers.mockReturnValue(throwError(() => new Error('refused')));
       collections.getCollectionMembers.mockClear();
-      tool('Remove from collection').click();
+      tool('Remove 1 from collection').click();
       await settle();
 
       expect(toast.error).toHaveBeenCalledWith(
@@ -502,7 +667,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
       tick(0);
       await settle();
-      tool('Remove from collection').click();
+      tool('Remove 1 from collection').click();
       await settle();
 
       details.addToCollection.mockReturnValue(throwError(() => new Error('refused')));

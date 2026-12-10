@@ -14,28 +14,18 @@ import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 
-import { PageEvent } from '@angular/material/paginator';
-import { Sort } from '@angular/material/sort';
-
 import {
-  type AuditEntry,
   CollectionService,
   CURRENT_USERNAME,
   DocumentDetailService,
   DirectoryService,
-  type NuxeoAce,
   SelectionService,
   BrowseContextService,
   NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { CollectionDetailComponent } from './collection-detail';
-import {
-  NxsDeletePermissionDialogComponent,
-  NxsShareExternalDialogComponent,
-  NxsToastService,
-  NxsUpdatePermissionDialogComponent,
-} from '@nuxeo/satori-platform/components';
+import { NxsToastService } from '@nuxeo/satori-platform/components';
 
 const TEST_USERNAME = 'jdoe';
 
@@ -173,21 +163,6 @@ function docWith(overrides: Partial<NuxeoDocument>): NuxeoDocument {
   return { ...mockCollection, ...overrides };
 }
 
-function aceWith(overrides: Partial<NuxeoAce> = {}): NuxeoAce {
-  return {
-    id: 'ace-1',
-    username: 'jdoe',
-    permission: 'ReadWrite',
-    granted: true,
-    creator: 'admin',
-    begin: null,
-    end: null,
-    status: 'effective',
-    externalUser: false,
-    ...overrides,
-  };
-}
-
 describe('CollectionDetailComponent', () => {
   let component: CollectionDetailComponent;
   let fixture: ComponentFixture<CollectionDetailComponent>;
@@ -308,59 +283,6 @@ describe('CollectionDetailComponent', () => {
       // Second call with same path should return cached result
       const secondCall = component.breadcrumbItems();
       expect(firstCall).toBe(secondCall); // Same reference = cache hit
-    });
-
-    it('should compute externalAces', () => {
-      const colWithExternal = docWith({
-        contextParameters: {
-          acls: [
-            {
-              name: 'local',
-              aces: [
-                {
-                  id: 'ace-external',
-                  username: 'external@example.com',
-                  permission: 'Read',
-                  granted: true,
-                  creator: 'admin',
-                  begin: null,
-                  end: null,
-                  status: 'effective',
-                  externalUser: true,
-                },
-              ],
-            },
-          ],
-        },
-      });
-      component.collection.set(colWithExternal);
-      const aces = component.externalAces();
-      expect(aces.map((a) => [a.id, a.aclName])).toEqual([['ace-external', 'local']]);
-    });
-
-    it('lists only the collection’s own pending and effective shares, as Web UI', () => {
-      const share = (id: string, status: NuxeoAce['status']): NuxeoAce => ({
-        id,
-        username: `transient/${id}@example.com`,
-        permission: 'Read',
-        granted: true,
-        creator: 'admin',
-        begin: null,
-        end: '2030-01-01T00:00:00.000Z',
-        status,
-        externalUser: true,
-      });
-      component.collection.set(
-        docWith({
-          contextParameters: {
-            acls: [
-              { name: 'local', aces: [share('pending', 'pending'), share('archived', 'archived')] },
-              { name: 'inherited', aces: [share('parent', 'effective')] },
-            ],
-          },
-        }),
-      );
-      expect(component.externalAces().map((a) => a.id)).toEqual(['pending']);
     });
 
     it('should check if collection is in clipboard', () => {
@@ -882,133 +804,6 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
-  describe('permission management', () => {
-    const ace = aceWith();
-
-    beforeEach(() => {
-      component['collectionUid'] = 'collection-1';
-      component.collection.set(mockCollection);
-    });
-
-    it('should open the delete dialog for the entry and the ACL that holds it', () => {
-      let captured: { ace?: { id: string }; acl?: string } | undefined;
-      mockDialog.open.mockImplementation((...args: unknown[]) => {
-        captured = (args[1] as { data?: typeof captured })?.data;
-        return { afterClosed: () => of(false) };
-      });
-
-      component.deletePermission({ ...ace, aclName: 'local' });
-
-      expect(mockDialog.open.mock.calls.at(-1)?.[0]).toBe(NxsDeletePermissionDialogComponent);
-      expect(captured?.ace?.id).toBe('ace-1');
-      expect(captured?.acl).toBe('local');
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-    });
-
-    it('should reload after a permission is deleted', async () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
-      component.deletePermission(ace);
-      await new Promise((r) => setTimeout(r, 10));
-      expect(mockDetailService.getFullDocument).toHaveBeenCalled();
-    });
-
-    it('offers a Collection’s own rights in the external dialogs, read from the server', () => {
-      mockDetailService.getDocumentPermissions.mockReturnValue(
-        of(
-          docWith({
-            contextParameters: {
-              userVisiblePermissions: ['Read', 'ReadCanCollect', 'ReadWrite', 'Everything'],
-            },
-          }),
-        ),
-      );
-      let captured: { permissions?: readonly string[] | null } | undefined;
-      mockDialog.open.mockImplementation((...args: unknown[]) => {
-        captured = (args[1] as { data?: typeof captured })?.data;
-        return { afterClosed: () => of(false) };
-      });
-
-      component.editExternalPermission(ace);
-      expect(mockDialog.open.mock.calls.at(-1)?.[0]).toBe(NxsUpdatePermissionDialogComponent);
-      expect(captured?.permissions).toEqual(['Read', 'ReadCanCollect', 'ReadWrite', 'Everything']);
-
-      component.shareWithExternal();
-      expect(mockDialog.open.mock.calls.at(-1)?.[0]).toBe(NxsShareExternalDialogComponent);
-      expect(captured?.permissions).toEqual(['Read', 'ReadCanCollect', 'ReadWrite', 'Everything']);
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-    });
-
-    it('leaves the dialogs to their default when the rights cannot be read', () => {
-      mockDetailService.getDocumentPermissions.mockReturnValue(throwError(() => new Error('500')));
-      let captured: { permissions?: readonly string[] | null } | undefined;
-      mockDialog.open.mockImplementation((...args: unknown[]) => {
-        captured = (args[1] as { data?: typeof captured })?.data;
-        return { afterClosed: () => of(false) };
-      });
-      component.shareWithExternal();
-      expect(captured?.permissions).toBeNull();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-    });
-
-    it('should share with an external user and reload', async () => {
-      mockDetailService.getDocumentPermissions.mockReturnValue(of(docWith({})));
-      mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
-      mockDetailService.getFullDocument.mockClear();
-      component.shareWithExternal();
-      await new Promise((r) => setTimeout(r, 10));
-      expect(mockDetailService.getFullDocument).toHaveBeenCalled();
-    });
-
-    it('offers no external-share actions to a user without WriteSecurity', () => {
-      component.collection.set(docWith({ contextParameters: { permissions: ['Read', 'Write'] } }));
-      expect(component.canManagePermissions()).toBe(false);
-      component.collection.set(
-        docWith({ contextParameters: { permissions: ['Read', 'WriteSecurity'] } }),
-      );
-      expect(component.canManagePermissions()).toBe(true);
-    });
-
-    it('should strip the transient/ prefix from a username', () => {
-      expect(component.displayUsername(aceWith({ username: 'transient/guest' }))).toBe('guest');
-      expect(component.displayUsername(ace)).toBe('jdoe');
-    });
-
-    describe('sendNotificationEmail', () => {
-      it('should send and clear the in-progress flag', () => {
-        mockDetailService.sendNotificationEmailForPermission.mockReturnValue(of(undefined));
-        component.actionInProgress.set(null);
-
-        component.sendNotificationEmail(ace);
-
-        expect(mockDetailService.sendNotificationEmailForPermission).toHaveBeenCalledWith(
-          'collection-1',
-          'ace-1',
-        );
-        expect(component.actionInProgress()).toBeNull();
-      });
-
-      it('should clear the in-progress flag on failure', () => {
-        mockDetailService.sendNotificationEmailForPermission = vi.fn(() =>
-          throwError(() => new Error('smtp down')),
-        );
-        component.actionInProgress.set(null);
-
-        component.sendNotificationEmail(ace);
-
-        // The flag must be released on the error path too, or every later action is blocked
-        // by the guard for the rest of the component's life.
-        expect(component.actionInProgress()).toBeNull();
-      });
-
-      it('should do nothing when another action is in progress', () => {
-        mockDetailService.sendNotificationEmailForPermission.mockClear();
-        component.actionInProgress.set('inheritance');
-        component.sendNotificationEmail(ace);
-        expect(mockDetailService.sendNotificationEmailForPermission).not.toHaveBeenCalled();
-      });
-    });
-  });
-
   describe('member thumbnails', () => {
     const members: NuxeoDocument[] = [
       docWith({ uid: 'doc1', title: 'Doc 1', type: 'File' }),
@@ -1033,213 +828,6 @@ describe('CollectionDetailComponent', () => {
       expect(component.members()).toHaveLength(2);
       expect(mockDetailService.fetchThumbnail).not.toHaveBeenCalled();
       expect(created).toEqual([]);
-    });
-  });
-
-  describe('history tab', () => {
-    const entry = (over: Partial<AuditEntry> = {}): AuditEntry =>
-      ({
-        eventId: 'documentModified',
-        eventDate: '2026-08-20T10:00:00.000Z',
-        principalName: 'alice',
-        category: 'eventDocumentCategory',
-        comment: '',
-        docLifeCycle: 'project',
-        ...over,
-      }) as AuditEntry;
-
-    beforeEach(() => {
-      component['collectionUid'] = 'collection-1';
-      component.collection.set(mockCollection);
-      mockDirectoryService.getEventTypes.mockReturnValue(of([]));
-      mockDirectoryService.getEventCategories.mockReturnValue(of([]));
-    });
-
-    it('should load directory entries and the audit log when the history tab opens', () => {
-      mockDirectoryService.getEventTypes.mockReturnValue(
-        of([{ id: 'documentModified', displayLabel: 'Document modified' }]),
-      );
-      mockDirectoryService.getEventCategories.mockReturnValue(
-        of([{ id: 'eventDocumentCategory', displayLabel: 'Document' }]),
-      );
-      mockDetailService.getAuditLog.mockReturnValue(of({ entries: [entry()], resultsCount: 1 }));
-
-      component.onTabChange(2);
-
-      expect(mockDirectoryService.getEventTypes).toHaveBeenCalled();
-      expect(mockDetailService.getAuditLog).toHaveBeenCalled();
-      expect(component.auditEntries().length).toBe(1);
-      expect(component.auditTotalSize()).toBe(1);
-      expect(component.auditLoading()).toBe(false);
-      // Labels come from the directory, so they must be resolved rather than prettified.
-      expect(component.eventLabel('documentModified')).toBe('Document modified');
-      expect(component.categoryLabel('eventDocumentCategory')).toBe('Document');
-    });
-
-    it('should not reload the audit log on a second visit to the tab', () => {
-      mockDetailService.getAuditLog.mockReturnValue(of({ entries: [entry()], resultsCount: 1 }));
-      component.onTabChange(2);
-      const callsAfterFirst = mockDetailService.getAuditLog.mock.calls.length;
-      component.onTabChange(0);
-      component.onTabChange(2);
-      expect(mockDetailService.getAuditLog.mock.calls.length).toBe(callsAfterFirst);
-    });
-
-    it('should not query the audit log for a document the user cannot audit', () => {
-      // `canViewDocumentAuditLog` requires `Read` in the permissions enricher. Dropping it
-      // must produce an empty history rather than a request the server would reject.
-      component.collection.set(docWith({ contextParameters: { permissions: [] } }));
-      mockDetailService.getAuditLog.mockClear();
-
-      component.loadAuditLog();
-
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-      expect(component.auditEntries()).toEqual([]);
-      expect(component.auditTotalSize()).toBe(0);
-      expect(component.auditLoading()).toBe(false);
-    });
-
-    it('should do nothing without a collection uid', () => {
-      component['collectionUid'] = '';
-      mockDetailService.getAuditLog.mockClear();
-      component.loadAuditLog();
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-    });
-
-    it('should clear loading and allow a retry when the audit request fails', () => {
-      mockDetailService.getAuditLog.mockReturnValue(throwError(() => new Error('500')));
-
-      component.loadAuditLog();
-
-      expect(component.auditLoading()).toBe(false);
-      // Deliberately NOT marked loaded, so reopening the tab retries rather than showing
-      // an empty history forever.
-      expect(component['historyLoaded']).toBe(false);
-    });
-
-    it('should re-query with the new page on pagination', () => {
-      mockDetailService.getAuditLog.mockReturnValue(of({ entries: [], resultsCount: 0 }));
-      component.onAuditPageChange({ pageSize: 50, pageIndex: 2, length: 100 } as PageEvent);
-      expect(component.auditPageSize()).toBe(50);
-      expect(component.auditPageIndex()).toBe(2);
-      expect(mockDetailService.getAuditLog).toHaveBeenCalledWith('collection-1', 50, 2);
-    });
-
-    it('should record the sort without re-querying, since sorting is in-memory', () => {
-      mockDetailService.getAuditLog.mockClear();
-      component.onAuditSort({ active: 'eventDate', direction: 'desc' } as Sort);
-      expect(component['sortActive']()).toBe('eventDate');
-      expect(component['sortDirection']()).toBe('desc');
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-    });
-
-    it('should fall back to a prettified label when the directory has no entry', () => {
-      expect(component.eventLabel('documentCheckedIn')).toBe('Document Checked In');
-
-      // NOTE: asserts what the code *does*, and it is not what the code *intends*.
-      //
-      // `categoryLabel()` ends with `.replace('event ', '').replace(' Category', '')`, but the
-      // preceding `.replace(/^./, c => c.toUpperCase())` has already capitalised the string to
-      // "Event Life Cycle Category". The lowercase `'event '` pattern therefore never matches
-      // and that replace is dead code — the evident intent was "Life Cycle".
-      //
-      // Asserted as-is rather than fixed: changing it alters user-visible category labels on the
-      // history tab, which is a product decision and not a side effect a coverage task should
-      // make. Recorded here so the next person sees a documented defect instead of rediscovering
-      // it, and so fixing it turns this assertion red on purpose.
-      expect(component.categoryLabel('eventLifeCycleCategory')).toBe('Event Life Cycle');
-    });
-
-    describe('filteredAuditEntries', () => {
-      beforeEach(() => {
-        component.auditEntries.set([
-          entry({ principalName: 'alice', eventDate: '2026-08-10T10:00:00.000Z' }),
-          entry({
-            principalName: 'bob',
-            eventId: 'documentCreated',
-            category: 'eventLifeCycleCategory',
-            eventDate: '2026-08-20T10:00:00.000Z',
-          }),
-          entry({ principalName: 'carol', eventDate: '2026-08-30T10:00:00.000Z' }),
-        ]);
-        component.filterUsername.set('');
-        component.filterDateFrom.set(null);
-        component.filterDateTo.set(null);
-        component.filterAction.set('');
-        component.filterCategory.set('');
-        component['sortActive'].set('');
-        component['sortDirection'].set('');
-      });
-
-      it('should return everything when no filter is set', () => {
-        expect(component.filteredAuditEntries().length).toBe(3);
-      });
-
-      it('should filter by username, case-insensitively', () => {
-        component.filterUsername.set('ALI');
-        const r = component.filteredAuditEntries();
-        expect(r.length).toBe(1);
-        expect(r[0].principalName).toBe('alice');
-      });
-
-      it('should filter by a start date', () => {
-        component.filterDateFrom.set(new Date('2026-08-20T00:00:00.000Z'));
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'bob',
-          'carol',
-        ]);
-      });
-
-      it('should include the whole of the end date, not midnight', () => {
-        // The implementation pushes `dateTo` to 23:59:59.999 on purpose. A naive
-        // comparison would drop every entry recorded later in the selected day.
-        component.filterDateTo.set(new Date('2026-08-20T00:00:00.000Z'));
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'alice',
-          'bob',
-        ]);
-      });
-
-      it('should filter by action and by category', () => {
-        component.filterAction.set('documentCreated');
-        expect(component.filteredAuditEntries().length).toBe(1);
-        component.filterAction.set('');
-        component.filterCategory.set('eventLifeCycleCategory');
-        expect(component.filteredAuditEntries().length).toBe(1);
-      });
-
-      it('should sort ascending and descending without mutating the source', () => {
-        const before = component.auditEntries().map((e) => e.principalName);
-
-        component['sortActive'].set('principalName');
-        component['sortDirection'].set('asc');
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'alice',
-          'bob',
-          'carol',
-        ]);
-
-        component['sortDirection'].set('desc');
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'carol',
-          'bob',
-          'alice',
-        ]);
-
-        // The sort copies the array; sorting the signal's own value in place would make the
-        // displayed order depend on how many times the computed had been read.
-        expect(component.auditEntries().map((e) => e.principalName)).toEqual(before);
-      });
-
-      it('should combine a filter with a sort', () => {
-        component.filterCategory.set('eventDocumentCategory');
-        component['sortActive'].set('principalName');
-        component['sortDirection'].set('desc');
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'carol',
-          'alice',
-        ]);
-      });
     });
   });
 
@@ -1332,46 +920,6 @@ describe('CollectionDetailComponent', () => {
       component.collection.set(mockCollection);
       component.shareCollection();
       expect(mockDialog.open).toHaveBeenCalled();
-    });
-  });
-
-  describe('permissionLabel', () => {
-    it('should return label for known permissions', () => {
-      expect(component.permissionLabel('Everything')).toBe('Manage everything');
-      expect(component.permissionLabel('ReadWrite')).toBe('Edit');
-      expect(component.permissionLabel('Read')).toBe('Read');
-    });
-
-    it('should return original permission for unknown permissions', () => {
-      expect(component.permissionLabel('UnknownPermission')).toBe('UnknownPermission');
-    });
-  });
-
-  describe('aceTimeFrame', () => {
-    it('should return Permanent when no begin/end', () => {
-      const ace = { begin: null, end: null } as any;
-      expect(component.aceTimeFrame(ace)).toBe('Permanent');
-    });
-
-    it('should format date range when both present', () => {
-      const ace = {
-        begin: '2026-01-01T00:00:00.000Z',
-        end: '2026-12-31T00:00:00.000Z',
-      } as any;
-      // `permissions.time-frame.range` separates the two dates. The previous `from X to Y` was
-      // built by interpolation, so it was English in every locale.
-      expect(component.aceTimeFrame(ace)).toMatch(/^\w{3} \d{2}, 2026 - \w{3} \d{2}, 2026$/);
-    });
-
-    it('should format from date when only begin present', () => {
-      const ace = { begin: '2026-01-01T00:00:00.000Z', end: null } as any;
-      expect(component.aceTimeFrame(ace)).toMatch(/^From \w{3} \d{2}, 2026$/);
-    });
-
-    it('should format until date when only end present', () => {
-      const ace = { begin: null, end: '2026-12-31T00:00:00.000Z' } as any;
-      const result = component.aceTimeFrame(ace);
-      expect(result).toContain('Until');
     });
   });
 

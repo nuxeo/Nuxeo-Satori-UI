@@ -706,6 +706,19 @@ $ai-radius: 14px;
   min-width: 0;
 }
 
+// A page's own actions (New collection, Add items, a collection's icons), 8px apart, before the
+// shell's own controls. They give way to the search while it is open, as the design's do.
+.app-shell-page-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-expanded .app-shell-page-actions {
+  display: none;
+}
+
 .nav-group-divider {
   margin: 12px 16px;
   border: 0;

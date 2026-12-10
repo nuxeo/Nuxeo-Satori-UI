@@ -1,0 +1,158 @@
+<div class="details__sticky">
+  <div class="details__head">
+    <mat-icon class="details__icon" [svgIcon]="icon" aria-hidden="true" />
+    <div class="details__title" role="heading" aria-level="2">{{ name() }}</div>
+    <button
+      mat-icon-button
+      type="button"
+      class="details__close"
+      [attr.aria-label]="'shared-ui.collection-details.close' | translate"
+      [attr.title]="'shared-ui.collection-details.close' | translate"
+      (click)="closed.emit()"
+    >
+      <mat-icon svgIcon="x_large" aria-hidden="true" />
+    </button>
+  </div>
+  <div class="details__actions">
+    @if (editing()) {
+      <button mat-button type="button" [disabled]="saving()" (click)="cancel()">
+        {{ 'shared-ui.collection-details.cancel' | translate }}
+      </button>
+      <button matButton="tonal" type="button" [disabled]="!canSave()" (click)="save()">
+        {{ 'shared-ui.collection-details.save' | translate }}
+      </button>
+    } @else {
+      @if (savedNote()) {
+        <span class="details__saved" role="status">{{
+          'shared-ui.collection-details.saved' | translate
+        }}</span>
+      }
+      @if (editable()) {
+        <button matButton="tonal" type="button" (click)="edit()">
+          {{ 'shared-ui.collection-details.edit' | translate }}
+        </button>
+      }
+    }
+  </div>
+</div>
+
+<!-- Focusable, so the keyboard can scroll it (WCAG 2.1.1). -->
+<div class="details__scroll" role="region" tabindex="0" [attr.aria-label]="name()">
+  <section class="details__section" aria-labelledby="details-general">
+    <div id="details-general" class="details__section-title" role="heading" aria-level="3">
+      {{ 'shared-ui.collection-details.general' | translate }}
+    </div>
+    <dl class="details__list">
+      <div>
+        <dt>{{ 'shared-ui.collection-details.owner' | translate }}</dt>
+        <dd>{{ ownerIsYou() ? ('shared-ui.collection-details.you' | translate) : owner() }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'shared-ui.collection-details.created' | translate }}</dt>
+        <dd>{{ created() ? (created() | date: 'longDate') : '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'shared-ui.collection-details.last-modified' | translate }}</dt>
+        <dd>{{ modified() ? (modified() | date: 'longDate') : '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'shared-ui.collection-details.items' | translate }}</dt>
+        <dd>{{ itemsLabel() }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'shared-ui.collection-details.shared-with' | translate }}</dt>
+        <dd>{{ sharedWith() || ('shared-ui.collection-details.only-you' | translate) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'shared-ui.collection-details.locked' | translate }}</dt>
+        <dd>
+          @if (!locked()) {
+            {{ 'shared-ui.collection-details.no' | translate }}
+          } @else if (lockedBy() && lockedBy() !== currentUser()) {
+            {{ 'shared-ui.collection-details.locked-by' | translate: { owner: lockedBy() } }}
+          } @else {
+            {{ 'shared-ui.collection-details.locked-by-you' | translate }}
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'shared-ui.collection-details.notifications' | translate }}</dt>
+        <dd>
+          {{
+            (following()
+              ? 'shared-ui.collection-details.following'
+              : 'shared-ui.collection-details.not-following'
+            ) | translate
+          }}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="details__section" aria-labelledby="details-dublin-core">
+    <div id="details-dublin-core" class="details__section-title" role="heading" aria-level="3">
+      {{ 'shared-ui.collection-details.dublin-core' | translate }}
+    </div>
+    @if (editing()) {
+      <form #form="ngForm" class="details__form" novalidate (submit)="$event.preventDefault()">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'shared-ui.edit-collection-dialog.description' | translate }}</mat-label>
+          <textarea
+            #firstField
+            matInput
+            name="description"
+            rows="3"
+            [(ngModel)]="description"
+          ></textarea>
+        </mat-form-field>
+        <nxs-vocabulary-select
+          directory="nature"
+          [label]="'shared-ui.edit-collection-dialog.nature' | translate"
+          name="nature"
+          [(ngModel)]="nature"
+        />
+        <nxs-vocabulary-select
+          directory="l10nsubjects"
+          [label]="'shared-ui.edit-collection-dialog.subjects' | translate"
+          name="subjects"
+          [(ngModel)]="subjects"
+          multiple
+        />
+        <nxs-vocabulary-select
+          directory="l10ncoverage"
+          [label]="'shared-ui.edit-collection-dialog.coverage' | translate"
+          name="coverage"
+          [(ngModel)]="coverage"
+        />
+        <nxs-date-input
+          [label]="'shared-ui.edit-collection-dialog.expires' | translate"
+          name="expires"
+          [(ngModel)]="expires"
+        />
+      </form>
+    } @else {
+      <dl class="details__list">
+        <div>
+          <dt>{{ 'shared-ui.edit-collection-dialog.description' | translate }}</dt>
+          <dd>{{ props()['dc:description'] || '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'shared-ui.edit-collection-dialog.nature' | translate }}</dt>
+          <dd>{{ props()['dc:nature'] || '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'shared-ui.edit-collection-dialog.subjects' | translate }}</dt>
+          <dd>{{ subjectsList() || '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'shared-ui.edit-collection-dialog.coverage' | translate }}</dt>
+          <dd>{{ props()['dc:coverage'] || '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'shared-ui.edit-collection-dialog.expires' | translate }}</dt>
+          <dd>{{ expiry() ? (expiry() | date: 'longDate' : 'UTC') : '—' }}</dd>
+        </div>
+      </dl>
+    }
+  </section>
+</div>

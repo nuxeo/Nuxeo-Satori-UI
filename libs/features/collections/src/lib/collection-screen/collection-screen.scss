@@ -1,0 +1,46 @@
+// A full screen of one collection (design repo, behaviours.md "Collection actions"; prototype
+// .coll-sub): the intro row under the header names the collection, then one white card.
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 32px 24px;
+}
+
+// The card: lowest surface, 16px radius, 8px 24px 24px of room, scrolling inside itself. History fills
+// the window under the intro row (prototype: 100vh - 168px, 360px at least).
+.card {
+  flex: 1;
+  min-height: 360px;
+  box-sizing: border-box;
+  padding: 8px 24px 24px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.card--history {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.history {
+  flex: 1;
+  min-height: 0;
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 0;
+}

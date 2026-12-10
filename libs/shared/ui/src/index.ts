@@ -98,4 +98,18 @@ export {
   type SearchPickState,
   type SearchPickToggle,
 } from './lib/search-pick-list/search-pick-list.component';
-export { PageHeaderService } from './lib/page-header/page-header.service';
+export {
+  PageHeaderService,
+  bindPageHeader,
+  type PageHeaderSlots,
+} from './lib/page-header/page-header.service';
+export { PageIntroComponent } from './lib/page-intro/page-intro.component';
+export { CollectionDetailsComponent } from './lib/collection-details/collection-details.component';
+export { BackTitleComponent } from './lib/back-title/back-title.component';
+export { BulkActionsService } from './lib/selection/bulk-actions.service';
+export { SelectionActionsComponent } from './lib/selection-actions/selection-actions.component';
+export { SelectionClearComponent } from './lib/selection-clear/selection-clear.component';
+export {
+  ExternalSharesComponent,
+  type ExternalShare,
+} from './lib/external-shares/external-shares.component';

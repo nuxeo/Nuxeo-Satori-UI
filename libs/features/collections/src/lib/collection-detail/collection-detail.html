@@ -44,108 +44,151 @@
       />
     </ng-template>
 
-    <div class="view">
-      <!-- The intro row: what the collection is at the start, what can be done at the end. -->
-      <div class="intro">
-        <div class="subtitle">
-          <span>{{ subtitle() }}</span>
-          <nxs-rich-tooltip
-            [heading]="'collections.collection-detail.about' | translate"
-            [content]="aboutText()"
-            [triggerLabel]="'collections.collection-detail.about' | translate"
+    <!-- The page's actions are in the app header, as the design has them: Add items as the primary,
+         Remove N from collection before it while rows are ticked, then the collection's own icons and
+         its More menu. There is no row of actions under the header. -->
+    <ng-template #headerActions>
+      @if (selectedMembers().length > 0 && canChangeMembers()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="tool remove"
+          [attr.aria-label]="removeLabel()"
+          [attr.title]="removeLabel()"
+          [disabled]="removing()"
+          (click)="removeSelected()"
+        >
+          <span class="remove__label">{{ removeLabel() }}</span>
+          <mat-icon class="remove__icon" svgIcon="x_large" aria-hidden="true" />
+        </button>
+      }
+      @if (canChangeMembers()) {
+        <button mat-flat-button type="button" class="add" (click)="addItems()">
+          {{ 'collections.collection-detail.add-items' | translate }}
+        </button>
+      }
+      @if (selectedMembers().length > 0) {
+        <!-- The ticked files' actions, the registry's: the same as the selection bar offers, here. -->
+        <lib-selection-actions
+          [extraEntries]="selectionExtras()"
+          (extraSelected)="runToolbarEntry($event)"
+        />
+      } @else {
+        <!-- By ID, so whatever is registered as the action bar renders here: Satori's in our app. -->
+        <lib-extension-outlet
+          #actionBarOutlet
+          [componentId]="actionBarId"
+          [componentInputs]="{
+            actions: toolbarEntries(),
+            label: ('collections.collection-detail.actions' | translate),
+            moreLabel: ('collections.collection-detail.more-actions' | translate),
+            actionHandler: toolbarActionHandler,
+          }"
+        />
+        @if (actionBarOutlet.unresolved()) {
+          <nxs-document-toolbar
+            [actions]="toolbarEntries()"
+            [label]="'collections.collection-detail.actions' | translate"
+            [moreLabel]="'collections.collection-detail.more-actions' | translate"
+            (selected)="runToolbarEntry($event)"
           />
-        </div>
-        @if (!isEmpty()) {
-          <div class="tools">
-            @if (selectedMembers().length > 0 && canChangeMembers()) {
-              <button
-                mat-stroked-button
-                type="button"
-                class="tool"
-                [disabled]="removing()"
-                (click)="removeSelected()"
-              >
-                {{ removeLabel() }}
-              </button>
-            }
-            @if (selectedMembers().length === 1) {
-              <button
-                mat-stroked-button
-                type="button"
-                class="tool"
-                (click)="openSelectedLocation()"
-              >
-                {{ 'collections.collection-detail.open-location' | translate }}
-              </button>
-            }
-            @if (canChangeMembers()) {
+        }
+      }
+    </ng-template>
+
+    <div class="view">
+      <!-- The intro row: what the collection is. -->
+      <lib-page-intro class="intro" [subtitle]="subtitle()">
+        <nxs-rich-tooltip
+          class="about"
+          [heading]="'collections.collection-detail.about' | translate"
+          [content]="aboutText()"
+          [triggerLabel]="'collections.collection-detail.about' | translate"
+        />
+        <!-- Where the design puts it: the end of the intro row, not a bar above the page. -->
+        <lib-selection-clear pageIntroTools />
+      </lib-page-intro>
+
+      <div class="body">
+        <div class="main">
+          @if (isEmpty()) {
+            <nxs-empty-state
+              class="empty"
+              icon="bookmark"
+              [heading]="'collections.collection-detail.this-collection-is-empty' | translate"
+              [message]="'collections.collection-detail.empty-message' | translate"
+              [actions]="canChangeMembers() ? emptyActions : null"
+            />
+            <ng-template #emptyActions>
               <button mat-stroked-button type="button" class="tool" (click)="addItems()">
                 {{ 'collections.collection-detail.add-items' | translate }}
               </button>
-            }
-          </div>
-        }
-      </div>
-
-      <div class="body">
-        @if (isEmpty()) {
-          <nxs-empty-state
-            class="empty"
-            icon="bookmark"
-            [heading]="'collections.collection-detail.this-collection-is-empty' | translate"
-            [message]="'collections.collection-detail.empty-message' | translate"
-            [actions]="canChangeMembers() ? emptyActions : null"
-          />
-          <ng-template #emptyActions>
-            <button mat-stroked-button type="button" class="tool" (click)="addItems()">
-              {{ 'collections.collection-detail.add-items' | translate }}
-            </button>
-          </ng-template>
-        } @else {
-          <ng-template #modifiedCell let-doc>{{ modifiedText(doc) }}</ng-template>
-          <ng-template #sizeCell let-doc>{{ sizeText(doc) }}</ng-template>
-          <ng-template #location let-doc>
-            @if (locationText(doc); as place) {
-              <button
-                type="button"
-                class="location"
-                [title]="
-                  'collections.collection-detail.open-location-title' | translate: { path: place }
-                "
-                (click)="openLocation(doc); $event.stopPropagation()"
-              >
-                {{ place }}
-              </button>
-            }
-          </ng-template>
-          <nxs-document-list
-            class="members-list"
-            [documents]="members()"
-            [columns]="memberColumns()"
-            [label]="
-              'collections.collection-detail.members-of'
-                | translate: { name: collection()?.title ?? '' }
-            "
-            [cellTemplates]="{ modified: modifiedCell, size: sizeCell }"
-            [nameDetail]="location"
-            [selectable]="canChangeMembers()"
-            [activeRow]="true"
-            [selectAllItems]="selectEveryMember"
-            [selectedIds]="selectedIds()"
-            (selectedIdsChange)="onSelectionChange($event)"
-            [showSelectionMessage]="false"
-            [(pageIndex)]="memberPageIndex"
-            [(pageSize)]="memberPageSize"
-            [pageSizeOptions]="memberPageSizes"
-            [totalSize]="totalSize()"
-            [hasNextPage]="membersHaveNextPage()"
-            [loading]="loading()"
-            [error]="error() ? errorStatus() : null"
-            [errorHeading]="error() ?? ''"
-            [emptyHeading]="'collections.collection-detail.this-collection-is-empty' | translate"
-            (pageChange)="onMemberPageChange()"
-            (open)="onRowClick($event)"
-            (retry)="loadMembers()"
+            </ng-template>
+          } @else {
+            <ng-template #modifiedCell let-doc>{{ modifiedText(doc) }}</ng-template>
+            <ng-template #sizeCell let-doc>{{ sizeText(doc) }}</ng-template>
+            <ng-template #location let-doc>
+              @if (locationText(doc); as place) {
+                <button
+                  type="button"
+                  class="location"
+                  [title]="
+                    'collections.collection-detail.open-location-title' | translate: { path: place }
+                  "
+                  (click)="openLocation(doc); $event.stopPropagation()"
+                >
+                  {{ place }}
+                </button>
+              }
+            </ng-template>
+            <nxs-document-list
+              class="members-list"
+              [documents]="members()"
+              [columns]="memberColumns()"
+              [label]="
+                'collections.collection-detail.members-of'
+                  | translate: { name: collection()?.title ?? '' }
+              "
+              [cellTemplates]="{ modified: modifiedCell, size: sizeCell }"
+              [nameDetail]="location"
+              [selectable]="canChangeMembers()"
+              [activeRow]="true"
+              [selectAllItems]="selectEveryMember"
+              [selectedIds]="selectedIds()"
+              (selectedIdsChange)="onSelectionChange($event)"
+              [showSelectionMessage]="false"
+              [(pageIndex)]="memberPageIndex"
+              [(pageSize)]="memberPageSize"
+              [pageSizeOptions]="memberPageSizes"
+              [totalSize]="totalSize()"
+              [hasNextPage]="membersHaveNextPage()"
+              [loading]="loading()"
+              [error]="error() ? errorStatus() : null"
+              [errorHeading]="error() ?? ''"
+              [emptyHeading]="'collections.collection-detail.this-collection-is-empty' | translate"
+              (pageChange)="onMemberPageChange()"
+              (open)="onRowClick($event)"
+              (retry)="loadMembers()"
+            />
+          }
+        </div>
+        @if (detailsOpen()) {
+          <lib-collection-details
+            class="details"
+            [document]="collection()"
+            [name]="collection()?.title ?? ''"
+            [itemsLabel]="itemsLabel()"
+            [sharedWith]="sharedWithText()"
+            [locked]="isLocked()"
+            [lockedBy]="lockOwner() ?? ''"
+            [following]="isSubscribed()"
+            [currentUser]="currentUsername() ?? ''"
+            [editable]="canEditCollection()"
+            [saving]="savingDetails()"
+            [savedNote]="detailsSaved()"
+            [(editing)]="editingDetails"
+            (saved)="saveDetails($event)"
+            (closed)="detailsOpen.set(false)"
           />
         }
       </div>
