@@ -1717,8 +1717,12 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     const open = this.route.snapshot.queryParamMap.get('open');
     if (!open) return;
     if (open === 'permissions') {
+      // The rule-context effect has not run since `doc.set()`: publish the document now, so a tab
+      // gated by a document rule is resolved against it.
+      this.extensionRuleContext.document.set(this.doc());
       const index = this.detailTabs().findIndex((tab) => tab.id === 'app.tabs.permissions');
-      if (index >= 0) this.onTabChange(index);
+      // Only the index: `loadDocument()` loads the Permissions tab once it is the active one.
+      if (index >= 0) this.activeTabIndex.set(index);
     } else if (open === 'startProcess') {
       this.openStartProcess();
     } else if (open === 'versions') {

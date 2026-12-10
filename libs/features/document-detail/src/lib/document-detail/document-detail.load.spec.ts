@@ -938,6 +938,8 @@ describe('DocumentDetailComponent — load chain', () => {
       await build();
 
       expect(component.activeTabId()).toBe('app.tabs.permissions');
+      // Read once, by the load, not a second time by the tab change.
+      expect(mockDetailService.getDocumentPermissions).toHaveBeenCalledTimes(1);
       expect(navigate).toHaveBeenCalledWith(
         [],
         expect.objectContaining({ queryParams: { open: null }, replaceUrl: true }),

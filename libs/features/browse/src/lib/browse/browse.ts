@@ -398,7 +398,9 @@ export class BrowseComponent {
    * Information open it for that document (NXSAT-882) — else the folder open.
    */
   readonly detailsDoc = computed<NuxeoDocument | null>(() => {
-    if (this.targetCount() === 1) return this.singleTarget() ?? this.currentDoc();
+    // One target and nothing resolved for it yet (off the page, its read pending or failed): the
+    // panel shows nothing rather than the folder, whose Tags tab would then take the edits.
+    if (this.targetCount() === 1) return this.singleTarget();
     return this.currentDoc();
   });
   readonly tags = computed<string[]>(() => {
@@ -1572,6 +1574,7 @@ export class BrowseComponent {
   goToPage(pageIndex: number): void {
     if (pageIndex < 0 || pageIndex === this.pageIndex()) return;
     this.pageIndex.set(pageIndex);
+    this.clearSelectionForNewRows();
     this.loadContent();
   }
 
@@ -1580,13 +1583,26 @@ export class BrowseComponent {
     if (size === this.pageSize()) return;
     this.pageSize.set(size);
     this.pageIndex.set(0);
+    this.clearSelectionForNewRows();
     this.loadContent();
+  }
+
+  /**
+   * Another page, page size or order shows other rows, and the selection goes with them, as it does
+   * when the filter or the folder changes. Browse's header replaces the shell's selection bar, so a
+   * selection kept off the page would have no count and no Clear on screen, while the header still
+   * acted on it.
+   */
+  private clearSelectionForNewRows(): void {
+    this.selectionService.clear();
+    this.activeRowId.set(null);
   }
 
   /** A new order starts again from the first page: page three of another order is another set. */
   onListSortChange(sort: NxsDocumentListSort | null): void {
     this.listSort.set(sort);
     this.pageIndex.set(0);
+    this.clearSelectionForNewRows();
     this.loadContent();
   }
 
@@ -2071,6 +2087,8 @@ export class BrowseComponent {
 
   /** Recent activity of `uid`: the folder open, or the panel's target (`detailsDoc`). */
   private loadActivity(uid: string, doc: NuxeoDocument | null = this.currentDoc()): void {
+    // Another document's entries never stand in for this one's, even when its read fails.
+    if (this.activityFor !== uid) this.activityEntries.set([]);
     this.activityFor = uid;
     if (!doc) {
       this.activityLoading.set(false);

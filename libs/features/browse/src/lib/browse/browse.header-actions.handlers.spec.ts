@@ -534,6 +534,45 @@ describe('BrowseComponent — header action handlers', () => {
     expect(audit.mock.calls.every((call: unknown[]) => call[0] === file.uid)).toBe(true);
   });
 
+  it('shows no details for one checked document it has not read, rather than the folder', async () => {
+    await render();
+    selection.toggle('off-page', 'Elsewhere', null, 'File', false);
+    await settle();
+    expect(component.detailsDoc()).toBeNull();
+    expect(component.canTag()).toBe(false);
+  });
+
+  it('drops the selection and the active row with another page, page size or order', async () => {
+    await render();
+    for (const change of [
+      () => component.goToPage(1),
+      () => component.setPageSize(component.pageSize() * 2),
+      () => component.onListSortChange({ key: 'title', direction: 'asc' } as never),
+    ]) {
+      component.onListSelectionChange([file.uid, file2.uid]);
+      component.onActiveRowChange(file.uid);
+      change();
+      await settle();
+      expect(selection.selectedCount()).toBe(0);
+      expect(component.activeRowId()).toBeNull();
+    }
+  });
+
+  it('clears one document’s activity before showing another’s, even when that read fails', async () => {
+    await target();
+    const audit = detail()['getAuditLog'];
+    audit.mockReturnValue(of({ entries: [{ id: 'a-1' }], totalSize: 1 }));
+    component.panelOpen.set(true);
+    await settle();
+    expect(component.activityEntries().length).toBe(1);
+
+    audit.mockReturnValue(throwError(() => new Error('boom')));
+    component.onActiveRowChange(file2.uid);
+    await settle();
+    expect(audit).toHaveBeenLastCalledWith(file2.uid, 5, 0);
+    expect(component.activityEntries()).toEqual([]);
+  });
+
   it('keeps the row state when reading the target fails', async () => {
     await render((uid) => (uid === file.uid ? file : undefined));
     getFullDocument.mockReturnValue(throwError(() => new Error('boom')));
