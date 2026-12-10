@@ -29,6 +29,7 @@ import {
 import {
   DirectoryService,
   FOLDERISH_TYPES,
+  PAGE_SIZE_OPTIONS,
   SearchAggregationService,
   type SearchAggregations,
   type SearchResultItem,
@@ -40,8 +41,6 @@ import { askSavedSearchName } from '../search-session/saved-search-dialogs';
 import { quickFilterQuery } from '../search-session/quick-filter-query';
 import {
   SEARCH_PAGE_PROVIDER,
-  SEARCH_PAGE_SIZE,
-  SEARCH_PAGE_SIZES,
   SearchSession,
   type SearchResultsState,
 } from '../search-session/search-session';
@@ -176,7 +175,9 @@ export class SearchFiltersDrawerComponent {
       sortOrder: sortOrder === 'asc' || sortOrder === 'desc' ? sortOrder : null,
     });
     const rawPageSize = Number(params.get('pageSize'));
-    const pageSize = SEARCH_PAGE_SIZES.includes(rawPageSize) ? rawPageSize : SEARCH_PAGE_SIZE;
+    const pageSize = PAGE_SIZE_OPTIONS.includes(rawPageSize)
+      ? rawPageSize
+      : this.session.pageSize();
     if (pageSize !== this.session.pageSize()) this.session.setPageSize(pageSize);
     const page = Number.parseInt(params.get('page') ?? '', 10);
     this.session.setPageIndex(Number.isFinite(page) && page > 1 ? page - 1 : 0);

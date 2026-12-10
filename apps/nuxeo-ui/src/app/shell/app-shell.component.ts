@@ -31,6 +31,7 @@ import {
   CollectionService,
   BrowseContextService,
   SearchAggregationService,
+  SelectionMessageService,
   SelectionService,
   readClipboardDocs,
   isBrowseRouterUrl,
@@ -123,6 +124,8 @@ export class AppShellComponent implements OnDestroy {
   readonly showSelectionTopbar = computed(
     () => this.selectionService.selectedCount() > 0 && !this.selectionService.pageActions(),
   );
+  /** What a list of several pages says about the selection, for the selection bar to show. */
+  protected readonly selectionMessage = inject(SelectionMessageService);
   private readonly collectionService = inject(CollectionService);
   private readonly searchState = inject(SearchAggregationService);
   private readonly browseContext = inject(BrowseContextService);

@@ -420,8 +420,12 @@ The same field and calendar button in both, holding 31 December. A typed date is
 
 `pageSizeOptions` optionally adds the shared Material select and emits `pageSizeChange`.
 `showEdges` shows First/Last navigation (Last requires a known total) and is on by default;
-`[showEdges]="false"` leaves only Previous and Next. Search retains its 40-item default
-and additionally offers 25, 50 and 100 items per page.
+`[showEdges]="false"` leaves only Previous and Next. Browse, Collections, Trash and Search offer 25,
+50 and 100 items per page with a default of 50, and the size is one setting (`PageSizeService`),
+so a size chosen on one of them stays on the next; the Browse audit tab and document history keep
+their own size options, and the administration pagers have no size select. The pager shows for any list that has items, even one page, with every
+button disabled; `nxs-document-list` embeds it, and the seven places that used `mat-paginator`
+(the Browse audit tab, document history and the administration pages) use it too.
 
 `preserveFocus` optionally keeps disabled navigation buttons focusable using Material's
 `disabledInteractive` behavior and `aria-disabled`; unavailable actions still emit nothing.
@@ -452,6 +456,25 @@ The same range and Previous and Next buttons in both; the theme sets the type an
 ![Document list: without Satori on the left, with Satori on the right](document-list-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
 
 A folder's first page: the same table, sort headers, checkboxes and pager in both. The theme sets the type, the colours and the header's surface. The type tag and the contributor's avatar in each row render whatever is registered under `nxs.primitives.tag` and `nxs.primitives.avatar`, so with Satori registered they are Satori's own tag and avatar, and without it the built-in ones.
+
+What a page gets from the list beyond the table:
+
+- **Icons and names.** A file's icon follows its extension (PDF, Word, Excel, PowerPoint, images, video,
+  audio, archives and text); any other file shows a dashed "missing icon" titled "No Satori icon for
+  this file type". Folders keep the type icon. A page decides which folder names are links with
+  `folderOpens`; the Trash list shows a trashed folder's name as plain text.
+- **Columns.** The page passes them. The standard lists use Name, Modified and Size; Browse and
+  Trash start there and offer the other columns in the column picker.
+- **Active row.** With `activeRow`, clicking a row with nothing checked marks it, moving focus carries
+  the mark, and checking a row, clicking blank space or pressing Escape clears it. `activeRowChange`
+  and `rowFocused` report it.
+- **Selection.** With more than one page the header has a "Selection scope" menu: "Select this
+  page" and, when the page supplies `selectAllItems`, "Select all items". Selection is kept across
+  pages, and the list says what is selected ("N items selected on this page (Page X of Y).", "All N
+  items selected across P pages.", "N items selected.") beside the list, or in the app's selection bar
+  through `SelectionMessageService` when the page sets `showSelectionMessage` to `false`. A "Select all
+  items" that fails, or finds more items than it will read, says so in a toast and changes nothing.
+- **Skip link.** "Skip to pagination" comes first and moves focus to the pager.
 
 The list itself has no Satori counterpart today; Satori's row-state layer, when it arrives, is meant to sit on this same Material table.
 

@@ -140,9 +140,13 @@ export class SelectionService {
     labels?: Record<string, string>,
     previews?: Record<string, SelectionPreview>,
     types?: Record<string, string>,
+    notCollectable?: ReadonlySet<string>,
   ): void {
     if (ids.length > 0) this.activeItem.set(null);
-    this.selectedNotCollectable.update((current) => new Set(ids.filter((id) => current.has(id))));
+    // Ids already selected keep their flag; `notCollectable` flags the ids this write adds.
+    this.selectedNotCollectable.update(
+      (current) => new Set(ids.filter((id) => current.has(id) || notCollectable?.has(id))),
+    );
     this.selectedIds.set(new Set(ids));
     this.selectedLabels.update((current) => {
       const next = new Map<string, string>();

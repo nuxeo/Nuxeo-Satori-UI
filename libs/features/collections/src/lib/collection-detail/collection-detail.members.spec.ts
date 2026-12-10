@@ -379,9 +379,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       );
     });
 
-    it('has a "Skip to pagination" link that moves focus to the pager', async () => {
+    it('has one "Skip to pagination" link, the list\'s, that moves focus to the pager', async () => {
       await render();
-      const link = one('.skip-link') as HTMLButtonElement;
+      expect(document.querySelectorAll('.skip-link')).toHaveLength(0);
+      const link = one('.nxs-document-list__skip') as HTMLButtonElement;
       expect(link.textContent?.trim()).toBe('Skip to pagination');
 
       link.click();

@@ -583,20 +583,17 @@ describe('BrowseComponent — header action handlers', () => {
     expect(component.canTag()).toBe(false);
   });
 
-  it('drops the selection and the active row with another page, page size or order', async () => {
+  it('keeps the selection across pages (NXSAT-865) and shows its count and Clear in the list', async () => {
     await render();
-    for (const change of [
-      () => component.goToPage(1),
-      () => component.setPageSize(component.pageSize() * 2),
-      () => component.onListSortChange({ key: 'title', direction: 'asc' } as never),
-    ]) {
-      component.onListSelectionChange([file.uid, file2.uid]);
-      component.onActiveRowChange(file.uid);
-      change();
-      await settle();
-      expect(selection.selectedCount()).toBe(0);
-      expect(component.activeRowId()).toBeNull();
-    }
+    component.onListSelectionChange([file.uid, file2.uid]);
+    component.goToPage(1);
+    component.onListSortChange({ key: 'title', direction: 'asc' } as never);
+    await settle();
+    expect(selection.selectedCount()).toBe(2);
+    // The header replaces the shell's selection bar here, so the list shows the message itself.
+    const list = fixture.debugElement.query((el) => el.name === 'nxs-document-list')
+      ?.componentInstance as { showSelectionMessage: () => boolean } | undefined;
+    expect(list?.showSelectionMessage()).toBe(true);
   });
 
   it('clears one document’s activity before showing another’s, even when that read fails', async () => {
