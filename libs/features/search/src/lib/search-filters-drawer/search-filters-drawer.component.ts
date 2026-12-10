@@ -41,6 +41,7 @@ import { quickFilterQuery } from '../search-session/quick-filter-query';
 import {
   SEARCH_PAGE_PROVIDER,
   SEARCH_PAGE_SIZE,
+  SEARCH_PAGE_SIZES,
   SearchSession,
   type SearchResultsState,
 } from '../search-session/search-session';
@@ -175,10 +176,13 @@ export class SearchFiltersDrawerComponent {
       sortOrder: sortOrder === 'asc' || sortOrder === 'desc' ? sortOrder : null,
     });
     const rawPageSize = Number(params.get('pageSize'));
-    const pageSize = [25, 40, 50, 100].includes(rawPageSize) ? rawPageSize : SEARCH_PAGE_SIZE;
+    const pageSize = SEARCH_PAGE_SIZES.includes(rawPageSize) ? rawPageSize : SEARCH_PAGE_SIZE;
     if (pageSize !== this.session.pageSize()) this.session.setPageSize(pageSize);
     const page = Number.parseInt(params.get('page') ?? '', 10);
     this.session.setPageIndex(Number.isFinite(page) && page > 1 ? page - 1 : 0);
+    // A queue lists the results of a search, so it runs one — even when a bare Search opened
+    // earlier in this tab left the shared session waiting with these same criteria.
+    this.session.start();
   }
 
   onFiltersChange(filters: NxsSearchFilters): void {

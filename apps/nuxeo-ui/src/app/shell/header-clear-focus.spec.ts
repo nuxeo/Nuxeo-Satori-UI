@@ -34,6 +34,26 @@ describe('Header search Clear browser focus', () => {
       return true;
     });
   });
+  it('offers Clear after a search ran without a keyword, and returns to the empty start', async () => {
+    spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/search');
+    const state = TestBed.inject(SearchAggregationService);
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    const clear = fixture.nativeElement.querySelector(
+      '.header-search-actions button',
+    ) as HTMLButtonElement;
+    // Waiting to be searched, with no keyword: nothing to clear.
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+
+    // The page ran a search on the filters alone.
+    state.searchRun.set(true);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.globalSearchTerm()).toBe('');
+    expect(clear.getAttribute('aria-disabled')).not.toBe('true');
+    clear.click();
+    expect(state.keywordRequest()).toEqual({ term: '', clear: true });
+  });
+
   for (const term of ['invoice', '   ']) {
     it(`retains header Clear focus after clearing ${JSON.stringify(term)}`, async () => {
       const router = TestBed.inject(Router);
@@ -67,7 +87,10 @@ describe('Header search Clear browser focus', () => {
       await settle();
 
       expect(shell.globalSearchTerm()).toBe('');
-      expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({ term: '' });
+      expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({
+        term: '',
+        clear: true,
+      });
       expect(document.activeElement).withContext('after Clear empties the search term').toBe(clear);
       expect(clear.disabled).withContext('keep unavailable Clear focusable').toBeFalse();
       expect(clear.getAttribute('aria-disabled')).toBe('true');

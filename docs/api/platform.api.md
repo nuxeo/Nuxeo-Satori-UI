@@ -5146,7 +5146,9 @@ interface SavedSearchOption {
 class SearchAggregationService {
     readonly keywordRequest: import("@angular/core").WritableSignal<{
     term: string;
+    clear?: boolean;
     } | null>;
+    readonly searchRun: import("@angular/core").WritableSignal<boolean>;
     readonly keywordSyncVersion: import("@angular/core").WritableSignal<number>;
     readonly aggregations: import("@angular/core").WritableSignal<SearchAggregations>;
     readonly items: import("@angular/core").WritableSignal<SearchResultItem[]>;
@@ -5223,7 +5225,13 @@ interface SearchResultItem {
     collectionKey: string;
     tags: string[];
     icon: string;
+    snippet?: SearchResultSnippet;
     }
+}
+type SearchResultSnippet = ReadonlyArray<{
+    readonly text: string;
+    readonly matched: boolean;
+    }>;
 }
 class SearchService {
     suggestFromSuggestersLauncher(searchTerm: string, pageSize?: number): Observable<GlobalSearchSuggestion[]>;
