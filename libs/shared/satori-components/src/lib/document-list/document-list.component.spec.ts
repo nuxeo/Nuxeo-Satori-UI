@@ -258,8 +258,17 @@ describe('NxsDocumentListComponent', () => {
         });
 
         it('labels the header checkbox for the page, and offers the Selection scope menu', () => {
-          expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all on this page');
+          expect(pageCheckbox().getAttribute('aria-label')).toBe('Select this page');
           expect(scopeButton()?.getAttribute('aria-label')).toBe('Selection scope');
+        });
+
+        it('names the header checkbox for what pressing it does: clear, once anything is selected', async () => {
+          expect(pageCheckbox().getAttribute('aria-label')).toBe('Select this page');
+
+          host.selected.set(['uid-99']);
+          await render();
+
+          expect(pageCheckbox().getAttribute('aria-label')).toBe('Clear selection');
         });
 
         it('opens the menu when the checkbox is pressed with nothing selected', async () => {
@@ -609,6 +618,18 @@ describe('NxsDocumentListComponent', () => {
 
       it('always makes a file name a link', () => {
         expect(rows()[2].querySelector('.nxs-document-list__open')).not.toBeNull();
+      });
+
+      it('does not open a folder the page cannot open, from the keyboard or a row click either', async () => {
+        host.opened.length = 0;
+        rows()[1].focus();
+        key(rows()[1], 'Enter');
+        rows()[1].click();
+        await render();
+        expect(host.opened).toEqual([]);
+
+        key(rows()[0], 'Enter');
+        expect(host.opened).toEqual(['uid-1']);
       });
 
       it('shows a sparkle with the number of suggestions, one or several, and none otherwise', () => {

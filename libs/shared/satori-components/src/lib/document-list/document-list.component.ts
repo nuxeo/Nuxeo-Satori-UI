@@ -841,7 +841,8 @@ export class NxsDocumentListComponent {
       this.toggleAt(index);
       return;
     }
-    this.open.emit(doc);
+    // A folder the page cannot open has a plain name, and no other way to open it either.
+    if (this.nameOpens(doc)) this.open.emit(doc);
   }
 
   protected onOpenClick(event: MouseEvent, doc: NuxeoDocument, index: number): void {
@@ -889,7 +890,7 @@ export class NxsDocumentListComponent {
       case 'Enter':
         if (!onRow) return;
         event.preventDefault();
-        this.open.emit(doc);
+        if (this.nameOpens(doc)) this.open.emit(doc);
         return;
       case 'a':
       case 'A':

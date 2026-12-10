@@ -384,7 +384,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.document-list.select-all": "Select all",
   "satori-components.document-list.select-all-failed": "Could not select all items. Try again.",
   "satori-components.document-list.select-all-too-many": "There are too many items to select at once. Narrow the list with a filter and try again.",
-  "satori-components.document-list.select-page": "Select all on this page",
+  "satori-components.document-list.select-page": "Select this page",
   "satori-components.document-list.selected-all": "All {{ count }} items selected across {{ pages }} pages.",
   "satori-components.document-list.selected-n-one": "1 item selected.",
   "satori-components.document-list.selected-n-other": "{{ count }} items selected.",

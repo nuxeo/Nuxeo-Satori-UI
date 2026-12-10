@@ -67,7 +67,9 @@
             [indeterminate]="someOnPageSelected()"
             [aria-label]="
               (hasScopeMenu()
-                ? 'satori-components.document-list.select-page'
+                ? selectedCount() > 0
+                  ? 'satori-components.document-list.clear-selection'
+                  : 'satori-components.document-list.select-page'
                 : 'satori-components.document-list.select-all'
               ) | translate
             "
