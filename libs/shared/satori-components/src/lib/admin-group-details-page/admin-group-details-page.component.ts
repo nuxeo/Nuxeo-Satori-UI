@@ -13,7 +13,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -30,6 +29,7 @@ import {
   UserService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
+import { NxsPagerComponent } from '../pager/pager.component';
 import { type NxsConfirmDialogData } from '../confirm-dialog/confirm-dialog.component';
 
 /** Permission rows per page, in the permissions table. */
@@ -69,7 +69,7 @@ import { saveEditedGroup, confirmAction } from '../admin-edit-flows';
   imports: [
     MatButtonModule,
     MatIconModule,
-    MatPaginatorModule,
+    NxsPagerComponent,
     MatProgressSpinnerModule,
     MatTableModule,
     MatTooltipModule,
@@ -185,8 +185,8 @@ export class NxsAdminGroupDetailsPageComponent {
       });
   }
 
-  protected onPermissionsPage(event: PageEvent): void {
-    this.permissionsIndex.set(event.pageIndex);
+  protected onPermissionsPage(pageIndex: number): void {
+    this.permissionsIndex.set(pageIndex);
     this.loadPermissions(this.groupId());
   }
 

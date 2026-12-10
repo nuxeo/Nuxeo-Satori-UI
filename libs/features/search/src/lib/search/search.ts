@@ -60,6 +60,7 @@ import {
   FOLDERISH_TYPES,
   NuxeoApiBase,
   NON_CONTENT_DOCUMENT_TYPES,
+  PAGE_SIZE_OPTIONS,
   type SearchResultItem,
   DocTypeLabelPipe,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -99,7 +100,6 @@ import { ScopeCheckboxDirective } from './scope-checkbox.directive';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
   SEARCH_PAGE_SIZE,
-  SEARCH_PAGE_SIZES,
   SearchSession,
   type SearchResultsState,
 } from '../search-session/search-session';
@@ -591,7 +591,8 @@ export class SearchComponent {
 
     // The URL counts pages from one; the session from zero. No `page` means the first.
     const pageSize = Number(params.get('pageSize'));
-    this.urlPageSize = SEARCH_PAGE_SIZES.includes(pageSize) ? pageSize : SEARCH_PAGE_SIZE;
+    // No (or an unknown) size in the address means the size every list shares, not a reset.
+    this.urlPageSize = PAGE_SIZE_OPTIONS.includes(pageSize) ? pageSize : this.session.pageSize();
     if (this.session.pageSize() !== this.urlPageSize) this.session.setPageSize(this.urlPageSize);
     const page = Number.parseInt(params.get('page') ?? '', 10);
     this.urlPageIndex = Number.isFinite(page) && page > 1 ? page - 1 : 0;
@@ -695,8 +696,8 @@ export class SearchComponent {
     return total >= 0 ? total : this.resultCount();
   });
   readonly pageSize = this.session.pageSize;
-  /** The sizes the pager offers; the URL accepts the same three. */
-  readonly pageSizeOptions = SEARCH_PAGE_SIZES;
+  /** The sizes the pager offers; the URL accepts the same four. */
+  readonly pageSizeOptions: readonly number[] = PAGE_SIZE_OPTIONS;
   /**
    * The paging of the last answer, which the pager reads. It stays on screen while the next page
    * loads: a control removed while focused loses the keyboard user's place.

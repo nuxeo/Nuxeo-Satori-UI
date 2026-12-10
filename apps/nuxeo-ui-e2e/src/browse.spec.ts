@@ -66,7 +66,12 @@ test.describe('browse', () => {
     // in any case — the root lists one row, the domain. So a spec named for navigation
     // asserted the instructions on the page it started from, and stayed green with the
     // repository empty.
-    await page.locator('lib-browse table tbody tr').first().dblclick();
+    // With the active row on, a click on the row marks it and the name opens it (design prototype).
+    await page
+      .locator('lib-browse table tbody tr')
+      .first()
+      .locator('.nxs-document-list__open')
+      .click();
     await expect(page, 'opening the domain should navigate into it').toHaveURL(/#\/browse\/.+/);
 
     const rows = page.locator('lib-browse table tbody tr');

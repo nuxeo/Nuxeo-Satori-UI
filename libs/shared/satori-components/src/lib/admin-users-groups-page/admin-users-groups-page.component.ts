@@ -16,7 +16,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
@@ -34,6 +33,7 @@ import {
   UserService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
+import { NxsPagerComponent } from '../pager/pager.component';
 import { type NxsConfirmDialogData } from '../confirm-dialog/confirm-dialog.component';
 import {
   NxsGroupFormDialogComponent,
@@ -88,7 +88,7 @@ import { saveEditedUser, saveEditedGroup, confirmAction } from '../admin-edit-fl
     MatIconModule,
     MatInputModule,
     MatMenuModule,
-    MatPaginatorModule,
+    NxsPagerComponent,
     MatProgressSpinnerModule,
     MatTableModule,
     MatTabsModule,
@@ -221,18 +221,18 @@ export class NxsAdminUsersGroupsPageComponent implements OnInit {
    * was still loading when another search or page started is dropped, so its answer cannot land
    * on top of the newer one.
    */
-  protected onUsersPage(event: PageEvent): void {
+  protected onUsersPage(pageIndex: number): void {
     this.cancelRequests();
-    this.usersPage.set(event.pageIndex);
+    this.usersPage.set(pageIndex);
     this.usersLoading.set(true);
     this.usersError.set(false);
     this.usersRequest = this.userService
-      .searchUsersPaged(this.committedQuery, this.pageSize, event.pageIndex)
+      .searchUsersPaged(this.committedQuery, this.pageSize, pageIndex)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
           this.users.set(res.entries ?? []);
-          this.usersTotal.set(resolvePaginatedListTotal(res, this.pageSize, event.pageIndex));
+          this.usersTotal.set(resolvePaginatedListTotal(res, this.pageSize, pageIndex));
           this.usersLoading.set(false);
         },
         error: () => {
@@ -244,18 +244,18 @@ export class NxsAdminUsersGroupsPageComponent implements OnInit {
       });
   }
 
-  protected onGroupsPage(event: PageEvent): void {
+  protected onGroupsPage(pageIndex: number): void {
     this.cancelRequests();
-    this.groupsPage.set(event.pageIndex);
+    this.groupsPage.set(pageIndex);
     this.groupsLoading.set(true);
     this.groupsError.set(false);
     this.groupsRequest = this.userService
-      .searchGroupsPaged(this.committedQuery, this.pageSize, event.pageIndex)
+      .searchGroupsPaged(this.committedQuery, this.pageSize, pageIndex)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
           this.groups.set(res.entries ?? []);
-          this.groupsTotal.set(resolvePaginatedListTotal(res, this.pageSize, event.pageIndex));
+          this.groupsTotal.set(resolvePaginatedListTotal(res, this.pageSize, pageIndex));
           this.groupsLoading.set(false);
         },
         error: () => {
@@ -283,8 +283,8 @@ export class NxsAdminUsersGroupsPageComponent implements OnInit {
     this.groupsRequest?.unsubscribe();
   }
 
-  protected onRecentPage(event: PageEvent): void {
-    this.recentPage.set(event.pageIndex);
+  protected onRecentPage(pageIndex: number): void {
+    this.recentPage.set(pageIndex);
   }
 
   protected openRecent(row: NxsRecentPrincipalRow): void {

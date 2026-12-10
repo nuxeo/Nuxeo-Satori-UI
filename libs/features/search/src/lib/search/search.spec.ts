@@ -769,11 +769,12 @@ describe('SearchComponent', () => {
           replaceUrl: true,
         }),
       );
+      // No usable size in the address keeps the size every list shares (100 here), not a reset.
       component['applyPageQuery'](convertToParamMap({ page: '5', pageSize: 'invalid' }));
-      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 50 }));
-      // A link from before the prototype's sizes, with 40, falls back to the default too.
+      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 4, pageSize: 100 }));
+      // A link from before the prototype's sizes, with 40, keeps the shared size too.
       component['applyPageQuery'](convertToParamMap({ page: '2', pageSize: '40' }));
-      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 1, pageSize: 50 }));
+      expect(session.request()).toEqual(expect.objectContaining({ pageIndex: 1, pageSize: 100 }));
     });
     it('discards stale Ask suggestions and recovers when the suggestions request fails', async () => {
       const pending = new Subject<{ suggestions: string[] }>();

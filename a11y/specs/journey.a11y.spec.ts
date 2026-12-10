@@ -1007,7 +1007,11 @@ journeyTest('collection', async ({ signedIn: page, a11y }) => {
 
   const host = page.locator('lib-collection-detail');
   await expect(host.locator('.collection-unavailable')).toHaveCount(0);
-  await expect(host, `the page must be "${collection.title}"`).toContainText(collection.title);
+  // The name is the page's heading in the app header, outside the page's own host.
+  await expect(
+    page.getByRole('heading', { level: 1, name: collection.title }),
+    `the page must be "${collection.title}"`,
+  ).toBeVisible();
   await expect(
     host
       .locator('nxs-document-list .nxs-document-list__row')
@@ -1311,13 +1315,13 @@ journeyTest('trash', async ({ signedIn: page, a11y }) => {
     2,
   );
   const first = requireEntry(
-    entriesOf(pageResponse('trash', responses, 'pageSize', '100')),
+    entriesOf(pageResponse('trash', responses, 'pageSize', '50')),
     'trash: nothing is in the trash, so the screen shows only "Trash is empty" — trash a ' +
       'document before running this screen',
   );
 
   await expect(
-    page.locator('lib-trash .list-row').filter({ hasText: first.title }).first(),
+    page.locator('lib-trash .nxs-document-list__row').filter({ hasText: first.title }).first(),
     `trash must list "${first.title}", the first document its own request returned`,
   ).toBeVisible();
   await expectSurfaceUsable(page, 'lib-trash', 'trash');

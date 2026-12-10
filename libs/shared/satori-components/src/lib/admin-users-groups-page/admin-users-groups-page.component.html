@@ -85,14 +85,11 @@
         {{ 'satori-components.admin-users-groups-page.no-recent' | translate }}
       </p>
     } @else {
-      <mat-paginator
-        [length]="recent().length"
+      <nxs-pager
         [pageIndex]="recentPage()"
         [pageSize]="recentPageSize"
-        [pageSizeOptions]="[recentPageSize]"
-        [hidePageSize]="true"
-        showFirstLastButtons
-        (page)="onRecentPage($event)"
+        [totalSize]="recent().length"
+        (pageChange)="onRecentPage($event)"
       />
     }
   }
@@ -184,13 +181,11 @@
           {{ 'satori-components.admin-users-groups-page.no-users' | translate }}
         </p>
       }
-      <mat-paginator
-        [length]="usersTotal()"
+      <nxs-pager
         [pageIndex]="usersPage()"
         [pageSize]="pageSize"
-        [hidePageSize]="true"
-        showFirstLastButtons
-        (page)="onUsersPage($event)"
+        [totalSize]="usersTotal()"
+        (pageChange)="onUsersPage($event)"
       />
     }
   </mat-tab>
@@ -270,13 +265,11 @@
           {{ 'satori-components.admin-users-groups-page.no-groups' | translate }}
         </p>
       }
-      <mat-paginator
-        [length]="groupsTotal()"
+      <nxs-pager
         [pageIndex]="groupsPage()"
         [pageSize]="pageSize"
-        [hidePageSize]="true"
-        showFirstLastButtons
-        (page)="onGroupsPage($event)"
+        [totalSize]="groupsTotal()"
+        (pageChange)="onGroupsPage($event)"
       />
     }
   </mat-tab>

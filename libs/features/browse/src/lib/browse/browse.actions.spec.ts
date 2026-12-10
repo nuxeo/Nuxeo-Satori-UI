@@ -837,7 +837,8 @@ describe('BrowseComponent — actions', () => {
     component.currentDoc.set(folder);
     detail.getAuditLog.mockReturnValue(of({ ...emptyAuditLog, entries: [auditEntry({ id: 2 })] }));
 
-    component.onAuditPageChange({ pageIndex: 2, pageSize: 25, length: 100 });
+    component.onAuditPageSize(25);
+    component.onAuditPageChange(2);
 
     expect(component.auditPageIndex()).toBe(2);
     expect(component.auditPageSize()).toBe(25);
