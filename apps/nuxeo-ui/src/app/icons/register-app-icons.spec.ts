@@ -9,7 +9,7 @@ describe('registerAppIcons', () => {
     const svg = await firstValueFrom(
       TestBed.inject(MatIconRegistry).getNamedSvgIcon('folder_user'),
     );
-    expect(svg.querySelectorAll('path').length).toBe(3);
+    expect(Array.from(svg.querySelectorAll('path'))).toHaveSize(3);
     expect(svg.innerHTML).toContain('M12 14C12.55');
     expect(svg.innerHTML).toContain('currentColor');
   });
