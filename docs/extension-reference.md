@@ -998,6 +998,7 @@ Components are referenced by ID and must already be compiled in. Contributing a 
 | `nxs.components.trashList`             | The trash at `/trash`: trashed documents as a table, grid or list, with restore and permanent delete for one document or a selection                     |
 | `nxs.components.storyboard`            | The strip of frames under a video that seeks it, wherever the document viewer shows a video — the document page's View tab and the asset screens         |
 | `nxs.components.assetGrid`             | The cards of the asset search screen's grid view at `/documents`: thumbnail, name, type pill and the selection checkbox                                  |
+| `nxs.components.profileFlyout`         | The account profile flyout opened from the avatar at the end of the header: identity, email, time zone, Dark theme switch and the profile menu           |
 | `nxs.components.assetFacetsDrawer`     | The faceted filter panel inside the assets drawer: full-text box, a collapsible group per facet with its counts, and reset / save-as / search            |
 
 `app.page.contracts` is the first component registered for the **`routes`** slot rather than for a
