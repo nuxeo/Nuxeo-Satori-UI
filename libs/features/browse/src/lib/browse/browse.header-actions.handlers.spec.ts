@@ -1,0 +1,456 @@
+import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
+import { EMPTY, of, throwError } from 'rxjs';
+import { vi } from 'vitest';
+
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+import {
+  EXTENSION_SLOTS,
+  PACKAGED_HEADER_ACTIONS,
+  provideSatoriExtensions,
+} from '@nuxeo/satori-platform/extensions';
+import {
+  BrowseService,
+  DirectoryService,
+  DocumentDetailService,
+  SelectionService,
+  TagService,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
+
+import { NxsToastService } from '@nuxeo/satori-platform/components';
+
+import { BrowseComponent } from './browse';
+import { testTranslateModule } from '@agentic-ui/testing/i18n';
+
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= class {
+  observe(): void {
+    /* no-op */
+  }
+  unobserve(): void {
+    /* no-op */
+  }
+  disconnect(): void {
+    /* no-op */
+  }
+};
+
+const WRITE = ['Read', 'Write', 'ReadWrite', 'AddChildren', 'Remove', 'Everything'];
+
+const folder: NuxeoDocument = {
+  uid: 'ws-1',
+  title: 'Workspace',
+  type: 'Workspace',
+  path: '/default-domain/workspaces/ws-1',
+  state: 'project',
+  facets: ['Folderish'],
+  lastModified: '2026-08-24T10:00:00.000Z',
+  properties: {},
+  contextParameters: { permissions: WRITE },
+};
+
+const file: NuxeoDocument = {
+  uid: 'file-1',
+  title: 'Readme.md',
+  type: 'File',
+  path: '/default-domain/workspaces/ws-1/readme',
+  state: 'project',
+  facets: ['Versionable', 'Downloadable', 'Commentable'],
+  lastModified: '2026-08-24T10:00:00.000Z',
+  properties: { 'file:content': { name: 'readme.md', data: 'blob' } },
+  contextParameters: { permissions: WRITE },
+};
+
+const file2: NuxeoDocument = {
+  ...file,
+  uid: 'file-2',
+  title: 'Second',
+  path: `${folder.path}/second`,
+};
+
+const sub: NuxeoDocument = {
+  ...folder,
+  uid: 'sub-1',
+  title: 'Sub',
+  type: 'Folder',
+  path: `${folder.path}/sub`,
+};
+
+/** A Domain carries `NotCollectionMember`, so Nuxeo refuses it in a collection. */
+const domain: NuxeoDocument = {
+  ...folder,
+  uid: 'domain-1',
+  title: 'Domain',
+  type: 'Domain',
+  path: '/default-domain',
+  facets: ['Folderish', 'NotCollectionMember', 'SuperSpace'],
+};
+
+/**
+ * The Browse header's item actions (NXSAT-882): the row of icon actions and the More menu, resolved
+ * from the packaged `headerActions` slot for the checked rows or the active row.
+ */
+/**
+ * What each Browse header action does when run (NXSAT-882): the handlers behind the
+ * `headerActions` slot, their outcomes and their failures.
+ */
+describe('BrowseComponent — header action handlers', () => {
+  let fixture: ComponentFixture<BrowseComponent>;
+  let component: BrowseComponent;
+  let selection: SelectionService;
+  let getFullDocument: ReturnType<typeof vi.fn>;
+  /** What the next dialog closes with. */
+  let dialogResult: unknown = false;
+  let dialogOpen: ReturnType<typeof vi.spyOn>;
+
+  async function render(full: (uid: string) => NuxeoDocument | undefined = () => undefined) {
+    getFullDocument = vi.fn((uid: string) => {
+      const doc = full(uid);
+      return doc ? of(doc) : EMPTY;
+    });
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [BrowseComponent, testTranslateModule()],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([], withDisabledInitialNavigation()),
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        {
+          provide: BrowseService,
+          useValue: {
+            getByPath: vi.fn(() => of(folder)),
+            getBrowseFolderTypes: vi.fn(() => EMPTY),
+            getBrowseFolderContents: vi.fn(() =>
+              of({ folder, entries: [file, file2, sub], totalSize: 3 }),
+            ),
+            getFolderContext: vi.fn(() => of(folder)),
+            getChildren: vi.fn(() => of({ entries: [], totalSize: 0 })),
+            getTrashedChildren: vi.fn(() => EMPTY),
+            copyDocuments: vi.fn(() => of([])),
+            moveDocuments: vi.fn(() => of([])),
+          },
+        },
+        {
+          provide: DocumentDetailService,
+          useValue: {
+            getFullDocument,
+            getDocumentPermissions: vi.fn(() => EMPTY),
+            fetchThumbnail: vi.fn(() => EMPTY),
+            getAuditLog: vi.fn(() => of({ entries: [], totalSize: 0 })),
+            addToFavorites: vi.fn(() => of({})),
+            removeFromFavorites: vi.fn(() => of({})),
+            lockDocument: vi.fn(() => of({})),
+            unlockDocument: vi.fn(() => of({})),
+            subscribe: vi.fn(() => of({})),
+            unsubscribe: vi.fn(() => of({})),
+          },
+        },
+        {
+          provide: DirectoryService,
+          useValue: {
+            getEventTypes: vi.fn(() => of([])),
+            getEventCategories: vi.fn(() => of([])),
+            getEntries: vi.fn(() => of([])),
+            getAllL10nEntries: vi.fn(() => of([])),
+          },
+        },
+        { provide: TagService, useValue: { searchTags: vi.fn(() => of([])) } },
+        {
+          provide: MatDialog,
+          useValue: { open: vi.fn(() => ({ afterClosed: () => of(dialogResult) })) },
+        },
+        { provide: AppConfigService, useValue: { manifest: signal({ extensionLayers: [] }) } },
+        provideSatoriExtensions({
+          slots: { [EXTENSION_SLOTS.headerActions]: PACKAGED_HEADER_ACTIONS },
+        }),
+      ],
+    }).compileComponents();
+
+    selection = TestBed.inject(SelectionService);
+    selection.resetUiState();
+    fixture = TestBed.createComponent(BrowseComponent);
+    component = fixture.componentInstance;
+    await settle();
+    component.entries.set([file, file2, sub]);
+    // The component imports MatDialogModule, which provides its own MatDialog: stub that one.
+    dialogOpen = vi
+      .spyOn(fixture.debugElement.injector.get(MatDialog), 'open')
+      .mockImplementation(() => ({ afterClosed: () => of(dialogResult) }) as never);
+    await settle();
+  }
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  afterEach(() => {
+    fixture?.destroy();
+    selection?.resetUiState();
+  });
+
+  const detail = () =>
+    TestBed.inject(DocumentDetailService) as unknown as Record<string, ReturnType<typeof vi.fn>>;
+  const browse = () =>
+    TestBed.inject(BrowseService) as unknown as Record<string, ReturnType<typeof vi.fn>>;
+  const dialog = () => ({ open: dialogOpen });
+  const toast = () => fixture.debugElement.injector.get(NxsToastService);
+  const run = (id: string) =>
+    component.runHeaderEntry({ id: `app.headerActions.${id}`, label: id });
+
+  /** `file` as the one target, read in full with `state` merged in. */
+  async function target(state: Partial<NuxeoDocument> = {}) {
+    const full: NuxeoDocument = { ...file, ...state };
+    await render((uid) => (uid === file.uid ? full : undefined));
+    component.onActiveRowChange(file.uid);
+    await settle();
+    return full;
+  }
+
+  beforeEach(() => {
+    dialogResult = false;
+  });
+
+  it('runs every single-target entry through its handler', async () => {
+    await target();
+    const handlers = {
+      download: vi.spyOn(component, 'downloadEntry').mockImplementation(() => undefined),
+      edit: vi.spyOn(component, 'editEntry').mockImplementation(() => undefined),
+      rename: vi.spyOn(component, 'renameEntry').mockImplementation(() => undefined),
+      share: vi.spyOn(component, 'openShareDialog').mockImplementation(() => undefined),
+      export: vi.spyOn(component, 'openExportDialog').mockImplementation(() => undefined),
+    };
+    for (const id of Object.keys(handlers)) run(id);
+    for (const [id, spy] of Object.entries(handlers)) {
+      expect(spy, id).toHaveBeenCalledWith(expect.objectContaining({ uid: file.uid }));
+    }
+  });
+
+  it('Information opens the details panel', async () => {
+    await target();
+    component.panelOpen.set(false);
+    run('information');
+    expect(component.panelOpen()).toBe(true);
+  });
+
+  it('Copy link says so when the clipboard refuses', async () => {
+    await target();
+    vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(false);
+    const error = vi.spyOn(toast(), 'error');
+    run('copyLink');
+    expect(error).toHaveBeenCalledWith('The link could not be copied.');
+  });
+
+  describe('Favourite, Lock and Notify Me', () => {
+    it('adds to favourites, says so, and reads the target again', async () => {
+      await target();
+      const show = vi.spyOn(toast(), 'show');
+      getFullDocument.mockClear();
+      run('favorite');
+      await settle();
+      expect(detail()['addToFavorites']).toHaveBeenCalledWith(file.uid);
+      expect(show).toHaveBeenCalledWith(expect.stringContaining('Readme.md'));
+      expect(getFullDocument).toHaveBeenCalledWith(file.uid);
+    });
+
+    it('takes a favourite out, and reports a failure', async () => {
+      await target({
+        contextParameters: { ...file.contextParameters, favorites: { isFavorite: true } },
+      });
+      detail()['removeFromFavorites'].mockReturnValue(throwError(() => new Error('boom')));
+      const error = vi.spyOn(toast(), 'error');
+      run('favorite');
+      await settle();
+      expect(detail()['removeFromFavorites']).toHaveBeenCalledWith(file.uid);
+      expect(error).toHaveBeenCalledTimes(1);
+    });
+
+    it('locks an unlocked target and unlocks a locked one', async () => {
+      await target();
+      const show = vi.spyOn(toast(), 'show');
+      run('lock');
+      await settle();
+      expect(detail()['lockDocument']).toHaveBeenCalledWith(file.uid);
+      expect(show).toHaveBeenCalledTimes(1);
+
+      await target({ lockOwner: 'jane' });
+      run('unlock');
+      await settle();
+      expect(detail()['unlockDocument']).toHaveBeenCalledWith(file.uid);
+    });
+
+    it.each([
+      [403, false, 'lockDocument'],
+      [403, true, 'unlockDocument'],
+      [409, false, 'lockDocument'],
+      [409, true, 'unlockDocument'],
+      [500, false, 'lockDocument'],
+    ])('reports a %s from %s as its own message', async (status, locked, call) => {
+      await target(locked ? { lockOwner: 'jane' } : {});
+      detail()[call].mockReturnValue(throwError(() => ({ status })));
+      const error = vi.spyOn(toast(), 'error');
+      run(locked ? 'unlock' : 'lock');
+      await settle();
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0][0]).not.toMatch(/^common\.|^browse\./);
+    });
+
+    it('subscribes, unsubscribes, and reports a failure', async () => {
+      await target();
+      run('subscribe');
+      await settle();
+      expect(detail()['subscribe']).toHaveBeenCalledWith(file.uid);
+
+      await target({
+        contextParameters: { ...file.contextParameters, subscribedNotifications: ['modification'] },
+      });
+      detail()['unsubscribe'].mockReturnValue(throwError(() => new Error('boom')));
+      const error = vi.spyOn(toast(), 'error');
+      run('subscribe');
+      await settle();
+      expect(detail()['unsubscribe']).toHaveBeenCalledWith(file.uid);
+      expect(error).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a second toggle while the first is in flight', async () => {
+      await target();
+      detail()['lockDocument'].mockReturnValue(EMPTY.pipe());
+      const pending = new (await import('rxjs')).Subject<unknown>();
+      detail()['lockDocument'].mockReturnValue(pending);
+      run('lock');
+      run('lock');
+      run('favorite');
+      run('subscribe');
+      expect(detail()['lockDocument']).toHaveBeenCalledTimes(1);
+      expect(detail()['addToFavorites']).not.toHaveBeenCalled();
+      expect(detail()['subscribe']).not.toHaveBeenCalled();
+      pending.complete();
+    });
+  });
+
+  describe('Move, Copy and Delete', () => {
+    it('moves several checked documents in one operation and clears the selection', async () => {
+      await render();
+      component.onListSelectionChange([file.uid, file2.uid]);
+      await settle();
+      dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+      const show = vi.spyOn(toast(), 'show');
+      run('move');
+      await settle();
+      expect(browse()['moveDocuments']).toHaveBeenCalledWith([file.uid, file2.uid], 'dest-1');
+      expect(show).toHaveBeenCalledWith(expect.stringContaining('Archive'));
+      expect(selection.selectedCount()).toBe(0);
+    });
+
+    it('copies several and keeps the selection', async () => {
+      await render();
+      component.onListSelectionChange([file.uid, file2.uid]);
+      await settle();
+      dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+      run('copy');
+      await settle();
+      expect(browse()['copyDocuments']).toHaveBeenCalledWith([file.uid, file2.uid], 'dest-1');
+      expect(selection.selectedCount()).toBe(2);
+    });
+
+    it.each([
+      ['copy', 'copyDocuments', { status: 500 }],
+      ['move', 'moveDocuments', { status: 500 }],
+      ['move', 'moveDocuments', { status: 403 }],
+    ])('reports a failed %s', async (operation, call, err) => {
+      await render();
+      component.onListSelectionChange([file.uid, file2.uid]);
+      await settle();
+      dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+      browse()[call].mockReturnValue(throwError(() => err));
+      const error = vi.spyOn(toast(), 'error');
+      run(operation);
+      await settle();
+      expect(error).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when the picker is cancelled, or with no target', async () => {
+      await render();
+      component.copyOrMoveTargets('move');
+      expect(dialog().open).not.toHaveBeenCalled();
+      component.onListSelectionChange([file.uid, file2.uid]);
+      await settle();
+      run('move');
+      await settle();
+      expect(browse()['moveDocuments']).not.toHaveBeenCalled();
+    });
+
+    it('moves one target through the row action', async () => {
+      await target();
+      const entry = vi.spyOn(component, 'copyOrMoveEntry').mockImplementation(() => undefined);
+      run('copy');
+      expect(entry).toHaveBeenCalledWith('copy', expect.objectContaining({ uid: file.uid }));
+    });
+
+    it('deletes one target as the row menu does, several as a batch', async () => {
+      await target();
+      const trash = vi.spyOn(component, 'trashEntry').mockImplementation(() => undefined);
+      run('delete');
+      expect(trash).toHaveBeenCalledWith(expect.objectContaining({ uid: file.uid }));
+
+      const batch = vi.spyOn(component, 'deleteDocument').mockImplementation(() => undefined);
+      component.onListSelectionChange([file.uid, file2.uid]);
+      await settle();
+      run('delete');
+      expect(batch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Permissions on a folder', () => {
+    it('opens the Permissions tab here when the folder is the one open', async () => {
+      await render();
+      const tab = vi.spyOn(component, 'onTabChange').mockImplementation(() => undefined);
+      component.openPermissions({ ...folder, path: component.currentDoc()?.path ?? folder.path });
+      expect(tab).toHaveBeenCalledWith(1);
+    });
+
+    it('goes to another folder in Browse to show its tab', async () => {
+      await render();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      run('permissions');
+      component.openPermissions(sub);
+      expect(navigate).toHaveBeenCalledWith(`/browse${sub.path}`);
+    });
+  });
+
+  it('offers Publish the document’s renditions, or the standard ones', async () => {
+    await target();
+    const open = dialog().open;
+    component.openPublishDialog({
+      ...file,
+      contextParameters: {
+        ...file.contextParameters,
+        renditions: [{ name: 'pdf' }, { name: 'custom' }],
+      },
+    });
+    component.openPublishDialog(file);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    const names = open.mock.calls.map(
+      (call) =>
+        (call[1] as { data: { renditions: { name: string; label: string }[] } }).data.renditions,
+    );
+    expect(names[0].map((r) => r.name)).toEqual(['pdf', 'custom']);
+    expect(names[0][1].label).toBe('custom');
+    expect(names[1].map((r) => r.name)).toEqual(['thumbnail', 'pdf', 'zipExport', 'xmlExport']);
+  });
+
+  it('keeps the row state when reading the target fails', async () => {
+    await render((uid) => (uid === file.uid ? file : undefined));
+    getFullDocument.mockReturnValue(throwError(() => new Error('boom')));
+    component.onActiveRowChange(file.uid);
+    await settle();
+    expect(component.singleTarget()?.uid).toBe(file.uid);
+  });
+});
