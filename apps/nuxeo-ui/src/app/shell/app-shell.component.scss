@@ -796,7 +796,9 @@ $ai-radius: 14px;
     right: 56px;
     width: auto;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    // Row 1: Ask Agent beside the field. Row 2: Clear / Search / close. Two rows is all the 112px
+    // header reserves; a one-column grid made the pill a third row that spilled into the page.
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 8px;
     transform: none;
   }
@@ -804,6 +806,7 @@ $ai-radius: 14px;
     min-width: 0;
   }
   .search-expanded .header-search-actions {
+    grid-column: 1 / -1;
     justify-content: flex-end;
     gap: 4px;
     margin-inline: -40px;

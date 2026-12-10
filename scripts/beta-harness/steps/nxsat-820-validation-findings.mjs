@@ -68,6 +68,11 @@ export default async function run(page, h) {
     await page.emulateMedia({ colorScheme: scheme });
     await h.goTo('/#/dashboard');
     await h.expectVisible(`${scheme}: dashboard rendered`, 'sat-app-header');
+    // The dashboard paints its own full-height backdrop over body, so that is what the user sees.
+    await h.expectVisible(`${scheme}: dashboard page rendered`, 'app-dashboard-page');
+    const pageBg = await page.evaluate(
+      () => getComputedStyle(document.querySelector('app-dashboard-page')).backgroundColor,
+    );
     const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const surface = await resolveColor(page, 'background-color', 'var(--mat-sys-surface)');
     const containerLow = await resolveColor(
@@ -79,6 +84,16 @@ export default async function run(page, h) {
       `${scheme}: body background equals --mat-sys-surface`,
       bodyBg === surface,
       `body ${bodyBg}, surface ${surface}`,
+    );
+    h.check(
+      `${scheme}: the visible dashboard backdrop equals --mat-sys-surface`,
+      pageBg === surface,
+      `app-dashboard-page ${pageBg}, surface ${surface}`,
+    );
+    h.check(
+      `${scheme}: the visible dashboard backdrop is no longer --mat-sys-surface-container-low`,
+      pageBg !== containerLow,
+      `app-dashboard-page ${pageBg}, container-low ${containerLow}`,
     );
     h.check(
       `${scheme}: body background is no longer --mat-sys-surface-container-low (the old value)`,
@@ -178,6 +193,11 @@ export default async function run(page, h) {
   const instant = await widthSamples(page, 700);
   const instantBetween = instant.filter((w) => w > instant[0] + 20 && w < instant[instant.length - 1] - 20);
   h.check(
+    'with reduced motion the field still reaches the expanded width (it opened, it just did not animate)',
+    instant[instant.length - 1] > 1000,
+    `start ${instant[0]}, end ${instant[instant.length - 1]}`,
+  );
+  h.check(
     'negative control: with reduced motion the field jumps (at most 1 intermediate width)',
     instantBetween.length <= 1,
     `intermediate samples: ${instantBetween.length} of ${instant.length}`,
@@ -265,6 +285,45 @@ export default async function run(page, h) {
     JSON.stringify(scrolls),
   );
   await page.setViewportSize({ width: 1440, height: 900 });
+
+  await h.step('Finding 5 at a narrow workspace: Ask Agent and the field share a row, nothing spills');
+  await page.setViewportSize({ width: 700, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('header search rendered', '#global-header-search-input');
+  await page.locator('#global-header-search-input').click();
+  await h.expectVisible('Ask Agent visible once Search opens', '.header-ask-agent');
+  await page.waitForTimeout(300);
+  const narrowLayout = await page.evaluate(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const pill = r('.header-ask-agent');
+    const input = r('#global-header-search-input');
+    const actions = r('.header-search-actions');
+    const header = r('sat-app-header');
+    return {
+      pillTop: Math.round(pill.top), inputTop: Math.round(input.top),
+      actionsTop: Math.round(actions.top), actionsBottom: Math.round(actions.bottom),
+      headerBottom: Math.round(header.bottom), pillRight: Math.round(pill.right), inputLeft: Math.round(input.left),
+    };
+  });
+  h.check(
+    'Ask Agent and the field sit on the same row',
+    Math.abs(narrowLayout.pillTop + 20 - (narrowLayout.inputTop + 20)) <= 12 && narrowLayout.pillRight <= narrowLayout.inputLeft,
+    JSON.stringify(narrowLayout),
+  );
+  h.check(
+    'the action buttons are on a second row below the field',
+    narrowLayout.actionsTop >= narrowLayout.inputTop + 20,
+    JSON.stringify(narrowLayout),
+  );
+  h.check(
+    'nothing extends below the header into the page',
+    narrowLayout.actionsBottom <= narrowLayout.headerBottom + 1,
+    JSON.stringify(narrowLayout),
+  );
+  await h.screenshot('finding-5-narrow-two-rows');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   await h.step('Health');
   h.note('Not covered: light theme for findings 2, 4, 5, 7, 8; widths other than 1440; RTL.');

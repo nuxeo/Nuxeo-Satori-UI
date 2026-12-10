@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
+import { renderTrustedHtml } from '@nuxeo/satori-platform/nuxeo-client';
 
 /**
  * Icons the design asks for that Satori's icon set does not ship.
@@ -21,6 +22,7 @@ export function registerAppIcons(): void {
   const registry = inject(MatIconRegistry);
   const sanitizer = inject(DomSanitizer);
   for (const [name, svg] of Object.entries(APP_ICONS)) {
-    registry.addSvgIconLiteral(name, sanitizer.bypassSecurityTrustHtml(svg));
+    // Through the audited helper (DOMPurify first), not a bare bypass: the sanitizer gate budgets bypass calls.
+    registry.addSvgIconLiteral(name, renderTrustedHtml(sanitizer, svg));
   }
 }
