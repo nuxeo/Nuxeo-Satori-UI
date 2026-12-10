@@ -1,7 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, forkJoin, of, map, catchError, throwError } from 'rxjs';
-import { switchMap, tap } from 'rxjs/operators';
+import { Observable, from, of, map, catchError, throwError, toArray } from 'rxjs';
+import { mergeMap, switchMap, tap } from 'rxjs/operators';
+
+/** How many requests a bulk action keeps in flight at once. */
+const BULK_CONCURRENCY = 6;
 
 import { CURRENT_USERNAME } from '../current-user.token';
 import {
@@ -211,9 +214,12 @@ export class DocumentDetailService {
 
   trashDocuments(uids: string[]): Observable<NuxeoDocument[]> {
     if (uids.length === 0) return of([]);
-    return forkJoin(
-      uids.map((uid) => this.trashDocument(uid).pipe(catchError(() => of(null)))),
-    ).pipe(map((results) => results.filter((r): r is NuxeoDocument => r !== null)));
+    // A bounded number at once: a selection across pages can be thousands of documents.
+    return from(uids).pipe(
+      mergeMap((uid) => this.trashDocument(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
+      toArray(),
+      map((results) => results.filter((r): r is NuxeoDocument => r !== null)),
+    );
   }
 
   restoreFromTrash(uid: string): Observable<NuxeoDocument> {

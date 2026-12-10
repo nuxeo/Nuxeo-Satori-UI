@@ -130,10 +130,10 @@ describe('BrowseComponent — documentList slot', () => {
     // `disabled` is a descriptor field honoured through `filterEnabled`, not an
     // override key — the first draft of this spec used it and correctly failed.
     const component = render({
-      overrides: { 'app.documentList.lastContributor': { visible: false } },
+      overrides: { 'app.documentList.size': { visible: false } },
     });
 
-    expect(component.columns().map((c) => c.key)).not.toContain('lastContributor');
+    expect(component.columns().map((c) => c.key)).not.toContain('size');
     expect(component.visibleColumns().map((c) => c.key)).toEqual(['title', 'modified']);
   });
 
@@ -151,11 +151,7 @@ describe('BrowseComponent — documentList slot', () => {
       overrides: { 'app.documentList.modified': { order: 5 } },
     });
 
-    expect(component.visibleColumns().map((c) => c.key)).toEqual([
-      'modified',
-      'title',
-      'lastContributor',
-    ]);
+    expect(component.visibleColumns().map((c) => c.key)).toEqual(['modified', 'title', 'size']);
   });
 
   it('lets a manifest switch on a column that ships hidden', () => {
@@ -190,7 +186,7 @@ describe('BrowseComponent — documentList slot', () => {
     // Reset once read `ALL_COLUMNS`, so a column the manifest hid by default came back the
     // moment a user pressed it. The picker's defaults are the descriptors'.
     const component = render({
-      overrides: { 'app.documentList.lastContributor': { visible: false } },
+      overrides: { 'app.documentList.size': { visible: false } },
     });
 
     expect(component.defaultColumnKeys()).toEqual(['title', 'modified']);

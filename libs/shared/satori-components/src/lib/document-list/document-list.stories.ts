@@ -1,5 +1,5 @@
 import { applicationConfig, moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
-import { throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
@@ -87,8 +87,11 @@ const meta: Meta<NxsDocumentListComponent> = {
     rowActions: {},
     dropEnabled: false,
     dropLabel: '',
+    activeRow: false,
     sortChange: fn(),
     pageChange: fn(),
+    activeRowChange: fn(),
+    rowFocused: fn(),
     open: fn(),
     rowAction: fn(),
     filesDropped: fn(),
@@ -138,6 +141,25 @@ const meta: Meta<NxsDocumentListComponent> = {
       control: false,
       description: 'Content drawn under each row’s name, such as the folder a file is in.',
     },
+    activeRow: {
+      control: 'boolean',
+      description:
+        'Turns on the active row: a click on a row marks it instead of opening it, and its name opens it.',
+    },
+    folderOpens: {
+      control: false,
+      description: 'Tells whether a folder’s name can open it; otherwise the name is plain text.',
+    },
+    aiSuggestions: {
+      control: false,
+      description: 'How many AI suggestions a row’s file has to review; a sparkle says so.',
+    },
+    selectAllItems: {
+      control: false,
+      description: 'Gives every id across every page, for “Select all items” in the scope menu.',
+    },
+    activeRowChange: { control: false, description: 'The active row, or null when cleared.' },
+    rowFocused: { control: false, description: 'A row took keyboard focus: show it in a preview.' },
     dropEnabled: { control: 'boolean', description: 'Accepts files dragged onto the list.' },
     dropLabel: { control: 'text', description: 'What the list says while files are over it.' },
     sortChange: { control: false, description: 'The order asked for, or null when cleared.' },
@@ -196,6 +218,53 @@ export const KeyboardSelection: Story = {
 /** Page two of a six-document folder at four a page, which Nuxeo counted: "5–6 of 6". */
 export const SecondPage: Story = {
   args: { pageIndex: 1, pageSize: 4, totalSize: 6, documents: CLAIMS.slice(4) },
+};
+
+/**
+ * Three pages of 50, 124 items. With more than one page the header has a Selection scope menu:
+ * "Select this page" and "Select all items", and a message and Clear selection show above the rows.
+ */
+export const SelectionAcrossPages: Story = {
+  args: {
+    pageSize: 50,
+    totalSize: 124,
+    hasNextPage: true,
+    selectedIds: ['claim-42', 'claim-43'],
+    selectAllItems: () => of(Array.from({ length: 124 }, (_, i) => `item-${i + 1}`)),
+  },
+};
+
+/** A click on a row marks it as the active row; its name still opens it. Escape clears the mark. */
+export const ActiveRow: Story = {
+  args: { activeRow: true },
+};
+
+/** Icons by file extension, and the dashed "missing" icon for one Satori has none for. */
+export const FileTypeIcons: Story = {
+  args: {
+    documents: [
+      'Terms.pdf',
+      'Letter.docx',
+      'Budget.xlsx',
+      'Deck.pptx',
+      'Photo.jpg',
+      'Clip.mp4',
+      'Song.mp3',
+      'Bundle.zip',
+      'Notes.txt',
+      'Model.dwg',
+    ].map((name, i) => document(`file-${i}`, name, 'File', '2026-10-02T16:45:00Z', 'jsmith')),
+    totalSize: 10,
+  },
+};
+
+/** A folder the page cannot open shows plain text, and a file with AI suggestions shows a sparkle. */
+export const FolderLinksAndAiSuggestions: Story = {
+  args: {
+    folderOpens: (doc: NuxeoDocument) => doc.uid === 'archive',
+    aiSuggestions: (doc: NuxeoDocument) =>
+      doc.uid === 'claim-42' ? 3 : doc.uid === 'notes' ? 1 : 0,
+  },
 };
 
 /** Each row with a menu of its own, named for the row. */

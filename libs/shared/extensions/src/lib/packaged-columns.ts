@@ -43,7 +43,7 @@ export const PACKAGED_BROWSE_COLUMNS: readonly ExtensionColumnDescriptor[] = [
   {
     id: 'app.documentList.title',
     labelKey: 'column.document-list-title',
-    label: 'Title',
+    label: 'Name',
     field: 'title',
     order: 10,
     sortable: true,
@@ -66,12 +66,20 @@ export const PACKAGED_BROWSE_COLUMNS: readonly ExtensionColumnDescriptor[] = [
     sortable: true,
   },
   {
+    id: 'app.documentList.size',
+    labelKey: 'column.document-list-size',
+    label: 'Size',
+    field: 'size',
+    order: 35,
+  },
+  {
     id: 'app.documentList.lastContributor',
     labelKey: 'column.document-list-last-contributor',
     label: 'Last Contributor',
     field: 'lastContributor',
     order: 40,
     sortable: true,
+    hiddenByDefault: true,
   },
   {
     id: 'app.documentList.state',

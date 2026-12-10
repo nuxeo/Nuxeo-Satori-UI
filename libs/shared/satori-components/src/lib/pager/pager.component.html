@@ -7,7 +7,7 @@
   <nav class="nxs-pager__nav" [attr.aria-label]="name">
     <div class="nxs-pager__start">
       <span class="nxs-pager__range" aria-live="polite" aria-atomic="true">
-        @if (itemCount() === 0) {
+        @if (count() === 0) {
           {{ 'satori-components.pager.past-end' | translate }}
         } @else if (knownTotal() !== null) {
           {{

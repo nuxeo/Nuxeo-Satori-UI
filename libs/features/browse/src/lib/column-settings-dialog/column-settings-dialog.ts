@@ -27,14 +27,15 @@ export interface ColumnDef {
  * the duplication cannot drift unnoticed.
  */
 export const ALL_COLUMNS: ColumnDef[] = [
-  { key: 'title', labelKey: 'browse.column.title', label: 'Title', visible: true },
+  { key: 'title', labelKey: 'browse.column.title', label: 'Name', visible: true },
   { key: 'type', labelKey: 'browse.column.type', label: 'Type', visible: false },
   { key: 'modified', labelKey: 'browse.column.modified', label: 'Modified', visible: true },
+  { key: 'size', labelKey: 'browse.column.size', label: 'Size', visible: true },
   {
     key: 'lastContributor',
     labelKey: 'browse.column.lastcontributor',
     label: 'Last Contributor',
-    visible: true,
+    visible: false,
   },
   { key: 'state', labelKey: 'browse.column.state', label: 'State', visible: false },
   { key: 'version', labelKey: 'browse.column.version', label: 'Version', visible: false },

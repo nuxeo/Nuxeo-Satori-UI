@@ -4,11 +4,13 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   numberAttribute,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -19,22 +21,29 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
+  EMPTY,
   type Observable,
   Subject,
   catchError,
+  expand,
   filter,
   finalize,
-  forkJoin,
+  from,
   map,
   merge,
+  mergeMap,
   of,
+  reduce,
   switchMap,
+  throwError,
   timer,
+  toArray,
 } from 'rxjs';
 
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
   DocTypeLabelPipe,
+  PageSizeService,
   TrashService,
   docTypeIcon,
   type NuxeoDocument,
@@ -54,6 +63,7 @@ import { nxsCsvText, nxsDownloadCsv } from '../csv-export/csv-export';
 import { type NxsMenuAction } from '../action-menu/action-menu.component';
 import {
   NxsDocumentListComponent,
+  fileSizeText,
   type NxsDocumentListColumn,
   type NxsDocumentListRowAction,
   type NxsDocumentListSort,
@@ -103,6 +113,7 @@ const COLUMNS: readonly { key: string; field: string | null; labelKey: string }[
     field: 'dc:modified',
     labelKey: 'satori-components.trash-list.column.modified',
   },
+  { key: 'size', field: null, labelKey: 'satori-components.trash-list.column.size' },
   {
     key: 'lastContributor',
     field: 'dc:lastContributor',
@@ -111,7 +122,7 @@ const COLUMNS: readonly { key: string; field: string | null; labelKey: string }[
   { key: 'created', field: 'dc:created', labelKey: 'satori-components.trash-list.column.created' },
   { key: 'author', field: 'dc:creator', labelKey: 'satori-components.trash-list.column.author' },
 ];
-const DEFAULT_COLUMNS: readonly string[] = ['title', 'type', 'modified', 'lastContributor'];
+const DEFAULT_COLUMNS: readonly string[] = ['title', 'modified', 'size'];
 const REQUIRED_COLUMNS: readonly string[] = ['title'];
 const DEFAULT_SORT: NxsDocumentListSort = { key: 'created', direction: 'desc' };
 const RESTORE = 'restore';
@@ -139,6 +150,12 @@ const SETTLE_DELAY_MS = 1_500;
  * Nuxeo checks each permission on the request: a user who may not restore or delete a document is
  * refused by the server, and the refusal is reported.
  */
+/** The most items "Select all items" takes from the trash in one go. */
+const SELECT_ALL_LIMIT = 1000;
+const SELECT_ALL_PAGES_MAX = 20;
+/** How many restore or delete requests a bulk action keeps in flight at once. */
+const BULK_CONCURRENCY = 6;
+
 @Component({
   selector: 'nxs-trash-list',
   standalone: true,
@@ -183,8 +200,27 @@ export class NxsTrashListComponent {
 
   /** What to search the trash for. A new value goes back to the first page. */
   readonly filters = input<TrashFilters>(NO_FILTERS);
-  /** How many documents a page holds. */
-  readonly pageSize = input(50, { transform: numberAttribute });
+  /**
+   * How many documents a page holds. `0`, the default, is the page size every list shares
+   * (`PageSizeService`), which the "Items per page" select changes.
+   */
+  readonly pageSize = input(0, { transform: numberAttribute });
+  protected readonly pageSizes = inject(PageSizeService);
+  /** A size the user chose over a fixed `pageSize`; `null` follows the input. */
+  private readonly chosenSize = linkedSignal<number, number | null>({
+    source: () => this.pageSize(),
+    computation: () => null,
+  });
+  /** The size in use: the user's choice, else the one the page passed, else the shared one. */
+  protected readonly size = computed(
+    () => this.chosenSize() ?? (this.pageSize() > 0 ? this.pageSize() : this.pageSizes.size()),
+  );
+
+  /** The "Items per page" select: a fixed `pageSize` is changed here, the shared size elsewhere. */
+  protected setSize(size: number): void {
+    if (this.pageSize() > 0) this.chosenSize.set(size);
+    else this.pageSizes.set(size);
+  }
   /** The layout shown first; the user can switch. */
   readonly initialView = input<NxsTrashListView>('table');
   /** Called with a document when the user opens it. Without it, documents do not open. */
@@ -291,6 +327,71 @@ export class NxsTrashListComponent {
     return handlers;
   });
 
+  /**
+   * A trashed folder is not in the Browse tree, so its name is plain text: there is no folder to
+   * open it in. A trashed file still opens its preview.
+   */
+  protected readonly folderOpens = (): boolean => false;
+
+  /** The ids of everything in the trash that matches, across pages, for "Select all items". */
+  protected readonly selectEveryItem = (): Observable<readonly string[]> => {
+    const request = this.request();
+    const field = COLUMNS.find((column) => column.key === request.sort.key)?.field;
+    const fetchPage = (pageIndex: number) =>
+      this.trash
+        .searchTrash({
+          fullText: request.filters.fullText,
+          path: request.filters.path,
+          author: request.filters.author,
+          sizeRanges: request.filters.sizeRanges,
+          sortBy: field ?? 'dc:created',
+          sortOrder: request.sort.direction,
+          pageSize: SELECT_ALL_LIMIT,
+          currentPageIndex: pageIndex,
+        })
+        .pipe(map((list) => ({ list, pageIndex })));
+    // Every page is read; a trash past SELECT_ALL_PAGES_MAX pages fails the request rather than
+    // selecting a part of it and calling it all.
+    return fetchPage(0).pipe(
+      expand(({ list, pageIndex }) => {
+        if (!list.isNextPageAvailable) return EMPTY;
+        // The search or the order changed: another result set. Moving between pages of this one
+        // does not, so a Next while the ids are being read leaves the read alone.
+        const now = this.request();
+        if (now.filters !== request.filters || now.sort !== request.sort) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: results changed'), {
+              name: 'SelectAllStaleError',
+            }),
+          );
+        }
+        if (pageIndex + 1 >= SELECT_ALL_PAGES_MAX) {
+          return throwError(() =>
+            Object.assign(new Error('select-all: the trash is larger than the limit'), {
+              name: 'SelectAllLimitError',
+            }),
+          );
+        }
+        return fetchPage(pageIndex + 1);
+      }),
+      reduce((all, { list }) => [...all, ...(list.entries ?? [])], [] as NuxeoDocument[]),
+      map((docs) => {
+        // Not what this list just restored or deleted: the index lags, and a restored document
+        // that came back into "all items" would be purged while live.
+        const hidden = this.stillHandled();
+        const shown = docs.filter((doc) => !hidden.has(doc.uid));
+        this.remember(shown);
+        return shown.map((doc) => doc.uid);
+      }),
+    );
+  };
+
+  /** Every document seen, by id, so an action reaches the selection on pages no longer on screen. */
+  private readonly seen = new Map<string, NuxeoDocument>();
+  private remember(docs: readonly NuxeoDocument[]): void {
+    for (const doc of docs) this.seen.set(doc.uid, doc);
+  }
+
   /** `true` searches again without the loader, after an action, so the rows do not flash. */
   private readonly reload$ = new Subject<boolean>();
   /** Documents this list restored or deleted, by id, with when to stop hiding them. */
@@ -301,10 +402,16 @@ export class NxsTrashListComponent {
     filters: this.filters(),
     sort: this.sort(),
     pageIndex: this.pageIndex(),
-    pageSize: this.pageSize(),
+    pageSize: this.size(),
   }));
 
   constructor() {
+    // Another search or order is another set of rows: what was selected in the last one is not.
+    effect(() => {
+      this.filters();
+      this.sort();
+      untracked(() => this.selectedIds.set([]));
+    });
     merge(
       toObservable(this.request).pipe(map((request) => ({ request, quiet: false }))),
       // Quiet only when nothing is loading: a refresh that arrives during a filter or page search
@@ -388,12 +495,11 @@ export class NxsTrashListComponent {
         this.totalSize.set(total);
         this.hasNextPage.set(
           list.isNextPageAvailable ??
-            (total >= 0
-              ? (this.pageIndex() + 1) * this.pageSize() < total
-              : all.length >= this.pageSize()),
+            (total >= 0 ? (this.pageIndex() + 1) * this.size() < total : all.length >= this.size()),
         );
-        const shown = new Set(entries.map((doc) => doc.uid));
-        this.selectedIds.update((ids) => ids.filter((id) => shown.has(id)));
+        // The selection reaches across pages, so a new page keeps it; it ends with a different
+        // search (see the effect in the constructor), an action, or Clear selection.
+        this.remember(entries);
         this.report();
       });
   }
@@ -468,9 +574,25 @@ export class NxsTrashListComponent {
     return docs.length > 0 && docs.every((doc) => this.selected().has(doc.uid));
   }
 
+  /** Checks or unchecks this page's rows; what is selected on other pages stays as it is. */
   protected toggleAll(on: boolean): void {
-    this.selectedIds.set(on ? this.documents().map((doc) => doc.uid) : []);
+    const page = new Set(this.documents().map((doc) => doc.uid));
+    this.selectedIds.update((ids) =>
+      on
+        ? [...ids, ...[...page].filter((id) => !ids.includes(id))]
+        : ids.filter((id) => !page.has(id)),
+    );
   }
+
+  /**
+   * Whether the list shows its own selection message: it does in the table view, once there is more
+   * than one page. The grid and list views have no document list, so this bar keeps the count.
+   */
+  protected readonly listShowsMessage = computed(
+    () =>
+      this.view() === 'table' &&
+      (this.pageIndex() > 0 || this.hasNextPage() || this.totalSize() > this.size()),
+  );
 
   protected clearSelection(): void {
     this.selectedIds.set([]);
@@ -551,6 +673,14 @@ export class NxsTrashListComponent {
         return doc.type ?? '';
       case 'modified':
         return read('dc:modified');
+      case 'size': {
+        const content = properties['file:content'];
+        const length =
+          typeof content === 'object' && content !== null
+            ? Number((content as { length?: unknown }).length)
+            : NaN;
+        return fileSizeText(length);
+      }
       case 'lastContributor':
         return read('dc:lastContributor');
       case 'created':
@@ -563,8 +693,9 @@ export class NxsTrashListComponent {
   }
 
   private selectedDocuments(): NuxeoDocument[] {
-    const selected = this.selected();
-    return this.documents().filter((doc) => selected.has(doc.uid));
+    return this.selectedIds()
+      .map((id) => this.seen.get(id))
+      .filter((doc): doc is NuxeoDocument => doc !== undefined);
   }
 
   /** Runs `step` for every document at once and reports which succeeded, never failing itself. */
@@ -574,18 +705,26 @@ export class NxsTrashListComponent {
   ): Observable<Outcome> {
     const ids = docs.map((doc) => doc.uid);
     this.busy.update((busy) => new Set([...busy, ...ids]));
-    return forkJoin(
-      docs.map((doc) =>
-        step(doc).pipe(
-          map(() => true),
-          catchError(() => of(false)),
-        ),
+    // At most BULK_CONCURRENCY requests in flight: a selection across pages can be thousands, and
+    // one request each, all at once, would queue them in the browser. Each result keeps its own
+    // success or failure, in the order of `docs`.
+    return from(docs.map((doc, index) => ({ doc, index }))).pipe(
+      mergeMap(
+        ({ doc, index }) =>
+          step(doc).pipe(
+            map(() => ({ index, ok: true })),
+            catchError(() => of({ index, ok: false })),
+          ),
+        BULK_CONCURRENCY,
       ),
-    ).pipe(
-      map((results) => ({
-        done: docs.filter((_, index) => results[index]),
-        failed: docs.filter((_, index) => !results[index]),
-      })),
+      toArray(),
+      map((results) => {
+        const ok = new Set(results.filter((result) => result.ok).map((result) => result.index));
+        return {
+          done: docs.filter((_, index) => ok.has(index)),
+          failed: docs.filter((_, index) => !ok.has(index)),
+        };
+      }),
       finalize(() =>
         this.busy.update((busy) => new Set([...busy].filter((id) => !ids.includes(id)))),
       ),
