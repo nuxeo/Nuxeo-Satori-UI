@@ -282,6 +282,40 @@
   }
 }
 
+// Hidden from sight, not from assistive technology, until it takes focus; then it shows in the corner.
+.nxs-profile-flyout__close {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  box-sizing: border-box;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+
+  &:focus {
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    padding: 4px 12px;
+    overflow: visible;
+    clip-path: none;
+    border-radius: 16px;
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset);
+  }
+}
+
 .nxs-profile-flyout__note.nxs-profile-flyout__note {
   margin: 0;
   padding: 0 16px 12px;

@@ -601,6 +601,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.pickers.results-many": "{{ count }} results",
   "satori-components.pickers.results-one": "{{ count }} result",
   "satori-components.pickers.searching": "Searching…",
+  "satori-components.profile-flyout.close": "Close",
   "satori-components.profile-flyout.copy-email": "Copy email address",
   "satori-components.profile-flyout.copy-unavailable": "Copy is not available in this browser.",
   "satori-components.profile-flyout.dark-theme": "Dark theme",

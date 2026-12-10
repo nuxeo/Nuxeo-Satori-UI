@@ -1595,6 +1595,7 @@
   "satori-components.action-menu.more-actions": "Accessible name and tooltip of the three-dot icon button that opens a menu of actions, such as a folder's Share and Export. Used only when the screen gives the button no name of its own. A short NOUN phrase.",
   "satori-components.profile-flyout.label": "Accessible name of the account button at the end of the header and of the flyout it opens (a dialog). The button shows the person's initials, so the English name starts with them. A short NOUN phrase.",
   "satori-components.profile-flyout.menu": "Accessible name of the menu of account actions inside the profile flyout (Dark theme, Settings, Language, About, Documentation, Help, Switch account, Sign out). A short NOUN phrase.",
+  "satori-components.profile-flyout.close": "Label of the button inside the profile flyout that closes it. It is out of sight until it has keyboard focus, and is how a screen reader user dismisses the dialog. A single VERB.",
   "satori-components.profile-flyout.copy-email": "Accessible name and tooltip of the icon button beside the person's email address in the profile flyout; it copies the address to the clipboard. A short VERB phrase.",
   "satori-components.profile-flyout.email-copied": "Status message in the profile flyout after the email address was copied to the clipboard. A short SENTENCE.",
   "satori-components.profile-flyout.copy-unavailable": "Status message in the profile flyout when the browser would not let the page copy the email address. A short SENTENCE.",

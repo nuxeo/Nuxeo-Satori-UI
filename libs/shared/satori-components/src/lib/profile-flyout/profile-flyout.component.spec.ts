@@ -299,8 +299,9 @@ describe('NxsProfileFlyoutComponent', () => {
     });
 
     it('keeps Tab inside: forward from the last control goes to the first', () => {
-      control('sign-out').focus();
-      const event = press(control('sign-out'), 'Tab');
+      const close = el().querySelector('.nxs-profile-flyout__close') as HTMLButtonElement;
+      close.focus();
+      const event = press(close, 'Tab');
       expect(event.defaultPrevented).toBe(true);
       const first = el().querySelector(
         '.nxs-profile-flyout__panel a[href], .nxs-profile-flyout__panel button',
@@ -308,11 +309,16 @@ describe('NxsProfileFlyoutComponent', () => {
       expect(document.activeElement).toBe(first);
     });
 
-    it('keeps Shift+Tab inside: back from the dialog goes to the last control', () => {
+    it('keeps Shift+Tab inside: back from the dialog goes to the last control, the close button', () => {
       panel()?.focus();
       const event = press(panel() as HTMLElement, 'Tab', { shiftKey: true });
       expect(event.defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(control('sign-out'));
+      expect(document.activeElement).toBe(el().querySelector('.nxs-profile-flyout__close'));
+    });
+
+    it('lets Tab move on from Sign out to the close button', () => {
+      control('sign-out').focus();
+      expect(press(control('sign-out'), 'Tab').defaultPrevented).toBe(false);
     });
 
     it('lets Tab move normally between the first and last control', () => {
@@ -599,7 +605,7 @@ describe('NxsProfileFlyoutComponent', () => {
       dialog.remove();
     });
 
-    it('keeps Tab on the panel when there is nothing to move to', async () => {
+    it('keeps Tab inside when the close button is the only control left', async () => {
       host.hiddenItems.set([
         'email',
         'dark-theme',
@@ -612,10 +618,38 @@ describe('NxsProfileFlyoutComponent', () => {
         'sign-out',
       ]);
       await open();
-      const event = press(panel() as HTMLElement, 'Tab');
-      expect(event.defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(panel());
-      expect(press(panel() as HTMLElement, 'Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+      const close = el().querySelector('.nxs-profile-flyout__close') as HTMLButtonElement;
+      close.focus();
+      expect(press(close, 'Tab').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(close);
+      expect(press(close, 'Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    });
+
+    it('has a labelled close button inside the dialog, for screen readers that cannot reach the avatar', async () => {
+      await open();
+      const close = el().querySelector('.nxs-profile-flyout__close') as HTMLButtonElement;
+      expect(panel()?.contains(close)).toBe(true);
+      expect(close.textContent?.trim()).not.toBe('');
+      close.click();
+      await render();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it('opens below the avatar wherever the header is, such as under the selection bar', async () => {
+      vi.spyOn(trigger(), 'getBoundingClientRect').mockReturnValue({
+        bottom: 100,
+        top: 60,
+        left: 0,
+        right: 40,
+        width: 40,
+        height: 40,
+        x: 0,
+        y: 60,
+        toJSON: () => ({}),
+      });
+      await open();
+      expect((panel() as HTMLElement).style.insetBlockStart).toBe('108px');
     });
 
     it('calls the handlers a host passes through lib-extension-outlet, which cannot bind outputs', async () => {

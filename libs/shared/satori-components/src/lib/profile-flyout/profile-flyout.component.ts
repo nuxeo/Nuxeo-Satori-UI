@@ -136,6 +136,15 @@ export class NxsProfileFlyoutComponent {
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly systemDark = signal(false);
+  /**
+   * Where the panel starts, from the avatar's own bottom edge, because the header can sit lower than
+   * its usual place (the selection bar moves it down 48px). `null` falls back to the stylesheet.
+   */
+  protected readonly panelTop = signal<number | null>(null);
+  protected readonly panelMaxHeight = computed(() => {
+    const top = this.panelTop();
+    return top === null ? null : `calc(100vh - ${top}px - 12px)`;
+  });
 
   protected readonly shownInitials = computed(() => nxsInitials(this.initials(), 2));
 
@@ -155,6 +164,8 @@ export class NxsProfileFlyoutComponent {
       untracked(() => {
         if (isOpen) {
           this.status.set(null);
+          const bottom = this.trigger()?.nativeElement.getBoundingClientRect().bottom ?? 0;
+          this.panelTop.set(bottom > 0 ? bottom + 8 : null);
           afterNextRender(() => this.panel()?.nativeElement.focus(), { injector: this.injector });
         } else if (this.ownsFocus()) {
           // Only when focus is still ours (or nowhere): a dialog that opened over the flyout, such as the

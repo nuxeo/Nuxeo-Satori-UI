@@ -1964,6 +1964,7 @@
     "profile-flyout": {
       "label": "Your profile",
       "menu": "Profile actions",
+      "close": "Close",
       "copy-email": "Copy email address",
       "email-copied": "Email address copied.",
       "copy-unavailable": "Copy is not available in this browser.",

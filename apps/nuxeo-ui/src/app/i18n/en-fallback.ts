@@ -375,6 +375,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.pager.last': 'Last page',
   'satori-components.profile-flyout.label': 'Your profile',
   'satori-components.profile-flyout.menu': 'Profile actions',
+  'satori-components.profile-flyout.close': 'Close',
   'satori-components.profile-flyout.copy-email': 'Copy email address',
   'satori-components.profile-flyout.email-copied': 'Email address copied.',
   'satori-components.profile-flyout.copy-unavailable': 'Copy is not available in this browser.',

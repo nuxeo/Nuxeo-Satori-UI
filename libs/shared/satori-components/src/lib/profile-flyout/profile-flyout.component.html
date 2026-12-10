@@ -27,6 +27,8 @@
     [id]="panelId"
     [attr.aria-label]="'satori-components.profile-flyout.label' | translate"
     tabindex="-1"
+    [style.inset-block-start.px]="panelTop()"
+    [style.max-block-size]="panelMaxHeight()"
     (keydown)="onPanelKeydown($event)"
   >
     <div class="nxs-profile-flyout__band" aria-hidden="true"></div>
@@ -397,5 +399,10 @@
         {{ note.key | translate: { name: note.nameKey ? (note.nameKey | translate) : '' } }}
       }
     </p>
+    <!-- Out of sight until it has focus. A person on a touch screen reader cannot reach the avatar or
+         the backdrop from inside a modal, so this is the way out that is announced. -->
+    <button type="button" class="nxs-profile-flyout__close" (click)="close()">
+      {{ 'satori-components.profile-flyout.close' | translate }}
+    </button>
   </section>
 }
