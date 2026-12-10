@@ -1040,6 +1040,12 @@
   .list-header {
     position: static;
   }
+  // Only the name column is left at this width, so the desktop minimum would only make the list
+  // scroll sideways.
+  .list-header,
+  .list-row {
+    min-width: 0;
+  }
   .results-toolbar {
     flex-wrap: wrap;
   }

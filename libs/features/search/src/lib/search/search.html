@@ -163,7 +163,8 @@
   }
   <!--
     Before the user runs the search there is nothing to list: the prototype shows this in place of
-    the toolbar, the results and the pager. SearchSession sends no request in this state.
+    the toolbar, the results and the pager. SearchSession lists nothing in this state; it only
+    fetches the aggregates the filter menus offer.
   -->
   @if (notSearched()) {
     <div class="search-not-searched" role="status">

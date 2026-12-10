@@ -46,7 +46,8 @@ export interface SearchPageQuery {
  * Where the search for the current query is: not run yet, running, answered, or failed.
  *
  * `idle` is the prototype's search before it runs: the page shows "Enter a keyword and apply
- * filters to show search results." and no request is sent. See {@link SearchSession.showNotSearched}.
+ * filters to show search results." and lists nothing; one small request (a single result) fetches
+ * only the aggregates the filter menus offer. See {@link SearchSession.showNotSearched}.
  */
 export interface SearchResultsState {
   readonly status: 'idle' | 'loading' | 'loaded' | 'failed';
@@ -154,8 +155,9 @@ export class SearchSession {
 
   /**
    * Back to "not searched yet", as the prototype opens a search and as its Clear leaves it: no
-   * results, no request, and an empty state that asks for a keyword or a filter. The filters stay
-   * as they are; changing any of them runs the search again.
+   * results listed — only the filters' options are fetched, see {@link filterOptions} — and an
+   * empty state that asks for a keyword or a filter. The filters stay as they are; changing any of
+   * them runs the search again.
    */
   showNotSearched(): void {
     this.resetCriteria.set(criteriaKey(this.request()));
@@ -172,6 +174,20 @@ export class SearchSession {
       untracked(() => this.resetCriteria.set(null));
   });
 
+  /**
+   * While the search waits to be run, the filters still need their options: People, Categories,
+   * Coverage and the like list the buckets of the server's aggregates. So the waiting state asks for
+   * one result and keeps only the aggregates — the page still lists nothing. Without an answer the
+   * menus are empty, as before; the empty state does not depend on it.
+   */
+  private filterOptions(request: SearchQueryParams): Observable<SearchResultsState> {
+    return this.searchService.search({ ...request, pageIndex: 0, pageSize: 1 }).pipe(
+      map((response): SearchResultsState => ({ ...IDLE, aggregations: response.aggregations })),
+      catchError(() => of(IDLE)),
+      startWith(IDLE),
+    );
+  }
+
   /** The request and whether it runs, read together so one change sends at most one request. */
   private readonly query = computed(() => ({ request: this.request(), started: this.started() }));
 
@@ -181,7 +197,7 @@ export class SearchSession {
   ]).pipe(
     switchMap(([{ request, started }]) =>
       !started
-        ? of(IDLE)
+        ? this.filterOptions(request)
         : this.searchService.search(request).pipe(
             map((response): SearchResultsState => ({
               status: 'loaded',

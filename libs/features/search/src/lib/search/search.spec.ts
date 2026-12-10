@@ -2156,10 +2156,15 @@ describe('SearchComponent', () => {
       return fixture.nativeElement as HTMLElement;
     }
 
-    it('opens empty and sends nothing until the user runs the search, as in the prototype', async () => {
+    it('opens empty, asking only for the filter options, until the user runs the search', async () => {
       const element = await openBare();
       expect(component.notSearched()).toBe(true);
-      expect(mockSearchService.search).not.toHaveBeenCalled();
+      // One result a page, for the aggregates the filter menus list; the answer's rows are not shown.
+      expect(mockSearchService.search).toHaveBeenCalledTimes(1);
+      expect(mockSearchService.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageIndex: 0, pageSize: 1 }),
+      );
+      expect(listRows(element)).toHaveLength(0);
       expect(element.querySelector('.search-not-searched h2')?.textContent?.trim()).toBe(
         'Enter a keyword and apply filters to show search results.',
       );
@@ -2172,7 +2177,10 @@ describe('SearchComponent', () => {
       mockSearchAggregationService.keywordRequest.set({ term: '' });
       await fixture.whenStable();
       fixture.detectChanges();
-      expect(mockSearchService.search).toHaveBeenCalledTimes(1);
+      expect(mockSearchService.search).toHaveBeenCalledTimes(2);
+      expect(mockSearchService.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageSize: 50 }),
+      );
       expect(component.notSearched()).toBe(false);
       expect(element.querySelector('.search-not-searched')).toBeNull();
       expect(listRows(element)).toHaveLength(3);
@@ -2211,7 +2219,11 @@ describe('SearchComponent', () => {
       expect(component.notSearched()).toBe(true);
       expect(element.querySelector('.search-not-searched')).not.toBeNull();
       expect(listRows(element)).toHaveLength(0);
-      expect(mockSearchService.search).not.toHaveBeenCalled();
+      // Only the filter options are asked for again.
+      expect(mockSearchService.search).toHaveBeenCalledTimes(1);
+      expect(mockSearchService.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageIndex: 0, pageSize: 1 }),
+      );
     });
 
     it('shows the server’s content snippet as an italic line with the keyword marked', async () => {
