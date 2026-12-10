@@ -3,7 +3,7 @@
     class="title title--editing"
     (submit)="$event.preventDefault(); save()"
     novalidate
-    (keydown.escape)="cancel()"
+    (keydown.escape)="$event.preventDefault(); cancel()"
   >
     <button
       mat-icon-button

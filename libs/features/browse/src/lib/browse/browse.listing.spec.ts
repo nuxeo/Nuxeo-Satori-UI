@@ -1782,7 +1782,9 @@ describe('BrowseComponent — rendered document list', () => {
     pickerCheckbox('Type').click();
     await settle();
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    pickerCheckbox('Type').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await settle();
 
     expect(component.columnPanelOpen()).toBe(false);

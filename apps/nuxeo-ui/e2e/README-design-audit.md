@@ -44,6 +44,17 @@ staged run cannot be mistaken for a published-head run. Credentials and storage 
 not written to artifacts.
 The modified-file list compares against `HEAD`, so it includes both staged and unstaged changes.
 
+For the separate navigation layout follow-up, use its isolated preview:
+
+```powershell
+node apps/nuxeo-ui/e2e/nxsat-820-design-audit.mjs --base-url http://127.0.0.1:4206 --mode fixture --only navigation-layout --phase navigation-final --widths 1440,1024,768,676,675,390 --themes light,dark
+```
+
+This checks desktop push layout and workspace clicks, the native mobile overlay and outside
+click, Escape dismissal/focus restoration, independent filter and Search dismissal, navigation
+selection, reduced motion, and resizing an open panel across the mobile breakpoint. These are
+interaction contracts, not a new WCAG conformance verdict.
+
 The matrix checks all nine filter dialogs, viewport fit, focus capture and Escape
 restoration, switched-dialog Tab navigation, applied query versus unsubmitted draft,
 literal title/description/path rendering, keyboard saved-filter selection, Files scope

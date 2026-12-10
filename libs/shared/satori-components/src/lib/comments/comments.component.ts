@@ -372,9 +372,12 @@ export class NxsCommentsComponent {
     this.focus(`${this.id}-edit-${comment.id}`);
   }
 
-  protected cancelEdit(): void {
+  /** Only explicit cancellation restores focus; background resets keep the current focus. */
+  protected cancelEdit(restoreFocus = false): void {
+    const commentId = this.editing();
     this.editing.set(null);
     this.editText.set('');
+    if (restoreFocus && commentId) this.focus(`${this.id}-actions-${commentId}`);
   }
 
   protected saveEdit(comment: NuxeoComment, parent: NuxeoComment | null): void {

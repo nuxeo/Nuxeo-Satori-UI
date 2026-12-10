@@ -1,9 +1,18 @@
-import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { signal, ViewContainerRef } from '@angular/core';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
-import { Subject } from 'rxjs';
-import { SearchAggregationService } from '@nuxeo/satori-platform/nuxeo-client';
+import { of, Subject } from 'rxjs';
+import {
+  DocumentDetailService,
+  SearchAggregationService,
+  type NuxeoDocumentList,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  NxsColumnPickerComponent,
+  NxsCommentsComponent,
+  NxsRichTooltipComponent,
+} from '@nuxeo/satori-platform/components';
 
 import { appConfig } from '../app.config';
 import { AuthService } from '../auth/auth.service';
@@ -173,4 +182,247 @@ describe('AppShellComponent — search return navigation', () => {
     shell.closeSearch();
     expect(navigated).toEqual(['/doc/first?searchQueue=true&quickFilters=noFolder']);
   });
+
+  it('consumes Escape when closing expanded navigation', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    shell.togglePlatformNav();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    shell.closePlatformNavigation(event);
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('keeps navigation and Search open during IME Escape, then closes navigation first', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const shell = fixture.componentInstance;
+    finishNavigation('/search');
+    fixture.detectChanges();
+    shell.togglePlatformNav();
+    shell.onGlobalSearchInput('契約');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }),
+    );
+    expect(shell.platformNavCollapsed()).toBeFalse();
+    expect(shell.globalSearchTerm()).toBe('契約');
+    expect(navigated).toEqual([]);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(shell.globalSearchTerm()).toBe('契約');
+    expect(navigated).toEqual([]);
+  });
+
+  it('leaves Escape available when navigation is already collapsed', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    shell.closePlatformNavigation(event);
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(event.defaultPrevented).toBeFalse();
+  });
+
+  it('does not dismiss navigation when a child already consumed Escape', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    shell.togglePlatformNav();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    event.preventDefault();
+    shell.closePlatformNavigation(event);
+    expect(shell.platformNavCollapsed()).toBeFalse();
+  });
+
+  it('lets the column picker consume Escape and restore its opener without collapsing navigation', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    const shell = fixture.componentInstance;
+    shell.togglePlatformNav();
+    const content = fixture.nativeElement.querySelector(
+      'sat-platform-nav-main-content',
+    ) as HTMLElement;
+    const opener = document.createElement('button');
+    content.appendChild(opener);
+    opener.focus();
+    const picker = fixture.componentRef.injector
+      .get(ViewContainerRef)
+      .createComponent(NxsColumnPickerComponent);
+    picker.setInput('columns', [{ key: 'title', label: 'Title', visible: true }]);
+    content.appendChild(picker.location.nativeElement);
+    let dismissed = false;
+    picker.instance.dismiss.subscribe(() => {
+      dismissed = true;
+      picker.destroy();
+    });
+    picker.changeDetectorRef.detectChanges();
+    const dialog = picker.location.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(dismissed).toBeTrue();
+    expect(shell.platformNavCollapsed()).toBeFalse();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('closes navigation before Search when Escape originates in the keyword field', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    const closeSearch = spyOn(shell, 'closeSearch');
+    shell.togglePlatformNav();
+    shell.onSearchEscape(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(shell.platformNavCollapsed()).toBeTrue();
+    expect(closeSearch).not.toHaveBeenCalled();
+  });
+
+  it('retains Search Escape behavior when navigation is collapsed', () => {
+    const shell = TestBed.createComponent(AppShellComponent).componentInstance;
+    const closeSearch = spyOn(shell, 'closeSearch');
+    shell.onSearchEscape(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closeSearch).toHaveBeenCalledTimes(1);
+  });
+
+  for (const expanded of [false, true]) {
+    it(`dismisses a hovered tooltip from Search with navigation ${expanded ? 'expanded' : 'collapsed'}`, fakeAsync(() => {
+      const fixture = TestBed.createComponent(AppShellComponent);
+      const shell = fixture.componentInstance;
+      finishNavigation('/collections/example');
+      fixture.detectChanges();
+      if (expanded) shell.togglePlatformNav();
+      fixture.detectChanges();
+      const closeSearch = spyOn(shell, 'closeSearch');
+      const content = fixture.nativeElement.querySelector(
+        'sat-platform-nav-main-content',
+      ) as HTMLElement;
+      const tooltip = fixture.componentRef.injector
+        .get(ViewContainerRef)
+        .createComponent(NxsRichTooltipComponent);
+      tooltip.setInput('heading', 'About');
+      tooltip.setInput('content', 'Collection details');
+      tooltip.setInput('triggerLabel', 'About');
+      content.appendChild(tooltip.location.nativeElement);
+      tooltip.changeDetectorRef.detectChanges();
+      const input = content.querySelector('#global-header-search-input') as HTMLInputElement;
+      input.focus();
+      tooltip.location.nativeElement.dispatchEvent(
+        new PointerEvent('pointerenter', { pointerType: 'mouse' }),
+      );
+      tick(200);
+      tooltip.changeDetectorRef.detectChanges();
+      expect(
+        tooltip.location.nativeElement.querySelector('.nxs-rich-tooltip__panel'),
+      ).not.toBeNull();
+      expect(document.activeElement).toBe(input);
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      tooltip.changeDetectorRef.detectChanges();
+      expect(tooltip.location.nativeElement.querySelector('.nxs-rich-tooltip__panel')).toBeNull();
+      expect(shell.platformNavCollapsed()).toBeTrue();
+      expect(closeSearch).toHaveBeenCalledTimes(expanded ? 0 : 1);
+      tooltip.destroy();
+    }));
+  }
+
+  for (const buttonIndex of [0, 1]) {
+    it(`keeps navigation expanded when Escape cancels a comment from edit button ${buttonIndex}`, fakeAsync(() => {
+      const documents = TestBed.inject(DocumentDetailService);
+      spyOn(documents, 'getAllComments').and.returnValue(
+        of({
+          entries: [
+            {
+              uid: 'comment-escape',
+              title: 'Comment',
+              type: 'Comment',
+              path: '/doc/comment',
+              lastModified: '2026-12-01T00:00:00Z',
+              properties: {
+                'comment:parentId': 'doc-escape',
+                'comment:text': 'Original comment',
+                'comment:author': 'test.user',
+                'comment:creationDate': '2026-12-01T00:00:00Z',
+              },
+            },
+          ],
+          resultsCount: 1,
+          totalSize: 1,
+          currentPageSize: 1,
+          currentPageIndex: 0,
+          numberOfPages: 1,
+        } satisfies NuxeoDocumentList),
+      );
+      const update = spyOn(documents, 'updateComment');
+      const fixture = TestBed.createComponent(AppShellComponent);
+      const shell = fixture.componentInstance;
+      finishNavigation('/doc/doc-escape');
+      fixture.detectChanges();
+      shell.togglePlatformNav();
+      fixture.detectChanges();
+      const content = fixture.nativeElement.querySelector(
+        'sat-platform-nav-main-content',
+      ) as HTMLElement;
+      const comments = fixture.componentRef.injector
+        .get(ViewContainerRef)
+        .createComponent(NxsCommentsComponent);
+      comments.setInput('documentUid', 'doc-escape');
+      content.appendChild(comments.location.nativeElement);
+      comments.changeDetectorRef.detectChanges();
+      tick();
+      comments.changeDetectorRef.detectChanges();
+      const root = comments.location.nativeElement as HTMLElement;
+      const menu = root.querySelector<HTMLButtonElement>('.nxs-comments__menu');
+      expect(menu).not.toBeNull();
+      menu?.click();
+      comments.changeDetectorRef.detectChanges();
+      tick(300);
+      const edit = document.querySelector<HTMLButtonElement>('.mat-mdc-menu-panel button');
+      expect(edit).not.toBeNull();
+      edit?.click();
+      tick(500);
+      comments.changeDetectorRef.detectChanges();
+      const editor = root.querySelector('.nxs-comments__composer--edit');
+      expect(editor).not.toBeNull();
+      const control = editor?.querySelectorAll<HTMLButtonElement>('button')[buttonIndex];
+      expect(control).toBeDefined();
+      control?.focus();
+      control?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          keyCode: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      tick();
+      comments.changeDetectorRef.detectChanges();
+      expect(root.querySelector('.nxs-comments__composer--edit')).toBeNull();
+      expect(shell.platformNavCollapsed()).toBeFalse();
+      expect(update).not.toHaveBeenCalled();
+      TestBed.tick();
+      expect(document.activeElement).toBe(menu);
+      comments.destroy();
+    }));
+  }
+
+  for (const mobile of [false, true]) {
+    it(`restores focus to the ${mobile ? 'mobile' : 'desktop'} navigation trigger`, () => {
+      const fixture = TestBed.createComponent(AppShellComponent);
+      fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      const selector = mobile
+        ? '[satAppHeaderPlatformNavMobileTrigger]'
+        : '#sat-platform-nav-title-icon';
+      const trigger = root.querySelector<HTMLButtonElement>(selector);
+      if (!trigger) throw new Error(`Missing navigation trigger: ${selector}`);
+      const focus = spyOn(trigger, 'focus');
+      const matchMedia = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake((query) => {
+        const media = matchMedia(query);
+        Object.defineProperty(media, 'matches', { value: mobile });
+        return media;
+      });
+      fixture.componentInstance.togglePlatformNav();
+      fixture.componentInstance.closePlatformNavigation(
+        new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }),
+      );
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+  }
 });
