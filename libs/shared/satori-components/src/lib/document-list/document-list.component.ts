@@ -495,6 +495,9 @@ export class NxsDocumentListComponent {
         untracked(() => {
           this.scope.set(null);
           this.cancelSelectAll();
+          // However it was cleared, the page's Clear included, a Shift range starts again from
+          // nothing; it must not bring back what "Select all items" had selected.
+          this.rangeBase = new Set();
         });
       }
     });

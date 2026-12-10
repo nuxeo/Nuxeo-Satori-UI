@@ -1076,6 +1076,26 @@ describe('NxsDocumentListComponent', () => {
       expect(rows().map((_, i) => checkbox(i).checked)).toEqual([true, true, true, true]);
     });
 
+    it('starts a Shift range from nothing after the page clears a Select all items selection', async () => {
+      host.totalSize.set(124);
+      host.selectAllItems.set(() => of(Array.from({ length: 124 }, (_, i) => `uid-${i + 1}`)));
+      await render();
+      pageCheckbox().click();
+      await render();
+      (document.querySelectorAll('.mat-mdc-menu-item')[1] as HTMLElement).click();
+      await render();
+      expect(host.selected()).toHaveLength(124);
+
+      // The app bar's Clear selection: the page empties the selection, not the list.
+      host.selected.set([]);
+      await render();
+      checkbox(3).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, shiftKey: true }));
+      checkbox(3).click();
+      await render();
+
+      expect(host.selected()).toEqual(['uid-1', 'uid-2', 'uid-3', 'uid-4']);
+    });
+
     it('selects the page from the header, then clears it, sparing other pages', async () => {
       host.selected.set(['elsewhere']);
       await render();
