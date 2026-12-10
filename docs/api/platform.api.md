@@ -4068,7 +4068,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-322 exported symbol(s).
+323 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
