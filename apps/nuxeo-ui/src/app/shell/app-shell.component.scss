@@ -879,8 +879,10 @@ $ai-radius: 14px;
     .header-search {
       top: 88px;
       left: 16px;
-      right: 16px;
-      width: auto;
+      right: auto;
+      // Explicit (16px each side), not `auto`: opening Search animates to a calculated width, and
+      // `auto` cannot be interpolated, so it snapped from this layout.
+      width: calc(100% - 32px);
       max-width: none;
       transform: translateY(-50%);
     }

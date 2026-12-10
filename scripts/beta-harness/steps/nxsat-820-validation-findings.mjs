@@ -52,6 +52,17 @@ function neverShrinks(samples) {
   return samples.every((w, i) => i === 0 || w >= samples[i - 1] - 2);
 }
 
+/**
+ * True when the width eases across several frames: at least 4 distinct values, and no single frame
+ * covers more than 60% of the total change. A layout that snaps (an auto width cannot interpolate)
+ * moves almost all of it in one frame. Unlike distinctBetween it works when the field shrinks.
+ */
+function movesSmoothly(samples) {
+  const total = Math.abs(samples[samples.length - 1] - samples[0]);
+  const largestStep = Math.max(...samples.slice(1).map((w, i) => Math.abs(w - samples[i])));
+  return new Set(samples).size >= 4 && total > 0 && largestStep <= total * 0.6;
+}
+
 async function widthSamples(page, durationMs) {
   return page.evaluate(async (ms) => {
     const input = document.querySelector('#global-header-search-input');
@@ -360,6 +371,32 @@ export default async function run(page, h) {
   await h.screenshot('finding-5-narrow-two-rows');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  await h.step('Finding 7 from a page with its own title: a collection at a narrow workspace');
+  const found = await page.request.get(
+    `${h.baseUrl}/nuxeo/api/v1/search/lang/NXQL/execute?pageSize=1&query=` +
+      encodeURIComponent("SELECT * FROM Document WHERE ecm:primaryType = 'Collection' AND ecm:isTrashed = 0"),
+  );
+  const collection = (await found.json()).entries?.[0];
+  h.requirePrecondition('a collection exists to open', !!collection, 'create one, then re-run');
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await h.goTo(`/#/collections/${collection.uid}`);
+  await h.expectVisible('collection page title rendered', 'sat-app-header.has-page-title .app-shell-page-title');
+  await h.expectVisible('header search rendered', '#global-header-search-input');
+  const { samples: titled, wrapSamples: titledWrap } = await widthSamples(page, 700);
+  h.check(
+    'collection page: the bar eases to its open width over several frames (no snap from auto)',
+    movesSmoothly(titled),
+    `widths: ${[...new Set(titled)].join(', ')}`,
+  );
+  h.check(
+    'collection page: the input field eases too, with no single-frame jump',
+    movesSmoothly(titledWrap),
+    `input widths: ${[...new Set(titledWrap)].join(', ')}`,
+  );
+  await h.screenshot('finding-7-collection-page-search-open');
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await h.step('Health');
   h.note('Not covered: light theme for findings 2, 4, 5, 7, 8; widths other than 1440; RTL.');
