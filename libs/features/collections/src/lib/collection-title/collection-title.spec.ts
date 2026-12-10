@@ -183,9 +183,13 @@ describe('CollectionTitleComponent', () => {
       expect(host.renames).toEqual([]);
 
       await startEditing();
-      el()
-        .querySelector('form')
-        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      field()?.dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(true);
       await settle();
       expect(field()).toBeNull();
       expect(host.renames).toEqual([]);

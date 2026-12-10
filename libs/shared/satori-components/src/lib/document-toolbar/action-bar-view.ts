@@ -26,6 +26,11 @@ export interface NxsActionBarView {
   readonly ownLabel: Signal<string>;
   /** The menu button's own name, trimmed; blank means the library's own. */
   readonly ownMoreLabel: Signal<string>;
+  /**
+   * The IDs of the entries a divider follows, the row and the menu each judged on its own: see
+   * {@link nxsActionBarDividers}.
+   */
+  readonly dividersAfter: Signal<ReadonlySet<string>>;
   readonly tooltipOf: (action: NxsToolbarAction) => string;
   readonly extraOf: (action: NxsToolbarAction) => string;
   readonly nameOf: (action: NxsToolbarAction) => string;
@@ -43,9 +48,14 @@ export interface NxsActionBarView {
  * tooltip can be read from the keyboard, and so a click on one still arrives.
  */
 export function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView {
+  const inline = computed(() => bar.actions().filter((action) => !action.overflow));
+  const overflow = computed(() => bar.actions().filter((action) => action.overflow));
   return {
-    inline: computed(() => bar.actions().filter((action) => !action.overflow)),
-    overflow: computed(() => bar.actions().filter((action) => action.overflow)),
+    inline,
+    overflow,
+    dividersAfter: computed(
+      () => new Set([...nxsActionBarDividers(inline()), ...nxsActionBarDividers(overflow())]),
+    ),
     ownLabel: computed(() => bar.label().trim()),
     ownMoreLabel: computed(() => bar.moreLabel().trim()),
     tooltipOf: nxsToolbarActionTooltip,
@@ -57,4 +67,24 @@ export function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView {
       bar.actionHandler()?.(action);
     },
   };
+}
+
+/**
+ * The IDs of the entries in one section of a bar — the row, or the "More actions" menu — that a
+ * divider follows: each entry whose next neighbour has a group, and a different one. An entry with
+ * no group starts no divider and ends none.
+ *
+ * A divider sits in a gap between two entries, so there is never one at the start or end of a
+ * section and never two in a row. Judged after the split into row and menu, so an overflow entry
+ * between two inline ones does not touch the row, and the row draws none before "More actions".
+ * Because a divider marks where the group changes rather than belonging to an entry, hiding a
+ * group's last entry, or the whole group, leaves one divider between the groups that remain.
+ */
+export function nxsActionBarDividers(section: readonly NxsToolbarAction[]): readonly string[] {
+  return section
+    .filter((action, index) => {
+      const next = section[index + 1];
+      return !!action.group && !!next?.group && next.group !== action.group;
+    })
+    .map((action) => action.id);
 }

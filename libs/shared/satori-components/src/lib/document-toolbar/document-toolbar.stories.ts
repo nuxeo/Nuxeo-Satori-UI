@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { Meta, StoryObj } from '@storybook/angular';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
@@ -6,7 +7,7 @@ import { NxsDocumentToolbarComponent, type NxsToolbarAction } from './document-t
 /** The packaged `toolbar` slot for a File the user can edit, locked by someone else. */
 const FILE_TOOLBAR: readonly NxsToolbarAction[] = [
   { id: 'app.toolbar.edit', label: 'Edit', icon: 'pencil' },
-  { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'add_list' },
+  { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'bookmark' },
   {
     id: 'app.toolbar.unlock',
     label: 'Unlock',
@@ -117,4 +118,181 @@ export const MoreActionsOpen: Story = {
 /** Nothing overflows: no menu button renders, rather than one that opens an empty menu. */
 export const NothingOverflows: Story = {
   args: { actions: FILE_TOOLBAR.filter((action) => !action.overflow) },
+};
+
+/** The design's header bar, each entry in its group: two in the row, three in the menu. */
+const GROUPED_TOOLBAR: readonly NxsToolbarAction[] = [
+  { id: 'acme.toolbar.copyLink', label: 'Copy link', icon: 'share', group: 'share' },
+  {
+    id: 'app.toolbar.addToCollection',
+    label: 'Add to collection',
+    icon: 'add_list',
+    group: 'share',
+  },
+  { id: 'acme.toolbar.preview', label: 'Preview', icon: 'publish', group: 'share' },
+  {
+    id: 'acme.toolbar.showDetails',
+    label: 'Show details',
+    icon: 'star',
+    active: true,
+    group: 'view',
+  },
+  {
+    id: 'acme.toolbar.download',
+    label: 'Download',
+    icon: 'import_export',
+    overflow: true,
+    group: 'actions',
+  },
+  {
+    id: 'app.toolbar.startProcess',
+    label: 'Start Process',
+    icon: 'processes',
+    overflow: true,
+    group: 'actions',
+  },
+  {
+    id: 'app.toolbar.addToFavorites',
+    label: 'Favourite',
+    icon: 'star',
+    overflow: true,
+    group: 'actions',
+  },
+  {
+    id: 'app.toolbar.addToClipboard',
+    label: 'Add to Clipboard',
+    icon: 'content_paste',
+    overflow: true,
+    group: 'clipboard',
+  },
+  { id: 'app.toolbar.delete', label: 'Delete', icon: 'trash', overflow: true, group: 'clipboard' },
+  {
+    id: 'acme.toolbar.permissions',
+    label: 'Permissions',
+    icon: 'lock',
+    overflow: true,
+    group: 'admin',
+  },
+  { id: 'app.toolbar.subscribe', label: 'Notify Me', icon: 'bell', overflow: true, group: 'admin' },
+];
+
+/**
+ * The design's header bar, grouped. `group` draws a divider wherever two neighbours' groups differ:
+ * one in the row, between Preview and Show details, and one between each pair of groups in the
+ * menu. None before "More actions" nor after the menu's last entry. Leaves the menu open, so both
+ * kinds of divider show.
+ */
+export const GroupedWithDividers: Story = {
+  args: { actions: GROUPED_TOOLBAR },
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector('[role="group"]');
+    const sequence = [...(row?.children ?? [])].map((node) =>
+      node.classList.contains('mat-divider') ? '|' : node.getAttribute('data-action-id'),
+    );
+    await expect(sequence).toEqual([
+      'acme.toolbar.copyLink',
+      'app.toolbar.addToCollection',
+      'acme.toolbar.preview',
+      '|',
+      'acme.toolbar.showDetails',
+      null,
+    ]);
+    (await within(canvasElement).findByRole('button', { name: 'More actions' })).focus();
+    await userEvent.keyboard('{Enter}');
+    const menu = await within(canvasElement.ownerDocument.body).findByRole('menu');
+    await waitFor(() => expect(within(menu).getAllByRole('separator')).toHaveLength(2));
+    await expect(menu.querySelector('.mat-mdc-menu-content > :last-child')).toHaveAttribute(
+      'data-action-id',
+      'app.toolbar.subscribe',
+    );
+  },
+};
+
+/**
+ * The same bar with Preview and Delete, each the last entry of its group, hidden, as a page hides an
+ * entry its rules reject: the dividers between the groups stay.
+ */
+export const GroupedWithLastEntriesHidden: Story = {
+  args: {
+    actions: GROUPED_TOOLBAR.filter(
+      (action) => !['acme.toolbar.preview', 'app.toolbar.delete'].includes(action.id),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector('[role="group"]');
+    const sequence = [...(row?.children ?? [])].map((node) =>
+      node.classList.contains('mat-divider') ? '|' : node.getAttribute('data-action-id'),
+    );
+    await expect(sequence).toEqual([
+      'acme.toolbar.copyLink',
+      'app.toolbar.addToCollection',
+      '|',
+      'acme.toolbar.showDetails',
+      null,
+    ]);
+  },
+};
+
+/** The header bar with a selected document: Show details is a toggle, and so is Notify Me. */
+const TOGGLE_TOOLBAR: readonly NxsToolbarAction[] = [
+  { id: 'acme.toolbar.copyLink', label: 'Copy link', icon: 'copy' },
+  { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'add_list' },
+  { id: 'acme.toolbar.preview', label: 'Preview', icon: 'view' },
+  { id: 'acme.toolbar.details', label: 'Show details', icon: 'panel_open', pressed: false },
+  { id: 'acme.toolbar.download', label: 'Download', icon: 'download', overflow: true },
+  {
+    id: 'app.toolbar.subscribe',
+    label: 'Notify Me',
+    icon: 'bell',
+    overflow: true,
+    pressed: true,
+  },
+];
+
+/**
+ * Show details is a toggle: `pressed` defined makes it `aria-pressed`, drawn pressed while on. The
+ * toolbar only reports the press; this story's host flips `pressed` on `selected`, as a page does
+ * when it opens or closes its details panel. Notify Me, in the menu, is a checkbox item.
+ */
+export const Toggle: Story = {
+  args: { actions: TOGGLE_TOOLBAR },
+  render: (args) => {
+    const actions = signal<readonly NxsToolbarAction[]>(args.actions);
+    // `fn()` in `args` stands in for the output, so the Actions panel still records the press.
+    const record = args.selected as unknown as (entry: NxsToolbarAction) => void;
+    return {
+      props: {
+        ...args,
+        actions,
+        run: (entry: NxsToolbarAction) => {
+          record(entry);
+          if (entry.pressed === undefined) return;
+          actions.update((list) =>
+            list.map((action) =>
+              action.id === entry.id ? { ...action, pressed: !action.pressed } : action,
+            ),
+          );
+        },
+      },
+      template: `<nxs-document-toolbar [actions]="actions()" [label]="label" [moreLabel]="moreLabel" (selected)="run($event)" />`,
+    };
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const details = canvas.getByRole('button', { name: 'Show details' });
+    await expect(details).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas.getByRole('button', { name: 'Preview' })).not.toHaveAttribute(
+      'aria-pressed',
+    );
+    await userEvent.click(details);
+    await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
+    await expect(args.selected).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'acme.toolbar.details', pressed: false }),
+    );
+    details.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'false'));
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
+  },
 };

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -24,7 +25,14 @@ import {
   standalone: true,
   templateUrl: './satori-action-bar.component.html',
   styleUrl: './satori-action-bar.component.scss',
-  imports: [MatIconModule, MatMenuModule, MatTooltipModule, SatActionBarButton, TranslatePipe],
+  imports: [
+    MatDividerModule,
+    MatIconModule,
+    MatMenuModule,
+    MatTooltipModule,
+    SatActionBarButton,
+    TranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'nxs-satori-action-bar' },
 })
