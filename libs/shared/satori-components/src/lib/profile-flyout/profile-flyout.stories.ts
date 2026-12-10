@@ -84,7 +84,9 @@ export const Open: Story = { args: { open: true } };
 
 /** Choose Dark theme: the switch turns on, a message says so, and the flyout stays open. */
 export const ChoosingDarkTheme: Story = {
-  args: { open: true },
+  // Explicitly light, so the switch starts off whatever the browser prefers; left to follow the
+  // system it would start on for a person who prefers dark, and choosing it would turn it off.
+  args: { open: true, darkTheme: false },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole('menuitemcheckbox', { name: /dark theme/i }));

@@ -1,3 +1,5 @@
+import { nxsInitials } from '@nuxeo/satori-platform/components';
+
 /** The parts of a Nuxeo user record the profile flyout reads. */
 export interface ProfileNames {
   readonly firstName?: string | null;
@@ -18,12 +20,13 @@ export function profileDisplayName(
 
 /**
  * The initials the avatar draws: first letters of the first and last name, else the first two
- * characters of the display name. Upper-casing comes first because it can lengthen a string
- * ("ﬁ" becomes "FI"): the result is then two characters the avatar draws unchanged.
+ * characters of the display name. Letters are taken whole (a character outside the Basic Multilingual
+ * Plane, or one with a combining mark, is never cut in half) and upper-cased before the result is
+ * cut to two, because upper-casing can lengthen a letter ("ﬁ" becomes "FI").
  */
 export function profileInitials(names: ProfileNames | undefined, username: string | null): string {
   const first = names?.firstName?.trim();
   const last = names?.lastName?.trim();
-  if (first && last) return (first[0] + last[0]).toUpperCase().slice(0, 2);
-  return profileDisplayName(names, username).toUpperCase().slice(0, 2);
+  if (first && last) return nxsInitials(nxsInitials(first, 1) + nxsInitials(last, 1), 2);
+  return nxsInitials(nxsInitials(profileDisplayName(names, username), 2), 2);
 }

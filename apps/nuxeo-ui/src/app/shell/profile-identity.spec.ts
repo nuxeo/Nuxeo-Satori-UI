@@ -39,4 +39,13 @@ describe('profileInitials', () => {
   it('stays at two characters when upper-casing lengthens a letter', () => {
     expect(profileInitials(undefined, 'ﬁsh')).toBe('FI');
   });
+
+  it('keeps a character outside the Basic Multilingual Plane whole', () => {
+    expect(profileInitials({ firstName: '𠮷', lastName: '田' }, 'x')).toBe('𠮷田');
+    expect(profileInitials(undefined, '𠮷田')).toBe('𠮷田');
+  });
+
+  it('keeps a combining mark with its letter', () => {
+    expect(profileInitials({ firstName: 'émile', lastName: 'Zola' }, 'x')).toBe('ÉZ');
+  });
 });
