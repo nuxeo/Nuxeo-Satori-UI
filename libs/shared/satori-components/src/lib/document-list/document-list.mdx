@@ -29,6 +29,19 @@ documents the server pages.
   where it is registered and the built-in one where it is not.
 - **Drop files on it.** With `dropEnabled`, files dragged from the computer are reported with
   `filesDropped`; a drag of text or a link is left alone.
+- **Icons by file type.** A file's icon goes by the extension of its stored file (PDF, Word, Excel,
+  PowerPoint, images, video, audio, archives, text). An extension Satori has no icon for shows a
+  dashed page in the error colour, titled "No Satori icon for this file type", on purpose.
+- **An active row.** With `activeRow`, a click on a row marks it while nothing is checked, focus
+  carries the mark along, and checking a row, a click on blank space or Escape clears it. The name
+  still opens the row. `rowFocused` says which row has focus, for a preview.
+- **Folder names and AI suggestions.** `folderOpens` makes a folder's name text where the page cannot
+  open it; `aiSuggestions` puts a sparkle on a row whose file has suggestions to review.
+- **A Selection scope menu.** With more than one page the header offers "Select this page" and, when
+  the page passes `selectAllItems`, "Select all items", with a message and Clear selection above
+  the rows. With one page the header checkbox is "Select all".
+- **Skip to pagination.** A button before the rows, out of sight until it has focus, moves focus to
+  the pager.
 
 ## Demo showcase
 
@@ -124,6 +137,22 @@ recorded in the Actions panel.
 ### With a selection
 
 <Canvas of={DocumentListStories.WithASelection} />
+
+### Selection across pages
+
+<Canvas of={DocumentListStories.SelectionAcrossPages} />
+
+### The active row
+
+<Canvas of={DocumentListStories.ActiveRow} />
+
+### File type icons
+
+<Canvas of={DocumentListStories.FileTypeIcons} />
+
+### Folder links and AI suggestions
+
+<Canvas of={DocumentListStories.FolderLinksAndAiSuggestions} />
 
 ### The keyboard
 

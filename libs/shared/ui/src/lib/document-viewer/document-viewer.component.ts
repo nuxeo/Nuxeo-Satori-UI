@@ -21,9 +21,13 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
   NXS_STORYBOARD_ID,
+  NXS_VIEWER_ZOOM_MAX,
+  NXS_VIEWER_ZOOM_MIN,
   NxsStoryboardComponent,
   NxsSpinnerComponent,
   nxsFormatTimecode,
+  nxsViewerZoomIn,
+  nxsViewerZoomOut,
   type NxsStoryboardItem,
 } from '@nuxeo/satori-platform/components';
 
@@ -377,7 +381,15 @@ export class DocumentViewerComponent {
       .map(([key, labelKey]) => ({ labelKey, value: data[key]! }));
   });
 
+  /**
+   * The image's scale, 1 for 100%. Zoom in and Zoom out walk the same steps as the full-screen
+   * viewer's controls bar (`nxsViewerZoomIn`/`Out`: 25, 50, 75, 100, 125, 150, 200, 300 and 400%),
+   * so the two never disagree on how far a picture zooms or by how much.
+   */
   readonly zoom = signal(1);
+  /** Whether a step is left in each direction. At a limit the button is disabled but focusable. */
+  readonly canZoomIn = computed(() => this.percent() < NXS_VIEWER_ZOOM_MAX);
+  readonly canZoomOut = computed(() => this.percent() > NXS_VIEWER_ZOOM_MIN);
   readonly rotation = signal(0);
   readonly fitMode = signal<'width' | 'real'>('width');
 
@@ -386,11 +398,16 @@ export class DocumentViewerComponent {
   readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoPlayer');
 
   zoomIn(): void {
-    this.zoom.update((z) => Math.min(z + 0.25, 5));
+    this.zoom.set(nxsViewerZoomIn(this.percent()) / 100);
   }
 
   zoomOut(): void {
-    this.zoom.update((z) => Math.max(z - 0.25, 0.25));
+    this.zoom.set(nxsViewerZoomOut(this.percent()) / 100);
+  }
+
+  /** The zoom as a whole percent, the unit the shared steps use. */
+  private percent(): number {
+    return Math.round(this.zoom() * 100);
   }
 
   toggleFit(): void {

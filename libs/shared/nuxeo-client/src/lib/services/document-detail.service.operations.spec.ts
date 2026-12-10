@@ -519,6 +519,19 @@ describe('DocumentDetailService', () => {
       expect((await pending).map((d) => d.uid)).toEqual(['a', 'c']);
     });
 
+    it('keeps at most six trash requests in flight, whatever the size of the selection', async () => {
+      const uids = Array.from({ length: 10 }, (_, i) => `d${i}`);
+      const pending = firstValueFrom(service.trashDocuments(uids));
+      const first = httpMock.match('/nuxeo/api/v1/automation/Document.Trash');
+      expect(first).toHaveLength(6);
+      first.forEach((req, i) => req.flush(doc({ uid: uids[i] })));
+      const rest = httpMock.match('/nuxeo/api/v1/automation/Document.Trash');
+      expect(rest).toHaveLength(4);
+      rest.forEach((req, i) => req.flush(doc({ uid: uids[6 + i] })));
+
+      expect(await pending).toHaveLength(10);
+    });
+
     it('returns an empty list when every document in the selection failed', async () => {
       const pending = firstValueFrom(service.trashDocuments(['a', 'b']));
       for (const req of httpMock.match('/nuxeo/api/v1/automation/Document.Trash')) {

@@ -10,10 +10,10 @@ The layout, elevation, motion and stacking values from the Nuxeo UX design guide
 Satori already emits the guide's colour roles (`--mat-sys-*`, `--sat-sys-*`) with identical light and dark
 values, so use those. Two guide names map to existing tokens:
 
-| Guide name | Use |
-|---|---|
+| Guide name                          | Use                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
 | `--search-hit`, `--search-hit-text` | `--nxs-search-hit`, `--nxs-search-hit-text` (`apps/nuxeo-ui/src/styles.scss`) |
-| `--sat-sys-surface-loud` | `--sat-sys-inverse-surface-loud` |
+| `--sat-sys-surface-loud`            | `--sat-sys-inverse-surface-loud`                                              |
 
 Do not copy the guide's `tokens.css`. Its `:root` rules lose to Satori's `html[data-app-theme]` selectors and
 would add a second dark-mode mechanism.

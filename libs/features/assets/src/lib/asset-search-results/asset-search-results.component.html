@@ -132,36 +132,51 @@
       <div class="list-wrapper">
         <!-- Column picker panel -->
         @if (columnPanelOpen()) {
-          <button
-            type="button"
-            class="col-panel-backdrop"
-            [attr.aria-label]="'assets.asset-search-results.close-column-picker' | translate"
-            (click)="closeColumnPanel()"
-            (keydown.escape)="closeColumnPanel()"
-          ></button>
-          <div class="col-panel">
-            <p class="col-panel-title">
-              {{ 'assets.asset-search-results.column-settings' | translate }}
-            </p>
-            <div class="col-panel-list">
-              @for (col of columnsForPanel; track col.key) {
-                <mat-checkbox
-                  class="col-panel-option"
-                  [checked]="isPendingColumn(col.key)"
-                  (change)="togglePendingColumn(col.key)"
-                  >{{ col | descriptorLabel }}</mat-checkbox
-                >
-              }
-            </div>
-            <div class="col-panel-actions">
-              <button mat-button (click)="resetColumns()">
-                {{ 'assets.asset-search-results.reset' | translate }}
-              </button>
-              <button mat-flat-button color="primary" (click)="applyColumns()">
-                {{ 'assets.asset-search-results.done' | translate }}
-              </button>
-            </div>
-          </div>
+          <ng-template
+            cdkConnectedOverlay
+            [cdkConnectedOverlayOrigin]="columnPanelOrigin"
+            [cdkConnectedOverlayOpen]="true"
+            [cdkConnectedOverlayDisableClose]="true"
+            [cdkConnectedOverlayHasBackdrop]="true"
+            cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+            (backdropClick)="closeColumnPanel()"
+            [cdkConnectedOverlayPositions]="columnPanelPositions"
+            [cdkConnectedOverlayPush]="true"
+            [cdkConnectedOverlayViewportMargin]="12"
+          >
+            <dialog
+              open
+              class="col-panel"
+              aria-modal="true"
+              [attr.aria-label]="'assets.asset-search-results.column-settings' | translate"
+              tabindex="-1"
+              cdkTrapFocus
+              [cdkTrapFocusAutoCapture]="true"
+              (keydown.escape)="onColumnPanelEscape($event)"
+            >
+              <p class="col-panel-title">
+                {{ 'assets.asset-search-results.column-settings' | translate }}
+              </p>
+              <div class="col-panel-list">
+                @for (col of columnsForPanel; track col.key) {
+                  <mat-checkbox
+                    class="col-panel-option"
+                    [checked]="isPendingColumn(col.key)"
+                    (change)="togglePendingColumn(col.key)"
+                    >{{ col | descriptorLabel }}</mat-checkbox
+                  >
+                }
+              </div>
+              <div class="col-panel-actions">
+                <button mat-button (click)="resetColumns()">
+                  {{ 'assets.asset-search-results.reset' | translate }}
+                </button>
+                <button mat-flat-button color="primary" (click)="applyColumns()">
+                  {{ 'assets.asset-search-results.done' | translate }}
+                </button>
+              </div>
+            </dialog>
+          </ng-template>
         }
 
         <div class="asset-list">
@@ -193,6 +208,8 @@
             <span class="col-gear">
               <button
                 mat-icon-button
+                cdkOverlayOrigin
+                #columnPanelOrigin="cdkOverlayOrigin"
                 class="gear-btn"
                 [matTooltip]="'assets.asset-search-results.manage-columns' | translate"
                 [attr.aria-label]="'assets.asset-search-results.manage-columns' | translate"

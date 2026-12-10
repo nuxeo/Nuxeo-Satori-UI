@@ -1,0 +1,111 @@
+// Sizes from the UX guide's viewer toolbar and the prototype (`.pv-toolbar`, `.pv-field`). Where
+// the bar sits over the stage is the viewer shell's job, not this component's.
+:host {
+  display: inline-block;
+  max-inline-size: 100%;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface);
+}
+
+.nxs-viewer-controls__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  block-size: 56px;
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: var(--nxs-radius-menu);
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--nxs-shadow-menu);
+}
+
+.nxs-viewer-controls__bar .mat-mdc-icon-button {
+  flex: none;
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  --mat-icon-button-state-layer-size: 32px;
+  // Material centres a 48px touch target on each icon button. With 32px buttons 4px apart (2px
+  // when narrow), each target reaches into its neighbours, so a click near one button's edge
+  // pressed the next one. The bar's target is the button itself.
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  --mat-icon-button-touch-target-size: 32px;
+  inline-size: 32px;
+  block-size: 32px;
+  // The 24px icon centred in the 32px button, 4px on every side, as the prototype draws it. Without
+  // Material's padding the button laid its inline-block icon on a text line, 1px from the top and 7px
+  // from the bottom.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+// A toggle that is on (Page thumbnails open, Full screen on) shows it, as the prototype's viewer does.
+.nxs-viewer-controls__bar .mat-mdc-icon-button[aria-pressed='true'] {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.nxs-viewer-controls__separator {
+  flex: none;
+  inline-size: 1px;
+  block-size: 32px;
+  margin-inline: 4px;
+  background: var(--mat-sys-outline-variant);
+}
+
+.nxs-viewer-controls__label,
+.nxs-viewer-controls__of {
+  flex: none;
+  padding-inline: 4px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.nxs-viewer-controls__field {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 48px;
+  block-size: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+
+  // A text field shows its ring however it was focused. The standalone `:focus` twin is what
+  // IBM Equal Access reads (AGENTS/08, pattern 17).
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset-inset);
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: var(--nxs-focus-ring-offset-inset);
+  }
+}
+
+.nxs-viewer-controls__zoom {
+  inline-size: 64px;
+  margin-inline: 4px;
+}
+
+// The prototype's narrow layout: "Showing", "of N" and the separators go, the controls stay. The
+// words are decoration (the page field's own name carries the page count), so hiding them loses
+// nothing for a screen reader. Full screen also goes: on a phone-sized window the viewer already
+// fills the screen. 720px is the prototype's and the UX guide's phone width ("720px or less").
+@media (max-width: 720px) {
+  .nxs-viewer-controls__bar {
+    gap: 2px;
+  }
+
+  .nxs-viewer-controls__label,
+  .nxs-viewer-controls__of,
+  .nxs-viewer-controls__separator,
+  .nxs-viewer-controls__fullscreen {
+    display: none;
+  }
+}

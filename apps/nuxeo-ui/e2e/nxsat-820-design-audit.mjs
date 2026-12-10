@@ -190,6 +190,10 @@ async function installFixture(context, result) {
         isAdministrator,
         groups: isAdministrator ? ['administrators'] : [],
       };
+    else if (url.pathname.includes('/search/pp/assets_search/execute'))
+      body = { entries: docs.slice(0, 2), resultsCount: 2, aggregations: {} };
+    else if (url.pathname.includes('/search/pp/default_content_collection/execute'))
+      body = { entries: docs.slice(0, 1), resultsCount: 1 };
     else if (url.pathname.includes('/search/pp/default_search/execute')) {
       const size = Number(url.searchParams.get('pageSize') ?? 40),
         pageIndex = Number(url.searchParams.get('currentPageIndex') ?? 0);
@@ -271,6 +275,16 @@ async function installFixture(context, result) {
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#e6e9ef"/><path d="M24 16h24l10 10v38H24z" fill="#fff" stroke="#657080"/><path d="M30 38h22M30 46h22M30 54h15" stroke="#657080"/></svg>',
       });
+    else if (url.pathname.endsWith('/id/audit-collection'))
+      body = {
+        uid: 'audit-collection',
+        title: 'Quarterly invoices',
+        type: 'Collection',
+        path: '/default-domain/Quarterly invoices',
+        facets: ['Collection'],
+        properties: { 'dc:title': 'Quarterly invoices', 'collection:documentIds': ['audit-doc-1'] },
+        contextParameters: { permissions: ['Read', 'WriteProperties'] },
+      };
     else if (/\/id\//.test(url.pathname))
       body = docs.find((doc) => url.pathname.endsWith(doc.uid)) ?? docs[0];
     await route.fulfill({
@@ -349,6 +363,8 @@ try {
         });
         await page.goto(`${baseURL}/#/search`, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.locator('.search-workspace').waitFor({ timeout: 60000 });
+        // Search opens empty until it runs, as in the prototype: Enter in the header runs it.
+        await page.locator('#global-header-search-input').press('Enter');
         await page
           .locator('.list-row, .result-grid .card-outlet, .simple-list-item')
           .first()
@@ -457,6 +473,307 @@ try {
             );
           }
           result.identityVerified = mode === 'live';
+          result.status = 'passed';
+          continue;
+        }
+        if (only === 'navigation-layout') {
+          const mobile = width <= 675;
+          const panel = page.locator('.sat-platform-nav-panel');
+          const main = page.locator('#main-content');
+          const toggle = page.locator('#sat-platform-nav-title-icon');
+          const mobileToggle = page.locator('[satAppHeaderPlatformNavMobileTrigger]');
+          const expanded = page.locator('.sat-platform-nav-panel-expanded');
+          const settle = async () => {
+            await page.evaluate(async () => {
+              await Promise.allSettled(
+                document
+                  .getAnimations()
+                  .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+                  .map((a) => a.finished),
+              );
+            });
+            await frames(page);
+          };
+          const open = async () => {
+            await (mobile ? mobileToggle : toggle).click();
+            await expanded.waitFor();
+            await settle();
+          };
+          const measure = async () => ({
+            main: await main.boundingBox(),
+            panel: await panel.boundingBox(),
+            pointerEvents: await main.evaluate((el) => getComputedStyle(el).pointerEvents),
+            backdropVisible: await page.locator('.sat-platform-nav-backdrop').isVisible(),
+          });
+          result.collapsedNavigation = await measure();
+          await open();
+          result.expandedNavigation = await measure();
+          const before = result.collapsedNavigation;
+          const after = result.expandedNavigation;
+          check(after.panel.width === 308, 'Native expanded width changed');
+          check(
+            after.main.x === (mobile ? 0 : after.panel.x + after.panel.width),
+            'Workspace does not meet the desktop push/mobile overlay contract',
+          );
+          check(
+            after.pointerEvents === (mobile ? 'none' : 'auto'),
+            'Workspace interactivity is incorrect',
+          );
+          check(after.backdropVisible === mobile, 'Backdrop must appear only on mobile');
+          check(mobile || after.main.width < before.main.width, 'Desktop workspace did not shrink');
+          await toggle.evaluate((el) => el.blur());
+          await page.mouse.move(width - 12, height - 12);
+          await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+          result.screenshots.push(
+            await screenshot(page, id + '-navigation-push-or-overlay', false, 'allow'),
+          );
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          check(
+            (await main.evaluate((el) => getComputedStyle(el).transitionDuration)) === '0s',
+            'Workspace movement ignores reduced motion',
+          );
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+          if (width === 1440) {
+            await page.setViewportSize({ width: 390, height });
+            await settle();
+            const phone = await measure();
+            check(
+              phone.main.x === 0 && phone.backdropVisible,
+              'Resize did not activate the mobile overlay',
+            );
+            await page.setViewportSize({ width, height });
+            await settle();
+            const desktop = await measure();
+            check(
+              desktop.main.x === 308 && !desktop.backdropVisible,
+              'Resize did not restore desktop push layout',
+            );
+          }
+          if (!mobile) {
+            const columnsButton = page.getByRole('button', { name: 'Manage columns', exact: true });
+            await columnsButton.click();
+            const picker = page.locator('nxs-column-picker [role="dialog"]');
+            await picker.waitFor({ state: 'visible' });
+            await page.keyboard.press('Escape');
+            await picker.waitFor({ state: 'hidden' });
+            check((await expanded.count()) === 1, 'Closing column picker also closed navigation');
+            check(
+              await columnsButton.evaluate((el) => el === document.activeElement),
+              'Column picker Escape did not restore focus to its opener',
+            );
+            const actions = page.locator('.header-search-actions');
+            const settings = page.locator('.header-settings-menu-button');
+            const actionBounds = await actions.boundingBox();
+            const settingsBounds = await settings.boundingBox();
+            check(
+              actionBounds.x + actionBounds.width <= width &&
+                (actionBounds.x + actionBounds.width <= settingsBounds.x ||
+                  actionBounds.y >= settingsBounds.y + settingsBounds.height),
+              'Search actions overlap settings or overflow the viewport',
+            );
+            await page.locator('.header-search input').fill('navigation regression');
+            await actions.getByRole('button', { name: 'Search', exact: true }).click();
+            await actions.getByRole('button', { name: 'Clear', exact: true }).click();
+            check(
+              (await page.locator('.header-search input').inputValue()) === '',
+              'Clear did not clear keywords',
+            );
+            await settings.click();
+            await page.getByRole('menu').waitFor({ state: 'visible' });
+            await page.keyboard.press('Escape');
+            await page.getByRole('menu').waitFor({ state: 'hidden' });
+            await page.locator('.filter-trigger').first().click();
+            check(
+              await page.locator('dialog.filter-panel').isVisible(),
+              'Desktop content is blocked by navigation',
+            );
+            await page.keyboard.press('Escape');
+            await page.locator('dialog.filter-panel').waitFor({ state: 'hidden' });
+            check((await expanded.count()) === 1, 'Closing a filter also closed navigation');
+          } else {
+            await page.mouse.click(width - 12, 450);
+            check((await expanded.count()) === 0, 'Mobile backdrop did not dismiss navigation');
+            await open();
+          }
+          await toggle.focus();
+          await page.keyboard.press('Escape');
+          check((await expanded.count()) === 0, 'Escape did not close navigation');
+          check(
+            await (mobile ? mobileToggle : toggle).evaluate((el) => el === document.activeElement),
+            'Escape did not restore focus to the visible trigger',
+          );
+          await settle();
+          result.screenshots.push(
+            await screenshot(page, id + '-navigation-escape-closed', false, 'allow'),
+          );
+          await open();
+          if (!mobile) {
+            const keyword = page.locator('.header-search input');
+            await keyword.focus();
+            await keyword.dispatchEvent('keydown', {
+              key: 'Escape',
+              code: 'Escape',
+              isComposing: true,
+              bubbles: true,
+            });
+            check((await expanded.count()) === 1, 'IME Escape closed navigation');
+            check(new URL(page.url()).hash.startsWith('#/search'), 'IME Escape left Search');
+            await keyword.press('Escape');
+            check((await expanded.count()) === 0, 'Keyword Escape did not close navigation');
+            check(
+              new URL(page.url()).hash.startsWith('#/search'),
+              'Navigation Escape also left Search',
+            );
+            await open();
+          }
+          await page.locator('[data-nav-id="app.navbar.dashboard"]').click();
+          await page.waitForURL('**/#/dashboard');
+          check((await expanded.count()) === 0, 'Navigation selection did not collapse the panel');
+          result.checks.push(
+            'Desktop content reflows and stays interactive; mobile backdrop retained; Escape restores focus; filter/Search Escape remains separate; Dashboard navigation works.',
+          );
+          if (!mobile) {
+            await page.goto(baseURL + '/#/collections/audit-collection');
+            const rename = page.getByRole('button', { name: 'Rename collection', exact: true });
+            await rename.waitFor({ state: 'visible' });
+            await open();
+            await rename.click();
+            const name = page.locator('lib-collection-title input[name="name"]');
+            await name.fill('Unsaved collection name');
+            for (const label of ['Save name', 'Cancel renaming']) {
+              const control = page.getByRole('button', { name: label, exact: true });
+              await control.click({ trial: true });
+            }
+            const editorBounds = await page.locator('lib-collection-title form').boundingBox();
+            const searchBounds = await page.locator('.header-search').boundingBox();
+            check(
+              editorBounds.x + editorBounds.width <= searchBounds.x ||
+                editorBounds.y + editorBounds.height <= searchBounds.y,
+              'Collection title editor overlaps global Search',
+            );
+            if (width === 676) {
+              result.screenshots.push(
+                await screenshot(page, id + '-collection-editing', false, 'allow'),
+              );
+            }
+            await name.press('Escape');
+            await name.waitFor({ state: 'hidden' });
+            await settle();
+            check(
+              (await expanded.count()) === 1,
+              'Collection rename Escape also closed navigation',
+            );
+            check(
+              await rename.evaluate((el) => el === document.activeElement),
+              'Rename cancellation lost pencil focus',
+            );
+            check(
+              (await page.locator('lib-collection-title').innerText()).includes(
+                'Quarterly invoices',
+              ),
+              'Cancel changed the collection title',
+            );
+            check(
+              !result.fixtureRequests.some((request) => request.method === 'PUT'),
+              'Cancel sent a document update',
+            );
+            result.screenshots.push(
+              await screenshot(page, id + '-collection-escape', false, 'allow'),
+            );
+            result.checks.push(
+              'Collection rename Escape cancels without saving, preserves expanded navigation and restores pencil focus.',
+            );
+          }
+          if (!mobile) {
+            await page.goto(baseURL + '/#/documents');
+            await page.getByRole('button', { name: 'Table view', exact: true }).click();
+            const columns = page.getByRole('button', { name: 'Manage columns', exact: true });
+            await columns.waitFor({ state: 'visible' });
+            if ((await expanded.count()) === 0) await open();
+            const headers = await page.locator('.list-header').innerText();
+            for (const selector of [
+              'input[type="checkbox"]',
+              '.col-panel-actions button:first-child',
+              '.col-panel-actions button:last-child',
+            ]) {
+              await columns.click();
+              const panel = page.locator('.col-panel');
+              await panel.waitFor({ state: 'visible' });
+              await page.waitForFunction(() =>
+                document.querySelector('.col-panel')?.contains(document.activeElement),
+              );
+              if (selector === 'input[type="checkbox"]') {
+                for (const kind of ['consumed', 'composition']) {
+                  await panel
+                    .locator('input[type="checkbox"]')
+                    .first()
+                    .evaluate((el, kind) => {
+                      const event = new KeyboardEvent('keydown', {
+                        key: 'Escape',
+                        code: 'Escape',
+                        keyCode: 27,
+                        bubbles: true,
+                        cancelable: true,
+                        isComposing: kind === 'composition',
+                      });
+                      if (kind === 'consumed') event.preventDefault();
+                      el.dispatchEvent(event);
+                    }, kind);
+                  await settle();
+                  check(
+                    await panel.isVisible(),
+                    'Guarded Assets Escape detached the picker: ' + kind,
+                  );
+                  check((await expanded.count()) === 1, 'Guarded Assets Escape closed navigation');
+                }
+              }
+              await panel.locator('.col-panel-actions button').last().focus();
+              await page.keyboard.press('Tab');
+              check(
+                await panel.evaluate((el) => el.contains(document.activeElement)),
+                'Tab escaped the Assets picker',
+              );
+              await page.keyboard.press('Shift+Tab');
+              check(
+                await panel.evaluate((el) => el.contains(document.activeElement)),
+                'Shift+Tab escaped the Assets picker',
+              );
+              if (width === 676 && selector === 'input[type="checkbox"]') {
+                result.screenshots.push(
+                  await screenshot(page, id + '-assets-picker-open', false, 'allow'),
+                );
+              }
+              await panel.locator('input[type="checkbox"]').first().click();
+              await panel.locator(selector).first().press('Escape');
+              await panel.waitFor({ state: 'hidden' });
+              check((await expanded.count()) === 1, 'Assets picker Escape also closed navigation');
+              check(
+                await columns.evaluate((el) => el === document.activeElement),
+                'Assets picker lost opener focus',
+              );
+              check(
+                (await page.locator('.list-header').innerText()) === headers,
+                'Assets picker Escape applied pending columns',
+              );
+            }
+            await columns.click();
+            await page.locator('.col-panel').waitFor({ state: 'visible' });
+            await page.locator('.cdk-overlay-backdrop').waitFor({ state: 'visible' });
+            await page.mouse.click(5, 5);
+            await page.locator('.col-panel').waitFor({ state: 'hidden' });
+            check((await expanded.count()) === 1, 'Assets backdrop click also closed navigation');
+            check(
+              await columns.evaluate((el) => el === document.activeElement),
+              'Assets backdrop dismissal lost opener focus',
+            );
+            result.screenshots.push(
+              await screenshot(page, id + '-assets-picker-escape', false, 'allow'),
+            );
+            result.checks.push(
+              'Assets picker checkbox/Reset/Done Escape discards pending columns, restores opener focus and leaves desktop navigation expanded.',
+            );
+          }
+          check(result.pageErrors.length === 0, 'Browser renderer error during navigation audit');
           result.status = 'passed';
           continue;
         }
@@ -723,31 +1040,23 @@ try {
           continue;
         }
         if (only === 'suggestions') {
+          // The header has no type-ahead: typing must neither query suggestions nor open a list.
+          const suggestionRequests = [];
+          const onRequest = (request) => {
+            if (/Suggesters|Suggestion/.test(new URL(request.url()).pathname)) {
+              suggestionRequests.push(request.url());
+            }
+          };
+          page.on('request', onRequest);
           await page.locator('#global-header-search-input').fill('invoice');
-          await page.locator('.header-search-option').nth(3).waitFor({ timeout: 60000 });
+          await page.waitForTimeout(1000);
           await frames(page);
-          result.suggestionHitTests = await page
-            .locator('.header-search-option')
-            .evaluateAll((options) =>
-              options.slice(0, 4).map((option) => {
-                const rect = option.getBoundingClientRect(),
-                  x = rect.x + rect.width / 2,
-                  y = rect.y + rect.height / 2;
-                const top = document.elementFromPoint(x, y);
-                return {
-                  x,
-                  y,
-                  hit: option.contains(top),
-                  topTag: top?.tagName,
-                  topClass: top?.className,
-                };
-              }),
-            );
-          result.screenshots.push(await screenshot(page, `${id}-suggestions`));
-          check(
-            result.suggestionHitTests.every((test) => test.hit),
-            'Search suggestions paint behind overlapping UI',
-          );
+          page.off('request', onRequest);
+          result.suggestionRequests = suggestionRequests;
+          result.dropdownCount = await page.locator('.header-search-dropdown').count();
+          result.screenshots.push(await screenshot(page, `${id}-no-suggestions`));
+          check(suggestionRequests.length === 0, 'Typing in header search sent a suggestion query');
+          check(result.dropdownCount === 0, 'Typing in header search opened a suggestion list');
           result.status = 'passed';
           continue;
         }
@@ -947,10 +1256,11 @@ try {
         await viewButtons.nth(1).click();
         const selection = page.locator('.list-header .col-checkbox button');
         await selection.click();
-        await page.getByRole('menuitem', { name: 'Select this page', exact: true }).click();
+        // The scope menu's items carry their counts ("3 results · Page 1 of 3") after the label.
+        await page.getByRole('menuitem', { name: /^Select this page\b/ }).click();
         await page.locator('.list-row.selected').first().waitFor();
-        await selection.click();
-        await page.getByRole('menuitem', { name: 'Clear selection', exact: true }).click();
+        // Clear selection sits beside the line above the list, as in the prototype.
+        await page.locator('.results-clear').click();
         await page.waitForFunction(
           () => document.querySelectorAll('.list-row.selected').length === 0,
         );

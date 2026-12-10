@@ -10,7 +10,7 @@ import {
   type TrashSearchParams,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { TranslateService } from '@ngx-translate/core';
-import { Subject, of, throwError, type Observable } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import { NxsConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
@@ -54,6 +54,7 @@ function page(docs: NuxeoDocument[], resultsCount = docs.length): NuxeoDocumentL
 
 /** Accessor for the component's protected members, which only its template uses. */
 type Internals = {
+  selectEveryItem(): Observable<readonly string[]>;
   restore(docs: readonly NuxeoDocument[]): void;
   purge(docs: readonly NuxeoDocument[]): void;
   onRowAction(event: NxsDocumentListRowAction): void;
@@ -494,6 +495,72 @@ describe('NxsTrashListComponent', () => {
       }
     });
 
+    it('shows a trashed folder’s name as plain text, and a trashed file’s as a link', async () => {
+      searchTrash.mockReturnValue(
+        of(page([doc(1, { type: 'Folder', title: 'Old folder' }), doc(2, { title: 'Old note' })])),
+      );
+      await create();
+
+      const rows = el().querySelectorAll('tr.nxs-document-list__row');
+      expect(rows[0].querySelector('.nxs-document-list__open')).toBeNull();
+      expect(rows[0].textContent).toContain('Old folder');
+      expect(rows[1].querySelector('.nxs-document-list__open')?.textContent).toContain('Old note');
+    });
+
+    it('checks and unchecks only this page from the card view’s select-all, keeping other pages', async () => {
+      await create();
+      internals().setSelected('uid-other-page', true);
+      internals().toggleAll(true);
+      expect(internals().selectedIds()).toEqual(['uid-other-page', 'uid-1', 'uid-2', 'uid-3']);
+
+      internals().toggleAll(false);
+      expect(internals().selectedIds()).toEqual(['uid-other-page']);
+    });
+
+    it('keeps reading Select all items when the user moves to another page of the same results', async () => {
+      await create();
+      const first = new Subject<NuxeoDocumentList>();
+      searchTrash.mockReturnValue(first);
+      const ids: string[][] = [];
+      const errors: unknown[] = [];
+      internals()
+        .selectEveryItem()
+        .subscribe({ next: (value) => ids.push([...value]), error: (e) => errors.push(e) });
+
+      internals().goToPage(1);
+      await render();
+      searchTrash.mockReturnValue(of(page([doc(2)])));
+      first.next({ ...page([doc(1)]), isNextPageAvailable: true });
+      first.complete();
+
+      expect(errors).toEqual([]);
+      expect(ids).toEqual([['uid-1', 'uid-2']]);
+    });
+
+    it('keeps the count and Clear selection in its own bar in the grid view', async () => {
+      searchTrash.mockReturnValue(of({ ...page([doc(1), doc(2)]), isNextPageAvailable: true }));
+      await create();
+      internals().setSelected('uid-1', true);
+      await render();
+      expect(el().querySelector('.nxs-trash-list__selection-count')).toBeNull();
+
+      internals().setView('grid');
+      await render();
+      expect(el().querySelector('.nxs-trash-list__selection-count')).not.toBeNull();
+      expect(el().querySelector('.nxs-trash-list__selection button')).not.toBeNull();
+    });
+
+    it('leaves a document it just restored out of Select all items', async () => {
+      await create();
+      internals().restore([doc(2)]);
+      await render();
+
+      searchTrash.mockReturnValue(of(page([doc(1), doc(2), doc(3)])));
+      const ids = await firstValueFrom(internals().selectEveryItem());
+
+      expect(ids).toEqual(['uid-1', 'uid-3']);
+    });
+
     it('reports a refused restore and keeps the document listed', async () => {
       restoreDocument.mockReturnValue(throwError(() => ({ status: 403 })));
       await create();
@@ -614,7 +681,7 @@ describe('NxsTrashListComponent', () => {
   });
 
   describe('selection', () => {
-    it('clears, selects the page and drops ids no longer on the page', async () => {
+    it('clears, selects the page and keeps ids that are on other pages', async () => {
       await create();
       internals().toggleAll(true);
       expect(internals().selectedIds()).toEqual(['uid-1', 'uid-2', 'uid-3']);
@@ -626,7 +693,8 @@ describe('NxsTrashListComponent', () => {
       searchTrash.mockReturnValue(of(page([doc(3)])));
       fixture.componentInstance.reload();
       await render();
-      expect(internals().selectedIds()).toEqual(['uid-3']);
+      // A new page keeps the selection: it reaches across pages.
+      expect(internals().selectedIds()).toEqual(['uid-2', 'uid-3']);
 
       await render();
       (el().querySelector('.nxs-trash-list__selection button') as HTMLButtonElement).click();
@@ -806,7 +874,10 @@ describe('NxsTrashListComponent', () => {
       const opened: string[] = [];
       await create({ openHandler: (d: NuxeoDocument) => opened.push(d.uid) });
       expect(el().querySelector('table')?.getAttribute('aria-label')).toBe('Trashed documents');
-      (el().querySelector('tr.nxs-document-list__row') as HTMLElement).click();
+      // The active row is on: a click on the row marks it, and the name opens it.
+      (
+        el().querySelector('tr.nxs-document-list__row .nxs-document-list__open') as HTMLElement
+      ).click();
       expect(opened).toEqual(['uid-1']);
     });
 
@@ -840,7 +911,7 @@ describe('NxsTrashListComponent', () => {
         internals()
           .columns()
           .map((c) => c.key),
-      ).toEqual(['title', 'type', 'modified', 'lastContributor']);
+      ).toEqual(['title', 'modified', 'size']);
       (el().querySelector('.nxs-trash-list__columns') as HTMLButtonElement).click();
       await render();
       expect(el().querySelector('nxs-column-picker')).not.toBeNull();
@@ -887,8 +958,8 @@ describe('NxsTrashListComponent', () => {
         0xef, 0xbb, 0xbf,
       ]);
       expect(text.split('\r\n')).toEqual([
-        '"Title","Type","Modified","Last contributor"',
-        '"Say ""hi""","Note","2026-11-01T10:00:00.000Z","jdoe"',
+        '"Name","Modified","Size"',
+        '"Say ""hi""","2026-11-01T10:00:00.000Z",""',
       ]);
     });
 

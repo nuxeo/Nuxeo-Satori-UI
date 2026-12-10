@@ -1183,10 +1183,10 @@ accurate — only its ID, its element's selector and its slot name.
 
 ## 7. `documentList` — the packaged columns
 
-Twelve columns, registered by the application and resolved by browse. So `overrides` and
+Thirteen columns, registered by the application and resolved by browse. So `overrides` and
 `slots` entries here take effect on the rendered list.
 
-**Nine of the twelve ship `hiddenByDefault`.** That is not the same as `disabled`:
+**Ten of the thirteen ship `hiddenByDefault`.** That is not the same as `disabled`:
 a hidden column is still offered in the column picker, so a user can switch it on,
 whereas a `disabled` column is dropped from the resolved list and disappears from the
 picker too. Collapsing the two would make "hide by default" indistinguishable from
@@ -1194,10 +1194,11 @@ picker too. Collapsing the two would make "hide by default" indistinguishable fr
 
 | ID                                 | Label            | Field             | Order | Sortable | Hidden by default |
 | ---------------------------------- | ---------------- | ----------------- | ----- | -------- | ----------------- |
-| `app.documentList.title`           | Title            | `title`           | 10    | yes      | no                |
+| `app.documentList.title`           | Name             | `title`           | 10    | yes      | no                |
 | `app.documentList.type`            | Type             | `type`            | 20    | yes      | yes               |
 | `app.documentList.modified`        | Modified         | `modified`        | 30    | yes      | no                |
-| `app.documentList.lastContributor` | Last Contributor | `lastContributor` | 40    | yes      | no                |
+| `app.documentList.size`            | Size             | `size`            | 35    | no       | no                |
+| `app.documentList.lastContributor` | Last Contributor | `lastContributor` | 40    | yes      | yes               |
 | `app.documentList.state`           | State            | `state`           | 50    | yes      | yes               |
 | `app.documentList.version`         | Version          | `version`         | 60    | no       | yes               |
 | `app.documentList.created`         | Created          | `created`         | 70    | yes      | yes               |

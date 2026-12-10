@@ -727,9 +727,10 @@
       "lastcontributor": "Last Contributor",
       "modified": "Modified",
       "nature": "Nature",
+      "size": "Size",
       "state": "State",
       "subjects": "Subjects",
-      "title": "Title",
+      "title": "Name",
       "type": "Type",
       "version": "Version"
     },
@@ -1100,9 +1101,10 @@
     "document-list-last-contributor": "Last Contributor",
     "document-list-modified": "Modified",
     "document-list-nature": "Nature",
+    "document-list-size": "Size",
     "document-list-state": "State",
     "document-list-subjects": "Subjects",
-    "document-list-title": "Title",
+    "document-list-title": "Name",
     "document-list-type": "Type",
     "document-list-version": "Version"
   },
@@ -2059,16 +2061,36 @@
     },
     "document-list": {
       "actions": "Actions",
+      "ai-suggestions-one": "1 AI suggestion to review",
+      "ai-suggestions-other": "{{ count }} AI suggestions to review",
+      "clear-selection": "Clear selection",
       "drop": "Drop files to upload them here",
       "empty": "Nothing here yet",
       "keyboard-hint": "Arrow keys move between documents. Space selects, Shift extends the selection, Enter opens.",
       "keyboard-hint-no-selection": "Arrow keys move between documents. Enter opens.",
       "loading": "Loading documents",
+      "no-file-icon": "No Satori icon for this file type",
       "row-actions": "Actions for {{ name }}",
       "row-name-repeated": "{{ name }} ({{ index }} of {{ count }})",
+      "scope-all": "Select all items",
+      "scope-all-detail": "{{ total }} items · All {{ pages }} pages",
+      "scope-note": "The checkbox selects this page only.",
+      "scope-page": "Select this page",
+      "scope-page-detail": "{{ count }} items · Page {{ page }} of {{ pages }}",
+      "scope-page-detail-open": "{{ count }} items · Page {{ page }}",
       "select": "Select {{ name }}",
-      "select-page": "Select all on this page",
+      "select-all": "Select all",
+      "select-all-failed": "Could not select all items. Try again.",
+      "select-all-too-many": "There are too many items to select at once. Narrow the list with a filter and try again.",
+      "select-page": "Select this page",
+      "selected-all": "All {{ count }} items selected across {{ pages }} pages.",
+      "selected-n-one": "1 item selected.",
+      "selected-n-other": "{{ count }} items selected.",
+      "selected-page-one": "1 item selected on this page (Page {{ page }} of {{ pages }}).",
+      "selected-page-other": "{{ count }} items selected on this page (Page {{ page }} of {{ pages }}).",
       "selection": "Selection",
+      "selection-scope": "Selection scope",
+      "skip-to-pagination": "Skip to pagination",
       "sort-by": "Sort by {{ column }}",
       "sort-cleared": "Sort cleared, showing the default order",
       "sorted-ascending": "Sorted by {{ column }}, ascending",
@@ -2744,8 +2766,9 @@
     },
     "trash-list": {
       "column": {
-        "title": "Title",
+        "title": "Name",
         "type": "Type",
+        "size": "Size",
         "modified": "Modified",
         "last-contributor": "Last contributor",
         "created": "Created",
@@ -2812,6 +2835,23 @@
       "reset": "Reset",
       "save-as": "Save as",
       "search": "Search"
+    },
+    "viewer-controls": {
+      "label": "Viewer controls",
+      "thumbnails": "Page thumbnails",
+      "previous-page": "Previous page",
+      "next-page": "Next page",
+      "showing": "Showing",
+      "page-number": "Page number, of {{ count }}",
+      "of-pages": "of {{ count }}",
+      "zoom": "Zoom",
+      "zoom-in": "Zoom in",
+      "zoom-out": "Zoom out",
+      "rotate-page": "Rotate this page",
+      "rotate-pages": "Rotate {{ count }} selected pages",
+      "rotate-selected-page": "Rotate the selected page",
+      "full-screen": "Full screen",
+      "exit-full-screen": "Exit full screen"
     }
   },
   "search": {
@@ -2829,7 +2869,9 @@
       "state": "State",
       "subjects": "Subjects",
       "type": "Type",
-      "version": "Version"
+      "version": "Version",
+      "label": "Label",
+      "size": "Size"
     },
     "filter": {
       "last-month": "Last month",
@@ -2895,7 +2937,9 @@
       "share": "Share",
       "state": "State",
       "table-view": "Table view",
-      "title": "Title"
+      "title": "Title",
+      "no-results-hint": "No results match your keywords and filters. Try fewer keywords or reset the filters.",
+      "not-searched": "Enter a keyword and apply filters to show search results."
     },
     "search-filters": "Search Filters",
     "search-filters-drawer": {
@@ -2963,7 +3007,24 @@
       "clear-selection": "Clear selection",
       "selection-failed": "Could not select all results. Please try again.",
       "results-for": "{{count}} results found for “{{query}}”",
-      "result-for": "{{count}} result found for “{{query}}”"
+      "result-for": "{{count}} result found for “{{query}}”",
+      "results-found": "{{count}} results found",
+      "result-found": "{{count}} result found",
+      "across-pages": ", across {{pages}} pages",
+      "select-to-see-actions": "Click a result or select results to see actions.",
+      "selected-all": "All {{count}} results selected across {{pages}} pages.",
+      "selected-page": "{{count}} results selected on this page (Page {{page}} of {{pages}}).",
+      "selected-one": "{{count}} result selected.",
+      "selected-many": "{{count}} results selected.",
+      "select-page-meta": "{{count}} results · Page {{page}} of {{pages}}",
+      "select-all-meta": "{{count}} results · All {{pages}} pages",
+      "scope-note": "The checkbox selects this page only.",
+      "skip-to-pagination": "Skip to pagination",
+      "results-label": "Search results",
+      "selected-all-unknown": "All {{count}} results selected.",
+      "selected-page-unknown": "{{count}} results selected on this page (Page {{page}}).",
+      "select-page-meta-unknown": "{{count}} results · Page {{page}}",
+      "select-all-meta-unknown": "Every page"
     }
   },
   "settings": {
@@ -3136,11 +3197,12 @@
       "no-slash": "You cannot use the character '/' in the name"
     },
     "selection-topbar": {
-      "clear": "Clear",
+      "clear": "Clear selection",
       "close": "Close",
       "close-selected-items-popup": "Close selected items popup",
       "display-selection": "Display selection",
-      "selected-items": "Selected Items"
+      "selected-items": "Selected Items",
+      "show-more": "Show more"
     },
     "share-dialog": {
       "close": "Close",

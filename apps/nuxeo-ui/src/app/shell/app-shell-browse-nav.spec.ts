@@ -9,14 +9,12 @@ import {
   PACKAGED_SEARCH_QUEUE_ITEM,
   type NavItemDescriptor,
 } from '@nuxeo/satori-platform/extensions';
-import { EMPTY, of, Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import {
   BrowseContextService,
-  DocumentDetailService,
   SearchAggregationService,
   SearchService,
-  type GlobalSearchSuggestion,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { appConfig } from '../app.config';
@@ -81,7 +79,6 @@ describe('AppShellComponent — the Browse nav entry', () => {
     shell.onGlobalSearchInput('NEV');
     shell.submitGlobalSearch();
     expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({ term: 'NEV' });
-    expect(shell.globalSearchOpen()).toBeFalse();
     shell.closeSearch();
     expect(navigated).toEqual(['/search', '/browse/contracts']);
   });
@@ -153,7 +150,6 @@ describe('AppShellComponent — the Browse nav entry', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.header-search-actions')).toBeNull();
     expect(document.activeElement).toBe(input);
-    expect(fixture.componentInstance.globalSearchOpen()).toBeFalse();
   });
 
   for (const draft of ['invoice draft', '']) {
@@ -229,136 +225,60 @@ describe('AppShellComponent — the Browse nav entry', () => {
     expect(navigated).toEqual(['/search']);
   });
 
-  it('reloads suggestions for the restored keyword when search is reopened', fakeAsync(() => {
+  it('searches only on request: typing, focusing and reopening send no suggestion query', fakeAsync(() => {
     spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/dashboard');
     const suggest = spyOn(
       TestBed.inject(SearchService),
       'suggestFromSuggestersLauncher',
-    ).and.returnValue(of([{ id: 'test-user', displayLabel: 'NEV User', kind: 'user' }]));
-    const fixture = TestBed.createComponent(AppShellComponent);
-    TestBed.inject(SearchAggregationService).drawerFilters.set({ ecm_fulltext: 'NEV' });
-    fixture.componentInstance.onGlobalSearchActivate();
-    tick(251);
-    expect(suggest).toHaveBeenCalledWith('NEV');
-    expect(fixture.componentInstance.globalSearchResults()[0].displayLabel).toBe('NEV User');
-    fixture.destroy();
-  }));
-
-  for (const reset of ['close', 'submit', 'saved-search'] as const) {
-    it(`cancels pending suggestions immediately on ${reset}`, fakeAsync(() => {
-      const pending = new Subject<GlobalSearchSuggestion[]>();
-      spyOn(TestBed.inject(SearchService), 'suggestFromSuggestersLauncher').and.returnValue(
-        pending,
-      );
-      const thumbnail = spyOn(
-        TestBed.inject(DocumentDetailService),
-        'fetchThumbnail',
-      ).and.returnValue(EMPTY);
-      const fixture = TestBed.createComponent(AppShellComponent);
-      fixture.detectChanges();
-      const shell = fixture.componentInstance;
-      shell.onGlobalSearchInput('NEV');
-      tick(251);
-      expect(pending.observed).toBeTrue();
-      if (reset === 'close') shell.closeSearch();
-      else if (reset === 'submit') shell.submitGlobalSearch();
-      else {
-        TestBed.inject(SearchAggregationService).keywordSyncVersion.update(
-          (version) => version + 1,
-        );
-        fixture.detectChanges();
-      }
-      expect(pending.observed).toBeFalse();
-      pending.next([{ id: 'stale', displayLabel: 'Stale document', kind: 'document' }]);
-      pending.error(new Error('Late cancelled response'));
-      expect(shell.globalSearchResults()).toEqual([]);
-      expect(shell.globalSearchLoading()).toBeFalse();
-      expect(shell.globalSearchError()).toBeNull();
-      expect(thumbnail).not.toHaveBeenCalled();
-      fixture.destroy();
-    }));
-  }
-
-  it('fetches the same keyword after closing and reopening within the debounce window', fakeAsync(() => {
-    const suggest = spyOn(
-      TestBed.inject(SearchService),
-      'suggestFromSuggestersLauncher',
-    ).and.returnValue(of([{ id: 'user', displayLabel: 'NEV User', kind: 'user' }]));
-    TestBed.inject(SearchAggregationService).drawerFilters.set({ ecm_fulltext: 'NEV' });
-    const fixture = TestBed.createComponent(AppShellComponent);
-    fixture.detectChanges();
-    const shell = fixture.componentInstance;
-    shell.onGlobalSearchFocus();
-    tick(251);
-    expect(suggest).toHaveBeenCalledTimes(1);
-    shell.closeSearch();
-    shell.onGlobalSearchActivate();
-    tick(251);
-    expect(suggest).toHaveBeenCalledTimes(2);
-    expect(shell.globalSearchResults()[0]?.displayLabel).toBe('NEV User');
-    fixture.destroy();
-  }));
-
-  it('cancels a pending suggestion debounce when search is closed', fakeAsync(() => {
-    const suggest = spyOn(
-      TestBed.inject(SearchService),
-      'suggestFromSuggestersLauncher',
     ).and.returnValue(of([]));
+    TestBed.inject(SearchAggregationService).drawerFilters.set({ ecm_fulltext: 'NEV' });
     const fixture = TestBed.createComponent(AppShellComponent);
     fixture.detectChanges();
-    fixture.componentInstance.onGlobalSearchInput('NEV');
-    tick(100);
-    fixture.componentInstance.closeSearch();
-    tick(251);
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    input.dispatchEvent(new FocusEvent('focus'));
+    input.click();
+    input.value = 'invoice';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    tick(1000);
     expect(suggest).not.toHaveBeenCalled();
-    fixture.destroy();
-  }));
-
-  it('cancels thumbnail loading when suggestions are cleared', fakeAsync(() => {
-    spyOn(TestBed.inject(SearchService), 'suggestFromSuggestersLauncher').and.returnValue(
-      of([{ id: 'doc', displayLabel: 'NEV document', kind: 'document' }]),
-    );
-    const thumbnail = new Subject<Blob>();
-    spyOn(TestBed.inject(DocumentDetailService), 'fetchThumbnail').and.returnValue(thumbnail);
-    const createUrl = spyOn(URL, 'createObjectURL').and.returnValue('blob:cancelled');
-    const fixture = TestBed.createComponent(AppShellComponent);
-    fixture.detectChanges();
-    fixture.componentInstance.onGlobalSearchInput('NEV');
-    tick(251);
-    expect(thumbnail.observed).toBeTrue();
-    fixture.componentInstance.closeSearch();
-    expect(thumbnail.observed).toBeFalse();
-    thumbnail.next(new Blob(['late']));
-    expect(createUrl).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.thumbnailMap()).toEqual({});
+    // Nothing renders under the field: no list, no "Searching…" and no "No results found".
+    expect(fixture.nativeElement.querySelector('.header-search-dropdown')).toBeNull();
+    expect(fixture.componentInstance.globalSearchTerm()).toBe('invoice');
+    expect(TestBed.inject(SearchAggregationService).keywordRequest()).toBeNull();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({ term: 'invoice' });
+    expect(suggest).not.toHaveBeenCalled();
     fixture.destroy();
   }));
 
   it('keeps the keyword draft on blur and clears it explicitly', () => {
     const shell = TestBed.createComponent(AppShellComponent).componentInstance;
     shell.onGlobalSearchInput('invoice');
-    shell.onGlobalSearchFocusOut(new FocusEvent('focusout'));
     expect(shell.globalSearchTerm()).toBe('invoice');
     shell.clearSearchKeywords();
-    expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({ term: '' });
+    // Clear asks the page for its "not searched yet" state, not for an empty search.
+    expect(TestBed.inject(SearchAggregationService).keywordRequest()).toEqual({
+      term: '',
+      clear: true,
+    });
   });
 
-  it('keeps an unsubmitted keyword and its suggestions across metadata updates', () => {
+  it('keeps an unsubmitted keyword across metadata updates', () => {
     const fixture = TestBed.createComponent(AppShellComponent);
     const shell = fixture.componentInstance;
     const state = TestBed.inject(SearchAggregationService);
     state.drawerFilters.set({ ecm_fulltext: 'applied' });
     fixture.detectChanges();
     shell.onGlobalSearchInput('draft');
-    shell.globalSearchResults.set([{ id: 'draft-user', displayLabel: 'Draft user', kind: 'user' }]);
     state.drawerFilters.set({ ecm_fulltext: 'applied', author: '["alice"]' });
     fixture.detectChanges();
     expect(shell.globalSearchTerm()).toBe('draft');
-    expect(shell.globalSearchResults()[0].id).toBe('draft-user');
     state.keywordSyncVersion.update((version) => version + 1);
     fixture.detectChanges();
     expect(shell.globalSearchTerm()).toBe('applied');
-    expect(shell.globalSearchResults()).toEqual([]);
   });
 
   it('does not navigate or close the drawer when the Keywords input only receives focus', () => {

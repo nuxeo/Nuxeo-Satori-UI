@@ -3,7 +3,12 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import type { NuxeoDocumentList } from '../models/document.model';
 import type { AggregateResult } from '../models/asset.model';
-import type { SearchAggregations, SearchResponse, SearchResultItem } from '../models/search.model';
+import type {
+  SearchAggregations,
+  SearchResponse,
+  SearchResultItem,
+  SearchResultSnippet,
+} from '../models/search.model';
 import { NuxeoApiBase } from './nuxeo-api-base';
 import { TagService } from './tag.service';
 import { docTypeIcon } from '../constants/doc-type-icons';
@@ -69,6 +74,48 @@ interface SearchApiResponse extends NuxeoDocumentList {
     string,
     { buckets?: Array<{ key?: string; docCount?: number; doc_count?: number }> }
   >;
+}
+
+/**
+ * The content fields a keyword search asks the server to highlight, in the order the snippet
+ * prefers them: a file's extracted text, then a note's body. The title and description are not
+ * here: the results already show both, highlighted.
+ */
+const SNIPPET_HIGHLIGHT_FIELDS = 'ecm:binarytext,note:note.fulltext';
+
+/**
+ * The first highlighted fragment of the preferred content field, from the `highlight` enricher
+ * (`[{ field, segments: ["… <em>word</em> …"] }]`), as text parts. Only `<em>` and `</em>` are read
+ * as markup; everything else stays text, and nothing here is ever rendered as HTML.
+ */
+export function snippetFromHighlights(value: unknown): SearchResultSnippet | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const fields = SNIPPET_HIGHLIGHT_FIELDS.split(',');
+  const entries = value.filter(
+    (entry): entry is { field: string; segments: unknown[] } =>
+      !!entry &&
+      typeof entry === 'object' &&
+      typeof (entry as { field?: unknown }).field === 'string' &&
+      Array.isArray((entry as { segments?: unknown }).segments),
+  );
+  for (const field of fields) {
+    const segment = entries
+      .find((entry) => entry.field === field)
+      ?.segments.find((s): s is string => typeof s === 'string' && s.includes('<em>'));
+    if (!segment) continue;
+    const parts: Array<{ text: string; matched: boolean }> = [];
+    let matched = false;
+    for (const piece of segment
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(/(<em>|<\/em>)/)) {
+      if (piece === '<em>') matched = true;
+      else if (piece === '</em>') matched = false;
+      else if (piece) parts.push({ text: piece, matched });
+    }
+    if (parts.some((part) => part.matched)) return parts;
+  }
+  return undefined;
 }
 
 /**
@@ -513,10 +560,16 @@ export class SearchService {
       httpParams = httpParams.set('ecm_fulltext', fulltext);
     }
 
+    // A keyword search also asks for content highlights, for the results' snippet line. A backend
+    // that cannot highlight (the repository without OpenSearch) ignores both and sends none.
+    if (fulltext) {
+      httpParams = httpParams.set('highlight', SNIPPET_HIGHLIGHT_FIELDS);
+    }
+
     return this.api
       .get<SearchApiResponse>('/nuxeo/api/v1/search/pp/default_search/execute', httpParams, {
         properties: 'dublincore,file,common',
-        'enrichers.document': 'favorites',
+        'enrichers.document': fulltext ? 'favorites,highlight' : 'favorites',
       })
       .pipe(
         map((res) => ({
@@ -574,6 +627,7 @@ export class SearchService {
                 : ((props['collection:documentIds'] as string) ?? '').toLowerCase(),
               tags,
               icon: docTypeIcon(doc.type),
+              snippet: snippetFromHighlights(doc.contextParameters?.['highlight']),
             } satisfies SearchResultItem;
           }),
           aggregations: this.normalizeAggregations(res.aggregations),

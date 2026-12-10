@@ -868,10 +868,13 @@ describe('BrowseComponent — rendered document list', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const rows = fixture.nativeElement.querySelectorAll(ROW) as NodeListOf<HTMLElement>;
 
-    rows[0].click();
+    // The active row is on: a click on the row marks it, and the name opens it.
+    const name = (row: HTMLElement): HTMLElement =>
+      row.querySelector('.nxs-document-list__open') as HTMLElement;
+    name(rows[0]).click();
     expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/ws-1/sub');
 
-    rows[1].click();
+    name(rows[1]).click();
     expect(navigate).toHaveBeenCalledWith('/doc/file-1');
   });
 
@@ -923,6 +926,10 @@ describe('BrowseComponent — rendered document list', () => {
   });
 
   it('asks the server for a column’s order and keeps the rows in the order it answers', async () => {
+    localStorage.setItem(
+      'browse_column_settings',
+      JSON.stringify(['title', 'modified', 'lastContributor']),
+    );
     browse.getBrowseFolderContents.mockReturnValue(
       of({
         folder,
@@ -940,7 +947,7 @@ describe('BrowseComponent — rendered document list', () => {
 
     component.goToPage(1);
     await settle();
-    sortControl('Title').click();
+    sortControl('Name').click();
     await settle();
     // A new order is a new set of pages, so it starts again from the first.
     expect(lastRequest().page).toEqual({
@@ -951,7 +958,7 @@ describe('BrowseComponent — rendered document list', () => {
     // Whatever the server answered, in the order it answered: the page is never sorted here.
     expect(rowTitles()).toEqual(['Zebra', 'apple', 'Mango']);
 
-    sortControl('Title').click();
+    sortControl('Name').click();
     await settle();
     expect(lastRequest().page.sort).toEqual([{ sortBy: 'dc:title', sortOrder: 'DESC' }]);
 
@@ -973,7 +980,7 @@ describe('BrowseComponent — rendered document list', () => {
     ].find((el) => (el as HTMLElement).textContent?.trim() === 'Type') as HTMLElement;
     expect(typeHeader.hasAttribute('aria-sort')).toBe(false);
     expect(typeHeader.querySelector('.mat-sort-header-container')).toBeNull();
-    expect(sortControl('Title')).toBeTruthy();
+    expect(sortControl('Name')).toBeTruthy();
   });
 
   it('filters the rendered rows by title and reports the filtered count', async () => {
@@ -1748,7 +1755,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
 
     await render();
-    expect(headerLabels()).toEqual(['Title', 'Modified', 'Last Contributor']);
+    expect(headerLabels()).toEqual(['Name', 'Modified', 'Size']);
 
     (query('.gear-btn') as HTMLButtonElement).click();
     await settle();
@@ -1760,7 +1767,7 @@ describe('BrowseComponent — rendered document list', () => {
     await settle();
 
     expect(query('nxs-column-picker')).toBeNull();
-    expect(headerLabels()).toEqual(['Title', 'Type', 'Modified', 'Last Contributor']);
+    expect(headerLabels()).toEqual(['Name', 'Type', 'Modified', 'Size']);
     expect(JSON.parse(localStorage.getItem('browse_column_settings') ?? '[]')).toContain('type');
   });
 
@@ -1775,7 +1782,9 @@ describe('BrowseComponent — rendered document list', () => {
     pickerCheckbox('Type').click();
     await settle();
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    pickerCheckbox('Type').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await settle();
 
     expect(component.columnPanelOpen()).toBe(false);
@@ -1792,10 +1801,10 @@ describe('BrowseComponent — rendered document list', () => {
     (query('.gear-btn') as HTMLButtonElement).click();
     await settle();
 
-    expect(pickerCheckbox('Title').disabled).toBe(true);
+    expect(pickerCheckbox('Name').disabled).toBe(true);
     pickerButton('Done').click();
     await settle();
-    expect(headerLabels()).toContain('Title');
+    expect(headerLabels()).toContain('Name');
   });
 
   it('publishes the browsed folder as the clipboard paste target', async () => {
@@ -1841,6 +1850,10 @@ describe('BrowseComponent — rendered document list', () => {
    * listing rather than one cell, so the list passes `?` for a document with no contributor.
    */
   it('renders a row whose document has no last contributor instead of throwing', async () => {
+    localStorage.setItem(
+      'browse_column_settings',
+      JSON.stringify(['title', 'modified', 'lastContributor']),
+    );
     browse.getBrowseFolderContents.mockReturnValue(
       of({
         folder,
@@ -1858,6 +1871,10 @@ describe('BrowseComponent — rendered document list', () => {
   });
 
   it('uses the contributor initial when the document does have a last contributor', async () => {
+    localStorage.setItem(
+      'browse_column_settings',
+      JSON.stringify(['title', 'modified', 'lastContributor']),
+    );
     browse.getBrowseFolderContents.mockReturnValue(
       of({
         folder,

@@ -190,12 +190,11 @@
           {{ 'satori-components.admin-group-details-page.no-permissions' | translate }}
         </p>
       }
-      <mat-paginator
-        [length]="permissionsPage().totalDocuments"
-        [pageSize]="pageSize"
+      <nxs-pager
         [pageIndex]="permissionsIndex()"
-        [hidePageSize]="true"
-        (page)="onPermissionsPage($event)"
+        [pageSize]="pageSize"
+        [totalSize]="permissionsPage().totalDocuments"
+        (pageChange)="onPermissionsPage($event)"
       />
     }
   </section>

@@ -48,7 +48,7 @@ export interface NxsPickableColumn {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-column-picker',
-    '(document:keydown.escape)': 'cancel()',
+    '(keydown.escape)': 'onEscape($event)',
   },
 })
 export class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
@@ -115,5 +115,12 @@ export class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
   protected cancel(): void {
     this.pending.set(null);
     this.dismiss.emit();
+  }
+
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented || (event instanceof KeyboardEvent && event.isComposing)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancel();
   }
 }
