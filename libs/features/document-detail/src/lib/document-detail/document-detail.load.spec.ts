@@ -916,4 +916,67 @@ describe('DocumentDetailComponent — load chain', () => {
       expect(component.permissionsLoading()).toBe(false);
     });
   });
+
+  /**
+   * NXSAT-882: Browse's header sends a document's Start Process, Permissions and Manage Versions
+   * here with `?open=`, since Browse has none of the three for a document.
+   */
+  describe('?open= from the Browse header', () => {
+    function routeWith(open: string): void {
+      TestBed.overrideProvider(ActivatedRoute, {
+        useValue: {
+          paramMap: routeParams,
+          queryParamMap: of(convertToParamMap({ open })),
+          snapshot: { queryParamMap: convertToParamMap({ open }) },
+        },
+      });
+    }
+
+    it('opens the Permissions tab, then drops the parameter from the address', async () => {
+      routeWith('permissions');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await build();
+
+      expect(component.activeTabId()).toBe('app.tabs.permissions');
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({ queryParams: { open: null }, replaceUrl: true }),
+      );
+    });
+
+    it('opens the Start Process dialog', async () => {
+      const start = vi
+        .spyOn(DocumentDetailComponent.prototype, 'openStartProcess')
+        .mockImplementation(() => undefined);
+      routeWith('startProcess');
+      await build();
+
+      expect(start).toHaveBeenCalledTimes(1);
+      start.mockRestore();
+    });
+
+    it('opens the properties panel, which holds the versions', async () => {
+      const panel = vi.spyOn(DocumentDetailComponent.prototype, 'openPropertiesPanel');
+      routeWith('versions');
+      await build();
+
+      expect(panel).toHaveBeenCalledTimes(1);
+      panel.mockRestore();
+    });
+
+    it('does nothing for an unknown value', async () => {
+      const panel = vi.spyOn(DocumentDetailComponent.prototype, 'openPropertiesPanel');
+      const start = vi
+        .spyOn(DocumentDetailComponent.prototype, 'openStartProcess')
+        .mockImplementation(() => undefined);
+      routeWith('somethingElse');
+      await build();
+
+      expect(panel).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+      expect(component.activeTabId()).not.toBe('app.tabs.permissions');
+      panel.mockRestore();
+      start.mockRestore();
+    });
+  });
 });

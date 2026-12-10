@@ -154,6 +154,7 @@ let nextId = 0;
     '(dragover)': 'drop.overTarget($event)',
     '(dragleave)': 'drop.leave($event)',
     '(drop)': 'onDrop($event)',
+    '(click)': 'onBlankClick($event)',
   },
 })
 export class NxsDocumentListComponent {
@@ -224,6 +225,20 @@ export class NxsDocumentListComponent {
    * row, are reached with the arrow keys and not with Tab. Blank, the default, adds nothing.
    */
   readonly nameDetail = input<TemplateRef<NxsDocumentListNameDetailContext> | null>(null);
+  /**
+   * Gives the list an active row, as the UX guide's lists have (Behaviours, "Lists" and "Active
+   * row"): with nothing checked, a click on a row, or focus arriving on it, makes it active rather
+   * than opening it — its name, or Enter, still opens it. The page's header actions then apply to
+   * it. It ends with Escape on the row, a click on the list's blank space, or a row being checked,
+   * and a page that no longer holds it ends it too. Off by default, so a list given nothing opens
+   * on a click exactly as it always has. Accepts a bare attribute.
+   */
+  readonly activatable = input(false, { transform: booleanAttribute });
+  /**
+   * The active row's document id, or `null` when there is none. Two-way: `[(activeId)]`. Only
+   * written while `activatable`.
+   */
+  readonly activeId = model<string | null>(null);
   /** Accepts files dragged onto the list. Accepts a bare attribute. */
   readonly dropEnabled = input(false, { transform: booleanAttribute });
   /** What the list says while files are dragged over it, already translated. */
@@ -336,12 +351,20 @@ export class NxsDocumentListComponent {
     // A new page starts at its first row, so the Tab stop is never left past the end of a shorter
     // one, and a Shift selection never extends from a row of the previous page.
     effect(() => {
-      this.documents();
+      const documents = this.documents();
       untracked(() => {
         this.activeIndex.set(0);
         this.anchor = 0;
         this.rangeBase = new Set(this.selectedIds());
+        // Another page, or another list, ends the active row; the same rows reloaded keep it.
+        const active = this.activeId();
+        if (active !== null && !documents.some((doc) => doc.uid === active)) this.setActive(null);
       });
+    });
+
+    // Checking a row replaces the active row (UX guide, Behaviours, "Active row").
+    effect(() => {
+      if (this.selectedIds().length > 0) untracked(() => this.setActive(null));
     });
 
     // Every control inside a row leaves the Tab sequence, including the ones a resolved component
@@ -370,6 +393,30 @@ export class NxsDocumentListComponent {
 
   protected isSelected(doc: NuxeoDocument): boolean {
     return this.selected().has(doc.uid);
+  }
+
+  /** The active row, drawn as such only while nothing is checked. */
+  protected isActive(doc: NuxeoDocument): boolean {
+    return this.activatable() && this.activeId() === doc.uid && this.selectedIds().length === 0;
+  }
+
+  /** Writes the active row, only while `activatable` and only when it changes. */
+  private setActive(id: string | null): void {
+    if (!this.activatable() && id !== null) return;
+    if (this.activeId() !== id) this.activeId.set(id);
+  }
+
+  /** A row becomes the active one when nothing is checked; otherwise the selection is the target. */
+  private activate(doc: NuxeoDocument): void {
+    if (this.activatable() && this.selectedIds().length === 0) this.setActive(doc.uid);
+  }
+
+  /** A click on the list's blank space, outside every row and control, ends the active row. */
+  protected onBlankClick(event: MouseEvent): void {
+    if (!this.activatable() || !(event.target instanceof Element)) return;
+    if (event.target.closest('tr, a, button, input, label, mat-checkbox, [role="menuitem"]'))
+      return;
+    this.setActive(null);
   }
 
   protected isFolder(doc: NuxeoDocument): boolean {
@@ -506,6 +553,11 @@ export class NxsDocumentListComponent {
       this.toggleAt(index);
       return;
     }
+    // An activatable list focuses the row rather than opening it; the name opens it.
+    if (this.activatable()) {
+      this.activate(doc);
+      return;
+    }
     this.open.emit(doc);
   }
 
@@ -515,8 +567,11 @@ export class NxsDocumentListComponent {
     this.open.emit(doc);
   }
 
-  protected onRowFocusIn(index: number): void {
+  protected onRowFocusIn(event: FocusEvent, doc: NuxeoDocument, index: number): void {
     this.activeIndex.set(index);
+    // Focus on the row itself, from the keyboard or a click, makes it active; focus moving to one of
+    // its controls (its checkbox, say) does not, so checking a row never activates it first.
+    if (event.target === event.currentTarget) this.activate(doc);
   }
 
   protected onRowKeydown(event: KeyboardEvent, doc: NuxeoDocument, index: number): void {
@@ -558,7 +613,14 @@ export class NxsDocumentListComponent {
         this.selectPage();
         return;
       case 'Escape':
-        if (onRow) return;
+        if (onRow) {
+          // Escape ends the active row, and is left alone when there is none.
+          if (this.activatable() && this.activeId() !== null) {
+            event.preventDefault();
+            this.setActive(null);
+          }
+          return;
+        }
         event.preventDefault();
         row.focus();
         return;

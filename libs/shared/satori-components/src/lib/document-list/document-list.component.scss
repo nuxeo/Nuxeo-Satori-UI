@@ -79,6 +79,14 @@
   background: var(--mat-sys-primary-container);
 }
 
+// UX guide, Components, "List row": the active row (clicked or focused, nothing checked) is primary
+// at 8% with a 3px primary bar on its leading edge. Not colour alone: `aria-current` says it too.
+.nxs-document-list__row--active,
+.nxs-document-list__row--active:hover {
+  background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+  box-shadow: inset 3px 0 0 var(--mat-sys-primary);
+}
+
 .nxs-document-list__title {
   display: flex;
   align-items: center;

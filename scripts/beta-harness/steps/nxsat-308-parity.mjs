@@ -775,9 +775,13 @@ const NXS = {
     retry: 'lib-collection-detail nxs-document-list nxs-error-state button',
     rows: 'lib-collection-detail nxs-document-list table tbody tr',
   },
-  // The app shell around whichever listing is mounted. Same element on both surfaces, named here
-  // rather than in a step so that a surface which replaced the shell could say so.
-  shell: { selectionBar: 'lib-selection-topbar' },
+  // The app shell around whichever listing is mounted. Since NXSAT-882 this surface's Browse offers
+  // a selection's actions in its own header (`headerActions` slot) and hides the shell's bar, so
+  // there is no bar here to count: `selectionBar` is null and `headerActions` names what replaced it.
+  shell: {
+    selectionBar: null,
+    headerActions: 'lib-browse .header-actions__bar [data-action-id^="app.headerActions."]',
+  },
   // permissions-panel/permissions-panel.component.html: one table row per entry, no tabs, and its
   // save outcome is reported inside the panel rather than in a snack bar.
   permissions: {
@@ -1545,16 +1549,30 @@ export default async function run(page, h, outDir) {
     sameSet(single, [pagedTitle(2)]),
     JSON.stringify(single),
   );
-  const bar1 = await page
-    .locator(A.shell.selectionBar)
-    .first()
-    .innerText()
-    .catch(() => '');
-  h.check(
-    `${CTX} the shell selection bar counts one item`,
-    /\b1 item\b/.test(bar1),
-    JSON.stringify(bar1.slice(0, 60)),
-  );
+  if (A.shell.selectionBar) {
+    const bar1 = await page
+      .locator(A.shell.selectionBar)
+      .first()
+      .innerText()
+      .catch(() => '');
+    h.check(
+      `${CTX} the shell selection bar counts one item`,
+      /\b1 item\b/.test(bar1),
+      JSON.stringify(bar1.slice(0, 60)),
+    );
+  } else {
+    // This surface replaced the bar with Browse's header actions (NXSAT-882): none rendered, and
+    // the header offers the checked row's actions instead.
+    const bars = await page.locator('lib-selection-topbar').count();
+    const headerIds = await page
+      .locator(A.shell.headerActions)
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-action-id')));
+    h.check(
+      `${CTX} Browse's header offers the checked row's actions, in place of the shell selection bar`,
+      bars === 0 && headerIds.length > 0,
+      JSON.stringify({ bars, headerIds }),
+    );
+  }
   await rowLoc(3)
     .locator(A.list.checkbox)
     .first()

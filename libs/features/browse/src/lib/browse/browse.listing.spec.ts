@@ -868,11 +868,37 @@ describe('BrowseComponent — rendered document list', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const rows = fixture.nativeElement.querySelectorAll(ROW) as NodeListOf<HTMLElement>;
 
-    rows[0].click();
+    // A row opens from its name (NXSAT-882): clicking the row itself makes it the active row.
+    const name = (row: HTMLElement) =>
+      row.querySelector('.nxs-document-list__open') as HTMLButtonElement;
+    name(rows[0]).click();
     expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/ws-1/sub');
 
-    rows[1].click();
+    name(rows[1]).click();
     expect(navigate).toHaveBeenCalledWith('/doc/file-1');
+  });
+
+  it('makes a clicked row the active row without opening it, and shows the item actions', async () => {
+    browse.getBrowseFolderContents.mockReturnValue(
+      of({ folder, entries: [doc({ uid: 'file-1', title: 'Readme.md' })], totalSize: 1 }),
+    );
+
+    const component = await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const row = query(ROW) as HTMLElement;
+    row.click();
+    await settle();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(component.activeRowId()).toBe('file-1');
+    expect(row.classList).toContain('nxs-document-list__row--active');
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(
+      TestBed.inject(SelectionService)
+        .targets()
+        .map((t) => t.id),
+    ).toEqual(['file-1']);
+    expect(component.hasHeaderTargets()).toBe(true);
   });
 
   it('selects a row from its checkbox without navigating away', async () => {
@@ -1441,14 +1467,12 @@ describe('BrowseComponent — rendered document list', () => {
   /**
    * The one case where a header control follows the selection rather than the folder.
    *
-   * `openEditDialog()` edits the **current folder** for every selection except a single selected
-   * Collection, which gets its own dialog. So an unresolvable selection matters here and nowhere
-   * else: lose the collection from `entries()` and Edit silently becomes the folder's. This pins
-   * both halves — that it follows a selected collection, and that clearing the selection on a
-   * filter change leaves Edit meaning the folder because nothing is selected, not because the
-   * collection went missing.
+   * The header's Edit applies to the one target (NXSAT-882), so an unresolvable selection would
+   * leave it with nothing to act on. This pins both halves: the target follows a selected
+   * collection, and clearing the selection on a filter change removes the item actions because
+   * nothing is selected, not because the collection went missing.
    */
-  it('keeps header Edit on a selected collection, and on the folder once it is deselected', async () => {
+  it('keeps the header target on a selected collection, and drops it once it is deselected', async () => {
     const collection = doc({
       uid: 'col-1',
       title: 'My Collection',
@@ -1462,7 +1486,7 @@ describe('BrowseComponent — rendered document list', () => {
 
     component.onListSelectionChange(['col-1']);
     await settle();
-    expect(component.singleSelectedEntry()?.uid).toBe('col-1');
+    expect(component.singleTarget()?.uid).toBe('col-1');
 
     browse.getBrowseFolderContents.mockReturnValue(
       of({
@@ -1475,11 +1499,11 @@ describe('BrowseComponent — rendered document list', () => {
     component.filterText.set('invoice');
     await settleFilter();
 
-    // Nothing selected, so Edit is the folder's — and `singleSelectedEntry()` is null because the
+    // Nothing selected, so there is no target — and `singleTarget()` is null because the
     // selection went, not because a still-selected collection could not be found.
     expect(TestBed.inject(SelectionService).selectedCount()).toBe(0);
-    expect(component.singleSelectedEntry()).toBeNull();
-    expect(component.showHeaderEdit()).toBe(component.canWriteCurrentDoc());
+    expect(component.singleTarget()).toBeNull();
+    expect(component.hasHeaderTargets()).toBe(false);
   });
 
   it('clears a selection the filtered rows no longer contain', async () => {
@@ -1496,7 +1520,7 @@ describe('BrowseComponent — rendered document list', () => {
 
     component.onListSelectionChange(['c-1']);
     await settle();
-    expect(component.singleSelectedEntry()?.uid).toBe('c-1');
+    expect(component.singleTarget()?.uid).toBe('c-1');
     expect(selection.selectedCount()).toBe(1);
 
     // A filter whose answer does not contain the selected row.
@@ -1512,11 +1536,9 @@ describe('BrowseComponent — rendered document list', () => {
     await settleFilter();
 
     expect(selection.selectedCount()).toBe(0);
-    expect(component.singleSelectedEntry()).toBeNull();
-    // With nothing selected both controls describe the folder, which is consistent — rather than
-    // Delete hidden on an empty resolution while Edit silently retargets to the folder.
-    expect(component.showHeaderEdit()).toBe(component.canWriteCurrentDoc());
-    expect(component.showHeaderDelete()).toBe(component.canRemoveCurrentDoc());
+    expect(component.singleTarget()).toBeNull();
+    // With nothing selected the item actions go, rather than staying on an empty resolution.
+    expect(component.hasHeaderTargets()).toBe(false);
   });
 
   /**

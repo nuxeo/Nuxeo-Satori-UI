@@ -342,24 +342,25 @@ that is not `true` or `false` is ignored, and a later fragment's value wins.
 
 ## 2. Slots
 
-A slot is a named, ordered list of descriptors. Thirteen exist for Beta, of which seven
+A slot is a named, ordered list of descriptors. Fourteen exist for Beta, of which eight
 carry packaged entries.
 
-| Slot               | What it addresses                                  | Status in Beta                                     |
-| ------------------ | -------------------------------------------------- | -------------------------------------------------- |
-| `navbar`           | Primary platform navigation entries                | **Populated** — packaged entries in section 3      |
-| `bulk-actions`     | Actions over a multi-document selection            | **Populated** — packaged entries in section 5      |
-| `sidebar`          | Drawer content behind a navbar entry               | Resolves; **no packaged entries** — see section 6  |
-| `routes`           | Application routes                                 | Resolves; **no packaged entries** — see section 11 |
-| `toolbar`          | Document-detail toolbar and overflow menu          | **Populated** — 16 packaged actions, section 8     |
-| `contextMenu`      | The browse "More actions" menu                     | **Populated** — 4 packaged actions, section 10     |
-| `rowActions`       | The menu on each row of browse's list              | **Populated** — 5 packaged actions, section 10a    |
-| `tabs`             | Document-detail tab children                       | **Populated** — 6 packaged tabs, section 9         |
-| `documentList`     | Document list columns                              | **Populated** — 12 packaged columns, section 7     |
-| `documentView`     | The View tab body on document detail               | Resolves; **no packaged entries** — see section 9a |
-| `documentMetadata` | A type's layout in the document-detail Properties  | Resolves; **no packaged entries** — see section 9c |
-| `documentEdit`     | The form of the document-detail Edit dialog        | Resolves; **no packaged entries** — see section 9c |
-| `documentCreate`   | The form filling in a new document of a given type | Resolves; **no packaged entries** — see section 9c |
+| Slot               | What it addresses                                    | Status in Beta                                     |
+| ------------------ | ---------------------------------------------------- | -------------------------------------------------- |
+| `navbar`           | Primary platform navigation entries                  | **Populated** — packaged entries in section 3      |
+| `bulk-actions`     | Actions over a multi-document selection              | **Populated** — packaged entries in section 5      |
+| `sidebar`          | Drawer content behind a navbar entry                 | Resolves; **no packaged entries** — see section 6  |
+| `routes`           | Application routes                                   | Resolves; **no packaged entries** — see section 11 |
+| `toolbar`          | Document-detail toolbar and overflow menu            | **Populated** — 16 packaged actions, section 8     |
+| `contextMenu`      | The browse "More actions" menu                       | **Populated** — 4 packaged actions, section 10     |
+| `rowActions`       | The menu on each row of browse's list                | **Populated** — 5 packaged actions, section 10a    |
+| `headerActions`    | Browse's header actions on the checked or active row | **Populated** — 24 packaged actions, section 10b   |
+| `tabs`             | Document-detail tab children                         | **Populated** — 6 packaged tabs, section 9         |
+| `documentList`     | Document list columns                                | **Populated** — 12 packaged columns, section 7     |
+| `documentView`     | The View tab body on document detail                 | Resolves; **no packaged entries** — see section 9a |
+| `documentMetadata` | A type's layout in the document-detail Properties    | Resolves; **no packaged entries** — see section 9c |
+| `documentEdit`     | The form of the document-detail Edit dialog          | Resolves; **no packaged entries** — see section 9c |
+| `documentCreate`   | The form filling in a new document of a given type   | Resolves; **no packaged entries** — see section 9c |
 
 Read the three states precisely, because they are different promises:
 
@@ -2001,6 +2002,107 @@ inject(ExtensionActionRegistry).register({
 
 As everywhere in this document, hiding an entry is not a permission: Nuxeo checks the copy, the
 move, the rename and the delete on the request itself.
+
+---
+
+## 10b. `headerActions` — Browse's header actions on its targets
+
+Registered by `PACKAGED_HEADER_ACTIONS` in `libs/shared/extensions/src/lib/packaged-actions.ts`,
+rendered by Browse's header through the action bar (`nxs.primitives.actionBar`, section 6a) after a
+divider (NXSAT-882, UX guide v0.3, Layout, "App header"). The actions apply to the **targets**: the
+checked rows, or, when none is checked, the **active row** — the row last clicked or focused. With
+no target the header shows the folder's own Download all and More actions menu (section 10) instead.
+
+Browse resolves the slot with `selectionCount` set to the number of targets and, for one target,
+`document` set to it, read in full (its favourite, subscription and lock state). With several targets
+`document` is `null`, so every entry gated by a document rule is hidden then. While Browse is on
+screen the shell's selection bar (section 5) is not shown, so no action is offered twice; Search and
+Assets keep that bar.
+
+Inline, as 40 x 40 icon buttons:
+
+| ID                                  | Label             | Icon         | Order | Shown when                       |
+| ----------------------------------- | ----------------- | ------------ | ----- | -------------------------------- |
+| `app.headerActions.copyLink`        | Copy link         | `url`        | 10    | one target                       |
+| `app.headerActions.addToCollection` | Add to collection | `bookmark`   | 20    | any target¹                      |
+| `app.headerActions.preview`         | Preview           | `view`       | 30    | one target, not trashed, a file² |
+| `app.headerActions.showDetails`     | Show details      | `thumbnails` | 40    | one target                       |
+
+In the More actions menu (`overflow: true`), with a divider between groups:
+
+| ID                                 | Label            | Icon              | Order | Group      | Shown when                                     |
+| ---------------------------------- | ---------------- | ----------------- | ----- | ---------- | ---------------------------------------------- |
+| `app.headerActions.download`       | Download         | `download`        | 110   | `download` | one target, not trashed, holds a file          |
+| `app.headerActions.downloadZip`    | Download zip     | `download`        | 110   | `download` | several targets                                |
+| `app.headerActions.startProcess`   | Start Process    | `processes`       | 210   | `work`     | one target, not trashed, not a folder          |
+| `app.headerActions.favorite`       | Favourite        | `star`            | 220   | `work`     | one target, not trashed³                       |
+| `app.headerActions.edit`           | Edit             | `pencil`          | 230   | `work`     | one target, not trashed, `canWrite`, mutable   |
+| `app.headerActions.rename`         | Rename           | `note_edit`       | 240   | `work`     | as Edit                                        |
+| `app.headerActions.lock`           | Lock             | `unlocked`        | 250   | `work`     | as the document page's Lock³                   |
+| `app.headerActions.unlock`         | Unlock           | `lock`            | 250   | `work`     | locked; enabled with `canWrite`³               |
+| `app.headerActions.addToClipboard` | Add to Clipboard | `content_paste`   | 310   | `organise` | any target                                     |
+| `app.headerActions.move`           | Move             | `folder_shortcut` | 320   | `organise` | any target                                     |
+| `app.headerActions.copy`           | Copy             | `copy`            | 330   | `organise` | any target                                     |
+| `app.headerActions.delete`         | Delete           | `trash`           | 340   | `organise` | any target                                     |
+| `app.headerActions.compare`        | Compare          | `compare`         | 350   | `organise` | several targets                                |
+| `app.headerActions.information`    | Information      | `info`            | 410   | `manage`   | one target                                     |
+| `app.headerActions.manageVersions` | Manage Versions  | `restore`         | 420   | `manage`   | one target, not trashed, `Versionable`, a file |
+| `app.headerActions.permissions`    | Permissions      | `users`           | 430   | `manage`   | one target, not trashed                        |
+| `app.headerActions.share`          | Share            | `share`           | 440   | `manage`   | one target, not trashed                        |
+| `app.headerActions.publish`        | Publish          | `publish`         | 450   | `manage`   | one target, not trashed, `canPublish`          |
+| `app.headerActions.export`         | Export           | `file_export`     | 460   | `manage`   | one target                                     |
+| `app.headerActions.subscribe`      | Notify Me        | `bell`            | 470   | `manage`   | one target, not trashed³                       |
+
+¹ Follows Nuxeo's own rule (`CollectionManager.isCollectable`): a document with the
+`NotCollectionMember` facet — a Domain, a root, a collection, Favorites — cannot be a member, so it
+is left out of what is added, and when every target is one the entry is disabled with the tooltip
+"Can't be added to a collection". Folders and workspaces carry no such facet and are added. ² Until the full-screen viewer (NXSAT-871) exists, Preview opens
+the document page, whose View tab is today's viewer. ³ Disabled until the target's state has been
+read and while a change to it is in flight: `enabledRule: app.rules.isNotBusy('target')`. Favourite
+and Notify Me are single toggles whose `pressed` state Browse sets, rather than two descriptors.
+
+Four entries run the selection bar's handlers through `action`, because those already act on the
+targets: Add to collection, Download zip, Add to Clipboard and Compare
+(`app.bulkActions.addToCollection`, `.downloadZip`, `.addToClipboard`, `.compare`). A handler you
+register for one of those `app.bulkActions.*` IDs therefore changes both bars.
+
+Browse has no Start Process, document Permissions or versions panel of its own, so those three open
+the document page with `?open=startProcess`, `?open=permissions` or `?open=versions`; the page opens
+that dialog, tab or panel and drops the parameter. A folder's Permissions opens Browse's own
+Permissions tab. Show details and Information open the same details panel, on the target.
+
+**Groups.** Descriptors carry no group field yet (NXSAT-880 adds one). Browse groups the packaged
+entries from `PACKAGED_HEADER_ACTION_GROUPS`, and an entry you add joins the group of the entry
+before it in its section, so one at order 325 sits in the `organise` group rather than breaking it:
+
+```json
+{
+  "slots": {
+    "headerActions": [
+      {
+        "id": "acme.headerActions.archive",
+        "label": "Archive",
+        "icon": "archive",
+        "order": 325,
+        "overflow": true,
+        "rule": "app.rules.hasSelection"
+      }
+    ]
+  }
+}
+```
+
+```ts
+inject(ExtensionActionRegistry).register({
+  'acme.headerActions.archive': {
+    execute: () => archive(inject(SelectionService).targets()),
+  },
+});
+```
+
+Not offered, by decision: Upload New Version, which needs an upload dialog not yet designed; Review AI
+suggestions, Edit Offline, Edit Aspects, Manage Rules, Security Marks and Manage Holds. As everywhere,
+hiding an entry is not a permission: Nuxeo checks each operation on the request itself.
 
 ---
 

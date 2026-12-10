@@ -1367,6 +1367,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.browseContext.setFromDocument(doc);
           this.syncActionStates(doc);
           this.loading.set(false);
+          this.openRequestedOnLoad();
           if (this.activeTabId() === 'app.tabs.permissions') {
             this.reloadDocumentPermissions();
           }
@@ -1703,6 +1704,32 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.loadPreviewFallback(doc);
         },
       });
+  }
+
+  /**
+   * What `?open=` asked for, once the document has loaded: `permissions` selects the Permissions
+   * tab, `startProcess` opens the Start Process panel, `versions` opens the properties panel, which
+   * holds the versions. Browse's header sends its Permissions, Start Process and Manage Versions
+   * here (NXSAT-882), since Browse has none of the three for a document. The parameter is then
+   * dropped from the address, so a reload or Back does not open it again.
+   */
+  private openRequestedOnLoad(): void {
+    const open = this.route.snapshot.queryParamMap.get('open');
+    if (!open) return;
+    if (open === 'permissions') {
+      const index = this.detailTabs().findIndex((tab) => tab.id === 'app.tabs.permissions');
+      if (index >= 0) this.onTabChange(index);
+    } else if (open === 'startProcess') {
+      this.openStartProcess();
+    } else if (open === 'versions') {
+      this.openPropertiesPanel();
+    }
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { open: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   private clearFreshUploadQueryParam(): void {

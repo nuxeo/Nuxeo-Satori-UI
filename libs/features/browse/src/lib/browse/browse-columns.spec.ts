@@ -69,6 +69,10 @@ describe('BrowseComponent — documentList slot', () => {
       isAllSelected: vi.fn(() => false),
       isIndeterminate: vi.fn(() => false),
       forgetPreviews: vi.fn(),
+      selectedNotCollectable: vi.fn(() => new Set<string>()),
+      targets: vi.fn(() => []),
+      setActive: vi.fn(),
+      setPageActions: vi.fn(),
     },
   };
 

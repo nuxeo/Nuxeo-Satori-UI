@@ -27,39 +27,50 @@
       >
         <mat-icon svgIcon="cloud_upload" />
       </button>
-      @if (showHeaderEdit()) {
+      @if (hasHeaderTargets()) {
+        <!--
+          UX guide, Layout, "App header": with a selection or an active row, a divider, then the
+          item actions — Copy link, Add to collection, Preview | Show details — and More actions,
+          which replace the shell's selection bar and the folder's own actions (NXSAT-882). Rendered
+          by ID, so whatever is registered as the action bar draws it: Satori's in our app.
+        -->
+        <span class="header-actions__divider" aria-hidden="true"></span>
+        <lib-extension-outlet
+          #headerBarOutlet
+          class="header-actions__bar"
+          [componentId]="actionBarId"
+          [componentInputs]="{
+            actions: headerEntries(),
+            label: ('browse.header-actions.label' | translate),
+            moreLabel: ('browse.browse.more-actions' | translate),
+            actionHandler: headerActionHandler,
+          }"
+        />
+        @if (headerBarOutlet.unresolved()) {
+          <nxs-document-toolbar
+            class="header-actions__bar"
+            [actions]="headerEntries()"
+            [label]="'browse.header-actions.label' | translate"
+            [moreLabel]="'browse.browse.more-actions' | translate"
+            (selected)="runHeaderEntry($event)"
+          />
+        }
+      } @else {
+        <!-- Nothing targeted: the actions on the folder open. -->
         <button
           mat-icon-button
-          [matTooltip]="'browse.browse.edit' | translate"
-          [attr.aria-label]="'browse.browse.edit' | translate"
-          (click)="openEditDialog()"
+          [matTooltip]="'browse.browse.download-all' | translate"
+          [attr.aria-label]="'browse.browse.download-all' | translate"
+          (click)="downloadAll()"
         >
-          <mat-icon svgIcon="pencil" />
+          <mat-icon svgIcon="download" />
         </button>
+        <nxs-action-menu
+          [actions]="contextMenuItems()"
+          [label]="'browse.browse.more-actions' | translate"
+          (selected)="runContextMenuItem($event)"
+        />
       }
-      @if (showHeaderDelete()) {
-        <button
-          mat-icon-button
-          [matTooltip]="'browse.browse.delete' | translate"
-          [attr.aria-label]="'browse.browse.delete' | translate"
-          (click)="deleteDocument()"
-        >
-          <mat-icon svgIcon="trash" />
-        </button>
-      }
-      <button
-        mat-icon-button
-        [matTooltip]="'browse.browse.download-all' | translate"
-        [attr.aria-label]="'browse.browse.download-all' | translate"
-        (click)="downloadAll()"
-      >
-        <mat-icon svgIcon="download" />
-      </button>
-      <nxs-action-menu
-        [actions]="contextMenuItems()"
-        [label]="'browse.browse.more-actions' | translate"
-        (selected)="runContextMenuItem($event)"
-      />
     </div>
   </nxs-folder-header>
 
@@ -294,6 +305,9 @@
                   [errorHeading]="error() ?? ''"
                   [emptyHeading]="'browse.browse.this-folder-is-empty' | translate"
                   [rowActions]="rowMenus()"
+                  activatable
+                  [activeId]="activeRowId()"
+                  (activeIdChange)="onActiveRowChange($event)"
                   (selectedIdsChange)="onListSelectionChange($event)"
                   (sortChange)="onListSortChange($event)"
                   (pageChange)="goToPage($event)"
@@ -806,7 +820,7 @@
     </div>
 
     <!-- Right: Details Side Panel -->
-    @if (panelOpen() && currentDoc(); as doc) {
+    @if (panelOpen() && detailsDoc(); as doc) {
       <aside class="details-panel">
         <div class="panel-header">
           <span class="panel-title">{{ doc.title }}</span>
@@ -921,7 +935,7 @@
             <div class="panel-section-title" role="heading" aria-level="4">
               {{ 'browse.browse.tags' | translate }}
             </div>
-            @if (currentDoc(); as doc) {
+            @if (detailsDoc(); as doc) {
               <nxs-tag-editor
                 [documentUid]="doc.uid"
                 [tags]="tags()"

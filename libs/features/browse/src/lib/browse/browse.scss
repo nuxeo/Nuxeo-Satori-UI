@@ -24,6 +24,21 @@
   flex-shrink: 0;
 }
 
+// UX guide, Layout, "App header": the 1px divider between the create and upload actions and the
+// item actions, 32px high in outline-variant, 8px clear each side — the header's 2px gap and 6px of
+// its own — as the action bar's own divider between Preview and Show details.
+.header-actions__divider {
+  width: 1px;
+  height: 32px;
+  margin: 0 6px;
+  background: var(--mat-sys-outline-variant);
+  flex-shrink: 0;
+}
+
+.header-actions__bar {
+  display: inline-flex;
+}
+
 .browse-breadcrumbs {
   min-width: 0;
   padding-bottom: 12px;

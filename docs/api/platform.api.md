@@ -1301,6 +1301,8 @@ class NxsDocumentListComponent {
     readonly rowActions: import("@angular/core").InputSignal<Readonly<Record<string, readonly NxsMenuAction[]>>>;
     readonly cellTemplates: import("@angular/core").InputSignal<Readonly<Record<string, TemplateRef<NxsDocumentListCellContext>>>>;
     readonly nameDetail: import("@angular/core").InputSignal<TemplateRef<NxsDocumentListNameDetailContext> | null>;
+    readonly activatable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly activeId: import("@angular/core").ModelSignal<string | null>;
     readonly dropEnabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly dropLabel: import("@angular/core").InputSignal<string>;
     readonly sortChange: import("@angular/core").OutputEmitterRef<NxsDocumentListSort | null>;
@@ -1331,6 +1333,8 @@ class NxsDocumentListComponent {
     protected customCell(key: string): TemplateRef<NxsDocumentListCellContext> | null;
     protected actionsFor(doc: NuxeoDocument): readonly NxsMenuAction[];
     protected isSelected(doc: NuxeoDocument): boolean;
+    protected isActive(doc: NuxeoDocument): boolean;
+    protected onBlankClick(event: MouseEvent): void;
     protected isFolder(doc: NuxeoDocument): boolean;
     protected hasThumbnail(doc: NuxeoDocument): boolean;
     protected icon(doc: NuxeoDocument): string;
@@ -1352,7 +1356,7 @@ class NxsDocumentListComponent {
     protected onSelectPage(change: MatCheckboxChange): void;
     protected onRowClick(event: MouseEvent, doc: NuxeoDocument, index: number): void;
     protected onOpenClick(event: MouseEvent, doc: NuxeoDocument, index: number): void;
-    protected onRowFocusIn(index: number): void;
+    protected onRowFocusIn(event: FocusEvent, doc: NuxeoDocument, index: number): void;
     protected onRowKeydown(event: KeyboardEvent, doc: NuxeoDocument, index: number): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsDocumentListComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsDocumentListComponent, "nxs-document-list", never, {
@@ -1456,6 +1460,16 @@ class NxsDocumentListComponent {
     "required": false;
     "isSignal": true;
     };
+    "activatable": {
+    "alias": "activatable";
+    "required": false;
+    "isSignal": true;
+    };
+    "activeId": {
+    "alias": "activeId";
+    "required": false;
+    "isSignal": true;
+    };
     "dropEnabled": {
     "alias": "dropEnabled";
     "required": false;
@@ -1470,6 +1484,7 @@ class NxsDocumentListComponent {
     "selectedIds": "selectedIdsChange";
     "pageIndexChange": "pageIndexChange";
     "pageSizeChange": "pageSizeChange";
+    "activeId": "activeIdChange";
     "sortChange": "sortChange";
     "pageChange": "pageChange";
     "open": "open";
@@ -3717,7 +3732,7 @@ function provideNxsSatoriComponents(): EnvironmentProviders;
 
 ## @nuxeo/satori-platform/extensions
 
-67 exported symbol(s).
+70 exported symbol(s).
 
 ```ts
 const APP_NAV_ITEMS: InjectionToken<Signal<readonly NavItemDescriptor[]>>;
@@ -3761,6 +3776,7 @@ const EXTENSION_SLOTS: {
     readonly toolbar: "toolbar";
     readonly contextMenu: "contextMenu";
     readonly rowActions: "rowActions";
+    readonly headerActions: "headerActions";
     readonly 'bulk-actions': "bulk-actions";
     readonly tabs: "tabs";
     readonly documentList: "documentList";
@@ -3981,6 +3997,8 @@ const PACKAGED_BROWSE_CONTEXT_MENU: readonly ExtensionActionDescriptor[];
 const PACKAGED_BULK_ACTIONS: readonly ExtensionActionDescriptor[];
 const PACKAGED_DOCUMENT_TABS: readonly ExtensionTabDescriptor[];
 const PACKAGED_DOCUMENT_TOOLBAR_ACTIONS: readonly ExtensionActionDescriptor[];
+const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[];
+const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>>;
 const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[];
 const PACKAGED_ROW_ACTIONS: readonly ExtensionActionDescriptor[];
 const PACKAGED_SEARCH_QUEUE_ITEM: NavItemDescriptor;
@@ -4037,6 +4055,7 @@ function descriptorLabel(descriptor: {
 }
 function extensionRoutePathRejection(path: unknown): string | null;
 function extensionRoutes(descriptors: readonly ExtensionRouteDescriptor[]): Routes;
+function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[];
 function mergeExtensionConfigs(...layers: readonly ExtensionConfig[]): ExtensionConfig;
 function partitionExtensionRouteDescriptors(descriptors: readonly ExtensionRouteDescriptor[]): PartitionedExtensionRoutes;
 function provideExtensionRoutes(options?: ExtensionRoutesOptions): EnvironmentProviders;
@@ -4047,7 +4066,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-321 exported symbol(s).
+322 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5231,15 +5250,16 @@ class SelectionService {
     readonly selectedLabels: import("@angular/core").WritableSignal<Map<string, string>>;
     readonly selectedPreviews: import("@angular/core").WritableSignal<Map<string, SelectionPreview>>;
     readonly selectedTypes: import("@angular/core").WritableSignal<Map<string, string>>;
+    readonly selectedNotCollectable: import("@angular/core").WritableSignal<Set<string>>;
     readonly clearOnlyMode: import("@angular/core").WritableSignal<boolean>;
+    readonly activeItem: import("@angular/core").WritableSignal<SelectionTarget | null>;
+    readonly pageActions: import("@angular/core").WritableSignal<boolean>;
     readonly selectedCount: () => number;
-    readonly selectedItems: () => {
-    id: string;
-    name: string;
-    preview: string | null;
-    type: string | undefined;
-    }[];
-    toggle(id: string, label?: string, preview?: SelectionPreview, type?: string): void;
+    readonly selectedItems: () => SelectionTarget[];
+    readonly targets: () => SelectionTarget[];
+    setActive(item: SelectionTarget | null): void;
+    setPageActions(enabled: boolean): void;
+    toggle(id: string, label?: string, preview?: SelectionPreview, type?: string, notCollectable?: boolean): void;
     selectAll(ids: string[], labels?: Record<string, string>, previews?: Record<string, SelectionPreview>, types?: Record<string, string>): void;
     forgetPreviews(): void;
     isSelected(id: string): boolean;
@@ -5251,6 +5271,14 @@ class SelectionService {
     deleteSelected(): Observable<NuxeoDocument[]>;
     static ɵfac: i0.ɵɵFactoryDeclaration<SelectionService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface SelectionTarget {
+    readonly id: string;
+    readonly name: string;
+    readonly preview: SelectionPreview;
+    readonly type?: string;
+    readonly notCollectable?: boolean;
     }
 }
 class SettingsService {

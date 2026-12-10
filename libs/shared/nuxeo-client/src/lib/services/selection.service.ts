@@ -6,6 +6,21 @@ import type { NuxeoDocument } from '../models/document.model';
 
 type SelectionPreview = string | null;
 
+/** One document an action can apply to: a checked row, or the active row. */
+export interface SelectionTarget {
+  readonly id: string;
+  /** Its title, else its id. */
+  readonly name: string;
+  readonly preview: SelectionPreview;
+  readonly type?: string;
+  /**
+   * Nuxeo refuses it as a collection member: it carries the `NotCollectionMember` facet, as a
+   * Domain, a root, a collection or Favorites do. Folders and workspaces do not, so they can be
+   * added. Unknown reads as collectable, and the server still has the last word.
+   */
+  readonly notCollectable?: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SelectionService {
   private readonly documentDetailService = inject(DocumentDetailService);
@@ -17,19 +32,63 @@ export class SelectionService {
   readonly selectedLabels = signal<Map<string, string>>(new Map());
   readonly selectedPreviews = signal<Map<string, SelectionPreview>>(new Map());
   readonly selectedTypes = signal<Map<string, string>>(new Map());
+  /** The checked documents Nuxeo refuses in a collection, as their callers said when checking them. */
+  readonly selectedNotCollectable = signal<Set<string>>(new Set());
   /** When true, the app shell topbar shows only count + Clear (e.g. note image picker). */
   readonly clearOnlyMode = signal(false);
+  /**
+   * The list's active row: the row clicked or focused while nothing is checked (UX guide,
+   * Behaviours, "Active row"). Header actions apply to it when no row is checked. Checking a row
+   * ends it, so it is never set alongside a selection.
+   */
+  readonly activeItem = signal<SelectionTarget | null>(null);
+  /**
+   * True while the page on screen offers the selection's actions in its own header, as Browse does
+   * (NXSAT-882). The app shell then shows no selection bar of its own, so an action is never
+   * offered in two places. Pages that do not set it keep the shell's bar.
+   */
+  readonly pageActions = signal(false);
 
   readonly selectedCount = () => this.selectedIds().size;
-  readonly selectedItems = () =>
+  readonly selectedItems = (): SelectionTarget[] =>
     [...this.selectedIds()].map((id) => ({
       id,
       name: this.selectedLabels().get(id) ?? id,
       preview: this.selectedPreviews().get(id) ?? null,
       type: this.selectedTypes().get(id),
+      ...(this.selectedNotCollectable().has(id) ? { notCollectable: true } : {}),
     }));
 
-  toggle(id: string, label?: string, preview?: SelectionPreview, type?: string): void {
+  /**
+   * What an action applies to: the checked documents, or the active row when none is checked
+   * (UX guide, Behaviours, "Header actions apply to the checked rows, or to the active row when
+   * none are checked").
+   */
+  readonly targets = (): SelectionTarget[] => {
+    if (this.selectedIds().size > 0) return this.selectedItems();
+    const active = this.activeItem();
+    return active ? [active] : [];
+  };
+
+  /** Makes `item` the active row, or ends the active row with `null`. */
+  setActive(item: SelectionTarget | null): void {
+    this.activeItem.set(item);
+  }
+
+  /** Says whether the page on screen offers the selection's actions itself: see `pageActions`. */
+  setPageActions(enabled: boolean): void {
+    this.pageActions.set(enabled);
+  }
+
+  toggle(
+    id: string,
+    label?: string,
+    preview?: SelectionPreview,
+    type?: string,
+    notCollectable?: boolean,
+  ): void {
+    // Checking a row replaces the active row.
+    if (!this.selectedIds().has(id)) this.activeItem.set(null);
     this.selectedIds.update((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -67,6 +126,13 @@ export class SelectionService {
       }
       return next;
     });
+
+    this.selectedNotCollectable.update((current) => {
+      const next = new Set(current);
+      if (this.selectedIds().has(id) && notCollectable) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   selectAll(
@@ -75,6 +141,8 @@ export class SelectionService {
     previews?: Record<string, SelectionPreview>,
     types?: Record<string, string>,
   ): void {
+    if (ids.length > 0) this.activeItem.set(null);
+    this.selectedNotCollectable.update((current) => new Set(ids.filter((id) => current.has(id))));
     this.selectedIds.set(new Set(ids));
     this.selectedLabels.update((current) => {
       const next = new Map<string, string>();
@@ -144,11 +212,13 @@ export class SelectionService {
     this.selectedLabels.set(new Map());
     this.selectedPreviews.set(new Map());
     this.selectedTypes.set(new Map());
+    this.selectedNotCollectable.set(new Set());
   }
 
-  /** Clears selection and exits clear-only topbar mode (logout, session reset). */
+  /** Clears selection and the active row, and exits clear-only topbar mode (logout, session reset). */
   resetUiState(): void {
     this.clear();
+    this.activeItem.set(null);
     this.clearOnlyMode.set(false);
   }
 

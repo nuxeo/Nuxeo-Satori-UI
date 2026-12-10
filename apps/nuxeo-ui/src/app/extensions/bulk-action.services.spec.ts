@@ -18,7 +18,7 @@ import { BulkAddToCollectionActionService, BulkPublishActionService } from './bu
 class CustomPublishDialogComponent {}
 
 describe('BulkPublishActionService', () => {
-  let selected: { id: string; name: string }[];
+  let selected: { id: string; name: string; notCollectable?: boolean }[];
   let dialog: { open: jasmine.Spy };
   let snackBar: { open: jasmine.Spy };
 
@@ -34,7 +34,7 @@ describe('BulkPublishActionService', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        { provide: SelectionService, useValue: { selectedItems: () => selected } },
+        { provide: SelectionService, useValue: { targets: () => selected } },
         { provide: MatDialog, useValue: dialog },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: TranslateService, useValue: { instant: (key: string) => `t:${key}` } },
@@ -100,7 +100,7 @@ describe('BulkPublishActionService', () => {
 });
 
 describe('BulkAddToCollectionActionService', () => {
-  let selected: { id: string; name: string }[];
+  let selected: { id: string; name: string; notCollectable?: boolean }[];
   let dialog: { open: jasmine.Spy };
   let snackBar: { open: jasmine.Spy };
 
@@ -111,7 +111,7 @@ describe('BulkAddToCollectionActionService', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        { provide: SelectionService, useValue: { selectedItems: () => selected } },
+        { provide: SelectionService, useValue: { targets: () => selected } },
         { provide: MatDialog, useValue: dialog },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: TranslateService, useValue: { instant: (key: string) => `t:${key}` } },
@@ -150,5 +150,30 @@ describe('BulkAddToCollectionActionService', () => {
       ],
     });
     expect(snackBar.open).not.toHaveBeenCalled();
+  });
+
+  it('leaves out what Nuxeo refuses, keeps folders, and says so when nothing is left', async () => {
+    selected = [{ id: 'd-1', name: 'Domain', notCollectable: true }];
+    TestBed.inject(BulkAddToCollectionActionService).execute();
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(snackBar.open).toHaveBeenCalledTimes(1);
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe('t:app.message.not-collectable');
+
+    selected = [
+      { id: 'd-1', name: 'Domain', notCollectable: true },
+      { id: 'f-1', name: 'Folder' },
+      { id: 'doc-1', name: 'Contract.pdf' },
+    ];
+    TestBed.inject(BulkAddToCollectionActionService).execute();
+    for (let waited = 0; dialog.open.calls.count() === 0 && waited < 50; waited++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const [, config] = dialog.open.calls.mostRecent().args as [unknown, { data: unknown }];
+    expect(config.data).toEqual({
+      documents: [
+        { id: 'f-1', title: 'Folder' },
+        { id: 'doc-1', title: 'Contract.pdf' },
+      ],
+    });
   });
 });

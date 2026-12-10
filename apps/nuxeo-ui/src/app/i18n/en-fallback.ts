@@ -187,6 +187,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'browse.browse.to': 'To',
   'browse.browse.toggle-details-panel': 'Toggle details panel',
   'browse.browse.upload-with-nuxeo-drive': 'Upload with Nuxeo Drive',
+  'browse.header-actions.label': 'Selected item actions',
   'browse.create-import-dialog.available-folders': 'Available folders',
   'browse.create-import-dialog.create-or-import': 'Create or import',
   'browse.create-import-dialog.files-to-import': 'Files to import',

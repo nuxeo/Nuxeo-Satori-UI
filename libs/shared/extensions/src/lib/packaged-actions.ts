@@ -384,3 +384,332 @@ export const PACKAGED_ROW_ACTIONS: readonly ExtensionActionDescriptor[] = [
     rule: every('app.rules.isNotTrashed', 'app.rules.canRemove'),
   },
 ];
+
+/** Visible only for one target, a file: what Download and Preview need. */
+const SINGLE_FILE: ExtensionRuleRef = every('app.rules.isNotTrashed', 'app.rules.hasFile');
+
+/** Not a version or a publication, which Nuxeo marks `Immutable`: Edit, Rename and the lock pair. */
+const MUTABLE: ExtensionRule = not({ type: 'app.rules.hasFacet', parameters: ['Immutable'] });
+
+/**
+ * A page header's actions on its targets: the checked rows, or the active row when none is checked
+ * (UX guide v0.3, Layout, "App header", and Behaviours, "Header actions"). Browse resolves it with
+ * `selectionCount` set to the number of targets and, for one target, `document` set to it, so
+ * `app.rules.hasSingleSelection` and `app.rules.hasMultipleSelection` count targets and the document
+ * rules read the target's own permissions and state. With several targets `document` is `null`, so
+ * every entry gated by a document rule — `app.rules.isNotTrashed` among them — is hidden then.
+ *
+ * Inline, in this order: Copy link, Add to collection, Preview, then Show details after a divider.
+ * The rest are in the More actions menu, in the guide's order and groups (Components, "Menu (More
+ * actions, Satori Menu/Basic)") — Download | Start Process, Favourite | Add to Clipboard, Move, Copy,
+ * Delete | Information, Manage Versions, Permissions — with the existing Nuxeo actions placed as
+ * NXSAT-868 decided on 9 Dec: Edit, Rename and Lock/Unlock with Start Process, Compare with the
+ * clipboard group, and Share, Publish, Export and Notify Me with Information. Download becomes
+ * Download zip for several targets. Not here, as NXSAT-868 decided: Review AI suggestions, Edit
+ * Offline, Edit Aspects, Manage Rules, Security Marks, Manage Holds. Upload New Version, which the
+ * guide lists, needs an upload dialog nobody has designed yet, so it is not offered.
+ *
+ * The groups are in {@link PACKAGED_HEADER_ACTION_GROUPS}; an entry a manifest adds joins the group
+ * of the entry before it ({@link headerActionGroups}).
+ *
+ * Four entries run the bulk-action handlers through `action`, because those already act on the
+ * targets (`SelectionService.targets()`): Add to collection, Download zip, Add to Clipboard and
+ * Compare. A customer handler registered for the `app.bulkActions.*` ID therefore changes both bars.
+ *
+ * As everywhere, these rules decide what the interface offers. Nuxeo checks the permission on the
+ * request itself.
+ */
+export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
+  {
+    id: 'app.headerActions.copyLink',
+    labelKey: 'action.header-actions-copy-link',
+    label: 'Copy link',
+    icon: 'url',
+    order: 10,
+    rule: 'app.rules.hasSingleSelection',
+  },
+  {
+    // Files only: Browse disables it, saying "Select a file first", when every target is a folder.
+    id: 'app.headerActions.addToCollection',
+    labelKey: 'action.header-actions-add-to-collection',
+    label: 'Add to collection',
+    icon: 'bookmark',
+    order: 20,
+    rule: 'app.rules.hasSelection',
+    action: 'app.bulkActions.addToCollection',
+  },
+  {
+    id: 'app.headerActions.preview',
+    labelKey: 'action.header-actions-preview',
+    label: 'Preview',
+    icon: 'view',
+    order: 30,
+    rule: every(
+      'app.rules.isNotTrashed',
+      not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
+    ),
+  },
+  {
+    // A toggle: Browse sets `pressed` while the details panel is open, and turns the icon a quarter
+    // anticlockwise, as the guide's icon audit says — Satori has no side-panel icon.
+    id: 'app.headerActions.showDetails',
+    labelKey: 'action.header-actions-show-details',
+    label: 'Show details',
+    icon: 'thumbnails',
+    order: 40,
+    rule: 'app.rules.hasSingleSelection',
+  },
+  {
+    id: 'app.headerActions.download',
+    labelKey: 'action.header-actions-download',
+    label: 'Download',
+    icon: 'download',
+    order: 110,
+    overflow: true,
+    rule: SINGLE_FILE,
+  },
+  {
+    id: 'app.headerActions.downloadZip',
+    labelKey: 'action.header-actions-download-zip',
+    label: 'Download zip',
+    icon: 'download',
+    order: 110,
+    overflow: true,
+    rule: 'app.rules.hasMultipleSelection',
+    action: 'app.bulkActions.downloadZip',
+  },
+  {
+    id: 'app.headerActions.startProcess',
+    labelKey: 'action.header-actions-start-process',
+    label: 'Start Process',
+    icon: 'processes',
+    order: 210,
+    overflow: true,
+    // Workflows run on documents; a folder opens in Browse, where there is nothing to start.
+    rule: every(
+      'app.rules.isNotTrashed',
+      not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
+    ),
+  },
+  {
+    // A toggle: Browse sets `pressed` from the target's favourite state, so the menu shows a check.
+    id: 'app.headerActions.favorite',
+    labelKey: 'action.header-actions-favorite',
+    label: 'Favourite',
+    icon: 'star',
+    order: 220,
+    overflow: true,
+    rule: 'app.rules.isNotTrashed',
+    enabledRule: notBusy('target'),
+  },
+  {
+    id: 'app.headerActions.edit',
+    labelKey: 'action.header-actions-edit',
+    label: 'Edit',
+    icon: 'pencil',
+    order: 230,
+    overflow: true,
+    rule: every('app.rules.isNotTrashed', 'app.rules.canWrite', MUTABLE),
+  },
+  {
+    id: 'app.headerActions.rename',
+    labelKey: 'action.header-actions-rename',
+    label: 'Rename',
+    icon: 'note_edit',
+    order: 240,
+    overflow: true,
+    rule: every('app.rules.isNotTrashed', 'app.rules.canWrite', MUTABLE),
+  },
+  {
+    // The icon shows the document's state, as the document page's lock pair does.
+    id: 'app.headerActions.lock',
+    labelKey: 'action.header-actions-lock',
+    label: 'Lock',
+    icon: 'unlocked',
+    order: 250,
+    overflow: true,
+    rule: every(
+      'app.rules.isNotTrashed',
+      'app.rules.canWrite',
+      not('app.rules.isLocked'),
+      ...LOCKABLE,
+    ),
+    enabledRule: notBusy('target'),
+  },
+  {
+    // Shown to every reader of a locked document, enabled for those who may write it: the lock's
+    // owner and administrators, under Nuxeo's default lock policy. The server still decides.
+    id: 'app.headerActions.unlock',
+    labelKey: 'action.header-actions-unlock',
+    label: 'Unlock',
+    icon: 'lock',
+    order: 250,
+    overflow: true,
+    rule: every('app.rules.isNotTrashed', 'app.rules.isLocked', ...LOCKABLE),
+    enabledRule: every(notBusy('target'), 'app.rules.canWrite'),
+  },
+  {
+    id: 'app.headerActions.addToClipboard',
+    labelKey: 'action.header-actions-add-to-clipboard',
+    label: 'Add to Clipboard',
+    icon: 'content_paste',
+    order: 310,
+    overflow: true,
+    rule: 'app.rules.hasSelection',
+    action: 'app.bulkActions.addToClipboard',
+  },
+  {
+    id: 'app.headerActions.move',
+    labelKey: 'action.header-actions-move',
+    label: 'Move',
+    icon: 'folder_shortcut',
+    order: 320,
+    overflow: true,
+    rule: 'app.rules.hasSelection',
+  },
+  {
+    id: 'app.headerActions.copy',
+    labelKey: 'action.header-actions-copy',
+    label: 'Copy',
+    icon: 'copy',
+    order: 330,
+    overflow: true,
+    rule: 'app.rules.hasSelection',
+  },
+  {
+    id: 'app.headerActions.delete',
+    labelKey: 'action.header-actions-delete',
+    label: 'Delete',
+    icon: 'trash',
+    order: 340,
+    overflow: true,
+    rule: 'app.rules.hasSelection',
+  },
+  {
+    id: 'app.headerActions.compare',
+    labelKey: 'action.header-actions-compare',
+    label: 'Compare',
+    icon: 'compare',
+    order: 350,
+    overflow: true,
+    rule: 'app.rules.hasMultipleSelection',
+    action: 'app.bulkActions.compare',
+  },
+  {
+    // The details panel, as Show details opens it (NXSAT-868: the two are the same panel).
+    id: 'app.headerActions.information',
+    labelKey: 'action.header-actions-information',
+    label: 'Information',
+    icon: 'info',
+    order: 410,
+    overflow: true,
+    rule: 'app.rules.hasSingleSelection',
+  },
+  {
+    id: 'app.headerActions.manageVersions',
+    labelKey: 'action.header-actions-manage-versions',
+    label: 'Manage Versions',
+    icon: 'restore',
+    order: 420,
+    overflow: true,
+    rule: every(
+      'app.rules.isNotTrashed',
+      { type: 'app.rules.hasFacet', parameters: ['Versionable'] },
+      not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
+    ),
+  },
+  {
+    id: 'app.headerActions.permissions',
+    labelKey: 'action.header-actions-permissions',
+    label: 'Permissions',
+    icon: 'users',
+    order: 430,
+    overflow: true,
+    rule: 'app.rules.isNotTrashed',
+  },
+  {
+    id: 'app.headerActions.share',
+    labelKey: 'action.header-actions-share',
+    label: 'Share',
+    icon: 'share',
+    order: 440,
+    overflow: true,
+    rule: 'app.rules.isNotTrashed',
+  },
+  {
+    id: 'app.headerActions.publish',
+    labelKey: 'action.header-actions-publish',
+    label: 'Publish',
+    icon: 'publish',
+    order: 450,
+    overflow: true,
+    rule: every('app.rules.isNotTrashed', 'app.rules.canPublish'),
+  },
+  {
+    id: 'app.headerActions.export',
+    labelKey: 'action.header-actions-export',
+    label: 'Export',
+    icon: 'file_export',
+    order: 460,
+    overflow: true,
+    rule: 'app.rules.hasSingleSelection',
+  },
+  {
+    // A toggle: Browse sets `pressed` from the target's subscription, so the menu shows a check.
+    id: 'app.headerActions.subscribe',
+    labelKey: 'action.header-actions-subscribe',
+    label: 'Notify Me',
+    icon: 'bell',
+    order: 470,
+    overflow: true,
+    rule: 'app.rules.isNotTrashed',
+    enabledRule: notBusy('target'),
+  },
+];
+
+/**
+ * The group of each packaged header action. A divider is drawn where the group changes, in the row
+ * (Preview | Show details) and in the More actions menu (UX guide, Components, "Menu").
+ */
+export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
+  'app.headerActions.copyLink': 'target',
+  'app.headerActions.addToCollection': 'target',
+  'app.headerActions.preview': 'target',
+  'app.headerActions.showDetails': 'details',
+  'app.headerActions.download': 'download',
+  'app.headerActions.downloadZip': 'download',
+  'app.headerActions.startProcess': 'work',
+  'app.headerActions.favorite': 'work',
+  'app.headerActions.edit': 'work',
+  'app.headerActions.rename': 'work',
+  'app.headerActions.lock': 'work',
+  'app.headerActions.unlock': 'work',
+  'app.headerActions.addToClipboard': 'organise',
+  'app.headerActions.move': 'organise',
+  'app.headerActions.copy': 'organise',
+  'app.headerActions.delete': 'organise',
+  'app.headerActions.compare': 'organise',
+  'app.headerActions.information': 'manage',
+  'app.headerActions.manageVersions': 'manage',
+  'app.headerActions.permissions': 'manage',
+  'app.headerActions.share': 'manage',
+  'app.headerActions.publish': 'manage',
+  'app.headerActions.export': 'manage',
+  'app.headerActions.subscribe': 'manage',
+};
+
+/**
+ * The group of each entry of one section of the header — the row, or the menu — in display order:
+ * a packaged entry's own group, and for any other the group of the entry before it, so an action a
+ * manifest adds at order 325 sits inside the clipboard group rather than breaking it. An unknown
+ * entry first in its section has no group.
+ *
+ * Descriptors carry no group field yet; NXSAT-880 adds one, which will take precedence over this.
+ */
+export function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[] {
+  let previous: string | undefined;
+  return ids.map((id) => {
+    previous = PACKAGED_HEADER_ACTION_GROUPS[id] ?? previous;
+    return previous;
+  });
+}
