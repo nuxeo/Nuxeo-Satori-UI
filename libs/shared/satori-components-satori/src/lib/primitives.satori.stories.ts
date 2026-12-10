@@ -74,7 +74,7 @@ export const SatoriRegistration: StoryObj = {
         moreLabel: 'More actions',
         actions: [
           { id: 'app.toolbar.edit', label: 'Edit', icon: 'pencil' },
-          { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'add_list' },
+          { id: 'app.toolbar.addToCollection', label: 'Add to collection', icon: 'bookmark' },
           {
             id: 'app.toolbar.unlock',
             label: 'Unlock',
