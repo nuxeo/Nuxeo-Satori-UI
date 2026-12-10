@@ -341,6 +341,27 @@ describe('BrowseComponent — header action handlers', () => {
       expect(favourite()?.pressed).toBe(true);
     });
 
+    it('lets a slow first read of the target not overwrite the read after a toggle', async () => {
+      await render();
+      const first = new Subject<NuxeoDocument>();
+      getFullDocument.mockReturnValueOnce(first);
+      component.onActiveRowChange(file.uid);
+      await settle();
+      const favourite = {
+        ...file,
+        contextParameters: { ...file.contextParameters, favorites: { isFavorite: true } },
+      };
+      getFullDocument.mockReturnValue(of(favourite));
+      (component as unknown as { refreshTarget(uid: string): void }).refreshTarget(file.uid);
+      await settle();
+      first.next(file);
+      first.complete();
+      await settle();
+      expect(
+        component.headerEntries().find((e) => e.id === 'app.headerActions.favorite')?.pressed,
+      ).toBe(true);
+    });
+
     it('keeps the lock and subscription it made when the read after it fails', async () => {
       await target();
       getFullDocument.mockReturnValue(throwError(() => new Error('offline')));
@@ -475,10 +496,30 @@ describe('BrowseComponent — header action handlers', () => {
 
     it('goes to another folder in Browse to show its tab', async () => {
       await render();
-      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
       run('permissions');
       component.openPermissions(sub);
-      expect(navigate).toHaveBeenCalledWith(`/browse${sub.path}`);
+      expect(navigate).toHaveBeenCalledWith([
+        '/browse',
+        'default-domain',
+        'workspaces',
+        'ws-1',
+        'sub',
+      ]);
+    });
+
+    it('keeps ?, # and % in a folder’s name as part of its path', async () => {
+      await render();
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      component.openPermissions({ ...sub, path: `${folder.path}/Q1 #2? 50%` });
+      const commands = navigate.mock.calls[0][0] as string[];
+      expect(commands.at(-1)).toBe('Q1 #2? 50%');
+      const url = router.serializeUrl(router.createUrlTree(commands));
+      expect(router.parseUrl(url).root.children['primary'].segments.at(-1)?.path).toBe(
+        'Q1 #2? 50%',
+      );
     });
   });
 

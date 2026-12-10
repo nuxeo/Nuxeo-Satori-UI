@@ -418,7 +418,7 @@ describe('BrowseComponent — header actions', () => {
     expect(entry('app.headerActions.addToCollection')?.tooltip).toBeNull();
   });
 
-  it('offers a collection neither Start Process nor Permissions, which its page cannot open', async () => {
+  it('offers a collection neither Preview, Start Process nor Permissions, which its page cannot open', async () => {
     const collection: NuxeoDocument = {
       ...file,
       uid: 'col-1',
@@ -432,10 +432,12 @@ describe('BrowseComponent — header actions', () => {
     await settle();
     expect(ids(menu())).not.toContain('startProcess');
     expect(ids(menu())).not.toContain('permissions');
+    expect(ids(inline())).not.toContain('preview');
 
     component.onActiveRowChange(file.uid);
     await settle();
     expect(ids(menu())).toEqual(expect.arrayContaining(['startProcess', 'permissions']));
+    expect(ids(inline())).toContain('preview');
   });
 
   it('ends the active row when the list view changes to cards', async () => {

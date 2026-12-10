@@ -450,9 +450,11 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Preview',
     icon: 'view',
     order: 30,
+    // A collection opens in Collections; there is no document to view.
     rule: every(
       'app.rules.isNotTrashed',
       not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
+      NOT_COLLECTION,
     ),
   },
   {

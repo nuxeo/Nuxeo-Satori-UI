@@ -489,6 +489,11 @@ export class BrowseComponent {
   /** An operation on the target (lock, favourite, subscription) is in flight. */
   private readonly targetBusy = signal(false);
   private readonly targetRequests$ = new Subject<string | null>();
+  /**
+   * Counts reads of the target, so only the latest one applies: a slow first read arriving after the
+   * re-read a toggle started would otherwise put the state from before the toggle back.
+   */
+  private targetReadSeq = 0;
   /** The one target: its full read when it has arrived, else its row. */
   readonly singleTarget = computed<NuxeoDocument | null>(() => {
     const id = this.singleTargetId();
@@ -2916,9 +2921,11 @@ export class BrowseComponent {
             return of(null);
           }
           this.targetLoading.set(true);
+          const seq = ++this.targetReadSeq;
           return this.detailService.getFullDocument(uid).pipe(
             map((doc) => ({ uid, doc })),
             catchError(() => of(null)),
+            filter(() => seq === this.targetReadSeq),
             finalize(() => this.targetLoading.set(false)),
           );
         }),
@@ -2956,8 +2963,11 @@ export class BrowseComponent {
     uid: string,
     changed?: (doc: NuxeoDocument) => NuxeoDocument,
   ): Observable<unknown> {
+    const seq = ++this.targetReadSeq;
     const apply = (doc: NuxeoDocument): void => {
-      if (this.singleTargetId() === uid) this.targetState.set({ uid, doc });
+      if (seq === this.targetReadSeq && this.singleTargetId() === uid) {
+        this.targetState.set({ uid, doc });
+      }
     };
     return this.detailService.getFullDocument(uid).pipe(
       tap(apply),
@@ -3024,7 +3034,9 @@ export class BrowseComponent {
       return;
     }
     this.browseContext.setFromNuxeoPath(doc.path);
-    void this.router.navigateByUrl(`/browse${doc.path}`);
+    // Segments, not a string: a folder named with `?`, `#` or `%` would otherwise be read as part of
+    // the address's query, fragment or an escape.
+    void this.router.navigate(['/browse', ...doc.path.split('/').filter(Boolean)]);
   }
 
   /** Set by Permissions on a folder, and taken up once that folder is open. */
