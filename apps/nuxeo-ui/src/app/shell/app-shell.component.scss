@@ -145,20 +145,55 @@ h1[satAppHeaderTitle] {
     transition:
       left 0.28s cubic-bezier(0.2, 0, 0, 1),
       width 0.28s cubic-bezier(0.2, 0, 0, 1),
+      top 0.28s cubic-bezier(0.2, 0, 0, 1),
       transform 0.28s cubic-bezier(0.2, 0, 0, 1);
   }
 
-  .search-expanded .header-search-actions,
+  // The siblings grow in from zero width and zero margin, so the input keeps its 280px start width
+  // and widens steadily. Inserting them at full size into a 280px box squeezed the input to its
+  // minimum first, so the field shrank before it grew. `backwards` means only the start is pinned:
+  // each layout (flex row, or the narrow grid) keeps its own final margins.
   .search-expanded .header-ask-agent {
-    animation: header-search-fade-in 0.2s ease 0.1s both;
+    animation: header-search-reveal 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+  .search-expanded .header-search-actions {
+    animation: header-search-reveal-actions 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
   }
 }
 
-@keyframes header-search-fade-in {
+@keyframes header-search-reveal {
   from {
+    // Material buttons carry a 64px min-width that would defeat the zero start.
+    min-inline-size: 0;
+    max-inline-size: 0;
+    margin-inline: 0;
+    // Padding and border set a floor under max-inline-size, so a bordered pill stayed 50px wide.
+    padding-inline: 0;
+    border-inline-width: 0;
+    overflow: hidden;
     opacity: 0;
   }
   to {
+    // About each sibling's natural width (pill ~136px, actions ~180px). Growing toward more than
+    // that outruns the container in the narrow layout, where it only gains ~250px, and the input
+    // would dip before it widens.
+    max-inline-size: 140px;
+    overflow: hidden;
+    opacity: 1;
+  }
+}
+
+@keyframes header-search-reveal-actions {
+  from {
+    min-inline-size: 0;
+    max-inline-size: 0;
+    margin-inline: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  to {
+    max-inline-size: 240px;
+    overflow: hidden;
     opacity: 1;
   }
 }
@@ -737,7 +772,8 @@ $ai-radius: 14px;
   .header-search {
     display: flex;
     align-items: center;
-    gap: 12px;
+    // No `gap`: a gap is paid even by a zero-width sibling, so the siblings carry margins instead.
+    gap: 0;
     left: 24px;
     // An explicit width, not `width: auto` with a `right` inset: `auto` cannot be animated, so
     // the field used to jump from 280px to full width instead of growing (validation finding 7).
@@ -750,6 +786,7 @@ $ai-radius: 14px;
   }
   .header-ask-agent {
     flex-shrink: 0;
+    margin-inline-end: 12px;
   }
   .header-search-input-wrap {
     flex: 1;
@@ -760,6 +797,7 @@ $ai-radius: 14px;
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+    margin-inline-start: 12px;
     @include mat.button-overrides(
       (
         tonal-container-color: var(--mat-sys-surface-container-high),
@@ -793,19 +831,26 @@ $ai-radius: 14px;
   .search-expanded .header-search {
     top: 12px;
     left: 56px;
-    right: 56px;
-    width: auto;
+    right: auto;
+    // Explicit, like the wide layout: `auto` cannot be animated, so Search snapped open here.
+    width: calc(100% - 112px);
     display: grid;
     // Row 1: Ask Agent beside the field. Row 2: Clear / Search / close. Two rows is all the 112px
     // header reserves; a one-column grid made the pill a third row that spilled into the page.
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 8px;
+    // Row gap only: a column gap is paid before the pill has any width, so the spacing beside the
+    // pill is its margin instead, which grows in with it.
+    gap: 8px 0;
     transform: none;
+  }
+  .search-expanded .header-ask-agent {
+    margin-inline-end: 8px;
   }
   .search-expanded .header-search-input-wrap {
     min-width: 0;
   }
   .search-expanded .header-search-actions {
+    margin-inline-start: 0;
     grid-column: 1 / -1;
     justify-content: flex-end;
     gap: 4px;

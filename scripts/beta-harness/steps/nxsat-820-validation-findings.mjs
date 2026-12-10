@@ -40,22 +40,37 @@ async function resolveColor(page, property, value) {
   );
 }
 
+/** Distinct widths strictly between the first and last sample, ignoring 20px at each end. */
+function distinctBetween(samples) {
+  const lo = samples[0] + 20;
+  const hi = samples[samples.length - 1] - 20;
+  return [...new Set(samples.filter((w) => w > lo && w < hi))];
+}
+
+/** True when no sample is more than 2px narrower than the one before it. */
+function neverShrinks(samples) {
+  return samples.every((w, i) => i === 0 || w >= samples[i - 1] - 2);
+}
+
 async function widthSamples(page, durationMs) {
   return page.evaluate(async (ms) => {
     const input = document.querySelector('#global-header-search-input');
     const box = document.querySelector('.header-search');
+    const wrap = document.querySelector('.header-search-input-wrap');
     const samples = [];
+    const wrapSamples = [];
     const start = performance.now();
     input.click();
     await new Promise((done) => {
       const tick = () => {
         samples.push(Math.round(box.getBoundingClientRect().width));
+        wrapSamples.push(Math.round(wrap.getBoundingClientRect().width));
         if (performance.now() - start < ms) requestAnimationFrame(tick);
         else done();
       };
       tick();
     });
-    return samples;
+    return { samples, wrapSamples };
   }, durationMs);
 }
 
@@ -175,23 +190,33 @@ export default async function run(page, h) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered', '#global-header-search-input');
-  const animated = await widthSamples(page, 700);
+  const { samples: animated, wrapSamples: animatedWrap } = await widthSamples(page, 700);
   const startW = animated[0];
   const endW = animated[animated.length - 1];
-  const between = animated.filter((w) => w > startW + 20 && w < endW - 20);
+  const between = distinctBetween(animated);
   h.check('starts at the closed width (280px)', Math.abs(startW - 280) <= 2, `start ${startW}`);
   h.check('ends much wider than it started', endW > 1000, `end ${endW}`);
   h.check(
-    'passes through at least 3 intermediate widths',
+    'passes through at least 3 DISTINCT intermediate widths',
     between.length >= 3,
-    `intermediate samples: ${between.length} of ${animated.length}`,
+    `distinct intermediate widths: ${between.length} (${between.join(', ')}) of ${animated.length} frames`,
+  );
+  h.check(
+    'the input field itself never shrinks while Search opens',
+    neverShrinks(animatedWrap),
+    `input widths: ${[...new Set(animatedWrap)].join(', ')}`,
+  );
+  h.check(
+    'the input field starts near its closed width, not squeezed to its minimum',
+    animatedWrap[0] >= 240,
+    `first input width ${animatedWrap[0]}`,
   );
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered again', '#global-header-search-input');
-  const instant = await widthSamples(page, 700);
-  const instantBetween = instant.filter((w) => w > instant[0] + 20 && w < instant[instant.length - 1] - 20);
+  const { samples: instant } = await widthSamples(page, 700);
+  const instantBetween = distinctBetween(instant);
   h.check(
     'with reduced motion the field still reaches the expanded width (it opened, it just did not animate)',
     instant[instant.length - 1] > 1000,
@@ -288,10 +313,21 @@ export default async function run(page, h) {
 
   await h.step('Finding 5 at a narrow workspace: Ask Agent and the field share a row, nothing spills');
   await page.setViewportSize({ width: 700, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered', '#global-header-search-input');
-  await page.locator('#global-header-search-input').click();
+  // Normal motion on purpose: with reduced motion this layout cannot show a snap.
+  const { samples: narrowSamples, wrapSamples: narrowWrap } = await widthSamples(page, 700);
+  h.check(
+    'narrow: Search grows through at least 3 DISTINCT intermediate widths (no snap)',
+    distinctBetween(narrowSamples).length >= 3,
+    `widths: ${[...new Set(narrowSamples)].join(', ')}`,
+  );
+  h.check(
+    'narrow: the input field never shrinks while Search opens',
+    neverShrinks(narrowWrap),
+    `input widths: ${[...new Set(narrowWrap)].join(', ')}`,
+  );
   await h.expectVisible('Ask Agent visible once Search opens', '.header-ask-agent');
   await page.waitForTimeout(300);
   const narrowLayout = await page.evaluate(() => {
