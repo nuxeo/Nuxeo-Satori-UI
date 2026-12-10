@@ -138,6 +138,31 @@ h1[satAppHeaderTitle] {
   z-index: 20;
 }
 
+// Opening Search grows the field in place instead of swapping layouts (validation finding 7).
+// Same 280ms curve the design guide gives the sidebar; reduced motion keeps the instant swap.
+@media (prefers-reduced-motion: no-preference) {
+  .header-search {
+    transition:
+      left 0.28s cubic-bezier(0.2, 0, 0, 1),
+      width 0.28s cubic-bezier(0.2, 0, 0, 1),
+      transform 0.28s cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .search-expanded .header-search-actions,
+  .search-expanded .header-ask-agent {
+    animation: header-search-fade-in 0.2s ease 0.1s both;
+  }
+}
+
+@keyframes header-search-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 // The pill border and the magnifier used to live on this wrapper, with the input sitting
 // inside its padding. That left the only focusable element in the control with no box of
 // its own to draw a focus ring around, and `outline: none` below removed the browser's.
@@ -714,11 +739,17 @@ $ai-radius: 14px;
     align-items: center;
     gap: 12px;
     left: 24px;
-    right: 64px;
-    width: auto;
+    // An explicit width, not `width: auto` with a `right` inset: `auto` cannot be animated, so
+    // the field used to jump from 280px to full width instead of growing (validation finding 7).
+    // 88px = the 24px left inset plus the 64px kept clear on the right.
+    right: auto;
+    width: calc(100% - 88px);
     max-width: none;
     min-width: 0;
-    transform: translateY(-50%);
+    transform: translate(0, -50%);
+  }
+  .header-ask-agent {
+    flex-shrink: 0;
   }
   .header-search-input-wrap {
     flex: 1;
@@ -763,6 +794,7 @@ $ai-radius: 14px;
     top: 12px;
     left: 56px;
     right: 56px;
+    width: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

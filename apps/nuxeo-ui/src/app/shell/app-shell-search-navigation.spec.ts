@@ -103,6 +103,24 @@ describe('AppShellComponent — search return navigation', () => {
     expect(navigated).toEqual(['/dashboard']);
   });
 
+  it('shows Ask Agent beside the open Search field, disabled until its picker exists', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    finishNavigation('/search');
+    fixture.detectChanges();
+    const pill = fixture.nativeElement.querySelector('.header-ask-agent') as HTMLButtonElement;
+    expect(pill).not.toBeNull();
+    // The test bed has no catalogue loaded, so the key itself is what renders.
+    expect(pill.textContent).toContain('search.workspace.ask-agent');
+    expect(pill.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('does not show Ask Agent while Search is closed', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    finishNavigation('/dashboard');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.header-ask-agent')).toBeNull();
+  });
+
   it('restores the applied keyword when reopening a closed search with Enter', () => {
     const fixture = TestBed.createComponent(AppShellComponent);
     const shell = fixture.componentInstance;

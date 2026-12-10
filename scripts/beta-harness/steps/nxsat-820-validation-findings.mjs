@@ -1,0 +1,279 @@
+/**
+ * NXSAT-820 validation findings — evidence that each fix is on screen, and that each check
+ * could have failed.
+ *
+ * The findings came from a side-by-side review of the app against the UX prototype
+ * (`validation bugs.docx`, 10 Dec 2026). Each step below asserts the claim of one finding by
+ * measuring the rendered app, not by checking that something is present:
+ *
+ * - 6  page background is the design's `surface`, in dark AND light (compared with probes that
+ *      resolve the same tokens, and shown to differ from the old `surface-container-low`).
+ * - 4  Configurable View draws the folder-with-person glyph, and Browse does not.
+ * - 5  Ask Agent exists only while Search is open, sits left of the field, and is disabled.
+ * - 7  opening Search grows the field through intermediate widths, and with reduced motion
+ *      requested it does not (the negative control for the same measurement).
+ * - 2  a disabled Save Search keeps a muted primary, not Material's neutral grey.
+ * - 8  no Hyland word mark in the header; the profile avatar is still there.
+ * - 3  the nav rail fits at 900px tall, and DOES scroll at 560px (so the measure can fail).
+ *
+ * Finding 1 (filter chips wrap) is not changed: the prototype wraps them too (one wrapping flex row).
+ *
+ * Prerequisites:
+ *   export NUXEO_USER=... NUXEO_PASS=...
+ *   npm run beta:backend
+ *   npx nx serve nuxeo-ui --port 4320        (any port, then set APP_URL)
+ *   APP_URL=http://localhost:4320 npm run beta:evidence -- nxsat-820-validation-findings
+ */
+
+/** Resolve a CSS declaration to the rendered colour string, using a throwaway probe element. */
+async function resolveColor(page, property, value) {
+  return page.evaluate(
+    ([prop, val]) => {
+      const probe = document.createElement('div');
+      probe.style.setProperty(prop, val);
+      document.body.append(probe);
+      const resolved = getComputedStyle(probe).getPropertyValue(prop);
+      probe.remove();
+      return resolved;
+    },
+    [property, value],
+  );
+}
+
+async function widthSamples(page, durationMs) {
+  return page.evaluate(async (ms) => {
+    const input = document.querySelector('#global-header-search-input');
+    const box = document.querySelector('.header-search');
+    const samples = [];
+    const start = performance.now();
+    input.click();
+    await new Promise((done) => {
+      const tick = () => {
+        samples.push(Math.round(box.getBoundingClientRect().width));
+        if (performance.now() - start < ms) requestAnimationFrame(tick);
+        else done();
+      };
+      tick();
+    });
+    return samples;
+  }, durationMs);
+}
+
+export default async function run(page, h) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await h.step('Finding 6: the page background is surface, in dark and in light');
+  await h.login();
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await h.goTo('/#/dashboard');
+    await h.expectVisible(`${scheme}: dashboard rendered`, 'sat-app-header');
+    const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const surface = await resolveColor(page, 'background-color', 'var(--mat-sys-surface)');
+    const containerLow = await resolveColor(
+      page,
+      'background-color',
+      'var(--mat-sys-surface-container-low)',
+    );
+    h.check(
+      `${scheme}: body background equals --mat-sys-surface`,
+      bodyBg === surface,
+      `body ${bodyBg}, surface ${surface}`,
+    );
+    h.check(
+      `${scheme}: body background is no longer --mat-sys-surface-container-low (the old value)`,
+      bodyBg !== containerLow,
+      `body ${bodyBg}, container-low ${containerLow}`,
+    );
+    await h.screenshot(`finding-6-dashboard-background-${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  await h.step('Finding 4: Configurable View draws the folder-with-person icon');
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('navigation rendered', 'sat-platform-nav .sat-platform-nav-list');
+  const icons = await page.evaluate(() => {
+    const pick = (needle) => {
+      const item = [...document.querySelectorAll('sat-platform-nav a')].find((a) =>
+        (a.textContent ?? '').includes(needle),
+      );
+      const icon = item?.querySelector('mat-icon');
+      return {
+        found: !!item,
+        name: icon?.getAttribute('data-mat-icon-name') ?? null,
+        // The person glyph's first path starts "M12 14C12.55"; the plain folder has no such path.
+        hasPerson: (icon?.innerHTML ?? '').includes('M12 14C12.55'),
+      };
+    };
+    return { configurable: pick('Configurable View'), browse: pick('Browse') };
+  });
+  h.check(
+    'Configurable View is registered as folder_user',
+    icons.configurable.name === 'folder_user',
+    JSON.stringify(icons.configurable),
+  );
+  h.check(
+    'Configurable View icon contains the person glyph',
+    icons.configurable.hasPerson,
+    JSON.stringify(icons.configurable),
+  );
+  h.check(
+    'negative: Browse keeps the plain folder icon (no person glyph)',
+    icons.browse.found && !icons.browse.hasPerson,
+    JSON.stringify(icons.browse),
+  );
+  await page.locator('sat-platform-nav a', { hasText: 'Configurable View' }).first().hover();
+  await h.screenshot(
+    'finding-4-configurable-view-icon-hovered',
+    page.locator('sat-platform-nav'),
+  );
+
+  await h.step('Finding 5: Ask Agent appears with Search open, left of the field, disabled');
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('header search rendered', '#global-header-search-input');
+  h.check(
+    'negative: no Ask Agent while Search is closed',
+    (await page.locator('.header-ask-agent').count()) === 0,
+  );
+  await page.locator('#global-header-search-input').click();
+  await h.expectVisible('Ask Agent visible once Search opens', '.header-ask-agent');
+  const ask = await page.evaluate(() => {
+    const pill = document.querySelector('.header-ask-agent');
+    const input = document.querySelector('#global-header-search-input');
+    return {
+      disabled: pill.getAttribute('aria-disabled') === 'true',
+      pillRight: Math.round(pill.getBoundingClientRect().right),
+      inputLeft: Math.round(input.getBoundingClientRect().left),
+      text: pill.textContent.trim(),
+    };
+  });
+  h.check('Ask Agent is announced as disabled', ask.disabled, JSON.stringify(ask));
+  h.check(
+    'Ask Agent sits to the left of the Search field',
+    ask.pillRight <= ask.inputLeft,
+    JSON.stringify(ask),
+  );
+  h.check('Ask Agent has its label', /ask agent/i.test(ask.text), ask.text);
+  await h.screenshot('finding-5-ask-agent-pill', page.locator('sat-app-header'));
+
+  await h.step('Finding 7: Search grows through intermediate widths; reduced motion does not');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('header search rendered', '#global-header-search-input');
+  const animated = await widthSamples(page, 700);
+  const startW = animated[0];
+  const endW = animated[animated.length - 1];
+  const between = animated.filter((w) => w > startW + 20 && w < endW - 20);
+  h.check('starts at the closed width (280px)', Math.abs(startW - 280) <= 2, `start ${startW}`);
+  h.check('ends much wider than it started', endW > 1000, `end ${endW}`);
+  h.check(
+    'passes through at least 3 intermediate widths',
+    between.length >= 3,
+    `intermediate samples: ${between.length} of ${animated.length}`,
+  );
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('header search rendered again', '#global-header-search-input');
+  const instant = await widthSamples(page, 700);
+  const instantBetween = instant.filter((w) => w > instant[0] + 20 && w < instant[instant.length - 1] - 20);
+  h.check(
+    'negative control: with reduced motion the field jumps (at most 1 intermediate width)',
+    instantBetween.length <= 1,
+    `intermediate samples: ${instantBetween.length} of ${instant.length}`,
+  );
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  await h.step('Finding 2: a disabled Save Search keeps a muted primary, not neutral grey');
+  await h.goTo('/#/search');
+  await h.expectVisible('search workspace rendered', '.search-workspace__actions');
+  const saveColor = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('.search-workspace__actions button')].find((b) =>
+      /save search/i.test(b.textContent ?? ''),
+    );
+    return {
+      disabled: button?.disabled === true || button?.getAttribute('aria-disabled') === 'true',
+      color: button ? getComputedStyle(button).color : null,
+    };
+  });
+  const mutedPrimary = await resolveColor(
+    page,
+    'color',
+    'color-mix(in srgb, var(--mat-sys-primary) 45%, transparent)',
+  );
+  const neutralGrey = await resolveColor(
+    page,
+    'color',
+    'color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent)',
+  );
+  h.check('Save Search is disabled in the empty state', saveColor.disabled, JSON.stringify(saveColor));
+  h.check(
+    'Save Search text is the muted primary',
+    saveColor.color === mutedPrimary,
+    `got ${saveColor.color}, expected ${mutedPrimary}`,
+  );
+  h.check(
+    'negative: it is not Material neutral disabled grey',
+    saveColor.color !== neutralGrey,
+    `got ${saveColor.color}, grey ${neutralGrey}`,
+  );
+  await h.screenshot('finding-2-save-search-disabled', page.locator('.search-workspace__actions'));
+
+  await h.step('Finding 8: no Hyland word mark in the header; the profile avatar stays');
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('header rendered', 'sat-app-header');
+  h.check(
+    'no sat-word-mark-logo anywhere in the document',
+    (await page.locator('sat-word-mark-logo').count()) === 0,
+  );
+  h.check(
+    'no stray brand image in the header without a configured logo',
+    (await page.locator('sat-app-header img.app-brand-logo').count()) === 0,
+  );
+  const headerText = (await page.locator('sat-app-header').innerText()).toUpperCase();
+  h.check('header text does not contain HYLAND', !headerText.includes('HYLAND'), headerText);
+  h.check(
+    'the profile avatar is still in the header',
+    (await page.locator('sat-app-header [aria-haspopup], sat-app-header button[class*="avatar"], sat-app-header .profile-avatar').count()) > 0,
+  );
+  await h.screenshot('finding-8-header-without-word-mark', page.locator('sat-app-header'));
+
+  await h.step('Finding 3: the nav rail fits at 900px tall and scrolls at 560px');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await h.goTo('/#/browse');
+  await h.expectVisible('navigation rendered', 'sat-platform-nav .sat-platform-nav-list');
+  const fits = await page.evaluate(() => {
+    const list = document.querySelector('sat-platform-nav .sat-platform-nav-list');
+    return { scrollH: list.scrollHeight, clientH: list.clientHeight };
+  });
+  h.check(
+    'at 900px tall nothing in the nav rail overflows',
+    fits.scrollH <= fits.clientH + 1,
+    JSON.stringify(fits),
+  );
+  await h.screenshot('finding-3-nav-rail-fits-900', page.locator('sat-platform-nav'));
+  await page.setViewportSize({ width: 1440, height: 560 });
+  await page.waitForTimeout(400);
+  await h.screenshot('finding-3-negative-control-560', page.locator('sat-platform-nav'));
+  const scrolls = await page.evaluate(() => {
+    const list = document.querySelector('sat-platform-nav .sat-platform-nav-list');
+    return { scrollH: list.scrollHeight, clientH: list.clientHeight };
+  });
+  h.check(
+    'negative control: at 560px the same measurement reports overflow',
+    scrolls.scrollH > scrolls.clientH + 1,
+    JSON.stringify(scrolls),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await h.step('Health');
+  h.note('Not covered: light theme for findings 2, 4, 5, 7, 8; widths other than 1440; RTL.');
+  h.note('Console errors for optional config JSON (/agentic-ui-config/*.json), missing thumbnail renditions, the harness sign-out 404 and 403 on Directory.SuggestEntries (facet suggestions) are allow-listed as environmental; any other error still fails.');
+  h.expectNoConsoleErrors('no browser console errors (besides environmental 404s)', [
+    '/agentic-ui-config/bootstrap.json',
+    '/agentic-ui-config/manifest.json',
+    '@rendition/thumbnail',
+    '/nuxeo/logout',
+    'Directory.SuggestEntries',
+  ]);
+}
