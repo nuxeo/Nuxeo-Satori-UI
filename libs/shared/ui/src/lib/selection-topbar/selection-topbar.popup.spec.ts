@@ -136,6 +136,8 @@ describe('SelectionTopbarComponent — selection popup', () => {
     expect(fixture.nativeElement.querySelectorAll('.selection-item')).toHaveLength(250);
     expect(query('.selection-popup-more')).toBeNull();
     expect(component.selectedItems()).toHaveLength(250);
+    // The button that had focus is gone: focus stays in the dialog, not on the page behind it.
+    expect(document.activeElement).toBe(query('.selection-popup'));
   });
 
   /**

@@ -80,6 +80,9 @@ export class SelectionTopbarComponent {
 
   protected showMoreItems(): void {
     this.popupLimit.update((limit) => limit + POPUP_PAGE_SIZE);
+    // The last batch removes the button that has focus. Keyboard focus stays in the dialog, on its
+    // panel, instead of falling to the page behind it.
+    if (!this.popupHasMore()) this.selectionPopupPanel?.nativeElement.focus();
   }
 
   private readonly closePopupInClearOnlyMode = effect(() => {
