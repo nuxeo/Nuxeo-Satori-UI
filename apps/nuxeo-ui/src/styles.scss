@@ -641,3 +641,13 @@ html .mat-mdc-dialog-container .mat-mdc-dialog-title.mat-mdc-dialog-title {
 .cdk-overlay-container .mat-mdc-tooltip-panel:has(.selection-topbar-tooltip) {
   z-index: 1300;
 }
+
+/*
+ * Dialogs, menus and snackbars live in the CDK overlay layer (1000 by default). The profile flyout is
+ * modal and sits above the sticky selection bar (1200), so the layer goes above both. Otherwise a
+ * dialog that opens while the flyout is up, such as the idle-session warning, would be behind the
+ * backdrop and its buttons could not be reached.
+ */
+.cdk-overlay-container {
+  z-index: 1300;
+}
