@@ -3155,7 +3155,7 @@
       "no-slash": "You cannot use the character '/' in the name"
     },
     "selection-topbar": {
-      "clear": "Clear",
+      "clear": "Clear selection",
       "close": "Close",
       "close-selected-items-popup": "Close selected items popup",
       "display-selection": "Display selection",

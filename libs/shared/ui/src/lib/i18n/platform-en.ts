@@ -974,7 +974,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "shared-ui.saved-search-dialog.cancel": "Cancel",
   "shared-ui.saved-search-dialog.no-slash": "You cannot use the character '/' in the name",
   "shared-ui.saved-search-dialog.save": "Save",
-  "shared-ui.selection-topbar.clear": "Clear",
+  "shared-ui.selection-topbar.clear": "Clear selection",
   "shared-ui.selection-topbar.close": "Close",
   "shared-ui.selection-topbar.close-selected-items-popup": "Close selected items popup",
   "shared-ui.selection-topbar.display-selection": "Display selection",

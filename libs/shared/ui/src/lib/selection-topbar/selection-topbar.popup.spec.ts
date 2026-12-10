@@ -353,7 +353,7 @@ describe('SelectionTopbarComponent — selection popup', () => {
     component.cleared.subscribe((value) => emitted.push(value));
 
     const clear = [...fixture.nativeElement.querySelectorAll('.topbar-left .clear-btn')].find(
-      (button) => (button as HTMLElement).textContent?.trim() === 'Clear',
+      (button) => (button as HTMLElement).textContent?.trim() === 'Clear selection',
     ) as HTMLButtonElement | undefined;
     expect(clear).toBeDefined();
 
