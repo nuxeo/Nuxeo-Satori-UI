@@ -446,7 +446,13 @@ kept outside the evidence of record under
 capture's tags, the control passes on both rails. It fails on both once its `aria-labelledby` is
 removed in the page, which restores the old name.
 
-`apps/nuxeo-ui/src/app/shell/platform-nav-user-profile-label-in-name.spec.ts` holds the
+**Superseded by NXSAT-866.** The sidebar user button described below was removed when the profile
+moved to the header's `nxs-profile-flyout`, and with it this spec. The same invariant, that the
+button's accessible name contains the initials it shows, is held for the new control by the
+`NxsProfileFlyoutComponent` spec ("the account button"). The record below describes the removed
+control and is kept as history.
+
+`apps/nuxeo-ui/src/app/shell/platform-nav-user-profile-label-in-name.spec.ts` (deleted) held the
 invariant on both rails: the accessible name contains, word for word, the text the control
 paints, `aria-hidden` text included. On the old markup it fails on both rails. The case it
 replaces passed on the defect, because it counted only text exposed to assistive technology. It
