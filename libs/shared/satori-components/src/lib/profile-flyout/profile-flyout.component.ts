@@ -132,6 +132,7 @@ export class NxsProfileFlyoutComponent {
   protected readonly status = signal<ProfileStatus | null>(null);
 
   private readonly injector = inject(Injector);
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly systemDark = signal(false);
@@ -155,7 +156,9 @@ export class NxsProfileFlyoutComponent {
         if (isOpen) {
           this.status.set(null);
           afterNextRender(() => this.panel()?.nativeElement.focus(), { injector: this.injector });
-        } else {
+        } else if (this.ownsFocus()) {
+          // Only when focus is still ours (or nowhere): a dialog that opened over the flyout, such as the
+          // idle-session warning, keeps the focus it took.
           this.trigger()?.nativeElement.focus();
         }
       });
@@ -195,9 +198,18 @@ export class NxsProfileFlyoutComponent {
     this.close();
   }
 
-  /** Escape with focus elsewhere in the page. */
+  /**
+   * Escape with focus on the page itself rather than inside the flyout. It does nothing while another
+   * modal owns focus: closing the flyout beneath it would leave the dialog open and move focus behind it.
+   */
   protected onEscape(): void {
-    this.close();
+    if (this.ownsFocus()) this.close();
+  }
+
+  /** Focus is inside the flyout, or on no control at all (the page body). */
+  private ownsFocus(): boolean {
+    const active = document.activeElement;
+    return !active || active === document.body || this.hostElement.nativeElement.contains(active);
   }
 
   protected visible(id: NxsProfileRowId): boolean {

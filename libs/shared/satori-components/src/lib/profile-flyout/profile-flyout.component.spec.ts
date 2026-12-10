@@ -575,6 +575,30 @@ describe('NxsProfileFlyoutComponent', () => {
       el().parentElement?.removeEventListener('keydown', ancestor);
     });
 
+    it('leaves the flyout alone when another modal owns focus, so Escape cannot close it from underneath', async () => {
+      await open();
+      const dialog = document.createElement('button');
+      document.body.appendChild(dialog);
+      dialog.focus();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await render();
+      expect(panel()).not.toBeNull();
+      expect(document.activeElement).toBe(dialog);
+      dialog.remove();
+    });
+
+    it('does not pull focus back to the avatar when a dialog holds it as the host closes the flyout', async () => {
+      await open();
+      const dialog = document.createElement('button');
+      document.body.appendChild(dialog);
+      dialog.focus();
+      host.open.set(false);
+      await render();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(dialog);
+      dialog.remove();
+    });
+
     it('keeps Tab on the panel when there is nothing to move to', async () => {
       host.hiddenItems.set([
         'email',
