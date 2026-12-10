@@ -146,8 +146,201 @@ describe('NxsSatoriActionBarComponent', () => {
     expect(ran).toEqual(['selected:app.toolbar.share', 'app.toolbar.share']);
   });
 
+  describe('toggles', () => {
+    const TOGGLES: readonly NxsToolbarAction[] = [
+      { id: 'app.toolbar.details', label: 'Show details', icon: 'side_panel', pressed: true },
+      { id: 'app.toolbar.preview', label: 'Preview', pressed: false },
+      { id: 'app.toolbar.edit', label: 'Edit', icon: 'edit' },
+      {
+        id: 'app.toolbar.filmstrip',
+        label: 'Filmstrip',
+        icon: 'filmstrip',
+        pressed: true,
+        disabled: true,
+      },
+      { id: 'app.toolbar.lock', label: 'Lock', icon: 'lock_open', active: true },
+      { id: 'app.toolbar.subscribe', label: 'Notify Me', overflow: true, pressed: true },
+      { id: 'app.toolbar.favorite', label: 'Favourite', overflow: true, pressed: false },
+      { id: 'app.toolbar.share', label: 'Share', overflow: true },
+    ];
+    const PRESSED = 'nxs-satori-action-bar__action--pressed';
+
+    beforeEach(() => render(TOGGLES));
+
+    it('announces a toggle as aria-pressed true or false, and a plain button not at all', () => {
+      expect(button('app.toolbar.details')?.getAttribute('aria-pressed')).toBe('true');
+      expect(button('app.toolbar.preview')?.getAttribute('aria-pressed')).toBe('false');
+      expect(button('app.toolbar.edit')?.hasAttribute('aria-pressed')).toBe(false);
+    });
+
+    it('draws only a toggle that is on as pressed', () => {
+      expect(button('app.toolbar.details')?.classList).toContain(PRESSED);
+      expect(button('app.toolbar.preview')?.classList).not.toContain(PRESSED);
+      expect(button('app.toolbar.edit')?.classList).not.toContain(PRESSED);
+    });
+
+    it('still announces a disabled toggle as pressed, and refuses to run it', () => {
+      const filmstrip = button('app.toolbar.filmstrip');
+      expect(filmstrip?.getAttribute('aria-pressed')).toBe('true');
+      expect(filmstrip?.getAttribute('aria-disabled')).toBe('true');
+      expect(filmstrip?.classList).toContain(PRESSED);
+      filmstrip?.click();
+      expect(ran).toEqual([]);
+    });
+
+    it('runs the toggle as given, through both outputs, and leaves flipping it to the host', async () => {
+      button('app.toolbar.details')?.click();
+      await render(TOGGLES);
+      expect(ran).toEqual(['selected:app.toolbar.details', 'app.toolbar.details']);
+      expect(button('app.toolbar.details')?.getAttribute('aria-pressed')).toBe('true');
+      await render(
+        TOGGLES.map((a) => (a.id === 'app.toolbar.details' ? { ...a, pressed: false } : a)),
+      );
+      expect(button('app.toolbar.details')?.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('keeps active a colour only: not announced, not drawn pressed', () => {
+      const lock = button('app.toolbar.lock');
+      expect(lock?.classList).toContain('nxs-satori-action-bar__action--active');
+      expect(lock?.hasAttribute('aria-pressed')).toBe(false);
+      expect(lock?.classList).not.toContain(PRESSED);
+    });
+
+    it('makes a toggle menu entry a checkbox item, checked by aria-checked and a check mark', async () => {
+      more()?.click();
+      await render(TOGGLES);
+      const on = menuItem('app.toolbar.subscribe');
+      const off = menuItem('app.toolbar.favorite');
+      const plain = menuItem('app.toolbar.share');
+      expect(on?.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(on?.getAttribute('aria-checked')).toBe('true');
+      expect(on?.hasAttribute('aria-pressed')).toBe(false);
+      expect(on?.querySelector('.nxs-satori-action-bar__check')?.getAttribute('aria-hidden')).toBe(
+        'true',
+      );
+      expect(off?.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(off?.getAttribute('aria-checked')).toBe('false');
+      expect(off?.querySelector('.nxs-satori-action-bar__check')).toBeNull();
+      expect(plain?.getAttribute('role')).toBe('menuitem');
+      expect(plain?.hasAttribute('aria-checked')).toBe(false);
+      on?.click();
+      expect(ran).toEqual(['selected:app.toolbar.subscribe', 'app.toolbar.subscribe']);
+    });
+  });
+
+  describe('icon rotation', () => {
+    const ROTATED: readonly NxsToolbarAction[] = [
+      {
+        id: 'app.header.showDetails',
+        label: 'Show details',
+        icon: 'thumbnails',
+        iconRotation: 270,
+        pressed: true,
+      },
+      { id: 'app.toolbar.edit', label: 'Edit', icon: 'edit', iconRotation: 0 },
+      { id: 'app.toolbar.share', label: 'Share', icon: 'share', overflow: true, iconRotation: 90 },
+      { id: 'app.toolbar.export', label: 'Export', icon: 'download', overflow: true },
+    ];
+    const iconOf = (control: Element | null): HTMLElement | null =>
+      control?.querySelector<HTMLElement>('mat-icon:not(.nxs-satori-action-bar__check-icon)') ??
+      null;
+
+    it('turns an inline icon by its rotation, and leaves an unrotated one as drawn', async () => {
+      await render(ROTATED);
+      expect(iconOf(button('app.header.showDetails'))?.style.transform).toBe('rotate(270deg)');
+      expect(iconOf(button('app.toolbar.edit'))?.style.transform).toBe('');
+    });
+
+    it('turns a menu icon by its rotation, and never the check mark', async () => {
+      await render([{ ...ROTATED[0], overflow: true }, ...ROTATED.slice(2)]);
+      more()?.click();
+      await render([{ ...ROTATED[0], overflow: true }, ...ROTATED.slice(2)]);
+      expect(iconOf(menuItem('app.header.showDetails'))?.style.transform).toBe('rotate(270deg)');
+      expect(
+        menuItem('app.header.showDetails')?.querySelector<HTMLElement>(
+          '.nxs-satori-action-bar__check-icon',
+        )?.style.transform,
+      ).toBe('');
+      expect(iconOf(menuItem('app.toolbar.share'))?.style.transform).toBe('rotate(90deg)');
+      expect(iconOf(menuItem('app.toolbar.export'))?.style.transform).toBe('');
+    });
+  });
+
   it('renders no menu button when nothing overflows', async () => {
     await render(ACTIONS.filter((action) => !action.overflow));
     expect(more()).toBeNull();
+  });
+
+  describe('dividers', () => {
+    /** The design's header: Copy link, Preview | Show details, and a menu in two groups. */
+    const GROUPED: readonly NxsToolbarAction[] = [
+      { id: 'copy', label: 'Copy link', icon: 'link', group: 'share' },
+      { id: 'preview', label: 'Preview', icon: 'eye', group: 'share' },
+      { id: 'favourite', label: 'Favourite', overflow: true, group: 'actions' },
+      { id: 'details', label: 'Show details', icon: 'panel', group: 'view' },
+      { id: 'clipboard', label: 'Add to Clipboard', overflow: true, group: 'clipboard' },
+      { id: 'delete', label: 'Delete', overflow: true, group: 'clipboard' },
+      { id: 'permissions', label: 'Permissions', overflow: true, group: 'admin' },
+    ];
+    /** The row's buttons and dividers, in order, as `id` and `|`. */
+    const rowSequence = (): string[] =>
+      Array.from(el().querySelectorAll('[role="group"] > *')).map((node) =>
+        node.classList.contains('nxs-satori-action-bar__divider')
+          ? '|'
+          : (node.getAttribute('data-action-id') ?? 'more'),
+      );
+    const menuSequence = (): string[] =>
+      Array.from(document.querySelectorAll('.mat-mdc-menu-content > *')).map((node) =>
+        node.classList.contains('mat-divider') ? '|' : (node.getAttribute('data-action-id') ?? '?'),
+      );
+
+    afterEach(() => document.querySelectorAll('.cdk-overlay-container').forEach((n) => n.remove()));
+
+    it('draws one where the row changes group, and none before the menu', async () => {
+      await render(GROUPED);
+      expect(rowSequence()).toEqual(['copy', 'preview', '|', 'details', 'more']);
+    });
+
+    it('keeps the row divider out of the accessibility tree, a decoration', async () => {
+      await render(GROUPED);
+      const dividers = el().querySelectorAll('.nxs-satori-action-bar__divider');
+      expect(dividers).toHaveLength(1);
+      expect(dividers[0].getAttribute('aria-hidden')).toBe('true');
+      expect(dividers[0].classList).toContain('mat-divider-vertical');
+    });
+
+    it('draws one where the menu changes group, as a separator, and none after the last', async () => {
+      await render(GROUPED);
+      more()?.click();
+      await render(GROUPED);
+      expect(menuSequence()).toEqual(['favourite', '|', 'clipboard', 'delete', '|', 'permissions']);
+      expect(
+        document.querySelector('.mat-mdc-menu-content .mat-divider')?.getAttribute('role'),
+      ).toBe('separator');
+    });
+
+    it("keeps the divider between groups when a group's last entry is hidden", async () => {
+      const actions = GROUPED.filter((action) => action.id !== 'delete' && action.id !== 'preview');
+      await render(actions);
+      expect(rowSequence()).toEqual(['copy', '|', 'details', 'more']);
+      more()?.click();
+      await render(actions);
+      expect(menuSequence()).toEqual(['favourite', '|', 'clipboard', '|', 'permissions']);
+    });
+
+    it('leaves one divider between the neighbours of a hidden group', async () => {
+      const actions = GROUPED.filter((action) => action.group !== 'clipboard');
+      await render(actions);
+      more()?.click();
+      await render(actions);
+      expect(menuSequence()).toEqual(['favourite', '|', 'permissions']);
+    });
+
+    it('draws none when no entry has a group', async () => {
+      more()?.click();
+      await render();
+      expect(el().querySelectorAll('.mat-divider')).toHaveLength(0);
+      expect(document.querySelectorAll('.mat-mdc-menu-content .mat-divider')).toHaveLength(0);
+    });
   });
 });

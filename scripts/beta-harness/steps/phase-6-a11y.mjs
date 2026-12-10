@@ -214,14 +214,20 @@ export default async function run(page, h) {
   // 40 `nested-interactive` nodes: every row was a `<button>` wrapping a `mat-checkbox`. The rows
   // are now containers whose title is the control, with a stretched hit area for mouse users.
   await h.goTo('/#/search');
+  // The search opens empty (the prototype's "Enter a keyword and apply filters"): scan that, then
+  // run it from the header so the rows this step exists for are on screen.
+  await h.expectNoA11yViolations('search, before it runs: no WCAG 2.1 AA violations', SCAN);
+  await runSearch(page);
   await h.expectNoA11yViolations('search: no WCAG 2.1 AA violations', SCAN);
   await h.screenshot('a11y-search');
 
   await h.step('Search, grid and list views');
   await h.goTo('/#/search');
+  await runSearch(page);
   await clickIfPresent(page, 'button[aria-label="Grid view"]');
   await h.expectNoA11yViolations('search grid: no WCAG 2.1 AA violations', SCAN);
   await h.goTo('/#/search');
+  await runSearch(page);
   await clickIfPresent(page, 'button[aria-label="List view"]');
   await h.expectNoA11yViolations('search list: no WCAG 2.1 AA violations', SCAN);
   await h.screenshot('a11y-search-views');
@@ -577,4 +583,22 @@ async function clickIfPresent(page, selector) {
   await el.click();
   await page.waitForTimeout(1600);
   return true;
+}
+
+/**
+ * Runs the search from the header, as a user does: the page opens empty until then, as in the
+ * prototype. Waits for results in whichever view is showing — `h.goTo('/#/search')` after the grid
+ * step is a same-document hash change, so the page keeps the view it was left in — and fails loudly
+ * if none come, so a scan that follows sees them.
+ * @param {import('@playwright/test').Page} page
+ */
+async function runSearch(page) {
+  await page.locator('#global-header-search-input').press('Enter');
+  await page
+    .locator(
+      'lib-search .list-row, lib-search .result-grid .card-outlet, lib-search .simple-list-item',
+    )
+    .first()
+    .waitFor({ timeout: 30000 });
+  await page.waitForTimeout(600);
 }

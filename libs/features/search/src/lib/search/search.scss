@@ -380,6 +380,8 @@
   &:not(:has(.list-row)) {
     border: none;
     border-radius: 0;
+    // The prototype's no-results message is plain text on the page, not a blank white panel.
+    background: none;
   }
 }
 
@@ -389,17 +391,23 @@
   min-width: 680px;
 }
 
+/*
+ * The search results list, after the prototype (Hyland-Nuxeo-Product-UX-Design, "Search").
+ * A 40px sticky header in 12px/500 on-surface-variant; rows padded 10px 20px with a 16px gap;
+ * the label column stacks the name, the description and the path, one line each.
+ */
 .list-header {
   display: grid;
+  gap: 16px;
   padding: 0 20px;
   min-height: 40px;
   align-items: center;
-  background: var(--mat-sys-background);
-  border-bottom: 1px solid var(--mat-sys-outline-variant, #d8dbe2);
+  background: var(--mat-sys-surface-container-low);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
   font-size: 12px;
   font-weight: 500;
-  color: var(--mat-sys-on-surface-variant, #5c5f6b);
-  letter-spacing: 0.4px;
+  line-height: 16px;
+  color: var(--mat-sys-on-surface-variant);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -408,65 +416,101 @@
 
 .list-row {
   display: grid;
+  gap: 16px;
   padding: 10px 20px;
-  min-height: 76px;
   border: none;
-  border-bottom: 1px solid var(--mat-sys-outline-variant, #eceef3);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
   background: none;
   font: inherit;
-  text-align: left;
+  text-align: start;
   width: 100%;
   align-items: center;
   font-size: 14px;
-  color: var(--mat-sys-on-surface, #1a1c1e);
+  line-height: 20px;
+  color: var(--mat-sys-on-surface);
   position: relative;
-  transition: background-color 0.15s ease;
-  cursor: pointer;
+  cursor: default;
 
-  &:hover {
-    background: var(--mat-sys-surface-container-high, #eef0f4);
-
-    .col-hover-actions {
-      opacity: 1;
-      visibility: visible;
-    }
-
-    .col-hover-select {
-      visibility: visible;
-    }
+  // The prototype's row has no hover colour; the active row is what a click marks.
+  &.active {
+    background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+    box-shadow: inset 3px 0 0 var(--mat-sys-primary);
   }
 
   &.selected {
-    background: var(--mat-sys-primary-container, #e8def8);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
 
-    &:hover {
-      background: var(--mat-sys-surface-container-high, #eef0f4);
+    .row-description,
+    .row-path,
+    .row-snippet,
+    .list-meta {
+      color: var(--mat-sys-on-primary-container);
     }
   }
+}
+
+:host-context([dir='rtl']) .list-row.active {
+  box-shadow: inset -3px 0 0 var(--mat-sys-primary);
+}
+
+// The focus ring sits inside the row, so the list's rounded edge never clips it.
+.list-row:focus {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+.list-row:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.list-meta {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .col-name {
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 12px;
   min-width: 0;
-  padding-inline-end: 16px;
 }
 
 .row-name-details {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 4px;
+  flex: 1;
 }
 
 .row-path,
-.row-description {
+.row-description,
+.row-snippet {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.row-description {
   font-size: 13px;
+  line-height: 20px;
+  color: var(--mat-sys-on-surface);
+}
+
+.row-path {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// The prototype's snippet: content around the keyword, under the path, one italic line.
+.row-snippet {
+  font-size: 13px;
+  font-style: italic;
   line-height: 20px;
   color: var(--mat-sys-on-surface-variant);
 }
@@ -475,28 +519,138 @@
   font-size: 24px;
   width: 24px;
   height: 24px;
-  color: var(--mat-sys-on-surface-variant, #7a7d87);
+  color: var(--mat-sys-on-surface-variant);
   flex-shrink: 0;
 }
 
 .row-name-text {
-  /* Button reset: this is a `<button>` so a keyboard user can open the document.
-     The row itself is no longer a button — it wrapped a checkbox and action buttons,
-     which is `nested-interactive` (WCAG 4.1.2). */
+  /* The name is the row's one link-like control: it opens the document. A click elsewhere on
+     the row makes the row active instead, so this button no longer stretches over the row. */
   appearance: none;
   border: 0;
   background: none;
   padding: 0;
   font: inherit;
-  color: inherit;
-  text-align: left;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mat-sys-primary);
+  text-align: start;
   cursor: pointer;
-  flex: 1;
-  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  border-radius: 2px;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.row-name-text:focus {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.row-name-text:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.list-row.selected .row-name-text {
+  color: var(--mat-sys-on-primary-container);
+}
+
+.scope-cell {
+  gap: 0;
+}
+
+.scope-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--mat-sys-on-surface-variant);
   cursor: pointer;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+  }
+}
+
+.scope-toggle:focus {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 0;
+}
+
+.scope-toggle:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.scope-option {
+  display: flex;
+  flex-direction: column;
+  line-height: 20px;
+}
+
+.scope-meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.scope-note {
+  margin: 0;
+  padding: 8px 16px 4px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// The skip link is the first Tab stop before the rows and shows only while it has focus.
+.skip-link {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: 8px;
+  z-index: 20;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--mat-sys-inverse-surface);
+  color: var(--mat-sys-inverse-on-surface);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.skip-link:focus {
+  clip-path: none;
+  width: auto;
+  height: auto;
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.results-clear {
+  flex-shrink: 0;
 }
 
 .row-thumbnail-image {
@@ -611,6 +765,7 @@
 }
 
 .results-empty {
+  margin: 0;
   padding: 32px 16px;
   text-align: center;
   color: var(--mat-sys-on-surface-variant, #7a7d87);
@@ -789,7 +944,6 @@
  * `click-events-have-key-events` reject the middle ground of a click handler on a plain div,
  * and they are right to.
  */
-.row-name-text,
 .simple-list-title {
   &::after {
     content: '';
@@ -886,15 +1040,25 @@
   .list-header {
     position: static;
   }
+  // Only the name column is left at this width, so the desktop minimum would only make the list
+  // scroll sideways.
+  .list-header,
+  .list-row {
+    min-width: 0;
+  }
   .results-toolbar {
     flex-wrap: wrap;
   }
 }
 
 .row-name-text mark,
+.row-description mark,
+.row-snippet mark,
 .simple-list-title mark {
   background: var(--nxs-search-hit, var(--mat-sys-tertiary-container));
   color: var(--nxs-search-hit-text, var(--mat-sys-on-tertiary-container));
+  border-radius: 2px;
+  padding: 0 1px;
 }
 
 #search-advanced-filters {
@@ -955,4 +1119,43 @@
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+// The prototype's search before it runs: a 120px primary-container circle around the search icon,
+// a 36px gap, then a 24px/32px headline, centred in the space the results would use.
+.search-not-searched {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 36px;
+  min-block-size: 60vh;
+  padding: 8px 16px 16px;
+  text-align: center;
+}
+
+.search-not-searched__graphic {
+  display: grid;
+  place-items: center;
+  inline-size: 120px;
+  block-size: 120px;
+  border-radius: 50%;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+
+  mat-icon {
+    inline-size: 64px;
+    block-size: 64px;
+    font-size: 64px;
+  }
+}
+
+// Doubled to outrank the app theme's `.mat-typography h2`, which would set its own size.
+.search-not-searched__headline.search-not-searched__headline {
+  max-inline-size: 480px;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+  color: var(--mat-sys-on-surface);
+  text-wrap: balance;
 }

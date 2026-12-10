@@ -53,7 +53,8 @@
   --nxs-shadow-menu-base: 0 2px 8px color-mix(in srgb, var(--mat-sys-shadow) 24%, transparent);
   --nxs-shadow-dialog: 0 8px 24px color-mix(in srgb, var(--mat-sys-shadow) 30%, transparent);
   --nxs-shadow-snackbar: 0 3px 8px color-mix(in srgb, var(--mat-sys-shadow) 30%, transparent);
-  --nxs-shadow-sticky-panel: 0 6px 6px -4px color-mix(in srgb, var(--mat-sys-shadow) 14%, transparent);
+  --nxs-shadow-sticky-panel: 0 6px 6px -4px
+    color-mix(in srgb, var(--mat-sys-shadow) 14%, transparent);
   --nxs-scrim-opacity: 0.32; // dialog backdrop
 
   // ---- Focus -------------------------------------------------------------------------------

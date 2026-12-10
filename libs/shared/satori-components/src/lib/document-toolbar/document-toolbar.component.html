@@ -13,6 +13,10 @@
       type="button"
       class="nxs-document-toolbar__action"
       [class.nxs-document-toolbar__action--active]="action.active"
+      [class.nxs-document-toolbar__action--pressed]="action.pressed === true"
+      [attr.aria-pressed]="
+        action.pressed === true ? 'true' : action.pressed === false ? 'false' : null
+      "
       [attr.data-action-id]="action.id"
       [matTooltip]="view.tooltipOf(action)"
       [disabled]="!!action.disabled"
@@ -21,7 +25,11 @@
     >
       @if (action.icon) {
         <span class="cdk-visually-hidden" cdkAriaLive="off">{{ view.nameOf(action) }}</span>
-        <mat-icon aria-hidden="true" [svgIcon]="action.icon" />
+        <mat-icon
+          aria-hidden="true"
+          [svgIcon]="action.icon"
+          [style.transform]="action.iconRotation ? 'rotate(' + action.iconRotation + 'deg)' : null"
+        />
       } @else {
         <span class="nxs-document-toolbar__text">{{ action.label }}</span>
         @if (view.extraOf(action); as extra) {
@@ -29,6 +37,11 @@
         }
       }
     </button>
+    @if (view.dividersAfter().has(action.id)) {
+      <!-- Decorative, as in the design: the row is a group of buttons, not a menu or toolbar,
+           so a separator there would only add a stop that says nothing. -->
+      <mat-divider vertical class="nxs-document-toolbar__divider" aria-hidden="true" />
+    }
   }
 
   @if (view.overflow().length > 0) {
@@ -55,6 +68,10 @@
       mat-menu-item
       type="button"
       [attr.data-action-id]="action.id"
+      [role]="action.pressed === true || action.pressed === false ? 'menuitemcheckbox' : 'menuitem'"
+      [attr.aria-checked]="
+        action.pressed === true ? 'true' : action.pressed === false ? 'false' : null
+      "
       [disabled]="!!action.disabled"
       [matTooltip]="action.tooltip ?? ''"
       [matTooltipDisabled]="!action.tooltip"
@@ -62,9 +79,22 @@
       (click)="view.run(action)"
     >
       @if (action.icon) {
-        <mat-icon aria-hidden="true" [svgIcon]="action.icon" />
+        <mat-icon
+          aria-hidden="true"
+          [svgIcon]="action.icon"
+          [style.transform]="action.iconRotation ? 'rotate(' + action.iconRotation + 'deg)' : null"
+        />
       }
       <span>{{ action.label }}</span>
+      <!-- A menu item cannot be aria-pressed: a toggle is a checkbox item, its state aria-checked. -->
+      @if (action.pressed === true) {
+        <span class="nxs-document-toolbar__check" aria-hidden="true"
+          ><mat-icon class="nxs-document-toolbar__check-icon" svgIcon="check"
+        /></span>
+      }
     </button>
+    @if (view.dividersAfter().has(action.id)) {
+      <mat-divider class="nxs-document-toolbar__menu-divider" />
+    }
   }
 </mat-menu>

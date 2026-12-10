@@ -43,4 +43,17 @@ export interface SearchResultItem {
   collectionKey: string;
   tags: string[];
   icon: string;
+  /**
+   * A short excerpt of the document's content around the keyword, split into the parts the server
+   * matched and the rest — the search results' italic snippet line. Only for a keyword search on a
+   * backend that highlights (OpenSearch or Elasticsearch); absent otherwise, and absent when the
+   * keyword matched only the title or description.
+   */
+  snippet?: SearchResultSnippet;
 }
+
+/** See {@link SearchResultItem.snippet}. An excerpt: it starts and ends inside the content. */
+export type SearchResultSnippet = ReadonlyArray<{
+  readonly text: string;
+  readonly matched: boolean;
+}>;
