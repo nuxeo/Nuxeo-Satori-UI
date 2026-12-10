@@ -431,8 +431,9 @@ const ADF_HX = {
     rows: 'lib-collection-detail nxs-document-list table tbody tr',
   },
   // The app shell around whichever listing is mounted. Same element on both surfaces, named here
-  // rather than in a step so that a surface which replaced the shell could say so.
-  shell: { selectionBar: 'lib-selection-topbar' },
+  // rather than in a step so that a surface which replaced the shell could say so. The POC's browse
+  // route keeps the shell's selection bar, so it names no header actions.
+  shell: { selectionBar: 'lib-selection-topbar', headerActions: null },
   permissions: {
     root: 'hxp-permissions-management-panel',
     async open(page, h, path) {
@@ -776,10 +777,10 @@ const NXS = {
     rows: 'lib-collection-detail nxs-document-list table tbody tr',
   },
   // The app shell around whichever listing is mounted. Since NXSAT-882 this surface's Browse offers
-  // a selection's actions in its own header (`headerActions` slot) and hides the shell's bar, so
-  // there is no bar here to count: `selectionBar` is null and `headerActions` names what replaced it.
+  // a selection's actions in its own header (`headerActions` slot) and hides the shell's bar:
+  // `headerActions` names what replaced it, and `selectionBar` the bar that must not render.
   shell: {
-    selectionBar: null,
+    selectionBar: 'lib-selection-topbar',
     headerActions: 'lib-browse .header-actions__bar [data-action-id^="app.headerActions."]',
   },
   // permissions-panel/permissions-panel.component.html: one table row per entry, no tabs, and its
@@ -1549,7 +1550,7 @@ export default async function run(page, h, outDir) {
     sameSet(single, [pagedTitle(2)]),
     JSON.stringify(single),
   );
-  if (A.shell.selectionBar) {
+  if (!A.shell.headerActions) {
     const bar1 = await page
       .locator(A.shell.selectionBar)
       .first()
@@ -1563,7 +1564,7 @@ export default async function run(page, h, outDir) {
   } else {
     // This surface replaced the bar with Browse's header actions (NXSAT-882): none rendered, and
     // the header offers the checked row's actions instead.
-    const bars = await page.locator('lib-selection-topbar').count();
+    const bars = await page.locator(A.shell.selectionBar).count();
     const headerIds = await page
       .locator(A.shell.headerActions)
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-action-id')));
