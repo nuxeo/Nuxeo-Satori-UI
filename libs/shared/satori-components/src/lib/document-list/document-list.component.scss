@@ -5,6 +5,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  // What a narrow list drops is decided by the room the list has, not the window's.
+  container: nxs-doclist / inline-size;
   color: var(--mat-sys-on-surface);
 }
 
@@ -404,4 +406,40 @@
 .nxs-document-list__drop-label {
   font: var(--mat-sys-title-medium);
   color: var(--mat-sys-on-primary-container);
+}
+
+// Narrow list (design `@container doclist`): drop Modified first, with the other optional columns,
+// then Size, so the names keep their room. Only the checkbox, the name and the row menu are left at 340px.
+@container nxs-doclist (max-width: 520px) {
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .nxs-document-list__table tr.mat-mdc-header-row,
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .nxs-document-list__table tr.mat-mdc-row {
+    grid-template-columns: var(--nxs-document-list-grid-narrow);
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .nxs-document-list__table
+    :is(th, td):not(
+      .mat-column-__select,
+      .mat-column-title,
+      .mat-column-size,
+      .mat-column-__actions
+    ) {
+    display: none;
+  }
+}
+
+@container nxs-doclist (max-width: 340px) {
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .nxs-document-list__table tr.mat-mdc-header-row,
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .nxs-document-list__table tr.mat-mdc-row {
+    grid-template-columns: var(--nxs-document-list-grid-narrowest);
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .nxs-document-list__table :is(th, td).mat-column-size {
+    display: none;
+  }
 }

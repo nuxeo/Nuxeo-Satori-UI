@@ -3159,7 +3159,8 @@
       "close": "Close",
       "close-selected-items-popup": "Close selected items popup",
       "display-selection": "Display selection",
-      "selected-items": "Selected Items"
+      "selected-items": "Selected Items",
+      "show-more": "Show more"
     },
     "share-dialog": {
       "close": "Close",

@@ -979,6 +979,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "shared-ui.selection-topbar.close-selected-items-popup": "Close selected items popup",
   "shared-ui.selection-topbar.display-selection": "Display selection",
   "shared-ui.selection-topbar.selected-items": "Selected Items",
+  "shared-ui.selection-topbar.show-more": "Show more",
   "shared-ui.share-dialog.close": "Close",
   "shared-ui.share-dialog.copy-link": "Copy link",
   "shared-ui.share-dialog.internal-access-link-to": "Internal access link to {{ name }}.",

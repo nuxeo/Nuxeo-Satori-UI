@@ -2356,6 +2356,7 @@
   "shared-ui.saved-search-dialog.save": "Visible text in saved-search-dialog. Rendered in libs/shared/ui/src/lib/saved-search-dialog/saved-search-dialog.component.html.",
   "shared-ui.selection-topbar.clear": "Button in selection-topbar. Verb, imperative: empties the field or the current selection — not the adjective 'clear'.",
   "shared-ui.selection-topbar.close": "Accessible name (aria-label) of a control in selection-topbar. Rendered in libs/shared/ui/src/lib/selection-topbar/selection-topbar.component.html.",
+  "shared-ui.selection-topbar.show-more": "Button at the end of the list of selected items in the Display selection popup: draws the next page of the selected items, as the popup shows a page at a time. Rendered in libs/shared/ui/src/lib/selection-topbar/selection-topbar.component.html.",
   "shared-ui.selection-topbar.close-selected-items-popup": "Accessible name (aria-label) of a control in selection-topbar. Rendered in libs/shared/ui/src/lib/selection-topbar/selection-topbar.component.html.",
   "shared-ui.selection-topbar.display-selection": "Visible text in selection-topbar. Rendered in libs/shared/ui/src/lib/selection-topbar/selection-topbar.component.html.",
   "shared-ui.selection-topbar.selected-items": "Visible text in selection-topbar. Rendered in libs/shared/ui/src/lib/selection-topbar/selection-topbar.component.html.",

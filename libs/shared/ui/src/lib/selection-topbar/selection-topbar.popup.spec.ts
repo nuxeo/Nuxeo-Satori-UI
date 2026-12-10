@@ -112,6 +112,32 @@ describe('SelectionTopbarComponent — selection popup', () => {
     );
   });
 
+  it('draws a page of the selected items and offers the rest, keeping all of them selected', async () => {
+    const items = Array.from({ length: 250 }, (_, i) =>
+      item({ id: `doc-${i}`, name: `File ${i}` }),
+    );
+    await render(items);
+
+    query<HTMLButtonElement>('.topbar-left .clear-btn')?.click();
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.selection-item')).toHaveLength(100);
+    const more = query<HTMLButtonElement>('.selection-popup-more');
+    expect(more?.textContent?.trim()).toBe('Show more');
+
+    more?.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.selection-item')).toHaveLength(200);
+
+    query<HTMLButtonElement>('.selection-popup-more')?.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.selection-item')).toHaveLength(250);
+    expect(query('.selection-popup-more')).toBeNull();
+    expect(component.selectedItems()).toHaveLength(250);
+  });
+
   /**
    * DEFECT — `openSelectionPopup()` (selection-topbar.component.ts:73-79) never actually moves
    * focus when the popup is opened the way a user opens it.

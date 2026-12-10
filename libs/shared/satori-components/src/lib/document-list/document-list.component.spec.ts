@@ -1091,6 +1091,22 @@ describe('NxsDocumentListComponent', () => {
       expect(rows().map((_, i) => checkbox(i).checked)).toEqual([true, true, true, true]);
     });
 
+    it('hands the stylesheet the narrower grids the design drops columns to', async () => {
+      host.columns.set([
+        { key: 'title', label: 'Name' },
+        { key: 'modified', label: 'Modified' },
+        { key: 'size', label: 'Size' },
+      ]);
+      await render();
+      const table = el().querySelector('table') as HTMLElement;
+      const grid = (name: string): string => table.style.getPropertyValue(name).trim();
+
+      // Checkbox, name, Modified, Size (the host's columns): Modified goes first, then Size.
+      expect(grid('--nxs-document-list-grid')).toBe('40px minmax(0, 1fr) 140px 96px');
+      expect(grid('--nxs-document-list-grid-narrow')).toBe('40px minmax(0, 1fr) 96px');
+      expect(grid('--nxs-document-list-grid-narrowest')).toBe('40px minmax(0, 1fr)');
+    });
+
     it('starts a Shift range from nothing after the page clears a Select all items selection', async () => {
       host.totalSize.set(124);
       host.selectAllItems.set(() => of(Array.from({ length: 124 }, (_, i) => `uid-${i + 1}`)));

@@ -26,6 +26,9 @@ import {
 import { TranslatePipe } from '@ngx-translate/core';
 import { NxsThumbnailComponent, provideNxsThumbnailCache } from '@nuxeo/satori-platform/components';
 
+/** How many selected items the "Display selection" popup draws at a time. */
+const POPUP_PAGE_SIZE = 100;
+
 @Component({
   selector: 'lib-selection-topbar',
   standalone: true,
@@ -66,6 +69,18 @@ export class SelectionTopbarComponent {
   /** Chrome, not an action: clearing the selection dismisses the bar itself. */
   readonly cleared = output<void>();
   readonly selectionPopupOpen = signal(false);
+  /**
+   * How many of the selected items the popup draws. A selection across pages can be thousands, and
+   * each item draws a preview, so the popup shows a page of them and offers the rest on request;
+   * the selection itself, and what the bulk actions act on, is all of it.
+   */
+  protected readonly popupLimit = signal(POPUP_PAGE_SIZE);
+  protected readonly popupItems = computed(() => this.selectedItems().slice(0, this.popupLimit()));
+  protected readonly popupHasMore = computed(() => this.selectedItems().length > this.popupLimit());
+
+  protected showMoreItems(): void {
+    this.popupLimit.update((limit) => limit + POPUP_PAGE_SIZE);
+  }
 
   private readonly closePopupInClearOnlyMode = effect(() => {
     if (this.clearOnly()) {
@@ -103,6 +118,7 @@ export class SelectionTopbarComponent {
 
   openSelectionPopup(): void {
     this.lastFocusedElement = document.activeElement as HTMLElement | null;
+    this.popupLimit.set(POPUP_PAGE_SIZE);
     this.selectionPopupOpen.set(true);
     queueMicrotask(() => {
       this.selectionPopupPanel?.nativeElement.focus();

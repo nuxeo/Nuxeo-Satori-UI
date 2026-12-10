@@ -70,13 +70,18 @@
     </div>
 
     <div class="selection-popup-body">
-      @for (item of selectedItems(); track item.id) {
+      @for (item of popupItems(); track item.id) {
         <div class="selection-item">
           <nxs-thumbnail class="selection-item-preview" [documentId]="item.id">
             <span class="selection-item-preview selection-item-preview--placeholder"></span>
           </nxs-thumbnail>
           <span class="selection-item-name">{{ item.name }}</span>
         </div>
+      }
+      @if (popupHasMore()) {
+        <button mat-button type="button" class="selection-popup-more" (click)="showMoreItems()">
+          {{ 'shared-ui.selection-topbar.show-more' | translate }}
+        </button>
       }
     </div>
   </div>

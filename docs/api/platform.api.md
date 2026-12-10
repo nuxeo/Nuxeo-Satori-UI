@@ -1357,6 +1357,8 @@ class NxsDocumentListComponent {
     protected readonly hasRowActions: import("@angular/core").Signal<boolean>;
     protected readonly displayedColumns: import("@angular/core").Signal<string[]>;
     protected readonly gridTemplate: import("@angular/core").Signal<string>;
+    protected readonly gridTemplateNarrow: import("@angular/core").Signal<string>;
+    protected readonly gridTemplateNarrowest: import("@angular/core").Signal<string>;
     protected readonly pageIds: import("@angular/core").Signal<string[]>;
     protected readonly allOnPageSelected: import("@angular/core").Signal<boolean>;
     protected readonly someOnPageSelected: import("@angular/core").Signal<boolean>;
@@ -6183,6 +6185,14 @@ class SelectionTopbarComponent {
     readonly message: import("@angular/core").InputSignal<string | null>;
     readonly cleared: import("@angular/core").OutputEmitterRef<void>;
     readonly selectionPopupOpen: import("@angular/core").WritableSignal<boolean>;
+    protected readonly popupLimit: import("@angular/core").WritableSignal<number>;
+    protected readonly popupItems: import("@angular/core").Signal<{
+    id: string;
+    name: string;
+    preview: SafeUrl | string | null;
+    }[]>;
+    protected readonly popupHasMore: import("@angular/core").Signal<boolean>;
+    protected showMoreItems(): void;
     readonly bulkActions: import("@angular/core").Signal<readonly ExtensionActionDescriptor[]>;
     isEnabled(action: ExtensionActionDescriptor): boolean;
     run(action: ExtensionActionDescriptor): void;

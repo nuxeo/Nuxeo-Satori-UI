@@ -129,6 +129,9 @@ const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
   __actions: '40px',
 };
 const OTHER_COLUMN_WIDTH = 'minmax(96px, 1fr)';
+/** The columns a narrow list drops first: every one but the checkbox, the name, the size and the row menu. */
+const DROPPED_FIRST = (key: string): boolean =>
+  key !== '__select' && key !== 'title' && key !== 'size' && key !== '__actions';
 
 const SELECT_COLUMN = '__select';
 const ACTIONS_COLUMN = '__actions';
@@ -456,11 +459,22 @@ export class NxsDocumentListComponent {
     ...(this.hasRowActions() ? [ACTIONS_COLUMN] : []),
   ]);
   /** The grid the header and every row share: one track per column shown. */
-  protected readonly gridTemplate = computed(() =>
-    this.displayedColumns()
-      .map((key) => COLUMN_WIDTHS[key] ?? OTHER_COLUMN_WIDTH)
-      .join(' '),
+  protected readonly gridTemplate = computed(() => this.gridFor(this.displayedColumns()));
+  /**
+   * The same grid on a narrow list (design `@container doclist (max-width: 520px)`): Modified goes
+   * first, with every column but the name and the size, so the names keep their room.
+   */
+  protected readonly gridTemplateNarrow = computed(() =>
+    this.gridFor(this.displayedColumns().filter((key) => !DROPPED_FIRST(key))),
   );
+  /** At 340px only the checkbox, the name and the row menu are left (design `max-width: 340px`). */
+  protected readonly gridTemplateNarrowest = computed(() =>
+    this.gridFor(this.displayedColumns().filter((key) => !DROPPED_FIRST(key) && key !== 'size')),
+  );
+
+  private gridFor(keys: readonly string[]): string {
+    return keys.map((key) => COLUMN_WIDTHS[key] ?? OTHER_COLUMN_WIDTH).join(' ');
+  }
   protected readonly pageIds = computed(() => this.documents().map((doc) => doc.uid));
   protected readonly allOnPageSelected = computed(() => {
     const ids = this.pageIds();
