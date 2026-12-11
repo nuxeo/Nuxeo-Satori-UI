@@ -303,6 +303,9 @@ sat-platform-nav #sat-platform-nav-title-icon:focus {
 sat-platform-nav #sat-platform-nav-title-icon svg.sat-platform-nav-title-icon {
   width: 24px;
   height: 24px;
+  // The toggle button carries 4px of left padding and the glyph sat at its left edge, 4px left of the
+  // nav icons' centre line. The prototype centres it in the same 48px column as the items below.
+  margin-inline-start: 4px;
 }
 
 /*

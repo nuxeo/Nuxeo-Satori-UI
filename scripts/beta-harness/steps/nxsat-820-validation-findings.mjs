@@ -184,6 +184,20 @@ export default async function run(page, h) {
       JSON.stringify(key ? navIcons[key] : navIcons),
     );
   };
+  const railAlign = await page.evaluate(() => {
+    const mid = (e) => {
+      const r = e.getBoundingClientRect();
+      return r.x + r.width / 2;
+    };
+    const logo = document.querySelector('#sat-platform-nav-title-icon svg');
+    const icon = document.querySelector('sat-platform-nav a mat-icon');
+    return logo && icon ? { logo: mid(logo), icon: mid(icon) } : null;
+  });
+  h.check(
+    'the logo at the top of the rail shares a centre line with the nav icons (within 1px)',
+    !!railAlign && Math.abs(railAlign.logo - railAlign.icon) <= 1,
+    JSON.stringify(railAlign),
+  );
   expectIcon('Dashboard', 'home');
   expectIcon('Clipboard', 'content_paste');
   expectIcon('Personal Space', 'shapes');
