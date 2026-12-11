@@ -213,19 +213,12 @@ describe('AppShellComponent — header graphics and assistive technology', () =>
    * violation was present.
    */
   it('exposes no unnamed graphic in the header', () => {
-    // Anchored on the subject, not on a graphic count. The header also renders several
-    // `mat-icon` SVGs, so "at least one <svg> exists" would keep this green if
-    // `<sat-word-mark-logo>` stopped rendering at all — the census would then have nothing to
-    // find and the test would pass by vacuity.
-    const wordMark = header.querySelector('sat-word-mark-logo');
-    expect(wordMark).withContext('the header must still render the word mark').toBeTruthy();
-    expect(
-      [wordMark as Element, ...allDescendants(wordMark as Element)].filter(
-        (el) => el instanceof SVGSVGElement,
-      ).length,
-    )
-      .withContext('the word mark must still draw a graphic for this census to be about anything')
-      .toBeGreaterThan(0);
+    // The Satori word mark is no longer drawn (the prototype has no logo on the right of the
+    // header). The census still has to be able to fail: the controls below plant an unnamed <svg>
+    // in the rendered header and watch this same function find it.
+    expect(header.querySelector('sat-word-mark-logo'))
+      .withContext('the default word mark is removed from the header')
+      .toBeNull();
 
     expect(exposedUnnamedGraphics(header).map((svg) => svg.parentElement?.tagName.toLowerCase()))
       .withContext('every <svg> in the header must be hidden from assistive technology or named')
@@ -322,17 +315,18 @@ describe('AppShellComponent — header graphics and assistive technology', () =>
     host.remove();
   });
 
-  it('control: the focusability census finds a <summary> planted in the hidden word mark', () => {
-    // The word mark specifically, not the first `[aria-hidden="true"]` in the header: that is
-    // the mobile-nav trigger's `mat-icon`, which the vendor stylesheet sets to `display:none`
-    // above 675px. `focus()` does nothing to an unrendered element, so a probe planted there
-    // would report "not focusable" for a reason that has nothing to do with the census.
-    const hidden = header.querySelector('sat-word-mark-logo[aria-hidden="true"]');
-    expect(hidden).withContext('the control plants into the subtree this fix hides').toBeTruthy();
+  it('control: the focusability census finds a <summary> planted in a hidden subtree', () => {
+    // A host planted in the rendered header, not the first `[aria-hidden="true"]` already there: that
+    // is the mobile-nav trigger's `mat-icon`, which the vendor stylesheet sets to `display:none`
+    // above 675px. `focus()` does nothing to an unrendered element, so a probe planted there would
+    // report "not focusable" for a reason that has nothing to do with the census.
+    const hidden = document.createElement('div');
+    hidden.setAttribute('aria-hidden', 'true');
+    header.append(hidden);
 
     const details = document.createElement('details');
     details.innerHTML = '<summary>probe</summary><p>body</p>';
-    hidden?.append(details);
+    hidden.append(details);
 
     // Through the census, inside the rendered header: this goes red if the walk stops
     // descending, if the hidden-root collection misses the subtree, or if focusability were
@@ -342,6 +336,7 @@ describe('AppShellComponent — header graphics and assistive technology', () =>
       .toContain('summary');
 
     details.remove();
+    hidden.remove();
   });
 
   it('control: the focusability census reaches an aria-hidden subtree inside a shadow root', () => {

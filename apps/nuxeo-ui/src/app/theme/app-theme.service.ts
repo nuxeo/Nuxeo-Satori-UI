@@ -25,11 +25,46 @@ export class AppThemeService {
 
   readonly themeId = computed<AppThemeId>(() => this.theme().id);
 
+  /** The light or dark scheme a person chose for this visit, or `null` to follow the system. */
+  private readonly chosenColorScheme = signal<'light' | 'dark' | null>(null);
+
+  /**
+   * Whether the active theme can change between light and dark. Only the packaged `nuxeo`
+   * palette, and a configured theme built on it, carries both schemes (`light-dark()` tokens
+   * under `color-scheme: light dark`). The `dark`, `kawaii` and `light` palettes are each one
+   * fixed scheme, so a switch would do nothing there.
+   */
+  readonly supportsColorScheme = computed(() => resolveThemeAttribute(this.theme()) === 'nuxeo');
+
+  /** The scheme in force: the person's choice where the theme supports one, else `null`. */
+  readonly colorScheme = computed<'light' | 'dark' | null>(() =>
+    this.supportsColorScheme() ? this.chosenColorScheme() : null,
+  );
+
   constructor() {
     // An effect rather than a call inside the initializer: the configuration
     // load is asynchronous, so the tokens have to be reapplied when it lands,
     // and again whenever the user picks a different theme.
     effect(() => this.applyTheme(this.theme()));
+    effect(() => this.applyColorScheme(this.colorScheme()));
+  }
+
+  /**
+   * Choose light or dark for this visit, or `null` to follow the system again. Not stored: like
+   * the design prototype, the page follows the system setting until the switch is used.
+   */
+  setColorScheme(scheme: 'light' | 'dark' | null): void {
+    this.chosenColorScheme.set(scheme);
+  }
+
+  /**
+   * An inline `color-scheme` on `<html>` outranks the palette's own `color-scheme: light dark`,
+   * and the `light-dark()` tokens follow it. Removing it hands the choice back to the system.
+   */
+  private applyColorScheme(scheme: 'light' | 'dark' | null): void {
+    const root = document.documentElement;
+    if (scheme) root.style.setProperty('color-scheme', scheme);
+    else root.style.removeProperty('color-scheme');
   }
 
   /**

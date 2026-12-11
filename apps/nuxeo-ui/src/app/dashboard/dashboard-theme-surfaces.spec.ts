@@ -57,11 +57,12 @@ describe('dashboard theme surfaces (NXSAT-215)', () => {
         document.documentElement.style.colorScheme = scheme;
         const root = fixture.nativeElement as HTMLElement;
         const widgetSurface = resolvedToken('--mat-sys-surface-container-lowest');
-        const pageSurface = resolvedToken('--mat-sys-surface-container-low');
+        const pageSurface = resolvedToken('--mat-sys-surface');
         const foreground = resolvedToken('--mat-sys-on-surface');
         const secondary = resolvedToken('--mat-sys-on-surface-variant');
 
-        // Two distinct surfaces: the page paints `--mat-sys-surface-container-low` and a widget
+        // Two distinct surfaces: the page paints `--mat-sys-surface` (the UX prototype's page colour, validation
+        // finding 6) and a widget
         // paints `--mat-sys-surface-container-lowest` — white in a light scheme, which is how the
         // shipped Web UI looks.
         //

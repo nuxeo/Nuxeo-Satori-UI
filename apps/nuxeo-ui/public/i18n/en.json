@@ -1993,6 +1993,27 @@
     "action-menu": {
       "more-actions": "More actions"
     },
+    "profile-flyout": {
+      "label": "Your profile",
+      "menu": "Profile actions",
+      "close": "Close",
+      "copy-email": "Copy email address",
+      "email-copied": "Email address copied.",
+      "copy-unavailable": "Copy is not available in this browser.",
+      "dark-theme": "Dark theme",
+      "dark-theme-on": "Dark theme on.",
+      "light-theme-on": "Light theme on.",
+      "item-unavailable": "{{ name }} is not available yet.",
+      "item": {
+        "settings": "Settings",
+        "language": "Language",
+        "about": "About",
+        "documentation": "Documentation",
+        "help": "Help",
+        "switch-account": "Switch account",
+        "sign-out": "Sign out"
+      }
+    },
     "breadcrumbs": {
       "show-more": "Show more breadcrumbs"
     },
@@ -2863,6 +2884,23 @@
       "reset": "Reset",
       "save-as": "Save as",
       "search": "Search"
+    },
+    "viewer-controls": {
+      "label": "Viewer controls",
+      "thumbnails": "Page thumbnails",
+      "previous-page": "Previous page",
+      "next-page": "Next page",
+      "showing": "Showing",
+      "page-number": "Page number, of {{ count }}",
+      "of-pages": "of {{ count }}",
+      "zoom": "Zoom",
+      "zoom-in": "Zoom in",
+      "zoom-out": "Zoom out",
+      "rotate-page": "Rotate this page",
+      "rotate-pages": "Rotate {{ count }} selected pages",
+      "rotate-selected-page": "Rotate the selected page",
+      "full-screen": "Full screen",
+      "exit-full-screen": "Exit full screen"
     }
   },
   "search": {
@@ -3364,7 +3402,7 @@
     "overdue": "Overdue",
     "search": {
       "no-results": "No results found",
-      "placeholder": "Keywords",
+      "placeholder": "Search",
       "searching": "Searching…"
     },
     "settings": {

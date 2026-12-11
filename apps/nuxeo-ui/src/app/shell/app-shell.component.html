@@ -46,37 +46,6 @@
         </a>
       }
     </sat-platform-nav-menu>
-
-    <!--
-      WCAG 2.5.3 Label in Name. On the collapsed rail the avatar initials are the only text this
-      control shows. The upstream directive names the control after its label, the display name,
-      and hides that label there. It also owns `aria-label`, so `aria-labelledby`, which takes
-      precedence, names the control with the initials followed by the display name. That name
-      contains what the control shows on either rail. `aria-hidden` keeps the avatar away from
-      assistive technology. It does not hide the initials from sight, so they still count.
-      The name's source is `hidden`. The directive builds its `aria-label` and tooltip from the
-      label's innerText, which skips hidden text, so both stay the display name. When the label
-      changes the directive re-reads only the first node that changed, so the span stays last.
-      Pinned by platform-nav-user-profile-label-in-name.spec.ts.
-    -->
-    <sat-platform-nav-user>
-      <button
-        satPlatformNavUserProfile
-        aria-labelledby="app-shell-user-profile-name"
-        (click)="toggleSettingsDrawer()"
-      >
-        <sat-avatar
-          [initials]="profileInitials()"
-          size="28"
-          [borderless]="true"
-          aria-hidden="true"
-        />
-        {{ displayName() }}
-        <span id="app-shell-user-profile-name" hidden
-          >{{ profileInitials() }} {{ displayName() }}</span
-        >
-      </button>
-    </sat-platform-nav-user>
   </sat-platform-nav>
 
   <sat-platform-nav-main-content>
@@ -113,6 +82,23 @@
       <app-preset-badge satAppHeaderTitle />
 
       <div #globalSearchContainer class="header-search" satAppHeaderActions>
+        @if (searchExpanded()) {
+          <!--
+            The design shows Ask Agent beside the open Search field. Its agent picker is not built
+            yet (the guide leaves the composer unmeasured), so it renders as the design's disabled
+            state: visible, announced as unavailable, and not activatable.
+          -->
+          <button
+            matButton="outlined"
+            type="button"
+            class="header-ask-agent"
+            disabled
+            [disabledInteractive]="true"
+          >
+            {{ 'search.workspace.ask-agent' | translate }}
+            <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
+          </button>
+        }
         <div
           class="header-search-input-wrap"
           [class.header-search-filled]="globalSearchTerm().trim().length > 0"
@@ -122,18 +108,17 @@
             id="global-header-search-input"
             type="text"
             class="header-search-input"
-            placeholder=" "
+            [placeholder]="
+              (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
+                | translate
+            "
             [value]="globalSearchTerm()"
             (click)="!searchExpanded() && onGlobalSearchActivate()"
             (input)="onGlobalSearchInput($any($event.target).value)"
             (keydown.enter)="onGlobalSearchKeydown($event)"
             (keydown.escape)="onGlobalSearchKeydown($event)"
           />
-          <label
-            class="header-search-label"
-            [class.header-search-label--caption]="globalSearchTerm().trim().length > 0"
-            for="global-header-search-input"
-          >
+          <label class="header-search-label" for="global-header-search-input">
             {{
               (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
                 | translate
@@ -167,17 +152,15 @@
       </div>
 
       <!--
-        The word mark is decorative here: it is not a link or a control, the header's name
-        comes from the level-1 heading above, and the vendor's own stylesheet drops it
-        entirely below 619px. It is a vendor component whose <svg> carries no <title> and
-        which we cannot label from this template, so the graphic is hidden from assistive
-        technology instead — otherwise it is announced as an unnamed image (WCAG 1.1.1,
-        NXENG-767 / NXENG-759). aria-hidden is not display:none: it still renders.
-        A configured logo is decorative for the same reason, hence its empty alt.
+        Only a logo a customer configures (branding.logo) is drawn here. The Hyland word mark that
+        used to fill the slot when none was configured is gone: the UX prototype has no logo on the
+        right of the header (validation finding 8), so with no logo configured the slot is empty.
+        The configured logo is decorative: the header's name comes from the level-1 heading above,
+        hence its empty alt (WCAG 1.1.1).
         crossorigin="anonymous": a remote logo that redirects to a Nuxeo URL must not carry the
         session cookie there.
         appBrandLogoFallback: a logo the browser cannot show reports itself, which clears
-        brandLogo() and brings the word mark below back (NXSAT-721).
+        brandLogo() so a broken or zero-sized image never sits in the header (NXSAT-721).
       -->
       @if (brandLogo(); as logo) {
         <img
@@ -188,8 +171,6 @@
           alt=""
           crossorigin="anonymous"
         />
-      } @else {
-        <sat-word-mark-logo satAppHeaderLogo aria-hidden="true" />
       }
 
       @if (pageHeader.actions(); as pageActionsTemplate) {
@@ -212,52 +193,29 @@
             <mat-icon svgIcon="ai" />
           </button>
         }
-        <button
-          type="button"
-          mat-icon-button
-          class="header-settings-menu-button"
-          [attr.aria-label]="'shell.settings.menu' | translate"
-          [matMenuTriggerFor]="headerSettingsMenu"
-        >
-          <mat-icon svgIcon="settings" />
-        </button>
+        <!-- The account profile flyout. A customer library can re-register this ID; the packaged
+             flyout follows when nothing is registered. -->
+        <lib-extension-outlet
+          #profileOutlet
+          [componentId]="profileFlyoutId"
+          [componentInputs]="profileFlyoutInputs()"
+        />
+        @if (profileOutlet.unresolved()) {
+          <nxs-profile-flyout
+            [initials]="profileInitials()"
+            [name]="displayName()"
+            [company]="profileCompany()"
+            [email]="profileEmail()"
+            [timeZone]="profileTimeZone()"
+            [darkTheme]="profileDarkTheme()"
+            (darkThemeChange)="onProfileDarkTheme($event)"
+            [hiddenItems]="profileHiddenItems()"
+            [unavailableItems]="profileUnavailableItems"
+            (itemSelected)="onProfileItem($event)"
+          />
+        }
       </div>
     </sat-app-header>
-
-    <mat-menu #headerSettingsMenu="matMenu">
-      @if (themingFlags.themingEnabled()) {
-        <a mat-menu-item routerLink="/settings/themes">
-          <mat-icon svgIcon="paint_brush" />
-          {{ 'shell.menu.themes' | translate }}
-        </a>
-      }
-      <!--
-        AI features are switched off for every user in `AiFeatureFlagService`, so this toggle is
-        commented out rather than deleted: it is the only UI path that could contradict the kill
-        switch. Restore it together with `AI_FEATURES_ENABLED`.
-
-      <button mat-menu-item type="button" (click)="featureFlags.toggle()">
-        <mat-icon [style.color]="featureFlags.aiEnabled() ? 'var(--mat-sys-primary)' : 'var(--mat-sys-outline)'" [svgIcon]="featureFlags.aiEnabled() ? 'toggle' : 'toggle'" />
-        {{
-          'shell.menu.ai-features'
-            | translate
-              : {
-                  state:
-                    (featureFlags.aiEnabled() ? 'shell.menu.state-on' : 'shell.menu.state-off')
-                    | translate,
-                }
-        }}
-      </button>
-      -->
-      <button mat-menu-item type="button">
-        <mat-icon svgIcon="help" />
-        {{ 'shell.menu.help' | translate }}
-      </button>
-      <button mat-menu-item type="button">
-        <mat-icon svgIcon="info" />
-        {{ 'shell.menu.about' | translate }}
-      </button>
-    </mat-menu>
 
     <mat-sidenav-container class="shell-content">
       <mat-sidenav
