@@ -61,14 +61,14 @@ describe('ExternalSharesComponent', () => {
     getDocumentPermissions: ReturnType<typeof vi.fn>;
     sendNotificationEmailForPermission: ReturnType<typeof vi.fn>;
   };
-  let changed: ReturnType<typeof vi.fn>;
+  let changed: ReturnType<typeof vi.fn<() => void>>;
   let toggle: boolean;
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   async function render(doc: NuxeoDocument | null): Promise<void> {
     fixture = TestBed.createComponent(ExternalSharesComponent);
     fixture.componentRef.setInput('document', doc);
-    fixture.componentInstance.changed.subscribe(() => changed());
+    fixture.componentInstance.changed.subscribe(changed);
     fixture.detectChanges();
     await fixture.whenStable();
   }
@@ -78,7 +78,7 @@ describe('ExternalSharesComponent', () => {
     dialogResult = undefined;
     dialogCalls = [];
     toast = { show: vi.fn(), error: vi.fn() };
-    changed = vi.fn();
+    changed = vi.fn<() => void>();
     toggle = true;
     details = {
       getDocumentPermissions: vi.fn(() =>
