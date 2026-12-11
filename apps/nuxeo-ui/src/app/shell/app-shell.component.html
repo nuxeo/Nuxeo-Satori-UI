@@ -105,18 +105,17 @@
             id="global-header-search-input"
             type="text"
             class="header-search-input"
-            placeholder=" "
+            [placeholder]="
+              (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
+                | translate
+            "
             [value]="globalSearchTerm()"
             (click)="!searchExpanded() && onGlobalSearchActivate()"
             (input)="onGlobalSearchInput($any($event.target).value)"
             (keydown.enter)="onGlobalSearchKeydown($event)"
             (keydown.escape)="onGlobalSearchKeydown($event)"
           />
-          <label
-            class="header-search-label"
-            [class.header-search-label--caption]="globalSearchTerm().trim().length > 0"
-            for="global-header-search-input"
-          >
+          <label class="header-search-label" for="global-header-search-input">
             {{
               (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
                 | translate

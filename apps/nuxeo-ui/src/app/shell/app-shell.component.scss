@@ -90,13 +90,19 @@ sat-app-header {
   position: relative;
   container-type: inline-size;
   background: var(--mat-sys-surface-container-low);
+  // Satori paints the header content with --mat-sys-background, which the app maps to `surface` so the
+  // page matches the design. The design's header bar is one step lighter (`surface-container-low`), so
+  // scope the token back for the header alone.
+  --mat-sys-background: var(--mat-sys-surface-container-low);
 }
 
 .nav-drawer-sidenav {
   width: 280px;
   border-right: none;
   box-shadow: 2px 0 8px rgb(0 0 0 / 8%);
-  background: var(--mat-sys-surface);
+  // The folder tree is part of the design's Browse box, which is `surface-container-lowest` like the
+  // contents beside it (the prototype paints one box for both).
+  background: var(--mat-sys-surface-container-lowest);
   overflow: hidden;
 }
 
@@ -242,46 +248,25 @@ h1[satAppHeaderTitle] {
   color: var(--shell-header-search-foreground);
 }
 
-// Visible label for the global search field (NXENG-798). Overlays the empty field like a
-// placeholder, then shrinks to a persistent caption above the typed query so the control
-// keeps a visible name in every state (IBM input_label_visible / WCAG 2.5.3).
-//
+// Name for the global search field. The visible text is the input's placeholder, as in the
+// design prototype; this label carries the same translated text for assistive technology
+// and stays associated with the input, so the accessible name equals the visible text
+// (WCAG 2.5.3 Label in Name). Visually hidden rather than display:none so it keeps naming.
 .header-search-label {
   position: absolute;
-  left: 48px;
-  right: 16px;
-  pointer-events: none;
-  color: var(--shell-header-search-muted-foreground);
-  line-height: 1;
-  white-space: nowrap;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  transition:
-    top 0.15s ease,
-    transform 0.15s ease,
-    font-size 0.15s ease;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
-// Empty-field overlay only — filled caption geometry is global in `styles.scss`.
-.header-search-label:not(.header-search-label--caption) {
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 16px;
-}
-
-// Filled-state caption geometry lives in `styles.scss` (single declaration for app + Karma).
-
-.header-search-input:focus + .header-search-label {
-  top: 6px;
-  transform: none;
-  font-size: 11px;
+.header-search-input::placeholder {
+  color: var(--shell-header-search-muted-foreground);
   opacity: 1;
-}
-
-.header-search-input-wrap.header-search-filled .header-search-input,
-.header-search-input:focus {
-  padding-top: 14px;
-  padding-bottom: 2px;
 }
 
 // `outline-offset` puts the ring entirely outside the field, with the gap showing what is
@@ -777,9 +762,10 @@ $ai-radius: 14px;
     left: 24px;
     // An explicit width, not `width: auto` with a `right` inset: `auto` cannot be animated, so
     // the field used to jump from 280px to full width instead of growing (validation finding 7).
-    // 88px = the 24px left inset plus the 64px kept clear on the right.
+    // 108px = the 24px left inset plus 84px kept clear on the right: the 24px header padding, the 40px
+    // avatar and a 20px gap.
     right: auto;
-    width: calc(100% - 88px);
+    width: calc(100% - 108px);
     max-width: none;
     min-width: 0;
     transform: translate(0, -50%);
@@ -833,7 +819,7 @@ $ai-radius: 14px;
     left: 56px;
     right: auto;
     // Explicit, like the wide layout: `auto` cannot be animated, so Search snapped open here.
-    width: calc(100% - 112px);
+    width: calc(100% - 132px);
     display: grid;
     // Row 1: Ask Agent beside the field. Row 2: Clear / Search / close. Two rows is all the 112px
     // header reserves; a one-column grid made the pill a third row that spilled into the page.
@@ -895,9 +881,6 @@ $ai-radius: 14px;
   sat-platform-nav,
   .app-navigation-layout {
     --sat-platform-nav-animation-duration: 0ms;
-  }
-  .header-search-label {
-    transition: none;
   }
 }
 

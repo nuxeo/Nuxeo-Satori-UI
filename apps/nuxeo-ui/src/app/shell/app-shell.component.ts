@@ -639,10 +639,12 @@ export class AppShellComponent implements OnDestroy {
   closeSearch(): void {
     this.searchState.keywordRequest.set(null);
     this.clearGlobalSearch();
-    // The expanded Close button disappears on navigation; keep focus on the surviving input.
+    // As in the prototype (`closeSearch(true); searchInput.blur()`): closing leaves the field, so no
+    // caret keeps blinking in an input that has just collapsed. The Close button itself disappears
+    // with the expanded layout, so focus returns to the document rather than to a removed control.
     this.globalSearchContainer?.nativeElement
       .querySelector<HTMLInputElement>('#global-header-search-input')
-      ?.focus();
+      ?.blur();
     if (this.searchExpanded()) void this.router.navigateByUrl(this.searchReturnUrl);
   }
 

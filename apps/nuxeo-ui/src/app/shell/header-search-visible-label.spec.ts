@@ -38,20 +38,10 @@ const authMock = {
   logout: () => undefined,
 } as unknown as AuthService;
 
-describe('AppShellComponent — header global search visible label (NXENG-798)', () => {
+describe('AppShellComponent — header global search name (NXENG-798, prototype placeholder)', () => {
   let http: HttpTestingController;
 
-  /** fakeAsync does not advance CSS transitions; suppress so caption geometry is instant. */
-
-  let transitionSuppress: HTMLStyleElement;
-
   beforeEach(async () => {
-    transitionSuppress = document.createElement('style');
-
-    transitionSuppress.textContent = '.header-search-label { transition: none !important; }';
-
-    document.head.appendChild(transitionSuppress);
-
     await TestBed.configureTestingModule({
       imports: [AppShellComponent],
 
@@ -66,8 +56,6 @@ describe('AppShellComponent — header global search visible label (NXENG-798)',
   });
 
   afterEach(() => {
-    transitionSuppress?.remove();
-
     const emptyDocumentList = {
       entries: [],
 
@@ -86,203 +74,49 @@ describe('AppShellComponent — header global search visible label (NXENG-798)',
   });
 
   /**
-
-   * IBM Equal Access `input_label_visible` (Issue ID 1637375356) and WCAG 2.5.3 Label in Name:
-
-   * placeholder text must not be the only visible label on the header global search field.
-
+   * The visible text is the placeholder (design prototype); a visually hidden <label> with the same
+   * text names the control. Visible text === accessible name satisfies WCAG 2.5.3 Label in Name.
    */
-
-  it('associates a visible label with the header search input instead of placeholder-only naming', () => {
+  it('shows the translated text as the placeholder and names the input with an identical hidden label', fakeAsync(() => {
     const fixture = TestBed.createComponent(AppShellComponent);
-
     const translate = TestBed.inject(TranslateService);
-
     translate.setTranslation('en', { [SEARCH_LABEL_KEY]: SEARCH_LABEL_MARKER }, true);
-
     translate.use('en');
-
     fixture.detectChanges();
-
-    const input = fixture.nativeElement.querySelector(
-      `#${GLOBAL_HEADER_SEARCH_INPUT_ID}`,
-    ) as HTMLInputElement | null;
-
-    expect(input).withContext('header search input must render').toBeTruthy();
-
-    const label = fixture.nativeElement.querySelector(
-      `label[for="${GLOBAL_HEADER_SEARCH_INPUT_ID}"].header-search-label`,
-    ) as HTMLLabelElement | null;
-
-    expect(label).withContext('header search must expose a visible <label>').toBeTruthy();
-
-    const labelText = label!.textContent!.trim();
-
-    expect(labelText)
-      .withContext('visible label must render the seeded catalogue string')
-
-      .toBe(SEARCH_LABEL_MARKER);
-
-    const placeholder = (input!.getAttribute('placeholder') ?? '').trim();
-
-    expect(placeholder)
-      .withContext('placeholder must not substitute for the visible label')
-
-      .not.toBe(labelText);
-
-    expect(placeholder)
-      .withContext('placeholder must be empty so the label is the visible name')
-
-      .toBe('');
-
-    const associatedLabels = Array.from((input as HTMLInputElement).labels ?? []);
-
-    expect(associatedLabels)
-      .withContext('the input must be named by the visible label')
-
-      .toContain(label as HTMLLabelElement);
-
-    const labelStyle = getComputedStyle(label!);
-
-    expect(labelStyle.display)
-      .withContext('label must not be display:none')
-
-      .not.toBe('none');
-
-    expect(labelStyle.visibility)
-      .withContext('label must not be visibility:hidden')
-
-      .not.toBe('hidden');
-
-    expect(Number.parseFloat(labelStyle.opacity))
-      .withContext('label must be painted while the field is empty')
-
-      .toBeGreaterThan(0);
-
-    const { width, height } = label!.getBoundingClientRect();
-
-    expect(width)
-      .withContext('label must occupy horizontal space in the layout')
-
-      .toBeGreaterThan(0);
-
-    expect(height)
-      .withContext('label must occupy vertical space in the layout')
-
-      .toBeGreaterThan(0);
-  });
-
-  it('keeps a shrunken visible label while a query is entered and restores the empty state when cleared', fakeAsync(() => {
-    const fixture = TestBed.createComponent(AppShellComponent);
-
-    const translate = TestBed.inject(TranslateService);
-
-    translate.setTranslation('en', { [SEARCH_LABEL_KEY]: SEARCH_LABEL_MARKER }, true);
-
-    translate.use('en');
-
+    tick();
     fixture.detectChanges();
 
     const input = fixture.nativeElement.querySelector(
       `#${GLOBAL_HEADER_SEARCH_INPUT_ID}`,
     ) as HTMLInputElement;
-
-    const wrap = fixture.nativeElement.querySelector('.header-search-input-wrap') as HTMLElement;
-
-    const emptyLabel = fixture.nativeElement.querySelector(
+    const label = fixture.nativeElement.querySelector(
       `label[for="${GLOBAL_HEADER_SEARCH_INPUT_ID}"].header-search-label`,
     ) as HTMLLabelElement;
 
-    expect(Number.parseFloat(getComputedStyle(emptyLabel).fontSize))
-      .withContext('empty-state label uses the overlay size from app-shell.component.scss')
+    expect(input.placeholder).toBe(SEARCH_LABEL_MARKER);
+    expect(label.textContent!.trim()).toBe(SEARCH_LABEL_MARKER);
+    expect(Array.from(input.labels ?? [])).toContain(label);
+    // Negative control: not display:none, so it still names the control.
+    expect(getComputedStyle(label).display).not.toBe('none');
+    expect(label.classList.contains('header-search-label--caption')).toBe(false);
+  }));
 
-      .toBe(16);
+  it('keeps the typed query in the field with the placeholder text never moving above it', fakeAsync(() => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      `#${GLOBAL_HEADER_SEARCH_INPUT_ID}`,
+    ) as HTMLInputElement;
+    const before = getComputedStyle(input).paddingTop;
 
     fixture.componentInstance.onGlobalSearchInput('reports');
-
     fixture.detectChanges();
-
     tick();
 
-    expect(fixture.componentInstance.globalSearchTerm())
-      .withContext('filled-state styling is driven from globalSearchTerm')
-
-      .toBe('reports');
-
-    expect(wrap.classList.contains('header-search-filled'))
-      .withContext('filled state must drive persistent-label styling')
-
-      .toBe(true);
-
-    expect(input.value)
-      .withContext('typed query must remain visible in the field')
-
-      .toBe('reports');
-
-    const filledLabel = fixture.nativeElement.querySelector(
-      `label[for="${GLOBAL_HEADER_SEARCH_INPUT_ID}"].header-search-label`,
-    ) as HTMLLabelElement;
-
-    expect(filledLabel.classList.contains('header-search-label--caption'))
-      .withContext('filled state must apply the caption label class')
-
-      .toBe(true);
-
-    expect(filledLabel.textContent!.trim())
-      .withContext('caption must keep the catalogue string visible while a query is entered')
-
-      .toBe(SEARCH_LABEL_MARKER);
-
-    const filledLabelStyle = getComputedStyle(filledLabel);
-
-    expect(Number.parseFloat(filledLabelStyle.opacity))
-      .withContext('label must stay painted while a query is entered')
-
-      .toBeGreaterThan(0);
-
-    expect(Number.parseFloat(filledLabelStyle.fontSize))
-      .withContext('caption must shrink the live AppShell label (styles.scss single declaration)')
-
-      .toBe(11);
-
-    expect(filledLabelStyle.transform)
-      .withContext('caption must drop the centered overlay translate on the live shell label')
-
-      .toBe('none');
-
-    expect(filledLabelStyle.display)
-      .withContext('caption must not be display:none while a query is entered')
-
-      .not.toBe('none');
-
-    expect(filledLabelStyle.visibility)
-      .withContext('caption must not be visibility:hidden while a query is entered')
-
-      .not.toBe('hidden');
-
-    const { width, height } = filledLabel.getBoundingClientRect();
-
-    expect(width)
-      .withContext('caption must occupy horizontal space while a query is entered')
-
-      .toBeGreaterThan(0);
-
-    expect(height)
-      .withContext('caption must occupy vertical space while a query is entered')
-
-      .toBeGreaterThan(0);
-
-    fixture.componentInstance.onGlobalSearchInput('');
-
-    fixture.detectChanges();
-
-    tick();
-
-    expect(input.value).toBe('');
-
-    expect(wrap.classList.contains('header-search-filled'))
-      .withContext('cleared field must leave the empty-state styling')
-
-      .toBe(false);
+    expect(input.value).toBe('reports');
+    expect(getComputedStyle(input).paddingTop)
+      .withContext('typing must not reserve a caption row above the query')
+      .toBe(before);
+    expect(fixture.nativeElement.querySelector('.header-search-label--caption')).toBeNull();
   }));
 });

@@ -2470,7 +2470,7 @@
   "shell.off": "Rendered from an Angular binding in app-shell.component.html — usually one branch of a two-state control, so its opposite is a sibling key. Keep it as short as the English.",
   "shell.overdue": "Rendered from an Angular binding in nav-drawer.component.html — usually one branch of a two-state control, so its opposite is a sibling key. Keep it as short as the English.",
   "shell.search.no-results": "Shown in the search results dropdown when a query matched nothing.",
-  "shell.search.placeholder": "Visible label for the collapsed header search field. Expanded search uses Search.",
+  "shell.search.placeholder": "Placeholder and accessible name of the header search field when it is collapsed. Expanded search uses the same word.",
   "shell.search.searching": "Transient status shown in the search results dropdown while a query runs. The trailing ellipsis character (…) indicates work in progress and should be kept.",
   "shell.settings.menu": "Accessible name for the header button that opens the settings menu. A noun phrase naming the menu, not an instruction.",
   "shell.slot-empty": "Empty state for an extension slot with nothing registered. {{ name }} is the slot or item label — already translated before it arrives here.",
