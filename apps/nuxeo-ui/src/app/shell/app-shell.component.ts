@@ -17,7 +17,6 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { FormsModule } from '@angular/forms';
 import { catchError, filter, map, of, switchMap } from 'rxjs';
 import { MatDialogModule } from '@angular/material/dialog';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -61,7 +60,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 import { SessionTimeoutService } from '../auth/session-timeout.service';
 import { BrandLogoFallbackDirective } from '../config/brand-logo-fallback.directive';
-import { SavedSearchesNav } from './saved-searches-nav.service';
 import { AppNavItem, SETTINGS_DRAWER_ITEMS, navGroup, toAppNavItem } from '../platform-nav-items';
 import { AppThemeService } from '../theme/app-theme.service';
 import { drawerToOpenForRoute } from './drawer-route-match';
@@ -81,7 +79,6 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
     SatAvatarModule,
     SatLogoModule,
     MatDialogModule,
-    MatMenuModule,
     MatButtonModule,
     MatIconModule,
     MatSnackBarModule,
@@ -176,24 +173,6 @@ export class AppShellComponent implements OnDestroy {
   private readonly navDescriptors = inject(APP_NAV_ITEMS);
   private readonly searchQueueDescriptor = inject(APP_SEARCH_QUEUE_ITEM);
   protected readonly navGroup = navGroup;
-  protected readonly savedNav = inject(SavedSearchesNav);
-  protected readonly selectedSavedSearchId = this.searchState.selectedSavedSearchId;
-  /** The collapsed rail's one icon for the whole group of saved searches. */
-  protected readonly savedSearchesRailItem: AppNavItem = {
-    id: 'saved-searches',
-    // Only the avatar reads it, and the avatar shows the icon; the entry's name is its hidden text.
-    label: 'shell.saved-searches.title',
-    path: '/search',
-    icon: 'search',
-  };
-  /**
-   * The entry the saved searches group sits in front of: the first one after the document group, so
-   * the group ends it, above the divider (NXSAT-887). Null when no such entry is shown, and the
-   * group then closes the menu.
-   */
-  protected readonly savedSearchesAnchorId = computed(
-    () => this.navItems().find((item) => navGroup(item.id) >= 2)?.id ?? null,
-  );
   protected readonly navItems = computed(() => this.navDescriptors().map(toAppNavItem));
 
   /**
@@ -484,21 +463,16 @@ export class AppShellComponent implements OnDestroy {
     return url === path || url.startsWith(path + '/');
   }
 
-  /** The collapsed rail's icon opens the navigation, with the group showing its searches. */
-  onSavedSearchesRailClick(event: Event): void {
-    event.preventDefault();
-    this.savedNav.expanded.set(true);
-    if (this.platformNavCollapsed()) this.platformNavState.toggleCollapsed();
-  }
-
-  /** Opens a saved search in the search page, from the navigation. */
-  onSavedSearchClick(search: { id: string; title: string }, event: Event): void {
-    event.preventDefault();
+  /**
+   * A saved search was chosen in the Saved searches drawer. The search page takes the request; the
+   * drawer stays open so another can be chosen, and the page opens only when it is not showing.
+   */
+  onSavedSearchChosen(): void {
     this.clearGlobalSearch();
-    this.drawerOpen.set(false);
-    this.activeDrawerItem.set(null);
-    this.savedNav.open(search);
-    this.openSearchWorkspace();
+    if (!this.searchExpanded()) {
+      this.searchReturnUrl = this.lastCompletedUrl;
+      void this.router.navigateByUrl(this.searchWorkspaceUrl());
+    }
   }
 
   onNavClick(item: AppNavItem, event: Event): void {

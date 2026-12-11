@@ -1822,6 +1822,10 @@
       "hint": "Use the star icon on documents to add them to your favorites.",
       "remove": "Remove from favorites"
     },
+    "saved-searches": {
+      "empty": "No saved searches yet",
+      "hint": "Save a search from the Search page to find it here."
+    },
     "folders": {
       "empty": "No folders found"
     },
@@ -1837,6 +1841,7 @@
       "knowledge-discovery": "Knowledge Discovery",
       "personal-space": "Personal Space",
       "recently-viewed": "Recently viewed",
+      "saved-searches": "Saved searches",
       "search-filters": "Search Filters",
       "configurable-view": "User’s Configurable View",
       "settings": "Settings",
@@ -3389,8 +3394,7 @@
     "saved-searches": {
       "actions": "Actions for {{ name }}",
       "delete": "Delete",
-      "rename": "Rename",
-      "title": "Saved searches ({{ count }})"
+      "rename": "Rename"
     },
     "search": {
       "no-results": "No results found",

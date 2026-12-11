@@ -177,6 +177,18 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     hasDrawer: false,
   },
   {
+    id: 'app.navbar.savedSearches',
+    labelKey: 'nav.item.saved-searches',
+    label: 'Saved searches',
+    path: '/saved-searches',
+    icon: 'save',
+    order: 105,
+    // The drawer lists the user's saved searches; choosing one opens it in the search page
+    // (NXSAT-887). The path is the drawer's own: it is not a route.
+    hasDrawer: true,
+    rule: { type: 'core.not', parameters: ['app.rules.isExternalUser'] },
+  },
+  {
     id: 'app.navbar.tasks',
     labelKey: 'nav.item.tasks',
     label: 'Tasks',

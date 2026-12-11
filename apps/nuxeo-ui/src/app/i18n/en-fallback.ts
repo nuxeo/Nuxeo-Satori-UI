@@ -115,6 +115,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'search.switch-to-queue-view': 'Switch to Queue view',
   'search.workspace.ask-agent': 'Ask Agent',
   'search.workspace.keywords': 'Keywords',
+  'nav.item.saved-searches': 'Saved searches',
   'nav.item.configurable-view': 'User’s Configurable View',
   'app.placeholder-page.configurable-view-description':
     'Your own configured view of the repository.',
@@ -603,7 +604,6 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shell.ai.open': 'AI Assistant',
   'shell.ai.send': 'Send message',
   'shell.saved-searches.actions': 'Actions for {{ name }}',
-  'shell.saved-searches.title': 'Saved searches ({{ count }})',
   'shell.search.placeholder': 'Search',
   'shell.settings.menu': 'Settings menu',
   'tasks.task-detail.add-a-comment': 'Add a comment…',

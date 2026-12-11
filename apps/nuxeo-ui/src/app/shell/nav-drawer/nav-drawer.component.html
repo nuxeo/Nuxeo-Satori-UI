@@ -277,6 +277,52 @@
         </div>
       }
     </div>
+  } @else if (isSavedSearches) {
+    <div class="saved-searches-panel">
+      @if (savedNav.count() === 0) {
+        <div class="tree-empty">
+          <mat-icon class="clipboard-empty-icon" svgIcon="save" />
+          <p>{{ 'nav.saved-searches.empty' | translate }}</p>
+          <span class="clipboard-hint">{{ 'nav.saved-searches.hint' | translate }}</span>
+        </div>
+      } @else {
+        <div class="saved-searches-list">
+          @for (search of savedNav.searches(); track search.id) {
+            <div class="saved-search-card">
+              <button
+                class="saved-search-card-main"
+                type="button"
+                (click)="openSavedSearch(search)"
+              >
+                <span class="saved-search-card-title">{{ search.title }}</span>
+              </button>
+              <button
+                type="button"
+                mat-icon-button
+                class="saved-search-card-menu"
+                [attr.aria-label]="
+                  'shell.saved-searches.actions' | translate: { name: search.title }
+                "
+                [matMenuTriggerFor]="savedSearchMenu"
+                [matMenuTriggerData]="{ search: search }"
+              >
+                <mat-icon svgIcon="more_vert" />
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+    <mat-menu #savedSearchMenu="matMenu">
+      <ng-template matMenuContent let-search="search">
+        <button mat-menu-item type="button" (click)="savedNav.rename(search)">
+          {{ 'shell.saved-searches.rename' | translate }}
+        </button>
+        <button mat-menu-item type="button" (click)="savedNav.remove(search)">
+          {{ 'shell.saved-searches.delete' | translate }}
+        </button>
+      </ng-template>
+    </mat-menu>
   } @else if (isFavorites) {
     <div class="favorites-panel">
       @if (favoritesLoading()) {

@@ -231,6 +231,7 @@ describe('APP_NAV_ITEMS — external share recipients', () => {
     'app.navbar.favorites',
     'app.navbar.collections',
     'app.navbar.trash',
+    'app.navbar.savedSearches',
   ];
 
   beforeEach(() => {
@@ -244,7 +245,7 @@ describe('APP_NAV_ITEMS — external share recipients', () => {
     return TestBed.inject(APP_NAV_ITEMS)().map((item) => item.id);
   }
 
-  it('hides the four entries a recipient cannot use, and nothing else', () => {
+  it('hides the five entries a recipient cannot use, and nothing else', () => {
     TestBed.inject(ExtensionRuleContextService).username.set('transient/recipient@example.invalid');
     const ids = navIds();
     for (const id of hiddenFromRecipients) expect(ids).not.toContain(id);
@@ -259,7 +260,7 @@ describe('APP_NAV_ITEMS — external share recipients', () => {
     );
   });
 
-  it('shows the same four entries to a signed-in user who is not external', () => {
+  it('shows the same five entries to a signed-in user who is not external', () => {
     TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
     const ids = navIds();
     for (const id of hiddenFromRecipients) expect(ids).toContain(id);

@@ -23,96 +23,7 @@
        Satori fix, not by re-adding persistent visible text here. -->
   <sat-platform-nav #platformNavigation>
     <sat-platform-nav-menu>
-      <ng-template #savedSearchesGroup>
-        @if (savedNav.count() > 0) {
-          @if (platformNavCollapsed()) {
-            <a
-              sat-platform-nav-menu-item
-              href="/search"
-              class="saved-searches-rail"
-              data-nav-id="saved-searches"
-              [matTooltip]="'shell.saved-searches.title' | translate: { count: savedNav.count() }"
-              [attr.aria-label]="
-                'shell.saved-searches.title' | translate: { count: savedNav.count() }
-              "
-              (click)="onSavedSearchesRailClick($event)"
-            >
-              <sat-platform-nav-avatar [item]="savedSearchesRailItem" />
-              <span
-                class="saved-searches-badge"
-                aria-hidden="true"
-                [attr.data-count]="savedNav.badge()"
-              ></span>
-              <span class="cdk-visually-hidden">{{
-                'shell.saved-searches.title' | translate: { count: savedNav.count() }
-              }}</span>
-            </a>
-          } @else {
-            <div class="saved-searches" data-nav-id="saved-searches">
-              <button
-                type="button"
-                class="saved-searches-toggle"
-                [attr.aria-expanded]="savedNav.expanded()"
-                aria-controls="saved-searches-list"
-                (click)="savedNav.toggle()"
-              >
-                <mat-icon
-                  aria-hidden="true"
-                  [svgIcon]="savedNav.expanded() ? 'chevron_down' : 'chevron_right'"
-                />
-                {{ 'shell.saved-searches.title' | translate: { count: savedNav.count() } }}
-              </button>
-              @if (savedNav.expanded()) {
-                <ul id="saved-searches-list" class="saved-searches-list">
-                  @for (search of savedNav.searches(); track search.id) {
-                    <li class="saved-searches-row">
-                      <a
-                        href="/search"
-                        class="saved-searches-link"
-                        [class.saved-searches-link--active]="
-                          searchExpanded() && selectedSavedSearchId() === search.id
-                        "
-                        [attr.aria-current]="
-                          searchExpanded() && selectedSavedSearchId() === search.id ? 'page' : null
-                        "
-                        (click)="onSavedSearchClick(search, $event)"
-                      >
-                        {{ search.title }}
-                      </a>
-                      <button
-                        type="button"
-                        mat-icon-button
-                        class="saved-searches-menu-trigger"
-                        [attr.aria-label]="
-                          'shell.saved-searches.actions' | translate: { name: search.title }
-                        "
-                        [matMenuTriggerFor]="savedSearchMenu"
-                        [matMenuTriggerData]="{ search: search }"
-                      >
-                        <mat-icon svgIcon="more_vert" />
-                      </button>
-                    </li>
-                  }
-                </ul>
-              }
-            </div>
-          }
-        }
-      </ng-template>
-      <mat-menu #savedSearchMenu="matMenu">
-        <ng-template matMenuContent let-search="search">
-          <button mat-menu-item type="button" (click)="savedNav.rename(search)">
-            {{ 'shell.saved-searches.rename' | translate }}
-          </button>
-          <button mat-menu-item type="button" (click)="savedNav.remove(search)">
-            {{ 'shell.saved-searches.delete' | translate }}
-          </button>
-        </ng-template>
-      </mat-menu>
       @for (item of navItems(); track item.id; let index = $index) {
-        @if (item.id === savedSearchesAnchorId()) {
-          <ng-container [ngTemplateOutlet]="savedSearchesGroup" />
-        }
         @if (index > 0 && navGroup(item.id) !== navGroup(navItems()[index - 1].id)) {
           <hr
             class="nav-group-divider"
@@ -133,9 +44,6 @@
           <sat-platform-nav-avatar [item]="item" />
           {{ navText(item) }}
         </a>
-      }
-      @if (!savedSearchesAnchorId()) {
-        <ng-container [ngTemplateOutlet]="savedSearchesGroup" />
       }
     </sat-platform-nav-menu>
   </sat-platform-nav>
@@ -313,6 +221,7 @@
           [activeItem]="activeDrawerItem()"
           (itemSelected)="onDrawerItemSelected($event)"
           (navigateKeepDrawer)="onNavigateKeepDrawer($event)"
+          (savedSearchChosen)="onSavedSearchChosen()"
           (signOutSelected)="signOut()"
         />
       </mat-sidenav>
