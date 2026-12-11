@@ -1545,6 +1545,60 @@ describe('NxsPermissionsPanelComponent', () => {
       expect(heading()).not.toBeNull();
     });
 
+    describe('when the host asks for a new permission', () => {
+      async function mountPanel(): Promise<ComponentFixture<NxsPermissionsPanelComponent>> {
+        const panel = TestBed.createComponent(NxsPermissionsPanelComponent);
+        panel.componentRef.setInput('documentId', 'doc-1');
+        panel.componentRef.setInput('variant', 'screen');
+        return panel;
+      }
+      const settle = async (panel: ComponentFixture<unknown>): Promise<void> => {
+        panel.detectChanges();
+        await panel.whenStable();
+        panel.detectChanges();
+      };
+      const heading = (panel: ComponentFixture<NxsPermissionsPanelComponent>): Element | null =>
+        (panel.nativeElement as HTMLElement).querySelector(
+          '.nxs-permissions-panel__editor-heading',
+        );
+
+      it('keeps a request made while the permissions load, and opens the editor once they have', async () => {
+        const answer = new Subject<NuxeoDocument>();
+        documents.getDocumentPermissions.mockReturnValue(answer);
+        const panel = await mountPanel();
+        panel.componentRef.setInput('addRequest', 1);
+        await settle(panel);
+        expect(heading(panel)).toBeNull();
+
+        answer.next(serverDoc([]));
+        await settle(panel);
+
+        expect(heading(panel)).not.toBeNull();
+      });
+
+      it('does not clear an entry in progress when asked again', async () => {
+        documents.getDocumentPermissions.mockReturnValue(of(serverDoc([])));
+        const panel = await mountPanel();
+        panel.componentRef.setInput('addRequest', 1);
+        await settle(panel);
+        const field = (panel.nativeElement as HTMLElement).querySelector(
+          '.nxs-permissions-panel__editor input',
+        ) as HTMLInputElement | null;
+        expect(field).not.toBeNull();
+        (field as HTMLInputElement).value = 'someone';
+        field?.dispatchEvent(new Event('input'));
+        await settle(panel);
+
+        panel.componentRef.setInput('addRequest', 2);
+        await settle(panel);
+
+        const after = (panel.nativeElement as HTMLElement).querySelector(
+          '.nxs-permissions-panel__editor input',
+        ) as HTMLInputElement | null;
+        expect(after?.value).toBe('someone');
+      });
+    });
+
     it('explains what blocking inheritance does, under the inherited heading', async () => {
       documents.getDocumentPermissions.mockReturnValueOnce(of(serverDoc([], { inherited: [] })));
       fixture = TestBed.createComponent(

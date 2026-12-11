@@ -201,6 +201,8 @@ export class NxsPermissionsPanelComponent {
   private readonly addedLabels = new Map<string, string>();
 
   protected readonly editor = signal<EditorState | null>(null);
+  /** The last `addRequest` this panel has answered, by opening the editor or by declining. */
+  private handledAddRequest = 0;
   protected readonly editorPrincipal = signal<UserGroupSuggestion | null>(null);
   protected readonly editorQuery = signal('');
   protected readonly editorPermission = signal('Read');
@@ -388,9 +390,23 @@ export class NxsPermissionsPanelComponent {
         }
       });
 
-    // Opens the editor on a request from the host, once per press.
+    // Opens the editor on a request from the host, once per press. A press while the permissions are
+    // still loading or a write is in flight waits for the panel to be ready, rather than being lost;
+    // one the person cannot act on, or made while an entry is already being typed, is dropped, so it
+    // never clears what was entered.
     effect(() => {
-      if (this.addRequest() > 0) untracked(() => this.openAdd());
+      const request = this.addRequest();
+      if (request <= this.handledAddRequest) return;
+      const loaded = this.snapshot() !== null;
+      const open = this.editor() !== null;
+      const busy = this.saving() || this.inheritanceBusy();
+      const editable = this.editable();
+      if (open || (loaded && !editable)) {
+        this.handledAddRequest = request;
+      } else if (loaded && !busy) {
+        this.handledAddRequest = request;
+        untracked(() => this.openAdd());
+      }
     });
 
     // A new document is a new panel: nothing staged, shown or half-edited may carry over.
