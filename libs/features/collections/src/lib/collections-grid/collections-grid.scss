@@ -11,27 +11,6 @@
   color: var(--mat-sys-on-surface);
 }
 
-// The intro row: always 64px high with 12px 32px padding, the subtitle at the start and the tools at
-// the end, so the subtitle sits on the same line as on every other screen.
-.intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  box-sizing: border-box;
-  min-height: 64px;
-  padding: 12px 32px;
-}
-
-// A paragraph's margin comes from the theme at `html[data-app-theme] .mat-typography p` (0,2,2), which a
-// single class here (0,2,0) loses to, so the class is doubled to (0,3,0) to keep this margin.
-.subtitle.subtitle {
-  margin: 0;
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 14px;
-}
-
 // The workspace body: 24px 32px, so the content starts 24px under the intro row.
 .body {
   padding: 24px 32px;
@@ -41,7 +20,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 12px 16px;
 }
 
@@ -100,7 +78,7 @@
 // Cards at least 260px wide (four columns at 1088px), filling the row, 16px apart.
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
   margin: 0;
   padding: 0;
@@ -114,39 +92,6 @@
   > * {
     flex: 1;
     min-width: 0;
-  }
-}
-
-// The last card: a dashed-free outline, the primary colour, a plus above its label.
-.new-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 200px;
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--mat-sys-outline-variant);
-  color: var(--mat-sys-primary);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-
-  mat-icon {
-    width: 32px;
-    height: 32px;
-  }
-
-  &:hover {
-    background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
   }
 }
 

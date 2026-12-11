@@ -255,6 +255,8 @@ export {
   DOC_TYPE_ICONS,
   MISSING_FILE_ICON,
   docTypeIcon,
+  documentFileIcon,
+  type DocumentFileIcon,
   fileExtensionIcon,
 } from './lib/constants/doc-type-icons';
 export { DOC_TYPE_LABEL_KEYS, docTypeLabel } from './lib/constants/doc-type-labels';

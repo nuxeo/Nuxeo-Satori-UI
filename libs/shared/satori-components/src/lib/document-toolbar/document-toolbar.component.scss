@@ -1,3 +1,5 @@
+@use '../../styles/menu';
+
 :host {
   --nxs-document-toolbar-active: var(--mat-sys-primary);
   display: inline-flex;
@@ -12,7 +14,8 @@
 
 .nxs-document-toolbar__action,
 .nxs-document-toolbar__more {
-  color: var(--mat-sys-on-surface-variant);
+  // The guide's icon-button grey, set once by the app (`--nxs-icon-button-color`).
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
 }
 
 // Never on a disabled control, so the highlight does not read as "you can press this".
@@ -40,7 +43,7 @@
   display: inline-flex;
   float: inline-end;
   margin-inline-start: 12px;
-  color: var(--mat-sys-on-surface-variant);
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
 
   .nxs-document-toolbar__check-icon {
     margin: 0;
@@ -61,9 +64,7 @@
 // The design's menu separator: flush between the entries rather than Material's 8px above and
 // below, and outline-variant like the row's divider, where a menu's own is surface-variant.
 .nxs-document-toolbar__menu-divider {
-  --mat-menu-divider-top-spacing: 0;
-  --mat-menu-divider-bottom-spacing: 0;
-  --mat-menu-divider-color: var(--mat-sys-outline-variant);
+  @include menu.divider;
 }
 
 // A `destructive` entry: UX guide (11fd426), Components, "Expired Records" — the Dispose menu's
@@ -73,24 +74,8 @@
   color: var(--mat-sys-error);
 }
 
-// The More actions panel, as the UX guide's "Menu (More actions, Satori Menu/Basic)": white
-// (surface-container-lowest) rather than Material's surface-container, 6px corners, a soft 24px
-// shadow, at least 206px wide, 8px clear of its button. Items are padded 0 12px with a 24px icon in a
-// 32px slot (4px each side) and a 12px gap, so the icon starts 16px in and the label 16px after it.
-// The panel is drawn in the overlay, outside this component, so the rule is global; it is scoped by
-// the panel class this bar sets and only sets Material's own menu tokens. The class is doubled to
-// outrank Material's own `min-width: 112px`, which is injected after this sheet.
+// The More actions panel: the UX guide's Menu (Satori Menu/Basic), shared with every icon-button menu
+// (`styles/_menu.scss` says how).
 ::ng-deep .nxs-document-toolbar__menu.nxs-document-toolbar__menu {
-  --mat-menu-container-color: var(--mat-sys-surface-container-lowest);
-  --mat-menu-container-shape: 6px;
-  --mat-menu-container-elevation-shadow: 0 0 24px
-    color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent);
-  --mat-menu-item-spacing: 16px;
-  --mat-menu-item-with-icon-leading-spacing: 16px;
-  --mat-menu-item-with-icon-trailing-spacing: 12px;
-  --mat-menu-item-leading-spacing: 12px;
-  --mat-menu-item-trailing-spacing: 12px;
-
-  min-width: 206px;
-  margin-block: 8px;
+  @include menu.panel;
 }

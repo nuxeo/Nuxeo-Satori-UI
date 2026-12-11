@@ -1,0 +1,90 @@
+@if (enabled()) {
+  <section class="external-shares" aria-labelledby="external-shares-title">
+    <div class="external-shares__header">
+      <div
+        id="external-shares-title"
+        class="external-shares__title"
+        role="heading"
+        [attr.aria-level]="headingLevel()"
+      >
+        {{ 'shared-ui.external-shares.title' | translate }}
+      </div>
+      @if (canManage()) {
+        <button mat-button type="button" class="external-shares__new" (click)="share()">
+          {{ 'shared-ui.external-shares.new' | translate }}
+        </button>
+      }
+    </div>
+    <p class="external-shares__note">
+      {{ note() || ('shared-ui.external-shares.info' | translate) }}
+    </p>
+    @if (shares().length === 0) {
+      <p class="external-shares__empty">
+        {{ emptyText() || ('shared-ui.external-shares.empty' | translate) }}
+      </p>
+    } @else {
+      <table class="external-shares__table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'shared-ui.external-shares.user' | translate }}</th>
+            <th scope="col">{{ 'shared-ui.external-shares.right' | translate }}</th>
+            <th scope="col">{{ 'shared-ui.external-shares.time-frame' | translate }}</th>
+            <th scope="col">{{ 'shared-ui.external-shares.granted-by' | translate }}</th>
+            @if (canManage()) {
+              <th scope="col" class="external-shares__actions-head">
+                <span class="cdk-visually-hidden">{{
+                  'shared-ui.external-shares.actions' | translate
+                }}</span>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (ace of shares(); track ace.id) {
+            <tr>
+              <td>{{ user(ace) }}</td>
+              <td>{{ right(ace) }}</td>
+              <td>{{ timeFrame(ace) }}</td>
+              <td>{{ grantedBy(ace) }}</td>
+              @if (canManage()) {
+                <td class="external-shares__actions">
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="external-shares__edit"
+                    [matTooltip]="'shared-ui.external-shares.edit' | translate"
+                    [attr.aria-label]="'shared-ui.external-shares.edit-permission' | translate"
+                    (click)="edit(ace)"
+                  >
+                    <mat-icon svgIcon="pencil" aria-hidden="true" />
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="external-shares__notify"
+                    [matTooltip]="'shared-ui.external-shares.send-notification-email' | translate"
+                    [attr.aria-label]="'shared-ui.external-shares.send-notification' | translate"
+                    [disabled]="busy() === 'notify-' + ace.id"
+                    (click)="notify(ace)"
+                  >
+                    <mat-icon svgIcon="send" aria-hidden="true" />
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="external-shares__delete"
+                    [matTooltip]="'shared-ui.external-shares.delete' | translate"
+                    [attr.aria-label]="'shared-ui.external-shares.delete-permission' | translate"
+                    (click)="remove(ace)"
+                  >
+                    <mat-icon svgIcon="trash" aria-hidden="true" />
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+}

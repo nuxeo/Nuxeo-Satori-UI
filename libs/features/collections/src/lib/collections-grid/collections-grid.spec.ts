@@ -1,3 +1,9 @@
+import {
+  EXTENSION_SLOTS,
+  PACKAGED_COLLECTION_ACTIONS,
+  PACKAGED_COLLECTION_CARD_ACTIONS,
+  provideSatoriExtensions,
+} from '@nuxeo/satori-platform/extensions';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -15,6 +21,7 @@ import {
   type NuxeoAce,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import { PageHeaderService } from '@nuxeo/satori-platform/ui';
 
 import { CollectionsGridComponent } from './collections-grid';
 
@@ -74,7 +81,13 @@ const EMPTY = summary('c-empty', 'Zebra ideas', [], '2026-11-20T10:00:00Z');
 describe('CollectionsGridComponent', () => {
   let fixture: ComponentFixture<CollectionsGridComponent>;
   let changes: ReturnType<typeof signal<ReadonlyMap<string, number>>>;
-  let collections: { changes: unknown; getSummaries: ReturnType<typeof vi.fn> };
+  let removed: ReturnType<typeof signal<ReadonlySet<string>>>;
+  let collections: {
+    changes: unknown;
+    removed: unknown;
+    recordRemoval: ReturnType<typeof vi.fn>;
+    getSummaries: ReturnType<typeof vi.fn>;
+  };
   let documents: {
     createCollection: ReturnType<typeof vi.fn>;
     trashDocument: ReturnType<typeof vi.fn>;
@@ -92,6 +105,40 @@ describe('CollectionsGridComponent', () => {
   const meta = (card: HTMLElement): string =>
     card.querySelector('.nxs-card__subheading')?.textContent?.trim() ?? '';
 
+  /** The page's header actions, drawn the way the app shell draws them. */
+  function headerActions(): HTMLElement {
+    const template = TestBed.inject(PageHeaderService).actions();
+    if (!template) throw new Error('The page put no actions in the header.');
+    const view = template.createEmbeddedView({});
+    view.detectChanges();
+    const host = document.createElement('div');
+    view.rootNodes.forEach((node: Node) => host.appendChild(node));
+    return host;
+  }
+
+  const menuButton = (name: string): HTMLButtonElement =>
+    cards()[names().indexOf(name)].querySelector('.nxs-action-menu__trigger') as HTMLButtonElement;
+  const menuItemIds = (): (string | undefined)[] =>
+    // The menu opened last: an earlier one may not have finished leaving the page.
+    [
+      ...([...document.querySelectorAll('.mat-mdc-menu-content')]
+        .at(-1)
+        ?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+    ].map((i) => i.dataset['actionId']?.replace('app.collectionCardMenu.', ''));
+  async function openMenu(name: string): Promise<void> {
+    menuButton(name).click();
+    await settle();
+  }
+  async function choose(name: string, id: string): Promise<void> {
+    await openMenu(name);
+    (
+      document.querySelector(
+        `[role="menuitem"][data-action-id="app.collectionCardMenu.${id}"]`,
+      ) as HTMLElement
+    ).click();
+    await settle();
+  }
+
   async function settle(): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -108,7 +155,13 @@ describe('CollectionsGridComponent', () => {
 
   beforeEach(async () => {
     changes = signal<ReadonlyMap<string, number>>(new Map());
-    collections = { changes, getSummaries: vi.fn() };
+    removed = signal<ReadonlySet<string>>(new Set());
+    collections = {
+      changes,
+      removed,
+      recordRemoval: vi.fn((uid: string) => removed.update((set) => new Set(set).add(uid))),
+      getSummaries: vi.fn(),
+    };
     documents = {
       createCollection: vi.fn(),
       trashDocument: vi.fn(),
@@ -123,6 +176,13 @@ describe('CollectionsGridComponent', () => {
       imports: [testTranslateModule(), CollectionsGridComponent],
       providers: [
         provideZonelessChangeDetection(),
+        // The packaged collection actions, as the app registers them.
+        provideSatoriExtensions(() => ({
+          slots: {
+            [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
+            [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
+          },
+        })),
         provideRouter([], withDisabledInitialNavigation()),
         provideNxsComponents(),
         { provide: CURRENT_USERNAME, useValue: () => ME },
@@ -146,13 +206,24 @@ describe('CollectionsGridComponent', () => {
     vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate as never);
   });
 
-  it('draws a card for each collection, newest change first, and a New collection card last', async () => {
+  it('draws a card for each collection, newest change first, with no New collection card', async () => {
     await render();
 
     expect(names()).toEqual(['Contract review', 'Brand assets', 'Zebra ideas']);
-    expect(el().querySelectorAll('.cell').length).toBe(4);
-    expect(el().querySelector('.new-card')?.textContent?.trim()).toBe('New collection');
+    expect(el().querySelectorAll('.cell').length).toBe(3);
+    expect(el().querySelector('.new-card')).toBeNull();
+    expect(el().querySelector('.new')).toBeNull();
+    expect(headerActions().querySelector('.new')?.textContent?.trim()).toBe('New collection');
     expect(el().querySelector('.footnote')?.textContent).toContain('holds references to files');
+  });
+
+  it('draws no card until the collections have been read', async () => {
+    collections.getSummaries.mockReturnValue(new Subject());
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    await settle();
+
+    expect(cards()).toHaveLength(0);
+    expect(el().querySelector('nxs-spinner')).not.toBeNull();
   });
 
   it('tells each collection’s size, and "Shared" only where someone else has access', async () => {
@@ -227,7 +298,7 @@ describe('CollectionsGridComponent', () => {
   });
 
   describe('New collection', () => {
-    const press = (): void => (el().querySelector('.new') as HTMLButtonElement).click();
+    const press = (): void => (headerActions().querySelector('.new') as HTMLButtonElement).click();
 
     it('offers the existing names, so the dialog can refuse a duplicate', async () => {
       await render();
@@ -249,15 +320,6 @@ describe('CollectionsGridComponent', () => {
       expect(documents.createCollection).toHaveBeenCalledWith('Launch plan');
       expect(toast.show).toHaveBeenCalledWith('Created “Launch plan”.');
       expect(navigate).toHaveBeenCalledWith(['/collections', 'c-new']);
-    });
-
-    it('does the same from the New collection card', async () => {
-      await render();
-      dialogResult = 'Launch plan';
-      documents.createCollection.mockReturnValue(of({ uid: 'c-new' }));
-      (el().querySelector('.new-card') as HTMLButtonElement).click();
-
-      expect(documents.createCollection).toHaveBeenCalledWith('Launch plan');
     });
 
     it('creates nothing when the dialog is cancelled', async () => {
@@ -284,18 +346,76 @@ describe('CollectionsGridComponent', () => {
     });
   });
 
-  describe('deleting a collection', () => {
-    const deleteButton = (name: string): HTMLButtonElement =>
-      cards()[names().indexOf(name)].querySelector('.collection-card__delete') as HTMLButtonElement;
-
+  describe('the card’s 3-dot menu', () => {
     it('names the button for its collection', async () => {
       await render();
-      expect(deleteButton('Brand assets').getAttribute('aria-label')).toBe(
-        'Delete collection Brand assets',
+      expect(menuButton('Brand assets').getAttribute('aria-label')).toBe(
+        'More actions for Brand assets',
       );
     });
 
-    it('offers no delete button on a collection the user may not remove, which still opens', async () => {
+    it('gives each entry the design’s icon', async () => {
+      await render();
+      await openMenu('Brand assets');
+
+      const icons = [...document.querySelectorAll('.mat-mdc-menu-content [role="menuitem"]')].map(
+        (item) => item.querySelector('mat-icon')?.getAttribute('data-mat-icon-name'),
+      );
+      expect(icons).toEqual(['view', 'users', 'restore', 'trash']);
+    });
+
+    it('lists Open, Permissions and History, then Delete collection after a divider', async () => {
+      await render();
+      await openMenu('Brand assets');
+
+      const panel = document.querySelector('.mat-mdc-menu-content') as HTMLElement;
+      const order = [...panel.children].map((node) =>
+        node.tagName === 'MAT-DIVIDER' ? '—' : (node as HTMLElement).textContent?.trim(),
+      );
+      expect(order).toEqual(['Open', 'Permissions', 'History', '—', 'Delete collection']);
+    });
+
+    it('opens the collection from Open, though the card itself opens it', async () => {
+      await render();
+      await choose('Contract review', 'open');
+
+      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-legal']);
+    });
+
+    it.each(['permissions', 'history'])(
+      'opens %s as a screen, with Back returning to this grid',
+      async (screen) => {
+        await render();
+        await choose('Contract review', screen);
+
+        expect(navigate).toHaveBeenCalledWith(['/collections', 'c-legal', screen], {
+          queryParams: { from: 'card' },
+        });
+      },
+    );
+  });
+
+  describe('a collection deleted elsewhere', () => {
+    it('is left out, though the listing still shows it while the search index catches up', async () => {
+      removed.set(new Set(['c-legal']));
+      await render();
+
+      expect(names()).toEqual(['Brand assets', 'Zebra ideas']);
+    });
+
+    it('is noted when this grid deletes one, so it does not come back on the next visit', async () => {
+      await render();
+      dialogResult = true;
+      documents.trashDocument.mockReturnValue(of({}));
+      await choose('Brand assets', 'delete');
+      await settle();
+
+      expect(collections.recordRemoval).toHaveBeenCalledWith('c-brand');
+    });
+  });
+
+  describe('deleting a collection', () => {
+    it('offers no Delete on a collection the user may not remove, which still opens and has a menu', async () => {
       const readOnly: CollectionSummary = {
         ...LEGAL,
         doc: {
@@ -305,15 +425,16 @@ describe('CollectionsGridComponent', () => {
       };
       await render([BRAND, readOnly]);
 
-      const card = cards()[names().indexOf('Contract review')];
-      expect(card.querySelector('.collection-card__delete')).toBeNull();
-      expect(deleteButton('Brand assets')).not.toBeNull();
+      await openMenu('Contract review');
+      expect(menuItemIds()).toEqual(['open', 'permissions', 'history']);
+      await openMenu('Brand assets');
+      expect(menuItemIds()).toEqual(['open', 'permissions', 'history', 'delete']);
     });
 
     it('asks first, saying the files are not deleted, and does nothing if it is declined', async () => {
       await render();
       dialogResult = undefined;
-      deleteButton('Brand assets').click();
+      await choose('Brand assets', 'delete');
 
       const data = dialogCalls[0].config.data as { title: string; message: string };
       expect(data.title).toBe('Delete this collection?');
@@ -329,14 +450,14 @@ describe('CollectionsGridComponent', () => {
       const pending = new Subject<unknown>();
       dialogResult = true;
       documents.trashDocument.mockReturnValue(pending);
-      deleteButton('Brand assets').click();
+      await choose('Brand assets', 'delete');
       await settle();
 
       const card = cards()[names().indexOf('Brand assets')];
       expect(documents.trashDocument).toHaveBeenCalledWith('c-brand');
       expect(meta(card)).toBe('Deleting…');
       expect(card.classList).toContain('collection-card--deleting');
-      expect(card.querySelector('.collection-card__delete')).toBeNull();
+      expect(card.querySelector('.nxs-action-menu__trigger')).toBeNull();
       expect(card.querySelector('.nxs-card__open')).toBeNull();
       expect(toast.show).toHaveBeenCalledWith('Deleting “Brand assets” in the background…');
 
@@ -354,11 +475,11 @@ describe('CollectionsGridComponent', () => {
       await render();
       dialogResult = true;
       documents.trashDocument.mockReturnValue(throwError(() => new Error('refused')));
-      deleteButton('Brand assets').click();
+      await choose('Brand assets', 'delete');
       await settle();
 
       expect(names()).toContain('Brand assets');
-      expect(deleteButton('Brand assets')).not.toBeNull();
+      expect(menuButton('Brand assets')).not.toBeNull();
       expect(toast.error).toHaveBeenCalledWith('“Brand assets” could not be deleted.');
     });
   });

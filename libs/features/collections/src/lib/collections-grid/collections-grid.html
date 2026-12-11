@@ -1,6 +1,5 @@
-<div class="intro">
-  <p class="subtitle">{{ 'collections.collections-grid.subtitle' | translate }}</p>
-  <div class="tools">
+<lib-page-intro [subtitle]="'collections.collections-grid.subtitle' | translate">
+  <div pageIntroTools class="tools">
     <span class="sort-label" aria-hidden="true">{{
       'collections.collections-grid.sort-by' | translate
     }}</span>
@@ -18,11 +17,16 @@
         }
       </mat-select>
     </mat-form-field>
-    <button mat-flat-button type="button" class="new" (click)="createCollection()">
-      {{ 'collections.collections-grid.new-collection' | translate }}
-    </button>
   </div>
-</div>
+</lib-page-intro>
+
+<!-- The page's primary action lives in the app header, as the design has it: no row of actions under
+     the header and no dashed card in the grid. -->
+<ng-template #headerActions>
+  <button mat-flat-button type="button" class="new" (click)="createCollection()">
+    {{ 'collections.collections-grid.new-collection' | translate }}
+  </button>
+</ng-template>
 
 <div class="body">
   @if (error(); as status) {
@@ -47,21 +51,15 @@
             "
             [memberIds]="row.summary.memberIds"
             [deleting]="row.deleting"
-            [deletable]="row.canDelete"
-            [deleteLabel]="
-              'collections.collections-grid.delete-label' | translate: { name: row.summary.title }
+            [menuActions]="row.menu"
+            [menuLabel]="
+              'collections.collections-grid.menu-label' | translate: { name: row.summary.title }
             "
             (open)="openCollection(row.summary.uid)"
-            (remove)="deleteCollection(row.summary)"
+            (action)="runCardAction($event, row.summary)"
           />
         </li>
       }
-      <li class="cell">
-        <button type="button" class="new-card" (click)="createCollection()">
-          <mat-icon svgIcon="plus_large" aria-hidden="true" />
-          <span>{{ 'collections.collections-grid.new-collection' | translate }}</span>
-        </button>
-      </li>
     </ul>
     <p class="footnote">{{ 'collections.collections-grid.footnote' | translate }}</p>
   }

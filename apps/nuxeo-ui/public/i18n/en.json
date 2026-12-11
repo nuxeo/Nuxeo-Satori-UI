@@ -1004,8 +1004,11 @@
       "comment": "Comment",
       "date": "Date",
       "delete": "Delete",
+      "delete-collection": "Delete collection",
       "delete-permission": "Delete permission",
+      "details-save-failed": "The changes to “{{ name }}” could not be saved.",
       "edit": "Edit",
+      "edit-details": "Edit collection",
       "edit-permission": "Edit permission",
       "empty-message": "Add files from the repository, or select files in any list and choose Add to collection. The files stay where they are.",
       "event-category": "Event Category",
@@ -1013,20 +1016,26 @@
       "filter-by-username": "Filter by username",
       "from": "From",
       "granted-by": "Granted by",
+      "hide-details": "Hide details",
+      "history": "History",
       "if-you-want-to-explicitly-control": "If you want to explicitly control the access to this document you can block the permissions inheritance. Any change made on parent document will not affect the access conditions to this document. You and the administrators will be added to local permissions.",
       "last-contributor": "Last Contributor",
       "loading": "Loading",
+      "lock": "Lock",
       "members-of": "Members of {{ name }}",
       "modified": "Modified",
       "more-actions": "More actions",
       "new": "New",
       "no-history-entries-found": "No history entries found.",
       "no-inherited-permissions": "No inherited permissions.",
+      "notify": "Notify me about this collection",
+      "notify-stop": "Stop notifications for this collection",
       "only-you": "Only you",
       "open-location": "Open original location",
       "open-location-title": "Open original location: {{ path }}",
       "performed-action": "Performed Action",
       "performed-actions": "Performed Actions",
+      "permissions": "Permissions",
       "permissions-assigned-to-external-users": "Permissions Assigned to External Users",
       "permissions-defined-locally": "Permissions defined locally",
       "permissions-inheritance-is-blocked": "Permissions inheritance is blocked.",
@@ -1034,7 +1043,7 @@
       "refresh": "Refresh",
       "remove-failed": "The items could not be removed from “{{ name }}”.",
       "remove-many": "Remove {{ count }} from collection",
-      "remove-one": "Remove from collection",
+      "remove-one": "Remove {{ count }} from collection",
       "removed": "Removed {{ items }} from “{{ name }}”. The files are not deleted.",
       "rename-failed": "“{{ previous }}” could not be renamed.",
       "renamed": "Renamed “{{ previous }}” to “{{ name }}”.",
@@ -1049,6 +1058,7 @@
       "share": "Share",
       "shared-with": "Shared with {{ names }}",
       "sharing-to-external-users-does-not": "Sharing to external users does not create new user accounts. External users are provided a link to access this document.",
+      "show-details": "Show details",
       "skip-to-pagination": "Skip to pagination",
       "state": "State",
       "the-collection-could-not-be-loaded": "The collection could not be loaded. This may be a permission or connection problem.",
@@ -1061,6 +1071,7 @@
       "to": "To",
       "try-again": "Try again",
       "undo": "Undo",
+      "unlock": "Unlock",
       "user": "User",
       "user-group": "User / Group",
       "username": "Username"
@@ -1079,7 +1090,6 @@
       "created": "Created “{{ name }}”.",
       "delete-confirm": "Delete collection",
       "delete-failed": "“{{ name }}” could not be deleted.",
-      "delete-label": "Delete collection {{ name }}",
       "delete-message": "“{{ name }}” will be deleted. Its {{ items }} stay where they are and are not deleted.",
       "delete-title": "Delete this collection?",
       "deleted": "“{{ name }}” was deleted. Its files were not touched.",
@@ -1092,6 +1102,11 @@
       "list-label": "Collections",
       "load-failed": "Collections could not be loaded",
       "loading": "Loading collections",
+      "menu-delete": "Delete collection",
+      "menu-history": "History",
+      "menu-label": "More actions for {{ name }}",
+      "menu-open": "Open",
+      "menu-permissions": "Permissions",
       "new-collection": "New collection",
       "shared": "Shared",
       "sort-by": "Sort by",
@@ -1107,13 +1122,17 @@
     "message": {
       "added-to-clipboard": "Added to clipboard",
       "collection-locked": "Collection locked",
+      "collection-locked-named": "“{{ name }}” is locked. Only you can change it.",
       "collection-unlocked": "Collection unlocked",
+      "collection-unlocked-named": "“{{ name }}” is unlocked.",
       "failed-to-load-collection-contents": "Failed to load collection contents.",
       "failed-to-send-notification": "Failed to send notification",
       "inheritance-blocked": "Inheritance blocked",
       "inheritance-unblocked": "Inheritance unblocked",
       "notifications-disabled": "Notifications disabled",
+      "notifications-disabled-named": "You stopped following “{{ name }}”.",
       "notifications-enabled": "Notifications enabled",
+      "notifications-enabled-named": "You are now following “{{ name }}”.",
       "removed-from-clipboard": "Removed from clipboard"
     },
     "new-collection-dialog": {
@@ -1122,6 +1141,8 @@
       "name": "Name",
       "name-required": "Enter a name for the collection.",
       "name-taken": "A collection with this name already exists.",
+      "name-taken-named": "A collection called “{{ name }}” already exists. Choose a different name.",
+      "name-too-long": "The name is {{ count }} characters too long. Use {{ max }} or fewer.",
       "title": "New collection"
     },
     "notify-me": "Notify Me",
@@ -1134,7 +1155,17 @@
     },
     "unblock": "Unblock",
     "unlock": "Unlock",
-    "unsubscribe": "Unsubscribe"
+    "unsubscribe": "Unsubscribe",
+    "collection-screen": {
+      "add-permission": "Add permission",
+      "back-to": "Back to “{{ name }}”",
+      "back-to-all": "Back to all collections",
+      "external-empty": "The collection is not shared with any external user.",
+      "external-note": "Sharing with external users does not create new user accounts. External users are given a link to open this collection.",
+      "history": "History",
+      "loading": "Loading",
+      "permissions": "Permissions"
+    }
   },
   "column": {
     "document-list-author": "Author",
@@ -2109,7 +2140,7 @@
       "to": "To",
       "action": "Performed action",
       "category": "Category",
-      "any": "Any",
+      "any": "All",
       "date": "Date",
       "comment": "Comment",
       "state": "State",
@@ -2117,7 +2148,8 @@
       "loading": "Loading the history",
       "failed": "The history could not be loaded.",
       "empty": "No history entries yet",
-      "no-match": "No history entries match these filters"
+      "no-match": "No events match these filters.",
+      "category-filter": "Event category"
     },
     "document-toolbar": {
       "label": "Document actions",
@@ -2338,14 +2370,14 @@
       "fullscreen-unavailable": "Full screen is not available here."
     },
     "permissions-panel": {
-      "add": "Add",
+      "add": "New",
       "all-permissions": "All permissions",
       "column": {
         "acl": "Access list",
         "actions": "Actions",
         "granted-by": "Granted by",
-        "permission": "Permission",
-        "principal": "User or group",
+        "permission": "Right",
+        "principal": "User / Group",
         "time-frame": "Time frame"
       },
       "denied": "Denied",
@@ -2380,12 +2412,13 @@
       },
       "inherited": {
         "block": "Block inheritance",
-        "blocked": "Inheritance is blocked, so only the permissions set on this document apply.",
-        "empty": "No permissions are inherited.",
-        "heading": "Inherited from parent folders",
+        "blocked": "Inheritance is blocked: changes made to parent folders no longer affect who can see this. Only the permissions defined locally apply.",
+        "empty": "Nothing is inherited.",
+        "heading": "Permissions inherited from upper levels",
+        "note": "To control access explicitly you can block the inheritance of permissions. Changes made to a parent folder then no longer affect the access. You and the administrators are added to the local permissions.",
         "save-first": "Save or discard your changes first.",
         "toggle-failed": "Inheritance could not be changed.",
-        "unblock": "Unblock inheritance"
+        "unblock": "Allow inheritance"
       },
       "load-error": {
         "denied": "You don't have access to this document's permissions.",
@@ -2394,8 +2427,8 @@
       },
       "loading": "Loading permissions",
       "local": {
-        "empty": "No permissions are set on this document itself.",
-        "heading": "Set on this document"
+        "empty": "There are no local permissions.",
+        "heading": "Permissions defined locally"
       },
       "locked": {
         "deny": "A deny entry can be removed here, but not edited.",
@@ -3345,6 +3378,53 @@
     },
     "ui": {
       "ui-works": "Ui works!"
+    },
+    "external-shares": {
+      "actions": "Actions",
+      "delete": "Delete",
+      "delete-permission": "Delete permission",
+      "deleted": "Permission deleted",
+      "edit": "Edit",
+      "edit-permission": "Edit permission",
+      "email-failed": "Failed to send notification",
+      "email-sent": "Notification email sent",
+      "empty": "This item is not shared with any external user.",
+      "granted-by": "Granted by",
+      "info": "Sharing with external users does not create new user accounts. External users are given a link to open this item.",
+      "new": "New",
+      "right": "Right",
+      "send-notification": "Send notification",
+      "send-notification-email": "Send notification email",
+      "time-frame": "Time frame",
+      "title": "Permissions assigned to external users",
+      "user": "User"
+    },
+    "selection-actions": {
+      "label": "Selected item actions",
+      "more": "More actions"
+    },
+    "collection-details": {
+      "cancel": "Cancel",
+      "close": "Close details",
+      "created": "Created",
+      "dublin-core": "Dublin Core",
+      "edit": "Edit",
+      "following": "Following",
+      "general": "General info",
+      "items": "Items",
+      "last-modified": "Last modified",
+      "locked": "Locked",
+      "locked-by": "Yes, by {{ owner }}",
+      "locked-by-you": "Yes, by you",
+      "no": "No",
+      "not-following": "Not following",
+      "notifications": "Notifications",
+      "only-you": "Only you",
+      "owner": "Owner",
+      "save": "Save",
+      "saved": "Changes saved",
+      "shared-with": "Shared with",
+      "you": "You"
     }
   },
   "shell": {
