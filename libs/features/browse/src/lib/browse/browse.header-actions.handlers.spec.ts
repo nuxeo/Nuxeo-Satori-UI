@@ -541,6 +541,25 @@ describe('BrowseComponent — header action handlers', () => {
       expect(browse()['moveDocuments']).not.toHaveBeenCalled();
     });
 
+    it('keeps a folder checked in Card view on an earlier page out of the destinations', async () => {
+      await render();
+      component.setViewMode('card');
+      component.toggleSelection(sub.uid);
+      await settle();
+      // The next page: the folder is no longer among the cards.
+      component.entries.set([file2]);
+      component.toggleSelection(file2.uid);
+      await settle();
+      dialogResult = { uid: 'inner', title: 'Inner', path: `${sub.path}/inner` };
+      run('move');
+      await settle();
+      const data = (dialogOpen.mock.calls.at(-1) as unknown[])[1] as {
+        data: { excludePaths?: readonly string[] };
+      };
+      expect(data.data.excludePaths).toEqual([sub.path]);
+      expect(browse()['moveDocuments']).not.toHaveBeenCalled();
+    });
+
     it('moves one target through the row action', async () => {
       await target();
       const entry = vi.spyOn(component, 'copyOrMoveEntry').mockImplementation(() => undefined);
@@ -685,6 +704,39 @@ describe('BrowseComponent — header action handlers', () => {
     await settle();
     expect(audit).toHaveBeenLastCalledWith(file2.uid, 5, 0);
     expect(component.activityEntries()).toEqual([]);
+  });
+
+  it('lets only the latest activity read land, after A, B and A again', async () => {
+    type Log = { entries: { id: number }[]; totalSize: number };
+    await target();
+    const audit = detail()['getAuditLog'];
+    const reads: { uid: string; read: Subject<Log> }[] = [];
+    audit.mockImplementation((uid: string) => {
+      const read = new Subject<Log>();
+      reads.push({ uid, read });
+      return read;
+    });
+    component.panelOpen.set(true);
+    await settle();
+    component.onActiveRowChange(file2.uid);
+    await settle();
+    component.onActiveRowChange(file.uid);
+    await settle();
+    const ofA = reads.filter((entry) => entry.uid === file.uid);
+    expect(ofA.length).toBeGreaterThanOrEqual(2);
+    const [first, latest] = [ofA[0].read, ofA.at(-1)!.read];
+
+    // The first read of A answers last: it describes A before B, not what is on screen.
+    first.next({ entries: [{ id: 1 }], totalSize: 1 });
+    first.error(new Error('late'));
+    await settle();
+    expect(component.activityEntries()).toEqual([]);
+    expect(component.activityLoading()).toBe(true);
+
+    latest.next({ entries: [{ id: 2 }], totalSize: 1 });
+    await settle();
+    expect(component.activityEntries().map((entry) => entry.id)).toEqual([2]);
+    expect(component.activityLoading()).toBe(false);
   });
 
   it('keeps the row state when reading the target fails', async () => {

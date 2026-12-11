@@ -510,6 +510,20 @@ describe('NxsDocumentListComponent', () => {
         expect(host.activeRows).toEqual(['uid-2', null, 'uid-2']);
       });
 
+      it('ends the mark when activation is turned off, and marks a clicked row again once it is back on', async () => {
+        cell(1).click();
+        await render();
+        host.activeRow.set(false);
+        await render();
+        expect(host.activeRows).toEqual(['uid-2', null]);
+        host.activeRow.set(true);
+        await render();
+        expect(rows()[1].classList).not.toContain('nxs-document-list__row--active');
+        cell(1).click();
+        await render();
+        expect(host.activeRows).toEqual(['uid-2', null, 'uid-2']);
+      });
+
       it('keeps the mark when the same rows come again (a refresh)', async () => {
         cell(1).click();
         await render();

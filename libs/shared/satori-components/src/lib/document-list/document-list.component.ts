@@ -545,6 +545,12 @@ export class NxsDocumentListComponent {
       });
     });
 
+    // Turning activation off ends the active row, so turning it back on finds no old mark, and a
+    // click on that row is news again rather than ignored as the row already active.
+    effect(() => {
+      if (!this.activeRow()) untracked(() => this.setActive(null));
+    });
+
     // Every control inside a row leaves the Tab sequence, including the ones a resolved component
     // or a menu renders, so a page of fifty rows is one Tab stop, not a hundred and fifty. After
     // every render, because a component resolved by ID can arrive in a later one than its row.

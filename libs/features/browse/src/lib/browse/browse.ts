@@ -2177,12 +2177,18 @@ export class BrowseComponent {
 
   /** The document whose recent activity the panel holds, so it is read once per document. */
   private activityFor: string | null = null;
+  /**
+   * Advances on every `loadActivity`, so only the latest read's answer lands: after A, B, then A
+   * again, the first A read is as stale as B's, though it names the same document.
+   */
+  private activitySeq = 0;
 
   /** Recent activity of `uid`: the folder open, or the panel's target (`detailsDoc`). */
   private loadActivity(uid: string, doc: NuxeoDocument | null = this.currentDoc()): void {
     // Another document's entries never stand in for this one's, even when its read fails.
     if (this.activityFor !== uid) this.activityEntries.set([]);
     this.activityFor = uid;
+    const seq = ++this.activitySeq;
     if (!doc) {
       this.activityLoading.set(false);
       return;
@@ -2200,13 +2206,13 @@ export class BrowseComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
-          // An answer for a document the panel has since left describes nothing on screen.
-          if (this.activityFor !== uid) return;
+          // An answer to an earlier read, of this document or another, is not what is on screen.
+          if (seq !== this.activitySeq) return;
           this.activityEntries.set(res.entries);
           this.activityLoading.set(false);
         },
         error: () => {
-          if (this.activityFor === uid) this.activityLoading.set(false);
+          if (seq === this.activitySeq) this.activityLoading.set(false);
         },
       });
   }
@@ -3518,6 +3524,9 @@ export class BrowseComponent {
 
   toggleSelection(id: string): void {
     const doc = this.filteredEntries().find((d) => d.uid === id);
+    // As the list's selection: kept for when the card leaves the page, so Move still knows a
+    // checked folder's path.
+    if (doc) this.offPageDocs.set(id, this.knownDoc(doc));
     this.selectionService.toggle(
       id,
       doc?.title ?? id,
