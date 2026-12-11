@@ -596,7 +596,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shell.ai.input-placeholder': 'Ask anything about your documents...',
   'shell.ai.open': 'AI Assistant',
   'shell.ai.send': 'Send message',
-  'shell.search.placeholder': 'Keywords',
+  'shell.search.placeholder': 'Search',
   'shell.settings.menu': 'Settings menu',
   'tasks.task-detail.add-a-comment': 'Add a comment…',
   'tasks.task-detail.back-to-tasks': 'Back to Tasks',

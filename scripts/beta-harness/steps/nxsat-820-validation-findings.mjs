@@ -164,10 +164,7 @@ export default async function run(page, h) {
     JSON.stringify(icons.browse),
   );
   await page.locator('sat-platform-nav a', { hasText: 'Configurable View' }).first().hover();
-  await h.screenshot(
-    'finding-4-configurable-view-icon-hovered',
-    page.locator('sat-platform-nav'),
-  );
+  await h.screenshot('finding-4-configurable-view-icon-hovered', page.locator('sat-platform-nav'));
 
   await h.step('Finding 5: Ask Agent appears with Search open, left of the field, disabled');
   await h.goTo('/#/dashboard');
@@ -262,7 +259,11 @@ export default async function run(page, h) {
     'color',
     'color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent)',
   );
-  h.check('Save Search is disabled in the empty state', saveColor.disabled, JSON.stringify(saveColor));
+  h.check(
+    'Save Search is disabled in the empty state',
+    saveColor.disabled,
+    JSON.stringify(saveColor),
+  );
   h.check(
     'Save Search text is the muted primary',
     saveColor.color === mutedPrimary,
@@ -290,7 +291,11 @@ export default async function run(page, h) {
   h.check('header text does not contain HYLAND', !headerText.includes('HYLAND'), headerText);
   h.check(
     'the profile avatar is still in the header',
-    (await page.locator('sat-app-header [aria-haspopup], sat-app-header button[class*="avatar"], sat-app-header .profile-avatar').count()) > 0,
+    (await page
+      .locator(
+        'sat-app-header [aria-haspopup], sat-app-header button[class*="avatar"], sat-app-header .profile-avatar',
+      )
+      .count()) > 0,
   );
   await h.screenshot('finding-8-header-without-word-mark', page.locator('sat-app-header'));
 
@@ -322,7 +327,9 @@ export default async function run(page, h) {
   );
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  await h.step('Finding 5 at a narrow workspace: Ask Agent and the field share a row, nothing spills');
+  await h.step(
+    'Finding 5 at a narrow workspace: Ask Agent and the field share a row, nothing spills',
+  );
   await page.setViewportSize({ width: 700, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo('/#/dashboard');
@@ -348,14 +355,19 @@ export default async function run(page, h) {
     const actions = r('.header-search-actions');
     const header = r('sat-app-header');
     return {
-      pillTop: Math.round(pill.top), inputTop: Math.round(input.top),
-      actionsTop: Math.round(actions.top), actionsBottom: Math.round(actions.bottom),
-      headerBottom: Math.round(header.bottom), pillRight: Math.round(pill.right), inputLeft: Math.round(input.left),
+      pillTop: Math.round(pill.top),
+      inputTop: Math.round(input.top),
+      actionsTop: Math.round(actions.top),
+      actionsBottom: Math.round(actions.bottom),
+      headerBottom: Math.round(header.bottom),
+      pillRight: Math.round(pill.right),
+      inputLeft: Math.round(input.left),
     };
   });
   h.check(
     'Ask Agent and the field sit on the same row',
-    Math.abs(narrowLayout.pillTop + 20 - (narrowLayout.inputTop + 20)) <= 12 && narrowLayout.pillRight <= narrowLayout.inputLeft,
+    Math.abs(narrowLayout.pillTop + 20 - (narrowLayout.inputTop + 20)) <= 12 &&
+      narrowLayout.pillRight <= narrowLayout.inputLeft,
     JSON.stringify(narrowLayout),
   );
   h.check(
@@ -375,14 +387,19 @@ export default async function run(page, h) {
   await h.step('Finding 7 from a page with its own title: a collection at a narrow workspace');
   const found = await page.request.get(
     `${h.baseUrl}/nuxeo/api/v1/search/lang/NXQL/execute?pageSize=1&query=` +
-      encodeURIComponent("SELECT * FROM Document WHERE ecm:primaryType = 'Collection' AND ecm:isTrashed = 0"),
+      encodeURIComponent(
+        "SELECT * FROM Document WHERE ecm:primaryType = 'Collection' AND ecm:isTrashed = 0",
+      ),
   );
   const collection = (await found.json()).entries?.[0];
   h.requirePrecondition('a collection exists to open', !!collection, 'create one, then re-run');
   await page.setViewportSize({ width: 900, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo(`/#/collections/${collection.uid}`);
-  await h.expectVisible('collection page title rendered', 'sat-app-header.has-page-title .app-shell-page-title');
+  await h.expectVisible(
+    'collection page title rendered',
+    'sat-app-header.has-page-title .app-shell-page-title',
+  );
   await h.expectVisible('header search rendered', '#global-header-search-input');
   const { samples: titled, wrapSamples: titledWrap } = await widthSamples(page, 700);
   h.check(
@@ -398,9 +415,223 @@ export default async function run(page, h) {
   await h.screenshot('finding-7-collection-page-search-open');
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  await h.step(
+    'Finding 6 on Browse: one box for tree and contents, a lighter header, as in the prototype',
+  );
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await h.goTo('/#/browse');
+    await h.expectVisible(`${scheme}: Browse tabs rendered`, '.mat-mdc-tab-header');
+    await h.expectVisible(`${scheme}: folder tree rendered`, 'app-nav-drawer');
+    const bg = await page.evaluate(() => {
+      const c = (s) => getComputedStyle(document.querySelector(s)).backgroundColor;
+      return {
+        tree: c('app-nav-drawer'),
+        content: c('lib-browse'),
+        tabs: c('.mat-mdc-tab-header'),
+        header: c('.sat-app-header-content'),
+        selected: c('.nxs-document-tree__row--current'),
+      };
+    });
+    const lowest = await resolveColor(
+      page,
+      'background-color',
+      'var(--mat-sys-surface-container-lowest)',
+    );
+    const low = await resolveColor(
+      page,
+      'background-color',
+      'var(--mat-sys-surface-container-low)',
+    );
+    const surface = await resolveColor(page, 'background-color', 'var(--mat-sys-surface)');
+    h.check(
+      `${scheme}: folder tree and contents are one colour`,
+      bg.tree === bg.content,
+      JSON.stringify(bg),
+    );
+    h.check(
+      `${scheme}: that colour is --mat-sys-surface-container-lowest (the prototype's Browse box)`,
+      bg.content === lowest,
+      `content ${bg.content}, lowest ${lowest}`,
+    );
+    h.check(
+      `${scheme}: the tab strip matches the box, not hardcoded white`,
+      bg.tabs === lowest,
+      `tabs ${bg.tabs}, lowest ${lowest}`,
+    );
+    h.check(
+      `${scheme}: the header bar is --mat-sys-surface-container-low (the prototype's header)`,
+      bg.header === low,
+      `header ${bg.header}, low ${low}`,
+    );
+    const primaryContainer = await resolveColor(
+      page,
+      'background-color',
+      'var(--mat-sys-primary-container)',
+    );
+    const secondaryContainer = await resolveColor(
+      page,
+      'background-color',
+      'var(--mat-sys-secondary-container)',
+    );
+    h.check(
+      `${scheme}: the selected tree row is --mat-sys-primary-container`,
+      bg.selected === primaryContainer,
+      `selected ${bg.selected}, primary ${primaryContainer}`,
+    );
+    if (scheme === 'dark') {
+      // Light resolves both tokens to one colour, so only dark can show the old muted value apart.
+      h.check(
+        'dark: negative control: the old secondary-container is a different colour, so the check can fail',
+        secondaryContainer !== primaryContainer,
+        `primary ${primaryContainer}, secondary ${secondaryContainer}`,
+      );
+    }
+    h.check(
+      `${scheme}: negative control: box, header and page are three distinct colours, so the checks can fail`,
+      new Set([lowest, low, surface]).size === 3,
+      `lowest ${lowest}, low ${low}, surface ${surface}`,
+    );
+    await h.screenshot(`finding-6-browse-surfaces-${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  await h.step(
+    'Header: the profile avatar sits 24px from the edge, as in the prototype, and Search never touches it',
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [1440, 700]) {
+    await page.setViewportSize({ width, height: 900 });
+    await h.goTo('/#/dashboard');
+    await h.expectVisible(`${width}px: avatar rendered`, '.nxs-profile-flyout__trigger');
+    const closed = await page.evaluate(() => {
+      const a = document.querySelector('.nxs-profile-flyout__trigger').getBoundingClientRect();
+      const hd = document.querySelector('sat-app-header').getBoundingClientRect();
+      return {
+        rightInset: Math.round(hd.right - a.right),
+        topInset: Math.round(a.top - hd.top),
+        w: Math.round(a.width),
+        headerH: Math.round(hd.height),
+        bottomInset: Math.round(hd.top + 64 - a.bottom),
+      };
+    });
+    h.check(
+      `${width}px: the avatar is 24px from the right edge of the header (prototype: padding 0 24px)`,
+      closed.rightInset === 24,
+      JSON.stringify(closed),
+    );
+    h.check(
+      `${width}px: the avatar is centred in the 64px bar (12px above and below)`,
+      closed.topInset === 12 && closed.bottomInset === 12,
+      JSON.stringify(closed),
+    );
+    await page.locator('#global-header-search-input').click();
+    await h.expectVisible(`${width}px: Search open`, '.header-ask-agent');
+    await page.waitForTimeout(400);
+    const open = await page.evaluate(() => {
+      const a = document.querySelector('.nxs-profile-flyout__trigger').getBoundingClientRect();
+      const sBox = document.querySelector('.header-search').getBoundingClientRect();
+      const acts = document.querySelector('.header-search-actions').getBoundingClientRect();
+      const gap = (b) => Math.round(a.left - b.right);
+      return {
+        searchGap: gap(sBox),
+        actionsGap: gap(acts),
+        searchTop: Math.round(sBox.top),
+        avatarBottom: Math.round(a.bottom),
+      };
+    });
+    // At 700px the open field is on its own row below the avatar, so there is no horizontal neighbour.
+    const clearOfAvatar = open.searchGap >= 12 || open.searchTop >= open.avatarBottom;
+    h.check(
+      `${width}px: the open Search field stays clear of the avatar (>=12px, or on its own row)`,
+      clearOfAvatar,
+      JSON.stringify(open),
+    );
+    await h.screenshot(`header-avatar-spacing-${width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  await h.step(
+    'Search box: text stays inline as a placeholder and Close releases focus, as in the prototype',
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await h.goTo('/#/dashboard');
+  await h.expectVisible('header search rendered', '#global-header-search-input');
+  const field = page.locator('#global-header-search-input');
+  const idle = await field.evaluate((el) => ({
+    placeholder: el.placeholder.trim(),
+    label: (el.labels[0]?.textContent ?? '').trim(),
+    paddingTop: getComputedStyle(el).paddingTop,
+  }));
+  h.check(
+    'the field shows its name as a placeholder',
+    idle.placeholder.length > 0,
+    JSON.stringify(idle),
+  );
+  h.check(
+    'a label with the same text still names the control (Label in Name)',
+    idle.label === idle.placeholder,
+    JSON.stringify(idle),
+  );
+  await field.click();
+  await h.expectVisible('Search open', '.header-search-actions');
+  await field.fill('invoice');
+  const typed = await field.evaluate((el) => {
+    const label = el.labels[0].getBoundingClientRect();
+    return {
+      paddingTop: getComputedStyle(el).paddingTop,
+      captionVisible: label.width > 2 && label.height > 2,
+      value: el.value,
+    };
+  });
+  h.check(
+    'typing reserves no caption row and shows no floating label above the query',
+    typed.captionVisible === false,
+    JSON.stringify(typed),
+  );
+  h.check(
+    'typing leaves the input padding unchanged (the old caption layout added 14px above the query)',
+    typed.paddingTop === idle.paddingTop,
+    `idle ${idle.paddingTop}, typed ${typed.paddingTop}`,
+  );
+  h.check('the query text is the field value', typed.value === 'invoice', JSON.stringify(typed));
+  await h.screenshot('search-typed-inline');
+  const focusedBefore = await page.evaluate(
+    () => document.activeElement?.id === 'global-header-search-input',
+  );
+  h.check(
+    'negative control: the field is focused before Close is clicked',
+    focusedBefore,
+    String(focusedBefore),
+  );
+  await page.locator('.header-search-actions button[aria-label]').first().click();
+  // Wait for Close to take effect (the expanded actions are removed) before judging focus: the
+  // click alone moves focus to the button, so checking earlier would pass even if Close did nothing.
+  await page.locator('.header-search-actions').waitFor({ state: 'detached', timeout: 5000 });
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => ({
+    onInput: document.activeElement?.id === 'global-header-search-input',
+    tag: document.activeElement?.tagName,
+    actionsGone: document.querySelector('.header-search-actions') === null,
+  }));
+  h.check(
+    'Close closed the search (expanded actions removed)',
+    after.actionsGone === true,
+    JSON.stringify(after),
+  );
+  h.check(
+    'after Close has taken effect the search field is not focused, so no caret keeps blinking',
+    after.onInput === false,
+    JSON.stringify(after),
+  );
+  await h.screenshot('search-closed-unfocused');
+
   await h.step('Health');
   h.note('Not covered: light theme for findings 2, 4, 5, 7, 8; widths other than 1440; RTL.');
-  h.note('Console errors for optional config JSON (/agentic-ui-config/*.json), missing thumbnail renditions, the harness sign-out 404 and 403 on Directory.SuggestEntries (facet suggestions) are allow-listed as environmental; any other error still fails.');
+  h.note(
+    'Console errors for optional config JSON (/agentic-ui-config/*.json), missing thumbnail renditions, the harness sign-out 404 and 403 on Directory.SuggestEntries (facet suggestions) are allow-listed as environmental; any other error still fails.',
+  );
   h.expectNoConsoleErrors('no browser console errors (besides environmental 404s)', [
     '/agentic-ui-config/bootstrap.json',
     '/agentic-ui-config/manifest.json',
