@@ -1978,7 +1978,6 @@ export class BrowseComponent {
       )
       .afterClosed()
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
         filter((target): target is NxsFolderPickerDialogResult => !!target),
         switchMap((target) =>
           (operation === 'copy'
@@ -1986,6 +1985,9 @@ export class BrowseComponent {
             : this.browseService.moveDocuments([doc.uid], target.uid)
           ).pipe(map(() => target)),
         ),
+        // Last, so leaving Browse cancels the copy or move too: `afterClosed()` has already
+        // completed by then, and a teardown above `switchMap` would not reach the request.
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (target) => {
@@ -2024,7 +2026,6 @@ export class BrowseComponent {
       doc.type === 'Collections' ? this.browseService.hasChildCollections(doc.uid) : of(false);
     guard$
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
         switchMap((blocked) => {
           if (blocked) {
             this.showCollectionsFolderDeleteBlockedMessage();
@@ -2040,6 +2041,9 @@ export class BrowseComponent {
         }),
         filter((confirmed) => confirmed === true),
         switchMap(() => this.detailService.trashDocument(doc.uid)),
+        // Last, so leaving Browse cancels the confirmation's wait and the trash request too: the
+        // guard completes at once, and a teardown above `switchMap` would reach neither.
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: () => {

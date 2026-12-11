@@ -591,6 +591,61 @@ describe('BrowseComponent — header action handlers', () => {
       },
     );
 
+    it.each([
+      ['move', 'moveDocuments'],
+      ['copy', 'copyDocuments'],
+    ] as const)(
+      'cancels a %s of one row still pending when Browse is left, and does not touch the next page',
+      async (operation, call) => {
+        await render();
+        component.onListSelectionChange([file.uid]);
+        await settle();
+        dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+        const pending = new Subject<unknown>();
+        browse()[call].mockReturnValue(pending);
+        const show = vi.spyOn(toast(), 'show');
+        const error = vi.spyOn(toast(), 'error');
+        component.copyOrMoveEntry(operation, file);
+        await settle();
+        expect(browse()[call]).toHaveBeenCalledWith([file.uid], 'dest-1');
+        expect(pending.observed).toBe(true);
+
+        fixture.destroy();
+        expect(pending.observed).toBe(false);
+
+        pending.next([]);
+        pending.complete();
+        expect(selection.isSelected(file.uid)).toBe(true);
+        expect(show).not.toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+      },
+    );
+
+    it('cancels a row’s trash still pending when Browse is left, and does not touch the next page', async () => {
+      await render();
+      component.onListSelectionChange([file.uid]);
+      await settle();
+      dialogResult = true;
+      const pending = new Subject<unknown>();
+      const trashDocument = vi.fn(() => pending);
+      detail()['trashDocument'] = trashDocument;
+      const show = vi.spyOn(toast(), 'show');
+      const error = vi.spyOn(toast(), 'error');
+      component.trashEntry(file);
+      await settle();
+      expect(trashDocument).toHaveBeenCalledWith(file.uid);
+      expect(pending.observed).toBe(true);
+
+      fixture.destroy();
+      expect(pending.observed).toBe(false);
+
+      pending.next({});
+      pending.complete();
+      expect(selection.isSelected(file.uid)).toBe(true);
+      expect(show).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
     it('moves one target through the row action', async () => {
       await target();
       const entry = vi.spyOn(component, 'copyOrMoveEntry').mockImplementation(() => undefined);
