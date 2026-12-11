@@ -5,6 +5,7 @@ import {
   ElementRef,
   OnDestroy,
   ViewChild,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -398,6 +399,17 @@ export class AppShellComponent implements OnDestroy {
     // The subscription above only fires on subsequent navigations, so a deep link or a
     // reload needs the current route applied once here.
     this.syncDrawerToRoute(this.router.url.split('?')[0]);
+
+    // The vendor navigation draws its title as a fixed literal ("Content Innovation Cloud"). The
+    // product name is Layer 0 branding (`applicationTitle`, "Hyland Nuxeo" by default), so write it
+    // into that heading after each render. The heading has no binding of its own to overwrite it.
+    afterRenderEffect(() => {
+      const title = this.appConfig.bootstrap().branding.applicationTitle;
+      const heading = this.platformNavigation?.nativeElement.querySelector(
+        'h2.sat-platform-nav-title',
+      );
+      if (heading && heading.textContent !== title) heading.textContent = title;
+    });
 
     effect(() => {
       this.searchQueueDescriptor();

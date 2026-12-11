@@ -242,8 +242,43 @@ export default async function run(page, h) {
   await page.locator('#sat-platform-nav-title-icon').click();
   await page.waitForTimeout(900);
   const railExpanded = await railSize();
+  // Typography as the prototype sets it: system UI font, 14px labels, no tracking, and the product
+  // name from Layer 0 branding ("Hyland Nuxeo"), not the vendor's fixed "Content Innovation Cloud".
+  const navType = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('p.sat-platform-nav-item-label')].find(
+      (p) => (p.textContent ?? '').trim() === 'Browse',
+    );
+    const title = document.querySelector('h2.sat-platform-nav-title');
+    const l = label && getComputedStyle(label);
+    const t = title && getComputedStyle(title);
+    return {
+      labelFont: l?.fontFamily ?? null,
+      labelSize: l?.fontSize ?? null,
+      labelTracking: l?.letterSpacing ?? null,
+      title: title?.textContent?.trim() ?? null,
+      titleFont: t?.fontFamily ?? null,
+      titleTracking: t?.letterSpacing ?? null,
+    };
+  });
   await page.locator('#sat-platform-nav-title-icon').click();
   await page.waitForTimeout(900);
+  h.check(
+    'nav labels use the prototype’s system UI font at 14px with no added tracking',
+    !!navType.labelFont &&
+      navType.labelFont.startsWith('system-ui') &&
+      !navType.labelFont.includes('Noto') &&
+      navType.labelSize === '14px' &&
+      navType.labelTracking === 'normal',
+    JSON.stringify(navType),
+  );
+  h.check(
+    'the sidebar title is the configured product name in the system UI font, not the vendor literal',
+    navType.title === 'Hyland Nuxeo' &&
+      !!navType.titleFont &&
+      navType.titleFont.startsWith('system-ui') &&
+      navType.titleTracking === 'normal',
+    JSON.stringify(navType),
+  );
   h.check(
     'collapsed rail is 56px wide with 24px icons, as in the prototype',
     railCollapsed.panel === 56 && railCollapsed.icon === 24,

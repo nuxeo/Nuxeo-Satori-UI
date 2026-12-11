@@ -101,6 +101,14 @@ html:not([data-app-theme]) {
   --sat-platform-nav-label-large-weight-prominent: 500;
   // Expanded sidebar width: the prototype's is 288px (its collapsed rail is 56px, as ours). Satori defaults to 308px.
   --sat-platform-nav-expanded-width: 288px;
+  // The prototype's navigation is set in the system UI font, not Noto Sans (Satori's default), which
+  // renders larger at the same 14px. Only the navigation title and labels take it.
+  --sat-platform-nav-label-large-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sat-platform-nav-title-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  // Satori adds ~0.1px of tracking to labels and the title; the prototype sets none, so text rendered
+  // about 1% wider. Measured with the same font, size and weight on both sides.
+  --sat-platform-nav-label-large-tracking: normal;
+  --sat-platform-nav-title-letter-spacing: normal;
 }
 
 html,
