@@ -66,6 +66,13 @@
   --mat-menu-divider-color: var(--mat-sys-outline-variant);
 }
 
+// A `destructive` entry: UX guide (11fd426), Components, "Expired Records" — the Dispose menu's
+// "Delete permanently (label in `--mat-sys-error`)". The label only: the prototype's icon keeps the
+// menu's icon colour, and so does ours.
+.nxs-document-toolbar__label--destructive {
+  color: var(--mat-sys-error);
+}
+
 // The More actions panel, as the UX guide's "Menu (More actions, Satori Menu/Basic)": white
 // (surface-container-lowest) rather than Material's surface-container, 6px corners, a soft 24px
 // shadow, at least 206px wide, 8px clear of its button. Items are padded 0 12px with a 24px icon in a

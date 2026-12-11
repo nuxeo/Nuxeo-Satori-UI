@@ -15,6 +15,13 @@ where the caller acts.
 - **The caller words the question.** The title, the message and the confirm button are passed in,
   already translated, so one dialog serves users and groups alike.
 - **Nothing happens by itself.** The dialog never calls a service.
+- **An "I understand" tick, when nothing can bring it back.** With `acknowledgement` the dialog shows
+  that checkbox under the message and keeps the confirm button disabled until it is ticked;
+  `destructive` fills the button with `--mat-sys-error`. This is the UX guide's Delete permanently
+  pattern (Components, "Expired Records dialogs"); open it 480px wide, as the guide's dialogs are.
+  In this form the tick's box sits 32px under the message, as the prototype's (the 12px gap and the
+  tick's 20px margin), and the message takes the guide's 14px/20px body line. The guide's 260px
+  height is the prototype's dialog, whose title names the item and wraps to two lines.
 
 ## Accessibility
 
@@ -43,7 +50,7 @@ this.dialog
 
 <Source language="typescript" dark code={usageTs} />
 
-All three fields are required. The Cancel label is translated under `satori-components.confirm-dialog.cancel`.
+`title`, `message` and `confirmLabel` are required; `acknowledgement` and `destructive` are optional. The Cancel label is translated under `satori-components.confirm-dialog.cancel`.
 It has no registered ID: open it with `MatDialog`.
 
 ## Examples
@@ -53,3 +60,9 @@ It has no registered ID: open it with `MatDialog`.
 The caller passes the title, the message and the confirm label; Cancel closes with nothing, and confirming closes with `true`.
 
 <Canvas of={ConfirmDialogStories.Asking} />
+
+### Asking for an "I understand" tick
+
+The confirm button stays disabled until the box is ticked, and is filled with the error colour.
+
+<Canvas of={ConfirmDialogStories.Acknowledged} />

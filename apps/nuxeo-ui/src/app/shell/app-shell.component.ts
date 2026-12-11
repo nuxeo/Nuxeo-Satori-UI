@@ -126,6 +126,13 @@ export class AppShellComponent implements OnDestroy {
   private readonly sessionTimeout = inject(SessionTimeoutService);
   private readonly snackBar = inject(MatSnackBar);
   readonly selectionService = inject(SelectionService);
+  /**
+   * The shell's selection bar, for a page that offers no selection actions of its own. Browse
+   * offers them in its header (NXSAT-882), which replaces this bar there.
+   */
+  readonly showSelectionTopbar = computed(
+    () => this.selectionService.selectedCount() > 0 && !this.selectionService.pageActions(),
+  );
   /** What a list of several pages says about the selection, for the selection bar to show. */
   protected readonly selectionMessage = inject(SelectionMessageService);
   private readonly collectionService = inject(CollectionService);
@@ -639,10 +646,12 @@ export class AppShellComponent implements OnDestroy {
   closeSearch(): void {
     this.searchState.keywordRequest.set(null);
     this.clearGlobalSearch();
-    // The expanded Close button disappears on navigation; keep focus on the surviving input.
+    // As in the prototype (`closeSearch(true); searchInput.blur()`): closing leaves the field, so no
+    // caret keeps blinking in an input that has just collapsed. The Close button itself disappears
+    // with the expanded layout, so focus returns to the document rather than to a removed control.
     this.globalSearchContainer?.nativeElement
       .querySelector<HTMLInputElement>('#global-header-search-input')
-      ?.focus();
+      ?.blur();
     if (this.searchExpanded()) void this.router.navigateByUrl(this.searchReturnUrl);
   }
 

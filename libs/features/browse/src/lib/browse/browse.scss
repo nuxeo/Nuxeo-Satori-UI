@@ -1,6 +1,8 @@
 :host {
   display: block;
   height: 100%;
+  // The design's Browse box: one `surface-container-lowest` surface for the folder tree and the contents,
+  // on a `surface` page (validation finding 6). The tree is painted by the shell drawer in the same token.
   background: var(--mat-sys-surface-container-lowest);
 }
 
@@ -22,6 +24,21 @@
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+}
+
+// UX guide, Layout, "App header": the 1px divider between the create and upload actions and the
+// item actions, 32px high in outline-variant, 8px clear each side — the header's 2px gap and 6px of
+// its own — as the action bar's own divider between Preview and Show details.
+.header-actions__divider {
+  width: 1px;
+  height: 32px;
+  margin: 0 6px;
+  background: var(--mat-sys-outline-variant);
+  flex-shrink: 0;
+}
+
+.header-actions__bar {
+  display: inline-flex;
 }
 
 .browse-breadcrumbs {
@@ -92,8 +109,9 @@
 
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
   ::ng-deep .mat-mdc-tab-header {
-    background: #fff;
-    border-bottom: 1px solid #e0e0e0;
+    // Theme tokens, not #fff/#e0e0e0: the hardcoded white strip stayed white in dark mode.
+    background: var(--mat-sys-surface-container-lowest);
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
     flex-shrink: 0;
   }
 
@@ -654,6 +672,40 @@
 // item instead of blowing the card out. Its own comment records that. Giving the grid 40px more
 // hands the title ~122px, so the common case no longer needs to break, while `anywhere` stays as
 // the safety net for a long unbroken file name.
+// The cards' selection message, drawn as the list's own (nxs-document-list__selection).
+.card-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 4px 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+}
+
+.card-selection__clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

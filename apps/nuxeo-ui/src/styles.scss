@@ -81,6 +81,18 @@ html[data-app-theme='light'] {
   );
 }
 
+// The page behind every screen is the design's `surface`, not Satori's `surface-container-low`.
+// Satori's theme sets `--mat-sys-background` to container-low, which is lighter than the UX
+// prototype's page (dark #101112 against #1a1c1e) and left the header, search panel and cards with
+// less contrast against it than designed (validation finding 6; the guide's tokens.css has
+// `--mat-sys-background` = `--mat-sys-surface`). Declared after the theme blocks above at the same
+// specificity, so it applies to every theme; a Layer 0 token override on <html> still wins.
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+html[data-app-theme],
+html:not([data-app-theme]) {
+  --mat-sys-background: var(--mat-sys-surface);
+}
+
 html,
 body {
   height: 100%;
@@ -251,17 +263,6 @@ html body a.sat-skip-to-content-button.sat-skip-to-content-button-visible {
 }
 
 /*
- * Header global search — persistent caption label (NXENG-798).
- * Single runtime declaration: base overlay styles stay in `app-shell.component.scss`.
- */
-.header-search-label.header-search-label--caption {
-  top: 6px !important;
-  transform: none !important;
-  font-size: 11px !important;
-  opacity: 1;
-}
-
-/*
  * IBM Equal Access `style_focus_visible` (Issue 1307118137, NXENG-794) reads `:focus` only — it
  * collects `:focus-visible` and `:focus-within` and never reads them. Satori draws the ring on
  * `:focus-visible` only; mirror the same outline on `:focus` so the scanner sees an indicator.
@@ -342,6 +343,14 @@ html body sat-platform-nav nav.sat-platform-nav-list:focus-within {
   overflow-y: auto;
   overflow-x: hidden;
   padding-inline-end: 4px;
+}
+
+/* The design's header bar has 24px of padding at each end (prototype `.app-header { padding: 0 24px }`); Satori's
+   content has 4px, which sat the profile avatar 4px from the window edge. Only the end is changed: the title
+   already carries its own start inset. */
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+sat-app-header .sat-app-header-content-container .sat-app-header-content {
+  padding-inline-end: 24px;
 }
 
 /* Long page titles must not squeeze the trailing logo + actions (avoids clipped "HYLAND" / settings). */

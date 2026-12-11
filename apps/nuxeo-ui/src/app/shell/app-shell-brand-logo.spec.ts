@@ -9,7 +9,7 @@ import { AuthService } from '../auth/auth.service';
 import { AppShellComponent } from './app-shell.component';
 
 /**
- * NXSAT-313 — a logo named in `bootstrap.json` replaces the Satori word mark in the header slot.
+ * NXSAT-313 — a logo named in `bootstrap.json` fills the header slot, which is empty without it (the Satori word mark is no longer drawn).
  *
  * Driven through the real `AppConfigService` and a flushed bootstrap response rather than a
  * stubbed signal, so the parse, the rejection of unsafe sources and the resolution against the
@@ -97,19 +97,19 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
     expect(header.querySelector('sat-word-mark-logo')).toBeNull();
   });
 
-  it('keeps the word mark when no logo is configured', async () => {
+  it('draws no logo when none is configured', async () => {
     const header = await headerWithBootstrap({ branding: { applicationTitle: 'Acme' } });
 
-    expect(header.querySelector('sat-word-mark-logo')).toBeTruthy();
+    expect(header.querySelector('sat-word-mark-logo')).toBeNull();
     expect(header.querySelector('img[satAppHeaderLogo]')).toBeNull();
   });
 
-  it('keeps the word mark when the configured src is a Nuxeo REST path', async () => {
+  it('draws no logo when the configured src is a Nuxeo REST path', async () => {
     const header = await headerWithBootstrap({
       branding: { logo: { src: '/nuxeo/api/v1/id/abc/@blob/file:content', alt: 'x' } },
     });
 
-    expect(header.querySelector('sat-word-mark-logo')).toBeTruthy();
+    expect(header.querySelector('sat-word-mark-logo')).toBeNull();
     expect(header.querySelector('img[satAppHeaderLogo]')).toBeNull();
   });
 
@@ -127,7 +127,7 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
       });
     }
 
-    it('restores the word mark when the image fails to load', async () => {
+    it('removes the logo when the image fails to load', async () => {
       const header = await headerWithBootstrap({
         branding: { logo: { src: 'qa-missing.svg', alt: 'Acme' } },
       });
@@ -142,10 +142,10 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
       expect(header.querySelector('img[satAppHeaderLogo]'))
         .withContext('a zero-width broken image must not be left in the header')
         .toBeNull();
-      expect(header.querySelector('sat-word-mark-logo')).toBeTruthy();
+      expect(header.querySelector('sat-word-mark-logo')).toBeNull();
     });
 
-    it('restores the word mark when the image loads with no intrinsic size', async () => {
+    it('removes the logo when the image loads with no intrinsic size', async () => {
       // A 0x0 SVG fires no `error` event — it loads and draws nothing — so only a measurement
       // after `load` catches it. Driven with a real data: URI through the real resolution path.
       const zeroSized =
@@ -163,7 +163,7 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
       expect(header.querySelector('img[satAppHeaderLogo]'))
         .withContext('an image with no intrinsic size draws nothing, so it is not a logo')
         .toBeNull();
-      expect(header.querySelector('sat-word-mark-logo')).toBeTruthy();
+      expect(header.querySelector('sat-word-mark-logo')).toBeNull();
     });
 
     it('keeps a logo that loads with a size of its own', async () => {

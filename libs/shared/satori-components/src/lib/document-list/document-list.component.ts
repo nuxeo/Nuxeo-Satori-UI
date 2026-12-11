@@ -532,12 +532,23 @@ export class NxsDocumentListComponent {
     // A new page starts at its first row, so the Tab stop is never left past the end of a shorter
     // one, and a Shift selection never extends from a row of the previous page.
     effect(() => {
-      this.documents();
+      const documents = this.documents();
       untracked(() => {
         this.activeIndex.set(0);
         this.anchor = 0;
         this.rangeBase = new Set(this.selectedIds());
+        // The active row left with its page (another folder, another search): a host that cleared
+        // its own target must not find the row still marked here, nor a click on it ignored as the
+        // row already active, when the same rows come back.
+        const active = this.activeId();
+        if (active !== null && !documents.some((doc) => doc.uid === active)) this.setActive(null);
       });
+    });
+
+    // Turning activation off ends the active row, so turning it back on finds no old mark, and a
+    // click on that row is news again rather than ignored as the row already active.
+    effect(() => {
+      if (!this.activeRow()) untracked(() => this.setActive(null));
     });
 
     // Every control inside a row leaves the Tab sequence, including the ones a resolved component
