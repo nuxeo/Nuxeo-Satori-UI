@@ -155,8 +155,13 @@ export const InAPageHeader: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('table', { name: 'Trashed documents' })).toBeVisible();
-    // A selection, and still no selection bar of the list's own.
-    await expect(canvas.queryByRole('region', { name: 'Selected trashed documents' })).toBeNull();
+    // A selection: the list's bar keeps its count and Clear selection, and leaves Restore and
+    // Delete permanently to the page header.
+    const bar = await canvas.findByRole('region', { name: 'Selected trashed documents' });
+    await expect(bar).toHaveTextContent('1 selected');
+    await expect(within(bar).getByRole('button', { name: 'Clear selection' })).toBeVisible();
+    await expect(within(bar).queryByRole('button', { name: 'Restore' })).toBeNull();
+    await expect(within(bar).queryByRole('button', { name: 'Delete permanently' })).toBeNull();
     await expect(args.controlHandler).toHaveBeenCalled();
   },
 };
