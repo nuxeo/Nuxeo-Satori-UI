@@ -138,6 +138,16 @@ app-root {
 }
 
 /*
+ * Sidebar item labels: the UX prototype sets 14px at regular weight, 500 for the current page
+ * (`.nav-item` / `.nav-item[aria-current]`). Satori defaults to 500 and 600, which reads heavier.
+ * Both are public tokens, so no internals are overridden.
+ */
+sat-platform-nav {
+  --sat-platform-nav-label-large-weight: 400;
+  --sat-platform-nav-label-large-weight-prominent: 500;
+}
+
+/*
  * Material theme typography maps `h2` to display-medium (large `font` shorthand). Satori's
  * sidebar title is still an `h2.sat-platform-nav-title` — restore its intended type scale so it
  * wins over `html[data-app-theme] .mat-typography h2` from the generated theme.

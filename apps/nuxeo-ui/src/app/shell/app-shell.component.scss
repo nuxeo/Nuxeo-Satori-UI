@@ -125,7 +125,7 @@ sat-app-header {
 }
 
 h1[satAppHeaderTitle] {
-  max-width: max(0px, calc(50cqw - 164px));
+  max-width: max(0px, calc(50cqw - 238px));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -137,11 +137,25 @@ h1[satAppHeaderTitle] {
   left: 50%;
   top: 32px;
   transform: translate(-50%, -50%);
-  width: 280px;
+  // Ask Agent (~136px) + 12px + the 280px pill. It is always there, as in the prototype, so Search keeps
+  // the same place and size whether it is open or closed.
+  width: 428px;
   max-width: calc(100% - 112px);
   min-width: 0;
   margin: 0;
   z-index: 20;
+  display: flex;
+  align-items: center;
+}
+
+.header-ask-agent {
+  flex-shrink: 0;
+  margin-inline-end: 12px;
+}
+
+.header-search-input-wrap {
+  flex: 1;
+  min-width: 120px;
 }
 
 // Opening Search grows the field in place instead of swapping layouts (validation finding 7).
@@ -155,13 +169,10 @@ h1[satAppHeaderTitle] {
       transform 0.28s cubic-bezier(0.2, 0, 0, 1);
   }
 
-  // The siblings grow in from zero width and zero margin, so the input keeps its 280px start width
+  // The action buttons grow in from zero width and zero margin, so the input keeps its 280px start width
   // and widens steadily. Inserting them at full size into a 280px box squeezed the input to its
   // minimum first, so the field shrank before it grew. `backwards` means only the start is pinned:
   // each layout (flex row, or the narrow grid) keeps its own final margins.
-  .search-expanded .header-ask-agent {
-    animation: header-search-reveal 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
-  }
   .search-expanded .header-search-actions {
     animation: header-search-reveal-actions 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
   }
@@ -180,9 +191,6 @@ h1[satAppHeaderTitle] {
     opacity: 0;
   }
   to {
-    // About each sibling's natural width (pill ~136px, actions ~180px). Growing toward more than
-    // that outruns the container in the narrow layout, where it only gains ~250px, and the input
-    // would dip before it widens.
     max-inline-size: 140px;
     overflow: hidden;
     opacity: 1;
@@ -784,6 +792,7 @@ $ai-radius: 14px;
     gap: 8px;
     flex-shrink: 0;
     margin-inline-start: 12px;
+    position: relative;
     @include mat.button-overrides(
       (
         tonal-container-color: var(--mat-sys-surface-container-high),
@@ -799,6 +808,43 @@ $ai-radius: 14px;
         state-layer-size: 40px,
       )
     );
+  }
+  // The prototype's header divider: a 1px, 32px keyline between the close button and the avatar while
+  // Search is open. It sits in the 20px the field leaves clear of the avatar (centred, 10px either
+  // side) so it takes no layout space. The narrow two-row layout drops it, as the prototype does.
+  .header-search-divider {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: -10px;
+    width: 1px;
+    height: 32px;
+    transform: translateY(-50%);
+    background: var(--mat-sys-outline-variant);
+    pointer-events: none;
+  }
+}
+
+// Where Ask Agent is hidden while closed (below), it appears when Search opens, so it grows in like the
+// action buttons instead of squeezing the field.
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .search-expanded .header-ask-agent {
+    animation: header-search-reveal 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+}
+
+// As in the prototype, a disabled Ask Agent leaves the closed header on phones: there is no room for it
+// beside Search. Open Search keeps it (the narrow two-row layout gives it a row of its own).
+@media (max-width: 720px) {
+  sat-app-header:not(.search-expanded) {
+    .header-ask-agent {
+      display: none;
+    }
+    .header-search {
+      width: 280px;
+    }
+  }
+  h1[satAppHeaderTitle] {
+    max-width: max(0px, calc(50cqw - 164px));
   }
 }
 
@@ -834,6 +880,9 @@ $ai-radius: 14px;
   }
   .search-expanded .header-search-input-wrap {
     min-width: 0;
+  }
+  .header-search-divider {
+    display: none;
   }
   .search-expanded .header-search-actions {
     margin-inline-start: 0;

@@ -79,23 +79,21 @@
       <app-preset-badge satAppHeaderTitle />
 
       <div #globalSearchContainer class="header-search" satAppHeaderActions>
-        @if (searchExpanded()) {
-          <!--
-            The design shows Ask Agent beside the open Search field. Its agent picker is not built
-            yet (the guide leaves the composer unmeasured), so it renders as the design's disabled
-            state: visible, announced as unavailable, and not activatable.
-          -->
-          <button
-            matButton="outlined"
-            type="button"
-            class="header-ask-agent"
-            disabled
-            [disabledInteractive]="true"
-          >
-            {{ 'search.workspace.ask-agent' | translate }}
-            <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
-          </button>
-        }
+        <!--
+          Always in the header, as in the prototype, so opening Search never adds or removes it. Its
+          agent picker is not built yet (the guide leaves the composer unmeasured), so it renders as
+          the design's disabled state: visible, announced as unavailable, and not activatable.
+        -->
+        <button
+          matButton="outlined"
+          type="button"
+          class="header-ask-agent"
+          disabled
+          [disabledInteractive]="true"
+        >
+          {{ 'search.workspace.ask-agent' | translate }}
+          <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
+        </button>
         <div
           class="header-search-input-wrap"
           [class.header-search-filled]="globalSearchTerm().trim().length > 0"
@@ -144,6 +142,7 @@
             >
               <mat-icon svgIcon="x_large" />
             </button>
+            <span class="header-search-divider" aria-hidden="true"></span>
           </div>
         }
       </div>

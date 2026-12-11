@@ -9,7 +9,7 @@
  * - 6  page background is the design's `surface`, in dark AND light (compared with probes that
  *      resolve the same tokens, and shown to differ from the old `surface-container-low`).
  * - 4  Configurable View draws the folder-with-person glyph, and Browse does not.
- * - 5  Ask Agent exists only while Search is open, sits left of the field, and is disabled.
+ * - 5  Ask Agent is always in the header (as in the prototype), sits left of the field, and is disabled.
  * - 7  opening Search grows the field through intermediate widths, and with reduced motion
  *      requested it does not (the negative control for the same measurement).
  * - 2  a disabled Save Search keeps a muted primary, not Material's neutral grey.
@@ -197,46 +197,107 @@ export default async function run(page, h) {
     ),
     JSON.stringify(navIcons),
   );
+  // Label weight matches the prototype: regular (400) for items, 500 for the current page.
+  const navWeights = await page.evaluate(() => {
+    const w = (needle) => {
+      const a = [...document.querySelectorAll('sat-platform-nav a')].find((x) =>
+        (x.textContent ?? '').includes(needle),
+      );
+      const label = a?.querySelector('.sat-platform-nav-item-label');
+      return label ? getComputedStyle(label).fontWeight : null;
+    };
+    const current = document.querySelector(
+      'sat-platform-nav a.sat-platform-nav-item-active .sat-platform-nav-item-label',
+    );
+    return {
+      browse: w('Browse'),
+      tasks: w('Tasks'),
+      current: current ? getComputedStyle(current).fontWeight : null,
+    };
+  });
+  h.check(
+    'nav labels are regular weight (400), as in the prototype',
+    navWeights.browse === '400' && navWeights.tasks === '400',
+    JSON.stringify(navWeights),
+  );
+  h.check(
+    'negative: the current page label is heavier (500) than the others',
+    navWeights.current === '500',
+    JSON.stringify(navWeights),
+  );
   await page.locator('sat-platform-nav a', { hasText: 'Configurable View' }).first().hover();
   await h.screenshot('finding-4-configurable-view-icon-hovered', page.locator('sat-platform-nav'));
 
-  await h.step('Finding 5: Ask Agent appears with Search open, left of the field, disabled');
+  await h.step('Finding 5: Ask Agent is always in the header, left of the field, disabled');
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered', '#global-header-search-input');
+  await h.expectVisible('Ask Agent visible while Search is closed', '.header-ask-agent');
+  const measureAsk = () =>
+    page.evaluate(() => {
+      const pills = document.querySelectorAll('.header-ask-agent');
+      const pill = pills[0];
+      const input = document.querySelector('#global-header-search-input');
+      const r = pill.getBoundingClientRect();
+      return {
+        count: pills.length,
+        disabled: pill.getAttribute('aria-disabled') === 'true',
+        visible: r.width > 0 && r.height > 0 && getComputedStyle(pill).visibility === 'visible',
+        pillRight: Math.round(r.right),
+        pillLeft: Math.round(r.left),
+        inputLeft: Math.round(input.getBoundingClientRect().left),
+        viewport: innerWidth,
+        text: pill.textContent.trim(),
+      };
+    });
+  const askClosed = await measureAsk();
   h.check(
-    'negative: no Ask Agent while Search is closed',
-    (await page.locator('.header-ask-agent').count()) === 0,
+    'Ask Agent is announced as disabled while Search is closed',
+    askClosed.disabled,
+    JSON.stringify(askClosed),
   );
+  h.check(
+    'Ask Agent sits left of the closed Search field, on screen',
+    askClosed.visible && askClosed.pillRight <= askClosed.inputLeft && askClosed.pillLeft >= 0,
+    JSON.stringify(askClosed),
+  );
+  h.check('Ask Agent has its label', /ask agent/i.test(askClosed.text), askClosed.text);
+  await h.screenshot('finding-5-ask-agent-closed', page.locator('sat-app-header'));
   await page.locator('#global-header-search-input').click();
-  await h.expectVisible('Ask Agent visible once Search opens', '.header-ask-agent');
-  const ask = await page.evaluate(() => {
-    const pill = document.querySelector('.header-ask-agent');
-    const input = document.querySelector('#global-header-search-input');
-    return {
-      disabled: pill.getAttribute('aria-disabled') === 'true',
-      pillRight: Math.round(pill.getBoundingClientRect().right),
-      inputLeft: Math.round(input.getBoundingClientRect().left),
-      text: pill.textContent.trim(),
-    };
-  });
-  h.check('Ask Agent is announced as disabled', ask.disabled, JSON.stringify(ask));
+  await h.expectVisible('Ask Agent still visible once Search opens', '.header-ask-agent');
+  await page.waitForTimeout(600);
+  const askOpen = await measureAsk();
   h.check(
-    'Ask Agent sits to the left of the Search field',
-    ask.pillRight <= ask.inputLeft,
-    JSON.stringify(ask),
+    'opening Search keeps the one Ask Agent button, disabled, left of the field',
+    askOpen.count === 1 &&
+      askOpen.disabled &&
+      askOpen.visible &&
+      askOpen.pillRight <= askOpen.inputLeft,
+    JSON.stringify(askOpen),
   );
-  h.check('Ask Agent has its label', /ask agent/i.test(ask.text), ask.text);
   await h.screenshot('finding-5-ask-agent-pill', page.locator('sat-app-header'));
 
   await h.step('Finding 7: Search grows through intermediate widths; reduced motion does not');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered', '#global-header-search-input');
+  const closedBox = await page.evaluate(() =>
+    Math.round(document.querySelector('.header-search').getBoundingClientRect().width),
+  );
   const { samples: animated, wrapSamples: animatedWrap } = await widthSamples(page, 700);
   const startW = animated[0];
   const endW = animated[animated.length - 1];
   const between = distinctBetween(animated);
-  h.check('starts at the closed width (280px)', Math.abs(startW - 280) <= 2, `start ${startW}`);
+  // The closed box now holds Ask Agent (always present, as in the prototype) beside the 280px Search pill.
+  h.check(
+    'starts at the closed width (Ask Agent + the 280px pill)',
+    Math.abs(startW - closedBox) <= 2 && closedBox >= 280,
+    `start ${startW}, closed ${closedBox}`,
+  );
+  h.check(
+    'the Search pill itself starts at 280px',
+    Math.abs(animatedWrap[0] - 280) <= 2,
+    `pill ${animatedWrap[0]}`,
+  );
   h.check('ends much wider than it started', endW > 1000, `end ${endW}`);
   h.check(
     'passes through at least 3 DISTINCT intermediate widths',
@@ -633,6 +694,34 @@ export default async function run(page, h) {
   await h.screenshot('search-typed-inline');
   const focusedBefore = await page.evaluate(
     () => document.activeElement?.id === 'global-header-search-input',
+  );
+  // Prototype keyline between the close button and the avatar while Search is open (1px by 32px).
+  await page.waitForTimeout(600); // let the open animation settle before measuring positions
+  const keyline = await page.evaluate(() => {
+    const d = document.querySelector('.header-search-divider');
+    const close = document.querySelector('.header-search-actions button:last-of-type');
+    const avatar = [...document.querySelectorAll('sat-app-header button')].find((e) =>
+      /profile/i.test(e.getAttribute('aria-label') ?? ''),
+    );
+    if (!d || !close || !avatar) return null;
+    const r = d.getBoundingClientRect();
+    return {
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      afterClose: r.left >= close.getBoundingClientRect().right,
+      beforeAvatar: r.right <= avatar.getBoundingClientRect().left,
+      bg: getComputedStyle(d).backgroundColor,
+    };
+  });
+  h.check(
+    'a 1px x 32px divider sits between the close button and the avatar',
+    !!keyline &&
+      keyline.w === 1 &&
+      keyline.h === 32 &&
+      keyline.afterClose &&
+      keyline.beforeAvatar &&
+      keyline.bg !== 'rgba(0, 0, 0, 0)',
+    JSON.stringify(keyline),
   );
   h.check(
     'negative control: the field is focused before Close is clicked',
