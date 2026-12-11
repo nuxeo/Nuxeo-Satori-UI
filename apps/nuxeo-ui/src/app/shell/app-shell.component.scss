@@ -779,6 +779,10 @@ $ai-radius: 14px;
   flex: 1;
   align-items: center;
   min-width: 0;
+  // Stop short of the centred Search group (Ask Agent + the pill, half of it 214px), with a little air,
+  // as the plain title does. Without it a long collection name ran under the group's left edge and
+  // covered the rename and cancel controls just above the two-row breakpoint.
+  max-width: max(0px, calc(50cqw - 246px));
 }
 
 .nav-group-divider {
@@ -887,11 +891,17 @@ $ai-radius: 14px;
   h1[satAppHeaderTitle] {
     max-width: max(0px, calc(50cqw - 164px));
   }
+  .app-shell-page-title {
+    max-width: max(0px, calc(50cqw - 172px));
+  }
 }
 
 @media (max-width: 675px) {
   h1[satAppHeaderTitle] {
     max-width: max(0px, calc(50cqw - 196px));
+  }
+  .app-shell-page-title {
+    max-width: max(0px, calc(50cqw - 204px));
   }
 }
 
@@ -950,6 +960,8 @@ $ai-radius: 14px;
       inset-inline: 56px 64px;
       top: 8px;
       min-width: 0;
+      // Its own row, so the single-row cap above does not apply.
+      max-width: none;
     }
 
     .header-search {

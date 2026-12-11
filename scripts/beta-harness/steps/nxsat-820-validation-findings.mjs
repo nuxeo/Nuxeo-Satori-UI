@@ -347,6 +347,38 @@ export default async function run(page, h) {
   await page.waitForTimeout(500);
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // A long editable page title (a collection's name with rename and cancel controls) in the single-row header.
+  // A probe element stands in for it, carrying the shell's scoped attribute so the real rule applies.
+  for (const width of [1001, 1060, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const title = await page.evaluate(() => {
+      const h1 = document.querySelector('h1[satAppHeaderTitle]');
+      const probe = document.createElement('div');
+      for (const attr of h1.attributes)
+        if (attr.name.startsWith('_ngcontent')) probe.setAttribute(attr.name, '');
+      probe.className = 'app-shell-page-title';
+      probe.setAttribute('satAppHeaderTitle', '');
+      probe.innerHTML =
+        '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">A very long collection title that keeps going and going for a long way</span>';
+      h1.style.display = 'none';
+      h1.before(probe);
+      const clear = Math.round(
+        document.querySelector('.header-search').getBoundingClientRect().left -
+          probe.getBoundingClientRect().right,
+      );
+      probe.remove();
+      h1.style.display = '';
+      return { clear };
+    });
+    h.check(
+      `${width}px: a long page title stops short of the Search group (>= 0px clear)`,
+      title.clear >= 0,
+      JSON.stringify(title),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await h.step('Finding 7: Search grows through intermediate widths; reduced motion does not');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo('/#/dashboard');
