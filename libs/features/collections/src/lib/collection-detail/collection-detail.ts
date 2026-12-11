@@ -1226,13 +1226,20 @@ export class CollectionDetailComponent {
     const op = wasLocked
       ? this.detailService.lockDocument(uid)
       : this.detailService.unlockDocument(uid);
-    // Its own token, so Undo never invalidates a request the page has in flight (which would leave
-    // `actionInProgress` set): only a newer Undo or a move to another collection replaces it.
+    // Undo never bumps the page's own token (that would strand `actionInProgress`); it reads it, so
+    // a lock request begun since, or a move to another collection, makes this answer stale.
     const request = ++this.lockUndo;
+    const lockRequest = this.lockRequest;
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (updated) => {
-        // A request the page has in flight owns the state, and sets it when it lands.
-        if (request !== this.lockUndo || uid !== this.collectionUid || this.actionInProgress()) {
+        // A lock request the page has in flight owns the state, and sets it when it lands. A Follow
+        // in flight is unrelated, and does not hold this back.
+        if (
+          request !== this.lockUndo ||
+          lockRequest !== this.lockRequest ||
+          uid !== this.collectionUid ||
+          this.actionInProgress() === 'lock'
+        ) {
           return;
         }
         this.isLocked.set(wasLocked);
@@ -1324,12 +1331,14 @@ export class CollectionDetailComponent {
   private restoreSubscription(uid: string, wasSub: boolean): void {
     const op = wasSub ? this.detailService.subscribe(uid) : this.detailService.unsubscribe(uid);
     const request = ++this.subscribeUndo;
+    const subscribeRequest = this.subscribeRequest;
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         if (
           request === this.subscribeUndo &&
+          subscribeRequest === this.subscribeRequest &&
           uid === this.collectionUid &&
-          !this.actionInProgress()
+          this.actionInProgress() !== 'subscribe'
         ) {
           this.isSubscribed.set(wasSub);
         }

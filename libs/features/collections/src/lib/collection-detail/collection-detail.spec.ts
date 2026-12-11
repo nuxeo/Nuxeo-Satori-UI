@@ -774,6 +774,48 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('Undo against newer requests of its own kind, and unrelated ones', () => {
+    beforeEach(() => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+    });
+
+    it('does not overwrite a newer lock request that has already completed', () => {
+      component.isLocked.set(false);
+      component.toggleLock();
+      const late = new Subject<NuxeoDocument | undefined>();
+      mockDetailService.unlockDocument.mockReturnValueOnce(late);
+      toast.show.mock.calls[0][1].action.run();
+
+      // A newer lock request (the page's own) completes first.
+      mockDetailService.unlockDocument.mockReturnValueOnce(of(undefined));
+      component.toggleLock();
+      expect(component.isLocked()).toBe(false);
+      component.isLocked.set(true);
+      late.next(undefined);
+
+      expect(component.isLocked()).toBe(true);
+    });
+
+    it('still applies a lock Undo while an unrelated follow request is pending', () => {
+      component.isLocked.set(false);
+      component.toggleLock();
+      const lateUndo = new Subject<NuxeoDocument | undefined>();
+      mockDetailService.unlockDocument.mockReturnValueOnce(lateUndo);
+      toast.show.mock.calls[0][1].action.run();
+
+      mockDetailService.subscribe.mockReturnValueOnce(new Subject<undefined>());
+      component.isSubscribed.set(false);
+      component.toggleSubscription();
+      expect(component.actionInProgress()).toBe('subscribe');
+      lateUndo.next(undefined);
+
+      expect(component.isLocked()).toBe(false);
+    });
+  });
+
   describe('Undo while a request is in flight', () => {
     it('leaves the request’s busy flag to the request, which still clears it', () => {
       component.collection.set(mockCollection);
