@@ -541,6 +541,9 @@ what went wrong is the key itself.
 | `"group": 3`, `"group": ""`, `"group": [ … ]`             | that **key** goes; the rest of the override applies | `"group" must be a non-blank string, or null for no group, not a number`                                    |
 | `"pressedRule": 42`, `""`, `true`, `{ "parameters": [] }` | that **key** goes; the rest of the override applies | `"pressedRule" must be a rule id or an object with a rule "type", or null for a plain button, not a number` |
 
+Each message ends by saying what is left: `; the rest of the override applies`, or, when every key
+in the override was refused, `; nothing else is left in the override, so it changes nothing`.
+
 `group` and `pressedRule` are the only override keys whose **values** are checked, because a bad
 one does not merely do nothing: a numeric `group` is compared with its neighbours' and draws a
 divider nobody asked for. Only the shape is checked when the manifest is read. Whether a
@@ -2151,19 +2154,28 @@ Permissions tab. Show details and Information open the same details panel, on th
 
 **Groups and dividers (NXSAT-880).** The action bar draws a divider between two neighbouring
 entries of a section — the row, or the More actions menu — whose groups differ. There is no divider
-field: a divider is a change of group, so you move a divider by moving an entry to another group.
-An entry's group is, in order of precedence:
+field: a divider is a change of group. **A group never moves an entry**: `order` decides where it
+sits, and its group only decides which of its neighbours a divider separates it from. Give an entry
+another group without another order and it stays where it was, now in a group of its own between
+two entries of its old one — so set `order` too when you mean to move it. Which neighbours it has
+also depends on the targets: several entries show only for one target or only for several, so check
+a change against both. An entry's group is, in order of precedence:
 
-1. its own `group` — from a `slots` entry, or `overrides[id].group`. A string is the group; **`null`
-   is no group**, so no divider is drawn next to it on account of grouping, and an added entry after
-   it that names none is in no group either;
+1. its own `group` — from a `slots` entry, or `overrides[id].group`. A string is the group, read
+   with leading and trailing spaces dropped, so `" records"` and `"records"` are one group. **`null`
+   is no group**, and an added entry after it that names none is in no group either;
 2. for a packaged ID, its packaged group, in the table above (`PACKAGED_HEADER_ACTION_GROUPS`);
 3. for any other entry, the group of the entry before it in its section, so an action you add at
    order 325 sits in the `organise` group rather than breaking it. First in its section, it has none.
 
-A divider is never drawn at the start or end of a section, and hiding an entry keeps the divider
-between the groups that remain. An override's `"group": null` does **not** restore the packaged
-group — leave `group` out for that.
+A divider is drawn only between two entries that **both** have a group, never at the start or end
+of a section, and hiding an entry keeps the divider between the groups that remain. An entry in no
+group is therefore neutral on both sides: placed where two groups meet, it removes their divider.
+That is the rule, not an accident — it is how `"group": null` on Download, first in the menu,
+takes away the divider after it — but it means an entry you add with `"group": null` between Delete and
+Information leaves nothing between the organise and manage groups. To keep a divider there, name a
+group for the entry instead: one of its neighbours', or its own. An override's `"group": null` does
+**not** restore the packaged group — leave `group` out for that.
 
 **Toggles.** `pressedRule` is a registered rule, written as `enabledRule` and `rule` are, because a
 manifest is JSON and cannot hold the state itself. Set, the entry is a toggle, pressed while the rule
@@ -2187,16 +2199,24 @@ The surface rules of section 4 are the ones a toggle usually wants — `app.rule
 `app.rules.isSubscribed`, `app.rules.isLocked` — and Browse publishes all three for one target. As
 everywhere, a pressed state is what the interface shows, not a permission.
 
-An example: put Delete with Information and the rest, which moves the menu's third divider from
-after Delete to after Copy; take Download out of every group, which removes the divider after it;
-and add a Pin toggle in a group of its own, pressed while the target is a favourite:
+A string `pressedRule` laid over an object one from an earlier layer does **not** replace it: the
+merge spreads the string into the object (section 12), the object's `type` and `parameters` survive,
+and the toggle goes on following the earlier rule — with nothing reported, because each layer's
+value was well formed when it was read. `rule` and `enabledRule` behave the same way. Write
+`"pressedRule.$replace": "app.rules.isFavorite"` to replace an earlier object rule with an ID.
+
+An example: move Delete to the head of the manage group (`group` **and** `order` — the group alone
+would leave it where it was); take Download and Download zip out of every group, which removes the
+divider after whichever of the two is shown; and add a Pin toggle in a group of its own, pressed
+while the target is a favourite:
 
 ```json
 {
   "$name": "acme-header",
   "overrides": {
-    "app.headerActions.delete": { "group": "manage" },
-    "app.headerActions.download": { "group": null }
+    "app.headerActions.delete": { "group": "manage", "order": 405 },
+    "app.headerActions.download": { "group": null },
+    "app.headerActions.downloadZip": { "group": null }
   },
   "slots": {
     "headerActions": [
@@ -2213,6 +2233,19 @@ and add a Pin toggle in a group of its own, pressed while the target is a favour
   }
 }
 ```
+
+What it does to the More actions menu, for a file that is not trashed and that the user can write:
+
+| Targets | Packaged menu, `\|` a divider                                                  | With the example                                                                        |
+| ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| one     | Download \| Start Process … Lock \| Add to Clipboard … Delete \| Information … | Download, Start Process … Lock \| Add to Clipboard, Move, Copy \| Delete, Information … |
+| several | Download zip \| Add to Clipboard, Move, Copy, Delete, Compare                  | Download zip, Add to Clipboard, Move, Copy, Compare \| Delete                           |
+
+Had a manifest set nothing but `{ "app.headerActions.delete": { "group": "manage" } }`, Delete would
+stay at 340: with one target the divider would move from after Delete to after Copy, but with
+several, Compare (organise, 350) still follows Delete, giving dividers after Download zip, Copy
+**and** Delete. And `"group": null` on Download alone
+leaves Download zip, which several targets show instead, with its divider.
 
 A manifest written before these fields existed omits both and renders exactly as before. An entry
 you add with no `group` still joins the group of the entry before it:

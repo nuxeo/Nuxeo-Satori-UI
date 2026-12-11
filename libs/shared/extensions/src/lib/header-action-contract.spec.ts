@@ -130,10 +130,23 @@ describe('a manifest setting and clearing group and pressedRule (NXSAT-880)', ()
 
   afterEach(() => warn.mockRestore());
 
-  const resolved = (layers: readonly unknown[]) => {
+  /** Several targets, as Browse resolves them: a count and no `document`. */
+  const several: ExtensionRuleContext = { ...EMPTY_EXTENSION_RULE_CONTEXT, selectionCount: 2 };
+
+  const resolved = (layers: readonly unknown[], context: ExtensionRuleContext = live) => {
     manifest.set({ extensionLayers: layers });
     TestBed.tick();
-    return service.resolve<ExtensionActionDescriptor>(slot, live);
+    return service.resolve<ExtensionActionDescriptor>(slot, context);
+  };
+  /** The menu's ids, and the ids a divider follows there, short. */
+  const menuOf = (actions: readonly ExtensionActionDescriptor[]) => {
+    const menu = actions.filter((action) => action.overflow);
+    const short = (id: string) => id.replace('app.headerActions.', '');
+    const ids = menu.map((action) => action.id);
+    return {
+      ids: ids.map(short),
+      dividersAfter: dividersAfter(ids, headerActionGroups(menu)).map(short),
+    };
   };
   const find = (actions: readonly ExtensionActionDescriptor[], id: string) =>
     actions.find((action) => action.id === id);
@@ -213,6 +226,133 @@ describe('a manifest setting and clearing group and pressedRule (NXSAT-880)', ()
       'app.headerActions.lock',
       'app.headerActions.copy',
     ]);
+  });
+
+  /**
+   * Review of PR 845: §10b's example was true for one target only. A group never moves an entry —
+   * order does — so with several targets Compare (organise, 350) still follows Delete (340), and a
+   * Delete moved to `manage` by its group alone sits between two organise entries. The example now
+   * sets the order too, and these are its results for both, as §10b states them.
+   */
+  it('gives §10b’s example its documented dividers with one target and with several', () => {
+    const packagedOne = menuOf(resolved([]));
+    const packagedSeveral = menuOf(resolved([], several));
+    expect(packagedOne.dividersAfter).toEqual(['download', 'lock', 'delete']);
+    expect(packagedSeveral).toEqual({
+      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'delete', 'compare'],
+      dividersAfter: ['downloadZip'],
+    });
+
+    const example = [
+      {
+        overrides: {
+          'app.headerActions.delete': { group: 'manage', order: 405 },
+          'app.headerActions.download': { group: null },
+          'app.headerActions.downloadZip': { group: null },
+        },
+      },
+    ];
+    const one = menuOf(resolved(example));
+    expect(one.ids.slice(one.ids.indexOf('copy'), one.ids.indexOf('copy') + 3)).toEqual([
+      'copy',
+      'delete',
+      'information',
+    ]);
+    expect(one.dividersAfter).toEqual(['lock', 'copy']);
+    expect(menuOf(resolved(example, several))).toEqual({
+      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'compare', 'delete'],
+      dividersAfter: ['compare'],
+    });
+  });
+
+  it('leaves Delete where it was when only its group changes, so several targets get two dividers', () => {
+    const groupOnly = [{ overrides: { 'app.headerActions.delete': { group: 'manage' } } }];
+    // One target: Information follows Delete, so the divider simply moves up one.
+    expect(menuOf(resolved(groupOnly)).dividersAfter).toEqual(['download', 'lock', 'copy']);
+    // Several: Compare still follows Delete, so Delete is fenced off on both sides.
+    expect(menuOf(resolved(groupOnly, several))).toEqual({
+      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'delete', 'compare'],
+      dividersAfter: ['downloadZip', 'copy', 'delete'],
+    });
+    // And `"group": null` on Download does nothing to Download zip, which keeps its divider.
+    const download = [{ overrides: { 'app.headerActions.download': { group: null } } }];
+    expect(menuOf(resolved(download)).dividersAfter).toEqual(['lock', 'delete']);
+    expect(menuOf(resolved(download, several)).dividersAfter).toEqual(['downloadZip']);
+  });
+
+  /**
+   * Review of PR 845, kept as the rule: an entry in no group is neutral, and the bar draws a
+   * divider only between two entries that both have a group. So `null` where two groups meet
+   * removes their divider — the very effect §10b's `"download": { "group": null }` relies on.
+   */
+  it('removes the divider where two groups meet when an entry in no group sits between them', () => {
+    expect(
+      dividersAfter(
+        ['copy', 'acme.a', 'acme.b', 'information'],
+        headerActionGroups([
+          { id: 'app.headerActions.copy' },
+          { id: 'acme.a', group: null },
+          { id: 'acme.b' },
+          { id: 'app.headerActions.information' },
+        ]),
+      ),
+    ).toEqual([]);
+
+    const between = (group: string | null) => [
+      {
+        slots: {
+          headerActions: [
+            { id: 'acme.a', label: 'A', order: 345, overflow: true, group },
+            { id: 'acme.b', label: 'B', order: 346, overflow: true },
+          ],
+        },
+      },
+    ];
+    expect(menuOf(resolved(between(null))).dividersAfter).toEqual(['download', 'lock']);
+    // Named, the pair keeps one divider: here they join the group before them.
+    expect(menuOf(resolved(between('organise'))).dividersAfter).toEqual([
+      'download',
+      'lock',
+      'acme.b',
+    ]);
+  });
+
+  /**
+   * Review of PR 845: §12's merge spreads a later string into an earlier object, so a plain
+   * `pressedRule` id over an earlier layer's object rule is neither — it keeps the object's
+   * `type` and `parameters`, and the toggle follows the earlier rule. `$replace` is the way.
+   */
+  it('keeps an earlier object pressedRule under a plain string, and replaces it with $replace', () => {
+    const base = {
+      $name: 'base',
+      overrides: {
+        'app.headerActions.share': {
+          pressedRule: { type: 'core.not', parameters: ['core.true'] },
+        },
+      },
+    };
+    const plain = find(
+      resolved([base, { overrides: { 'app.headerActions.share': { pressedRule: 'core.true' } } }]),
+      'app.headerActions.share',
+    );
+    expect(plain?.pressedRule).toEqual({
+      ...Object.fromEntries([...'core.true'].map((char, index) => [index, char])),
+      type: 'core.not',
+      parameters: ['core.true'],
+    });
+    expect(service.evaluatePressed(plain!, live)).toBe(false);
+    // Nothing is reported: each layer's value was well formed when it was read.
+    expect(service.refusedOverrides()).toEqual([]);
+
+    const replaced = find(
+      resolved([
+        base,
+        { overrides: { 'app.headerActions.share': { 'pressedRule.$replace': 'core.true' } } },
+      ]),
+      'app.headerActions.share',
+    );
+    expect(replaced?.pressedRule).toBe('core.true');
+    expect(service.evaluatePressed(replaced!, live)).toBe(true);
   });
 
   it('removes the row’s divider when Show details joins the target group', () => {
@@ -354,6 +494,8 @@ describe('the manifest read refusing bad group and pressedRule values (NXSAT-880
     const group = 'a non-blank string, or null for no group';
     const rule = 'a rule id or an object with a rule "type", or null for a plain button';
     const tail = 'the rest of the override applies';
+    // Copy, Preview and Share had nothing but the bad key, so there is no rest to apply.
+    const none = 'nothing else is left in the override, so it changes nothing';
     expect(read.refusedOverrides).toEqual([
       {
         id: 'app.headerActions.delete',
@@ -363,7 +505,7 @@ describe('the manifest read refusing bad group and pressedRule values (NXSAT-880
       {
         id: 'app.headerActions.copy',
         source: 'acme',
-        reason: `"group" must be ${group}, not a blank string, so "group" is ignored; ${tail}`,
+        reason: `"group" must be ${group}, not a blank string, so "group" is ignored; ${none}`,
       },
       {
         id: 'app.headerActions.copyLink',
@@ -373,12 +515,12 @@ describe('the manifest read refusing bad group and pressedRule values (NXSAT-880
       {
         id: 'app.headerActions.preview',
         source: 'acme',
-        reason: `"pressedRule" must be ${rule}, not an object, so "pressedRule" is ignored; ${tail}`,
+        reason: `"pressedRule" must be ${rule}, not an object, so "pressedRule" is ignored; ${none}`,
       },
       {
         id: 'app.headerActions.share',
         source: 'acme',
-        reason: `"pressedRule" must be ${rule}, not a blank string, so "pressedRule" is ignored; ${tail}`,
+        reason: `"pressedRule" must be ${rule}, not a blank string, so "pressedRule" is ignored; ${none}`,
       },
     ]);
   });
@@ -443,7 +585,8 @@ describe('the manifest read refusing bad group and pressedRule values (NXSAT-880
         source: 'acme',
         reason:
           '"group.$replace" must be a non-blank string, or null for no group, not a number, so' +
-          ' "group.$replace" is ignored; the rest of the override applies',
+          ' "group.$replace" is ignored; nothing else is left in the override, so it changes' +
+          ' nothing',
       },
     ]);
     expect(read.refused).toContainEqual({
@@ -471,6 +614,51 @@ describe('the manifest read refusing bad group and pressedRule values (NXSAT-880
     expect(read.config.overrides?.['app.headerActions.share']).toEqual({
       pressedRule: 'core.true',
     });
+  });
+
+  it('says the override changes nothing when every key in it was refused', () => {
+    const read = resolveExtensionLayers([
+      {
+        $name: 'acme',
+        overrides: {
+          'app.headerActions.delete': { group: 3, pressedRule: 4 },
+          'app.headerActions.copy': { group: 3, visible: false },
+        },
+      },
+    ]);
+    expect(read.config.overrides).toEqual({
+      'app.headerActions.delete': {},
+      'app.headerActions.copy': { visible: false },
+    });
+    expect(read.refusedOverrides.map(({ id, reason }) => [id, reason.split('; ')[1]])).toEqual([
+      ['app.headerActions.delete', 'nothing else is left in the override, so it changes nothing'],
+      ['app.headerActions.delete', 'nothing else is left in the override, so it changes nothing'],
+      ['app.headerActions.copy', 'the rest of the override applies'],
+    ]);
+  });
+
+  it('trims a group, on both spellings, without touching the manifest it was read from', () => {
+    const override = { group: '  records ' };
+    const replace = { 'group.$replace': 'records\t' };
+    const entry = { id: 'acme.hold', label: 'Hold', group: ' records' };
+    const raw = {
+      overrides: { 'app.headerActions.delete': override, 'app.headerActions.copy': replace },
+      slots: { headerActions: [entry] },
+    };
+    const read = resolveExtensionLayers([raw]);
+    expect(read.refusedOverrides).toEqual([]);
+    expect(read.refused).toEqual([]);
+    expect(read.config.overrides?.['app.headerActions.delete']).toEqual({ group: 'records' });
+    expect(read.config.overrides?.['app.headerActions.copy']).toEqual({
+      'group.$replace': 'records',
+    });
+    expect(read.config.slots?.['headerActions']).toEqual([
+      { id: 'acme.hold', label: 'Hold', group: 'records' },
+    ]);
+    // The shared manifest is as it was written.
+    expect(override).toEqual({ group: '  records ' });
+    expect(replace).toEqual({ 'group.$replace': 'records\t' });
+    expect(entry.group).toBe(' records');
   });
 
   it('accepts every valid value, null included, and refuses nothing', () => {

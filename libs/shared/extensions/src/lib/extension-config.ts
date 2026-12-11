@@ -509,8 +509,14 @@ function readOverrides(
       continue;
     }
     const { kept, problems } = withoutInvalidActionFields(override);
+    // "The rest applies" is only true when there is a rest: an override whose every key was
+    // refused is left empty, and an empty override changes nothing.
+    const outcome =
+      Object.keys(kept).length === 0
+        ? 'nothing else is left in the override, so it changes nothing'
+        : 'the rest of the override applies';
     for (const problem of problems) {
-      refused.push({ id, source, reason: `${problem}; the rest of the override applies` });
+      refused.push({ id, source, reason: `${problem}; ${outcome}` });
     }
     read[id] = kept as ExtensionOverride;
   }
@@ -536,11 +542,22 @@ function readOverrides(
  * rules register, after the read, so the evaluator reports that, once, when the entry renders.
  */
 const ACTION_BAR_FIELDS: Readonly<
-  Record<string, { readonly accepts: string; readonly valid: (value: unknown) => boolean }>
+  Record<
+    string,
+    {
+      readonly accepts: string;
+      readonly valid: (value: unknown) => boolean;
+      /** The value as the bar should see it, given one `valid` accepted. Absent: as written. */
+      readonly normalise?: (value: unknown) => unknown;
+    }
+  >
 > = {
   group: {
     accepts: 'a non-blank string, or null for no group',
     valid: (value) => value === null || isNonBlankString(value),
+    // Groups are compared by identity, so `"  records"` and `"records"` would be two groups and
+    // draw a divider between entries that read as one. Trimmed, they are the same group.
+    normalise: (value) => (typeof value === 'string' ? value.trim() : value),
   },
   pressedRule: {
     accepts: 'a rule id or an object with a rule "type", or null for a plain button',
@@ -556,7 +573,8 @@ function isNonBlankString(value: unknown): value is string {
 }
 
 /**
- * The record without the action-bar fields it gets wrong, and a sentence for each one dropped.
+ * The record without the action-bar fields it gets wrong, its valid ones normalised (a `group`
+ * trimmed), and a sentence for each one dropped.
  *
  * A copy, never the record itself trimmed in place: it belongs to the fetched manifest, which is
  * shared — the reason `withoutAction` in the slot registry copies too.
@@ -567,6 +585,7 @@ function withoutInvalidActionFields(record: Record<string, unknown>): {
 } {
   const kept = { ...record };
   const problems: string[] = [];
+  let normalised = false;
   // Each field under both spellings the merge reads: `group`, and `group.$replace`, which replaces an
   // earlier layer's value outright and would otherwise carry a number or a list past this check.
   const spellings = Object.entries(ACTION_BAR_FIELDS).flatMap(([name, field]) => [
@@ -574,14 +593,23 @@ function withoutInvalidActionFields(record: Record<string, unknown>): {
     [`${name}.$replace`, field] as const,
   ]);
   for (const [key, field] of spellings) {
-    if (!Object.hasOwn(record, key) || field.valid(record[key])) continue;
+    if (!Object.hasOwn(record, key)) continue;
+    if (field.valid(record[key])) {
+      const value = field.normalise ? field.normalise(record[key]) : record[key];
+      if (value !== record[key]) {
+        kept[key] = value;
+        normalised = true;
+      }
+      continue;
+    }
     // Any string either field refuses is a blank one; "not a string" would read as a contradiction.
     const found = typeof record[key] === 'string' ? 'a blank string' : describeShape(record[key]);
     problems.push(`"${key}" must be ${field.accepts}, not ${found}, so "${key}" is ignored`);
     delete kept[key];
   }
-  // Untouched when nothing was wrong, so a manifest without these fields reads to the same objects.
-  return { kept: problems.length === 0 ? record : kept, problems };
+  // Untouched when nothing was wrong or rewritten, so a manifest without these fields reads to the
+  // same objects.
+  return { kept: problems.length === 0 && !normalised ? record : kept, problems };
 }
 
 /**

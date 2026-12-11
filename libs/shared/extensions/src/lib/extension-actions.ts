@@ -59,10 +59,13 @@ export interface ExtensionActionDescriptor extends ExtensionElement {
    * The group the entry belongs to, which decides where the dividers fall: the action bar draws
    * one between two neighbouring entries of a section (the row, or the More actions menu) whose
    * groups differ, as `NxsToolbarAction.group` describes. There is no divider field — a divider
-   * is a change of group, so moving an entry to another group moves the divider with it.
+   * is a change of group. The group never moves the entry: `order` decides where it sits, and the
+   * group only which of its neighbours a divider separates it from.
    *
    * - a string puts the entry in that group, ahead of any default the host has for its id;
-   * - `null` puts it in **no** group, so no divider is drawn next to it on account of grouping;
+   *   leading and trailing spaces in a manifest's string are dropped when the manifest is read;
+   * - `null` puts it in **no** group, so no divider is drawn next to it on account of grouping —
+   *   on either side, so an entry in no group where two groups meet removes their divider;
    * - absent leaves the host's default: on `headerActions`, the packaged group for a packaged id
    *   (`PACKAGED_HEADER_ACTION_GROUPS`), and otherwise the group of the entry before it.
    *

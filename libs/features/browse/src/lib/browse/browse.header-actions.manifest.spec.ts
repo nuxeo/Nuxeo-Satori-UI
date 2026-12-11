@@ -364,8 +364,8 @@ describe('BrowseComponent — header actions from a manifest', () => {
     expect(entry('delete')?.group).toBe('organise');
     expect(reports()).toContain(
       '[agentic-ui-extensions] overrides.app.headerActions.delete in acme: "group" must be a' +
-        ' non-blank string, or null for no group, not a number, so "group" is ignored; the rest' +
-        ' of the override applies',
+        ' non-blank string, or null for no group, not a number, so "group" is ignored; nothing' +
+        ' else is left in the override, so it changes nothing',
     );
   });
 });
