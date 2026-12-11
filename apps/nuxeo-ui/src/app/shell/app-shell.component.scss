@@ -90,13 +90,19 @@ sat-app-header {
   position: relative;
   container-type: inline-size;
   background: var(--mat-sys-surface-container-low);
+  // Satori paints the header content with --mat-sys-background, which the app maps to `surface` so the
+  // page matches the design. The design's header bar is one step lighter (`surface-container-low`), so
+  // scope the token back for the header alone.
+  --mat-sys-background: var(--mat-sys-surface-container-low);
 }
 
 .nav-drawer-sidenav {
   width: 280px;
   border-right: none;
   box-shadow: 2px 0 8px rgb(0 0 0 / 8%);
-  background: var(--mat-sys-surface);
+  // The folder tree is part of the design's Browse box, which is `surface-container-lowest` like the
+  // contents beside it (the prototype paints one box for both).
+  background: var(--mat-sys-surface-container-lowest);
   overflow: hidden;
 }
 
@@ -136,6 +142,66 @@ h1[satAppHeaderTitle] {
   min-width: 0;
   margin: 0;
   z-index: 20;
+}
+
+// Opening Search grows the field in place instead of swapping layouts (validation finding 7).
+// Same 280ms curve the design guide gives the sidebar; reduced motion keeps the instant swap.
+@media (prefers-reduced-motion: no-preference) {
+  .header-search {
+    transition:
+      left 0.28s cubic-bezier(0.2, 0, 0, 1),
+      width 0.28s cubic-bezier(0.2, 0, 0, 1),
+      top 0.28s cubic-bezier(0.2, 0, 0, 1),
+      transform 0.28s cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  // The siblings grow in from zero width and zero margin, so the input keeps its 280px start width
+  // and widens steadily. Inserting them at full size into a 280px box squeezed the input to its
+  // minimum first, so the field shrank before it grew. `backwards` means only the start is pinned:
+  // each layout (flex row, or the narrow grid) keeps its own final margins.
+  .search-expanded .header-ask-agent {
+    animation: header-search-reveal 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+  .search-expanded .header-search-actions {
+    animation: header-search-reveal-actions 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+  }
+}
+
+@keyframes header-search-reveal {
+  from {
+    // Material buttons carry a 64px min-width that would defeat the zero start.
+    min-inline-size: 0;
+    max-inline-size: 0;
+    margin-inline: 0;
+    // Padding and border set a floor under max-inline-size, so a bordered pill stayed 50px wide.
+    padding-inline: 0;
+    border-inline-width: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  to {
+    // About each sibling's natural width (pill ~136px, actions ~180px). Growing toward more than
+    // that outruns the container in the narrow layout, where it only gains ~250px, and the input
+    // would dip before it widens.
+    max-inline-size: 140px;
+    overflow: hidden;
+    opacity: 1;
+  }
+}
+
+@keyframes header-search-reveal-actions {
+  from {
+    min-inline-size: 0;
+    max-inline-size: 0;
+    margin-inline: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  to {
+    max-inline-size: 240px;
+    overflow: hidden;
+    opacity: 1;
+  }
 }
 
 // The pill border and the magnifier used to live on this wrapper, with the input sitting
@@ -182,46 +248,25 @@ h1[satAppHeaderTitle] {
   color: var(--shell-header-search-foreground);
 }
 
-// Visible label for the global search field (NXENG-798). Overlays the empty field like a
-// placeholder, then shrinks to a persistent caption above the typed query so the control
-// keeps a visible name in every state (IBM input_label_visible / WCAG 2.5.3).
-//
+// Name for the global search field. The visible text is the input's placeholder, as in the
+// design prototype; this label carries the same translated text for assistive technology
+// and stays associated with the input, so the accessible name equals the visible text
+// (WCAG 2.5.3 Label in Name). Visually hidden rather than display:none so it keeps naming.
 .header-search-label {
   position: absolute;
-  left: 48px;
-  right: 16px;
-  pointer-events: none;
-  color: var(--shell-header-search-muted-foreground);
-  line-height: 1;
-  white-space: nowrap;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  transition:
-    top 0.15s ease,
-    transform 0.15s ease,
-    font-size 0.15s ease;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
-// Empty-field overlay only — filled caption geometry is global in `styles.scss`.
-.header-search-label:not(.header-search-label--caption) {
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 16px;
-}
-
-// Filled-state caption geometry lives in `styles.scss` (single declaration for app + Karma).
-
-.header-search-input:focus + .header-search-label {
-  top: 6px;
-  transform: none;
-  font-size: 11px;
+.header-search-input::placeholder {
+  color: var(--shell-header-search-muted-foreground);
   opacity: 1;
-}
-
-.header-search-input-wrap.header-search-filled .header-search-input,
-.header-search-input:focus {
-  padding-top: 14px;
-  padding-bottom: 2px;
 }
 
 // `outline-offset` puts the ring entirely outside the field, with the gap showing what is
@@ -712,13 +757,22 @@ $ai-radius: 14px;
   .header-search {
     display: flex;
     align-items: center;
-    gap: 12px;
+    // No `gap`: a gap is paid even by a zero-width sibling, so the siblings carry margins instead.
+    gap: 0;
     left: 24px;
-    right: 64px;
-    width: auto;
+    // An explicit width, not `width: auto` with a `right` inset: `auto` cannot be animated, so
+    // the field used to jump from 280px to full width instead of growing (validation finding 7).
+    // 108px = the 24px left inset plus 84px kept clear on the right: the 24px header padding, the 40px
+    // avatar and a 20px gap.
+    right: auto;
+    width: calc(100% - 108px);
     max-width: none;
     min-width: 0;
-    transform: translateY(-50%);
+    transform: translate(0, -50%);
+  }
+  .header-ask-agent {
+    flex-shrink: 0;
+    margin-inline-end: 12px;
   }
   .header-search-input-wrap {
     flex: 1;
@@ -729,6 +783,7 @@ $ai-radius: 14px;
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+    margin-inline-start: 12px;
     @include mat.button-overrides(
       (
         tonal-container-color: var(--mat-sys-surface-container-high),
@@ -762,16 +817,27 @@ $ai-radius: 14px;
   .search-expanded .header-search {
     top: 12px;
     left: 56px;
-    right: 56px;
+    right: auto;
+    // Explicit, like the wide layout: `auto` cannot be animated, so Search snapped open here.
+    width: calc(100% - 132px);
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    // Row 1: Ask Agent beside the field. Row 2: Clear / Search / close. Two rows is all the 112px
+    // header reserves; a one-column grid made the pill a third row that spilled into the page.
+    grid-template-columns: auto minmax(0, 1fr);
+    // Row gap only: a column gap is paid before the pill has any width, so the spacing beside the
+    // pill is its margin instead, which grows in with it.
+    gap: 8px 0;
     transform: none;
+  }
+  .search-expanded .header-ask-agent {
+    margin-inline-end: 8px;
   }
   .search-expanded .header-search-input-wrap {
     min-width: 0;
   }
   .search-expanded .header-search-actions {
+    margin-inline-start: 0;
+    grid-column: 1 / -1;
     justify-content: flex-end;
     gap: 4px;
     margin-inline: -40px;
@@ -799,8 +865,10 @@ $ai-radius: 14px;
     .header-search {
       top: 88px;
       left: 16px;
-      right: 16px;
-      width: auto;
+      right: auto;
+      // Explicit (16px each side), not `auto`: opening Search animates to a calculated width, and
+      // `auto` cannot be interpolated, so it snapped from this layout.
+      width: calc(100% - 32px);
       max-width: none;
       transform: translateY(-50%);
     }
@@ -813,9 +881,6 @@ $ai-radius: 14px;
   sat-platform-nav,
   .app-navigation-layout {
     --sat-platform-nav-animation-duration: 0ms;
-  }
-  .header-search-label {
-    transition: none;
   }
 }
 

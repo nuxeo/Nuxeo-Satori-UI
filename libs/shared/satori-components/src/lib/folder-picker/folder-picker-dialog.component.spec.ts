@@ -164,6 +164,18 @@ describe('NxsFolderPickerDialogComponent', () => {
     });
 
     it.each([
+      ['inside the second of several moved folders', `${WS}/b/c`, true],
+      ['the first of them', `${WS}/a`, true],
+      ['a folder beside them', `${WS}/d`, false],
+    ])('moving several folders: %s', async (_case, path, refused) => {
+      await create({ initialPath: path, excludePaths: [`${WS}/a`, `${WS}/b`] });
+      expect(refusal()).toBe(
+        refused ? 'A folder cannot be moved into itself or into a folder inside it.' : undefined,
+      );
+      expect(choose().disabled).toBe(refused);
+    });
+
+    it.each([
       ['the folder it is in', `${WS}/a`, `${WS}/a`, true],
       ['the folder it is in, with a trailing slash', `${WS}/a`, `${WS}/a/`, true],
       ['a folder whose name differs only in case', `${WS}/A`, `${WS}/a`, false],

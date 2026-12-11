@@ -972,6 +972,17 @@
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 12px;
+
+  // A disabled Save Search or Reset stays a muted tone of the primary, as in the prototype, instead
+  // of Material's neutral grey, so it still reads as the same kind of action once it is enabled
+  // (validation finding 2). Disabled controls are exempt from the contrast minimum.
+  button[mat-button] {
+    --mat-button-text-disabled-label-text-color: color-mix(
+      in srgb,
+      var(--mat-sys-primary) 45%,
+      transparent
+    );
+  }
 }
 .search-workspace {
   position: relative;

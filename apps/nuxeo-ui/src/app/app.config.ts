@@ -21,6 +21,7 @@ import { nuxeoAuthInterceptor } from './auth/nuxeo-auth.interceptor';
 import { AuthService } from './auth/auth.service';
 import { provideAppConfig } from './config/provide-app-config';
 import { provideAppExtensions } from './extensions/provide-app-extensions';
+import { registerAppIcons } from './icons/register-app-icons';
 import { routes } from './app.routes';
 import { AppTranslateLoader } from './i18n/app-translate-loader';
 import { registerShippedLocaleData } from './i18n/register-locale-data';
@@ -72,6 +73,11 @@ export const appConfig: ApplicationConfig = {
     },
     provideRouter(routes, withComponentInputBinding(), withHashLocation()),
     provideSatori(),
+    {
+      provide: APP_INITIALIZER,
+      useFactory: () => registerAppIcons,
+      multi: true,
+    },
     {
       provide: MAT_FAB_DEFAULT_OPTIONS,
       useValue: { color: 'primary' },

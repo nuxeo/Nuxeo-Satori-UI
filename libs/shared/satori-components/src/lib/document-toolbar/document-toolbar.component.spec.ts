@@ -339,6 +339,47 @@ describe('NxsDocumentToolbarComponent', () => {
     });
   });
 
+  describe('destructive', () => {
+    const DESTRUCTIVE: readonly NxsToolbarAction[] = [
+      { id: 'app.headerActions.restore', label: 'Restore', icon: 'restore', destructive: true },
+      {
+        id: 'app.headerActions.deletePermanently',
+        label: 'Delete permanently',
+        icon: 'trash_x',
+        overflow: true,
+        destructive: true,
+      },
+      { id: 'app.toolbar.export', label: 'Export', icon: 'download', overflow: true },
+    ];
+    const labelOf = (id: string): HTMLElement | null =>
+      document.querySelector(
+        `.mat-mdc-menu-panel [data-action-id="${id}"] span:not(.mat-mdc-menu-item-text)`,
+      );
+
+    it('draws a destructive menu label in the error colour, and leaves its icon and the others alone', async () => {
+      host.actions.set(DESTRUCTIVE);
+      await render();
+      more()?.click();
+      await render();
+      const label = labelOf('app.headerActions.deletePermanently');
+      expect(label?.textContent?.trim()).toBe('Delete permanently');
+      expect(label?.classList).toContain('nxs-document-toolbar__label--destructive');
+      // The colour itself is the component's stylesheet, which the unit run does not load; the live
+      // e2e asserts the computed rgb(176, 43, 54).
+      const icon = document.querySelector(
+        '.mat-mdc-menu-panel [data-action-id="app.headerActions.deletePermanently"] mat-icon',
+      );
+      expect(icon?.className).not.toContain('destructive');
+      expect(labelOf('app.toolbar.export')?.classList).not.toContain(
+        'nxs-document-toolbar__label--destructive',
+      );
+      // Inline entries are drawn as usual.
+      expect(
+        inline('app.headerActions.restore')?.querySelector('[class*="destructive"]'),
+      ).toBeNull();
+    });
+  });
+
   it('renders projected controls inside the group, before the actions', () => {
     const group = el().querySelector('[role="group"]');
     expect(group?.firstElementChild?.classList).toContain('projected');

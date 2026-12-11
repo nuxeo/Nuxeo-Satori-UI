@@ -128,7 +128,7 @@ describe('AppShellComponent — the Browse nav entry', () => {
     }
   }
 
-  it('returns focus from Close search to Keywords before the expanded actions disappear', () => {
+  it('releases focus from Close search instead of leaving a caret in the field', () => {
     const router = TestBed.inject(Router);
     const navigation = new Subject<NavigationEnd>();
     spyOnProperty(router, 'events', 'get').and.returnValue(navigation);
@@ -144,12 +144,13 @@ describe('AppShellComponent — the Browse nav entry', () => {
     close.focus();
     expect(document.activeElement).toBe(close);
     close.click();
-    expect(document.activeElement).toBe(input);
+    // Prototype parity: Close releases the field, so no caret keeps blinking in it.
+    expect(document.activeElement).not.toBe(input);
     expect(navigated).toEqual(['/dashboard']);
     navigation.next(new NavigationEnd(1, '/dashboard', '/dashboard'));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.header-search-actions')).toBeNull();
-    expect(document.activeElement).toBe(input);
+    expect(document.activeElement).not.toBe(input);
   });
 
   for (const draft of ['invoice draft', '']) {
@@ -281,7 +282,7 @@ describe('AppShellComponent — the Browse nav entry', () => {
     expect(shell.globalSearchTerm()).toBe('applied');
   });
 
-  it('does not navigate or close the drawer when the Keywords input only receives focus', () => {
+  it('does not navigate or close the drawer when the search input only receives focus', () => {
     spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/browse/contracts');
     const fixture = TestBed.createComponent(AppShellComponent);
     fixture.detectChanges();
@@ -408,7 +409,7 @@ describe('AppShellComponent — the Browse nav entry', () => {
     translate.setTranslation(
       'en',
       {
-        'shell.search.placeholder': 'Keywords',
+        'shell.search.placeholder': 'Search',
         'search.workspace.search': 'Search',
         'search.workspace.clear-search': 'Clear',
       },

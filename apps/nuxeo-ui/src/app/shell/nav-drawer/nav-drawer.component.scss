@@ -15,7 +15,7 @@
   max-width: 100%;
   overflow: hidden;
   /* Use theme surface + on-surface so dark mode stays readable (avoid light bg + light text). */
-  background: var(--mat-sys-surface);
+  background: var(--mat-sys-surface-container-lowest);
   border-right: 1px solid var(--mat-sys-outline-variant);
   color: var(--mat-sys-on-surface);
 }

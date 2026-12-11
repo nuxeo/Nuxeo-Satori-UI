@@ -1,4 +1,8 @@
-@if (selectedCount() > 0) {
+<!--
+  With hideSelectionBar the page header has Restore and Delete permanently, so only the count and
+  Clear selection stay here, and only where the table's own message does not already say them.
+-->
+@if (selectedCount() > 0 && !(hideSelectionBar() && listShowsMessage())) {
   <section
     class="nxs-trash-list__selection"
     [attr.aria-label]="'satori-components.trash-list.selection' | translate"
@@ -15,27 +19,29 @@
         {{ 'satori-components.trash-list.clear-selection' | translate }}
       </button>
     }
-    <span class="nxs-trash-list__spacer"></span>
-    <button
-      mat-flat-button
-      type="button"
-      class="nxs-trash-list__restore-selected"
-      [disabled]="selectionBusy()"
-      (click)="restoreSelected()"
-    >
-      <mat-icon aria-hidden="true" svgIcon="restore" />
-      {{ 'satori-components.trash-list.restore' | translate }}
-    </button>
-    <button
-      mat-stroked-button
-      type="button"
-      class="nxs-trash-list__purge-selected"
-      [disabled]="selectionBusy()"
-      (click)="purgeSelected()"
-    >
-      <mat-icon aria-hidden="true" svgIcon="trash_x" />
-      {{ 'satori-components.trash-list.purge' | translate }}
-    </button>
+    @if (!hideSelectionBar()) {
+      <span class="nxs-trash-list__spacer"></span>
+      <button
+        mat-flat-button
+        type="button"
+        class="nxs-trash-list__restore-selected"
+        [disabled]="selectionBusy()"
+        (click)="restoreSelected()"
+      >
+        <mat-icon aria-hidden="true" svgIcon="restore" />
+        {{ 'satori-components.trash-list.restore' | translate }}
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        class="nxs-trash-list__purge-selected"
+        [disabled]="selectionBusy()"
+        (click)="purgeSelected()"
+      >
+        <mat-icon aria-hidden="true" svgIcon="trash_x" />
+        {{ 'satori-components.trash-list.purge' | translate }}
+      </button>
+    }
   </section>
 }
 
@@ -144,12 +150,13 @@
       [label]="'satori-components.trash-list.label' | translate"
       [sort]="sort()"
       [selectedIds]="selectedIds()"
-      (selectedIdsChange)="selectedIds.set($event)"
+      (selectedIdsChange)="writeSelection($event)"
+      [activeRow]="activatable()"
+      (activeRowChange)="writeActive($event?.uid ?? null)"
       [pageIndex]="pageIndex()"
       [pageSize]="size()"
       [pageSizeOptions]="pageSizes.options"
       (pageSizeChange)="setSize($event)"
-      [activeRow]="true"
       [folderOpens]="folderOpens"
       [selectAllItems]="selectEveryItem"
       [totalSize]="totalSize()"

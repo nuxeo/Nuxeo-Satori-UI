@@ -225,6 +225,7 @@ export {
 export { NxsVocabularySelectComponent } from './lib/vocabulary-select/vocabulary-select.component';
 export {
   NXS_TOAST_DURATION,
+  NXS_UNDO_TOAST_DURATION,
   NxsToastService,
   provideNxsToast,
   type NxsToastAction,
@@ -318,6 +319,7 @@ export {
 export {
   NXS_TRASH_LIST_ID,
   NxsTrashListComponent,
+  type NxsTrashListControl,
   type NxsTrashListResults,
   type NxsTrashListView,
 } from './lib/trash-list/trash-list.component';

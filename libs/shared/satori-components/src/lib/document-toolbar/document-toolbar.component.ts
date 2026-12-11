@@ -54,6 +54,14 @@ export interface NxsToolbarAction {
    * passes the new value. Unlike `active`, which only colours and is not announced.
    */
   readonly pressed?: boolean;
+  /**
+   * An action that destroys something for good — "Delete permanently". In the More actions menu its
+   * label is drawn in `--mat-sys-error` and its icon keeps the menu's colour, as the UX guide's
+   * Dispose menu draws its Delete permanently (Components, "Expired Records": "label in
+   * `--mat-sys-error`"). Not an announcement: the label already says what it does. Inline entries
+   * are drawn as usual.
+   */
+  readonly destructive?: boolean;
 }
 
 /**

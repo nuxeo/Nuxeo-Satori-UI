@@ -85,7 +85,9 @@
           [style.transform]="action.iconRotation ? 'rotate(' + action.iconRotation + 'deg)' : null"
         />
       }
-      <span>{{ action.label }}</span>
+      <span [class.nxs-document-toolbar__label--destructive]="action.destructive === true">{{
+        action.label
+      }}</span>
       <!-- A menu item cannot be aria-pressed: a toggle is a checkbox item, its state aria-checked. -->
       @if (action.pressed === true) {
         <span class="nxs-document-toolbar__check" aria-hidden="true"
