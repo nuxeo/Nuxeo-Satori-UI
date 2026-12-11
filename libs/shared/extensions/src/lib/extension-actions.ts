@@ -55,6 +55,38 @@ export interface ExtensionActionDescriptor extends ExtensionElement {
    * — one descriptor, one handler — needs no second identifier.
    */
   readonly action?: string;
+  /**
+   * The group the entry belongs to, which decides where the dividers fall: the action bar draws
+   * one between two neighbouring entries of a section (the row, or the More actions menu) whose
+   * groups differ, as `NxsToolbarAction.group` describes. There is no divider field — a divider
+   * is a change of group, so moving an entry to another group moves the divider with it.
+   *
+   * - a string puts the entry in that group, ahead of any default the host has for its id;
+   * - `null` puts it in **no** group, so no divider is drawn next to it on account of grouping;
+   * - absent leaves the host's default: on `headerActions`, the packaged group for a packaged id
+   *   (`PACKAGED_HEADER_ACTION_GROUPS`), and otherwise the group of the entry before it.
+   *
+   * Read by the `headerActions` slot's hosts (NXSAT-880). The other action bars ignore it.
+   */
+  readonly group?: string | null;
+  /**
+   * Registered rule deciding whether the entry is a **toggle that is on** — the `rule` and
+   * `enabledRule` shape, because a manifest is JSON and cannot hold the state itself.
+   *
+   * Set, the entry is a toggle: the bar announces it as `aria-pressed` inline, or as a checked
+   * menu item, pressed exactly when the rule passes against the context the slot was resolved
+   * with. Unlike `rule` and `enabledRule` it fails **closed**: a rule this build does not have, or
+   * a malformed reference, reads as not pressed and is reported once on the console, because a
+   * typo announcing "on" to a screen reader would be a lie, and nothing it hides is lost.
+   *
+   * `null` makes the entry a plain button even where the host would otherwise supply a pressed
+   * state — Browse's Show details, Favourite and Notify Me. Absent leaves the host's state, so
+   * those three are toggles exactly as before.
+   *
+   * The bar never flips it. The handler changes whatever the rule reads, and the next resolution
+   * shows the new state.
+   */
+  readonly pressedRule?: ExtensionRule | null;
 }
 
 /** A column of a document list, addressable so a customer can change the set. */

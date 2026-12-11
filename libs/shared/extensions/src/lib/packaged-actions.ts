@@ -445,8 +445,9 @@ const REMOVABLE_TARGET: ExtensionRuleRef = some(
  * Offline, Edit Aspects, Manage Rules, Security Marks, Manage Holds. Upload New Version, which the
  * guide lists, needs an upload dialog nobody has designed yet, so it is not offered.
  *
- * The groups are in {@link PACKAGED_HEADER_ACTION_GROUPS}; an entry a manifest adds joins the group
- * of the entry before it ({@link headerActionGroups}).
+ * The groups are in {@link PACKAGED_HEADER_ACTION_GROUPS}; a descriptor's own `group` outranks it, and
+ * an entry a manifest adds without one joins the group of the entry before it
+ * ({@link headerActionGroups}).
  *
  * The Trash page resolves the same slot (NXSAT-883), with the target documents also published as
  * `selection`, so {@link TRASHED_TARGETS} can tell trashed targets apart however many there are.
@@ -781,17 +782,24 @@ export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The group of each entry of one section of the header — the row, or the menu — in display order:
- * a packaged entry's own group, and for any other the group of the entry before it, so an action a
- * manifest adds at order 325 sits inside the clipboard group rather than breaking it. An unknown
- * entry first in its section has no group.
+ * The group of each entry of one section of the header — the row, or the menu — in display order.
  *
- * Descriptors carry no group field yet; NXSAT-880 adds one, which will take precedence over this.
+ * An entry's own `group` comes first (NXSAT-880): a string is its group, and `null` is no group. An
+ * entry without one takes the packaged group for its id, and any other entry the group of the entry
+ * before it, so an action a manifest adds at order 325 sits inside the clipboard group rather than
+ * breaking it. An unknown entry first in its section, or after one in no group, has no group.
+ *
+ * Takes the descriptors, or their bare ids as it did before descriptors had a `group`; an id reads
+ * as a descriptor with no `group` of its own.
  */
-export function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[] {
+export function headerActionGroups(
+  entries: readonly (string | Pick<ExtensionActionDescriptor, 'id' | 'group'>)[],
+): readonly (string | undefined)[] {
   let previous: string | undefined;
-  return ids.map((id) => {
-    previous = PACKAGED_HEADER_ACTION_GROUPS[id] ?? previous;
+  return entries.map((entry) => {
+    const { id, group } = typeof entry === 'string' ? { id: entry, group: undefined } : entry;
+    if (group !== undefined) previous = group ?? undefined;
+    else previous = PACKAGED_HEADER_ACTION_GROUPS[id] ?? previous;
     return previous;
   });
 }

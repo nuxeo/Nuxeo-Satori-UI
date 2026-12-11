@@ -589,14 +589,19 @@ export class BrowseComponent {
     const overflow = actions.filter((action) => action.overflow);
     const groups = new Map<string, string | undefined>();
     for (const section of [inline, overflow]) {
-      const assigned = headerActionGroups(section.map((action) => action.id));
+      const assigned = headerActionGroups(section);
       section.forEach((action, index) => groups.set(action.id, assigned[index]));
     }
     return actions.map((action) => {
       const notCollectable =
         action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
       const group = groups.get(action.id);
-      const pressed = this.headerActionPressed(action.id, context);
+      // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
+      const pressed = this.extensions.evaluatePressed(
+        action,
+        context,
+        this.headerActionPressed(action.id, context),
+      );
       return {
         id: action.id,
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
