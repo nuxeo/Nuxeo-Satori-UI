@@ -163,6 +163,40 @@ export default async function run(page, h) {
     icons.browse.found && !icons.browse.hasPerson,
     JSON.stringify(icons.browse),
   );
+  // Nav icons match the prototype: Satori names where Satori has the glyph, registered prototype SVGs otherwise.
+  const navIcons = await page.evaluate(() => {
+    const out = {};
+    for (const a of document.querySelectorAll('sat-platform-nav a')) {
+      const label = (a.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const icon = a.querySelector('mat-icon');
+      out[label] = {
+        name: icon?.getAttribute('data-mat-icon-name') ?? null,
+        hasSvg: !!icon?.querySelector('svg path, svg use'),
+      };
+    }
+    return out;
+  });
+  const expectIcon = (needle, name) => {
+    const key = Object.keys(navIcons).find((k) => k.includes(needle));
+    h.check(
+      `nav icon: ${needle} uses ${name} and renders an svg`,
+      !!key && navIcons[key].name === name && navIcons[key].hasSvg,
+      JSON.stringify(key ? navIcons[key] : navIcons),
+    );
+  };
+  expectIcon('Dashboard', 'home');
+  expectIcon('Clipboard', 'content_paste');
+  expectIcon('Personal Space', 'shapes');
+  expectIcon('Administration', 'users');
+  expectIcon('Tasks', 'checklist');
+  expectIcon('Expired Queues', 'hourglass_bottom');
+  h.check(
+    'negative: no nav item still uses a replaced icon name',
+    Object.values(navIcons).every(
+      (i) => !['dashboard', 'notepad', 'grid_view', 'settings', 'tasks', 'timer'].includes(i.name),
+    ),
+    JSON.stringify(navIcons),
+  );
   await page.locator('sat-platform-nav a', { hasText: 'Configurable View' }).first().hover();
   await h.screenshot('finding-4-configurable-view-icon-hovered', page.locator('sat-platform-nav'));
 
