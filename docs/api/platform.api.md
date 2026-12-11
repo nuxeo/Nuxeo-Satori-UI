@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-216 exported symbol(s).
+218 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -240,6 +240,7 @@ interface NxsActionBarInputs {
     readonly label: InputSignal<string>;
     readonly moreLabel: InputSignal<string>;
     readonly actionHandler: InputSignal<((action: NxsToolbarAction) => void) | null>;
+    readonly targetName?: InputSignal<string>;
     }
 }
 interface NxsActionBarSource {
@@ -248,6 +249,7 @@ interface NxsActionBarSource {
     readonly moreLabel: Signal<string>;
     readonly actionHandler: Signal<((action: NxsToolbarAction) => void) | null>;
     readonly selected: OutputEmitterRef<NxsToolbarAction>;
+    readonly targetName?: Signal<string>;
     }
 }
 interface NxsActionBarView {
@@ -256,6 +258,7 @@ interface NxsActionBarView {
     readonly ownLabel: Signal<string>;
     readonly ownMoreLabel: Signal<string>;
     readonly dividersAfter: Signal<ReadonlySet<string>>;
+    readonly ownTargetName: Signal<string>;
     readonly tooltipOf: (action: NxsToolbarAction) => string;
     readonly extraOf: (action: NxsToolbarAction) => string;
     readonly nameOf: (action: NxsToolbarAction) => string;
@@ -1680,6 +1683,7 @@ class NxsDocumentToolbarComponent implements NxsActionBarInputs {
     readonly label: import("@angular/core").InputSignal<string>;
     readonly moreLabel: import("@angular/core").InputSignal<string>;
     readonly actionHandler: import("@angular/core").InputSignal<((action: NxsToolbarAction) => void) | null>;
+    readonly targetName: import("@angular/core").InputSignal<string>;
     readonly selected: import("@angular/core").OutputEmitterRef<NxsToolbarAction>;
     protected readonly view: import("@nuxeo/satori-platform/components").NxsActionBarView;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsDocumentToolbarComponent, never>;
@@ -1701,6 +1705,11 @@ class NxsDocumentToolbarComponent implements NxsActionBarInputs {
     };
     "actionHandler": {
     "alias": "actionHandler";
+    "required": false;
+    "isSignal": true;
+    };
+    "targetName": {
+    "alias": "targetName";
     "required": false;
     "isSignal": true;
     };
@@ -3452,6 +3461,7 @@ interface NxsToolbarAction {
     readonly destructive?: boolean;
     }
 }
+type NxsTranslateFn = (key: string, params: Readonly<Record<string, string>>) => string;
 class NxsTrashListComponent {
     readonly filters: import("@angular/core").InputSignal<TrashFilters>;
     readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
@@ -4048,6 +4058,7 @@ function nxsSearchFiltersToRecord(filters: NxsSearchFilters): Record<string, str
 function nxsSearchFiltersToSavedParams(filters: NxsSearchFilters): Record<string, string>;
 function nxsTermOptions(aggregation: AggregateResult | undefined, selected: readonly string[]): NxsFacetOption[];
 function nxsToggleFavorite(documents: Pick<DocumentDetailService, 'addToFavorites' | 'removeFromFavorites'>, documentId: string, favorite: boolean): Observable<boolean>;
+function nxsToolbarActionTargetLabel(label: string, targetName: string | null | undefined, translate: NxsTranslateFn): string;
 function nxsVersionLabel(doc: NuxeoDocument): string;
 function nxsViewerZoomIn(zoom: number): number;
 function nxsViewerZoomOut(zoom: number): number;

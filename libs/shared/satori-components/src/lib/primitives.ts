@@ -228,6 +228,14 @@ export interface NxsActionBarInputs {
   readonly moreLabel: InputSignal<string>;
   /** Called with the entry the user ran. Never a disabled one. */
   readonly actionHandler: InputSignal<((action: NxsToolbarAction) => void) | null>;
+  /**
+   * The name of the one item the entries act on, such as the active row's title, appended to each
+   * inline entry's accessible name with `nxsToolbarActionTargetLabel` — `Copy link “Product
+   * imagery”`. Tooltips, the More actions button and the menu items stay plain. Blank or absent,
+   * every name is plain. Optional, so an implementation that predates it still conforms; the
+   * outlet ignores an input a component does not declare.
+   */
+  readonly targetName?: InputSignal<string>;
 }
 
 /**

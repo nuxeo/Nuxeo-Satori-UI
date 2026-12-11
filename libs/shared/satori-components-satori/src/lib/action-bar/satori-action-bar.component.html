@@ -18,7 +18,7 @@
       [attr.data-action-id]="action.id"
       [disabled]="!!action.disabled"
       [attr.aria-disabled]="action.disabled ? 'true' : null"
-      [attr.aria-label]="action.icon ? view.nameOf(action) : null"
+      [attr.aria-label]="action.icon || view.ownTargetName() ? view.nameOf(action) : null"
       [matTooltip]="view.tooltipOf(action)"
       (click)="view.run(action)"
     >

@@ -425,6 +425,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.document-list.sorted-descending": "Sorted by {{ column }}, descending",
   "satori-components.document-toolbar.label": "Document actions",
   "satori-components.document-toolbar.more-actions": "More actions",
+  "satori-components.document-toolbar.target-label": "{{ label }} “{{ name }}”",
   "satori-components.document-tree.children-failed": "The folders in {{ name }} could not be loaded",
   "satori-components.document-tree.children-failed-row": "Could not load the folders. Retry",
   "satori-components.document-tree.children-forbidden": "You do not have access to the folders in {{ name }}",

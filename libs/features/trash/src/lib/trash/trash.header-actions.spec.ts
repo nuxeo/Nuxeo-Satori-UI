@@ -11,6 +11,7 @@ import {
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   EXTENSION_SLOTS,
+  ExtensionOutletComponent,
   ExtensionActionRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -189,6 +190,77 @@ describe('TrashComponent — header actions', () => {
     expect(el().querySelector('.header-actions__divider')).not.toBeNull();
     expect(el().querySelector('.header-actions__bar')).not.toBeNull();
     expect(el().querySelector('.nxs-trash-list__selection')).toBeNull();
+  });
+
+  describe('the target’s name in the labels (NXSAT-879)', () => {
+    /** What the header passes the bar rendered by ID, as the registered implementation gets it. */
+    const outletInputs = (): Readonly<Record<string, unknown>> => {
+      const outlet = fixture.debugElement
+        .queryAll(By.directive(ExtensionOutletComponent))
+        .map((debug) => debug.componentInstance as ExtensionOutletComponent)
+        .find((candidate) => candidate.componentId() === 'nxs.primitives.actionBar');
+      if (!outlet) throw new Error('no action bar outlet');
+      return outlet.componentInputs() ?? {};
+    };
+
+    it('passes the active row’s name to the bar rendered by ID, and a blank one for a checked row', async () => {
+      await render();
+      rows()[1].click();
+      await settle();
+      expect(outletInputs()['targetName']).toBe('Report 2.pdf');
+      selection.toggle('x-1', 'Other', null, 'File', false);
+      await settle();
+      expect(outletInputs()['targetName']).toBe('');
+    });
+
+    /** A header button's accessible name: its aria-label, else its text minus what is hidden. */
+    const nameOf = (id: string): string => {
+      const button = el().querySelector(`.header-actions__bar button[data-action-id="${id}"]`);
+      if (!button) throw new Error(`no header button ${id}`);
+      const label = button.getAttribute('aria-label');
+      if (label) return label;
+      const copy = button.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+      return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+    };
+    const RESTORE = 'app.headerActions.restore';
+
+    it('names the active row in each header button', async () => {
+      await render();
+      rows()[1].click();
+      await settle();
+      expect(component.headerTargetName()).toBe('Report 2.pdf');
+      expect(nameOf(RESTORE)).toBe('Restore “Report 2.pdf”');
+    });
+
+    it('goes back to the plain names once a row is checked, even the active one', async () => {
+      await render();
+      rows()[1].click();
+      await settle();
+      await check(1);
+      expect(component.targetCount()).toBe(1);
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf(RESTORE)).toBe('Restore');
+    });
+
+    it('drops the name for a selection written elsewhere while a row stays active', async () => {
+      // The list ends its active row when a box is checked; a selection from elsewhere does not.
+      await render();
+      rows()[1].click();
+      await settle();
+      selection.toggle('uid-3', 'Report 3.pdf', null, 'File', false);
+      await settle();
+      expect(component.activeRowId()).toBe('uid-2');
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf(RESTORE)).toBe('Restore');
+    });
+
+    it('keeps the names plain with several rows checked', async () => {
+      await render();
+      await check(0, 2);
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf(RESTORE)).toBe('Restore');
+    });
   });
 
   it('never offers a trashed target Copy link or Add to Clipboard', async () => {

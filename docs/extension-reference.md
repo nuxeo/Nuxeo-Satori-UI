@@ -1055,7 +1055,7 @@ Packages access, leave it out and every ID still resolves, on Material.
 | `nxs.primitives.richTooltip` | `heading`, `content`, `triggerLabel`, `icon`                                                                                 | `NxsRichTooltipComponent`     | `sat-rich-tooltip`                                       |
 | `nxs.primitives.errorState`  | `status`, `heading`, `headingLevel`, `retryable`, `retryHandler`                                                             | `NxsErrorStateComponent`      | `sat-401-error-state` … `sat-500-error-state`            |
 | `nxs.primitives.tabs`        | `tabs`, `label`, `selectedIndex`, `body`, `selectHandler`                                                                    | `NxsTabsComponent`            | `sat-navigation-tabs`                                    |
-| `nxs.primitives.actionBar`   | `actions`, `label`, `moreLabel`, `actionHandler`                                                                             | `NxsDocumentToolbarComponent` | Satori's action-bar button, `button[satActionBarButton]` |
+| `nxs.primitives.actionBar`   | `actions`, `label`, `moreLabel`, `actionHandler`, `targetName`                                                               | `NxsDocumentToolbarComponent` | Satori's action-bar button, `button[satActionBarButton]` |
 | `nxs.primitives.card`        | `heading`, `subheading`, `selected`, `selectionLabel`, `selectionHandler`, `openHandler`, `media`, `headerAction`, `actions` | `NxsCardComponent`            | `sat-interactive-card`                                   |
 | `nxs.primitives.emptyState`  | `heading`, `headingLevel`, `message`, `icon`, `actions`                                                                      | `NxsEmptyStateComponent`      | `sat-empty-state`                                        |
 | `nxs.primitives.upload`      | `label`, `buttonLabel`, `multiple`, `accept`, `disabled`, `filesHandler`                                                     | `NxsDropzoneComponent`        | `sat-upload-field`                                       |
@@ -2088,6 +2088,19 @@ is gated on targets that are not trashed and drops out:
 | Delete                                                                                                                           | hidden       | the target is in the trash already; Delete permanently is the Trash's delete                                                       |
 | Download zip, Compare, Export                                                                                                    | hidden       | as Download, which was already "not trashed"                                                                                       |
 | Preview, Download, Start Process, Favourite, Edit, Rename, Lock, Unlock, Manage Versions, Permissions, Share, Publish, Notify Me | hidden       | already `app.rules.isNotTrashed` (NXSAT-882)                                                                                       |
+
+**The target's name in the labels** (NXSAT-879). With an active row and nothing checked, both pages
+pass the row's name (its title, else its path, as the list names it) as the bar's `targetName`, and
+each inline button's accessible name ends with it: `Copy link “Product imagery”`, `Restore “Report
+2.pdf”`. With any row checked — one or several — `targetName` is blank and the names are plain. This
+is the prototype's rule ("The actions name their target, so Delete or Move is never ambiguous": it
+appends the active row's name to the `aria-label` of the buttons in the header row only). So the
+name is in the accessible name only: the visible text, the tooltips, the More actions button and the
+menu items stay plain. The bar words it, not the page, through one translation key,
+`satori-components.document-toolbar.target-label` (`{{ label }} “{{ name }}”`), with
+`nxsToolbarActionTargetLabel`; what an entry's tooltip adds follows it (`Unlock “Q3”. Locked by
+Jane`). An action bar registered in place of ours receives `targetName` only if it declares the
+input — the outlet ignores one it does not — and `nxsActionBarView` builds the names for it.
 
 Restore runs `Document.Untrash` and shows the UX guide's snackbar — `Restored “name” to its original
 location.` or `N items restored to their original locations.` — with Undo, which runs `Document.Trash`
