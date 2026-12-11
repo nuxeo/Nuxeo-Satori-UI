@@ -774,6 +774,19 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('saving details while another collection loads', () => {
+    it('writes nothing until the collection on screen has loaded', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-2';
+      component.loadState.set('loading');
+      mockCollectionService.updateProperties.mockClear();
+
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(mockCollectionService.updateProperties).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Undo against newer requests of its own kind, and unrelated ones', () => {
     beforeEach(() => {
       component.collection.set(mockCollection);

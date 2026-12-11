@@ -172,7 +172,9 @@
             />
           }
         </div>
-        @if (detailsOpen()) {
+        <!-- Only for a collection that has loaded: while the next one loads, `collection()` is still the
+             previous one, which must not be editable under the new URL. -->
+        @if (detailsOpen() && loadState() === 'loaded') {
           <lib-collection-details
             class="details"
             [document]="collection()"

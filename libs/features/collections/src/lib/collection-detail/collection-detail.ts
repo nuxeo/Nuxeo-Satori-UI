@@ -375,7 +375,8 @@ export class CollectionDetailComponent {
   /** Writes the Dublin Core fields the panel gives, and says how it went through the panel. */
   saveDetails(properties: Record<string, unknown>): void {
     const doc = this.collection();
-    if (!doc || this.savingDetails()) return;
+    // Not while another collection loads: `collection()` is still the previous one until it lands.
+    if (!doc || this.savingDetails() || this.loadState() !== 'loaded') return;
     const uid = doc.uid;
     const save = ++this.detailsSave;
     this.savingDetails.set(true);
