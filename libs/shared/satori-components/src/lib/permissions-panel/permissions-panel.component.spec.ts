@@ -1523,6 +1523,28 @@ describe('NxsPermissionsPanelComponent', () => {
       ).toEqual(['Permissions defined locally', 'Permissions inherited from upper levels']);
     });
 
+    it('opens the editor on a new permission when the host raises addRequest, once per press', async () => {
+      documents.getDocumentPermissions.mockReturnValue(of(serverDoc([])));
+      const panel = TestBed.createComponent(NxsPermissionsPanelComponent);
+      panel.componentRef.setInput('documentId', 'doc-1');
+      panel.componentRef.setInput('variant', 'screen');
+      panel.detectChanges();
+      await panel.whenStable();
+      panel.detectChanges();
+      const heading = (): Element | null =>
+        (panel.nativeElement as HTMLElement).querySelector(
+          '.nxs-permissions-panel__editor-heading',
+        );
+      expect(heading()).toBeNull();
+
+      panel.componentRef.setInput('addRequest', 1);
+      panel.detectChanges();
+      await panel.whenStable();
+      panel.detectChanges();
+
+      expect(heading()).not.toBeNull();
+    });
+
     it('explains what blocking inheritance does, under the inherited heading', async () => {
       documents.getDocumentPermissions.mockReturnValueOnce(of(serverDoc([], { inherited: [] })));
       fixture = TestBed.createComponent(

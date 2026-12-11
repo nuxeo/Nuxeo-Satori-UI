@@ -1874,6 +1874,7 @@ class NxsEmptyStateComponent implements NxsEmptyStateInputs {
     readonly headingLevel: InputSignal<NxsHeadingLevel>;
     readonly message: InputSignal<string>;
     readonly icon: InputSignal<string>;
+    readonly illustration: InputSignal<string>;
     readonly actions: InputSignal<TemplateRef<unknown> | null>;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsEmptyStateComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsEmptyStateComponent, "nxs-empty-state", never, {
@@ -1897,6 +1898,11 @@ class NxsEmptyStateComponent implements NxsEmptyStateInputs {
     "required": false;
     "isSignal": true;
     };
+    "illustration": {
+    "alias": "illustration";
+    "required": false;
+    "isSignal": true;
+    };
     "actions": {
     "alias": "actions";
     "required": false;
@@ -1910,6 +1916,7 @@ interface NxsEmptyStateInputs {
     readonly headingLevel: InputSignal<NxsHeadingLevel>;
     readonly message: InputSignal<string>;
     readonly icon: InputSignal<string>;
+    readonly illustration?: InputSignal<string>;
     readonly actions: InputSignal<TemplateRef<unknown> | null>;
     }
 }
@@ -2384,6 +2391,7 @@ class NxsPermissionsPanelComponent {
     readonly permissionsChanged: import("@angular/core").InputSignal<(() => void) | null>;
     readonly offer: import("@angular/core").InputSignal<"all" | "type">;
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
+    readonly addRequest: import("@angular/core").InputSignal<number>;
     protected readonly sectionLevel: import("@angular/core").Signal<2 | 3>;
     protected readonly idPrefix: string;
     protected readonly localColumns: string[];
@@ -2463,6 +2471,11 @@ class NxsPermissionsPanelComponent {
     };
     "variant": {
     "alias": "variant";
+    "required": false;
+    "isSignal": true;
+    };
+    "addRequest": {
+    "alias": "addRequest";
     "required": false;
     "isSignal": true;
     };

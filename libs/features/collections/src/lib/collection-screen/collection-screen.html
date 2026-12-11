@@ -2,6 +2,16 @@
   <lib-back-title [title]="title()" [backLabel]="backLabel()" (back)="goBack()" />
 </ng-template>
 
+<!-- Add permission is the primary action of the Permissions screen, in the header where the design
+     puts it; the panel's own New (local) opens the same editor. -->
+<ng-template #headerActions>
+  @if (kind() === 'permissions' && collection()) {
+    <button mat-flat-button type="button" (click)="addRequests.set(addRequests() + 1)">
+      {{ 'collections.collection-screen.add-permission' | translate }}
+    </button>
+  }
+</ng-template>
+
 <lib-page-intro [subtitle]="collection()?.title ?? ''" />
 
 <div class="body">
@@ -32,11 +42,13 @@
             documentId: current.uid,
             permissionsChanged: reload,
             variant: 'screen',
+            addRequest: addRequests(),
           }"
         />
         @if (permissionsOutlet.unresolved()) {
           <nxs-permissions-panel
             variant="screen"
+            [addRequest]="addRequests()"
             [documentId]="current.uid"
             [permissionsChanged]="reload"
           />

@@ -1,5 +1,6 @@
-import type { EnvironmentProviders } from '@angular/core';
+import { makeEnvironmentProviders, type EnvironmentProviders } from '@angular/core';
 import type { SatAvatarCategory, SatAvatarSize } from '@hylandsoftware/satori-ui/avatar';
+import { provideSatoriIllustrations } from '@hylandsoftware/satori-ui/illustration';
 import type { SatTagCategory, SatTagStatus } from '@hylandsoftware/satori-ui/tag';
 import {
   NXS_PRIMITIVE_IDS,
@@ -44,21 +45,27 @@ import { NxsSatoriUploadComponent } from './upload/satori-upload.component';
  * landmark and the tooltip's close hint render as raw keys.
  */
 export function provideNxsSatoriComponents(): EnvironmentProviders {
-  return provideSatoriExtensions({
-    components: {
-      [NXS_PRIMITIVE_IDS.avatar]: NxsSatoriAvatarComponent,
-      [NXS_PRIMITIVE_IDS.breadcrumbs]: NxsSatoriBreadcrumbsComponent,
-      [NXS_PRIMITIVE_IDS.tag]: NxsSatoriTagComponent,
-      [NXS_PRIMITIVE_IDS.statusTag]: NxsSatoriStatusTagComponent,
-      [NXS_PRIMITIVE_IDS.richTooltip]: NxsSatoriRichTooltipComponent,
-      [NXS_PRIMITIVE_IDS.errorState]: NxsSatoriErrorStateComponent,
-      [NXS_PRIMITIVE_IDS.tabs]: NxsSatoriTabsComponent,
-      [NXS_PRIMITIVE_IDS.actionBar]: NxsSatoriActionBarComponent,
-      [NXS_PRIMITIVE_IDS.card]: NxsSatoriCardComponent,
-      [NXS_PRIMITIVE_IDS.emptyState]: NxsSatoriEmptyStateComponent,
-      [NXS_PRIMITIVE_IDS.upload]: NxsSatoriUploadComponent,
-    },
-  });
+  // Satori's empty state draws an illustration by name, which `provideSatoriIllustrations()` teaches
+  // the icon registry to fetch from `satori-svg/` (a host copies `@hylandsoftware/satori-illustrations`
+  // there, as `angular.json` does for the app).
+  return makeEnvironmentProviders([
+    provideSatoriIllustrations(),
+    provideSatoriExtensions({
+      components: {
+        [NXS_PRIMITIVE_IDS.avatar]: NxsSatoriAvatarComponent,
+        [NXS_PRIMITIVE_IDS.breadcrumbs]: NxsSatoriBreadcrumbsComponent,
+        [NXS_PRIMITIVE_IDS.tag]: NxsSatoriTagComponent,
+        [NXS_PRIMITIVE_IDS.statusTag]: NxsSatoriStatusTagComponent,
+        [NXS_PRIMITIVE_IDS.richTooltip]: NxsSatoriRichTooltipComponent,
+        [NXS_PRIMITIVE_IDS.errorState]: NxsSatoriErrorStateComponent,
+        [NXS_PRIMITIVE_IDS.tabs]: NxsSatoriTabsComponent,
+        [NXS_PRIMITIVE_IDS.actionBar]: NxsSatoriActionBarComponent,
+        [NXS_PRIMITIVE_IDS.card]: NxsSatoriCardComponent,
+        [NXS_PRIMITIVE_IDS.emptyState]: NxsSatoriEmptyStateComponent,
+        [NXS_PRIMITIVE_IDS.upload]: NxsSatoriUploadComponent,
+      },
+    }),
+  ]);
 }
 
 /**

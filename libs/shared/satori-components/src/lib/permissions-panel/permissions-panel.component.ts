@@ -159,6 +159,11 @@ export class NxsPermissionsPanelComponent {
    */
   readonly variant = input<'embedded' | 'screen'>('embedded');
   /**
+   * A counter the host raises to ask for the editor to open on a new permission, as its own header's
+   * "Add permission" does. Zero asks for nothing, so an unchanged host opens nothing.
+   */
+  readonly addRequest = input(0);
+  /**
    * The level of the section headings in the page outline. One below the page's own heading: on a
    * full screen whose title is the page's level 1, they are level 2, not 3 (WCAG 1.3.1).
    */
@@ -382,6 +387,11 @@ export class NxsPermissionsPanelComponent {
           this.suggestions.set(results);
         }
       });
+
+    // Opens the editor on a request from the host, once per press.
+    effect(() => {
+      if (this.addRequest() > 0) untracked(() => this.openAdd());
+    });
 
     // A new document is a new panel: nothing staged, shown or half-edited may carry over.
     effect(() => {

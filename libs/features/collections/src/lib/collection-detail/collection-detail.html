@@ -112,18 +112,23 @@
       <div class="body">
         <div class="main">
           @if (isEmpty()) {
-            <nxs-empty-state
-              class="empty"
-              icon="bookmark"
-              [heading]="'collections.collection-detail.this-collection-is-empty' | translate"
-              [message]="'collections.collection-detail.empty-message' | translate"
-              [actions]="canChangeMembers() ? emptyActions : null"
-            />
-            <ng-template #emptyActions>
-              <button mat-stroked-button type="button" class="tool" (click)="addItems()">
-                {{ 'collections.collection-detail.add-items' | translate }}
-              </button>
-            </ng-template>
+            <!-- The guide's empty state (Satori Empty state/Small): the medium illustration and a headline,
+                 no body copy and no button. Add items is in the header. -->
+            <div class="empty">
+              <!-- By ID, so the product shows Satori's illustration and a host without it the icon. -->
+              <lib-extension-outlet
+                #emptyOutlet
+                [componentId]="emptyStateId"
+                [componentInputs]="emptyInputs()"
+              />
+              @if (emptyOutlet.unresolved()) {
+                <nxs-empty-state
+                  icon="bookmark"
+                  illustration="add-bookmark"
+                  [heading]="emptyInputs().heading"
+                />
+              }
+            </div>
           } @else {
             <ng-template #modifiedCell let-doc>{{ modifiedText(doc) }}</ng-template>
             <ng-template #sizeCell let-doc>{{ sizeText(doc) }}</ng-template>

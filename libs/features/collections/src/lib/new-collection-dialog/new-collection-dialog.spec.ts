@@ -48,6 +48,10 @@ describe('NewCollectionDialogComponent', () => {
     expect(el().querySelector('h2')?.textContent?.trim()).toBe('New collection');
     expect(el().querySelector('label')?.textContent).toContain('Name');
     expect(input().maxLength).toBe(120);
+    // The design marks Name as required: the field says so to a screen reader as well.
+    expect(input().required).toBe(true);
+    // Material draws the asterisk from this marker class.
+    expect(el().querySelector('.mdc-floating-label--required')).not.toBeNull();
     expect([...el().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
       'Cancel',
       'Create',

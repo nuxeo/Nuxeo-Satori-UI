@@ -79,7 +79,8 @@ export class CollectionCardComponent {
 
   protected readonly cardId = NXS_PRIMITIVE_IDS.card;
   protected readonly fileIcon = docTypeIcon('File');
-  protected readonly collectionIcon = docTypeIcon('Collection');
+  /** The outlined bookmark: the design's mark for a collection with nothing in it. */
+  protected readonly collectionIcon = 'bookmark';
 
   private readonly mediaTemplate = viewChild<TemplateRef<unknown>>('media');
   private readonly menuTemplate = viewChild<TemplateRef<unknown>>('menu');

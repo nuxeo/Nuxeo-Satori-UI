@@ -572,6 +572,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shared-ui.edit-collection-dialog.search-subjects': 'Search Subjects',
   'collections.collection-detail.history': 'History',
   'collections.collection-detail.permissions': 'Permissions',
+  'collections.collection-screen.add-permission': 'Add permission',
   'collections.collection-screen.back-to': 'Back to “{{ name }}”',
   'collections.collection-screen.back-to-all': 'Back to all collections',
   'collections.collection-screen.external-empty':

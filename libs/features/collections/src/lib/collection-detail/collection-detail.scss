@@ -154,36 +154,31 @@
   min-height: 0;
 }
 
-// An empty collection: a low-surface block, 12px radius, 64px 24px of room, centred.
+// An empty collection: a low-surface block, 12px radius, filling the list area with the empty state
+// centred in it, as the design draws it.
 .empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 64px 24px;
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+
+  // Satori's state draws its 200px illustration once it is 600px wide; the guide's Empty state is
+  // the medium one, 120px, so it is kept narrower than that and centred in the card.
+  // Satori's state is a size container, so it takes the width it is given and has none of its own.
+  > lib-extension-outlet,
+  > nxs-empty-state {
+    display: block;
+    width: min(100%, 480px);
+  }
+
+  ::ng-deep nxs-satori-empty-state {
+    display: block;
+    width: 100%;
+  }
+  min-height: 0;
+  padding: 24px;
   border-radius: 12px;
   background: var(--mat-sys-surface-container-low);
-  color: var(--mat-sys-on-surface-variant);
-  text-align: center;
-
-  // The icon in the secondary colour, the heading 20px/500, and the text 14px in a 440px column.
-  ::ng-deep .nxs-empty-state__icon.nxs-empty-state__icon {
-    color: var(--mat-sys-on-surface-variant);
-  }
-
-  ::ng-deep .nxs-empty-state__heading.nxs-empty-state__heading {
-    margin: 0;
-    color: var(--mat-sys-on-surface);
-    font-size: 20px;
-    font-weight: 500;
-    line-height: normal;
-  }
-
-  ::ng-deep .nxs-empty-state__message.nxs-empty-state__message {
-    max-width: 440px;
-    margin: 0 0 8px;
-    font-size: 14px;
-  }
 }
 
 // The folder under a member's name: 13px, the primary colour, a link.

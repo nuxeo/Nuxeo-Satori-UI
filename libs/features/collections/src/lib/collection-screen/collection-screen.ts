@@ -9,6 +9,7 @@ import {
   type TemplateRef,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { map } from 'rxjs';
@@ -56,6 +57,7 @@ export const COLLECTION_SCREEN_FROM_CARD = 'card';
   standalone: true,
   imports: [
     BackTitleComponent,
+    MatButtonModule,
     ExtensionOutletComponent,
     ExternalSharesComponent,
     NxsDocumentHistoryComponent,
@@ -78,6 +80,9 @@ export class CollectionScreenComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly headerTitle = viewChild<TemplateRef<unknown>>('headerTitle');
+  private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
+  /** Counts presses of Add permission, which the permissions panel answers by opening its editor. */
+  protected readonly addRequests = signal(0);
 
   protected readonly permissionsPanelId = NXS_PERMISSIONS_PANEL_ID;
 
@@ -125,7 +130,7 @@ export class CollectionScreenComponent {
   protected readonly reload = (): void => this.load();
 
   constructor() {
-    bindPageHeader({ title: this.headerTitle });
+    bindPageHeader({ title: this.headerTitle, actions: this.headerActions });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => {
       // Another collection's name must not be shown while this one loads; a refresh of the same
       // collection keeps what it has.

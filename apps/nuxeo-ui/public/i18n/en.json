@@ -1157,6 +1157,7 @@
     "unlock": "Unlock",
     "unsubscribe": "Unsubscribe",
     "collection-screen": {
+      "add-permission": "Add permission",
       "back-to": "Back to “{{ name }}”",
       "back-to-all": "Back to all collections",
       "external-empty": "The collection is not shared with any external user.",

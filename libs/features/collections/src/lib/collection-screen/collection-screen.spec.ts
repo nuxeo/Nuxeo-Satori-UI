@@ -26,6 +26,8 @@ import { CollectionScreenComponent, type CollectionScreenKind } from './collecti
 class PanelStub {
   readonly documentId = input.required<string>();
   readonly permissionsChanged = input<(() => void) | null>(null);
+  readonly addRequest = input(0);
+  readonly variant = input('embedded');
 }
 @Component({ selector: 'nxs-document-history', standalone: true, template: 'history' })
 class HistoryStub {
@@ -51,6 +53,7 @@ class OutletStub {
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="header"><ng-container [ngTemplateOutlet]="header.template()" /></div>
+    <div class="actions"><ng-container [ngTemplateOutlet]="header.actions()" /></div>
     <lib-collection-screen />
   `,
 })
@@ -124,6 +127,24 @@ describe('CollectionScreenComponent', () => {
     expect(el().querySelector('nxs-permissions-panel')).not.toBeNull();
     expect(el().querySelector('lib-external-shares')).not.toBeNull();
     expect(el().querySelector('nxs-document-history')).toBeNull();
+  });
+
+  it('offers Add permission in the header on the Permissions screen, and asks the panel to open its editor', async () => {
+    await render('permissions');
+    const button = el().querySelector('.actions button') as HTMLButtonElement;
+    expect(button.textContent?.trim()).toBe('Add permission');
+
+    button.click();
+    fixture.detectChanges();
+
+    const panel = fixture.debugElement.query((e) => e.name === 'nxs-permissions-panel');
+    expect(panel.componentInstance.addRequest()).toBe(1);
+  });
+
+  it('offers no Add permission on the History screen', async () => {
+    await render('history');
+
+    expect(el().querySelector('.actions button')).toBeNull();
   });
 
   it('is the History screen: the document history, with no permissions on it', async () => {

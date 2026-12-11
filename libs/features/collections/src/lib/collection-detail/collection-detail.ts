@@ -258,6 +258,16 @@ export class CollectionDetailComponent {
   readonly avatarId = NXS_PRIMITIVE_IDS.avatar;
   /** Rendered by ID, so the product shows Satori's status tag and a host without it the built-in one. */
   readonly statusTagId = NXS_PRIMITIVE_IDS.statusTag;
+  /** The empty collection's state, by ID likewise: Satori's draws the illustration. */
+  readonly emptyStateId = NXS_PRIMITIVE_IDS.emptyState;
+  protected readonly emptyInputs = computed(() => {
+    this.currentLang();
+    return {
+      heading: this.translate.instant('collections.collection-detail.this-collection-is-empty'),
+      icon: 'bookmark',
+      illustration: 'add-bookmark',
+    };
+  });
 
   readonly isInClipboard = computed(() =>
     this.clipboardDocs().some((d) => d.uid === this.collectionUid),

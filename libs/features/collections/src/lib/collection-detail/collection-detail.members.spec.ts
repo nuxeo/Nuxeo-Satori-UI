@@ -435,21 +435,35 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   });
 
   describe('an empty collection', () => {
-    it('says so, with a button to add items, and draws no list', async () => {
+    it('says so with the Satori illustration and a headline, and draws no list, no text and no button', async () => {
       await render(collectionDoc([]), [], 0);
 
+      const empty = one('nxs-empty-state') as HTMLElement;
       expect(one('nxs-empty-state h2')?.textContent?.trim()).toBe('This collection is empty');
-      expect(one('nxs-empty-state p')?.textContent).toContain('The files stay where they are.');
-      expect(one('nxs-empty-state button')?.textContent?.trim()).toBe('Add items');
+      // The guide's Empty state: an illustration and a headline, nothing else.
+      expect(empty.querySelector('p')).toBeNull();
+      expect(empty.querySelector('button')).toBeNull();
       expect(one('nxs-document-list')).toBeNull();
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
         '0 items · Updated Today · Shared with members',
       );
     });
 
-    it('opens the add-items dialog from that button', async () => {
+    it('asks for the Satori illustration by name, with the icon as the fallback', async () => {
       await render(collectionDoc([]), [], 0);
-      (one('nxs-empty-state button') as HTMLButtonElement).click();
+
+      const empty = fixture.debugElement.query((el) => el.name === 'nxs-empty-state');
+      expect(empty.componentInstance.illustration()).toBe('add-bookmark');
+      expect(empty.componentInstance.icon()).toBe('bookmark');
+    });
+
+    it('opens the add-items dialog from the header’s Add items', async () => {
+      await render(collectionDoc([]), [], 0);
+      (
+        all('.header-actions button').find(
+          (b) => b.textContent?.trim() === 'Add items',
+        ) as HTMLButtonElement
+      ).click();
 
       expect(dialogCalls.length).toBe(1);
     });
