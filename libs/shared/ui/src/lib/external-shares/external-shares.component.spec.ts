@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -207,6 +207,89 @@ describe('ExternalSharesComponent', () => {
       details.sendNotificationEmailForPermission.mockReturnValue(of(undefined));
       click('.external-shares__notify');
       expect(details.sendNotificationEmailForPermission).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('edge cases', () => {
+    it('draws no shares for no document, or one without access lists', async () => {
+      await render(null);
+      expect(fixture.componentInstance.shares()).toEqual([]);
+
+      await render({ uid: 'c-1', title: 'x', type: 'Collection' } as unknown as NuxeoDocument);
+      expect(fixture.componentInstance.shares()).toEqual([]);
+    });
+
+    it('writes a dash when nobody granted a share', async () => {
+      await render(docWith({ local: [share('a', 'effective', { creator: null })] }));
+
+      expect(el().querySelector('tbody td:nth-child(4)')?.textContent?.trim()).toBe('—');
+    });
+
+    it('says nothing and changes nothing when Delete is declined', async () => {
+      dialogResult = false;
+      await render(docWith({ local: [share('a', 'effective')] }));
+      click('.external-shares__delete');
+
+      expect(changed).not.toHaveBeenCalled();
+      expect(toast.show).not.toHaveBeenCalled();
+    });
+
+    it('says changed when Edit was saved', async () => {
+      dialogResult = true;
+      await render(docWith({ local: [share('a', 'effective')] }));
+      click('.external-shares__edit');
+
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends one notification at a time', async () => {
+      const pending = new Subject<unknown>();
+      details.sendNotificationEmailForPermission.mockReturnValue(pending);
+      await render(docWith({ local: [share('a', 'effective'), share('b', 'effective')] }));
+
+      const buttons = el().querySelectorAll<HTMLElement>('.external-shares__notify');
+      buttons[0].click();
+      buttons[1].click();
+
+      expect(details.sendNotificationEmailForPermission).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the dialog its own default when the server names no visible rights', async () => {
+      details.getDocumentPermissions.mockReturnValue(
+        of({ contextParameters: { userVisiblePermissions: 'Read' } } as unknown as NuxeoDocument),
+      );
+      await render(docWith({ local: [] }));
+      click('.external-shares__new');
+
+      expect(dialogCalls[0].config.data?.['permissions']).toBeNull();
+    });
+
+    it('opens nothing when the document changed before the rights came back', async () => {
+      const answer = new Subject<NuxeoDocument>();
+      details.getDocumentPermissions.mockReturnValue(answer);
+      await render(docWith({ local: [] }));
+      click('.external-shares__new');
+
+      fixture.componentRef.setInput('document', { ...docWith({ local: [] }), uid: 'other' });
+      fixture.detectChanges();
+      answer.next({
+        contextParameters: { userVisiblePermissions: ['Read'] },
+      } as unknown as NuxeoDocument);
+
+      expect(dialogCalls).toHaveLength(0);
+    });
+
+    it('opens nothing when the rights failed to read and the document had changed', async () => {
+      const answer = new Subject<NuxeoDocument>();
+      details.getDocumentPermissions.mockReturnValue(answer);
+      await render(docWith({ local: [] }));
+      click('.external-shares__new');
+
+      fixture.componentRef.setInput('document', { ...docWith({ local: [] }), uid: 'other' });
+      fixture.detectChanges();
+      answer.error(new Error('500'));
+
+      expect(dialogCalls).toHaveLength(0);
     });
   });
 });

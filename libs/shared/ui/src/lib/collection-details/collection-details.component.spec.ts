@@ -195,4 +195,74 @@ describe('CollectionDetailsComponent', () => {
 
     expect(closed).toHaveBeenCalledTimes(1);
   });
+
+  describe('when the collection holds little', () => {
+    const bare = { uid: 'c-2', title: 'Bare', type: 'Collection' } as NuxeoDocument;
+
+    it('says "You" for a collection with no creator, dashes for dates it does not have', async () => {
+      await render({ document: bare, currentUser: '' });
+
+      expect(rows(0)['Owner']).toBe('You');
+      expect(rows(0)['Created']).toBe('—');
+      expect(rows(0)['Last modified']).toBe('—');
+      expect(rows(1)).toEqual({
+        Description: '—',
+        Nature: '—',
+        Subjects: '—',
+        Coverage: '—',
+        Expires: '—',
+      });
+    });
+
+    it('falls back to the document’s own last-modified date', async () => {
+      await render({
+        document: { ...bare, lastModified: '2026-11-02T10:00:00.000Z' } as NuxeoDocument,
+      });
+
+      expect(rows(0)['Last modified']).toBe('November 2, 2026');
+    });
+
+    it('names the creator when it is somebody else', async () => {
+      await render({
+        document: { ...bare, properties: { 'dc:creator': 'bob' } } as unknown as NuxeoDocument,
+        currentUser: 'alice',
+      });
+
+      expect(rows(0)['Owner']).toBe('bob');
+    });
+
+    it('draws nothing it can name with no document at all', async () => {
+      await render({ document: null });
+
+      expect(rows(0)['Owner']).toBe('You');
+    });
+
+    it('opens the fields empty, and writes nulls and no subjects when they stay empty', async () => {
+      await render({ document: bare, editing: true });
+      const saved = vi.fn();
+      fixture.componentInstance.saved.subscribe(saved);
+
+      button('Save')?.click();
+
+      expect(saved).toHaveBeenCalledWith({
+        'dc:description': null,
+        'dc:nature': null,
+        'dc:subjects': [],
+        'dc:coverage': null,
+        'dc:expired': null,
+      });
+    });
+
+    it('will not save a date that is not a date', async () => {
+      await render({ editing: true });
+      const saved = vi.fn();
+      fixture.componentInstance.saved.subscribe(saved);
+      (fixture.componentInstance as unknown as { expires: Date }).expires = new Date('not a date');
+      fixture.detectChanges();
+
+      button('Save')?.click();
+
+      expect(saved).not.toHaveBeenCalled();
+    });
+  });
 });

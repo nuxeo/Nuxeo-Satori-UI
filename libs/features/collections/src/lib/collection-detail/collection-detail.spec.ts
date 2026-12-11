@@ -1090,4 +1090,177 @@ describe('CollectionDetailComponent', () => {
       expect(component.loading()).toBe(false);
     });
   });
+
+  describe('the header action bar', () => {
+    const entry = (id: string) => ({ id, label: id });
+    const entries = (): string[] => component.toolbarEntries().map((e) => e.id);
+
+    beforeEach(() => {
+      component['collectionUid'] = 'collection-1';
+      component.collection.set(mockCollection);
+      component.loadState.set('loaded');
+      component.actionInProgress.set(null);
+    });
+
+    it('runs each entry it is given', () => {
+      const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      const spies = {
+        notify: vi.spyOn(component, 'toggleSubscription').mockImplementation(() => undefined),
+        lock: vi.spyOn(component, 'toggleLock').mockImplementation(() => undefined),
+        exportIt: vi.spyOn(component, 'exportCollection').mockImplementation(() => undefined),
+        remove: vi.spyOn(component, 'deleteCollection').mockImplementation(() => undefined),
+        location: vi.spyOn(component, 'openSelectedLocation').mockImplementation(() => undefined),
+      };
+
+      component.runToolbarEntry(entry('collection.edit'));
+      expect(component.detailsOpen()).toBe(true);
+      expect(component.editingDetails()).toBe(true);
+
+      component.runToolbarEntry(entry('collection.details'));
+      expect(component.detailsOpen()).toBe(false);
+
+      component.runToolbarEntry(entry('collection.notify'));
+      component.runToolbarEntry(entry('collection.lock'));
+      component.runToolbarEntry(entry('collection.export'));
+      component.runToolbarEntry(entry('collection.delete'));
+      component.runToolbarEntry(entry('collection.openLocation'));
+      component.runToolbarEntry(entry('collection.something-else'));
+      expect(spies.notify).toHaveBeenCalledTimes(1);
+      expect(spies.lock).toHaveBeenCalledTimes(1);
+      expect(spies.exportIt).toHaveBeenCalledTimes(1);
+      expect(spies.remove).toHaveBeenCalledTimes(1);
+      expect(spies.location).toHaveBeenCalledTimes(1);
+
+      component.runToolbarEntry(entry('collection.permissions'));
+      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/permissions');
+      component.runToolbarEntry(entry('collection.history'));
+      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/history');
+    });
+
+    it('opens no screen when no collection is on show', () => {
+      const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      component['collectionUid'] = '';
+
+      component.runToolbarEntry(entry('collection.permissions'));
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('offers nothing until the collection has loaded', () => {
+      component.loadState.set('loading');
+
+      expect(entries()).toEqual([]);
+    });
+
+    it('offers Edit and Delete only to a person who may', () => {
+      component.collection.set(docWith({ contextParameters: { permissions: ['Read'] } }));
+
+      expect(entries()).not.toContain('collection.edit');
+      expect(entries()).not.toContain('collection.delete');
+      expect(entries()).toContain('collection.notify');
+    });
+
+    it('says Stop notifications while following, and Unlock while locked', () => {
+      component.isSubscribed.set(true);
+      component.isLocked.set(true);
+      const byId = (id: string) => component.toolbarEntries().find((e) => e.id === id);
+
+      expect(byId('collection.notify')).toMatchObject({
+        label: 'Stop notifications for this collection',
+        pressed: true,
+      });
+      expect(byId('collection.lock')).toMatchObject({ label: 'Unlock', icon: 'unlocked' });
+    });
+
+    it('holds the entries that change things while one is running', () => {
+      component.actionInProgress.set('lock');
+
+      const byId = (id: string) => component.toolbarEntries().find((e) => e.id === id);
+      expect(byId('collection.notify')?.disabled).toBe(true);
+      expect(byId('collection.edit')?.disabled).toBe(true);
+    });
+  });
+
+  describe('saving the details', () => {
+    beforeEach(() => {
+      component['collectionUid'] = 'collection-1';
+      component.collection.set(mockCollection);
+      component.savingDetails.set(false);
+      mockCollectionService.updateProperties.mockClear();
+      toast.error.mockClear();
+    });
+
+    it('does nothing with no collection, or while a save is on its way', () => {
+      component.collection.set(null);
+      component.saveDetails({ 'dc:description': 'x' });
+      component.collection.set(mockCollection);
+      component.savingDetails.set(true);
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(mockCollectionService.updateProperties).not.toHaveBeenCalled();
+    });
+
+    it('writes the fields, keeps what came back, closes the fields and says it saved', () => {
+      mockCollectionService.updateProperties.mockReturnValue(
+        of({ properties: { 'dc:description': 'Server text' } } as unknown as NuxeoDocument),
+      );
+      component.editingDetails.set(true);
+
+      component.saveDetails({ 'dc:description': 'Mine', 'dc:nature': 'note' });
+
+      expect(mockCollectionService.updateProperties).toHaveBeenCalledWith('collection-1', {
+        'dc:description': 'Mine',
+        'dc:nature': 'note',
+      });
+      expect(component.collection()?.properties).toMatchObject({
+        'dc:description': 'Server text',
+        'dc:nature': 'note',
+      });
+      expect(component.editingDetails()).toBe(false);
+      expect(component.detailsSaved()).toBe(true);
+      expect(component.savingDetails()).toBe(false);
+    });
+
+    it('ignores the answer when the person has gone to another collection', () => {
+      const answer = new Subject<NuxeoDocument>();
+      mockCollectionService.updateProperties.mockReturnValue(answer);
+      component.editingDetails.set(true);
+      component.saveDetails({ 'dc:description': 'x' });
+
+      component['collectionUid'] = 'another';
+      answer.next({ properties: { 'dc:description': 'x' } } as unknown as NuxeoDocument);
+
+      expect(component.editingDetails()).toBe(true);
+      expect(component.detailsSaved()).toBe(false);
+      expect(component.savingDetails()).toBe(false);
+    });
+
+    it('says the changes could not be saved, and keeps the fields open', () => {
+      mockCollectionService.updateProperties.mockReturnValue(throwError(() => ({ status: 500 })));
+      component.editingDetails.set(true);
+
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(toast.error).toHaveBeenCalledWith(
+        'The changes to “Test Collection” could not be saved.',
+      );
+      expect(component.editingDetails()).toBe(true);
+      expect(component.savingDetails()).toBe(false);
+    });
+
+    it('says the person may not, when the server refuses', () => {
+      mockCollectionService.updateProperties.mockReturnValue(throwError(() => ({ status: 403 })));
+
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error.mock.calls[0][0]).not.toContain('could not be saved');
+    });
+  });
+
+  it('says it is shared with nobody when there is no collection', () => {
+    component.collection.set(null);
+
+    expect(component.sharedWithText()).toBe('');
+  });
 });

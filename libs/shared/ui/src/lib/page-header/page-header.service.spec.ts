@@ -116,3 +116,28 @@ describe('PageHeaderService selection', () => {
     expect(service.ownsSelection()).toBe(false);
   });
 });
+
+describe('bindPageHeader with only a title', () => {
+  it('leaves the actions and the selection to the shell, and gives the title back', () => {
+    const title = {} as TemplateRef<unknown>;
+    const titleSignal = signal<TemplateRef<unknown> | undefined>(title);
+
+    @Component({ selector: 'lib-title-only', standalone: true, template: '' })
+    class TitleOnly {
+      constructor() {
+        bindPageHeader({ title: titleSignal });
+      }
+    }
+    const service = TestBed.inject(PageHeaderService);
+    const fixture = TestBed.createComponent(TitleOnly);
+    fixture.detectChanges();
+
+    expect(service.template()).toBe(title);
+    expect(service.actions()).toBeNull();
+    expect(service.ownsSelection()).toBe(false);
+
+    titleSignal.set(undefined);
+    fixture.detectChanges();
+    expect(service.template()).toBeNull();
+  });
+});

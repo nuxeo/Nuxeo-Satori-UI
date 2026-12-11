@@ -7,8 +7,8 @@ import {
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap, type ParamMap } from '@angular/router';
+import { BehaviorSubject, Subject, of, throwError, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -67,12 +67,16 @@ describe('CollectionScreenComponent', () => {
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
-  async function render(kind: CollectionScreenKind, from: string | null = null): Promise<void> {
+  async function render(
+    kind: CollectionScreenKind | null,
+    from: string | null = null,
+    params: Observable<ParamMap> = of(convertToParamMap({ uid: 'c-1' })),
+  ): Promise<void> {
     query.next(convertToParamMap(from ? { from } : {}));
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
-        data: of({ screen: kind }),
-        paramMap: of(convertToParamMap({ uid: 'c-1' })),
+        data: of(kind ? { screen: kind } : {}),
+        paramMap: params,
         queryParamMap: query,
       },
     });
@@ -154,5 +158,69 @@ describe('CollectionScreenComponent', () => {
 
     expect(el().querySelector('nxs-error-state')).not.toBeNull();
     expect(el().querySelector('nxs-permissions-panel')).toBeNull();
+  });
+
+  it('is the Permissions screen when the route does not say which', async () => {
+    await render(null);
+
+    expect(el().querySelector('nxs-permissions-panel')).not.toBeNull();
+  });
+
+  it('reads nothing without a collection id, and says nothing is wrong', async () => {
+    await render('permissions', null, of(convertToParamMap({})));
+
+    expect(details.getFullDocument).not.toHaveBeenCalled();
+    expect(el().querySelector('nxs-error-state')).toBeNull();
+  });
+
+  it('reads the collection again on Retry', async () => {
+    details.getFullDocument.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    await render('permissions');
+    expect(el().querySelector('nxs-error-state')).not.toBeNull();
+
+    details.getFullDocument.mockReturnValue(of(DOC));
+    (el().querySelector('nxs-error-state button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(details.getFullDocument).toHaveBeenCalledTimes(2);
+    expect(el().querySelector('nxs-permissions-panel')).not.toBeNull();
+  });
+
+  describe('when the person moves to another collection before an answer comes', () => {
+    it('keeps the collection it is on, not the late answer for the one it left', async () => {
+      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
+      const late = new Subject<NuxeoDocument>();
+      details.getFullDocument.mockImplementation((uid: string) =>
+        uid === 'first' ? late : of({ ...DOC, uid: 'second', title: 'Second' }),
+      );
+      await render('permissions', null, params);
+
+      params.next(convertToParamMap({ uid: 'second' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      late.next({ ...DOC, uid: 'first', title: 'First' });
+      fixture.detectChanges();
+
+      expect(el().querySelector('lib-page-intro')?.textContent).toContain('Second');
+    });
+
+    it('does not show an error from the collection it left', async () => {
+      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
+      const late = new Subject<NuxeoDocument>();
+      details.getFullDocument.mockImplementation((uid: string) =>
+        uid === 'first' ? late : of(DOC),
+      );
+      await render('permissions', null, params);
+
+      params.next(convertToParamMap({ uid: 'second' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      late.error({ status: 500 });
+      fixture.detectChanges();
+
+      expect(el().querySelector('nxs-error-state')).toBeNull();
+    });
   });
 });

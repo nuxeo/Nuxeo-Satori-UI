@@ -200,6 +200,15 @@ describe('CollectionsGridComponent', () => {
     expect(el().querySelector('.footnote')?.textContent).toContain('holds references to files');
   });
 
+  it('draws no card until the collections have been read', async () => {
+    collections.getSummaries.mockReturnValue(new Subject());
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    await settle();
+
+    expect(cards()).toHaveLength(0);
+    expect(el().querySelector('nxs-spinner')).not.toBeNull();
+  });
+
   it('tells each collection’s size, and "Shared" only where someone else has access', async () => {
     await render();
 
