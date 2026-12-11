@@ -9,19 +9,22 @@ import {
   PACKAGED_HEADER_ACTIONS,
   SURFACE_RULE_EVALUATORS,
   descriptorLabel,
-  headerActionGroups,
   type ExtensionActionDescriptor,
   type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
 
-import type { NxsToolbarAction } from '@nuxeo/satori-platform/components';
+import {
+  nxsHeaderActionEntries,
+  nxsHeaderActionPressed,
+  type NxsToolbarAction,
+} from '@nuxeo/satori-platform/components';
 
 /**
  * The page header's action sets, for the action bar's stories: the packaged `headerActions` slot,
- * resolved by the real slot and rule registries for a target, then mapped to bar entries as Browse
- * and the Trash map them — groups from `headerActionGroups`, Show details, Favourite and Notify Me
- * as toggles and Show details' icon turned a quarter anticlockwise in Browse, Delete permanently
- * drawn destructive in the Trash.
+ * resolved by the real slot and rule registries for a target, then mapped to bar entries by
+ * `nxsHeaderActionEntries` and `nxsHeaderActionPressed`, the functions Browse and the Trash map them
+ * with — so the groups, the toggles, Show details' rotated icon and Delete permanently's error
+ * colour are the pages' own, not a copy.
  *
  * The rules decide the set, so a change to the packaged entries or their rules changes these
  * stories; each story's play function pins the order it expects, and fails on the change. It is a
@@ -105,49 +108,14 @@ export function headerEntries(
     NO_EXTENSION_SLOT_OVERRIDES,
     context,
   );
-  const groups = new Map<string, string | undefined>();
-  for (const section of [
-    actions.filter((action) => !action.overflow),
-    actions.filter((action) => action.overflow),
-  ]) {
-    const assigned = headerActionGroups(section.map((action) => action.id));
-    section.forEach((action, index) => groups.set(action.id, assigned[index]));
-  }
-  return actions.map((action) => {
-    const group = groups.get(action.id);
-    const pressed = page === 'browse' ? browsePressed(action.id, context, detailsOpen) : undefined;
+  return nxsHeaderActionEntries(actions, (action) => {
+    // The Trash draws no toggles.
+    const pressed =
+      page === 'browse' ? nxsHeaderActionPressed(action.id, context, detailsOpen) : undefined;
     return {
-      id: action.id,
       label: descriptorLabel(action, (key) => key),
-      icon: action.icon,
-      tooltip: action.tooltip ?? null,
       disabled: !rules.evaluate(action.enabledRule, context),
-      overflow: !!action.overflow,
-      ...(group ? { group } : {}),
       ...(pressed === undefined ? {} : { pressed }),
-      ...(page === 'browse' && action.id === 'app.headerActions.showDetails'
-        ? { iconRotation: 270 as const }
-        : {}),
-      ...(page === 'trash' && action.id === 'app.headerActions.deletePermanently'
-        ? { destructive: true }
-        : {}),
     };
   });
-}
-
-function browsePressed(
-  id: string,
-  context: ExtensionRuleContext,
-  detailsOpen: boolean,
-): boolean | undefined {
-  switch (id) {
-    case 'app.headerActions.showDetails':
-      return detailsOpen;
-    case 'app.headerActions.favorite':
-      return context.flags['favorite'] === true;
-    case 'app.headerActions.subscribe':
-      return context.flags['subscribed'] === true;
-    default:
-      return undefined;
-  }
 }

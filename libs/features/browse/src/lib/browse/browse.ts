@@ -48,6 +48,8 @@ import {
   type NxsUpdatePermissionDialogData,
   NxsToastService,
   nxsDocumentName,
+  nxsHeaderActionEntries,
+  nxsHeaderActionPressed,
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
@@ -191,7 +193,6 @@ import {
   descriptorLabel,
   ExtensionActionRegistry,
   ExtensionComponentRegistry,
-  headerActionGroups,
   ExtensionOutletComponent,
   ExtensionRuleContextService,
   type ExtensionActionDescriptor,
@@ -589,36 +590,23 @@ export class BrowseComponent {
 
   /**
    * The header's actions as the action bar renders them: labels translated, enabled rules applied,
-   * groups for the dividers, and the toggles' state.
+   * groups for the dividers, and the toggles' state. The mapping is `nxsHeaderActionEntries`, shared
+   * with the Trash and the action bar's stories; this adds what only Browse knows.
    */
   readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerActionContext();
-    const actions = this.headerActions();
-    const inline = actions.filter((action) => !action.overflow);
-    const overflow = actions.filter((action) => action.overflow);
-    const groups = new Map<string, string | undefined>();
-    for (const section of [inline, overflow]) {
-      const assigned = headerActionGroups(section.map((action) => action.id));
-      section.forEach((action, index) => groups.set(action.id, assigned[index]));
-    }
-    return actions.map((action) => {
+    return nxsHeaderActionEntries(this.headerActions(), (action) => {
       const notCollectable =
         action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
-      const group = groups.get(action.id);
-      const pressed = this.headerActionPressed(action.id, context);
+      const pressed = nxsHeaderActionPressed(action.id, context, this.panelOpen());
       return {
-        id: action.id,
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
-        icon: action.icon,
-        tooltip: notCollectable
-          ? this.translate.instant('browse.header-actions.not-collectable')
-          : (action.tooltip ?? null),
         disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
-        overflow: !!action.overflow,
-        ...(group ? { group } : {}),
+        ...(notCollectable
+          ? { tooltip: this.translate.instant('browse.header-actions.not-collectable') }
+          : {}),
         ...(pressed === undefined ? {} : { pressed }),
-        ...(action.id === 'app.headerActions.showDetails' ? { iconRotation: 270 as const } : {}),
       };
     });
   });
@@ -1194,20 +1182,6 @@ export class BrowseComponent {
   runContextMenuItem(item: NxsMenuAction): void {
     const action = this.contextMenuActions().find((candidate) => candidate.id === item.id);
     if (action) this.runContextMenuAction(action);
-  }
-
-  /** A toggle's state, for the header entries that are toggles; `undefined` for the rest. */
-  private headerActionPressed(id: string, context: ExtensionRuleContext): boolean | undefined {
-    switch (id) {
-      case 'app.headerActions.showDetails':
-        return this.panelOpen();
-      case 'app.headerActions.favorite':
-        return context.flags['favorite'] === true;
-      case 'app.headerActions.subscribe':
-        return context.flags['subscribed'] === true;
-      default:
-        return undefined;
-    }
   }
 
   /** The descriptor behind the header entry chosen, run against the targets. */
