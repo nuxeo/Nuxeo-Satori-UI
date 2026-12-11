@@ -218,6 +218,8 @@ export class CollectionDetailComponent {
    * send the wrong operation to the collection now on screen.
    */
   private collectionGeneration = 0;
+  /** Token of the follow request that owns `actionInProgress`; navigation invalidates it. */
+  private subscribeRequest = 0;
   /** Token of the details save that owns `savingDetails`; navigation invalidates it. */
   private detailsSave = 0;
   /** Token of the lock request that owns `actionInProgress`; navigation invalidates it. */
@@ -328,6 +330,10 @@ export class CollectionDetailComponent {
     // Publishes which page the selection is on, so a registered action's rule can be about it
     // ("only in a collection") without the page knowing the action.
     const ruleContext = this.ruleContext;
+    this.registerHandlers();
+    // The collection in focus, for the rules and handlers of its actions, as a document page does.
+    effect(() => ruleContext.document.set(this.collection()));
+    this.destroyRef.onDestroy(() => ruleContext.document.set(null));
     ruleContext.flags.update((flags) => ({ ...flags, 'page.collection': true }));
     this.destroyRef.onDestroy(() =>
       ruleContext.flags.update(({ 'page.collection': _gone, ...rest }) => rest),
@@ -1079,6 +1085,7 @@ export class CollectionDetailComponent {
       label: descriptorLabel(descriptor, (key) => this.translate.instant(key)),
       icon: descriptor.icon,
       overflow: descriptor.overflow ?? false,
+      disabled: !this.extensions.evaluateRule(descriptor.enabledRule, this.ruleContext.context()),
       group: COLLECTION_ACTION_GROUPS[descriptor.id],
     };
   }
@@ -1094,48 +1101,33 @@ export class CollectionDetailComponent {
       // Satori's `thumbnails` turned a quarter anticlockwise, as the design draws Show details.
       iconRotation: 270,
       pressed: open,
-      overflow: false,
       group: 'panel',
     };
   }
 
   /**
-   * Runs the entry the action bar reports. Never called for a disabled one. An action the page has
-   * no handler for is one a manifest added, and goes to the registry's handler for its id.
+   * Runs the entry the action bar reports, through the registry, so a handler a customer registered
+   * for the action's id answers ahead of this page's own. Never called for a disabled entry.
    */
   runToolbarEntry(entry: NxsToolbarAction): void {
     const descriptor = this.collectionActions().find((item) => item.id === entry.id);
-    switch (descriptor?.action ?? entry.id) {
-      case COLLECTION_ACTIONS.edit:
-        this.openDetailsForEdit();
-        break;
-      case COLLECTION_ACTIONS.details:
-        this.detailsOpen.update((open) => !open);
-        break;
-      case COLLECTION_ACTIONS.notify:
-        this.toggleSubscription();
-        break;
-      case COLLECTION_ACTIONS.permissions:
-        this.openScreen('permissions');
-        break;
-      case COLLECTION_ACTIONS.history:
-        this.openScreen('history');
-        break;
-      case COLLECTION_ACTIONS.lock:
-        this.toggleLock();
-        break;
-      case COLLECTION_ACTIONS.export:
-        this.exportCollection();
-        break;
-      case COLLECTION_ACTIONS.delete:
-        this.deleteCollection();
-        break;
-      case COLLECTION_ACTIONS.openLocation:
-        this.openSelectedLocation();
-        break;
-      default:
-        if (descriptor) this.actionRegistry.execute(descriptor, this.ruleContext.context());
-    }
+    if (descriptor) this.actionRegistry.execute(descriptor, this.ruleContext.context());
+  }
+
+  /** What this page does for each of its own actions; a customer's handler for an id outranks it. */
+  private registerHandlers(): void {
+    const registration = this.actionRegistry.registerPackaged({
+      [COLLECTION_ACTIONS.edit]: { execute: () => this.openDetailsForEdit() },
+      [COLLECTION_ACTIONS.details]: { execute: () => this.detailsOpen.update((open) => !open) },
+      [COLLECTION_ACTIONS.notify]: { execute: () => this.toggleSubscription() },
+      [COLLECTION_ACTIONS.permissions]: { execute: () => this.openScreen('permissions') },
+      [COLLECTION_ACTIONS.history]: { execute: () => this.openScreen('history') },
+      [COLLECTION_ACTIONS.lock]: { execute: () => this.toggleLock() },
+      [COLLECTION_ACTIONS.export]: { execute: () => this.exportCollection() },
+      [COLLECTION_ACTIONS.delete]: { execute: () => this.deleteCollection() },
+      [COLLECTION_ACTIONS.openLocation]: { execute: () => this.openSelectedLocation() },
+    });
+    this.destroyRef.onDestroy(() => registration.unregister());
   }
 
   // --- Actions ---
@@ -1251,7 +1243,10 @@ export class CollectionDetailComponent {
    */
   private releaseLockRequest(): void {
     this.lockRequest += 1;
-    if (this.actionInProgress() === 'lock') this.actionInProgress.set(null);
+    this.subscribeRequest += 1;
+    if (this.actionInProgress() === 'lock' || this.actionInProgress() === 'subscribe') {
+      this.actionInProgress.set(null);
+    }
   }
 
   /** "Locked by {owner} on {date}", or null while unlocked. */
@@ -1285,10 +1280,12 @@ export class CollectionDetailComponent {
     const wasSub = this.isSubscribed();
     const name = this.collection()?.title ?? '';
     this.actionInProgress.set('subscribe');
+    const request = ++this.subscribeRequest;
     const op = wasSub ? this.detailService.unsubscribe(uid) : this.detailService.subscribe(uid);
 
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        if (request !== this.subscribeRequest) return;
         this.actionInProgress.set(null);
         if (uid !== this.collectionUid) return;
         this.isSubscribed.set(!wasSub);
@@ -1305,6 +1302,7 @@ export class CollectionDetailComponent {
         }
       },
       error: () => {
+        if (request !== this.subscribeRequest) return;
         this.actionInProgress.set(null);
         this.toast.error(this.translate.instant('browse.message.action-failed'));
       },

@@ -170,6 +170,7 @@ export class CollectionsGridComponent {
 
   constructor() {
     bindPageHeader({ actions: this.headerActions });
+    this.registerHandlers();
     this.load();
     this.translate.onLangChange
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -184,7 +185,10 @@ export class CollectionsGridComponent {
       .getSummaries()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (summaries) => this.loaded.set(summaries),
+        // Without what was just deleted: the index may still list it, and the note about it will
+        // lapse before this list is read again.
+        next: (summaries) =>
+          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid))),
         error: (error: unknown) => this.error.set(nxsErrorStatus(error)),
       });
   }
@@ -212,40 +216,41 @@ export class CollectionsGridComponent {
         id: descriptor.id,
         label: descriptorLabel(descriptor, (key) => this.translate.instant(key)),
         icon: descriptor.icon,
+        disabled: !this.extensions.evaluateRule(descriptor.enabledRule, context),
         group: CARD_MENU_GROUPS[descriptor.id] ?? 'view',
       }));
   }
 
+  /** Runs a menu entry through the registry, so a customer's handler for its id answers first. */
   protected runCardAction(action: NxsMenuAction, summary: CollectionSummary): void {
     const context = { ...this.ruleContext.context(), document: summary.doc };
     const descriptor = this.extensions
       .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS['collection-card-menu'], context)
       .find((item) => item.id === action.id);
-    switch (descriptor?.action ?? action.id) {
-      case COLLECTION_CARD_ACTIONS.open:
-        this.openCollection(summary.uid);
-        break;
-      case COLLECTION_CARD_ACTIONS.permissions:
-      case COLLECTION_CARD_ACTIONS.history:
-        // `from=card` sends Back to this grid rather than to the collection.
-        void this.router.navigate(
-          [
-            '/collections',
-            summary.uid,
-            (descriptor?.action ?? action.id) === COLLECTION_CARD_ACTIONS.history
-              ? 'history'
-              : 'permissions',
-          ],
-          { queryParams: { from: 'card' } },
-        );
-        break;
-      case COLLECTION_CARD_ACTIONS.delete:
-        this.deleteCollection(summary);
-        break;
-      default:
-        // An entry a manifest added: the registry has its handler.
-        if (descriptor) this.actionRegistry.execute(descriptor, context);
-    }
+    if (descriptor) this.actionRegistry.execute(descriptor, context);
+  }
+
+  /** What the grid does for each card entry, for the collection the entry was chosen on. */
+  private registerHandlers(): void {
+    const onCard = (fn: (summary: CollectionSummary) => void) => ({
+      execute: (context: { readonly document: { readonly uid: string } | null }): void => {
+        const summary = this.loaded()?.find((item) => item.uid === context.document?.uid);
+        if (summary) fn(summary);
+      },
+    });
+    // `from=card` sends Back to this grid rather than to the collection.
+    const screen = (summary: CollectionSummary, name: 'permissions' | 'history'): void => {
+      void this.router.navigate(['/collections', summary.uid, name], {
+        queryParams: { from: 'card' },
+      });
+    };
+    const registration = this.actionRegistry.registerPackaged({
+      [COLLECTION_CARD_ACTIONS.open]: onCard((summary) => this.openCollection(summary.uid)),
+      [COLLECTION_CARD_ACTIONS.permissions]: onCard((summary) => screen(summary, 'permissions')),
+      [COLLECTION_CARD_ACTIONS.history]: onCard((summary) => screen(summary, 'history')),
+      [COLLECTION_CARD_ACTIONS.delete]: onCard((summary) => this.deleteCollection(summary)),
+    });
+    this.destroyRef.onDestroy(() => registration.unregister());
   }
 
   protected createCollection(): void {

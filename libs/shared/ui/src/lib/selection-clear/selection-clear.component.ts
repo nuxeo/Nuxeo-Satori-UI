@@ -15,16 +15,7 @@ import { SelectionMessageService, SelectionService } from '@nuxeo/satori-platfor
   selector: 'lib-selection-clear',
   standalone: true,
   imports: [MatButtonModule, TranslatePipe],
-  template: `
-    @if (selection.selectedCount() > 0) {
-      @if (shown(); as text) {
-        <span class="selection-clear__message" role="status">{{ text }}</span>
-      }
-      <button mat-button type="button" class="selection-clear__button" (click)="selection.clear()">
-        {{ 'shared-ui.selection-topbar.clear' | translate }}
-      </button>
-    }
-  `,
+  templateUrl: './selection-clear.component.html',
   styles: `
     :host {
       display: inline-flex;

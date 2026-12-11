@@ -6010,11 +6010,11 @@ class CollectionDetailsComponent {
     readonly saved: import("@angular/core").OutputEmitterRef<Record<string, unknown>>;
     readonly closed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly icon: string;
-    protected description: string;
-    protected nature: string | null;
-    protected subjects: string[];
-    protected coverage: string | null;
-    protected expires: Date | null;
+    protected readonly description: import("@angular/core").WritableSignal<string>;
+    protected readonly nature: import("@angular/core").WritableSignal<string | null>;
+    protected readonly subjects: import("@angular/core").WritableSignal<string[]>;
+    protected readonly coverage: import("@angular/core").WritableSignal<string | null>;
+    protected readonly expires: import("@angular/core").WritableSignal<Date | null>;
     protected readonly props: import("@angular/core").Signal<Record<string, unknown>>;
     protected readonly owner: import("@angular/core").Signal<string>;
     protected readonly ownerIsYou: import("@angular/core").Signal<boolean>;
@@ -6415,7 +6415,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<3 | 2 | 4>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
@@ -6814,7 +6814,7 @@ class WidgetContainerComponent {
     readonly title: import("@angular/core").InputSignal<string>;
     readonly icon: import("@angular/core").InputSignal<string | undefined>;
     readonly iconColor: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<3 | 2>;
     static ɵfac: i0.ɵɵFactoryDeclaration<WidgetContainerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<WidgetContainerComponent, "lib-widget-container", never, {
     "title": {

@@ -18,12 +18,7 @@ import { MatIconModule } from '@angular/material/icon';
   selector: 'lib-field-error',
   standalone: true,
   imports: [MatIconModule],
-  template: `
-    @if (message()) {
-      <mat-icon class="field-error__icon" svgIcon="error" aria-hidden="true" />
-      <span class="field-error__text" role="alert">{{ message() }}</span>
-    }
-  `,
+  templateUrl: './field-error.component.html',
   styles: `
     :host {
       display: flex;

@@ -30,6 +30,7 @@ class PanelStub {
 @Component({ selector: 'nxs-document-history', standalone: true, template: 'history' })
 class HistoryStub {
   readonly documentUid = input.required<string>();
+  readonly headingLevel = input<number>(3);
 }
 @Component({ selector: 'lib-external-shares', standalone: true, template: 'shares' })
 class SharesStub {

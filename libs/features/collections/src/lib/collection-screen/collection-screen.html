@@ -15,7 +15,12 @@
   } @else if (collection(); as current) {
     @if (kind() === 'history') {
       <!-- The history draws its own cards: the filters, then the table. -->
-      <nxs-document-history class="history" variant="screen" [documentUid]="current.uid" />
+      <nxs-document-history
+        class="history"
+        variant="screen"
+        [documentUid]="current.uid"
+        [headingLevel]="2"
+      />
     } @else {
       <div class="card">
         <!-- Local and inherited entries: the nxs- panel, by its registered ID so a customer library

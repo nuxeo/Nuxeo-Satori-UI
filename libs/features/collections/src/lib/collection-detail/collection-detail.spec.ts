@@ -1,5 +1,7 @@
 import {
   EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionRuleContextService,
   PACKAGED_COLLECTION_ACTIONS,
   PACKAGED_COLLECTION_CARD_ACTIONS,
   provideSatoriExtensions,
@@ -725,6 +727,50 @@ describe('CollectionDetailComponent', () => {
 
       toast.show.mock.calls[0][1].action.run();
       expect(mockDetailService.subscribe).toHaveBeenCalledWith('collection-1');
+    });
+  });
+
+  describe('the collection as the rules and handlers see it', () => {
+    it('publishes the collection in focus, and withdraws it with the page', () => {
+      const context = TestBed.inject(ExtensionRuleContextService);
+      component.collection.set(mockCollection);
+      TestBed.tick();
+      expect(context.document()?.uid).toBe(mockCollection.uid);
+
+      fixture.destroy();
+      expect(context.document()).toBeNull();
+    });
+
+    it('lets a handler a customer registered answer ahead of the page’s own', () => {
+      const mine = vi.fn();
+      TestBed.inject(ExtensionActionRegistry).register({
+        'app.collectionActions.export': { execute: mine },
+      });
+      const exportSpy = vi.spyOn(component, 'exportCollection');
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+
+      component.runToolbarEntry({ id: 'app.collectionActions.export', label: 'Export' });
+
+      expect(mine).toHaveBeenCalled();
+      expect(exportSpy).not.toHaveBeenCalled();
+    });
+
+    it('ignores a follow answer for a visit that has ended', () => {
+      const late = new Subject<undefined>();
+      mockDetailService.subscribe.mockReturnValueOnce(late);
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.isSubscribed.set(false);
+      component.toggleSubscription();
+      expect(component.actionInProgress()).toBe('subscribe');
+
+      component['releaseLockRequest']();
+      component['collectionUid'] = 'collection-2';
+      late.next(undefined);
+
+      expect(component.actionInProgress()).toBeNull();
+      expect(component.isSubscribed()).toBe(false);
     });
   });
 

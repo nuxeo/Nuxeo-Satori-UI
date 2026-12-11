@@ -91,11 +91,11 @@ export class CollectionDetailsComponent {
   private readonly form = viewChild<NgForm>('form');
   private readonly firstField = viewChild<ElementRef<HTMLTextAreaElement>>('firstField');
 
-  protected description = '';
-  protected nature: string | null = null;
-  protected subjects: string[] = [];
-  protected coverage: string | null = null;
-  protected expires: Date | null = null;
+  protected readonly description = signal('');
+  protected readonly nature = signal<string | null>(null);
+  protected readonly subjects = signal<string[]>([]);
+  protected readonly coverage = signal<string | null>(null);
+  protected readonly expires = signal<Date | null>(null);
   /** The instant `dc:expired` was read as, so an untouched day is written back unmoved. */
   private storedExpiry: string | null = null;
 
@@ -140,20 +140,20 @@ export class CollectionDetailsComponent {
 
   private load(): void {
     const props = this.props();
-    this.description = (props['dc:description'] as string | undefined) ?? '';
-    this.nature = (props['dc:nature'] as string | undefined) ?? null;
-    this.subjects = [...((props['dc:subjects'] as string[] | undefined) ?? [])];
-    this.coverage = (props['dc:coverage'] as string | undefined) ?? null;
+    this.description.set((props['dc:description'] as string | undefined) ?? '');
+    this.nature.set((props['dc:nature'] as string | undefined) ?? null);
+    this.subjects.set([...((props['dc:subjects'] as string[] | undefined) ?? [])]);
+    this.coverage.set((props['dc:coverage'] as string | undefined) ?? null);
     // The UTC day the stored instant names, not its local day (NXSAT-727).
     this.storedExpiry = (props['dc:expired'] as string | null | undefined) ?? null;
-    this.expires = calendarDayOf(this.storedExpiry);
+    this.expires.set(calendarDayOf(this.storedExpiry));
   }
 
   protected canSave(): boolean {
     return (
       !this.saving() &&
       !this.form()?.invalid &&
-      (!this.expires || !Number.isNaN(this.expires.getTime()))
+      (!this.expires() || !Number.isNaN(this.expires()?.getTime()))
     );
   }
 
@@ -168,13 +168,13 @@ export class CollectionDetailsComponent {
   protected save(): void {
     if (!this.canSave()) return;
     this.saved.emit({
-      'dc:description': this.description.trim() || null,
-      'dc:nature': this.nature || null,
-      'dc:subjects': this.subjects,
-      'dc:coverage': this.coverage || null,
+      'dc:description': this.description().trim() || null,
+      'dc:nature': this.nature() || null,
+      'dc:subjects': this.subjects(),
+      'dc:coverage': this.coverage() || null,
       // The picked day at UTC midnight, so the stored instant does not depend on the editor's zone,
       // but the instant the read returned when the day was not touched (NXSAT-727).
-      'dc:expired': instantToWrite(this.expires, this.storedExpiry),
+      'dc:expired': instantToWrite(this.expires(), this.storedExpiry),
     });
   }
 }

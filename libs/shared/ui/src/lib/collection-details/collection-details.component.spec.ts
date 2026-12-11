@@ -257,7 +257,9 @@ describe('CollectionDetailsComponent', () => {
       await render({ editing: true });
       const saved = vi.fn();
       fixture.componentInstance.saved.subscribe(saved);
-      (fixture.componentInstance as unknown as { expires: Date }).expires = new Date('not a date');
+      (fixture.componentInstance as unknown as { expires: { set(value: Date): void } }).expires.set(
+        new Date('not a date'),
+      );
       fixture.detectChanges();
 
       button('Save')?.click();
