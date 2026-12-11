@@ -311,6 +311,61 @@ sat-platform-nav #sat-platform-nav-title-icon svg.sat-platform-nav-title-icon {
 }
 
 /*
+ * The Hyland mark is the collapse/expand toggle. As in the prototype, three lines replace it on hover
+ * or keyboard focus so the control reads as a menu toggle. The lines are a mask painted in the mark's
+ * own colour, so no second icon element is needed inside the vendor button.
+ */
+/* stylelint-disable @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+sat-platform-nav #sat-platform-nav-title-icon {
+  svg.sat-platform-nav-title-icon {
+    transition:
+      opacity 180ms ease,
+      transform 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-start: 8px;
+    width: 24px;
+    height: 24px;
+    background-color: var(--sat-platform-nav-on-background, var(--mat-sys-on-primary));
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='4' y1='6' x2='20' y2='6'/%3E%3Cline x1='4' y1='12' x2='20' y2='12'/%3E%3Cline x1='4' y1='18' x2='20' y2='18'/%3E%3C/svg%3E")
+      center / 24px 24px no-repeat;
+    opacity: 0;
+    transform: scale(0.85);
+    transition:
+      opacity 180ms ease,
+      transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    pointer-events: none;
+  }
+
+  &:hover,
+  &:focus-visible {
+    svg.sat-platform-nav-title-icon {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+
+    &::after {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  sat-platform-nav #sat-platform-nav-title-icon {
+    svg.sat-platform-nav-title-icon,
+    &::after {
+      transition: none;
+    }
+  }
+}
+/* stylelint-enable @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+
+/*
  * Sidebar user profile control — NXENG-889 (IBM 2877563335).
  *
  * Same IBM `style_focus_visible` / `:focus`-only lookup as the expand toggle above. The

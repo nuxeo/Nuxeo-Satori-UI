@@ -198,6 +198,39 @@ export default async function run(page, h) {
     !!railAlign && Math.abs(railAlign.logo - railAlign.icon) <= 1,
     JSON.stringify(railAlign),
   );
+  // The prototype swaps the Hyland mark for three lines on hover. Measured with real pointer
+  // movement; a toggle that only ever shows the mark leaves the burger at opacity 0.
+  const toggleOpacity = () =>
+    page.evaluate(() => {
+      const button = document.querySelector('#sat-platform-nav-title-icon');
+      const mark = button.querySelector('svg.sat-platform-nav-title-icon');
+      return {
+        mark: Number(getComputedStyle(mark).opacity),
+        lines: Number(getComputedStyle(button, '::after').opacity),
+      };
+    });
+  const toggleIdle = await toggleOpacity();
+  await page.locator('#sat-platform-nav-title-icon').hover();
+  await page.waitForTimeout(500);
+  const toggleHover = await toggleOpacity();
+  await page.mouse.move(700, 500);
+  await page.waitForTimeout(500);
+  const toggleAway = await toggleOpacity();
+  h.check(
+    'the rail logo shows the Hyland mark at rest',
+    toggleIdle.mark === 1 && toggleIdle.lines === 0,
+    JSON.stringify(toggleIdle),
+  );
+  h.check(
+    'hovering the rail logo swaps the mark for three lines, as in the prototype',
+    toggleHover.mark === 0 && toggleHover.lines === 1,
+    JSON.stringify(toggleHover),
+  );
+  h.check(
+    'moving away restores the Hyland mark',
+    toggleAway.mark === 1 && toggleAway.lines === 0,
+    JSON.stringify(toggleAway),
+  );
   // Sidebar size matches the prototype: 24px icons, 56px collapsed rail, 288px expanded.
   const railSize = async () =>
     page.evaluate(() => {
