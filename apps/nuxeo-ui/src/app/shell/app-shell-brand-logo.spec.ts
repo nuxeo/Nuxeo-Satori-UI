@@ -110,6 +110,9 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
    */
   describe('the navigation title', () => {
     function navigationTitle(): string | undefined {
+      // No `whenStable()`: the testing HTTP backend keeps requests pending until `afterEach`, so
+      // waiting for stability hangs. The title is written after render, so two passes settle it.
+      fixture.detectChanges();
       fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement)
         .querySelector('h2.sat-platform-nav-title')
@@ -118,14 +121,12 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
 
     it('shows the configured application title', async () => {
       await headerWithBootstrap({ branding: { applicationTitle: 'Acme Insurance' } });
-      await fixture.whenStable();
 
       expect(navigationTitle()).toBe('Acme Insurance');
     });
 
     it('shows the default product name, not the vendor literal, when none is configured', async () => {
       await headerWithBootstrap({});
-      await fixture.whenStable();
 
       expect(navigationTitle()).toBe('Hyland Nuxeo');
     });
