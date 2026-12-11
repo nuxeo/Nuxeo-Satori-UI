@@ -774,6 +774,36 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('a late Undo answer', () => {
+    it('does not overwrite state set by a newer lock or follow request', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+      const lateLock = new Subject<NuxeoDocument | undefined>();
+      const lateFollow = new Subject<undefined>();
+
+      component.isLocked.set(false);
+      component.toggleLock();
+      mockDetailService.unlockDocument.mockReturnValueOnce(lateLock);
+      toast.show.mock.calls[0][1].action.run();
+      component.isSubscribed.set(false);
+      component.toggleSubscription();
+      mockDetailService.unsubscribe.mockReturnValueOnce(lateFollow);
+      toast.show.mock.calls[1][1].action.run();
+
+      // Newer requests (here, a move to another collection and back) replace both.
+      component['releaseLockRequest']();
+      component.isLocked.set(true);
+      component.isSubscribed.set(true);
+      lateLock.next(undefined);
+      lateFollow.next(undefined);
+
+      expect(component.isLocked()).toBe(true);
+      expect(component.isSubscribed()).toBe(true);
+    });
+  });
+
   describe('Undo after moving to another collection', () => {
     beforeEach(() => {
       component.collection.set(mockCollection);

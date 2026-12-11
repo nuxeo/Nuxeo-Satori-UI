@@ -24,7 +24,7 @@ import { MatIconModule } from '@angular/material/icon';
       display: flex;
       align-items: flex-start;
       gap: 4px;
-      // Room for one line, so an error appearing does not move what is under it.
+      /* Room for one line, so an error appearing does not move what is under it. */
       min-height: 20px;
       margin: 4px 16px 0;
       color: var(--mat-sys-error);

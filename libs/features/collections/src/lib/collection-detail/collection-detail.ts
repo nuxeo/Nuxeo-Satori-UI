@@ -1223,9 +1223,11 @@ export class CollectionDetailComponent {
     const op = wasLocked
       ? this.detailService.lockDocument(uid)
       : this.detailService.unlockDocument(uid);
+    // Owns the lock state until a newer lock request or a move to another collection replaces it.
+    const request = ++this.lockRequest;
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (updated) => {
-        if (uid !== this.collectionUid) return;
+        if (request !== this.lockRequest || uid !== this.collectionUid) return;
         this.isLocked.set(wasLocked);
         this.lockOwner.set(
           wasLocked ? (updated?.lockOwner ?? this.currentUsername() ?? null) : null,
@@ -1312,9 +1314,12 @@ export class CollectionDetailComponent {
   /** Undo for Follow/Unfollow, bound to the collection it was done to, as `restoreLock` is. */
   private restoreSubscription(uid: string, wasSub: boolean): void {
     const op = wasSub ? this.detailService.subscribe(uid) : this.detailService.unsubscribe(uid);
+    const request = ++this.subscribeRequest;
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        if (uid === this.collectionUid) this.isSubscribed.set(wasSub);
+        if (request === this.subscribeRequest && uid === this.collectionUid) {
+          this.isSubscribed.set(wasSub);
+        }
       },
       error: () => this.toast.error(this.translate.instant('browse.message.action-failed')),
     });
