@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { MISSING_FILE_ICON, docTypeIcon, fileExtensionIcon } from './doc-type-icons';
+import {
+  MISSING_FILE_ICON,
+  docTypeIcon,
+  documentFileIcon,
+  fileExtensionIcon,
+} from './doc-type-icons';
 
 describe('fileExtensionIcon', () => {
   it.each([
@@ -66,5 +71,49 @@ describe('fileExtensionIcon', () => {
     expect(fileExtensionIcon(null)).toBeNull();
     expect(fileExtensionIcon(undefined)).toBeNull();
     expect(docTypeIcon('File')).toBe('page');
+  });
+});
+
+describe('documentFileIcon', () => {
+  it('goes by the file’s own name for a file, as a picture, a video or a PDF is drawn', () => {
+    expect(documentFileIcon({ type: 'File', title: 'Contract.pdf' })).toEqual({
+      icon: 'pdf',
+      missing: false,
+    });
+    expect(
+      documentFileIcon({
+        type: 'File',
+        title: 'Shot',
+        properties: { 'file:content': { name: 'shot.PNG' } },
+      }),
+    ).toEqual({ icon: 'image', missing: false });
+    expect(documentFileIcon({ type: 'Video', title: 'Reveal.mp4' }).icon).toBe('video');
+  });
+
+  it('prefers the file’s name over a title with no extension', () => {
+    const doc = {
+      type: 'File',
+      title: 'Quarterly numbers',
+      properties: { 'file:content': { name: 'q3.xlsx' } },
+    };
+    expect(documentFileIcon(doc).icon).toBe('excel');
+  });
+
+  it('uses the document type’s own icon for a note, a collection and the like', () => {
+    expect(documentFileIcon({ type: 'Note', title: 'Readme.pdf' })).toEqual({
+      icon: 'notepad',
+      missing: false,
+    });
+  });
+
+  it('falls back to the type’s icon with no extension, and says when Satori has no icon for it', () => {
+    expect(documentFileIcon({ type: 'File', title: 'Loose' })).toEqual({
+      icon: 'page',
+      missing: false,
+    });
+    expect(documentFileIcon({ type: 'File', title: 'Odd.xyz' })).toEqual({
+      icon: 'page',
+      missing: true,
+    });
   });
 });

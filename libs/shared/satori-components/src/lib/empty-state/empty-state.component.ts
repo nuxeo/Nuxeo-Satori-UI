@@ -46,6 +46,8 @@ export class NxsEmptyStateComponent implements NxsEmptyStateInputs {
   readonly message = input('');
   /** An optional Material icon ligature. Decorative, so hidden from assistive technology. */
   readonly icon = input('');
+  /** A Satori illustration, which this implementation does not draw: the icon stands in for it. */
+  readonly illustration = input('');
   /**
    * Buttons rendered under the message, such as "Create folder" — the alternative to projecting
    * them as content, and the only way a host rendering the ID can pass them, since the outlet

@@ -98,17 +98,78 @@
 }
 
 .nxs-permissions-panel__section-title {
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
 }
 
 .nxs-permissions-panel__empty {
-  margin: 0;
+  margin: 8px 0;
   color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+  text-align: center;
 }
 
+// The note under a heading (prototype .sub-note): a 4px bar in the important colour, 14px/20px.
+.nxs-permissions-panel__note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-inline-start: 4px solid var(--mat-sys-error);
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+// The tables (prototype .sub-table): a 48px header row on the low surface in 12px/500 with 0.4px of
+// tracking, then 52px rows of 14px text, each cell padded 0 16px and each row ruled by the
+// outline-variant line.
 .nxs-permissions-panel__table {
   width: 100%;
+  --mat-table-background-color: transparent;
+  --mat-table-header-container-height: 48px;
+  --mat-table-row-item-container-height: 52px;
+
+  th.mat-mdc-header-cell {
+    padding: 0 16px;
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+    line-height: 16px;
+  }
+
+  td.mat-mdc-cell {
+    padding: 0 16px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    color: var(--mat-sys-on-surface);
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+
+// As a full screen's content (the design's Permissions screen): no panel padding, and the sections
+// are told apart by a rule above each but the first rather than by a gap.
+:host(.nxs-permissions-panel--screen) {
+  gap: 0;
+  padding: 0;
+
+  .nxs-permissions-panel__section {
+    gap: 0;
+    padding: 8px 0 16px;
+  }
+
+  .nxs-permissions-panel__section + .nxs-permissions-panel__section {
+    padding-top: 16px;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  .nxs-permissions-panel__section-header {
+    min-height: 40px;
+    margin-block-end: 8px;
+  }
 }
 
 .nxs-permissions-panel__select {

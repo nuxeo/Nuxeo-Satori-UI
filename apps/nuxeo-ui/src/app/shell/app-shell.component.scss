@@ -736,6 +736,19 @@ $ai-radius: 14px;
   min-width: 0;
 }
 
+// A page's own actions (New collection, Add items, a collection's icons), 8px apart, before the
+// shell's own controls. They give way to the search while it is open, as the design's do.
+.app-shell-page-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-expanded .app-shell-page-actions {
+  display: none;
+}
+
 .nav-group-divider {
   margin: 12px 16px;
   border: 0;
@@ -871,6 +884,37 @@ $ai-radius: 14px;
       width: calc(100% - 32px);
       max-width: none;
       transform: translateY(-50%);
+    }
+  }
+
+  // A page's actions (Add items, the collection's icons) take a row of their own under the search,
+  // at the end, rather than sitting over the title, which has the width up to the settings button.
+  sat-app-header.has-page-title.has-page-actions:not(.search-expanded) {
+    min-height: 168px;
+
+    .app-shell-page-actions {
+      position: absolute;
+      inset-inline: 16px;
+      top: 116px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+  }
+}
+
+// A page with actions but no title of its own (the Collections grid, with New collection): on a
+// phone the search takes the header's row, so the actions get a row under it, at the end, instead of
+// sitting under the search field where they cannot be reached.
+@container shell-workspace (max-width: 700px) {
+  sat-app-header.has-page-actions:not(.has-page-title):not(.search-expanded) {
+    min-height: 112px;
+
+    .app-shell-page-actions {
+      position: absolute;
+      inset-inline: 16px;
+      top: 64px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
   }
 }

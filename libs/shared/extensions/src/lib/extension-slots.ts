@@ -52,6 +52,10 @@ export const EXTENSION_SLOTS = {
   headerActions: 'headerActions',
   /** Actions over a multi-document selection. */
   'bulk-actions': 'bulk-actions',
+  /** The collection page's header actions: Edit, Notify me, Show details, Permissions, Delete… */
+  'collection-actions': 'collection-actions',
+  /** The menu on each collection card of the landing grid, acting on that card's collection. */
+  'collection-card-menu': 'collection-card-menu',
   /** Document-detail tab children. */
   tabs: 'tabs',
   /** Document list column descriptors. */

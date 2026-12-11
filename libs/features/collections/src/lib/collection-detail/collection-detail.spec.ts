@@ -1,3 +1,11 @@
+import {
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionRuleContextService,
+  PACKAGED_COLLECTION_ACTIONS,
+  PACKAGED_COLLECTION_CARD_ACTIONS,
+  provideSatoriExtensions,
+} from '@nuxeo/satori-platform/extensions';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -14,28 +22,18 @@ import { Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 
-import { PageEvent } from '@angular/material/paginator';
-import { Sort } from '@angular/material/sort';
-
 import {
-  type AuditEntry,
   CollectionService,
   CURRENT_USERNAME,
   DocumentDetailService,
   DirectoryService,
-  type NuxeoAce,
   SelectionService,
   BrowseContextService,
   NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { CollectionDetailComponent } from './collection-detail';
-import {
-  NxsDeletePermissionDialogComponent,
-  NxsShareExternalDialogComponent,
-  NxsToastService,
-  NxsUpdatePermissionDialogComponent,
-} from '@nuxeo/satori-platform/components';
+import { NxsToastService } from '@nuxeo/satori-platform/components';
 
 const TEST_USERNAME = 'jdoe';
 
@@ -69,6 +67,7 @@ const mockCollectionService = {
   removeMembers: vi.fn((): Observable<void> => of(undefined)),
   updateProperties: vi.fn((): Observable<NuxeoDocument> => of({} as NuxeoDocument)),
   changes: () => new Map<string, number>(),
+  recordRemoval: vi.fn(),
 };
 
 const mockDetailService = {
@@ -173,21 +172,6 @@ function docWith(overrides: Partial<NuxeoDocument>): NuxeoDocument {
   return { ...mockCollection, ...overrides };
 }
 
-function aceWith(overrides: Partial<NuxeoAce> = {}): NuxeoAce {
-  return {
-    id: 'ace-1',
-    username: 'jdoe',
-    permission: 'ReadWrite',
-    granted: true,
-    creator: 'admin',
-    begin: null,
-    end: null,
-    status: 'effective',
-    externalUser: false,
-    ...overrides,
-  };
-}
-
 describe('CollectionDetailComponent', () => {
   let component: CollectionDetailComponent;
   let fixture: ComponentFixture<CollectionDetailComponent>;
@@ -241,6 +225,13 @@ describe('CollectionDetailComponent', () => {
       imports: [testTranslateModule(), testTranslateModule(), CollectionDetailComponent],
       providers: [
         provideZonelessChangeDetection(),
+        // The packaged collection actions, as the app registers them.
+        provideSatoriExtensions(() => ({
+          slots: {
+            [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
+            [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
+          },
+        })),
         provideRouter([], withDisabledInitialNavigation()),
         {
           provide: ActivatedRoute,
@@ -256,7 +247,10 @@ describe('CollectionDetailComponent', () => {
         { provide: DirectoryService, useValue: mockDirectoryService },
         {
           provide: AppConfigService,
-          useValue: { featureToggle: (_id: string, fallback: boolean) => fallback },
+          useValue: {
+            featureToggle: (_id: string, fallback: boolean) => fallback,
+            manifest: () => ({ extensionLayers: [] }),
+          },
         },
         { provide: MatDialog, useValue: mockDialog },
       ],
@@ -308,59 +302,6 @@ describe('CollectionDetailComponent', () => {
       // Second call with same path should return cached result
       const secondCall = component.breadcrumbItems();
       expect(firstCall).toBe(secondCall); // Same reference = cache hit
-    });
-
-    it('should compute externalAces', () => {
-      const colWithExternal = docWith({
-        contextParameters: {
-          acls: [
-            {
-              name: 'local',
-              aces: [
-                {
-                  id: 'ace-external',
-                  username: 'external@example.com',
-                  permission: 'Read',
-                  granted: true,
-                  creator: 'admin',
-                  begin: null,
-                  end: null,
-                  status: 'effective',
-                  externalUser: true,
-                },
-              ],
-            },
-          ],
-        },
-      });
-      component.collection.set(colWithExternal);
-      const aces = component.externalAces();
-      expect(aces.map((a) => [a.id, a.aclName])).toEqual([['ace-external', 'local']]);
-    });
-
-    it('lists only the collection’s own pending and effective shares, as Web UI', () => {
-      const share = (id: string, status: NuxeoAce['status']): NuxeoAce => ({
-        id,
-        username: `transient/${id}@example.com`,
-        permission: 'Read',
-        granted: true,
-        creator: 'admin',
-        begin: null,
-        end: '2030-01-01T00:00:00.000Z',
-        status,
-        externalUser: true,
-      });
-      component.collection.set(
-        docWith({
-          contextParameters: {
-            acls: [
-              { name: 'local', aces: [share('pending', 'pending'), share('archived', 'archived')] },
-              { name: 'inherited', aces: [share('parent', 'effective')] },
-            ],
-          },
-        }),
-      );
-      expect(component.externalAces().map((a) => a.id)).toEqual(['pending']);
     });
 
     it('should check if collection is in clipboard', () => {
@@ -724,6 +665,319 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('messages with Undo', () => {
+    beforeEach(() => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+    });
+
+    it('says the collection is locked, naming it, and Undo unlocks it without a second message', () => {
+      component.isLocked.set(false);
+      mockDetailService.lockDocument.mockReturnValue(of(undefined));
+      mockDetailService.unlockDocument.mockReturnValue(of(undefined));
+
+      component.toggleLock();
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('“Test Collection” is locked. Only you can change it.');
+      expect(options.action.label).toBe('Undo');
+
+      options.action.run();
+      expect(mockDetailService.unlockDocument).toHaveBeenCalledWith('collection-1');
+      expect(component.isLocked()).toBe(false);
+      expect(toast.show).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the collection is unlocked, and Undo locks it again', () => {
+      component.isLocked.set(true);
+      mockDetailService.unlockDocument.mockReturnValue(of(undefined));
+      mockDetailService.lockDocument.mockReturnValue(of(undefined));
+
+      component.toggleLock();
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('“Test Collection” is unlocked.');
+
+      options.action.run();
+      expect(mockDetailService.lockDocument).toHaveBeenCalledWith('collection-1');
+    });
+
+    it('says the person is following it, and Undo stops it', () => {
+      component.isSubscribed.set(false);
+      mockDetailService.subscribe.mockReturnValue(of(undefined));
+      mockDetailService.unsubscribe.mockReturnValue(of(undefined));
+
+      component.toggleSubscription();
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('You are now following “Test Collection”.');
+
+      options.action.run();
+      expect(mockDetailService.unsubscribe).toHaveBeenCalledWith('collection-1');
+      expect(component.isSubscribed()).toBe(false);
+      expect(toast.show).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the person stopped following it, and Undo follows again', () => {
+      component.isSubscribed.set(true);
+      mockDetailService.unsubscribe.mockReturnValue(of(undefined));
+      mockDetailService.subscribe.mockReturnValue(of(undefined));
+
+      component.toggleSubscription();
+      expect(toast.show.mock.calls[0][0]).toBe('You stopped following “Test Collection”.');
+
+      toast.show.mock.calls[0][1].action.run();
+      expect(mockDetailService.subscribe).toHaveBeenCalledWith('collection-1');
+    });
+  });
+
+  describe('the collection as the rules and handlers see it', () => {
+    it('publishes the collection in focus, and withdraws it with the page', () => {
+      const context = TestBed.inject(ExtensionRuleContextService);
+      component.collection.set(mockCollection);
+      TestBed.tick();
+      expect(context.document()?.uid).toBe(mockCollection.uid);
+
+      fixture.destroy();
+      expect(context.document()).toBeNull();
+    });
+
+    it('lets a handler a customer registered answer ahead of the page’s own', () => {
+      const mine = vi.fn();
+      TestBed.inject(ExtensionActionRegistry).register({
+        'app.collectionActions.export': { execute: mine },
+      });
+      const exportSpy = vi.spyOn(component, 'exportCollection');
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+
+      component.runToolbarEntry({ id: 'app.collectionActions.export', label: 'Export' });
+
+      expect(mine).toHaveBeenCalled();
+      expect(exportSpy).not.toHaveBeenCalled();
+    });
+
+    it('ignores a follow answer for a visit that has ended', () => {
+      const late = new Subject<undefined>();
+      mockDetailService.subscribe.mockReturnValueOnce(late);
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.isSubscribed.set(false);
+      component.toggleSubscription();
+      expect(component.actionInProgress()).toBe('subscribe');
+
+      component['releaseLockRequest']();
+      component['collectionUid'] = 'collection-2';
+      late.next(undefined);
+
+      expect(component.actionInProgress()).toBeNull();
+      expect(component.isSubscribed()).toBe(false);
+    });
+  });
+
+  describe('a read that was on its way when the details were saved', () => {
+    const saved = {
+      ...mockCollection,
+      properties: { ...mockCollection.properties, 'dc:description': 'Saved' },
+    };
+
+    it('does not land over what was saved, and still ends loaded', () => {
+      const late = new Subject<NuxeoDocument>();
+      mockDetailService.getFullDocument.mockReturnValueOnce(late).mockReturnValueOnce(of(saved));
+      component['collectionUid'] = mockCollection.uid;
+      component['requestedUid'].set(mockCollection.uid);
+      component.collection.set(mockCollection);
+      component['loadCollection']();
+      expect(component.loadState()).toBe('loading');
+
+      component.saveDetails({ 'dc:description': 'Saved' });
+      late.next({
+        ...mockCollection,
+        properties: { ...mockCollection.properties, 'dc:description': 'Old' },
+      });
+
+      expect(component.loadState()).toBe('loaded');
+      expect(component.collection()?.properties['dc:description']).toBe('Saved');
+    });
+  });
+
+  describe('saving details while another collection loads', () => {
+    it('writes nothing until the collection on screen has loaded', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-2';
+      component.loadState.set('loading');
+      mockCollectionService.updateProperties.mockClear();
+
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(mockCollectionService.updateProperties).not.toHaveBeenCalled();
+    });
+
+    it('keeps the panel and the save through a refresh of the same collection', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = mockCollection.uid;
+      component['requestedUid'].set(mockCollection.uid);
+      component.loadState.set('loading');
+      mockCollectionService.updateProperties.mockClear();
+
+      expect(component['detailsReady']()).toBe(true);
+      component.saveDetails({ 'dc:description': 'x' });
+      expect(mockCollectionService.updateProperties).toHaveBeenCalled();
+    });
+
+    it('hides the panel while another collection loads', () => {
+      component.collection.set(mockCollection);
+      component['requestedUid'].set('collection-2');
+
+      expect(component['detailsReady']()).toBe(false);
+    });
+  });
+
+  describe('Undo against newer requests of its own kind, and unrelated ones', () => {
+    beforeEach(() => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+    });
+
+    it('does not overwrite a newer lock request that has already completed', () => {
+      component.isLocked.set(false);
+      component.toggleLock();
+      const late = new Subject<NuxeoDocument | undefined>();
+      mockDetailService.unlockDocument.mockReturnValueOnce(late);
+      toast.show.mock.calls[0][1].action.run();
+
+      // A newer lock request (the page's own) completes first.
+      mockDetailService.unlockDocument.mockReturnValueOnce(of(undefined));
+      component.toggleLock();
+      expect(component.isLocked()).toBe(false);
+      component.isLocked.set(true);
+      late.next(undefined);
+
+      expect(component.isLocked()).toBe(true);
+    });
+
+    it('still applies a lock Undo while an unrelated follow request is pending', () => {
+      component.isLocked.set(false);
+      component.toggleLock();
+      const lateUndo = new Subject<NuxeoDocument | undefined>();
+      mockDetailService.unlockDocument.mockReturnValueOnce(lateUndo);
+      toast.show.mock.calls[0][1].action.run();
+
+      mockDetailService.subscribe.mockReturnValueOnce(new Subject<undefined>());
+      component.isSubscribed.set(false);
+      component.toggleSubscription();
+      expect(component.actionInProgress()).toBe('subscribe');
+      lateUndo.next(undefined);
+
+      expect(component.isLocked()).toBe(false);
+    });
+  });
+
+  describe('Undo while a request is in flight', () => {
+    it('leaves the request’s busy flag to the request, which still clears it', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+      component.isLocked.set(false);
+      component.toggleLock();
+      const { run } = toast.show.mock.calls[0][1].action;
+
+      const pending = new Subject<NuxeoDocument | undefined>();
+      // The first request left the collection locked, so the next one unlocks.
+      mockDetailService.unlockDocument.mockReturnValueOnce(pending);
+      component.toggleLock();
+      expect(component.actionInProgress()).toBe('lock');
+
+      run();
+      pending.next(undefined);
+
+      expect(component.actionInProgress()).toBeNull();
+    });
+  });
+
+  describe('a late Undo answer', () => {
+    it('does not overwrite state set by a newer lock or follow request', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+      const lateLock = new Subject<NuxeoDocument | undefined>();
+      const lateFollow = new Subject<undefined>();
+
+      component.isLocked.set(false);
+      component.toggleLock();
+      mockDetailService.unlockDocument.mockReturnValueOnce(lateLock);
+      toast.show.mock.calls[0][1].action.run();
+      component.isSubscribed.set(false);
+      component.toggleSubscription();
+      mockDetailService.unsubscribe.mockReturnValueOnce(lateFollow);
+      toast.show.mock.calls[1][1].action.run();
+
+      // Newer requests (here, a move to another collection and back) replace both.
+      component['releaseLockRequest']();
+      component.isLocked.set(true);
+      component.isSubscribed.set(true);
+      lateLock.next(undefined);
+      lateFollow.next(undefined);
+
+      expect(component.isLocked()).toBe(true);
+      expect(component.isSubscribed()).toBe(true);
+    });
+  });
+
+  describe('Undo after moving to another collection', () => {
+    beforeEach(() => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+    });
+
+    it('puts back the lock of the collection it was done to, and leaves the one on screen alone', () => {
+      component.isLocked.set(false);
+      mockDetailService.lockDocument.mockClear();
+      mockDetailService.unlockDocument.mockClear();
+      component.toggleLock();
+      const { run } = toast.show.mock.calls[0][1].action;
+
+      // The page is reused for another collection, which is locked.
+      component['collectionUid'] = 'collection-2';
+      component.isLocked.set(true);
+      run();
+
+      expect(mockDetailService.unlockDocument).toHaveBeenCalledWith('collection-1');
+      expect(mockDetailService.unlockDocument).not.toHaveBeenCalledWith('collection-2');
+      expect(component.isLocked()).toBe(true);
+    });
+
+    it('puts back the following of the collection it was done to, and leaves the one on screen alone', () => {
+      component.isSubscribed.set(false);
+      mockDetailService.subscribe.mockClear();
+      mockDetailService.unsubscribe.mockClear();
+      component.toggleSubscription();
+      const { run } = toast.show.mock.calls[0][1].action;
+
+      component['collectionUid'] = 'collection-2';
+      component.isSubscribed.set(true);
+      run();
+
+      expect(mockDetailService.unsubscribe).toHaveBeenCalledWith('collection-1');
+      expect(component.isSubscribed()).toBe(true);
+    });
+
+    it('says so when Undo cannot put the lock back', () => {
+      component.isLocked.set(false);
+      component.toggleLock();
+      const { run } = toast.show.mock.calls[0][1].action;
+      mockDetailService.unlockDocument.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      run();
+
+      expect(toast.error).toHaveBeenCalled();
+    });
+  });
+
   describe('toggleSubscription', () => {
     it('should subscribe when not subscribed', () => {
       component.collection.set(mockCollection);
@@ -770,9 +1024,38 @@ describe('CollectionDetailComponent', () => {
 
       expect(mockDialog.open).toHaveBeenCalled();
       expect(mockDetailService.trashDocument).toHaveBeenCalledWith('collection-1');
-      // NXSAT-204: after trashing, land in the collection's parent folder rather than
-      // back on `/collections`, which for a personal collection would 404 the user.
-      expect(navigateSpy).toHaveBeenCalledWith('/browse/default-domain/workspaces/collections');
+      // Back to the grid, as the design has it. NXSAT-204 sent the person to the collection's
+      // parent folder because `/collections` once 404ed for a personal collection; it is the grid
+      // now, and lists every collection the person can see, personal ones included.
+      expect(navigateSpy).toHaveBeenCalledWith('/collections');
+    });
+
+    it('asks in the design’s words, saying the files stay, then says it is deleting and when it is done', async () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+      let asked: { title?: string; message?: string; confirmLabel?: string } | undefined;
+      mockDialog.open.mockImplementation((...args: unknown[]) => {
+        asked = (args[1] as { data?: typeof asked })?.data;
+        return { afterClosed: () => of(true) };
+      });
+      mockDetailService.trashDocument.mockReturnValue(of(undefined));
+
+      component.deleteCollection();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(asked?.title).toBe('Delete this collection?');
+      expect(asked?.message).toMatch(
+        /^“Test Collection” will be deleted\. Its \d+ items? stay where they are/,
+      );
+      expect(asked?.confirmLabel).toBe('Delete collection');
+      expect(mockCollectionService.recordRemoval).toHaveBeenCalledWith('collection-1');
+      expect(toast.show.mock.calls.map((c) => c[0])).toEqual([
+        'Deleting “Test Collection” in the background…',
+        '“Test Collection” was deleted. Its files were not touched.',
+      ]);
+      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
     });
 
     it('should not delete when cancelled', () => {
@@ -882,133 +1165,6 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
-  describe('permission management', () => {
-    const ace = aceWith();
-
-    beforeEach(() => {
-      component['collectionUid'] = 'collection-1';
-      component.collection.set(mockCollection);
-    });
-
-    it('should open the delete dialog for the entry and the ACL that holds it', () => {
-      let captured: { ace?: { id: string }; acl?: string } | undefined;
-      mockDialog.open.mockImplementation((...args: unknown[]) => {
-        captured = (args[1] as { data?: typeof captured })?.data;
-        return { afterClosed: () => of(false) };
-      });
-
-      component.deletePermission({ ...ace, aclName: 'local' });
-
-      expect(mockDialog.open.mock.calls.at(-1)?.[0]).toBe(NxsDeletePermissionDialogComponent);
-      expect(captured?.ace?.id).toBe('ace-1');
-      expect(captured?.acl).toBe('local');
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-    });
-
-    it('should reload after a permission is deleted', async () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
-      component.deletePermission(ace);
-      await new Promise((r) => setTimeout(r, 10));
-      expect(mockDetailService.getFullDocument).toHaveBeenCalled();
-    });
-
-    it('offers a Collection’s own rights in the external dialogs, read from the server', () => {
-      mockDetailService.getDocumentPermissions.mockReturnValue(
-        of(
-          docWith({
-            contextParameters: {
-              userVisiblePermissions: ['Read', 'ReadCanCollect', 'ReadWrite', 'Everything'],
-            },
-          }),
-        ),
-      );
-      let captured: { permissions?: readonly string[] | null } | undefined;
-      mockDialog.open.mockImplementation((...args: unknown[]) => {
-        captured = (args[1] as { data?: typeof captured })?.data;
-        return { afterClosed: () => of(false) };
-      });
-
-      component.editExternalPermission(ace);
-      expect(mockDialog.open.mock.calls.at(-1)?.[0]).toBe(NxsUpdatePermissionDialogComponent);
-      expect(captured?.permissions).toEqual(['Read', 'ReadCanCollect', 'ReadWrite', 'Everything']);
-
-      component.shareWithExternal();
-      expect(mockDialog.open.mock.calls.at(-1)?.[0]).toBe(NxsShareExternalDialogComponent);
-      expect(captured?.permissions).toEqual(['Read', 'ReadCanCollect', 'ReadWrite', 'Everything']);
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-    });
-
-    it('leaves the dialogs to their default when the rights cannot be read', () => {
-      mockDetailService.getDocumentPermissions.mockReturnValue(throwError(() => new Error('500')));
-      let captured: { permissions?: readonly string[] | null } | undefined;
-      mockDialog.open.mockImplementation((...args: unknown[]) => {
-        captured = (args[1] as { data?: typeof captured })?.data;
-        return { afterClosed: () => of(false) };
-      });
-      component.shareWithExternal();
-      expect(captured?.permissions).toBeNull();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
-    });
-
-    it('should share with an external user and reload', async () => {
-      mockDetailService.getDocumentPermissions.mockReturnValue(of(docWith({})));
-      mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
-      mockDetailService.getFullDocument.mockClear();
-      component.shareWithExternal();
-      await new Promise((r) => setTimeout(r, 10));
-      expect(mockDetailService.getFullDocument).toHaveBeenCalled();
-    });
-
-    it('offers no external-share actions to a user without WriteSecurity', () => {
-      component.collection.set(docWith({ contextParameters: { permissions: ['Read', 'Write'] } }));
-      expect(component.canManagePermissions()).toBe(false);
-      component.collection.set(
-        docWith({ contextParameters: { permissions: ['Read', 'WriteSecurity'] } }),
-      );
-      expect(component.canManagePermissions()).toBe(true);
-    });
-
-    it('should strip the transient/ prefix from a username', () => {
-      expect(component.displayUsername(aceWith({ username: 'transient/guest' }))).toBe('guest');
-      expect(component.displayUsername(ace)).toBe('jdoe');
-    });
-
-    describe('sendNotificationEmail', () => {
-      it('should send and clear the in-progress flag', () => {
-        mockDetailService.sendNotificationEmailForPermission.mockReturnValue(of(undefined));
-        component.actionInProgress.set(null);
-
-        component.sendNotificationEmail(ace);
-
-        expect(mockDetailService.sendNotificationEmailForPermission).toHaveBeenCalledWith(
-          'collection-1',
-          'ace-1',
-        );
-        expect(component.actionInProgress()).toBeNull();
-      });
-
-      it('should clear the in-progress flag on failure', () => {
-        mockDetailService.sendNotificationEmailForPermission = vi.fn(() =>
-          throwError(() => new Error('smtp down')),
-        );
-        component.actionInProgress.set(null);
-
-        component.sendNotificationEmail(ace);
-
-        // The flag must be released on the error path too, or every later action is blocked
-        // by the guard for the rest of the component's life.
-        expect(component.actionInProgress()).toBeNull();
-      });
-
-      it('should do nothing when another action is in progress', () => {
-        mockDetailService.sendNotificationEmailForPermission.mockClear();
-        component.actionInProgress.set('inheritance');
-        component.sendNotificationEmail(ace);
-        expect(mockDetailService.sendNotificationEmailForPermission).not.toHaveBeenCalled();
-      });
-    });
-  });
-
   describe('member thumbnails', () => {
     const members: NuxeoDocument[] = [
       docWith({ uid: 'doc1', title: 'Doc 1', type: 'File' }),
@@ -1033,213 +1189,6 @@ describe('CollectionDetailComponent', () => {
       expect(component.members()).toHaveLength(2);
       expect(mockDetailService.fetchThumbnail).not.toHaveBeenCalled();
       expect(created).toEqual([]);
-    });
-  });
-
-  describe('history tab', () => {
-    const entry = (over: Partial<AuditEntry> = {}): AuditEntry =>
-      ({
-        eventId: 'documentModified',
-        eventDate: '2026-08-20T10:00:00.000Z',
-        principalName: 'alice',
-        category: 'eventDocumentCategory',
-        comment: '',
-        docLifeCycle: 'project',
-        ...over,
-      }) as AuditEntry;
-
-    beforeEach(() => {
-      component['collectionUid'] = 'collection-1';
-      component.collection.set(mockCollection);
-      mockDirectoryService.getEventTypes.mockReturnValue(of([]));
-      mockDirectoryService.getEventCategories.mockReturnValue(of([]));
-    });
-
-    it('should load directory entries and the audit log when the history tab opens', () => {
-      mockDirectoryService.getEventTypes.mockReturnValue(
-        of([{ id: 'documentModified', displayLabel: 'Document modified' }]),
-      );
-      mockDirectoryService.getEventCategories.mockReturnValue(
-        of([{ id: 'eventDocumentCategory', displayLabel: 'Document' }]),
-      );
-      mockDetailService.getAuditLog.mockReturnValue(of({ entries: [entry()], resultsCount: 1 }));
-
-      component.onTabChange(2);
-
-      expect(mockDirectoryService.getEventTypes).toHaveBeenCalled();
-      expect(mockDetailService.getAuditLog).toHaveBeenCalled();
-      expect(component.auditEntries().length).toBe(1);
-      expect(component.auditTotalSize()).toBe(1);
-      expect(component.auditLoading()).toBe(false);
-      // Labels come from the directory, so they must be resolved rather than prettified.
-      expect(component.eventLabel('documentModified')).toBe('Document modified');
-      expect(component.categoryLabel('eventDocumentCategory')).toBe('Document');
-    });
-
-    it('should not reload the audit log on a second visit to the tab', () => {
-      mockDetailService.getAuditLog.mockReturnValue(of({ entries: [entry()], resultsCount: 1 }));
-      component.onTabChange(2);
-      const callsAfterFirst = mockDetailService.getAuditLog.mock.calls.length;
-      component.onTabChange(0);
-      component.onTabChange(2);
-      expect(mockDetailService.getAuditLog.mock.calls.length).toBe(callsAfterFirst);
-    });
-
-    it('should not query the audit log for a document the user cannot audit', () => {
-      // `canViewDocumentAuditLog` requires `Read` in the permissions enricher. Dropping it
-      // must produce an empty history rather than a request the server would reject.
-      component.collection.set(docWith({ contextParameters: { permissions: [] } }));
-      mockDetailService.getAuditLog.mockClear();
-
-      component.loadAuditLog();
-
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-      expect(component.auditEntries()).toEqual([]);
-      expect(component.auditTotalSize()).toBe(0);
-      expect(component.auditLoading()).toBe(false);
-    });
-
-    it('should do nothing without a collection uid', () => {
-      component['collectionUid'] = '';
-      mockDetailService.getAuditLog.mockClear();
-      component.loadAuditLog();
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-    });
-
-    it('should clear loading and allow a retry when the audit request fails', () => {
-      mockDetailService.getAuditLog.mockReturnValue(throwError(() => new Error('500')));
-
-      component.loadAuditLog();
-
-      expect(component.auditLoading()).toBe(false);
-      // Deliberately NOT marked loaded, so reopening the tab retries rather than showing
-      // an empty history forever.
-      expect(component['historyLoaded']).toBe(false);
-    });
-
-    it('should re-query with the new page on pagination', () => {
-      mockDetailService.getAuditLog.mockReturnValue(of({ entries: [], resultsCount: 0 }));
-      component.onAuditPageChange({ pageSize: 50, pageIndex: 2, length: 100 } as PageEvent);
-      expect(component.auditPageSize()).toBe(50);
-      expect(component.auditPageIndex()).toBe(2);
-      expect(mockDetailService.getAuditLog).toHaveBeenCalledWith('collection-1', 50, 2);
-    });
-
-    it('should record the sort without re-querying, since sorting is in-memory', () => {
-      mockDetailService.getAuditLog.mockClear();
-      component.onAuditSort({ active: 'eventDate', direction: 'desc' } as Sort);
-      expect(component['sortActive']()).toBe('eventDate');
-      expect(component['sortDirection']()).toBe('desc');
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-    });
-
-    it('should fall back to a prettified label when the directory has no entry', () => {
-      expect(component.eventLabel('documentCheckedIn')).toBe('Document Checked In');
-
-      // NOTE: asserts what the code *does*, and it is not what the code *intends*.
-      //
-      // `categoryLabel()` ends with `.replace('event ', '').replace(' Category', '')`, but the
-      // preceding `.replace(/^./, c => c.toUpperCase())` has already capitalised the string to
-      // "Event Life Cycle Category". The lowercase `'event '` pattern therefore never matches
-      // and that replace is dead code — the evident intent was "Life Cycle".
-      //
-      // Asserted as-is rather than fixed: changing it alters user-visible category labels on the
-      // history tab, which is a product decision and not a side effect a coverage task should
-      // make. Recorded here so the next person sees a documented defect instead of rediscovering
-      // it, and so fixing it turns this assertion red on purpose.
-      expect(component.categoryLabel('eventLifeCycleCategory')).toBe('Event Life Cycle');
-    });
-
-    describe('filteredAuditEntries', () => {
-      beforeEach(() => {
-        component.auditEntries.set([
-          entry({ principalName: 'alice', eventDate: '2026-08-10T10:00:00.000Z' }),
-          entry({
-            principalName: 'bob',
-            eventId: 'documentCreated',
-            category: 'eventLifeCycleCategory',
-            eventDate: '2026-08-20T10:00:00.000Z',
-          }),
-          entry({ principalName: 'carol', eventDate: '2026-08-30T10:00:00.000Z' }),
-        ]);
-        component.filterUsername.set('');
-        component.filterDateFrom.set(null);
-        component.filterDateTo.set(null);
-        component.filterAction.set('');
-        component.filterCategory.set('');
-        component['sortActive'].set('');
-        component['sortDirection'].set('');
-      });
-
-      it('should return everything when no filter is set', () => {
-        expect(component.filteredAuditEntries().length).toBe(3);
-      });
-
-      it('should filter by username, case-insensitively', () => {
-        component.filterUsername.set('ALI');
-        const r = component.filteredAuditEntries();
-        expect(r.length).toBe(1);
-        expect(r[0].principalName).toBe('alice');
-      });
-
-      it('should filter by a start date', () => {
-        component.filterDateFrom.set(new Date('2026-08-20T00:00:00.000Z'));
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'bob',
-          'carol',
-        ]);
-      });
-
-      it('should include the whole of the end date, not midnight', () => {
-        // The implementation pushes `dateTo` to 23:59:59.999 on purpose. A naive
-        // comparison would drop every entry recorded later in the selected day.
-        component.filterDateTo.set(new Date('2026-08-20T00:00:00.000Z'));
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'alice',
-          'bob',
-        ]);
-      });
-
-      it('should filter by action and by category', () => {
-        component.filterAction.set('documentCreated');
-        expect(component.filteredAuditEntries().length).toBe(1);
-        component.filterAction.set('');
-        component.filterCategory.set('eventLifeCycleCategory');
-        expect(component.filteredAuditEntries().length).toBe(1);
-      });
-
-      it('should sort ascending and descending without mutating the source', () => {
-        const before = component.auditEntries().map((e) => e.principalName);
-
-        component['sortActive'].set('principalName');
-        component['sortDirection'].set('asc');
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'alice',
-          'bob',
-          'carol',
-        ]);
-
-        component['sortDirection'].set('desc');
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'carol',
-          'bob',
-          'alice',
-        ]);
-
-        // The sort copies the array; sorting the signal's own value in place would make the
-        // displayed order depend on how many times the computed had been read.
-        expect(component.auditEntries().map((e) => e.principalName)).toEqual(before);
-      });
-
-      it('should combine a filter with a sort', () => {
-        component.filterCategory.set('eventDocumentCategory');
-        component['sortActive'].set('principalName');
-        component['sortDirection'].set('desc');
-        expect(component.filteredAuditEntries().map((e) => e.principalName)).toEqual([
-          'carol',
-          'alice',
-        ]);
-      });
     });
   });
 
@@ -1335,46 +1284,6 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
-  describe('permissionLabel', () => {
-    it('should return label for known permissions', () => {
-      expect(component.permissionLabel('Everything')).toBe('Manage everything');
-      expect(component.permissionLabel('ReadWrite')).toBe('Edit');
-      expect(component.permissionLabel('Read')).toBe('Read');
-    });
-
-    it('should return original permission for unknown permissions', () => {
-      expect(component.permissionLabel('UnknownPermission')).toBe('UnknownPermission');
-    });
-  });
-
-  describe('aceTimeFrame', () => {
-    it('should return Permanent when no begin/end', () => {
-      const ace = { begin: null, end: null } as any;
-      expect(component.aceTimeFrame(ace)).toBe('Permanent');
-    });
-
-    it('should format date range when both present', () => {
-      const ace = {
-        begin: '2026-01-01T00:00:00.000Z',
-        end: '2026-12-31T00:00:00.000Z',
-      } as any;
-      // `permissions.time-frame.range` separates the two dates. The previous `from X to Y` was
-      // built by interpolation, so it was English in every locale.
-      expect(component.aceTimeFrame(ace)).toMatch(/^\w{3} \d{2}, 2026 - \w{3} \d{2}, 2026$/);
-    });
-
-    it('should format from date when only begin present', () => {
-      const ace = { begin: '2026-01-01T00:00:00.000Z', end: null } as any;
-      expect(component.aceTimeFrame(ace)).toMatch(/^From \w{3} \d{2}, 2026$/);
-    });
-
-    it('should format until date when only end present', () => {
-      const ace = { begin: null, end: '2026-12-31T00:00:00.000Z' } as any;
-      const result = component.aceTimeFrame(ace);
-      expect(result).toContain('Until');
-    });
-  });
-
   describe('avatarColor', () => {
     it('should have avatarColor function available', () => {
       expect(component.avatarColor).toBeDefined();
@@ -1446,5 +1355,181 @@ describe('CollectionDetailComponent', () => {
       expect(component.members().map((d) => d.uid)).toEqual(['doc-A']);
       expect(component.loading()).toBe(false);
     });
+  });
+
+  describe('the header action bar', () => {
+    const entry = (id: string) => ({ id, label: id });
+    const entries = (): string[] => component.toolbarEntries().map((e) => e.id);
+
+    beforeEach(() => {
+      component['collectionUid'] = 'collection-1';
+      component.collection.set(mockCollection);
+      component.loadState.set('loaded');
+      component.actionInProgress.set(null);
+    });
+
+    it('runs each entry it is given', () => {
+      const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      const spies = {
+        notify: vi.spyOn(component, 'toggleSubscription').mockImplementation(() => undefined),
+        lock: vi.spyOn(component, 'toggleLock').mockImplementation(() => undefined),
+        exportIt: vi.spyOn(component, 'exportCollection').mockImplementation(() => undefined),
+        remove: vi.spyOn(component, 'deleteCollection').mockImplementation(() => undefined),
+        location: vi.spyOn(component, 'openSelectedLocation').mockImplementation(() => undefined),
+      };
+
+      component.runToolbarEntry(entry('app.collectionActions.edit'));
+      expect(component.detailsOpen()).toBe(true);
+      expect(component.editingDetails()).toBe(true);
+
+      component.runToolbarEntry(entry('app.collectionActions.details'));
+      expect(component.detailsOpen()).toBe(false);
+
+      component.runToolbarEntry(entry('app.collectionActions.notify'));
+      component.runToolbarEntry(entry('app.collectionActions.lock'));
+      component.runToolbarEntry(entry('app.collectionActions.export'));
+      component.runToolbarEntry(entry('app.collectionActions.delete'));
+      component.runToolbarEntry(entry('app.collectionActions.openLocation'));
+      component.runToolbarEntry(entry('collection.something-else'));
+      expect(spies.notify).toHaveBeenCalledTimes(1);
+      expect(spies.lock).toHaveBeenCalledTimes(1);
+      expect(spies.exportIt).toHaveBeenCalledTimes(1);
+      expect(spies.remove).toHaveBeenCalledTimes(1);
+      expect(spies.location).toHaveBeenCalledTimes(1);
+
+      component.runToolbarEntry(entry('app.collectionActions.permissions'));
+      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/permissions');
+      component.runToolbarEntry(entry('app.collectionActions.history'));
+      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/history');
+    });
+
+    it('opens no screen when no collection is on show', () => {
+      const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      component['collectionUid'] = '';
+
+      component.runToolbarEntry(entry('app.collectionActions.permissions'));
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('offers nothing until the collection has loaded', () => {
+      component.loadState.set('loading');
+
+      expect(entries()).toEqual([]);
+    });
+
+    it('offers Edit and Delete only to a person who may', () => {
+      component.collection.set(docWith({ contextParameters: { permissions: ['Read'] } }));
+
+      expect(entries()).not.toContain('app.collectionActions.edit');
+      expect(entries()).not.toContain('app.collectionActions.delete');
+      expect(entries()).toContain('app.collectionActions.notify');
+    });
+
+    it('says Stop notifications while following, and Unlock while locked', () => {
+      component.isSubscribed.set(true);
+      component.isLocked.set(true);
+      const byId = (id: string) => component.toolbarEntries().find((e) => e.id === id);
+
+      expect(byId('app.collectionActions.notify')).toMatchObject({
+        label: 'Stop notifications for this collection',
+        pressed: true,
+      });
+      expect(byId('app.collectionActions.lock')).toMatchObject({
+        label: 'Unlock',
+        icon: 'unlocked',
+      });
+    });
+
+    it('holds the entries that change things while one is running', () => {
+      component.actionInProgress.set('lock');
+
+      const byId = (id: string) => component.toolbarEntries().find((e) => e.id === id);
+      expect(byId('app.collectionActions.notify')?.disabled).toBe(true);
+      expect(byId('app.collectionActions.edit')?.disabled).toBe(true);
+    });
+  });
+
+  describe('saving the details', () => {
+    beforeEach(() => {
+      component['collectionUid'] = 'collection-1';
+      component.collection.set(mockCollection);
+      component.savingDetails.set(false);
+      mockCollectionService.updateProperties.mockClear();
+      toast.error.mockClear();
+    });
+
+    it('does nothing with no collection, or while a save is on its way', () => {
+      component.collection.set(null);
+      component.saveDetails({ 'dc:description': 'x' });
+      component.collection.set(mockCollection);
+      component.savingDetails.set(true);
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(mockCollectionService.updateProperties).not.toHaveBeenCalled();
+    });
+
+    it('writes the fields, keeps what came back, closes the fields and says it saved', () => {
+      mockCollectionService.updateProperties.mockReturnValue(
+        of({ properties: { 'dc:description': 'Server text' } } as unknown as NuxeoDocument),
+      );
+      component.editingDetails.set(true);
+
+      component.saveDetails({ 'dc:description': 'Mine', 'dc:nature': 'note' });
+
+      expect(mockCollectionService.updateProperties).toHaveBeenCalledWith('collection-1', {
+        'dc:description': 'Mine',
+        'dc:nature': 'note',
+      });
+      expect(component.collection()?.properties).toMatchObject({
+        'dc:description': 'Server text',
+        'dc:nature': 'note',
+      });
+      expect(component.editingDetails()).toBe(false);
+      expect(component.detailsSaved()).toBe(true);
+      expect(component.savingDetails()).toBe(false);
+    });
+
+    it('ignores the answer when the person has gone to another collection', () => {
+      const answer = new Subject<NuxeoDocument>();
+      mockCollectionService.updateProperties.mockReturnValue(answer);
+      component.editingDetails.set(true);
+      component.saveDetails({ 'dc:description': 'x' });
+
+      component['collectionUid'] = 'another';
+      answer.next({ properties: { 'dc:description': 'x' } } as unknown as NuxeoDocument);
+
+      expect(component.editingDetails()).toBe(true);
+      expect(component.detailsSaved()).toBe(false);
+      expect(component.savingDetails()).toBe(false);
+    });
+
+    it('says the changes could not be saved, and keeps the fields open', () => {
+      mockCollectionService.updateProperties.mockReturnValue(throwError(() => ({ status: 500 })));
+      component.editingDetails.set(true);
+
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(toast.error).toHaveBeenCalledWith(
+        'The changes to “Test Collection” could not be saved.',
+      );
+      expect(component.editingDetails()).toBe(true);
+      expect(component.savingDetails()).toBe(false);
+    });
+
+    it('says the person may not, when the server refuses', () => {
+      mockCollectionService.updateProperties.mockReturnValue(throwError(() => ({ status: 403 })));
+
+      component.saveDetails({ 'dc:description': 'x' });
+
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error.mock.calls[0][0]).not.toContain('could not be saved');
+    });
+  });
+
+  it('says it is shared with nobody when there is no collection', () => {
+    component.collection.set(null);
+
+    expect(component.sharedWithText()).toBe('');
   });
 });

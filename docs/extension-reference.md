@@ -342,25 +342,27 @@ that is not `true` or `false` is ignored, and a later fragment's value wins.
 
 ## 2. Slots
 
-A slot is a named, ordered list of descriptors. Fourteen exist for Beta, of which eight
+A slot is a named, ordered list of descriptors. Sixteen exist for Beta, of which ten
 carry packaged entries.
 
-| Slot               | What it addresses                                                    | Status in Beta                                     |
-| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------- |
-| `navbar`           | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
-| `bulk-actions`     | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
-| `sidebar`          | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
-| `routes`           | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
-| `toolbar`          | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
-| `contextMenu`      | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
-| `rowActions`       | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
-| `headerActions`    | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
-| `tabs`             | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
-| `documentList`     | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
-| `documentView`     | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
-| `documentMetadata` | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
-| `documentEdit`     | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
-| `documentCreate`   | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
+| Slot                   | What it addresses                                                    | Status in Beta                                     |
+| ---------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
+| `navbar`               | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
+| `bulk-actions`         | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
+| `collection-actions`   | The collection page's header actions                                 | **Populated** — 9 packaged actions, section 5a     |
+| `collection-card-menu` | The menu on each collection card                                     | **Populated** — 4 packaged actions, section 5a     |
+| `sidebar`              | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
+| `routes`               | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
+| `toolbar`              | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
+| `contextMenu`          | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
+| `rowActions`           | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
+| `headerActions`        | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
+| `tabs`                 | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
+| `documentList`         | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
+| `documentView`         | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
+| `documentMetadata`     | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
+| `documentEdit`         | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
+| `documentCreate`       | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
 
 Read the three states precisely, because they are different promises:
 
@@ -967,6 +969,38 @@ both be registered under `app.toolbar.delete` at once.
 
 Section 14 has the full rules, including why your handler outranks ours whatever the
 registration order. Prefer it over this paragraph if the two ever disagree.
+
+---
+
+## 5a. `collection-actions` and `collection-card-menu` — the Collections pages
+
+Registered by `PACKAGED_COLLECTION_ACTIONS` and `PACKAGED_COLLECTION_CARD_ACTIONS` in
+`libs/shared/extensions/src/lib/packaged-actions.ts`. The first is the action bar in the header of a
+collection page; the second is the 3-dot menu on each card of the Collections landing, resolved per
+collection with that collection as `document`.
+
+| ID                                   | Label                           | Icon          | Order | Placed          |
+| ------------------------------------ | ------------------------------- | ------------- | ----- | --------------- |
+| `app.collectionActions.edit`         | Edit collection                 | `pencil`      | 10    | row             |
+| `app.collectionActions.notify`       | Notify me about this collection | `bell`        | 20    | row             |
+| `app.collectionActions.details`      | Show details                    | `thumbnails`  | 30    | row             |
+| `app.collectionActions.permissions`  | Permissions                     | `users`       | 40    | behind More     |
+| `app.collectionActions.history`      | History                         | `restore`     | 50    | behind More     |
+| `app.collectionActions.lock`         | Lock                            | `lock`        | 60    | behind More     |
+| `app.collectionActions.export`       | Export                          | `file_export` | 70    | behind More     |
+| `app.collectionActions.delete`       | Delete collection               | `trash`       | 80    | behind More     |
+| `app.collectionActions.openLocation` | Open original location          | none          | 90    | one file ticked |
+| `app.collectionCardMenu.open`        | Open                            | `view`        | 10    | card menu       |
+| `app.collectionCardMenu.permissions` | Permissions                     | `users`       | 20    | card menu       |
+| `app.collectionCardMenu.history`     | History                         | `restore`     | 30    | card menu       |
+| `app.collectionCardMenu.delete`      | Delete collection               | `trash`       | 40    | card menu       |
+
+None carries a `rule`: whether the person may edit or delete a collection, and whether it can be
+locked, are read from the collection's own permissions by the page after the slot resolves, so an
+entry the person may not use is not offered. **Nuxeo decides whether the operation succeeds.**
+Notify me, Lock and Show details swap their text and icon with the collection's state, so a
+relabelling in a manifest reaches the default state only. A descriptor a manifest adds is offered
+and runs the handler registered for its id through `ExtensionActionRegistry`.
 
 ---
 

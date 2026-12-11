@@ -1,0 +1,82 @@
+// "Permissions assigned to external users": the last section of the Permissions screen, drawn as the
+// panel above it draws its own (prototype .sub-section, .sub-note, .sub-table): a rule above it, a
+// 16px/500 heading with its text button at the end, the note, then a table with a 48px header row in
+// 12px/500 and 52px rows of 14px text.
+:host {
+  display: block;
+}
+
+.external-shares {
+  padding: 16px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.external-shares__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  margin-block-end: 8px;
+}
+
+.external-shares__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.external-shares__note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-inline-start: 4px solid var(--sat-sys-important-icon, var(--mat-sys-error));
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.external-shares__empty {
+  margin: 8px 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+  text-align: center;
+}
+
+.external-shares__table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 0 16px;
+    text-align: start;
+  }
+
+  th {
+    height: 48px;
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+    line-height: 16px;
+  }
+
+  td {
+    height: 52px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    color: var(--mat-sys-on-surface);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.external-shares__actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: end;
+}

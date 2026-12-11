@@ -76,3 +76,39 @@ export function fileExtensionIcon(name: string | null | undefined): string | nul
   if (!extension) return null;
   return FILE_ICON_BY_EXTENSION[extension] ?? MISSING_FILE_ICON;
 }
+
+/** The document types that hold a file, whose icon follows the file's extension rather than the type. */
+const FILE_DOCUMENT_TYPES: ReadonlySet<string> = new Set(['File', 'Picture', 'Video', 'Audio']);
+
+/** What a document's icon is, and whether it is the placeholder for a file type Satori has no icon for. */
+export interface DocumentFileIcon {
+  readonly icon: string;
+  /** The extension has no Satori icon: the caller may mark the gap, as the document list does. */
+  readonly missing: boolean;
+}
+
+/**
+ * The icon for a document that is not a container: by the file's extension where the type holds a
+ * file (PDF, Word, images, video…), by the document type otherwise. The name is the file's own
+ * (`file:content`), else the title. One answer for every list that draws files, so an Add items
+ * picker and a document list show the same file the same way.
+ */
+export function documentFileIcon(doc: {
+  readonly type: string;
+  readonly title?: string;
+  readonly properties?: Readonly<Record<string, unknown>> | null;
+}): DocumentFileIcon {
+  // Notes, collections and the like have an icon of their own; files and custom types go by name.
+  if (!FILE_DOCUMENT_TYPES.has(doc.type) && doc.type in DOC_TYPE_ICONS) {
+    return { icon: docTypeIcon(doc.type), missing: false };
+  }
+  const blob = doc.properties?.['file:content'];
+  const blobName =
+    typeof blob === 'object' && blob !== null ? (blob as { name?: unknown }).name : undefined;
+  const byExtension = fileExtensionIcon(
+    typeof blobName === 'string' && blobName ? blobName : doc.title,
+  );
+  if (byExtension && byExtension !== MISSING_FILE_ICON)
+    return { icon: byExtension, missing: false };
+  return { icon: docTypeIcon(doc.type), missing: byExtension === MISSING_FILE_ICON };
+}
