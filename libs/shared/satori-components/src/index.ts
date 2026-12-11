@@ -113,6 +113,18 @@ export type {
   NxsEditorValues,
 } from './lib/metadata-editor/metadata-editor.model';
 export { NxsPagerComponent } from './lib/pager/pager.component';
+export { NxsViewerControlsComponent } from './lib/viewer-controls/viewer-controls.component';
+export {
+  NXS_VIEWER_ZOOM_DEFAULT,
+  NXS_VIEWER_ZOOM_MAX,
+  NXS_VIEWER_ZOOM_MIN,
+  NXS_VIEWER_ZOOM_STEPS,
+  nxsRotateViewerPages,
+  nxsViewerZoomIn,
+  nxsViewerZoomOut,
+  type NxsViewerRotation,
+  type NxsViewerRotations,
+} from './lib/viewer-controls/viewer-controls-math';
 export {
   NXS_PERMISSIONS_PANEL_ID,
   NxsPermissionsPanelComponent,
@@ -190,6 +202,13 @@ export {
   type NxsToastOptions,
 } from './lib/toast/toast.service';
 export { NxsAvatarComponent } from './lib/avatar/avatar.component';
+export {
+  NxsProfileFlyoutComponent,
+  NXS_PROFILE_FLYOUT_ID,
+  type NxsProfileCopyResult,
+  type NxsProfileItemId,
+  type NxsProfileRowId,
+} from './lib/profile-flyout/profile-flyout.component';
 export { NxsBreadcrumbsComponent } from './lib/breadcrumbs/breadcrumbs.component';
 export { NxsTagComponent } from './lib/tag/tag.component';
 export { NxsStatusTagComponent } from './lib/status-tag/status-tag.component';

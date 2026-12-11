@@ -172,7 +172,7 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     labelKey: 'nav.item.configurable-view',
     label: 'User’s Configurable View',
     path: '/configurable-view',
-    icon: 'folder',
+    icon: 'folder_user',
     order: 100,
     hasDrawer: false,
   },

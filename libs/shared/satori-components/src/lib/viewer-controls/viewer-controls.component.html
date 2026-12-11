@@ -1,0 +1,134 @@
+@let name = ownLabel() || ('satori-components.viewer-controls.label' | translate);
+@let thumbnailsLabel = 'satori-components.viewer-controls.thumbnails' | translate;
+@let previousLabel = 'satori-components.viewer-controls.previous-page' | translate;
+@let nextLabel = 'satori-components.viewer-controls.next-page' | translate;
+@let zoomInLabel = 'satori-components.viewer-controls.zoom-in' | translate;
+@let zoomOutLabel = 'satori-components.viewer-controls.zoom-out' | translate;
+@let rotateLabel =
+  rotateKind() === 'pages'
+    ? ('satori-components.viewer-controls.rotate-pages'
+      | translate: { count: rotateTargets().length })
+    : rotateKind() === 'selected-page'
+      ? ('satori-components.viewer-controls.rotate-selected-page' | translate)
+      : ('satori-components.viewer-controls.rotate-page' | translate);
+@let fullscreenLabel =
+  fullscreen()
+    ? ('satori-components.viewer-controls.exit-full-screen' | translate)
+    : ('satori-components.viewer-controls.full-screen' | translate);
+<!-- A named group, not role="toolbar": every control is its own Tab stop and there is no arrow-key
+     movement, so a toolbar's navigation hint would promise what the bar does not do. Same contract
+     as nxs-document-toolbar. -->
+<div class="nxs-viewer-controls__bar" role="group" [attr.aria-label]="name">
+  @if (paged()) {
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-viewer-controls__thumbnails"
+      [attr.aria-pressed]="thumbnailsOpen()"
+      [matTooltip]="thumbnailsLabel"
+      [attr.aria-label]="thumbnailsLabel"
+      (click)="thumbnailsToggle.emit()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="grid_view" />
+    </button>
+    <span class="nxs-viewer-controls__separator" aria-hidden="true"></span>
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-viewer-controls__previous"
+      [disabled]="!available().previousPage"
+      [matTooltip]="previousLabel"
+      [attr.aria-label]="previousLabel"
+      (click)="previousPage()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="chevron_up" />
+    </button>
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-viewer-controls__next"
+      [disabled]="!available().nextPage"
+      [matTooltip]="nextLabel"
+      [attr.aria-label]="nextLabel"
+      (click)="nextPage()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="chevron_down" />
+    </button>
+    <span class="nxs-viewer-controls__label" aria-hidden="true">{{
+      'satori-components.viewer-controls.showing' | translate
+    }}</span>
+    <input
+      class="nxs-viewer-controls__field nxs-viewer-controls__page"
+      type="text"
+      inputmode="numeric"
+      autocomplete="off"
+      #pageField
+      [value]="currentPage()"
+      [attr.aria-label]="
+        'satori-components.viewer-controls.page-number' | translate: { count: count() }
+      "
+      (keydown.enter)="commitPage(pageField)"
+      (blur)="resetPage(pageField)"
+    />
+    <span class="nxs-viewer-controls__of" aria-hidden="true">{{
+      'satori-components.viewer-controls.of-pages' | translate: { count: count() }
+    }}</span>
+    <span class="nxs-viewer-controls__separator" aria-hidden="true"></span>
+  }
+  <!-- Order, labels and separators follow the prototype's viewer toolbar: no visible "Zoom" word,
+       Zoom in before Zoom out, and separators only after the thumbnails toggle and after "of N". -->
+  <input
+    class="nxs-viewer-controls__field nxs-viewer-controls__zoom"
+    type="text"
+    inputmode="decimal"
+    autocomplete="off"
+    #zoomField
+    [value]="zoomText()"
+    [attr.aria-label]="'satori-components.viewer-controls.zoom' | translate"
+    (keydown.enter)="commitZoom(zoomField)"
+    (blur)="resetZoom(zoomField)"
+  />
+  <button
+    mat-icon-button
+    type="button"
+    class="nxs-viewer-controls__zoom-in"
+    [disabled]="!available().zoomIn"
+    [matTooltip]="zoomInLabel"
+    [attr.aria-label]="zoomInLabel"
+    (click)="zoomIn()"
+  >
+    <mat-icon aria-hidden="true" svgIcon="zoom_in" />
+  </button>
+  <button
+    mat-icon-button
+    type="button"
+    class="nxs-viewer-controls__zoom-out"
+    [disabled]="!available().zoomOut"
+    [matTooltip]="zoomOutLabel"
+    [attr.aria-label]="zoomOutLabel"
+    (click)="zoomOut()"
+  >
+    <mat-icon aria-hidden="true" svgIcon="zoom_out" />
+  </button>
+  <button
+    mat-icon-button
+    type="button"
+    class="nxs-viewer-controls__rotate"
+    [matTooltip]="rotateLabel"
+    [attr.aria-label]="rotateLabel"
+    (click)="rotatePages()"
+  >
+    <mat-icon aria-hidden="true" svgIcon="rotate_right" />
+  </button>
+  <button
+    mat-icon-button
+    type="button"
+    class="nxs-viewer-controls__fullscreen"
+    [attr.aria-pressed]="fullscreen()"
+    [matTooltip]="fullscreenLabel"
+    [attr.aria-label]="fullscreenLabel"
+    (click)="fullscreenToggle.emit()"
+  >
+    <mat-icon aria-hidden="true" [svgIcon]="fullscreen() ? 'exit_fullscreen' : 'fullscreen'" />
+  </button>
+</div>

@@ -1,0 +1,103 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+
+import * as ProfileFlyoutStories from './profile-flyout.stories';
+
+<Meta of={ProfileFlyoutStories} name="Overview" />
+
+# Profile flyout
+
+The profile flyout is the account button at the end of the header and the panel it opens: the
+person's avatar, name, email and time zone, a Dark theme switch, and the account menu (Settings,
+Language, About, Documentation, Help, Switch account, Sign out). It follows the Nuxeo design guide's
+profile flyover. Use it once per page, in the header. It shows what you give it and tells you what the
+person chose; your page changes the theme, opens Settings and signs out.
+
+## Key features
+
+- **Self-contained.** Settings come in as inputs and results go out as events. It does not know which
+  page uses it and needs no other component.
+- **Only what you have.** Title, department, company, email, time zone and location are each left out
+  when blank, and without an email there is no mailto link and no copy button.
+- **Every row can be left out.** List a row's ID in `hiddenItems` and it is gone: `title`,
+  `department`, `company`, `email`, `copy-email`, `time-zone`, `location`, `dark-theme` or any menu
+  entry. A section with no rows left disappears with its divider.
+- **Dark theme that reports.** The switch follows the system colour scheme until a choice is made,
+  then reports it with `darkThemeChange`. It saves nothing; your page decides what the choice means.
+- **Handled or not yet.** An entry your page handles emits `itemSelected` and closes the flyout. An
+  entry you list in `unavailableItems` shows a message such as “Language is not available yet.” and stays open.
+- **Keyboard.** Opening moves focus into the flyout. Up and Down move through the controls and wrap,
+  Tab stays inside, and Escape, the avatar again or a click behind the flyout closes it and returns
+  focus to the avatar.
+- **Named for what it shows.** The button reads "NU Your profile", so the visible initials are part of
+  its accessible name.
+- **Theme tokens only.** Sizes, radius, shadow and stacking come from the design tokens, so a customer
+  theme can change them.
+
+## Demo showcase
+
+<Canvas of={ProfileFlyoutStories.Open} />
+
+Choose Dark theme and the switch turns on with a message in the flyout:
+
+<Canvas of={ProfileFlyoutStories.ChoosingDarkTheme} />
+
+Entries the page has not built say so:
+
+<Canvas of={ProfileFlyoutStories.UnavailableEntries} />
+
+## Usage
+
+```html
+<nxs-profile-flyout
+  [initials]="initials()"
+  [name]="displayName()"
+  [email]="email()"
+  [(darkTheme)]="darkTheme"
+  [unavailableItems]="['language', 'documentation', 'switch-account']"
+  (itemSelected)="onProfileItem($event)"
+/>
+```
+
+`itemSelected` carries the entry's ID: `settings`, `language`, `about`, `documentation`, `help`,
+`switch-account` or `sign-out`.
+
+To leave rows out, list their IDs:
+
+```html
+<nxs-profile-flyout
+  [initials]="initials()"
+  [name]="displayName()"
+  [hiddenItems]="['dark-theme', 'documentation', 'switch-account']"
+/>
+```
+
+## Examples
+
+Name only, for an account with nothing but a display name. No title, department, time zone or
+location lines, and no email, so no copy button:
+
+<Canvas of={ProfileFlyoutStories.NameOnly} />
+
+Rows a customer has chosen to leave out. The title, department, time zone, location, Dark theme switch,
+Documentation and Switch account are gone, and the dividers follow:
+
+<Canvas of={ProfileFlyoutStories.RowsLeftOut} />
+
+A long name and email wrap inside the flyout instead of overflowing:
+
+<Canvas of={ProfileFlyoutStories.LongValues} />
+
+## Accessibility
+
+- The button's accessible name starts with its visible initials ("NU Your profile"), so a person who
+  speaks the label they see matches the name (WCAG 2.5.3 Label in Name). It has `aria-haspopup="dialog"`,
+  `aria-expanded` and `aria-controls`.
+- The flyout is a dialog named "Your profile". Opening moves focus into it, and closing, by the avatar,
+  Escape or a click behind it, returns focus to the avatar.
+- The menu is a `menu` of `menuitem`s; Dark theme is a `menuitemcheckbox` with `aria-checked`. The
+  switch shows its state by the knob's position and the outline, not by colour alone.
+- Up and Down move through the controls and wrap; Tab and Shift+Tab stay inside the flyout.
+- Messages ("Email address copied.", "Dark theme on.") appear in a status region, so a screen reader
+  announces them.
+- Focus rings are 2px in the theme's primary colour. The knob's motion stops when the person prefers
+  reduced motion.

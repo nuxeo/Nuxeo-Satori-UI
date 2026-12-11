@@ -360,4 +360,55 @@ describe('DocumentViewerComponent', () => {
       expect(iframe!.getAttribute('src')).not.toContain('SafeValue must use');
     });
   });
+
+  describe('image toolbar zoom limits', () => {
+    beforeEach(() => {
+      const sanitizer = TestBed.inject(DomSanitizer);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.componentRef.setInput('mimeType', 'image/png');
+      fixture.componentRef.setInput('rawBlobUrl', 'blob:img');
+      fixture.componentRef.setInput(
+        'blobUrl',
+        sanitizer.bypassSecurityTrustResourceUrl('blob:img'),
+      );
+      render();
+    });
+
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    // By icon: this spec loads no translations, so the labels are not known here.
+    const button = (icon: string): HTMLButtonElement =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector(`.viewer-toolbar mat-icon[svgicon="${icon}"]`)
+        ?.closest('button') as HTMLButtonElement;
+
+    it('disables Zoom in at 400% but keeps it focusable, so focus stays on it', () => {
+      const zoomIn = button('zoom_in');
+      zoomIn.focus();
+      for (let i = 0; i < 5; i += 1) {
+        zoomIn.click();
+        render();
+      }
+      expect(component.zoom()).toBe(4);
+      expect(zoomIn.getAttribute('aria-disabled')).toBe('true');
+      // disabledInteractive: no native `disabled`, which would drop focus to <body>.
+      expect(zoomIn.disabled).toBe(false);
+      expect(document.activeElement).toBe(zoomIn);
+      // A click on the disabled button changes nothing.
+      zoomIn.click();
+      render();
+      expect(component.zoom()).toBe(4);
+    });
+
+    it('disables Zoom out at 25%', () => {
+      const zoomOut = button('zoom_out');
+      expect(zoomOut.getAttribute('aria-disabled')).not.toBe('true');
+      for (let i = 0; i < 3; i += 1) {
+        zoomOut.click();
+        render();
+      }
+      expect(component.zoom()).toBe(0.25);
+      expect(zoomOut.getAttribute('aria-disabled')).toBe('true');
+    });
+  });
 });

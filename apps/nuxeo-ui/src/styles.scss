@@ -8,6 +8,12 @@
 :root {
   --nxs-search-hit: light-dark(#ffcc80, #7a5200);
   --nxs-search-hit-text: light-dark(#1a1c1e, #ffffff);
+  // The profile flyout is modal, so it sits above the shell's sticky selection bar (z-index 1200 in
+  // app-shell.component.scss); the guide's 21 only has to clear the header it was measured against.
+  --nxs-z-flyover: 1250;
+  // The guide's softer icon-button grey (decisions-and-gaps.md, "Deviations from Satori"). It lives here,
+  // not in the component, because the published Storybook may not carry a raw Satori token.
+  --nxs-icon-button-color: var(--sat-sys-on-neutral-container, var(--mat-sys-on-surface-variant));
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
@@ -73,6 +79,18 @@ html[data-app-theme='light'] {
     --agentic-nav-focus-outline-color,
     var(--sat-platform-nav-on-background, var(--mat-sys-on-primary, #fff))
   );
+}
+
+// The page behind every screen is the design's `surface`, not Satori's `surface-container-low`.
+// Satori's theme sets `--mat-sys-background` to container-low, which is lighter than the UX
+// prototype's page (dark #101112 against #1a1c1e) and left the header, search panel and cards with
+// less contrast against it than designed (validation finding 6; the guide's tokens.css has
+// `--mat-sys-background` = `--mat-sys-surface`). Declared after the theme blocks above at the same
+// specificity, so it applies to every theme; a Layer 0 token override on <html> still wins.
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+html[data-app-theme],
+html:not([data-app-theme]) {
+  --mat-sys-background: var(--mat-sys-surface);
 }
 
 html,
@@ -633,5 +651,15 @@ html .mat-mdc-dialog-container .mat-mdc-dialog-title.mat-mdc-dialog-title {
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
 .cdk-overlay-container .mat-mdc-tooltip-panel:has(.selection-topbar-tooltip) {
+  z-index: 1300;
+}
+
+/*
+ * Dialogs, menus and snackbars live in the CDK overlay layer (1000 by default). The profile flyout is
+ * modal and sits above the sticky selection bar (1200), so the layer goes above both. Otherwise a
+ * dialog that opens while the flyout is up, such as the idle-session warning, would be behind the
+ * backdrop and its buttons could not be reached.
+ */
+.cdk-overlay-container {
   z-index: 1300;
 }

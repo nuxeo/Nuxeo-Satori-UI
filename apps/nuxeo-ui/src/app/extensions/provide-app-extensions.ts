@@ -35,6 +35,7 @@ import {
   NXS_ADMIN_USER_DETAILS_PAGE_ID,
   NXS_ADMIN_USERS_GROUPS_PAGE_ID,
   NXS_PERMISSIONS_PANEL_ID,
+  NXS_PROFILE_FLYOUT_ID,
   NXS_PUBLISH_DIALOG_ID,
   NXS_STORYBOARD_ID,
   NXS_TASK_DETAIL_ID,
@@ -45,6 +46,7 @@ import {
   NxsAssetFacetsDrawerComponent,
   NxsAssetGridComponent,
   NxsPermissionsPanelComponent,
+  NxsProfileFlyoutComponent,
   NxsPublishDialogComponent,
   NxsStoryboardComponent,
   NxsTaskDetailComponent,
@@ -223,6 +225,11 @@ function provideAppContributions(): EnvironmentProviders {
         // so a customer library can replace the facets without reimplementing the drawer's saved
         // searches and queue around them. Inputs only, so the drawer passes handlers.
         [NXS_ASSET_FACETS_DRAWER_ID]: NxsAssetFacetsDrawerComponent,
+
+        // The account profile flyout opened from the avatar at the end of the header. The shell
+        // renders it through this ID, so a customer library can replace it or re-register it around
+        // its own rows. Inputs only, so the shell passes `selectHandler` and `darkThemeHandler`.
+        [NXS_PROFILE_FLYOUT_ID]: NxsProfileFlyoutComponent,
       },
     };
   });
