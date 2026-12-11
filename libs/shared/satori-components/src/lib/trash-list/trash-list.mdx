@@ -18,7 +18,13 @@ and filters, and hands the filters in.
   good. A card has no actions of its own: select it, and use the selection bar.
 - **Selection actions.** Selecting documents, in any layout, shows a bar that restores or deletes
   the whole selection. Deleting asks once, with the count.
-- **Asks before it deletes.** A permanent delete always asks first, and Cancel sends nothing.
+- **Undo after a restore.** A restore says `Restored “name” to its original location.` (or how many
+  items) on the UX guide's snackbar: an Undo text button, no Dismiss button, closing after 8 seconds.
+  Undo moves the documents back to the trash and back onto the page.
+- **Asks before it deletes.** A permanent delete always asks first, in the UX guide's Delete
+  permanently dialog: its error-filled button stays disabled until "I understand this cannot be
+  undone." is ticked. Cancel sends nothing. Once deleted it says `Permanently deleted “name”.` (or
+  how many items) on the same snackbar, with no Undo: nothing can bring the documents back.
 - **Failures stay in front of the user.** A document an action failed for stays listed and stays
   selected, so it can be tried again, and the message says how many failed.
 - **Three layouts.** Table, grid and list, with server-side sorting in each and columns to choose in
@@ -62,13 +68,31 @@ export const registration = `provideSatoriExtensions({
 
 <Source language="typescript" dark code={registration} />
 
-Your component receives the same three inputs. Callbacks are inputs because the outlet binds no
+Your component receives the same inputs. Callbacks are inputs because the outlet binds no
 outputs.
+
+### In a page whose header has the actions
+
+The application's `/trash` page offers Restore and Delete permanently in its own header, for the
+checked rows or the active row (NXSAT-883). It binds these inputs, all optional, so a host that
+sets none of them gets the list as before:
+
+- `selectedIds`, two-way (`[(selectedIds)]`), with `selectionHandler` for a host rendering by ID;
+- `activatable`, on by default, read with `(activeIdChange)` or `activeHandler`: a click on a table
+  row makes it the active row rather than opening it, as `nxs-document-list`'s `activeRow` does —
+  its name still opens it. `[activatable]="false"` turns it off. The grid and list views have no
+  active row;
+- `hideSelectionBar`, which leaves the list's own selection bar out;
+- `controlHandler`, called with an `NxsTrashListControl` — `restore(ids)` and `purge(ids)` — so the
+  header runs the list's own actions, with the same Undo, confirmation and failure handling.
+
+<Canvas of={TrashListStories.InAPageHeader} />
 
 ## Where its data comes from
 
 `TrashService`: it searches with `searchTrash`, restores with `restoreDocument` (the
-`Document.Untrash` operation) and deletes with `permanentlyDelete` (a `DELETE` on the document).
+`Document.Untrash` operation), undoes a restore with `moveToTrash` (`Document.Trash`) and deletes with
+`permanentlyDelete` (a `DELETE` on the document).
 Nuxeo checks each permission on the request; a refusal is reported, not hidden. Thumbnails come from
 `DocumentDetailService`. The stories use an in-memory fake of `TrashService` that logs each call to
 the Actions panel.
@@ -103,4 +127,8 @@ its own heading, so it never reads as a breakage.
   menu holds Restore and Delete permanently. Everything else is a native button or checkbox.
 - **Announcements.** The count is a status, and outcomes are toasts: a success is announced politely,
   a failure assertively.
+- **The Undo snackbar's 8 seconds** are not paused by hover or focus, as the prototype's are not. That
+  does not meet WCAG 2.2.1 (Timing Adjustable) for a keyboard or screen-reader user who needs longer
+  to reach Undo. The product owner decided (10 Dec 2026) to follow the prototype as it is. Escape
+  still closes it.
 - **The selection bar** is a named region, so it can be found by landmark navigation.

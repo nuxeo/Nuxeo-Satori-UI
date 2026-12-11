@@ -579,6 +579,8 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'tasks.tasks-page.collapse': 'Collapse',
   'tasks.tasks-page.loading': 'Loading',
   'tasks.tasks-page.type-to-search': 'Type to search…',
+  'trash.header-actions.label': 'Selected item actions',
+  'trash.header-actions.more-actions': 'More actions',
   'trash.trash-filters-drawer.search': 'Search...',
   'trash.trash-filters-drawer.search-for-authors': 'Search for authors...',
   'trash.trash-filters-drawer.search-for-something': 'Search for something...',

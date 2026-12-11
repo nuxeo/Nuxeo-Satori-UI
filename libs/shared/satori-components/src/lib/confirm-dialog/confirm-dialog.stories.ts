@@ -51,7 +51,6 @@ const meta: Meta<NxsConfirmDialogComponent> = {
     },
   },
   render: dialogPreview('nxs-confirm-dialog'),
-  decorators: [withDialog()],
 };
 
 export default meta;
@@ -60,6 +59,8 @@ type Story = StoryObj<NxsConfirmDialogComponent>;
 
 /** The question as the caller wrote it: confirming closes with true. */
 export const Asking: Story = {
+  // Per story rather than on the meta, so Acknowledged's dialog data is the only one it is given.
+  decorators: [withDialog()],
   play: async ({ canvasElement }) => {
     close.mockClear();
     const canvas = within(canvasElement);
@@ -68,5 +69,49 @@ export const Asking: Story = {
     await expect(canvas.getByRole('button', { name: 'Delete' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await expect(close).toHaveBeenCalledWith(true);
+  },
+};
+
+const purgeClose = fn(action('dialogRef.close'));
+
+/**
+ * The UX guide's Delete permanently pattern: an "I understand" tick that enables the error-filled
+ * button. 480px wide, as the trash list opens it.
+ */
+export const Acknowledged: Story = {
+  render: dialogPreview('nxs-confirm-dialog', { width: '480px' }),
+  decorators: [
+    applicationConfig({
+      providers: [
+        {
+          provide: MAT_DIALOG_DATA,
+          useFactory: (): NxsConfirmDialogData => {
+            const translate = inject(TranslateService);
+            return {
+              title: translate.instant('satori-components.trash-list.confirm-purge-title'),
+              message: translate.instant('satori-components.trash-list.confirm-purge-one', {
+                title: 'Q3 invoice.pdf',
+              }),
+              confirmLabel: translate.instant('satori-components.trash-list.purge'),
+              acknowledgement: translate.instant('satori-components.trash-list.purge-acknowledge'),
+              destructive: true,
+            };
+          },
+        },
+        { provide: MatDialogRef, useValue: { close: purgeClose } },
+      ],
+    }),
+  ],
+  play: async ({ canvasElement }) => {
+    purgeClose.mockClear();
+    const canvas = within(canvasElement);
+    const confirm = canvas.getByRole('button', { name: 'Delete permanently' });
+    await expect(confirm).toBeDisabled();
+    await userEvent.click(
+      canvas.getByRole('checkbox', { name: 'I understand this cannot be undone.' }),
+    );
+    await expect(confirm).toBeEnabled();
+    await userEvent.click(confirm);
+    await expect(purgeClose).toHaveBeenCalledWith(true);
   },
 };

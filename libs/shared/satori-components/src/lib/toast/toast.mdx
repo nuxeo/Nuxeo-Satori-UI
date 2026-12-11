@@ -18,12 +18,21 @@ not for information they must act on later.
   not.
 - **Announced.** `show` is announced politely; `error` is announced straight away, because the user is
   waiting on the action that failed.
-- **Always dismissible.** Every toast has a **Dismiss** button and closes on **Escape**. Escape closes
-  only the toast, not a dialog underneath it.
+- **Dismissible.** A toast has a **Dismiss** button and closes on **Escape**. Escape closes only the
+  toast, not a dialog underneath it.
+- **The UX guide's Undo snackbar.** `dismissible: false` leaves the Dismiss button out and closes the
+  toast after `NXS_UNDO_TOAST_DURATION` (8 seconds), even with an action — the guide's "Snackbar"
+  with an Undo text button, or with no button at all. It still closes on Escape. It is also drawn
+  as the guide's (11fd426) snackbar: 24px from the bottom, padding 6px 8px 6px 16px (52px high with
+  Undo), at most `min(560px, 100vw - 32px)` wide with no minimum, a `0 3px 8px` shadow at 30%, and
+  its live region is `role="status"`. Opt-in: every other toast keeps Material's metrics.
 - **Time to read.** A toast stays at least four seconds (`NXS_TOAST_DURATION`). A duration of `0`
   keeps it until it is dismissed.
 - **One action.** A button such as **Undo** or **View**, or **Retry** for an error. A toast with an
-  action stays until it is dismissed, so a keyboard user has time to reach the button.
+  action stays until it is dismissed, so a keyboard user has time to reach the button — unless it is
+  not `dismissible`, which times out. The 8 seconds are not paused by hover or focus, so that form
+  does not meet WCAG 2.2.1 (Timing Adjustable) on its own. The product owner decided to follow the
+  prototype exactly (10 Dec 2026): no pause and no extension.
 - **Tidy.** One toast shows at a time, and a toast with an action closes when the component that
   opened it goes away.
 
@@ -91,15 +100,27 @@ Read from the service's source by Compodoc.
 
 <Canvas of={ToastStories.WithAnAction} />
 
+### The Undo snackbar
+
+`dismissible: false`: no Dismiss button, and it closes after eight seconds even with Undo on it.
+Without an action it is the same bar with the message alone, as the Trash's "Permanently deleted".
+
+<Canvas of={ToastStories.UndoSnackbar} />
+
 ## Accessibility
 
 - **Announcement.** The message is placed in a live region: polite for `show`, assertive for `error`.
-  Focus stays where it was.
+  Focus stays where it was. With `dismissible: false` that same region also carries
+  `role="status"` (`alert` for an error), as the prototype's does; Material sets a role on Firefox
+  only. No second live region is added, so the message is announced once.
 - **Buttons.** **Dismiss** shows only an icon and is named "Dismiss", translated. An action button
   shows its label.
 - **Keyboard.** The toast's buttons are reached with **Tab**. **Escape** closes the toast while focus
   is in it, and does not close a dialog underneath.
 - **Timing.** A toast stays at least four seconds, and a toast with an action stays until it is
-  dismissed, so nobody has to race it.
+  dismissed, so nobody has to race it. The exception is `dismissible: false`, the design's Undo
+  snackbar, which closes after eight seconds whatever the user is doing: it does not meet WCAG 2.2.1
+  (Timing Adjustable). The product owner decided to keep the prototype's behaviour as it is; a host
+  that needs 2.2.1 passes a longer `duration`, or leaves `dismissible` at its default.
 - **Not the only record.** A toast disappears. Do not use it for anything the user needs to read
   again; show that on the page.
