@@ -774,6 +774,29 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('Undo while a request is in flight', () => {
+    it('leaves the request’s busy flag to the request, which still clears it', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+      component.isLocked.set(false);
+      component.toggleLock();
+      const { run } = toast.show.mock.calls[0][1].action;
+
+      const pending = new Subject<NuxeoDocument | undefined>();
+      // The first request left the collection locked, so the next one unlocks.
+      mockDetailService.unlockDocument.mockReturnValueOnce(pending);
+      component.toggleLock();
+      expect(component.actionInProgress()).toBe('lock');
+
+      run();
+      pending.next(undefined);
+
+      expect(component.actionInProgress()).toBeNull();
+    });
+  });
+
   describe('a late Undo answer', () => {
     it('does not overwrite state set by a newer lock or follow request', () => {
       component.collection.set(mockCollection);

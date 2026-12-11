@@ -218,6 +218,9 @@ export class CollectionDetailComponent {
    * send the wrong operation to the collection now on screen.
    */
   private collectionGeneration = 0;
+  /** Tokens of the latest Undo of a lock and of a follow, kept apart from the requests above. */
+  private lockUndo = 0;
+  private subscribeUndo = 0;
   /** Token of the follow request that owns `actionInProgress`; navigation invalidates it. */
   private subscribeRequest = 0;
   /** Token of the details save that owns `savingDetails`; navigation invalidates it. */
@@ -1223,11 +1226,15 @@ export class CollectionDetailComponent {
     const op = wasLocked
       ? this.detailService.lockDocument(uid)
       : this.detailService.unlockDocument(uid);
-    // Owns the lock state until a newer lock request or a move to another collection replaces it.
-    const request = ++this.lockRequest;
+    // Its own token, so Undo never invalidates a request the page has in flight (which would leave
+    // `actionInProgress` set): only a newer Undo or a move to another collection replaces it.
+    const request = ++this.lockUndo;
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (updated) => {
-        if (request !== this.lockRequest || uid !== this.collectionUid) return;
+        // A request the page has in flight owns the state, and sets it when it lands.
+        if (request !== this.lockUndo || uid !== this.collectionUid || this.actionInProgress()) {
+          return;
+        }
         this.isLocked.set(wasLocked);
         this.lockOwner.set(
           wasLocked ? (updated?.lockOwner ?? this.currentUsername() ?? null) : null,
@@ -1246,6 +1253,8 @@ export class CollectionDetailComponent {
   private releaseLockRequest(): void {
     this.lockRequest += 1;
     this.subscribeRequest += 1;
+    this.lockUndo += 1;
+    this.subscribeUndo += 1;
     if (this.actionInProgress() === 'lock' || this.actionInProgress() === 'subscribe') {
       this.actionInProgress.set(null);
     }
@@ -1314,10 +1323,14 @@ export class CollectionDetailComponent {
   /** Undo for Follow/Unfollow, bound to the collection it was done to, as `restoreLock` is. */
   private restoreSubscription(uid: string, wasSub: boolean): void {
     const op = wasSub ? this.detailService.subscribe(uid) : this.detailService.unsubscribe(uid);
-    const request = ++this.subscribeRequest;
+    const request = ++this.subscribeUndo;
     op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        if (request === this.subscribeRequest && uid === this.collectionUid) {
+        if (
+          request === this.subscribeUndo &&
+          uid === this.collectionUid &&
+          !this.actionInProgress()
+        ) {
           this.isSubscribed.set(wasSub);
         }
       },
