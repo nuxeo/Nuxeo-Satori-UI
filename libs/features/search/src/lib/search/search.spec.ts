@@ -996,7 +996,7 @@ describe('SearchComponent', () => {
       );
     });
 
-    it('honors the existing AI visibility flag and enables save/reset only with criteria', async () => {
+    it('honors the existing AI visibility flag; Save follows the results on screen and Reset the criteria', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
       mockAiFeatureFlagService.aiEnabled.set(false);
@@ -1008,7 +1008,8 @@ describe('SearchComponent', () => {
         const el = fixture.nativeElement as HTMLElement;
         expect(el.querySelectorAll('.search-tabs button')).toHaveLength(1);
         const buttons = el.querySelectorAll<HTMLButtonElement>('.search-workspace__actions button');
-        expect(buttons[0].disabled).toBe(true);
+        // The started search shows results, so Save is on; with no criteria Reset has nothing to do.
+        expect(buttons[0].disabled).toBe(false);
         expect(buttons[1].disabled).toBe(false);
         expect(buttons[1].getAttribute('aria-disabled')).toBe('true');
         const reset = vi.spyOn(component, 'resetSearch');
@@ -1100,7 +1101,7 @@ describe('SearchComponent', () => {
       const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
         '.search-workspace__actions button',
       );
-      expect(buttons[0].disabled).toBe(true);
+      expect(buttons[0].disabled).toBe(false);
       expect(buttons[1].disabled).toBe(false);
       buttons[1].click();
       fixture.detectChanges();
@@ -2225,6 +2226,63 @@ describe('SearchComponent', () => {
       expect(mockSearchService.search).toHaveBeenLastCalledWith(
         expect.objectContaining({ pageIndex: 0, pageSize: 1 }),
       );
+    });
+
+    describe('Save Search button (NXSAT-887)', () => {
+      function saveButton(element: HTMLElement): HTMLButtonElement {
+        return element.querySelectorAll<HTMLButtonElement>('.search-workspace__actions button')[0];
+      }
+
+      it('is off before a search has run, on once results show, and off again after Clear', async () => {
+        const element = await openBare();
+        expect(component.notSearched()).toBe(true);
+        expect(saveButton(element).disabled).toBe(true);
+
+        // Search with no keyword runs on the filters alone, as the prototype's Search does.
+        mockSearchAggregationService.keywordRequest.set({ term: '' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.notSearched()).toBe(false);
+        expect(saveButton(element).disabled).toBe(false);
+
+        // Clear removes the results and puts the page back on its empty start.
+        mockSearchAggregationService.keywordRequest.set({ term: '', clear: true });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.notSearched()).toBe(true);
+        expect(saveButton(element).disabled).toBe(true);
+      });
+
+      it('stays on while a filter changes or is reset with results showing', async () => {
+        const element = await openBare();
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+
+        mockSearchAggregationService.drawerFilters.set({
+          ecm_fulltext: 'report',
+          nature: 'invoice',
+        });
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+
+        component.resetSearch();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+      });
+
+      it('is off when the search failed, because there are no results to save', async () => {
+        const element = await openBare();
+        mockSearchService.search.mockReturnValue(throwError(() => new Error('boom')));
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.canSaveSearch()).toBe(false);
+        expect(saveButton(element).disabled).toBe(true);
+      });
     });
 
     it('shows the server’s content snippet as an italic line with the keyword marked', async () => {

@@ -521,6 +521,17 @@ export class SearchComponent {
   /** Whether the filters differ from the open saved search's: Save is offered only then. */
   readonly savedSearchDirty = this.session.dirty;
   readonly hasFilters = this.session.hasFilters;
+  /**
+   * Whether Save Search is offered: once a search has run and its results are on screen (NXSAT-887).
+   *
+   * It is off on the empty start, before the user runs the search, and off again once Clear puts the
+   * page back there. Changing or resetting a filter while results show does not turn it off — the
+   * search keeps running, so `loading` counts as showing. A failed search shows an error instead of
+   * results, so there is nothing to save.
+   */
+  readonly canSaveSearch = computed(
+    () => !this.notSearched() && this.resultsState().status !== 'failed',
+  );
   readonly canReset = computed(
     () =>
       this.hasFilters() ||

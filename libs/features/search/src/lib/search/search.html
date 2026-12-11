@@ -53,7 +53,7 @@
         </div>
       </div>
       <div class="search-workspace__actions">
-        <button mat-button [disabled]="!hasFilters()" (click)="onSaveAs()">
+        <button mat-button [disabled]="!canSaveSearch()" (click)="onSaveAs()">
           {{ 'search.workspace.save-search' | translate }}
         </button>
         <button
