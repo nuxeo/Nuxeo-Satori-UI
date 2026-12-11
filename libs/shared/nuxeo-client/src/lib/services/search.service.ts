@@ -447,6 +447,23 @@ export class SearchService {
     );
   }
 
+  /**
+   * Sets a saved search's description, `dc:description`.
+   *
+   * The saved-search endpoint ignores a `description` in the request that creates one — checked
+   * against a running server, which returned the search without it — but the search is a document
+   * like any other, so a second call to the document endpoint stores it, and the saved-search list
+   * returns it as a property. A description is optional, so a caller that fails here has still saved
+   * the search and says so rather than undoing it.
+   */
+  setSavedSearchDescription(id: string, description: string): Observable<unknown> {
+    return this.api.put<unknown>(
+      `/nuxeo/api/v1/id/${encodeURIComponent(id)}`,
+      { 'entity-type': 'document', properties: { 'dc:description': description } },
+      { 'Content-Type': 'application/json', accept: 'text/plain, application/json' },
+    );
+  }
+
   deleteSavedSearch(id: string): Observable<unknown> {
     const encodedId = encodeURIComponent(id);
     return this.api.delete<unknown>(`/nuxeo/api/v1/search/saved/${encodedId}`);

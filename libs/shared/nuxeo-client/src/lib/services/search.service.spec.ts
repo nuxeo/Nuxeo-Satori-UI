@@ -439,6 +439,24 @@ describe('SearchService', () => {
       await result;
     });
 
+    it('sets a saved search description on the document, by id', async () => {
+      const result = firstValueFrom(service.setSavedSearchDescription('ss 1', 'Open invoices'));
+      const req = http.expectOne('/nuxeo/api/v1/id/ss%201');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({
+        'entity-type': 'document',
+        properties: { 'dc:description': 'Open invoices' },
+      });
+      req.flush({ uid: 'ss 1' });
+      await result;
+    });
+
+    it('passes a refused description update on, so the caller can report it', async () => {
+      const result = firstValueFrom(service.setSavedSearchDescription('ss-1', 'x'));
+      http.expectOne('/nuxeo/api/v1/id/ss-1').flush('no', { status: 403, statusText: 'Forbidden' });
+      await expect(result).rejects.toMatchObject({ status: 403 });
+    });
+
     it('saves the params given, with the highlight fields Web UI asks for', async () => {
       const result = firstValueFrom(
         service.saveSavedSearch({ title: 'Mine', params: { dc_subjects_agg: '["art"]' } }),

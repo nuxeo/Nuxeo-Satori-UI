@@ -39,6 +39,7 @@ describe('SearchSession', () => {
     search,
     getSavedSearchById: vi.fn((_id?: string): Observable<Record<string, string>> => of({})),
     saveSavedSearch: vi.fn((_request?: unknown): Observable<unknown> => of({ id: 'ss-new' })),
+    setSavedSearchDescription: vi.fn((_id: string, _text: string): Observable<unknown> => of({})),
     updateSavedSearch: vi.fn((_id?: string, _request?: unknown): Observable<unknown> => of({})),
     renameSavedSearch: vi.fn((_id?: string, _title?: string): Observable<unknown> => of({})),
     deleteSavedSearch: vi.fn((_id?: string): Observable<unknown> => of(undefined)),
@@ -244,6 +245,29 @@ describe('SearchSession', () => {
       );
     },
   );
+
+  describe('Save As description (NXSAT-887)', () => {
+    it('stores the description on the new search', async () => {
+      const result = await firstValueFrom(session.saveAs('Q3', 'Quarterly'));
+      expect(searchService.setSavedSearchDescription).toHaveBeenCalledWith('ss-new', 'Quarterly');
+      expect(result.descriptionSaved).toBe(true);
+    });
+
+    it('makes no second call without a description', async () => {
+      const result = await firstValueFrom(session.saveAs('Q3'));
+      expect(searchService.setSavedSearchDescription).not.toHaveBeenCalled();
+      expect(result.descriptionSaved).toBe(true);
+    });
+
+    it('keeps the saved search and reports the description as lost when the second call fails', async () => {
+      searchService.setSavedSearchDescription.mockReturnValueOnce(
+        throwError(() => new Error('403')),
+      );
+      const result = await firstValueFrom(session.saveAs('Q3', 'Quarterly'));
+      expect(result.descriptionSaved).toBe(false);
+      expect(session.savedSearchId()).toBe('ss-new');
+    });
+  });
 
   it('preserves the source search cache when Save As fails', async () => {
     const presentation = { layout: 'grid', columns: ['title', 'type'] };

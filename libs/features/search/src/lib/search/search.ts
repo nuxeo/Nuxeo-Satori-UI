@@ -24,6 +24,7 @@ import {
   type Observable,
   switchMap,
   catchError,
+  filter,
   of,
   map,
   Subject,
@@ -95,10 +96,16 @@ import {
 } from '@nuxeo/satori-platform/components';
 
 import { askSavedSearchName } from '../search-session/saved-search-dialogs';
+import {
+  SaveSearchDialogComponent,
+  type SaveSearchDialogData,
+  type SaveSearchDialogResult,
+} from '../save-search-dialog/save-search-dialog.component';
 import { quickFilterQuery } from '../search-session/quick-filter-query';
 import { ScopeCheckboxDirective } from './scope-checkbox.directive';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
+  SEARCH_PAGE_PROVIDER,
   SEARCH_PAGE_SIZE,
   SearchSession,
   type SearchResultsState,
@@ -1375,14 +1382,50 @@ export class SearchComponent {
     );
   }
 
-  /** Save the filters as a new saved search, under a name the user gives. */
+  /**
+   * Save the filters as a new saved search, under a name and an optional description the user gives
+   * in the Save this search dialog (NXSAT-887).
+   */
   onSaveAs(): void {
-    this.withSavedSearchName({ heading: this.translate.instant('ui.saved-search') }, (name) =>
-      this.session.saveAs(name).pipe(map(() => name)),
-    ).subscribe({
-      next: (name) => this.toast.show(this.translate.instant('common.search-saved', { name })),
-      error: () => this.savedSearchFailed('assets.message.failed-to-save-search'),
-    });
+    this.searchService
+      .getSavedSearches(SEARCH_PAGE_PROVIDER)
+      .pipe(
+        switchMap((existing) => {
+          const summary = this.session.saveSummary();
+          return this.dialog
+            .open<SaveSearchDialogComponent, SaveSearchDialogData, SaveSearchDialogResult>(
+              SaveSearchDialogComponent,
+              {
+                data: {
+                  keyword: summary.keyword,
+                  filterCount: summary.filterCount,
+                  existingNames: existing.map((search) => search.title),
+                },
+              },
+            )
+            .afterClosed();
+        }),
+        filter((result): result is SaveSearchDialogResult => !!result),
+        switchMap((result) =>
+          this.session
+            .saveAs(result.name, result.description)
+            .pipe(map((saved) => ({ name: result.name, saved }))),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ name, saved }) => {
+          this.toast.show(this.translate.instant('common.search-saved', { name }));
+          if (!saved.descriptionSaved)
+            this.toast.error(
+              this.translate.instant('search.save-dialog.description-failed', { name }),
+              {
+                duration: 5000,
+              },
+            );
+        },
+        error: () => this.savedSearchFailed('assets.message.failed-to-save-search'),
+      });
   }
 
   /** Save the filters into the open saved search. */

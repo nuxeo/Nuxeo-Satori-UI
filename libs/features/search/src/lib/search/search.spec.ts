@@ -122,6 +122,7 @@ class ProbeBannerComponent implements NxsBannerInputs {
 
 const mockSearchService = {
   getSavedSearches: vi.fn(() => of([{ id: 'ss-1', title: 'My filters' }])),
+  setSavedSearchDescription: vi.fn(() => of({})),
   search: vi.fn((_request?: Record<string, unknown>): Observable<SearchResponseLike> =>
     of({ items: [], aggregations: {} }),
   ),
@@ -2871,7 +2872,9 @@ describe('SearchComponent', () => {
     });
 
     it('saves a new search under the entered name, in the parameters default_search reads', () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of('  My Search  ') });
+      mockDialog.open.mockReturnValue({
+        afterClosed: () => of({ name: 'My Search', description: '' }),
+      });
       mockSearchService.saveSavedSearch.mockReturnValue(of({ id: 'ss-9', title: 'My Search' }));
       mockSearchAggregationService.drawerFilters.set({
         ecm_fulltext: 'contract',
@@ -2881,7 +2884,7 @@ describe('SearchComponent', () => {
 
       component.onSaveAs();
 
-      // Trimmed before it reaches the server, and under the page provider's own parameter names:
+      // Under the page provider's own parameter names:
       // `subjects` and `size` are refused by the server, which maps them onto document fields.
       expect(mockSearchService.saveSavedSearch).toHaveBeenCalledWith({
         title: 'My Search',
@@ -2899,16 +2902,42 @@ describe('SearchComponent', () => {
       expect(toast.show).toHaveBeenCalledWith('Search "My Search" saved.');
     });
 
-    it('does not save when the dialog is dismissed or the name is blank', () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of('   ') });
+    it('does not save when the dialog is dismissed', () => {
+      mockDialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
       component.onSaveAs();
       mockDialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
       component.onSaveAs();
       expect(mockSearchService.saveSavedSearch).not.toHaveBeenCalled();
     });
 
+    it('hands the dialog the existing names and stores the description after the save', () => {
+      mockDialog.open.mockReturnValue({
+        afterClosed: () => of({ name: 'Q3', description: 'Quarterly' }),
+      });
+      mockSearchService.setSavedSearchDescription.mockReturnValue(of({}));
+
+      component.onSaveAs();
+
+      expect(mockDialog.open.mock.calls.at(-1)?.[1].data.existingNames).toEqual(['My filters']);
+      expect(mockSearchService.setSavedSearchDescription).toHaveBeenCalledWith('ss-1', 'Quarterly');
+    });
+
+    it('says so when the search saved but its description did not', () => {
+      mockDialog.open.mockReturnValue({
+        afterClosed: () => of({ name: 'Q3', description: 'Quarterly' }),
+      });
+      mockSearchService.setSavedSearchDescription.mockReturnValue(
+        throwError(() => ({ status: 403 })),
+      );
+
+      component.onSaveAs();
+
+      expect(toast.show).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
+    });
+
     it('reports a failed save and opens nothing', () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of('Name') });
+      mockDialog.open.mockReturnValue({ afterClosed: () => of({ name: 'Name', description: '' }) });
       mockSearchService.saveSavedSearch.mockReturnValue(throwError(() => ({ status: 500 })));
 
       component.onSaveAs();

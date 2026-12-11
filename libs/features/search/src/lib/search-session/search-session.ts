@@ -51,6 +51,12 @@ export interface SearchPageQuery {
  * filters to show search results." and lists nothing; one small request (a single result) fetches
  * only the aggregates the filter menus offer. See {@link SearchSession.showNotSearched}.
  */
+/** What saving a search as a new one did. The search is saved in every result. */
+export interface SaveAsResult {
+  /** False when a description was given and the server refused it; the search itself is saved. */
+  readonly descriptionSaved: boolean;
+}
+
 export interface SearchResultsState {
   readonly status: 'idle' | 'loading' | 'loaded' | 'failed';
   readonly items: readonly SearchResultItem[];
@@ -110,6 +116,18 @@ export class SearchSession {
     nxsSearchFiltersFromParams(this.shared.drawerFilters()),
   );
   readonly hasFilters = computed(() => nxsHasSearchFilters(this.filters()));
+
+  /**
+   * What a saved search would hold, for the Save dialog's summary: the keyword, and how many other
+   * filters are applied. `q`, which no field edits, is not a filter the user set.
+   */
+  readonly saveSummary = computed(() => {
+    const filters = this.filters();
+    const applied = Object.keys(nxsSearchFiltersToRecord(filters)).filter(
+      (key) => key !== 'ecm_fulltext' && key !== 'q',
+    );
+    return { keyword: filters.fulltext.trim(), filterCount: applied.length };
+  });
 
   private readonly pageQuery = signal<SearchPageQuery>(EMPTY_PAGE_QUERY, { equal: samePageQuery });
   private urlFilesOnly: boolean | undefined;
@@ -343,8 +361,14 @@ export class SearchSession {
     );
   }
 
-  /** Saves the filters as a new saved search, and opens it. */
-  saveAs(title: string): Observable<void> {
+  /**
+   * Saves the filters as a new saved search, and opens it.
+   *
+   * A description is stored in a second request, because the create request ignores it. The search
+   * is saved either way: when only the description fails, the result says so and the caller tells
+   * the user, instead of this undoing a save that worked.
+   */
+  saveAs(title: string, description = ''): Observable<SaveAsResult> {
     const filters = this.filters();
     const params = nxsSearchFiltersToSavedParams(filters);
     const viewState: Record<string, string> = filters.filesOnly
@@ -368,6 +392,16 @@ export class SearchSession {
           this.savedFilters.set(id ? filters : null);
           this.loadedParams = id ? { ...params, ...viewState } : {};
           this.shared.markSavedSearchDirty();
+          return id;
+        }),
+        switchMap((id): Observable<SaveAsResult> => {
+          const text = description.trim();
+          if (!text) return of({ descriptionSaved: true });
+          if (!id) return of({ descriptionSaved: false });
+          return this.searchService.setSavedSearchDescription(id, text).pipe(
+            map(() => ({ descriptionSaved: true })),
+            catchError(() => of({ descriptionSaved: false })),
+          );
         }),
       );
   }

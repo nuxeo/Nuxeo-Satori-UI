@@ -1790,19 +1790,20 @@ Files-only `noFolder` quick filter is stored as `nxsFilesOnly` inside the saved-
 optional JSON-string `contentViewData` and restored on reopen. It is not sent as a page-provider
 parameter. Updating that state preserves unrelated `contentViewData` fields.
 
-| Field             | Value                                                                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Service**       | `SearchService` (`libs/shared/nuxeo-client/src/lib/services/search.service.ts`)                                                                         |
-| **Search**        | `GET /nuxeo/api/v1/search/pp/default_search/execute` (`search`), `enrichers.document=favorites`                                                         |
-| **Saved: list**   | `GET /nuxeo/api/v1/search/saved?pageProvider=default_search` (`getSavedSearches`)                                                                       |
-| **Saved: read**   | `GET /nuxeo/api/v1/search/saved/:id` (`getSavedSearchById`)                                                                                             |
-| **Saved: create** | `POST /nuxeo/api/v1/search/saved` — `entity-type`, `pageProviderName`, `title`, `params` (`saveSavedSearch`)                                            |
-| **Saved: save**   | `PUT /nuxeo/api/v1/search/saved/:id` — the same body (`updateSavedSearch`)                                                                              |
-| **Saved: rename** | `PUT /nuxeo/api/v1/search/saved/:id` — `entity-type`, `pageProviderName`, `title`, **no** `params` (`renameSavedSearch`)                                |
-| **Saved: delete** | `DELETE /nuxeo/api/v1/search/saved/:id` (`deleteSavedSearch`)                                                                                           |
-| **Permissions**   | `GET /nuxeo/api/v1/id/:id` with `enrichers.document=permissions` — `WriteProperties` gates Save, Rename, Share and Delete                               |
-| **Collections**   | `POST /nuxeo/api/v1/automation/User.GetCollections` (`getUserCollections`)                                                                              |
-| **Tags**          | `POST /nuxeo/api/v1/automation/Tag.Suggestion` — `searchTerm` (`getTagSuggestions`, through `TagService.suggestTags`); answers `[{ id, displayLabel }]` |
+| Field                  | Value                                                                                                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Service**            | `SearchService` (`libs/shared/nuxeo-client/src/lib/services/search.service.ts`)                                                                                                                                              |
+| **Search**             | `GET /nuxeo/api/v1/search/pp/default_search/execute` (`search`), `enrichers.document=favorites`                                                                                                                              |
+| **Saved: list**        | `GET /nuxeo/api/v1/search/saved?pageProvider=default_search` (`getSavedSearches`)                                                                                                                                            |
+| **Saved: read**        | `GET /nuxeo/api/v1/search/saved/:id` (`getSavedSearchById`)                                                                                                                                                                  |
+| **Saved: create**      | `POST /nuxeo/api/v1/search/saved` — `entity-type`, `pageProviderName`, `title`, `params` (`saveSavedSearch`)                                                                                                                 |
+| **Saved: description** | `PUT /nuxeo/api/v1/id/:id` — `{"entity-type":"document","properties":{"dc:description":…}}` (`setSavedSearchDescription`). The create call ignores a top-level `description`, so it is stored in a second call after create. |
+| **Saved: save**        | `PUT /nuxeo/api/v1/search/saved/:id` — the same body (`updateSavedSearch`)                                                                                                                                                   |
+| **Saved: rename**      | `PUT /nuxeo/api/v1/search/saved/:id` — `entity-type`, `pageProviderName`, `title`, **no** `params` (`renameSavedSearch`)                                                                                                     |
+| **Saved: delete**      | `DELETE /nuxeo/api/v1/search/saved/:id` (`deleteSavedSearch`)                                                                                                                                                                |
+| **Permissions**        | `GET /nuxeo/api/v1/id/:id` with `enrichers.document=permissions` — `WriteProperties` gates Save, Rename, Share and Delete                                                                                                    |
+| **Collections**        | `POST /nuxeo/api/v1/automation/User.GetCollections` (`getUserCollections`)                                                                                                                                                   |
+| **Tags**               | `POST /nuxeo/api/v1/automation/Tag.Suggestion` — `searchTerm` (`getTagSuggestions`, through `TagService.suggestTags`); answers `[{ id, displayLabel }]`                                                                      |
 
 **The filters are `default_search`'s own parameters**, as Web UI's search form sends them: full text
 on `ecm_fulltext` (dashes turned into spaces, as Web UI's `formatFulltext` does, since Nuxeo reads
