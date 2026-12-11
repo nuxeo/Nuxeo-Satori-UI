@@ -33,8 +33,12 @@ export type NxsTranslateFn = (key: string, params: Readonly<Record<string, strin
  * implementation of `nxs.primitives.actionBar` says it the same way, and translators can move the
  * name or change the quotes.
  *
- * The UX guide's prototype names the active row in each header button's accessible name, "so
- * Delete or Move is never ambiguous", and nowhere else: not the tooltip, not the More actions menu.
+ * As the UX guide's prototype does, only the inline buttons are named: nowhere else, not the
+ * tooltip, not the More actions menu. That is narrower than it sounds. In the packaged header the
+ * inline buttons are Copy link, Add to collection, Preview, Show details and, in the Trash,
+ * Restore; Move, Copy, Delete, Delete permanently, Rename and Lock are menu entries, so the actions
+ * that most need a name do not get one. Whether the menu should name its target too is an open
+ * design question (NXSAT-879), not something this function decides.
  */
 export function nxsToolbarActionTargetLabel(
   label: string,

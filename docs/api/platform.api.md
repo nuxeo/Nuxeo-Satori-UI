@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-218 exported symbol(s).
+219 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -4034,6 +4034,7 @@ class TranslatedDatepickerIntl extends MatDatepickerIntl {
 function nxsAceTimeFrame(ace: Pick<NuxeoAce, 'begin' | 'end'>, translate: (key: string, params?: Record<string, unknown>) => string, locale: string): string;
 function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView;
 function nxsCsvText(rows: readonly (readonly NxsCsvCell[])[]): string;
+function nxsDocumentName(doc: Pick<NuxeoDocument, 'path' | 'title' | 'uid'>): string;
 function nxsDocumentSuggestionQuery(term: string, types?: readonly string[]): string;
 function nxsDownloadCsv(filename: string, content: string | Blob, doc?: Document): void;
 function nxsErrorStatus(error: unknown): NxsErrorStatus;

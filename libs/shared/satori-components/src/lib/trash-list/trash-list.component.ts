@@ -80,7 +80,7 @@ import { NxsTagComponent } from '../tag/tag.component';
 import { provideNxsThumbnailCache } from '../thumbnail/thumbnail-cache';
 import { NxsThumbnailComponent } from '../thumbnail/thumbnail.component';
 import { NxsToastService, provideNxsToast, type NxsToastAction } from '../toast/toast.service';
-import { nxsVisibleText } from '../visible-text';
+import { nxsDocumentName } from '../visible-text';
 
 /** The ID the host renders the trash list under, through `lib-extension-outlet`. */
 export const NXS_TRASH_LIST_ID = 'nxs.components.trashList';
@@ -659,7 +659,7 @@ export class NxsTrashListComponent {
   }
 
   protected title(doc: NuxeoDocument): string {
-    return nxsVisibleText(doc.title) || doc.path || doc.uid;
+    return nxsDocumentName(doc);
   }
 
   protected icon(doc: NuxeoDocument): string {

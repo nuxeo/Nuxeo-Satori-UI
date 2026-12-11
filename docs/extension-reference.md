@@ -2090,17 +2090,25 @@ is gated on targets that are not trashed and drops out:
 | Preview, Download, Start Process, Favourite, Edit, Rename, Lock, Unlock, Manage Versions, Permissions, Share, Publish, Notify Me | hidden       | already `app.rules.isNotTrashed` (NXSAT-882)                                                                                       |
 
 **The target's name in the labels** (NXSAT-879). With an active row and nothing checked, both pages
-pass the row's name (its title, else its path, as the list names it) as the bar's `targetName`, and
-each inline button's accessible name ends with it: `Copy link “Product imagery”`, `Restore “Report
-2.pdf”`. With any row checked — one or several — `targetName` is blank and the names are plain. This
-is the prototype's rule ("The actions name their target, so Delete or Move is never ambiguous": it
-appends the active row's name to the `aria-label` of the buttons in the header row only). So the
-name is in the accessible name only: the visible text, the tooltips, the More actions button and the
-menu items stay plain. The bar words it, not the page, through one translation key,
+pass the row's name (its title, else its path, else its UID, as the list names it —
+`nxsDocumentName`) as the bar's `targetName`, and each inline button's accessible name ends with
+it: `Copy link “Product imagery”`, `Restore “Report 2.pdf”`. With any row checked — one or several —
+`targetName` is blank and the names are plain. This follows the prototype, which appends the active
+row's name to the `aria-label` of the buttons in the header row and nowhere else. So the name is in
+the inline buttons' accessible names only: the visible text, the tooltips, the More actions button
+and the menu items stay plain. The bar words it, not the page, through one translation key,
 `satori-components.document-toolbar.target-label` (`{{ label }} “{{ name }}”`), with
-`nxsToolbarActionTargetLabel`; what an entry's tooltip adds follows it (`Unlock “Q3”. Locked by
-Jane`). An action bar registered in place of ours receives `targetName` only if it declares the
-input — the outlet ignores one it does not — and `nxsActionBarView` builds the names for it.
+`nxsToolbarActionTargetLabel`; what an entry's tooltip adds follows it (an inline Unlock would read
+`Unlock “Q3”. Locked by Jane`). An action bar registered in place of ours receives `targetName`
+only if it declares the input — the outlet ignores one it does not — and `nxsActionBarView` builds
+the names for it.
+
+What this does **not** cover: in the packaged header the inline buttons are Copy link, Add to
+collection, Preview, Show details and, in the Trash, Restore. Move, Copy, Delete, Delete
+permanently, Rename and Lock are `overflow: true`, so they are More actions menu entries and are not
+named after the target — the actions where an ambiguous target costs most. Whether the menu entries
+should name it too is an **open design question**, left as the prototype has it until it is
+decided.
 
 Restore runs `Document.Untrash` and shows the UX guide's snackbar — `Restored “name” to its original
 location.` or `N items restored to their original locations.` — with Undo, which runs `Document.Trash`
