@@ -32,7 +32,7 @@
 
 // A destructive confirm is filled `--mat-sys-error` (the same section), through Material's own
 // filled-button tokens; disabled keeps Material's disabled colours.
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 .nxs-confirm-dialog__confirm--destructive {
   --mat-button-filled-container-color: var(--mat-sys-error);
   --mat-button-filled-label-text-color: var(--mat-sys-on-error);

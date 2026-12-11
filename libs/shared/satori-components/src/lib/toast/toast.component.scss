@@ -45,12 +45,12 @@
 
 // Material's container, which `NxsToastService` marks `nxs-toast-panel--plain`. It is outside this
 // component, so the rule is global; the panel class keeps it to the plain form.
-/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 ::ng-deep .mat-mdc-snack-bar-container.nxs-toast-panel--plain {
   // Material: 8px all round. The guide's 24px from the bottom; the sides keep Material's 8px.
   margin-block-end: 24px;
 
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   .mat-mdc-snackbar-surface {
     // Material: min 344px, max 672px. The guide gives a maximum only; the prototype's bar is as wide
     // as its text, so there is no minimum.
