@@ -387,15 +387,77 @@ async function closeMoreWithEscape(canvasElement: HTMLElement): Promise<void> {
 function showsFocusRing(element: Element | null): boolean {
   if (!element) return false;
   const own = getComputedStyle(element);
-  if (own.outlineStyle !== 'none' && parseFloat(own.outlineWidth) >= 2) return true;
+  if (own.visibility === 'hidden' || parseFloat(own.opacity) === 0) return false;
+  if (
+    own.outlineStyle !== 'none' &&
+    parseFloat(own.outlineWidth) >= 2 &&
+    colourAlpha(own.outlineColor) > 0
+  ) {
+    return true;
+  }
   const indicator = element.querySelector(':scope > .mat-focus-indicator') ?? element;
   const before = getComputedStyle(indicator, '::before');
   return (
     before.content !== 'none' &&
     before.display !== 'none' &&
+    before.visibility !== 'hidden' &&
+    parseFloat(before.opacity) > 0 &&
     before.borderTopStyle !== 'none' &&
-    parseFloat(before.borderTopWidth) >= 2
+    parseFloat(before.borderTopWidth) >= 2 &&
+    colourAlpha(before.borderTopColor) > 0
   );
+}
+
+/**
+ * A computed colour's alpha, 0 to 1: `transparent`, `rgba(…, a)`, and the slash form of the newer
+ * notations (`rgb(r g b / a)`, `color(srgb … / a)`, `oklch(… / a)`); 1 when it carries none.
+ */
+function colourAlpha(colour: string): number {
+  if (colour === 'transparent') return 0;
+  const args = /\(([^)]*)\)/.exec(colour)?.[1] ?? '';
+  const slash = args.split('/');
+  const commas = args.split(',');
+  const raw = slash.length > 1 ? slash[1] : commas.length === 4 ? commas[3] : undefined;
+  if (raw === undefined) return 1;
+  const value = parseFloat(raw);
+  return raw.trim().endsWith('%') ? value / 100 : value;
+}
+
+/**
+ * The check's own negative controls: an outline in a transparent colour and a `::before` ring at
+ * zero opacity are both drawn and both invisible, so {@link showsFocusRing} must refuse each, and
+ * accept the same ring made visible — or a green ring assertion would prove nothing.
+ */
+async function focusRingCheckRefusesInvisibleRings(canvasElement: HTMLElement): Promise<void> {
+  const doc = canvasElement.ownerDocument;
+  const style = doc.createElement('style');
+  style.textContent =
+    '.nxs-ring-probe::before { content: ""; position: absolute; inset: 0;' +
+    ' border: 2px solid rgb(0, 0, 0); }' +
+    '.nxs-ring-probe--faded::before { opacity: 0; }';
+  const transparentOutline = doc.createElement('button');
+  transparentOutline.style.outline = '2px solid transparent';
+  const clearOutline = doc.createElement('button');
+  clearOutline.style.outline = '2px solid rgba(0, 0, 0, 0)';
+  const visibleOutline = doc.createElement('button');
+  visibleOutline.style.outline = '2px solid rgb(0, 0, 0)';
+  const fadedBefore = doc.createElement('button');
+  fadedBefore.className = 'nxs-ring-probe nxs-ring-probe--faded';
+  const visibleBefore = doc.createElement('button');
+  visibleBefore.className = 'nxs-ring-probe';
+  const probes = [transparentOutline, clearOutline, visibleOutline, fadedBefore, visibleBefore];
+  doc.head.append(style);
+  canvasElement.append(...probes);
+  try {
+    await expect(showsFocusRing(transparentOutline)).toBe(false);
+    await expect(showsFocusRing(clearOutline)).toBe(false);
+    await expect(showsFocusRing(fadedBefore)).toBe(false);
+    await expect(showsFocusRing(visibleOutline)).toBe(true);
+    await expect(showsFocusRing(visibleBefore)).toBe(true);
+  } finally {
+    for (const probe of probes) probe.remove();
+    style.remove();
+  }
 }
 
 /** The space between each pair of neighbours in the row, in whole pixels. */
@@ -494,6 +556,7 @@ export const PageHeaderActiveRow: Story = {
     await expect(canvas.getByRole('group', { name: 'Selected item actions' })).toBeInTheDocument();
 
     // Tab walks the row in order, each stop with its ring; the divider is no stop.
+    await focusRingCheckRefusesInvisibleRings(canvasElement);
     copyLink.focus();
     await expect(showsFocusRing(copyLink)).toBe(true);
     await userEvent.tab();
