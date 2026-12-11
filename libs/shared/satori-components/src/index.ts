@@ -250,7 +250,7 @@ export {
   type NxsUploadInputs,
 } from './lib/primitives';
 export { provideNxsComponents } from './lib/provide-nxs-components';
-export { nxsInitials, nxsVisibleText } from './lib/visible-text';
+export { nxsDocumentName, nxsInitials, nxsVisibleText } from './lib/visible-text';
 export { NxsSearchFiltersComponent } from './lib/search-filters/search-filters.component';
 export {
   NXS_EMPTY_SEARCH_FILTERS,

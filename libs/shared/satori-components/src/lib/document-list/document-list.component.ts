@@ -56,7 +56,7 @@ import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import { NxsTagComponent } from '../tag/tag.component';
 import { NxsToastService, provideNxsToast } from '../toast/toast.service';
 import { NxsThumbnailComponent } from '../thumbnail/thumbnail.component';
-import { nxsVisibleText } from '../visible-text';
+import { nxsDocumentName, nxsVisibleText } from '../visible-text';
 
 /** One column of a document list. */
 export interface NxsDocumentListColumn {
@@ -659,7 +659,7 @@ export class NxsDocumentListComponent {
   }
 
   protected rowName(doc: NuxeoDocument): string {
-    return nxsVisibleText(doc.title) || doc.path || doc.uid;
+    return nxsDocumentName(doc);
   }
 
   protected accessibleName(doc: NuxeoDocument): string {

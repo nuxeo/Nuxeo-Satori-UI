@@ -47,7 +47,7 @@ import {
   type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
   NxsToastService,
-  nxsVisibleText,
+  nxsDocumentName,
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
@@ -3520,7 +3520,7 @@ export class BrowseComponent {
    * UID — as the document list names a row — so a card's controls are never unnamed.
    */
   documentName(doc: NuxeoDocument): string {
-    return nxsVisibleText(doc.title) || doc.path || doc.uid;
+    return nxsDocumentName(doc);
   }
 
   /**

@@ -34,7 +34,7 @@ import {
   NXS_TRASH_LIST_ID,
   NxsDocumentToolbarComponent,
   NxsTrashListComponent,
-  nxsVisibleText,
+  nxsDocumentName,
   type NxsToolbarAction,
   type NxsTrashListControl,
   type NxsTrashListResults,
@@ -177,7 +177,7 @@ export class TrashComponent {
   readonly headerTargetName = computed(() => {
     if (this.selectionService.selectedCount() > 0) return '';
     const active = this.activeEntry();
-    return active ? nxsVisibleText(active.title) || active.path || active.uid : '';
+    return active ? nxsDocumentName(active) : '';
   });
 
   /**
