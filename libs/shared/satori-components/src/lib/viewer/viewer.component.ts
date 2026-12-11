@@ -56,6 +56,11 @@ import {
   NxsViewerTitleBarDirective,
 } from './viewer-slots.directive';
 
+/** What can take focus: a control the Properties panel lies over leaves the Tab order. */
+const FOCUSABLE =
+  'a[href], area[href], button, input, select, textarea, iframe, summary, audio[controls], ' +
+  'video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
+
 /** How long a note stays at the bottom of the viewer, as in the prototype. */
 export const NXS_VIEWER_NOTE_MS = 3200;
 
@@ -71,7 +76,8 @@ export const NXS_VIEWER_NOTE_MS = 3200;
  * note and the file area scrolled to its start. The Properties panel and browser full screen stay
  * as they were: both belong to the session, not to one file.
  *
- * Escape closes it unless something inside handled the key first, Left and Right step through the
+ * Escape closes it unless something handled the key first, inside the viewer or in an overlay
+ * opened from it (a tooltip, a menu: the first Escape closes only that), Left and Right step through the
  * files, and Tab stays inside. While it is open the page behind it is hidden from assistive
  * technology, all but the overlay container, so a menu or select panel opened from it stays
  * available. Closing leaves the viewer's own full screen (never the host page's)
@@ -98,6 +104,7 @@ export const NXS_VIEWER_NOTE_MS = 3200;
   host: {
     class: 'nxs-viewer',
     '(document:fullscreenchange)': 'syncFullscreen()',
+    '(document:keydown)': 'onDocumentKeydown($event)',
     '(window:resize)': 'measureCover()',
   },
 })
@@ -161,11 +168,16 @@ export class NxsViewerComponent {
    * The Properties panel, lying over the page below 900px, hides all of the file area or all of the
    * Pages column. Each is measured on its own: at 400px with the column open the panel hides the
    * file area but not the column. What it hides leaves the Tab order and the accessibility tree.
+   * Over part of a region, it can still hide single controls (a field at the right of a page):
+   * those leave on their own, in `obscured`.
    */
   protected readonly canvasCovered = signal(false);
   protected readonly pagesCovered = signal(false);
+  /** The controls the panel hides that the viewer made inert, and only those. */
+  private obscured = new Set<HTMLElement>();
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private trackFrame = 0;
+  private coverFrame = 0;
   private pendingZoomScroll: AfterRenderRef | undefined;
   /**
    * The page the viewer last scrolled to, and where that left the file area. The scroll event that
@@ -236,7 +248,20 @@ export class NxsViewerComponent {
     // browser then drops focus to <body>, outside the viewer, where Escape and the arrows no longer
     // reach it. After every render, focus that fell out like that comes back to the screen. Focus
     // in an overlay outside the viewer (the title bar's More menu) is left where it is.
-    afterEveryRender(() => this.keepFocusInside());
+    // A render can add controls under the Properties panel (the stage loading the file), so while it
+    // is open what it hides is measured again.
+    afterEveryRender(() => {
+      this.keepFocusInside();
+      if (this.propertiesOpen()) this.measureCover();
+    });
+    // Scrolling the file area or the Pages column moves controls under the panel and out again.
+    // Scroll does not bubble, so the viewer listens in the capture phase, once a frame.
+    const onScroll = () => {
+      if (!this.propertiesOpen()) return;
+      cancelAnimationFrame(this.coverFrame);
+      this.coverFrame = requestAnimationFrame(() => this.measureCover());
+    };
+    this.host.nativeElement.addEventListener('scroll', onScroll, { capture: true, passive: true });
     // A new file, however `index` changed: what belonged to the old one goes.
     effect(() => {
       this.index();
@@ -253,6 +278,9 @@ export class NxsViewerComponent {
       showBackground?.();
       clearTimeout(this.noteTimer);
       cancelAnimationFrame(this.trackFrame);
+      cancelAnimationFrame(this.coverFrame);
+      this.host.nativeElement.removeEventListener('scroll', onScroll, { capture: true });
+      for (const control of this.obscured) control.removeAttribute('inert');
       this.pendingZoomScroll?.destroy();
       if (this.ownsFullscreen()) this.document.exitFullscreen?.().catch(() => undefined);
     });
@@ -282,28 +310,46 @@ export class NxsViewerComponent {
   }
 
   /**
-   * What the Properties panel hides: all of the file area, all of the Pages column, either or both.
-   * What it hides is inert, and focus that was in it moves to the panel.
+   * What the Properties panel hides: all of the file area, all of the Pages column, either or both,
+   * and in a region it hides only part of, each control it lies wholly over. What it hides is
+   * inert, and focus that was in it moves to the panel.
    */
   protected measureCover(): void {
     const panel = this.propertiesPanel()?.nativeElement;
     const open = this.propertiesOpen() && !!panel;
     const edges = open ? panel.getBoundingClientRect() : null;
-    const hides = (element: HTMLElement | undefined) =>
+    const hides = (element: Element | undefined) =>
       !!edges && !!element && nxsViewerCovers(edges, element.getBoundingClientRect());
     const canvas = this.canvas().nativeElement;
     const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
     const canvasCovered = hides(canvas);
     const pagesCovered = hides(pages);
+    const obscured = new Set<HTMLElement>();
+    for (const [region, covered] of [
+      [canvas, canvasCovered],
+      [pages, pagesCovered],
+    ] as const) {
+      if (!edges || !region || covered) continue;
+      for (const control of region.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+        // Inert already, and not by the viewer: the host's, left as it is.
+        if (control.hasAttribute('inert') && !this.obscured.has(control)) continue;
+        if (hides(control)) obscured.add(control);
+      }
+    }
+    for (const control of this.obscured)
+      if (!obscured.has(control)) control.removeAttribute('inert');
+    for (const control of obscured) control.setAttribute('inert', '');
+    this.obscured = obscured;
     const active = this.document.activeElement;
-    const wasHidden =
+    const hidden =
       active instanceof Node &&
       !panel?.contains(active) &&
-      ((canvasCovered && !this.canvasCovered() && canvas.contains(active)) ||
-        (pagesCovered && !this.pagesCovered() && !!pages?.contains(active)));
+      ((canvasCovered && canvas.contains(active)) ||
+        (pagesCovered && !!pages?.contains(active)) ||
+        [...obscured].some((control) => control.contains(active)));
     this.canvasCovered.set(canvasCovered);
     this.pagesCovered.set(pagesCovered);
-    if (wasHidden) panel?.focus();
+    if (hidden) panel?.focus();
   }
 
   protected setZoom(zoom: number): void {
@@ -348,9 +394,32 @@ export class NxsViewerComponent {
     this.fullscreen.set(this.ownsFullscreen());
   }
 
+  /** Left and Right step through the files. Escape is left to `onDocumentKeydown`. */
   protected onKeydown(event: KeyboardEvent): void {
+    const action = this.keyAction(event);
+    if (!action || action === 'close') return;
+    event.preventDefault();
+    this.step(action === 'previous' ? -1 : 1);
+  }
+
+  /**
+   * Escape closes the viewer once it reaches the document. An overlay opened from the viewer (a
+   * controls bar tooltip) handles Escape on `<body>`, after the viewer's own section but before the
+   * document, and stops or marks it there; closing in the section would close the viewer as well as
+   * the tooltip on the first press.
+   */
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    const target = event.target;
+    if (!(target instanceof Node) || !this.screen().nativeElement.contains(target)) return;
+    if (this.keyAction(event) !== 'close') return;
+    event.preventDefault();
+    this.close();
+  }
+
+  private keyAction(event: KeyboardEvent): ReturnType<typeof nxsViewerKeyAction> {
     const canvas = this.canvas().nativeElement;
-    const action = nxsViewerKeyAction(event, {
+    return nxsViewerKeyAction(event, {
       editing: this.editing(),
       fullscreen: !!this.document.fullscreenElement,
       pansSideways:
@@ -358,10 +427,6 @@ export class NxsViewerComponent {
         canvas.contains(event.target) &&
         canvas.scrollWidth > canvas.clientWidth,
     });
-    if (!action) return;
-    event.preventDefault();
-    if (action === 'close') this.close();
-    else this.step(action === 'previous' ? -1 : 1);
   }
 
   /**
@@ -401,6 +466,7 @@ export class NxsViewerComponent {
    * What belonged to the file that was on screen goes: its note, a pending scroll or zoom, and its
    * scroll position on both axes. Focus that was on something the change removed (a thumbnail
    * once the Pages column closes) comes back to the screen, so Escape and the arrows still reach it.
+   * Focus in an overlay opened from the viewer (the More menu, a select panel) stays there.
    */
   private leaveFile(): void {
     clearTimeout(this.noteTimer);
@@ -415,8 +481,7 @@ export class NxsViewerComponent {
         canvas.scrollTop = 0;
         canvas.scrollLeft = 0;
         this.pinned = null;
-        const screen = this.screen().nativeElement;
-        if (!screen.contains(this.document.activeElement)) screen.focus();
+        this.keepFocusInside();
       },
       { injector: this.injector },
     );

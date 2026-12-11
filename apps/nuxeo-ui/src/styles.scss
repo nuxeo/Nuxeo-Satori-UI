@@ -13,6 +13,11 @@
   // The profile flyout is modal, so it sits above the shell's sticky selection bar (z-index 1200 in
   // app-shell.component.scss); the guide's 21 only has to clear the header it was measured against.
   --nxs-z-flyover: 1250;
+  // The full-screen viewer and Knowledge Discovery screens sit above the flyout and the selection
+  // bar, and below the CDK overlay container (1300 here), so their own tooltips, menus and select
+  // panels still open on top. The token is only half of it: the screen's host must not sit inside
+  // a lower stacking context (a transformed or z-indexed ancestor), which would cap it there.
+  --nxs-z-screen: 1275;
   // The guide's softer icon-button grey (decisions-and-gaps.md, "Deviations from Satori"). It lives here,
   // not in the component, because the published Storybook may not carry a raw Satori token.
   --nxs-icon-button-color: var(--sat-sys-on-neutral-container, var(--mat-sys-on-surface-variant));

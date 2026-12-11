@@ -1,7 +1,23 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { Component, inject, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { NxsViewerComponent } from './viewer.component';
 import { NxsViewerLauncher, provideNxsViewerLauncher } from './viewer-launcher.service';
+
+/** A page hosting the viewer as an app does: rendered while the launcher has a session. */
+@Component({
+  standalone: true,
+  imports: [NxsViewerComponent],
+  template: `
+    <button class="opener">Open</button>
+    @if (launcher.session()) {
+      <nxs-viewer (closed)="launcher.close()" />
+    }
+  `,
+})
+class ViewerPageComponent {
+  readonly launcher = inject(NxsViewerLauncher);
+}
 
 interface File {
   readonly id: string;
@@ -25,6 +41,12 @@ describe('NxsViewerLauncher', () => {
     });
     launcher = TestBed.inject(NxsViewerLauncher);
   });
+
+  /** Closes, then lets the render that removes the viewer run, which puts focus back. */
+  const close = (): void => {
+    launcher.close();
+    TestBed.tick();
+  };
 
   afterEach(() => {
     document.body.innerHTML = '';
@@ -51,7 +73,7 @@ describe('NxsViewerLauncher', () => {
     const row = button();
     launcher.open({ visibleFiles: [a], file: a, returnFocus: [eye, row] });
     eye.remove();
-    launcher.close();
+    close();
     expect(document.activeElement).toBe(row);
     expect(launcher.isOpen()).toBe(false);
   });
@@ -61,7 +83,7 @@ describe('NxsViewerLauncher', () => {
     const row = button();
     launcher.open({ visibleFiles: [a], file: a, returnFocus: [eye, row] });
     eye.disabled = true;
-    launcher.close();
+    close();
     expect(document.activeElement).toBe(row);
   });
 
@@ -70,13 +92,37 @@ describe('NxsViewerLauncher', () => {
     opener.focus();
     launcher.open({ visibleFiles: [a], file: a, returnFocus: [null] });
     (document.activeElement as HTMLElement).blur();
-    launcher.close();
+    close();
     expect(document.activeElement).toBe(opener);
   });
 
   it('does nothing when closed twice', () => {
     launcher.open({ visibleFiles: [a], file: a });
+    close();
+    expect(() => close()).not.toThrow();
+  });
+
+  it('puts focus back only once the viewer is gone and the page behind is exposed again', async () => {
+    const fixture = TestBed.createComponent(ViewerPageComponent);
+    const page = fixture.nativeElement as HTMLElement;
+    const opener = page.querySelector<HTMLButtonElement>('.opener')!;
+    opener.focus();
+    launcher.open({ visibleFiles: [a], file: a });
+    await fixture.whenStable();
+    expect(page.querySelector('nxs-viewer')).not.toBeNull();
+    expect(opener.getAttribute('aria-hidden')).toBe('true');
+
+    // What the page looked like at the moment focus came back.
+    let seen: { hidden: boolean; viewer: boolean } | null = null;
+    opener.addEventListener('focus', () => {
+      seen = {
+        hidden: !!opener.closest('[aria-hidden="true"]'),
+        viewer: !!page.querySelector('nxs-viewer'),
+      };
+    });
     launcher.close();
-    expect(() => launcher.close()).not.toThrow();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(opener);
+    expect(seen).toEqual({ hidden: false, viewer: false });
   });
 });

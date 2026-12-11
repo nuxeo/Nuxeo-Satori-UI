@@ -38,6 +38,10 @@
   align-items: center;
   justify-content: center;
   padding: 0;
+  // In a narrow bar that scrolls sideways, Tab scrolls a button only until its own edge shows,
+  // which cut off the ring outside it. Leave room for the ring and its offset. A button already in
+  // view up to its edge is not scrolled at all: `keepRingInView` covers that one.
+  scroll-margin-inline: calc(var(--nxs-focus-ring-width) + var(--nxs-focus-ring-offset));
 }
 
 // Material marks a focused icon button only with its 12% state layer, under the 3:1 a focus

@@ -3829,6 +3829,7 @@ class NxsViewerComponent {
     protected toggleFullscreen(): void;
     protected syncFullscreen(): void;
     protected onKeydown(event: KeyboardEvent): void;
+    protected onDocumentKeydown(event: KeyboardEvent): void;
     protected trackPage(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerComponent, "nxs-viewer", never, {
@@ -3905,6 +3906,7 @@ class NxsViewerControlsComponent {
     protected commitZoom(field: HTMLInputElement): void;
     protected resetPage(field: HTMLInputElement): void;
     protected resetZoom(field: HTMLInputElement): void;
+    protected keepRingInView(event: FocusEvent): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerControlsComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerControlsComponent, "nxs-viewer-controls", never, {
     "page": {

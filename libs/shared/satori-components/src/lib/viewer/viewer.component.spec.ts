@@ -241,6 +241,68 @@ describe('NxsViewerComponent', () => {
     expect(canvas().hasAttribute('inert')).toBe(false);
   });
 
+  it('makes inert a control the panel wholly hides in a region it only partly hides', async () => {
+    // An 800px viewport: the panel lies over 432px to 800px. The file area (0 to 800px) is only
+    // partly under it, but the field on page 1, at 600px to 700px, is wholly under it.
+    let fieldOne: [number, number] = [600, 700];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const edges: [number, number] = this.matches('.nxs-viewer__properties')
+        ? [432, 800]
+        : this.matches('.nxs-viewer__canvas')
+          ? [0, 800]
+          : this.matches('.field')
+            ? this.closest('[data-nxs-viewer-page="1"]')
+              ? fieldOne
+              : [100, 200]
+            : [0, 0];
+      const [left, right] = edges;
+      return { left, right, top: 0, bottom: 40, width: right - left, height: 40 } as DOMRect;
+    });
+    const fields = (): HTMLElement[] => [...el().querySelectorAll<HTMLElement>('.field')];
+    fields()[0].focus();
+    host.propertiesOpen.set(true);
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(false);
+    expect(fields().map((field) => field.hasAttribute('inert'))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // Focus was on the field the panel now hides: it moves to the panel.
+    expect(document.activeElement).toBe(q('.nxs-viewer__properties'));
+
+    // Scrolled sideways, the field comes out from under the panel and back into the Tab order.
+    fieldOne = [300, 400];
+    // Only the viewer's own frame runs at once; Angular's scheduler keeps its real one.
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      run(0);
+      return 1;
+    });
+    q('.nxs-viewer__canvas')?.dispatchEvent(new Event('scroll'));
+    frame.mockRestore();
+    expect(fields()[0].hasAttribute('inert')).toBe(false);
+    await render();
+    expect(fields()[0].hasAttribute('inert')).toBe(false);
+
+    // A field the host made inert is the host's: closing the panel leaves it so.
+    fieldOne = [600, 700];
+    fields()[1].setAttribute('inert', '');
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(fields()[0].hasAttribute('inert')).toBe(true);
+    host.propertiesOpen.set(false);
+    await render();
+    expect(fields().map((field) => field.hasAttribute('inert'))).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it('follows a language change in its fallback name', async () => {
     const translate = TestBed.inject(TranslateService);
     const before = translate.getCurrentLang() ?? 'en';
@@ -322,6 +384,43 @@ describe('NxsViewerComponent', () => {
     q('.field')?.addEventListener('keydown', (event) => event.preventDefault());
     press('Escape', q('.field') as HTMLElement);
     expect(host.closes).toBe(0);
+  });
+
+  it('lets an overlay take the first Escape: a tooltip closes, the viewer stays', () => {
+    // The CDK's overlay keyboard dispatcher listens on <body>; a visible tooltip handles Escape
+    // there, after the viewer's own section has seen the key.
+    const tooltip = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.body.addEventListener('keydown', tooltip);
+    try {
+      press('Escape', controlsButton('Zoom in'));
+      expect(host.closes).toBe(0);
+    } finally {
+      document.body.removeEventListener('keydown', tooltip);
+    }
+    // With the tooltip gone, the next Escape closes the viewer.
+    press('Escape', controlsButton('Zoom in'));
+    expect(host.closes).toBe(1);
+  });
+
+  it('leaves focus in an open overlay when the host changes the file', async () => {
+    // The title bar's More menu, open in the overlay container outside the viewer.
+    const overlays = document.createElement('div');
+    overlays.className = 'cdk-overlay-container';
+    const item = document.createElement('button');
+    overlays.append(item);
+    document.body.append(overlays);
+    try {
+      item.focus();
+      host.index.set(1);
+      await render();
+      expect(document.activeElement).toBe(item);
+    } finally {
+      overlays.remove();
+    }
   });
 
   it('shows the controls bar for paged documents only', async () => {

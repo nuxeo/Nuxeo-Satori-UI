@@ -1,5 +1,13 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, type Provider, computed, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  Injector,
+  type Provider,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 
 import { nxsViewerFileList, nxsViewerReturnFocus } from './viewer-math';
 
@@ -33,7 +41,9 @@ export interface NxsViewerSession<T> {
  * `nxs-viewer` renders it while `session()` is set and calls `close()` on its `closed` event.
  *
  * Closing puts focus back on the first `returnFocus` element that takes it, else on what had
- * focus when the viewer opened. Ending an AI review and discarding an unsaved property edit are
+ * focus when the viewer opened. It does so after the next render, once the host has removed the
+ * viewer and the viewer has given the page behind back to assistive technology: focus moved while
+ * that page is still `aria-hidden` can go unannounced. Ending an AI review and discarding an unsaved property edit are
  * the host's, as they belong to its own state.
  *
  * One launcher serves every entry point, so it cannot know the file type: `session().files` is
@@ -46,6 +56,7 @@ export interface NxsViewerSession<T> {
 @Injectable()
 export class NxsViewerLauncher {
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly state = signal<
     | (NxsViewerSession<unknown> & {
         readonly returnFocus: readonly (HTMLElement | null | undefined)[];
@@ -71,12 +82,15 @@ export class NxsViewerLauncher {
     return { files, index };
   }
 
-  /** Closes the viewer and puts focus back. Does nothing when it is closed. */
+  /**
+   * Closes the viewer and, after the render that removes it, puts focus back. Does nothing when it
+   * is closed.
+   */
   close(): void {
     const state = this.state();
     if (!state) return;
     this.state.set(null);
-    nxsViewerReturnFocus(state.returnFocus);
+    afterNextRender(() => nxsViewerReturnFocus(state.returnFocus), { injector: this.injector });
   }
 }
 

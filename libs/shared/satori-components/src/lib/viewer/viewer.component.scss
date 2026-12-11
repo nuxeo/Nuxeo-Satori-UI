@@ -150,6 +150,14 @@
     z-index: 2;
     box-shadow: var(--nxs-shadow-menu);
   }
+
+  // The controls bar comes later in the screen at the same z-index, so it floats over the panel's
+  // foot. Room under the panel's content, and for what Tab scrolls to, keeps its last controls
+  // clear of it: the 56px bar, its 24px from the bottom and a 24px gap.
+  .nxs-viewer__screen--paged .nxs-viewer__properties {
+    padding-block-end: 104px;
+    scroll-padding-block-end: 104px;
+  }
 }
 
 // The phone layout, at the prototype's and the UX guide's 720px.
@@ -160,5 +168,11 @@
 
   .nxs-viewer__controls {
     inset-block-end: 12px;
+  }
+
+  // The bar is 12px from the bottom here: 56px, 12px and the 24px gap.
+  .nxs-viewer__screen--paged .nxs-viewer__properties {
+    padding-block-end: 92px;
+    scroll-padding-block-end: 92px;
   }
 }
