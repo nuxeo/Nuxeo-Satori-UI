@@ -266,6 +266,34 @@ describe('NxsSatoriActionBarComponent', () => {
     });
   });
 
+  it('draws a destructive menu label in the error colour, and leaves its icon and the others alone', async () => {
+    const entries: readonly NxsToolbarAction[] = [
+      { id: 'app.headerActions.restore', label: 'Restore', icon: 'restore' },
+      {
+        id: 'app.headerActions.deletePermanently',
+        label: 'Delete permanently',
+        icon: 'trash_x',
+        overflow: true,
+        destructive: true,
+      },
+      { id: 'app.toolbar.export', label: 'Export', icon: 'download', overflow: true },
+    ];
+    await render(entries);
+    more()?.click();
+    await render(entries);
+    const label = (id: string): HTMLElement | null =>
+      menuItem(id)?.querySelector<HTMLElement>('span:not(.mat-mdc-menu-item-text)') ?? null;
+    expect(label('app.headerActions.deletePermanently')?.classList).toContain(
+      'nxs-satori-action-bar__label--destructive',
+    );
+    expect(
+      menuItem('app.headerActions.deletePermanently')?.querySelector('mat-icon')?.className,
+    ).not.toContain('destructive');
+    expect(label('app.toolbar.export')?.classList).not.toContain(
+      'nxs-satori-action-bar__label--destructive',
+    );
+  });
+
   it('renders no menu button when nothing overflows', async () => {
     await render(ACTIONS.filter((action) => !action.overflow));
     expect(more()).toBeNull();

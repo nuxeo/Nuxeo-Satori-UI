@@ -55,7 +55,10 @@ export {
   PACKAGED_COLLECTION_ACTIONS,
   PACKAGED_COLLECTION_CARD_ACTIONS,
   PACKAGED_DOCUMENT_TOOLBAR_ACTIONS,
+  PACKAGED_HEADER_ACTION_GROUPS,
+  PACKAGED_HEADER_ACTIONS,
   PACKAGED_ROW_ACTIONS,
+  headerActionGroups,
 } from './lib/packaged-actions';
 export { PACKAGED_DOCUMENT_TABS } from './lib/packaged-tabs';
 export { PACKAGED_BROWSE_COLUMNS } from './lib/packaged-columns';

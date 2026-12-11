@@ -59,6 +59,10 @@ const withTrash = (entries: readonly NuxeoDocument[], fail = false) =>
             action('restoreDocument')(uid);
             return of({});
           },
+          moveToTrash: (uid: string) => {
+            action('moveToTrash')(uid);
+            return of({});
+          },
           permanentlyDelete: (uid: string) => {
             action('permanentlyDelete')(uid);
             return of(undefined);
@@ -81,7 +85,7 @@ const meta: Meta<NxsTrashListComponent> = {
     initialView: { control: 'select', options: ['table', 'grid', 'list'] },
   },
   parameters: {
-    docs: { api: { types: ['NxsTrashListResults', 'NxsTrashListView'] } },
+    docs: { api: { types: ['NxsTrashListResults', 'NxsTrashListView', 'NxsTrashListControl'] } },
   },
   decorators: [withTrash(TRASHED)],
 };
@@ -130,5 +134,34 @@ export const LoadFailed: Story = {
     await expect(
       await within(canvasElement).findByText('The trash could not be loaded'),
     ).toBeVisible();
+  },
+};
+
+/**
+ * For a page whose header offers Restore and Delete permanently (the application's `/trash`): an
+ * active row, the selection two-way, the list's selection bar without its
+ * Restore and Delete permanently, and the control the header
+ * runs the actions through.
+ */
+export const InAPageHeader: Story = {
+  args: {
+    activatable: true,
+    hideSelectionBar: true,
+    selectedIds: ['trashed-1'],
+    selectionHandler: fn(action('selectionHandler')),
+    activeHandler: fn(action('activeHandler')),
+    controlHandler: fn(action('controlHandler')),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('table', { name: 'Trashed documents' })).toBeVisible();
+    // A selection: the list's bar keeps its count and Clear selection, and leaves Restore and
+    // Delete permanently to the page header.
+    const bar = await canvas.findByRole('region', { name: 'Selected trashed documents' });
+    await expect(bar).toHaveTextContent('1 selected');
+    await expect(within(bar).getByRole('button', { name: 'Clear selection' })).toBeVisible();
+    await expect(within(bar).queryByRole('button', { name: 'Restore' })).toBeNull();
+    await expect(within(bar).queryByRole('button', { name: 'Delete permanently' })).toBeNull();
+    await expect(args.controlHandler).toHaveBeenCalled();
   },
 };

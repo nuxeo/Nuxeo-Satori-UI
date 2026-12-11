@@ -66,6 +66,13 @@
   @include menu.divider;
 }
 
+// A `destructive` entry: UX guide (11fd426), Components, "Expired Records" — the Dispose menu's
+// "Delete permanently (label in `--mat-sys-error`)". The label only: the prototype's icon keeps the
+// menu's icon colour, and so does ours.
+.nxs-document-toolbar__label--destructive {
+  color: var(--mat-sys-error);
+}
+
 // The More actions panel: the UX guide's Menu (Satori Menu/Basic), shared with every icon-button menu
 // (`styles/_menu.scss` says how).
 ::ng-deep .nxs-document-toolbar__menu.nxs-document-toolbar__menu {

@@ -89,6 +89,14 @@ export class TrashService {
     });
   }
 
+  /** Moves a document back to the trash, with `Document.Trash`: what undoes a restore. */
+  moveToTrash(uid: string): Observable<NuxeoDocument> {
+    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.Trash`, {
+      params: {},
+      context: {},
+    });
+  }
+
   /**
    * Deletes a document for good, but only while it is still in the trash. A selection can outlive
    * the state it was made in (the document was restored in another tab, or by someone else), and

@@ -35,6 +35,12 @@ import {
  * a named `@Output()` on `SelectionTopbarComponent`. The shell no longer knows
  * these actions exist.
  *
+ * Each acts on `SelectionService.targets()`: the checked documents, or the list's active row when
+ * none is checked, so the Browse header's actions that reuse these handlers reach a row the user has
+ * only clicked (NXSAT-882). Browse and the Trash (NXSAT-883) set an active row, so there a handler
+ * can be given a row that is only clicked, in the Trash a trashed one; elsewhere this is the
+ * selection.
+ *
  * **None of this is a permission check.** Nuxeo evaluates the real ACL
  * server-side on every one of these operations.
  */
@@ -102,7 +108,7 @@ export class BulkPublishActionService implements ExtensionActionHandler {
   private readonly components = inject(ExtensionComponentRegistry);
 
   execute(): void {
-    const selected = this.selection.selectedItems();
+    const selected = this.selection.targets();
     if (selected.length === 0) return;
 
     const first = selected[0];
@@ -143,7 +149,7 @@ export class BulkAddToClipboardActionService implements ExtensionActionHandler {
   private readonly snackBar = inject(MatSnackBar);
 
   execute(): void {
-    const selected = this.selection.selectedItems();
+    const selected = this.selection.targets();
     if (selected.length === 0) return;
 
     const current = readClipboardDocs();
@@ -186,11 +192,16 @@ export class BulkAddToCollectionActionService implements ExtensionActionHandler 
   private readonly snackBar = inject(MatSnackBar);
 
   execute(): void {
-    const selected = this.selection.selectedItems();
+    const targets = this.selection.targets();
+    // Nuxeo refuses a document with the `NotCollectionMember` facet (a Domain, a root, a
+    // collection), so those are left out; folders and workspaces are collectable and stay.
+    const selected = targets.filter((item) => !item.notCollectable);
     if (selected.length === 0) {
       // As in the design: nothing to put in a collection, so say so instead of opening the picker.
       this.snackBar.open(
-        this.translate.instant('app.message.select-a-file-first'),
+        this.translate.instant(
+          targets.length === 0 ? 'app.message.select-a-file-first' : 'app.message.not-collectable',
+        ),
         this.translate.instant('common.dismiss'),
         { duration: 3000 },
       );
@@ -220,7 +231,7 @@ export class BulkDownloadZipActionService implements ExtensionActionHandler {
   private readonly destroyRef = inject(DestroyRef);
 
   execute(): void {
-    const selected = this.selection.selectedItems();
+    const selected = this.selection.targets();
     if (selected.length === 0) return;
 
     const zipFileName = `selected-documents-${Date.now()}.zip`;
@@ -260,7 +271,7 @@ export class BulkCompareActionService implements ExtensionActionHandler {
   private readonly snackBar = inject(MatSnackBar);
 
   execute(): void {
-    const selected = this.selection.selectedItems();
+    const selected = this.selection.targets();
     if (selected.length < 2) {
       this.snackBar.open(
         this.translate.instant('app.message.select-at-least-two-documents-to-compare'),

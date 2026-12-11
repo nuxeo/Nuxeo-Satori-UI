@@ -214,7 +214,7 @@ export {
 export { DirectoryService } from './lib/services/directory.service';
 export { SearchService } from './lib/services/search.service';
 export { SearchAggregationService } from './lib/services/search-aggregation.service';
-export { SelectionService } from './lib/services/selection.service';
+export { SelectionService, type SelectionTarget } from './lib/services/selection.service';
 export { SelectionMessageService } from './lib/services/selection-message.service';
 export {
   DEFAULT_PAGE_SIZE,

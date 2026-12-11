@@ -108,6 +108,10 @@ const mockSelectionService = {
   clear: vi.fn(),
   forgetPreviews: vi.fn(),
   deleteSelected: vi.fn(() => of([])),
+  selectedNotCollectable: vi.fn(() => new Set<string>()),
+  targets: vi.fn(() => []),
+  setActive: vi.fn(),
+  setPageActions: vi.fn(),
 };
 
 /**
@@ -261,6 +265,7 @@ describe('BrowseComponent', () => {
       'Quarterly Report',
       null,
       'File',
+      false,
     );
   });
 
@@ -277,7 +282,7 @@ describe('BrowseComponent', () => {
     expect(component.selectionAriaLabel(doc)).toBe('Select Quarterly Report');
   });
 
-  it('openEditDialog refreshes browse tree after metadata update (NXSAT-164)', () => {
+  it('editEntry refreshes browse tree after metadata update (NXSAT-164)', () => {
     const browseContext = TestBed.inject(BrowseContextService);
     const refreshSpy = vi.spyOn(browseContext, 'requestTreeRefresh');
     const updated: NuxeoDocument = {
@@ -299,7 +304,7 @@ describe('BrowseComponent', () => {
       contextParameters: { permissions: ['Write'] },
     } as NuxeoDocument);
 
-    component.openEditDialog();
+    component.editEntry(component.currentDoc()!);
 
     expect(refreshSpy).toHaveBeenCalled();
   });
@@ -488,7 +493,7 @@ describe('BrowseComponent', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/collections/col-1');
   });
 
-  it('openEditDialog opens Edit Collection dialog when a single collection is selected', () => {
+  it('editEntry opens the Edit Collection dialog for a collection', () => {
     const collection: NuxeoDocument = {
       uid: 'col-1',
       title: 'My Collection',
@@ -508,30 +513,10 @@ describe('BrowseComponent', () => {
     );
     dialogOpenSpy.mockReturnValue({ afterClosed: () => of(undefined) });
 
-    component.openEditDialog();
+    component.editEntry(collection);
 
     expect(mockDocumentDetailService.getFullDocument).toHaveBeenCalledWith('col-1');
     expect(dialogOpenSpy).toHaveBeenCalled();
-  });
-
-  it('singleSelectedEntry resolves from unfiltered entries when filters hide the selection', () => {
-    const collection: NuxeoDocument = {
-      uid: 'col-hidden',
-      title: 'Hidden Collection',
-      type: 'Collection',
-      path: '/default-domain/UserWorkspaces/jdoe/Collections/hidden',
-      lastModified: '',
-      properties: {},
-      contextParameters: { permissions: ['WriteProperties'] },
-    };
-    mockSelectionService.selectedIds.mockReturnValue(new Set(['col-hidden']));
-    mockSelectionService.selectedCount.mockReturnValue(1);
-    component.entries.set([collection]);
-    component.filterText.set('does-not-match');
-
-    expect(component.filteredEntries()).toHaveLength(0);
-    expect(component.singleSelectedEntry()?.uid).toBe('col-hidden');
-    expect(component.showHeaderEdit()).toBe(true);
   });
 
   it('deleteCollectionEntry trashes the collection after confirmation', () => {

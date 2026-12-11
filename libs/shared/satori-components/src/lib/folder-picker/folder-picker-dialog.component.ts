@@ -35,6 +35,8 @@ export interface NxsFolderPickerDialogData {
    * Nuxeo refuses to move a folder into itself; the picker does not offer it.
    */
   readonly excludePath?: string;
+  /** More folders that cannot be the destination, nor anything inside them: several being moved. */
+  readonly excludePaths?: readonly string[];
   /** A folder that is not a destination because the document is already there. */
   readonly currentParentPath?: string;
 }
@@ -82,8 +84,8 @@ export class NxsFolderPickerDialogComponent {
   /** Why the folder on screen cannot be chosen, if it cannot. */
   protected readonly refusal = computed<'inside' | 'already' | null>(() => {
     const path = this.path();
-    const exclude = this.data.excludePath;
-    if (exclude && isSameOrInside(path, exclude)) return 'inside';
+    const excluded = [this.data.excludePath, ...(this.data.excludePaths ?? [])];
+    if (excluded.some((exclude) => !!exclude && isSameOrInside(path, exclude))) return 'inside';
     const parent = this.data.currentParentPath;
     if (parent && normalizeNuxeoPath(parent) === path) return 'already';
     return null;

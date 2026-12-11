@@ -31,6 +31,35 @@
           </button>
         </mat-menu>
       }
+      @if (hasHeaderTargets()) {
+        <!--
+          UX guide, Layout, "App header" and Behaviours, "Header actions": with a selection or an
+          active row, a divider, then the item actions — in the Trash, Restore first — and More
+          actions (NXSAT-883). Rendered by ID, as Browse's are, so whatever is registered as the
+          action bar draws it: Satori's in our app.
+        -->
+        <span class="header-actions__divider" aria-hidden="true"></span>
+        <lib-extension-outlet
+          #headerBarOutlet
+          class="header-actions__bar"
+          [componentId]="actionBarId"
+          [componentInputs]="{
+            actions: headerEntries(),
+            label: ('trash.header-actions.label' | translate),
+            moreLabel: ('trash.header-actions.more-actions' | translate),
+            actionHandler: headerActionHandler,
+          }"
+        />
+        @if (headerBarOutlet.unresolved()) {
+          <nxs-document-toolbar
+            class="header-actions__bar"
+            [actions]="headerEntries()"
+            [label]="'trash.header-actions.label' | translate"
+            [moreLabel]="'trash.header-actions.more-actions' | translate"
+            (selected)="runHeaderEntry($event)"
+          />
+        }
+      }
     </div>
   </sat-header-bar>
 
@@ -42,6 +71,13 @@
         [filters]="listInputs().filters"
         [openHandler]="listInputs().openHandler"
         [resultsHandler]="listInputs().resultsHandler"
+        [selectedIds]="listInputs().selectedIds"
+        [selectionHandler]="listInputs().selectionHandler"
+        [activatable]="listInputs().activatable"
+        [activeId]="listInputs().activeId"
+        [activeHandler]="listInputs().activeHandler"
+        [hideSelectionBar]="listInputs().hideSelectionBar"
+        [controlHandler]="listInputs().controlHandler"
       />
     }
   </div>

@@ -123,6 +123,10 @@ describe('BrowseComponent — rendered contextMenu slot', () => {
             selectAll: vi.fn(),
             clear: vi.fn(),
             forgetPreviews: vi.fn(),
+            selectedNotCollectable: signal(new Set<string>()),
+            targets: vi.fn(() => []),
+            setActive: vi.fn(),
+            setPageActions: vi.fn(),
           },
         },
         {

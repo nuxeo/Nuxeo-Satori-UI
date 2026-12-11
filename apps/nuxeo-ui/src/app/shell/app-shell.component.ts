@@ -126,6 +126,18 @@ export class AppShellComponent implements OnDestroy {
   private readonly sessionTimeout = inject(SessionTimeoutService);
   private readonly snackBar = inject(MatSnackBar);
   readonly selectionService = inject(SelectionService);
+  /**
+   * The shell's selection bar, for a page that offers no selection actions of its own. Browse
+   * offers them in its header (NXSAT-882), and a Collections page in its header and intro row
+   * (`bindPageHeader({ ownsSelection: true })`); either replaces this bar there.
+   */
+  readonly showSelectionTopbar = computed(
+    () =>
+      this.selectionService.selectedCount() > 0 &&
+      !this.selectionService.pageActions() &&
+      // A page that shows the selection itself (Collections) turns this bar off as well.
+      !this.pageHeader.ownsSelection(),
+  );
   /** What a list of several pages says about the selection, for the selection bar to show. */
   protected readonly selectionMessage = inject(SelectionMessageService);
   private readonly collectionService = inject(CollectionService);
