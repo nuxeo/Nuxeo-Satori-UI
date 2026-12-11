@@ -1576,6 +1576,30 @@ describe('NxsPermissionsPanelComponent', () => {
         expect(heading(panel)).not.toBeNull();
       });
 
+      it('keeps a request made while a write is in flight, and opens the editor when it has finished', async () => {
+        documents.getDocumentPermissions.mockReturnValue(of(serverDoc([])));
+        const write = new Subject<unknown>();
+        documents.blockPermissionInheritance.mockReturnValue(write);
+        const panel = await mountPanel();
+        await settle(panel);
+        const block = [...(panel.nativeElement as HTMLElement).querySelectorAll('button')].find(
+          (b) => /Block inheritance/i.test(b.textContent ?? ''),
+        );
+        expect(block).toBeDefined();
+        block?.click();
+        await settle(panel);
+
+        panel.componentRef.setInput('addRequest', 1);
+        await settle(panel);
+        expect(heading(panel)).toBeNull();
+
+        write.next({});
+        write.complete();
+        await settle(panel);
+
+        expect(heading(panel)).not.toBeNull();
+      });
+
       it('does not clear an entry in progress when asked again', async () => {
         documents.getDocumentPermissions.mockReturnValue(of(serverDoc([])));
         const panel = await mountPanel();

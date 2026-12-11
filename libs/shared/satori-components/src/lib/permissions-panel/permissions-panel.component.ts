@@ -400,8 +400,8 @@ export class NxsPermissionsPanelComponent {
       const loaded = this.snapshot() !== null;
       const open = this.editor() !== null;
       const busy = this.saving() || this.inheritanceBusy();
-      const editable = this.editable();
-      if (open || (loaded && !editable)) {
+      // Whether the person may manage at all, apart from a write being in flight, which only waits.
+      if (open || (loaded && !this.canManage())) {
         this.handledAddRequest = request;
       } else if (loaded && !busy) {
         this.handledAddRequest = request;
