@@ -313,6 +313,41 @@ checked against `/me`.
   `#999999` on `#fafafa`). Neither phase-6 visit sees it: one opens a Picture, the other a File
   with a main blob.
 
+## Header action bar — audited 2026-12-11 (NXSAT-881)
+
+The page header's action bar — the built-in `nxs-document-toolbar` and Satori's
+`nxs-satori-action-bar`, the one the application draws — with the packaged `headerActions` sets:
+Browse with an active row, one checked row and two checked rows, and the Trash with an active row.
+A Storybook observation like the two above: it owns no verdict. Four stories in each of three builds
+(the default Material theme, the default Storybook under the Satori theme, and the Satori adapter's
+Storybook), each after its play function, in Chromium at 1280 px:
+
+- **axe:** the runtime layer's tags (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) and pinned
+  engine (axe-core 4.13.0), with the More actions menu closed and again open.
+- **Focus visibility and focus indicator contrast (2.4.7, 1.4.11):** every row stop from **Tab**
+  and every menu entry from **Down**, 159 focus stops in all, each focused control's ring (outline,
+  border or Material's focus indicator) read against the colour it sits on. A deliberate run with an
+  impossible 30:1 threshold failed all 159.
+- **Keyboard:** **Tab** order along the row, **Enter** on More actions putting focus on its first
+  entry, **Down** and **Up**, and **Escape** closing the menu and returning focus to its button, in
+  every story. Pressed state: `aria-pressed` on the inline toggle, `menuitemcheckbox` with
+  `aria-checked` in the menu.
+
+| Finding                                                                                                                    | Where                                               | Fixed by                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No visible focus ring (2.4.7, 1.4.11) on the row's buttons nor on the menu's entries, without Satori's theme: all 53 stops | `nxs-document-toolbar` under a plain Material theme | A 2px `--mat-sys-primary` ring, outside a button and inside a menu entry, in the style `--mat-focus-indicator-fallback-border-style` names, so it steps aside where the theme draws Material's strong focus indicators |
+
+- **After the fix:** 0 axe violations in all 24 scans; every focus stop at 4.98:1 or more. The
+  lowest is the pressed Show details, whose ring sits on its own secondary-container fill. Without
+  Satori's theme the row's rings measure 6.17:1 and the menu's 6.46:1; under it Material's own ring
+  measures 6.13:1 and 6.44:1, and Satori's action bar, whose ring is its button's own 2px primary
+  border, 6.13:1. Escape returned focus to More actions in all 12 stories.
+- **The Satori theme was not affected.** It turns Material's strong focus indicators on, so the
+  built-in toolbar already had a ring there, and the fix draws none of its own: no double ring.
+- **Not covered here:** dark mode, which no Storybook build here renders, and the viewer's title bar,
+  whose actions are not designed yet. The live application is checked by the NXSAT-881 end-to-end
+  run in Browse and the Trash.
+
 ## The 2026-11-23 measurement
 
 `phase-6-a11y/2026-11-23T08-09-11`, captured on `main` at e27deeaa0, is **`FAIL`, 20 of 35

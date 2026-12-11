@@ -37,6 +37,9 @@ your component runs it.
   leaves its icon in the menu's icon colour, as the UX guide's Dispose menu draws Delete permanently
   (Components, "Expired Records"). Inline entries are drawn as usual. The label says what it does,
   so the colour is never the only signal.
+- **Named after its target.** `targetName`, such as the active row's title, ends each inline
+  entry's accessible name — `Copy link “Product imagery”` — so Delete or Move is never ambiguous.
+  The visible text, the tooltips, More actions and the menu entries stay plain.
 - **No empty menu.** With nothing to overflow, no "More actions" button renders.
 - **Room for your own controls.** Content you project renders inside the group, before the actions.
 - **Addressable entries.** Each control carries its ID as `data-action-id`.
@@ -145,6 +148,32 @@ The **Toggle** story in the sidebar presses and releases Show details by mouse, 
 **Space**; its host flips `pressed` on `selected`. Like the open menu, it runs only on its own story
 page, because pressing from the keyboard here would move this page's focus.
 
+### The page header's action sets
+
+The page header's actions on its targets, from the packaged `headerActions` slot: each story
+resolves it with the real rule and slot registries for its target and maps it as Browse and the
+Trash do, groups from `headerActionGroups` included. Each play function pins the order, the
+dividers, the toggles and the names, so a change to the packaged entries shows here first.
+
+- **Page header active row**: a File as the active row. Copy link, Add to collection, Preview, a
+  divider, then Show details, a toggle whose icon is `thumbnails` at `270`; the menu has four groups
+  — Download | Start Process to Lock | Add to Clipboard to Delete | Information to Notify Me — and
+  two toggles, Favourite and Notify Me, as checkbox items. Each inline name ends with
+  “Product imagery”. The play walks it from the keyboard: **Tab** along the row, **Enter** on Show
+  details, **Enter** on More actions, **Down** and **Up**, then **Escape** back to the button.
+- **Page header one checked row**: the same target checked rather than active, so every name is
+  plain.
+- **Page header several checked**: two checked rows, no focused document. Add to collection alone
+  in the row; Download zip | Add to Clipboard, Move, Copy, Delete and Compare in the menu.
+- **Trash header active row**: Restore first, named after the row, and Delete permanently in the
+  menu with its label in the error colour.
+
+They open the menu from the keyboard, so like **More actions open** they run only on their own story
+pages. The Satori adapter's Storybook has the same four stories for Satori's action bar, under
+"Documents/Satori action bar".
+
+<Canvas of={DocumentToolbarStories.PageHeaderOneCheckedRow} />
+
 ### Nothing overflows
 
 No overflow entries: no menu button.
@@ -153,6 +182,13 @@ No overflow entries: no menu button.
 
 ## Accessibility
 
+- **Focus ring.** Every inline button and More actions shows a 2px `--mat-sys-primary` ring
+  outside it, and each menu entry one inside it, as the UX guide draws focus. Where the theme turns
+  on Material's strong focus indicators, as the Satori theme does, Material draws the ring and this
+  one steps aside, so there is never a double ring.
+- **Named after the target.** With `targetName`, each inline button's name ends with it in curly
+  quotes, worded by `satori-components.document-toolbar.target-label`, so a translation can move the
+  name or change the quotes. The More actions button and the menu entries are not renamed.
 - **A named group.** The row is a `group` named "Document actions" (or `label`). It is not an ARIA
   `toolbar`, so **Tab** moves between its buttons as it does everywhere else on the page.
 - **Named icon buttons.** Each inline button is named by its label, followed by its tooltip when
