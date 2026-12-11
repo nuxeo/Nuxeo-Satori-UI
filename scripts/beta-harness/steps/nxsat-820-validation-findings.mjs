@@ -408,7 +408,7 @@ export default async function run(page, h) {
   for (const width of [850, 950, 1050, 1200]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(300);
-    const logo = await page.evaluate(() => {
+    const logo = await page.evaluate(async () => {
       const img = document.createElement('img');
       img.className = 'app-brand-logo';
       img.alt = '';
@@ -418,17 +418,27 @@ export default async function run(page, h) {
         document.querySelector('[satAppHeaderActions]') ??
         document.querySelector('.sat-app-header-actions');
       actions.before(img);
+      // Measure only once the image has decoded: an image still loading has no width, so a
+      // "clear of Search" reading taken earlier would pass without testing the cap at all.
+      let loaded = true;
+      try {
+        await img.decode();
+      } catch {
+        loaded = false;
+      }
       const box = img.getBoundingClientRect();
       const visible = getComputedStyle(img).display !== 'none' && box.width > 0;
       const clear = Math.round(
         box.left - document.querySelector('.header-search').getBoundingClientRect().right,
       );
       img.remove();
-      return { visible, width: Math.round(box.width), clear };
+      return { loaded, visible, width: Math.round(box.width), clear };
     });
+    // All four widths leave room for a capped logo, so a hidden or unloaded probe is a failed
+    // probe, not a pass: the rule has to be shown to hold on a logo that is actually drawn.
     h.check(
-      `${width}px: a 200px-wide customer logo stays clear of the closed Search group`,
-      !logo.visible || logo.clear >= 0,
+      `${width}px: a loaded, visible customer logo stays clear of the closed Search group`,
+      logo.loaded && logo.visible && logo.width > 0 && logo.clear >= 0,
       JSON.stringify(logo),
     );
   }
