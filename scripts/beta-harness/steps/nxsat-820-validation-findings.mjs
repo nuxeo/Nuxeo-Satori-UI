@@ -590,6 +590,11 @@ export default async function run(page, h) {
     typed.captionVisible === false,
     JSON.stringify(typed),
   );
+  h.check(
+    'typing leaves the input padding unchanged (the old caption layout added 14px above the query)',
+    typed.paddingTop === idle.paddingTop,
+    `idle ${idle.paddingTop}, typed ${typed.paddingTop}`,
+  );
   h.check('the query text is the field value', typed.value === 'invoice', JSON.stringify(typed));
   await h.screenshot('search-typed-inline');
   const focusedBefore = await page.evaluate(
@@ -601,13 +606,22 @@ export default async function run(page, h) {
     String(focusedBefore),
   );
   await page.locator('.header-search-actions button[aria-label]').first().click();
+  // Wait for Close to take effect (the expanded actions are removed) before judging focus: the
+  // click alone moves focus to the button, so checking earlier would pass even if Close did nothing.
+  await page.locator('.header-search-actions').waitFor({ state: 'detached', timeout: 5000 });
   await page.waitForTimeout(300);
   const after = await page.evaluate(() => ({
     onInput: document.activeElement?.id === 'global-header-search-input',
     tag: document.activeElement?.tagName,
+    actionsGone: document.querySelector('.header-search-actions') === null,
   }));
   h.check(
-    'after Close the search field is no longer focused, so no caret keeps blinking',
+    'Close closed the search (expanded actions removed)',
+    after.actionsGone === true,
+    JSON.stringify(after),
+  );
+  h.check(
+    'after Close has taken effect the search field is not focused, so no caret keeps blinking',
     after.onInput === false,
     JSON.stringify(after),
   );
