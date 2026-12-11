@@ -260,6 +260,25 @@ export default async function run(page, h) {
     askClosed.visible && askClosed.pillRight <= askClosed.inputLeft && askClosed.pillLeft >= 0,
     JSON.stringify(askClosed),
   );
+  const askStyle = await page.evaluate(() => {
+    const a = document.querySelector('.header-ask-agent');
+    const cs = getComputedStyle(a);
+    return {
+      gradientBorder:
+        /linear-gradient/.test(cs.backgroundImage) && cs.backgroundClip.includes('border-box'),
+      border: cs.borderTopWidth,
+      sparkFill: getComputedStyle(a.querySelector('mat-icon path')).fill,
+      opacity: cs.opacity,
+    };
+  });
+  h.check(
+    'Ask Agent matches the prototype pill: 2px gradient border, gradient sparkle, dimmed while disabled',
+    askStyle.gradientBorder &&
+      askStyle.border === '2px' &&
+      /nxs-ask-agent-gradient/.test(askStyle.sparkFill) &&
+      askStyle.opacity === '0.38',
+    JSON.stringify(askStyle),
+  );
   h.check('Ask Agent has its label', /ask agent/i.test(askClosed.text), askClosed.text);
   await h.screenshot('finding-5-ask-agent-closed', page.locator('sat-app-header'));
   await page.locator('#global-header-search-input').click();
@@ -275,6 +294,44 @@ export default async function run(page, h) {
     JSON.stringify(askOpen),
   );
   await h.screenshot('finding-5-ask-agent-pill', page.locator('sat-app-header'));
+
+  // Docked navigation narrows the workspace without changing the viewport; the closed header group must still
+  // clear the avatar (centred group, 84px kept free each side) and Ask Agent must follow the workspace width.
+  await page.locator('#global-header-search-input').press('Escape');
+  await h.goTo('/#/dashboard');
+  await page.setViewportSize({ width: 800, height: 900 });
+  await h.expectVisible('header search rendered at 800px', '#global-header-search-input');
+  const navToggle = page
+    .getByRole('button', { name: /expand navigation|toggle navigation menu/i })
+    .first();
+  await navToggle.click();
+  await page.waitForTimeout(700);
+  const closedClear = await page.evaluate(() => {
+    const box = document.querySelector('.header-search').getBoundingClientRect();
+    const avatar = [...document.querySelectorAll('sat-app-header button')]
+      .find((e) => /profile/i.test(e.getAttribute('aria-label') ?? ''))
+      .getBoundingClientRect();
+    const ask = document.querySelector('.header-ask-agent');
+    const header = document.querySelector('sat-app-header').getBoundingClientRect();
+    return {
+      boxRight: Math.round(box.right),
+      avatarLeft: Math.round(avatar.left),
+      headerWidth: Math.round(header.width),
+      askShown: getComputedStyle(ask).display !== 'none',
+    };
+  });
+  h.check(
+    'docked navigation at 800px: the closed Search group does not overlap the avatar',
+    closedClear.boxRight <= closedClear.avatarLeft,
+    JSON.stringify(closedClear),
+  );
+  // Put the navigation back as it was so later steps measure the layout they expect.
+  await page
+    .getByRole('button', { name: /collapse navigation|toggle navigation menu/i })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await h.step('Finding 7: Search grows through intermediate widths; reduced motion does not');
   await page.emulateMedia({ reducedMotion: 'no-preference' });

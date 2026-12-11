@@ -14,6 +14,9 @@
   // The guide's softer icon-button grey (decisions-and-gaps.md, "Deviations from Satori"). It lives here,
   // not in the component, because the published Storybook may not carry a raw Satori token.
   --nxs-icon-button-color: var(--sat-sys-on-neutral-container, var(--mat-sys-on-surface-variant));
+  // The prototype's Ask Agent gradient (border and sparkle), shared so a theme can retune it.
+  --nxs-ask-agent-gradient-start: #5a77ce;
+  --nxs-ask-agent-gradient-end: #d65bd3;
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
@@ -91,6 +94,11 @@ html[data-app-theme='light'] {
 html[data-app-theme],
 html:not([data-app-theme]) {
   --mat-sys-background: var(--mat-sys-surface);
+  // Sidebar item labels: the UX prototype sets regular weight, 500 for the current page. Satori defaults to
+  // 500 and 600, which reads heavier. Set here, at the theme selectors, so they apply to every theme and a
+  // Layer 0 override on <html> still wins; on `sat-platform-nav` itself they would beat any inherited value.
+  --sat-platform-nav-label-large-weight: 400;
+  --sat-platform-nav-label-large-weight-prominent: 500;
 }
 
 html,
@@ -135,16 +143,6 @@ html:not([data-app-theme])
 app-root {
   display: block;
   height: 100%;
-}
-
-/*
- * Sidebar item labels: the UX prototype sets 14px at regular weight, 500 for the current page
- * (`.nav-item` / `.nav-item[aria-current]`). Satori defaults to 500 and 600, which reads heavier.
- * Both are public tokens, so no internals are overridden.
- */
-sat-platform-nav {
-  --sat-platform-nav-label-large-weight: 400;
-  --sat-platform-nav-label-large-weight-prominent: 500;
 }
 
 /*

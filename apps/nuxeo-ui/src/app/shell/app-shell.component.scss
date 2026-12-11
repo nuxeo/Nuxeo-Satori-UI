@@ -140,7 +140,8 @@ h1[satAppHeaderTitle] {
   // Ask Agent (~136px) + 12px + the 280px pill. It is always there, as in the prototype, so Search keeps
   // the same place and size whether it is open or closed.
   width: 428px;
-  max-width: calc(100% - 112px);
+  // Centred, so 84px (the avatar, its 24px inset and a 20px gap) is kept clear on each side of the middle.
+  max-width: calc(100% - 168px);
   min-width: 0;
   margin: 0;
   z-index: 20;
@@ -151,6 +152,42 @@ h1[satAppHeaderTitle] {
 .header-ask-agent {
   flex-shrink: 0;
   margin-inline-end: 12px;
+  // The prototype's Ask Agent pill: a 2px gradient border around a raised surface, muted label, and
+  // a gradient sparkle. Material's own outline is turned off so the gradient border is the only one.
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--mat-sys-surface-container-high), var(--mat-sys-surface-container-high))
+      padding-box,
+    linear-gradient(135deg, var(--nxs-ask-agent-gradient-start), var(--nxs-ask-agent-gradient-end))
+      border-box;
+  @include mat.button-overrides(
+    (
+      outlined-outline-width: 0,
+      outlined-container-height: 40px,
+      outlined-container-shape: 20px,
+      outlined-label-text-color: var(--mat-sys-on-surface-variant),
+      outlined-disabled-label-text-color: var(--mat-sys-on-surface-variant),
+      outlined-disabled-outline-color: transparent,
+    )
+  );
+
+  // Disabled reads as the whole pill dimmed (prototype: opacity 0.38), not just the label.
+  &[aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  ::ng-deep mat-icon path {
+    fill: url('#nxs-ask-agent-gradient');
+  }
+}
+
+.header-ask-agent-gradient {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .header-search-input-wrap {
@@ -826,21 +863,25 @@ $ai-radius: 14px;
 
 // Where Ask Agent is hidden while closed (below), it appears when Search opens, so it grows in like the
 // action buttons instead of squeezing the field.
-@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
-  .search-expanded .header-ask-agent {
-    animation: header-search-reveal 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+@media (prefers-reduced-motion: no-preference) {
+  @container shell-workspace (max-width: 720px) {
+    .search-expanded .header-ask-agent {
+      animation: header-search-reveal 0.28s cubic-bezier(0.2, 0, 0, 1) backwards;
+    }
   }
 }
 
 // As in the prototype, a disabled Ask Agent leaves the closed header on phones: there is no room for it
 // beside Search. Open Search keeps it (the narrow two-row layout gives it a row of its own).
-@media (max-width: 720px) {
+@container shell-workspace (max-width: 720px) {
   sat-app-header:not(.search-expanded) {
     .header-ask-agent {
       display: none;
     }
+    // Ask Agent is gone, so the group is the plain pill again and keeps its own side margins.
     .header-search {
       width: 280px;
+      max-width: calc(100% - 112px);
     }
   }
   h1[satAppHeaderTitle] {
