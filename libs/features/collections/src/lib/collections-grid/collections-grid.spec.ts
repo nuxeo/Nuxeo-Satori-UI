@@ -1,3 +1,9 @@
+import {
+  EXTENSION_SLOTS,
+  PACKAGED_COLLECTION_ACTIONS,
+  PACKAGED_COLLECTION_CARD_ACTIONS,
+  provideSatoriExtensions,
+} from '@nuxeo/satori-platform/extensions';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -118,14 +124,18 @@ describe('CollectionsGridComponent', () => {
       ...([...document.querySelectorAll('.mat-mdc-menu-content')]
         .at(-1)
         ?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-    ].map((i) => i.dataset['actionId']);
+    ].map((i) => i.dataset['actionId']?.replace('app.collectionCardMenu.', ''));
   async function openMenu(name: string): Promise<void> {
     menuButton(name).click();
     await settle();
   }
   async function choose(name: string, id: string): Promise<void> {
     await openMenu(name);
-    (document.querySelector(`[role="menuitem"][data-action-id="${id}"]`) as HTMLElement).click();
+    (
+      document.querySelector(
+        `[role="menuitem"][data-action-id="app.collectionCardMenu.${id}"]`,
+      ) as HTMLElement
+    ).click();
     await settle();
   }
 
@@ -166,6 +176,13 @@ describe('CollectionsGridComponent', () => {
       imports: [testTranslateModule(), CollectionsGridComponent],
       providers: [
         provideZonelessChangeDetection(),
+        // The packaged collection actions, as the app registers them.
+        provideSatoriExtensions(() => ({
+          slots: {
+            [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
+            [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
+          },
+        })),
         provideRouter([], withDisabledInitialNavigation()),
         provideNxsComponents(),
         { provide: CURRENT_USERNAME, useValue: () => ME },

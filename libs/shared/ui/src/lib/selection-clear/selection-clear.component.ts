@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslatePipe } from '@ngx-translate/core';
 
-import { SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
+import { SelectionMessageService, SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
 
 /**
  * "Clear selection", where the design puts it: a text button at the end of the intro row, shown only
@@ -17,8 +17,8 @@ import { SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
   imports: [MatButtonModule, TranslatePipe],
   template: `
     @if (selection.selectedCount() > 0) {
-      @if (message()) {
-        <span class="selection-clear__message" role="status">{{ message() }}</span>
+      @if (shown(); as text) {
+        <span class="selection-clear__message" role="status">{{ text }}</span>
       }
       <button mat-button type="button" class="selection-clear__button" (click)="selection.clear()">
         {{ 'shared-ui.selection-topbar.clear' | translate }}
@@ -43,6 +43,14 @@ import { SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
 export class SelectionClearComponent {
   protected readonly selection = inject(SelectionService);
 
-  /** What is selected, when the list needs to say: "All 124 items selected across 3 pages." */
+  private readonly published = inject(SelectionMessageService);
+
+  /**
+   * What is selected, when the list needs to say: "All 124 items selected across 3 pages." Blank,
+   * it says what the list published to `SelectionMessageService`, as the shell's selection bar
+   * does, so a selection that reaches across pages stays announced wherever it is shown.
+   */
   readonly message = input('');
+
+  protected readonly shown = computed(() => this.message() || this.published.message() || '');
 }

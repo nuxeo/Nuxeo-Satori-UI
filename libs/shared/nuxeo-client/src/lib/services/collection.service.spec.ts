@@ -1,7 +1,7 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstValueFrom } from 'rxjs';
 
 import { NUXEO_API_ORIGIN } from '../nuxeo-api.config';
@@ -329,6 +329,20 @@ describe('CollectionService', () => {
       service.recordRemoval('col-a');
 
       expect([...service.removed()].sort()).toEqual(['col-a', 'col-b']);
+    });
+  });
+
+  describe('removed, once the index has caught up', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('forgets a deleted collection after a while, so one restored from the trash is not hidden', () => {
+      vi.useFakeTimers();
+      service.recordRemoval('col-a');
+      expect(service.removed().has('col-a')).toBe(true);
+
+      vi.advanceTimersByTime(61_000);
+
+      expect(service.removed().has('col-a')).toBe(false);
     });
   });
 

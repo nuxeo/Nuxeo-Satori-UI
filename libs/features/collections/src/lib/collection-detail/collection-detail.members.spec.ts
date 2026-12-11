@@ -1,3 +1,9 @@
+import {
+  EXTENSION_SLOTS,
+  PACKAGED_COLLECTION_ACTIONS,
+  PACKAGED_COLLECTION_CARD_ACTIONS,
+  provideSatoriExtensions,
+} from '@nuxeo/satori-platform/extensions';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -214,6 +220,13 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       imports: [HostComponent, testTranslateModule()],
       providers: [
         provideZonelessChangeDetection(),
+        // The packaged collection actions, as the app registers them.
+        provideSatoriExtensions(() => ({
+          slots: {
+            [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
+            [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
+          },
+        })),
         provideRouter([], withDisabledInitialNavigation()),
         {
           provide: ActivatedRoute,
@@ -238,7 +251,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         },
         {
           provide: AppConfigService,
-          useValue: { featureToggle: (_id: string, fallback: boolean) => fallback },
+          useValue: {
+            featureToggle: (_id: string, fallback: boolean) => fallback,
+            manifest: () => ({ extensionLayers: [] }),
+          },
         },
         {
           provide: MatDialog,
@@ -446,13 +462,13 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
 
       expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual([
-        'collection.edit',
-        'collection.notify',
-        'collection.details',
+        'app.collectionActions.edit',
+        'app.collectionActions.notify',
+        'app.collectionActions.details',
       ]);
-      expect(one('[data-action-id="collection.notify"]')?.getAttribute('aria-pressed')).toBe(
-        'false',
-      );
+      expect(
+        one('[data-action-id="app.collectionActions.notify"]')?.getAttribute('aria-pressed'),
+      ).toBe('false');
       const entries = await moreEntries();
       expect(entries.map((e) => e.textContent?.trim())).toEqual([
         'Permissions',
@@ -474,7 +490,8 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
 
     it('shows and hides the collection’s details beside the list, from a toggle', async () => {
       await render();
-      const toggle = (): HTMLElement => one('[data-action-id="collection.details"]') as HTMLElement;
+      const toggle = (): HTMLElement =>
+        one('[data-action-id="app.collectionActions.details"]') as HTMLElement;
       expect(one('lib-collection-details')).toBeNull();
       expect(toggle().getAttribute('aria-pressed')).toBe('false');
 
@@ -496,7 +513,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       collections.updateProperties.mockReturnValue(
         of({ properties: { 'dc:description': 'Launch photos' } }),
       );
-      (one('[data-action-id="collection.edit"]') as HTMLElement).click();
+      (one('[data-action-id="app.collectionActions.edit"]') as HTMLElement).click();
       await settle();
 
       expect(one('lib-collection-details textarea')).not.toBeNull();
@@ -524,7 +541,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('says so and keeps the fields open when the save fails', async () => {
       await render();
       collections.updateProperties.mockReturnValue(throwError(() => ({ status: 500 })));
-      (one('[data-action-id="collection.edit"]') as HTMLElement).click();
+      (one('[data-action-id="app.collectionActions.edit"]') as HTMLElement).click();
       await settle();
       (
         all('lib-collection-details button').find(
@@ -568,7 +585,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       tick(1);
       await settle();
 
-      expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual(['collection.details']);
+      expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual([
+        'app.collectionActions.details',
+      ]);
       expect(one('.nxs-document-toolbar__more')).toBeNull();
     });
 

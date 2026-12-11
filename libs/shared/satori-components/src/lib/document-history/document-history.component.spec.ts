@@ -325,12 +325,12 @@ describe('NxsDocumentHistoryComponent', () => {
       await settle();
     });
 
-    it('is told apart by its class, and offers the design’s five filters in its order', () => {
+    it('is told apart by its class, and offers the design’s five filters, in the order Tab reaches them', () => {
       expect(el().querySelector('.nxs-document-history--screen')).not.toBeNull();
       const labels = [...el().querySelectorAll('.nxs-document-history__filters > *')].map((f) =>
         f.querySelector('mat-label')?.textContent?.trim(),
       );
-      expect(labels).toEqual(['Username', 'From', 'To', 'Performed action', 'Event category']);
+      expect(labels).toEqual(['Username', 'Performed action', 'Event category', 'From', 'To']);
       expect(el().querySelector('mat-hint')).toBeNull();
     });
 

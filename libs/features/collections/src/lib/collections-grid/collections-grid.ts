@@ -34,6 +34,15 @@ import {
   DocumentDetailService,
   type CollectionSummary,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  AppExtensionsService,
+  COLLECTION_CARD_ACTIONS,
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionRuleContextService,
+  descriptorLabel,
+  type ExtensionActionDescriptor,
+} from '@nuxeo/satori-platform/extensions';
 import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
@@ -47,6 +56,11 @@ import {
 
 /** The orders the Sort by select offers. */
 export type CollectionSort = 'recent' | 'name' | 'size';
+
+/** The card menu's groups, which a divider separates: reading entries, then the destructive one. */
+const CARD_MENU_GROUPS: Readonly<Record<string, string>> = {
+  [COLLECTION_CARD_ACTIONS.delete]: 'danger',
+};
 
 const SORTS: readonly CollectionSort[] = ['recent', 'name', 'size'];
 
@@ -91,6 +105,9 @@ interface CollectionRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionsGridComponent {
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly actionRegistry = inject(ExtensionActionRegistry);
+  private readonly ruleContext = inject(ExtensionRuleContextService);
   private readonly collections = inject(CollectionService);
   private readonly documents = inject(DocumentDetailService);
   private readonly dialog = inject(MatDialog);
@@ -180,37 +197,54 @@ export class CollectionsGridComponent {
     void this.router.navigate(['/collections', uid]);
   }
 
-  /** What a card's menu offers. Hiding Delete is not the control: the server decides. */
+  /** What a card's menu offers, as the `collection-card-menu` slot resolves it for that collection. */
   private menuFor(summary: CollectionSummary): readonly NxsMenuAction[] {
-    const label = (key: string): string =>
-      this.translate.instant(`collections.collections-grid.${key}`);
-    return [
-      // The icons are the design's: the eye the Preview button uses, two people, the history
-      // arrow the Restore action uses, and the trash.
-      { id: 'open', label: label('menu-open'), icon: 'view', group: 'view' },
-      { id: 'permissions', label: label('menu-permissions'), icon: 'users', group: 'view' },
-      { id: 'history', label: label('menu-history'), icon: 'restore', group: 'view' },
-      ...(canShowRemoveDocumentAction(summary.doc)
-        ? [{ id: 'delete', label: label('menu-delete'), icon: 'trash', group: 'danger' }]
-        : []),
-    ];
+    const context = { ...this.ruleContext.context(), document: summary.doc };
+    return this.extensions
+      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS['collection-card-menu'], context)
+      .filter(
+        // Hiding Delete is not the control: the server decides, but a user without Remove is not offered it.
+        (descriptor) =>
+          (descriptor.action ?? descriptor.id) !== COLLECTION_CARD_ACTIONS.delete ||
+          canShowRemoveDocumentAction(summary.doc),
+      )
+      .map((descriptor) => ({
+        id: descriptor.id,
+        label: descriptorLabel(descriptor, (key) => this.translate.instant(key)),
+        icon: descriptor.icon,
+        group: CARD_MENU_GROUPS[descriptor.id] ?? 'view',
+      }));
   }
 
   protected runCardAction(action: NxsMenuAction, summary: CollectionSummary): void {
-    switch (action.id) {
-      case 'open':
+    const context = { ...this.ruleContext.context(), document: summary.doc };
+    const descriptor = this.extensions
+      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS['collection-card-menu'], context)
+      .find((item) => item.id === action.id);
+    switch (descriptor?.action ?? action.id) {
+      case COLLECTION_CARD_ACTIONS.open:
         this.openCollection(summary.uid);
         break;
-      case 'permissions':
-      case 'history':
+      case COLLECTION_CARD_ACTIONS.permissions:
+      case COLLECTION_CARD_ACTIONS.history:
         // `from=card` sends Back to this grid rather than to the collection.
-        void this.router.navigate(['/collections', summary.uid, action.id], {
-          queryParams: { from: 'card' },
-        });
+        void this.router.navigate(
+          [
+            '/collections',
+            summary.uid,
+            (descriptor?.action ?? action.id) === COLLECTION_CARD_ACTIONS.history
+              ? 'history'
+              : 'permissions',
+          ],
+          { queryParams: { from: 'card' } },
+        );
         break;
-      case 'delete':
+      case COLLECTION_CARD_ACTIONS.delete:
         this.deleteCollection(summary);
         break;
+      default:
+        // An entry a manifest added: the registry has its handler.
+        if (descriptor) this.actionRegistry.execute(descriptor, context);
     }
   }
 

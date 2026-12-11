@@ -126,22 +126,31 @@ export class CollectionScreenComponent {
 
   constructor() {
     bindPageHeader({ title: this.headerTitle });
-    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => {
+      // Another collection's name must not be shown while this one loads; a refresh of the same
+      // collection keeps what it has.
+      if (this.collection()?.uid !== this.uid()) this.collection.set(null);
+      this.load();
+    });
   }
+
+  /** Counts the loads asked for, so only the newest one's answer is used. */
+  private loadId = 0;
 
   protected load(): void {
     const uid = this.uid();
     if (!uid) return;
+    const id = ++this.loadId;
     this.error.set(null);
     this.details
       .getFullDocument(uid)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (doc) => {
-          if (uid === this.uid()) this.collection.set(doc);
+          if (id === this.loadId) this.collection.set(doc);
         },
         error: (error: unknown) => {
-          if (uid === this.uid()) this.error.set(nxsErrorStatus(error));
+          if (id === this.loadId) this.error.set(nxsErrorStatus(error));
         },
       });
   }

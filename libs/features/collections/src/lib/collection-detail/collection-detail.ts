@@ -74,8 +74,14 @@ import {
   bindPageHeader,
 } from '@nuxeo/satori-platform/ui';
 import {
+  AppExtensionsService,
+  COLLECTION_ACTIONS,
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
   ExtensionOutletComponent,
   ExtensionRuleContextService,
+  descriptorLabel,
+  type ExtensionActionDescriptor,
 } from '@nuxeo/satori-platform/extensions';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
@@ -101,6 +107,26 @@ const SELECT_ALL_PAGES_MAX = 20;
 const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   title: 'dc:title',
   modified: 'dc:modified',
+};
+
+/** The actions that change the collection, which wait while another is in flight. */
+const BUSY_GATED: ReadonlySet<string> = new Set([
+  COLLECTION_ACTIONS.edit,
+  COLLECTION_ACTIONS.notify,
+  COLLECTION_ACTIONS.lock,
+  COLLECTION_ACTIONS.delete,
+]);
+
+/** Where each of the page's actions sits in the action bar: a divider separates the groups. */
+const COLLECTION_ACTION_GROUPS: Readonly<Record<string, string>> = {
+  [COLLECTION_ACTIONS.edit]: 'row',
+  [COLLECTION_ACTIONS.notify]: 'row',
+  [COLLECTION_ACTIONS.details]: 'panel',
+  [COLLECTION_ACTIONS.permissions]: 'manage',
+  [COLLECTION_ACTIONS.history]: 'manage',
+  [COLLECTION_ACTIONS.lock]: 'manage',
+  [COLLECTION_ACTIONS.export]: 'manage',
+  [COLLECTION_ACTIONS.delete]: 'danger',
 };
 
 @Component({
@@ -192,6 +218,8 @@ export class CollectionDetailComponent {
    * send the wrong operation to the collection now on screen.
    */
   private collectionGeneration = 0;
+  /** Token of the details save that owns `savingDetails`; navigation invalidates it. */
+  private detailsSave = 0;
   /** Token of the lock request that owns `actionInProgress`; navigation invalidates it. */
   private lockRequest = 0;
 
@@ -203,6 +231,9 @@ export class CollectionDetailComponent {
   readonly clipboardDocs = signal<ClipboardDoc[]>(readClipboardDocs());
 
   private collectionUid = '';
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly actionRegistry = inject(ExtensionActionRegistry);
+  private readonly ruleContext = inject(ExtensionRuleContextService);
 
   private breadcrumbPathCache: string | null = null;
   private breadcrumbItemsCache: NxsBreadcrumbItem[] = [];
@@ -296,7 +327,7 @@ export class CollectionDetailComponent {
     });
     // Publishes which page the selection is on, so a registered action's rule can be about it
     // ("only in a collection") without the page knowing the action.
-    const ruleContext = inject(ExtensionRuleContextService);
+    const ruleContext = this.ruleContext;
     ruleContext.flags.update((flags) => ({ ...flags, 'page.collection': true }));
     this.destroyRef.onDestroy(() =>
       ruleContext.flags.update(({ 'page.collection': _gone, ...rest }) => rest),
@@ -304,6 +335,8 @@ export class CollectionDetailComponent {
 
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.releaseLockRequest();
+      this.detailsSave += 1;
+      this.savingDetails.set(false);
       this.collectionUid = params.get('uid') ?? '';
       this.selection.clear();
       this.editingDetails.set(false);
@@ -335,12 +368,16 @@ export class CollectionDetailComponent {
     const doc = this.collection();
     if (!doc || this.savingDetails()) return;
     const uid = doc.uid;
+    const save = ++this.detailsSave;
     this.savingDetails.set(true);
     this.collectionService
       .updateProperties(uid, properties)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
+          // Navigating away invalidates the save, so A, then B, then back to A cannot take an
+          // answer meant for the first visit.
+          if (save !== this.detailsSave) return;
           this.savingDetails.set(false);
           if (uid !== this.collectionUid) return;
           this.collection.update((current) =>
@@ -355,6 +392,7 @@ export class CollectionDetailComponent {
           this.detailsSaved.set(true);
         },
         error: (err: unknown) => {
+          if (save !== this.detailsSave) return;
           this.savingDetails.set(false);
           this.toast.error(
             isPermissionDeniedError(err)
@@ -944,148 +982,159 @@ export class CollectionDetailComponent {
    * Delete collection behind More. With members ticked the row's slots belong to the files, and the
    * only collection entry is Open original location, for exactly one file.
    *
-   * Edit and Render with template are not here yet: an entry with nothing
-   * behind it would be a button that does nothing.
+   * The entries come from the `collection-actions` slot. Render with template is not one yet: an
+   * entry with nothing behind it would be a button that does nothing.
    */
   readonly toolbarEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
-    const t = (key: string): string =>
-      this.translate.instant(`collections.collection-detail.${key}`);
     if (this.loadState() !== 'loaded') return [];
     // With members ticked the row's slots belong to the files: `lib-selection-actions` shows them.
     if (this.selectedMembers().length > 0) return [];
     const busy = this.actionInProgress() !== null;
-    const entries: NxsToolbarAction[] = [];
-    // Edit opens the details panel with its fields ready; there is no edit dialog.
-    if (this.canEditCollection()) {
-      entries.push({
-        id: 'collection.edit',
-        label: t('edit-details'),
-        icon: 'pencil',
-        disabled: busy,
-        group: 'row',
-      });
-    }
-    entries.push(
-      {
-        id: 'collection.notify',
-        label: t(this.isSubscribed() ? 'notify-stop' : 'notify'),
-        icon: 'bell',
-        pressed: this.isSubscribed(),
-        disabled: busy,
-        group: 'row',
-      },
-      this.detailsEntry(),
-    );
-    entries.push(
-      {
-        id: 'collection.permissions',
-        label: t('permissions'),
-        icon: 'users',
-        overflow: true,
-        group: 'manage',
-      },
-      {
-        id: 'collection.history',
-        label: t('history'),
-        icon: 'restore',
-        overflow: true,
-        group: 'manage',
-      },
-    );
-    if (this.showsLockAction()) {
-      entries.push({
-        id: 'collection.lock',
-        label: t(this.isLocked() ? 'unlock' : 'lock'),
-        tooltip: this.lockTooltip(),
-        icon: this.isLocked() ? 'unlocked' : 'lock',
-        overflow: true,
-        disabled: busy,
-        group: 'manage',
-      });
-    }
-    entries.push({
-      id: 'collection.export',
-      label: t('export'),
-      icon: 'file_export',
-      overflow: true,
-      group: 'manage',
+    return this.collectionActions().flatMap((descriptor) => {
+      const entry = this.entryFor(descriptor, busy);
+      return entry ? [entry] : [];
     });
-    if (this.canDeleteCollection()) {
-      entries.push({
-        id: 'collection.delete',
-        label: t('delete-collection'),
-        icon: 'trash',
-        overflow: true,
-        disabled: busy,
-        group: 'danger',
-      });
-    }
-    return entries;
   });
 
+  /** The page's actions, as the `collection-actions` slot resolves them: a manifest changes these. */
+  private readonly collectionActions = computed(() =>
+    this.extensions.resolve<ExtensionActionDescriptor>(
+      EXTENSION_SLOTS['collection-actions'],
+      this.ruleContext.context(),
+    ),
+  );
+
   /**
-   * The collection's own entries among the selected files' actions, behind More: Open original
-   * location, for exactly one file.
+   * One descriptor as a header entry, or null when this collection does not offer it. The registry
+   * decides what exists and in what order; what the person may do with this collection, and what
+   * state it is in, are the page's to say. Hiding is not the control: the server decides.
+   */
+  private entryFor(descriptor: ExtensionActionDescriptor, busy: boolean): NxsToolbarAction | null {
+    const text = (key: string): string =>
+      this.translate.instant(`collections.collection-detail.${key}`);
+    const label = descriptorLabel(descriptor, (key) => this.translate.instant(key));
+    const entry: NxsToolbarAction = {
+      id: descriptor.id,
+      label,
+      tooltip: descriptor.tooltip,
+      icon: descriptor.icon,
+      overflow: descriptor.overflow ?? false,
+      // Only what changes the collection waits for a request in flight; opening a screen does not.
+      disabled:
+        (busy && BUSY_GATED.has(descriptor.action ?? descriptor.id)) ||
+        !this.extensions.evaluateRule(descriptor.enabledRule, this.ruleContext.context()),
+      group: COLLECTION_ACTION_GROUPS[descriptor.id] ?? 'manage',
+    };
+    switch (descriptor.action ?? descriptor.id) {
+      case COLLECTION_ACTIONS.edit:
+        return this.canEditCollection() ? entry : null;
+      case COLLECTION_ACTIONS.notify:
+        return {
+          ...entry,
+          label: this.isSubscribed() ? text('notify-stop') : label,
+          pressed: this.isSubscribed(),
+        };
+      case COLLECTION_ACTIONS.details:
+        return this.detailsEntry(entry);
+      case COLLECTION_ACTIONS.lock:
+        return this.showsLockAction()
+          ? {
+              ...entry,
+              label: this.isLocked() ? text('unlock') : label,
+              tooltip: this.lockTooltip() ?? entry.tooltip,
+              icon: this.isLocked() ? 'unlocked' : entry.icon,
+            }
+          : null;
+      case COLLECTION_ACTIONS.delete:
+        return this.canDeleteCollection() ? entry : null;
+      case COLLECTION_ACTIONS.openLocation:
+        // Only for the one file ticked, and then in `selectionExtras`, never in the row.
+        return null;
+      default:
+        return entry;
+    }
+  }
+
+  /**
+   * The collection's own entries among the selected files' actions, behind More: Show details,
+   * which stays while files are ticked, as the design has it, and Open original location, for
+   * exactly one file.
    */
   readonly selectionExtras = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
-    const t = (key: string): string =>
-      this.translate.instant(`collections.collection-detail.${key}`);
-    return [
-      // Show details stays while files are ticked, as the design has it, after a divider.
-      this.detailsEntry(),
-      ...(this.selectedMembers().length === 1
-        ? [{ id: 'collection.openLocation', label: t('open-location'), overflow: true }]
-        : []),
-    ];
+    const one = this.selectedMembers().length === 1;
+    return this.collectionActions().flatMap((descriptor) => {
+      const id = descriptor.action ?? descriptor.id;
+      if (id === COLLECTION_ACTIONS.details) {
+        return [this.detailsEntry(this.entryFor(descriptor, false) ?? this.bareEntry(descriptor))];
+      }
+      return id === COLLECTION_ACTIONS.openLocation && one ? [this.bareEntry(descriptor)] : [];
+    });
   });
 
-  /** The Show details toggle, which the row shows with or without files ticked. */
-  private detailsEntry(): NxsToolbarAction {
-    const key = this.detailsOpen() ? 'hide-details' : 'show-details';
+  private bareEntry(descriptor: ExtensionActionDescriptor): NxsToolbarAction {
     return {
-      id: 'collection.details',
-      label: this.translate.instant(`collections.collection-detail.${key}`),
+      id: descriptor.id,
+      label: descriptorLabel(descriptor, (key) => this.translate.instant(key)),
+      icon: descriptor.icon,
+      overflow: descriptor.overflow ?? false,
+      group: COLLECTION_ACTION_GROUPS[descriptor.id],
+    };
+  }
+
+  /** The Show details toggle, which the row shows with or without files ticked. */
+  private detailsEntry(entry: NxsToolbarAction): NxsToolbarAction {
+    const open = this.detailsOpen();
+    return {
+      ...entry,
+      label: open
+        ? this.translate.instant('collections.collection-detail.hide-details')
+        : entry.label,
       // Satori's `thumbnails` turned a quarter anticlockwise, as the design draws Show details.
-      icon: 'thumbnails',
       iconRotation: 270,
-      pressed: this.detailsOpen(),
+      pressed: open,
       overflow: false,
       group: 'panel',
     };
   }
 
-  /** Runs the entry the action bar reports. Never called for a disabled one. */
+  /**
+   * Runs the entry the action bar reports. Never called for a disabled one. An action the page has
+   * no handler for is one a manifest added, and goes to the registry's handler for its id.
+   */
   runToolbarEntry(entry: NxsToolbarAction): void {
-    switch (entry.id) {
-      case 'collection.edit':
+    const descriptor = this.collectionActions().find((item) => item.id === entry.id);
+    switch (descriptor?.action ?? entry.id) {
+      case COLLECTION_ACTIONS.edit:
         this.openDetailsForEdit();
         break;
-      case 'collection.details':
+      case COLLECTION_ACTIONS.details:
         this.detailsOpen.update((open) => !open);
         break;
-      case 'collection.notify':
+      case COLLECTION_ACTIONS.notify:
         this.toggleSubscription();
         break;
-      case 'collection.permissions':
+      case COLLECTION_ACTIONS.permissions:
         this.openScreen('permissions');
         break;
-      case 'collection.history':
+      case COLLECTION_ACTIONS.history:
         this.openScreen('history');
         break;
-      case 'collection.lock':
+      case COLLECTION_ACTIONS.lock:
         this.toggleLock();
         break;
-      case 'collection.export':
+      case COLLECTION_ACTIONS.export:
         this.exportCollection();
         break;
-      case 'collection.delete':
+      case COLLECTION_ACTIONS.delete:
         this.deleteCollection();
         break;
-      case 'collection.openLocation':
+      case COLLECTION_ACTIONS.openLocation:
         this.openSelectedLocation();
         break;
+      default:
+        if (descriptor) this.actionRegistry.execute(descriptor, this.ruleContext.context());
     }
   }
 
@@ -1161,7 +1210,7 @@ export class CollectionDetailComponent {
                 : 'collections.message.collection-locked-named',
               { name },
             ),
-            this.undoOf(() => this.toggleLock(false)),
+            this.undoOf(() => this.restoreLock(uid, wasLocked)),
           );
         }
       },
@@ -1171,6 +1220,28 @@ export class CollectionDetailComponent {
         if (uid !== this.collectionUid) return;
         this.toast.error(this.translate.instant(this.lockRefusalKey(err, wasLocked)));
       },
+    });
+  }
+
+  /**
+   * Undo for Lock/Unlock: puts the collection it was done to back as it was, whichever collection is
+   * on screen by now. The page is reused across `:uid`, so this must not read the page's own state.
+   */
+  private restoreLock(uid: string, wasLocked: boolean): void {
+    const op = wasLocked
+      ? this.detailService.lockDocument(uid)
+      : this.detailService.unlockDocument(uid);
+    op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => {
+        if (uid !== this.collectionUid) return;
+        this.isLocked.set(wasLocked);
+        this.lockOwner.set(
+          wasLocked ? (updated?.lockOwner ?? this.currentUsername() ?? null) : null,
+        );
+        this.lockCreated.set(wasLocked ? (updated?.lockCreated ?? new Date().toISOString()) : null);
+      },
+      error: (err: unknown) =>
+        this.toast.error(this.translate.instant(this.lockRefusalKey(err, !wasLocked))),
     });
   }
 
@@ -1210,17 +1281,17 @@ export class CollectionDetailComponent {
   /** Follows the collection, or stops; says so with Undo, as `toggleLock` does. */
   toggleSubscription(announce = true): void {
     if (this.actionInProgress()) return;
+    const uid = this.collectionUid;
+    const wasSub = this.isSubscribed();
     const name = this.collection()?.title ?? '';
     this.actionInProgress.set('subscribe');
-    const op = this.isSubscribed()
-      ? this.detailService.unsubscribe(this.collectionUid)
-      : this.detailService.subscribe(this.collectionUid);
+    const op = wasSub ? this.detailService.unsubscribe(uid) : this.detailService.subscribe(uid);
 
-    op.subscribe({
+    op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        const wasSub = this.isSubscribed();
-        this.isSubscribed.set(!wasSub);
         this.actionInProgress.set(null);
+        if (uid !== this.collectionUid) return;
+        this.isSubscribed.set(!wasSub);
         if (announce) {
           this.toast.show(
             this.translate.instant(
@@ -1229,7 +1300,7 @@ export class CollectionDetailComponent {
                 : 'collections.message.notifications-enabled-named',
               { name },
             ),
-            this.undoOf(() => this.toggleSubscription(false)),
+            this.undoOf(() => this.restoreSubscription(uid, wasSub)),
           );
         }
       },
@@ -1237,6 +1308,17 @@ export class CollectionDetailComponent {
         this.actionInProgress.set(null);
         this.toast.error(this.translate.instant('browse.message.action-failed'));
       },
+    });
+  }
+
+  /** Undo for Follow/Unfollow, bound to the collection it was done to, as `restoreLock` is. */
+  private restoreSubscription(uid: string, wasSub: boolean): void {
+    const op = wasSub ? this.detailService.subscribe(uid) : this.detailService.unsubscribe(uid);
+    op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (uid === this.collectionUid) this.isSubscribed.set(wasSub);
+      },
+      error: () => this.toast.error(this.translate.instant('browse.message.action-failed')),
     });
   }
 

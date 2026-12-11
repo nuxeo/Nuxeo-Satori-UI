@@ -20,6 +20,8 @@ import {
   PACKAGED_BROWSE_CONTEXT_MENU,
   PACKAGED_ROW_ACTIONS,
   PACKAGED_BULK_ACTIONS,
+  PACKAGED_COLLECTION_ACTIONS,
+  PACKAGED_COLLECTION_CARD_ACTIONS,
   PACKAGED_DOCUMENT_TABS,
   PACKAGED_DOCUMENT_TOOLBAR_ACTIONS,
   provideExtensionRoutes,
@@ -121,6 +123,9 @@ function provideAppContributions(): EnvironmentProviders {
         // what. Adding a seventh action is these two registrations and nothing
         // else — no output on the topbar, no method on the shell.
         [EXTENSION_SLOTS['bulk-actions']]: PACKAGED_BULK_ACTIONS,
+        // The collection page's header actions and the menu on each collection card.
+        [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
+        [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
         // Browse document-list columns. Registered here rather than in the
         // browse library so the ids exist before any component resolves the
         // slot, and a manifest override is in force on the first render instead

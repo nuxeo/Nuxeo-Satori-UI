@@ -18,20 +18,6 @@
     }
   </mat-form-field>
 
-  <nxs-date-input
-    [label]="'satori-components.document-history.from' | translate"
-    name="from"
-    [ngModel]="filters().from"
-    (ngModelChange)="setFilter('from', $event)"
-  />
-
-  <nxs-date-input
-    [label]="'satori-components.document-history.to' | translate"
-    name="to"
-    [ngModel]="filters().to"
-    (ngModelChange)="setFilter('to', $event)"
-  />
-
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>{{ 'satori-components.document-history.action' | translate }}</mat-label>
     <mat-select
@@ -59,6 +45,20 @@
       }
     </mat-select>
   </mat-form-field>
+
+  <nxs-date-input
+    [label]="'satori-components.document-history.from' | translate"
+    name="from"
+    [ngModel]="filters().from"
+    (ngModelChange)="setFilter('from', $event)"
+  />
+
+  <nxs-date-input
+    [label]="'satori-components.document-history.to' | translate"
+    name="to"
+    [ngModel]="filters().to"
+    (ngModelChange)="setFilter('to', $event)"
+  />
 </form>
 
 <div class="nxs-document-history__results" [attr.aria-busy]="loading()">

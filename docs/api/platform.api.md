@@ -4025,7 +4025,7 @@ function provideNxsSatoriComponents(): EnvironmentProviders;
 
 ## @nuxeo/satori-platform/extensions
 
-67 exported symbol(s).
+71 exported symbol(s).
 
 ```ts
 const APP_NAV_ITEMS: InjectionToken<Signal<readonly NavItemDescriptor[]>>;
@@ -4048,6 +4048,23 @@ class AppExtensionsService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+const COLLECTION_ACTIONS: {
+    readonly edit: "app.collectionActions.edit";
+    readonly notify: "app.collectionActions.notify";
+    readonly details: "app.collectionActions.details";
+    readonly permissions: "app.collectionActions.permissions";
+    readonly history: "app.collectionActions.history";
+    readonly lock: "app.collectionActions.lock";
+    readonly export: "app.collectionActions.export";
+    readonly delete: "app.collectionActions.delete";
+    readonly openLocation: "app.collectionActions.openLocation";
+};
+const COLLECTION_CARD_ACTIONS: {
+    readonly open: "app.collectionCardMenu.open";
+    readonly permissions: "app.collectionCardMenu.permissions";
+    readonly history: "app.collectionCardMenu.history";
+    readonly delete: "app.collectionCardMenu.delete";
+};
 const CORE_RULE_EVALUATORS: Readonly<Record<string, ExtensionRuleEvaluator>>;
 const DOCUMENT_RULE_EVALUATORS: Readonly<Record<string, ExtensionRuleEvaluator>>;
 class DescriptorLabelPipe implements PipeTransform {
@@ -4070,6 +4087,8 @@ const EXTENSION_SLOTS: {
     readonly contextMenu: "contextMenu";
     readonly rowActions: "rowActions";
     readonly 'bulk-actions': "bulk-actions";
+    readonly 'collection-actions': "collection-actions";
+    readonly 'collection-card-menu': "collection-card-menu";
     readonly tabs: "tabs";
     readonly documentList: "documentList";
     readonly documentView: "documentView";
@@ -4287,6 +4306,8 @@ interface NavItemDescriptor extends ExtensionElement {
 const PACKAGED_BROWSE_COLUMNS: readonly ExtensionColumnDescriptor[];
 const PACKAGED_BROWSE_CONTEXT_MENU: readonly ExtensionActionDescriptor[];
 const PACKAGED_BULK_ACTIONS: readonly ExtensionActionDescriptor[];
+const PACKAGED_COLLECTION_ACTIONS: readonly ExtensionActionDescriptor[];
+const PACKAGED_COLLECTION_CARD_ACTIONS: readonly ExtensionActionDescriptor[];
 const PACKAGED_DOCUMENT_TABS: readonly ExtensionTabDescriptor[];
 const PACKAGED_DOCUMENT_TOOLBAR_ACTIONS: readonly ExtensionActionDescriptor[];
 const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[];
@@ -6394,7 +6415,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<3 | 4 | 2>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
@@ -6656,6 +6677,7 @@ class SelectionActionsComponent {
 class SelectionClearComponent {
     protected readonly selection: SelectionService;
     readonly message: import("@angular/core").InputSignal<string>;
+    protected readonly shown: import("@angular/core").Signal<string>;
     static ɵfac: i0.ɵɵFactoryDeclaration<SelectionClearComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<SelectionClearComponent, "lib-selection-clear", never, {
     "message": {
@@ -6792,7 +6814,7 @@ class WidgetContainerComponent {
     readonly title: import("@angular/core").InputSignal<string>;
     readonly icon: import("@angular/core").InputSignal<string | undefined>;
     readonly iconColor: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<3 | 2>;
     static ɵfac: i0.ɵɵFactoryDeclaration<WidgetContainerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<WidgetContainerComponent, "lib-widget-container", never, {
     "title": {

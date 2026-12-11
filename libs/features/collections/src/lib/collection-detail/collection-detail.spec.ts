@@ -1,3 +1,9 @@
+import {
+  EXTENSION_SLOTS,
+  PACKAGED_COLLECTION_ACTIONS,
+  PACKAGED_COLLECTION_CARD_ACTIONS,
+  provideSatoriExtensions,
+} from '@nuxeo/satori-platform/extensions';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -217,6 +223,13 @@ describe('CollectionDetailComponent', () => {
       imports: [testTranslateModule(), testTranslateModule(), CollectionDetailComponent],
       providers: [
         provideZonelessChangeDetection(),
+        // The packaged collection actions, as the app registers them.
+        provideSatoriExtensions(() => ({
+          slots: {
+            [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
+            [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
+          },
+        })),
         provideRouter([], withDisabledInitialNavigation()),
         {
           provide: ActivatedRoute,
@@ -232,7 +245,10 @@ describe('CollectionDetailComponent', () => {
         { provide: DirectoryService, useValue: mockDirectoryService },
         {
           provide: AppConfigService,
-          useValue: { featureToggle: (_id: string, fallback: boolean) => fallback },
+          useValue: {
+            featureToggle: (_id: string, fallback: boolean) => fallback,
+            manifest: () => ({ extensionLayers: [] }),
+          },
         },
         { provide: MatDialog, useValue: mockDialog },
       ],
@@ -712,6 +728,57 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('Undo after moving to another collection', () => {
+    beforeEach(() => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+    });
+
+    it('puts back the lock of the collection it was done to, and leaves the one on screen alone', () => {
+      component.isLocked.set(false);
+      mockDetailService.lockDocument.mockClear();
+      mockDetailService.unlockDocument.mockClear();
+      component.toggleLock();
+      const { run } = toast.show.mock.calls[0][1].action;
+
+      // The page is reused for another collection, which is locked.
+      component['collectionUid'] = 'collection-2';
+      component.isLocked.set(true);
+      run();
+
+      expect(mockDetailService.unlockDocument).toHaveBeenCalledWith('collection-1');
+      expect(mockDetailService.unlockDocument).not.toHaveBeenCalledWith('collection-2');
+      expect(component.isLocked()).toBe(true);
+    });
+
+    it('puts back the following of the collection it was done to, and leaves the one on screen alone', () => {
+      component.isSubscribed.set(false);
+      mockDetailService.subscribe.mockClear();
+      mockDetailService.unsubscribe.mockClear();
+      component.toggleSubscription();
+      const { run } = toast.show.mock.calls[0][1].action;
+
+      component['collectionUid'] = 'collection-2';
+      component.isSubscribed.set(true);
+      run();
+
+      expect(mockDetailService.unsubscribe).toHaveBeenCalledWith('collection-1');
+      expect(component.isSubscribed()).toBe(true);
+    });
+
+    it('says so when Undo cannot put the lock back', () => {
+      component.isLocked.set(false);
+      component.toggleLock();
+      const { run } = toast.show.mock.calls[0][1].action;
+      mockDetailService.unlockDocument.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      run();
+
+      expect(toast.error).toHaveBeenCalled();
+    });
+  });
+
   describe('toggleSubscription', () => {
     it('should subscribe when not subscribed', () => {
       component.collection.set(mockCollection);
@@ -1112,18 +1179,18 @@ describe('CollectionDetailComponent', () => {
         location: vi.spyOn(component, 'openSelectedLocation').mockImplementation(() => undefined),
       };
 
-      component.runToolbarEntry(entry('collection.edit'));
+      component.runToolbarEntry(entry('app.collectionActions.edit'));
       expect(component.detailsOpen()).toBe(true);
       expect(component.editingDetails()).toBe(true);
 
-      component.runToolbarEntry(entry('collection.details'));
+      component.runToolbarEntry(entry('app.collectionActions.details'));
       expect(component.detailsOpen()).toBe(false);
 
-      component.runToolbarEntry(entry('collection.notify'));
-      component.runToolbarEntry(entry('collection.lock'));
-      component.runToolbarEntry(entry('collection.export'));
-      component.runToolbarEntry(entry('collection.delete'));
-      component.runToolbarEntry(entry('collection.openLocation'));
+      component.runToolbarEntry(entry('app.collectionActions.notify'));
+      component.runToolbarEntry(entry('app.collectionActions.lock'));
+      component.runToolbarEntry(entry('app.collectionActions.export'));
+      component.runToolbarEntry(entry('app.collectionActions.delete'));
+      component.runToolbarEntry(entry('app.collectionActions.openLocation'));
       component.runToolbarEntry(entry('collection.something-else'));
       expect(spies.notify).toHaveBeenCalledTimes(1);
       expect(spies.lock).toHaveBeenCalledTimes(1);
@@ -1131,9 +1198,9 @@ describe('CollectionDetailComponent', () => {
       expect(spies.remove).toHaveBeenCalledTimes(1);
       expect(spies.location).toHaveBeenCalledTimes(1);
 
-      component.runToolbarEntry(entry('collection.permissions'));
+      component.runToolbarEntry(entry('app.collectionActions.permissions'));
       expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/permissions');
-      component.runToolbarEntry(entry('collection.history'));
+      component.runToolbarEntry(entry('app.collectionActions.history'));
       expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/history');
     });
 
@@ -1141,7 +1208,7 @@ describe('CollectionDetailComponent', () => {
       const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
       component['collectionUid'] = '';
 
-      component.runToolbarEntry(entry('collection.permissions'));
+      component.runToolbarEntry(entry('app.collectionActions.permissions'));
 
       expect(navigate).not.toHaveBeenCalled();
     });
@@ -1155,9 +1222,9 @@ describe('CollectionDetailComponent', () => {
     it('offers Edit and Delete only to a person who may', () => {
       component.collection.set(docWith({ contextParameters: { permissions: ['Read'] } }));
 
-      expect(entries()).not.toContain('collection.edit');
-      expect(entries()).not.toContain('collection.delete');
-      expect(entries()).toContain('collection.notify');
+      expect(entries()).not.toContain('app.collectionActions.edit');
+      expect(entries()).not.toContain('app.collectionActions.delete');
+      expect(entries()).toContain('app.collectionActions.notify');
     });
 
     it('says Stop notifications while following, and Unlock while locked', () => {
@@ -1165,19 +1232,22 @@ describe('CollectionDetailComponent', () => {
       component.isLocked.set(true);
       const byId = (id: string) => component.toolbarEntries().find((e) => e.id === id);
 
-      expect(byId('collection.notify')).toMatchObject({
+      expect(byId('app.collectionActions.notify')).toMatchObject({
         label: 'Stop notifications for this collection',
         pressed: true,
       });
-      expect(byId('collection.lock')).toMatchObject({ label: 'Unlock', icon: 'unlocked' });
+      expect(byId('app.collectionActions.lock')).toMatchObject({
+        label: 'Unlock',
+        icon: 'unlocked',
+      });
     });
 
     it('holds the entries that change things while one is running', () => {
       component.actionInProgress.set('lock');
 
       const byId = (id: string) => component.toolbarEntries().find((e) => e.id === id);
-      expect(byId('collection.notify')?.disabled).toBe(true);
-      expect(byId('collection.edit')?.disabled).toBe(true);
+      expect(byId('app.collectionActions.notify')?.disabled).toBe(true);
+      expect(byId('app.collectionActions.edit')?.disabled).toBe(true);
     });
   });
 

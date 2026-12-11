@@ -222,5 +222,39 @@ describe('CollectionScreenComponent', () => {
 
       expect(el().querySelector('nxs-error-state')).toBeNull();
     });
+
+    it('does not show the name of the collection it left while the next one loads', async () => {
+      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
+      const next = new Subject<NuxeoDocument>();
+      details.getFullDocument.mockImplementation((uid: string) =>
+        uid === 'first' ? of({ ...DOC, uid: 'first', title: 'First' }) : next,
+      );
+      await render('permissions', null, params);
+      expect(el().querySelector('lib-page-intro')?.textContent).toContain('First');
+
+      params.next(convertToParamMap({ uid: 'second' }));
+      fixture.detectChanges();
+
+      expect(el().querySelector('lib-page-intro')?.textContent).not.toContain('First');
+    });
+
+    it('takes the newest answer when the person goes there and back before the first comes', async () => {
+      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
+      const stale = new Subject<NuxeoDocument>();
+      const fresh = new Subject<NuxeoDocument>();
+      let reads = 0;
+      details.getFullDocument.mockImplementation((uid: string) =>
+        uid === 'first' ? (++reads === 1 ? stale : fresh) : of({ ...DOC, uid: 'second' }),
+      );
+      await render('permissions', null, params);
+
+      params.next(convertToParamMap({ uid: 'second' }));
+      params.next(convertToParamMap({ uid: 'first' }));
+      fresh.next({ ...DOC, uid: 'first', title: 'Newest' });
+      stale.next({ ...DOC, uid: 'first', title: 'Stale' });
+      fixture.detectChanges();
+
+      expect(el().querySelector('lib-page-intro')?.textContent).toContain('Newest');
+    });
   });
 });

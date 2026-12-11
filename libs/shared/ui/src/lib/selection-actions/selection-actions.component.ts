@@ -59,9 +59,10 @@ export class SelectionActionsComponent {
         icon: action.icon,
         tooltip: action.tooltip ?? label,
         disabled: !this.bulk.isEnabled(action),
-        // A manifest can promote or demote an action with `overflow`; past `inline`, or with no icon
-        // to draw, an action is behind More.
-        overflow: (action.overflow ?? false) || index >= this.inline() || !action.icon,
+        // A manifest can promote or demote an action with `overflow`, and that wins: only an action
+        // that does not say is placed by its position, past `inline` being behind More. With no icon
+        // to draw, an action cannot be an icon button, whatever it says.
+        overflow: (action.overflow ?? index >= this.inline()) || !action.icon,
         // One group, so a divider separates these from the page's own icons that follow them.
         group: 'selection',
       };

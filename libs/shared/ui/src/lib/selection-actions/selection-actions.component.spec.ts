@@ -120,4 +120,16 @@ describe('SelectionActionsComponent', () => {
     expect(entries.at(-1)).toMatchObject({ id: 'page.details', overflow: false, group: 'panel' });
     expect(entries.slice(0, -1).every((e) => e.group === 'selection')).toBe(true);
   });
+
+  it('lets an action stay inline past the first few when it says so, and the rest follow their place', async () => {
+    actions.set([action('a'), action('b'), action('c'), action('d', { overflow: false })]);
+    const fixture = await render({ inline: 2 });
+
+    expect(fixture.componentInstance.entries().map((e) => [e.id, e.overflow])).toEqual([
+      ['a', false],
+      ['b', false],
+      ['c', true],
+      ['d', false],
+    ]);
+  });
 });

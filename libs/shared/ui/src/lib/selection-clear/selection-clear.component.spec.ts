@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
-import { SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
+import { SelectionMessageService, SelectionService } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { SelectionClearComponent } from './selection-clear.component';
 
@@ -51,5 +51,14 @@ describe('SelectionClearComponent', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toBe(
       'All 124 items selected across 3 pages.',
     );
+  });
+
+  it('says what the list published about a selection across pages, when it is given no message', async () => {
+    const { fixture, el, selection } = await render();
+    selection.toggle('a', 'Duck');
+    TestBed.inject(SelectionMessageService).message.set('All 124 items selected across 3 pages.');
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('across 3 pages');
   });
 });

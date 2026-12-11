@@ -39,6 +39,9 @@ function toSummary(doc: NuxeoDocument): CollectionSummary {
   };
 }
 
+/** How long a deleted collection stays hidden: longer than the search index takes to catch up. */
+const REMOVAL_NOTE_MS = 60_000;
+
 @Injectable({ providedIn: 'root' })
 export class CollectionService {
   private readonly api = inject(NuxeoApiBase);
@@ -71,9 +74,20 @@ export class CollectionService {
    */
   readonly removed = this.removedUids.asReadonly();
 
-  /** Notes that a collection was just deleted. Called after the delete succeeds, never before. */
+  /**
+   * Notes that a collection was just deleted. Called after the delete succeeds, never before. The
+   * note lasts only as long as the index can lag, so a collection restored from the trash later
+   * is not hidden for the rest of the session.
+   */
   recordRemoval(uid: string): void {
     this.removedUids.update((current) => new Set(current).add(uid));
+    setTimeout(() => {
+      this.removedUids.update((current) => {
+        const next = new Set(current);
+        next.delete(uid);
+        return next;
+      });
+    }, REMOVAL_NOTE_MS);
   }
 
   getById(uid: string): Observable<NuxeoDocument> {
