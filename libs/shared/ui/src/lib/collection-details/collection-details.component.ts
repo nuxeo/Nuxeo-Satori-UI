@@ -3,8 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
+  inject,
   input,
   model,
   output,
@@ -89,7 +92,10 @@ export class CollectionDetailsComponent {
 
   protected readonly icon = docTypeIcon('Collection');
   private readonly form = viewChild<NgForm>('form');
-  private readonly firstField = viewChild<ElementRef<HTMLTextAreaElement>>('firstField');
+  private readonly firstField = viewChild('firstField', { read: ElementRef<HTMLTextAreaElement> });
+  private readonly editButton = viewChild('editButton', { read: ElementRef<HTMLButtonElement> });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly description = signal('');
   protected readonly nature = signal<string | null>(null);
@@ -133,9 +139,26 @@ export class CollectionDetailsComponent {
         this.load();
         queueMicrotask(() => this.firstField()?.nativeElement.focus());
       } else if (!editing) {
+        if (this.opened()) this.restoreFocus();
         this.opened.set(false);
       }
     });
+  }
+
+  /**
+   * Closing the editor removes the Save or Cancel button that had focus; without this the keyboard
+   * falls back to the top of the page. Focus goes to Edit once it is drawn, unless the person has
+   * since moved it somewhere else.
+   */
+  private restoreFocus(): void {
+    afterNextRender(
+      () => {
+        const active = document.activeElement;
+        if (active && active !== document.body && !this.host.nativeElement.contains(active)) return;
+        this.editButton()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private load(): void {

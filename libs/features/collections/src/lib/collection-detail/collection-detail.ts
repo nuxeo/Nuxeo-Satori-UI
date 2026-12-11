@@ -412,6 +412,9 @@ export class CollectionDetailComponent {
           );
           this.editingDetails.set(false);
           this.detailsSaved.set(true);
+          // A read begun before the write (adding or removing files) must not land over it, and
+          // show the collection as it was before the save while "Changes saved" is on screen.
+          this.collectionGeneration += 1;
         },
         error: (err: unknown) => {
           if (save !== this.detailsSave) return;

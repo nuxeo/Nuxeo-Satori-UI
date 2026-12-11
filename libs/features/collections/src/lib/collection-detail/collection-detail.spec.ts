@@ -774,6 +774,26 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('a read that was on its way when the details were saved', () => {
+    it('does not land over what was saved', () => {
+      const late = new Subject<NuxeoDocument>();
+      mockDetailService.getFullDocument.mockReturnValueOnce(late);
+      component['collectionUid'] = mockCollection.uid;
+      component['requestedUid'].set(mockCollection.uid);
+      component['loadCollection']();
+      component.collection.set(mockCollection);
+      component.loadState.set('loaded');
+
+      component.saveDetails({ 'dc:description': 'Saved' });
+      late.next({
+        ...mockCollection,
+        properties: { ...mockCollection.properties, 'dc:description': 'Old' },
+      });
+
+      expect(component.collection()?.properties['dc:description']).toBe('Saved');
+    });
+  });
+
   describe('saving details while another collection loads', () => {
     it('writes nothing until the collection on screen has loaded', () => {
       component.collection.set(mockCollection);

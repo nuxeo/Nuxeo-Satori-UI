@@ -28,7 +28,7 @@
         }}</span>
       }
       @if (editable()) {
-        <button matButton="tonal" type="button" (click)="edit()">
+        <button #editButton matButton="tonal" type="button" (click)="edit()">
           {{ 'shared-ui.collection-details.edit' | translate }}
         </button>
       }
@@ -102,6 +102,7 @@
             matInput
             name="description"
             rows="3"
+            [disabled]="saving()"
             [(ngModel)]="description"
           ></textarea>
         </mat-form-field>
@@ -109,12 +110,14 @@
           directory="nature"
           [label]="'shared-ui.edit-collection-dialog.nature' | translate"
           name="nature"
+          [disabled]="saving()"
           [(ngModel)]="nature"
         />
         <nxs-vocabulary-select
           directory="l10nsubjects"
           [label]="'shared-ui.edit-collection-dialog.subjects' | translate"
           name="subjects"
+          [disabled]="saving()"
           [(ngModel)]="subjects"
           multiple
         />
@@ -122,11 +125,13 @@
           directory="l10ncoverage"
           [label]="'shared-ui.edit-collection-dialog.coverage' | translate"
           name="coverage"
+          [disabled]="saving()"
           [(ngModel)]="coverage"
         />
         <nxs-date-input
           [label]="'shared-ui.edit-collection-dialog.expires' | translate"
           name="expires"
+          [disabled]="saving()"
           [(ngModel)]="expires"
         />
       </form>

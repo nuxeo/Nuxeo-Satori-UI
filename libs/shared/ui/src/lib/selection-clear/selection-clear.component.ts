@@ -19,14 +19,20 @@ import { SelectionMessageService, SelectionService } from '@nuxeo/satori-platfor
   styles: `
     :host {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
       gap: 4px;
+      /* Within the intro row, so a long message wraps beside the button instead of pushing it off. */
+      min-width: 0;
+      max-width: 100%;
     }
 
     .selection-clear__message {
       color: var(--mat-sys-on-surface-variant);
       font-size: 14px;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+      text-align: end;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

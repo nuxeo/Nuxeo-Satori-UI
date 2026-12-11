@@ -178,6 +178,26 @@ describe('CollectionDetailsComponent', () => {
     expect(button('Cancel')?.disabled).toBe(true);
   });
 
+  it('holds the description still while a save is on its way', async () => {
+    await render({ editing: true, saving: true });
+
+    const textarea = el().querySelector<HTMLTextAreaElement>('textarea');
+    expect(textarea?.disabled).toBe(true);
+  });
+
+  it('puts focus back on Edit when the editor closes', async () => {
+    await render({ editing: true });
+    button('Cancel')?.focus();
+
+    button('Cancel')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(button('Edit'));
+  });
+
   it('offers no Edit when the person may not change the collection, and says "Changes saved" after one', async () => {
     await render({ editable: false });
     expect(button('Edit')).toBeUndefined();
