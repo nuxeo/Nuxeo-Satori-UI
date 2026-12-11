@@ -785,6 +785,25 @@ describe('CollectionDetailComponent', () => {
 
       expect(mockCollectionService.updateProperties).not.toHaveBeenCalled();
     });
+
+    it('keeps the panel and the save through a refresh of the same collection', () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = mockCollection.uid;
+      component['requestedUid'].set(mockCollection.uid);
+      component.loadState.set('loading');
+      mockCollectionService.updateProperties.mockClear();
+
+      expect(component['detailsReady']()).toBe(true);
+      component.saveDetails({ 'dc:description': 'x' });
+      expect(mockCollectionService.updateProperties).toHaveBeenCalled();
+    });
+
+    it('hides the panel while another collection loads', () => {
+      component.collection.set(mockCollection);
+      component['requestedUid'].set('collection-2');
+
+      expect(component['detailsReady']()).toBe(false);
+    });
   });
 
   describe('Undo against newer requests of its own kind, and unrelated ones', () => {

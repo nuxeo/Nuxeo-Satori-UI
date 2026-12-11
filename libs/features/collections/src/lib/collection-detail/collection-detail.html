@@ -172,9 +172,9 @@
             />
           }
         </div>
-        <!-- Only for a collection that has loaded: while the next one loads, `collection()` is still the
-             previous one, which must not be editable under the new URL. -->
-        @if (detailsOpen() && loadState() === 'loaded') {
+        <!-- Only for the collection the route asks for: while the next one loads, `collection()` is still
+             the previous one, which must not be editable under the new URL. A refresh keeps the panel. -->
+        @if (detailsOpen() && detailsReady()) {
           <lib-collection-details
             class="details"
             [document]="collection()"

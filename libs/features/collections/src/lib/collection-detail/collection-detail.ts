@@ -163,7 +163,7 @@ export class CollectionDetailComponent {
   private readonly selection = inject(SelectionService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly currentUsername = inject(CURRENT_USERNAME);
+  protected readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly adminAccess = inject(ADMIN_ACCESS_CHECKS);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The title the page puts in the app header: back arrow, name, pencil. */
@@ -236,6 +236,16 @@ export class CollectionDetailComponent {
   readonly clipboardDocs = signal<ClipboardDoc[]>(readClipboardDocs());
 
   private collectionUid = '';
+  /** The uid the route asks for, as a signal, for what must follow it. */
+  private readonly requestedUid = signal('');
+  /**
+   * Whether the details panel may be drawn: the collection held is the one the route asks for. While
+   * another collection loads it is still the previous one, which must not be editable; a refresh of
+   * the same collection keeps it, so an unsaved draft survives adding or removing members.
+   */
+  protected readonly detailsReady = computed(
+    () => this.collection()?.uid === this.requestedUid() && this.requestedUid() !== '',
+  );
   private readonly extensions = inject(AppExtensionsService);
   private readonly actionRegistry = inject(ExtensionActionRegistry);
   private readonly ruleContext = inject(ExtensionRuleContextService);
@@ -347,6 +357,7 @@ export class CollectionDetailComponent {
       this.detailsSave += 1;
       this.savingDetails.set(false);
       this.collectionUid = params.get('uid') ?? '';
+      this.requestedUid.set(this.collectionUid);
       this.selection.clear();
       this.editingDetails.set(false);
       this.detailsSaved.set(false);
@@ -376,7 +387,8 @@ export class CollectionDetailComponent {
   saveDetails(properties: Record<string, unknown>): void {
     const doc = this.collection();
     // Not while another collection loads: `collection()` is still the previous one until it lands.
-    if (!doc || this.savingDetails() || this.loadState() !== 'loaded') return;
+    // A refresh of this same collection does not stop it.
+    if (!doc || this.savingDetails() || doc.uid !== this.collectionUid) return;
     const uid = doc.uid;
     const save = ++this.detailsSave;
     this.savingDetails.set(true);
