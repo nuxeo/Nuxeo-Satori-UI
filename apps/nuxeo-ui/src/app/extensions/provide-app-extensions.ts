@@ -18,6 +18,7 @@ import {
   ExtensionRuleContextService,
   PACKAGED_BROWSE_COLUMNS,
   PACKAGED_BROWSE_CONTEXT_MENU,
+  PACKAGED_HEADER_ACTIONS,
   PACKAGED_ROW_ACTIONS,
   PACKAGED_BULK_ACTIONS,
   PACKAGED_DOCUMENT_TABS,
@@ -136,6 +137,9 @@ function provideAppContributions(): EnvironmentProviders {
         [EXTENSION_SLOTS.tabs]: PACKAGED_DOCUMENT_TABS,
         [EXTENSION_SLOTS.contextMenu]: PACKAGED_BROWSE_CONTEXT_MENU,
         [EXTENSION_SLOTS.rowActions]: PACKAGED_ROW_ACTIONS,
+        // The Browse header's actions on the checked rows or the active row (NXSAT-882). Their
+        // handlers are Browse's, or, through `action`, the bulk ones below.
+        [EXTENSION_SLOTS.headerActions]: PACKAGED_HEADER_ACTIONS,
       },
 
       actions: {

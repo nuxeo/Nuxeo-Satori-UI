@@ -551,7 +551,7 @@ describe('BrowseComponent — actions', () => {
 
   // ── Metadata edit ──
 
-  it('openEditDialog follows the document to its new path after a rename', () => {
+  it('editEntry on the folder open follows the document to its new path after a rename', () => {
     component.currentDoc.set(folder);
     const renamed = doc({
       ...folder,
@@ -562,7 +562,7 @@ describe('BrowseComponent — actions', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const load = vi.spyOn(component, 'loadContent');
 
-    component.openEditDialog();
+    component.editEntry(component.currentDoc()!);
 
     expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/renamed');
     expect(TestBed.inject(BrowseContextService).contextPath()).toBe(
@@ -571,21 +571,21 @@ describe('BrowseComponent — actions', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it('openEditDialog reloads in place when only the metadata changed', () => {
+  it('editEntry on the folder open reloads in place when only the metadata changed', () => {
     component.currentDoc.set(folder);
     const updated = doc({ ...folder, properties: { 'dc:description': 'Updated' } });
     dialogOpen.mockReturnValue({ afterClosed: () => of(updated) });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const load = vi.spyOn(component, 'loadContent');
 
-    component.openEditDialog();
+    component.editEntry(component.currentDoc()!);
 
     expect(navigate).not.toHaveBeenCalled();
     expect(load).toHaveBeenCalled();
     expect(component.currentDoc()?.properties['dc:description']).toBe('Updated');
   });
 
-  it('openEditDialog seeds the dialog from the current Dublin Core values', () => {
+  it('editEntry on the folder open seeds the dialog from the current Dublin Core values', () => {
     component.currentDoc.set(
       doc({
         ...folder,
@@ -599,7 +599,7 @@ describe('BrowseComponent — actions', () => {
       }),
     );
 
-    component.openEditDialog();
+    component.editEntry(component.currentDoc()!);
 
     expect(dialogData()).toEqual({
       uid: 'ws-1',
@@ -612,10 +612,10 @@ describe('BrowseComponent — actions', () => {
     });
   });
 
-  it('openEditDialog refuses a document the user cannot write', () => {
+  it('editEntry on the folder open refuses a document the user cannot write', () => {
     component.currentDoc.set(doc({ ...folder, contextParameters: { permissions: ['Read'] } }));
 
-    component.openEditDialog();
+    component.editEntry(component.currentDoc()!);
 
     expect(dialogOpen).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
@@ -623,10 +623,24 @@ describe('BrowseComponent — actions', () => {
     );
   });
 
-  it('openEditDialog does nothing without a browsed document', () => {
-    component.openEditDialog();
+  it('editEntry on a row other than the folder open reloads the listing, not the address', () => {
+    component.currentDoc.set(folder);
+    const row = doc({
+      uid: 'c-1',
+      title: 'Row',
+      path: '/default-domain/workspaces/ws/row',
+      contextParameters: { permissions: ['Read', 'Write'] },
+    });
+    dialogOpen.mockReturnValue({ afterClosed: () => of({ ...row, title: 'Row renamed' }) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const tree = vi.spyOn(TestBed.inject(BrowseContextService), 'requestTreeRefresh');
 
-    expect(dialogOpen).not.toHaveBeenCalled();
+    component.editEntry(row);
+
+    expect(dialogData()).toEqual(expect.objectContaining({ uid: 'c-1', title: 'Row' }));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(tree).toHaveBeenCalled();
+    expect(component.currentDoc()?.uid).toBe(folder.uid);
   });
 
   // ── Trash tab and restore ──
@@ -1156,5 +1170,85 @@ describe('BrowseComponent — actions', () => {
     );
     fixture.detectChanges();
     expect(component.isContextMenuActionEnabled(ruled)).toBe(true);
+  });
+
+  // ── Metadata edit: the open folder's Edit, with nothing targeted ──
+
+  it('openEditDialog follows the document to its new path after a rename', () => {
+    component.currentDoc.set(folder);
+    const renamed = doc({
+      ...folder,
+      title: 'Renamed',
+      path: '/default-domain/workspaces/renamed',
+    });
+    dialogOpen.mockReturnValue({ afterClosed: () => of(renamed) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const load = vi.spyOn(component, 'loadContent');
+
+    component.openEditDialog();
+
+    expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/renamed');
+    expect(TestBed.inject(BrowseContextService).contextPath()).toBe(
+      '/default-domain/workspaces/renamed',
+    );
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('openEditDialog reloads in place when only the metadata changed', () => {
+    component.currentDoc.set(folder);
+    const updated = doc({ ...folder, properties: { 'dc:description': 'Updated' } });
+    dialogOpen.mockReturnValue({ afterClosed: () => of(updated) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const load = vi.spyOn(component, 'loadContent');
+
+    component.openEditDialog();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalled();
+    expect(component.currentDoc()?.properties['dc:description']).toBe('Updated');
+  });
+
+  it('openEditDialog seeds the dialog from the current Dublin Core values', () => {
+    component.currentDoc.set(
+      doc({
+        ...folder,
+        properties: {
+          'dc:description': 'A workspace',
+          'dc:nature': 'contract',
+          'dc:subjects': ['legal'],
+          'dc:coverage': 'europe',
+          'dc:expired': '2027-01-01T00:00:00.000Z',
+        },
+      }),
+    );
+
+    component.openEditDialog();
+
+    expect(dialogData()).toEqual({
+      uid: 'ws-1',
+      title: 'Workspace',
+      description: 'A workspace',
+      nature: 'contract',
+      subjects: ['legal'],
+      coverage: 'europe',
+      expires: '2027-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('openEditDialog refuses a document the user cannot write', () => {
+    component.currentDoc.set(doc({ ...folder, contextParameters: { permissions: ['Read'] } }));
+
+    component.openEditDialog();
+
+    expect(dialogOpen).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      TestBed.inject(TranslateService).instant(PERMISSION_DENIED_KEY),
+    );
+  });
+
+  it('openEditDialog does nothing without a browsed document', () => {
+    component.openEditDialog();
+
+    expect(dialogOpen).not.toHaveBeenCalled();
   });
 });

@@ -586,19 +586,21 @@ describe('BrowseComponent — listing state', () => {
     expect(edit).toHaveBeenCalledWith(collection);
   });
 
-  it('showHeaderDelete follows the selection when there is one, and the folder otherwise', () => {
+  it('shows the header actions only with a checked row or an active row', () => {
     component.currentDoc.set(folder);
-    expect(component.showHeaderDelete()).toBe(true);
+    component.entries.set([doc({ uid: 'a' }), doc({ uid: 'b' })]);
+    expect(component.hasHeaderTargets()).toBe(false);
+    expect(component.headerEntries()).toEqual([]);
 
-    component.entries.set([
-      doc({ uid: 'a', contextParameters: { permissions: ['Read'] } }),
-      doc({ uid: 'b', contextParameters: { permissions: ['Remove'] } }),
-    ]);
-    selection.selectAll(['a']);
-    expect(component.showHeaderDelete()).toBe(false);
+    component.onActiveRowChange('a');
+    expect(component.targetCount()).toBe(1);
 
     selection.selectAll(['a', 'b']);
-    expect(component.showHeaderDelete()).toBe(true);
+    expect(component.targetCount()).toBe(2);
+
+    selection.clear();
+    component.onActiveRowChange(null);
+    expect(component.hasHeaderTargets()).toBe(false);
   });
 
   it('toggleSelection hands the selection no preview: the popup draws its own', () => {

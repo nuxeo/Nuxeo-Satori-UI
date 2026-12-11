@@ -1,4 +1,6 @@
-@if (selectionService.selectedCount() > 0) {
+<!-- Hidden while the page on screen offers the selection's actions in its own header (Browse,
+     NXSAT-882), so no action is offered twice. -->
+@if (showSelectionTopbar()) {
   <lib-selection-topbar
     class="selection-topbar--sticky"
     [selectedCount]="selectionService.selectedCount()"
@@ -12,7 +14,7 @@
 <sat-platform-nav-container
   class="app-navigation-layout"
   [class.navigation-expanded]="!platformNavCollapsed()"
-  [class.has-selection-topbar]="selectionService.selectedCount() > 0"
+  [class.has-selection-topbar]="showSelectionTopbar()"
   (keydown.escape)="closePlatformNavigation($event)"
 >
   <!-- NXENG-927 (product): icon-only rail expand/collapse — Satori aria-label + matTooltip only.

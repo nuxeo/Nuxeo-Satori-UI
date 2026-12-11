@@ -137,3 +137,44 @@ export const WithAnAction: StoryObj<{ readonly undo: () => void }> = {
     await waitFor(() => expect(toast.queryByText('Moved to trash')).toBeNull());
   },
 };
+
+const snackbar = withToast();
+
+/**
+ * The UX guide's Undo snackbar: `dismissible: false` draws no Dismiss button and closes after eight
+ * seconds even with Undo on it (NXSAT-883, the Trash's Restore).
+ */
+export const UndoSnackbar: StoryObj<{ readonly undo: () => void }> = {
+  name: 'Undo snackbar',
+  args: { undo: fn() },
+  argTypes: { undo: { action: 'undo' } },
+  decorators: [snackbar.decorator],
+  parameters: {
+    docs: {
+      source: {
+        language: 'typescript',
+        code: `this.toast.show('Restored “Q3 invoice.pdf” to its original location.', {
+  action: { label: 'Undo', run: () => this.moveBackToTrash() },
+  dismissible: false,
+});`,
+      },
+    },
+  },
+  render: ({ undo }) => ({
+    props: {
+      restore: () =>
+        snackbar.toast()?.show('Restored “Q3 invoice.pdf” to its original location.', {
+          action: { label: 'Undo', run: undo },
+          dismissible: false,
+        }),
+    },
+    template: `<button mat-stroked-button type="button" (click)="restore()">Restore</button>`,
+  }),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Restore' }));
+    await announced(canvasElement, 'Restored “Q3 invoice.pdf” to its original location.');
+    const toast = page(canvasElement);
+    await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await expect(toast.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  },
+};

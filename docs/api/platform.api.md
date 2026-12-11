@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-214 exported symbol(s).
+216 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -230,6 +230,7 @@ const NXS_STORYBOARD_ID = "nxs.components.storyboard";
 const NXS_TASK_DETAIL_ID = "nxs.components.taskDetail";
 const NXS_TOAST_DURATION = 4000;
 const NXS_TRASH_LIST_ID = "nxs.components.trashList";
+const NXS_UNDO_TOAST_DURATION = 8000;
 const NXS_VIEWER_ZOOM_DEFAULT = 100;
 const NXS_VIEWER_ZOOM_MAX: number;
 const NXS_VIEWER_ZOOM_MIN: number;
@@ -1008,6 +1009,7 @@ class NxsCommentsComponent {
 class NxsConfirmDialogComponent {
     protected readonly cancelResult: undefined;
     protected readonly data: NxsConfirmDialogData;
+    protected readonly acknowledged: import("@angular/core").WritableSignal<boolean>;
     protected confirm(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsConfirmDialogComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsConfirmDialogComponent, "nxs-confirm-dialog", never, {}, {}, never, never, true, never>;
@@ -1017,6 +1019,8 @@ interface NxsConfirmDialogData {
     readonly title: string;
     readonly message: string;
     readonly confirmLabel: string;
+    readonly acknowledgement?: string;
+    readonly destructive?: boolean;
     }
 }
 class NxsCreateVersionDialogComponent {
@@ -2068,6 +2072,7 @@ interface NxsFolderPickerDialogData {
     readonly confirmLabel: string;
     readonly initialPath?: string;
     readonly excludePath?: string;
+    readonly excludePaths?: readonly string[];
     readonly currentParentPath?: string;
     }
 }
@@ -3423,6 +3428,7 @@ interface NxsToastErrorOptions extends NxsToastOptions {
 interface NxsToastOptions {
     readonly duration?: number;
     readonly action?: NxsToastAction;
+    readonly dismissible?: boolean;
     }
 }
 class NxsToastService {
@@ -3443,6 +3449,7 @@ interface NxsToolbarAction {
     readonly overflow?: boolean;
     readonly group?: string;
     readonly pressed?: boolean;
+    readonly destructive?: boolean;
     }
 }
 class NxsTrashListComponent {
@@ -3454,6 +3461,13 @@ class NxsTrashListComponent {
     readonly initialView: import("@angular/core").InputSignal<NxsTrashListView>;
     readonly openHandler: import("@angular/core").InputSignal<((document: NuxeoDocument) => void) | null>;
     readonly resultsHandler: import("@angular/core").InputSignal<((results: NxsTrashListResults) => void) | null>;
+    readonly selectedIds: import("@angular/core").ModelSignal<readonly string[]>;
+    readonly selectionHandler: import("@angular/core").InputSignal<((ids: readonly string[]) => void) | null>;
+    readonly activatable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly activeId: import("@angular/core").ModelSignal<string | null>;
+    readonly activeHandler: import("@angular/core").InputSignal<((id: string | null) => void) | null>;
+    readonly hideSelectionBar: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly controlHandler: import("@angular/core").InputSignal<((control: NxsTrashListControl | null) => void) | null>;
     protected readonly tagId: "nxs.primitives.tag";
     protected readonly cardId: "nxs.primitives.card";
     protected readonly views: readonly NxsTrashListView[];
@@ -3469,7 +3483,6 @@ class NxsTrashListComponent {
     protected readonly totalSize: import("@angular/core").WritableSignal<number>;
     protected readonly loading: import("@angular/core").WritableSignal<boolean>;
     protected readonly error: import("@angular/core").WritableSignal<NxsErrorStatus | null>;
-    protected readonly selectedIds: import("@angular/core").WritableSignal<readonly string[]>;
     protected readonly busy: import("@angular/core").WritableSignal<ReadonlySet<string>>;
     protected readonly visibleColumns: import("@angular/core").WritableSignal<readonly string[]>;
     protected readonly pickerOpen: import("@angular/core").WritableSignal<boolean>;
@@ -3504,6 +3517,8 @@ class NxsTrashListComponent {
     protected icon(doc: NuxeoDocument): string;
     protected isSelected(uid: string): boolean;
     protected setSelected(uid: string, on: boolean): void;
+    protected writeSelection(ids: readonly string[]): void;
+    protected writeActive(id: string | null): void;
     protected allSelected(): boolean;
     protected toggleAll(on: boolean): void;
     protected readonly listShowsMessage: import("@angular/core").Signal<boolean>;
@@ -3542,7 +3557,50 @@ class NxsTrashListComponent {
     "required": false;
     "isSignal": true;
     };
-    }, {}, never, never, true, never>;
+    "selectedIds": {
+    "alias": "selectedIds";
+    "required": false;
+    "isSignal": true;
+    };
+    "selectionHandler": {
+    "alias": "selectionHandler";
+    "required": false;
+    "isSignal": true;
+    };
+    "activatable": {
+    "alias": "activatable";
+    "required": false;
+    "isSignal": true;
+    };
+    "activeId": {
+    "alias": "activeId";
+    "required": false;
+    "isSignal": true;
+    };
+    "activeHandler": {
+    "alias": "activeHandler";
+    "required": false;
+    "isSignal": true;
+    };
+    "hideSelectionBar": {
+    "alias": "hideSelectionBar";
+    "required": false;
+    "isSignal": true;
+    };
+    "controlHandler": {
+    "alias": "controlHandler";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "selectedIds": "selectedIdsChange";
+    "activeId": "activeIdChange";
+    }, never, never, true, never>;
+    }
+}
+interface NxsTrashListControl {
+    restore(ids: readonly string[]): void;
+    purge(ids: readonly string[]): void;
     }
 }
 interface NxsTrashListResults {
@@ -4010,7 +4068,7 @@ function provideNxsSatoriComponents(): EnvironmentProviders;
 
 ## @nuxeo/satori-platform/extensions
 
-67 exported symbol(s).
+70 exported symbol(s).
 
 ```ts
 const APP_NAV_ITEMS: InjectionToken<Signal<readonly NavItemDescriptor[]>>;
@@ -4054,6 +4112,7 @@ const EXTENSION_SLOTS: {
     readonly toolbar: "toolbar";
     readonly contextMenu: "contextMenu";
     readonly rowActions: "rowActions";
+    readonly headerActions: "headerActions";
     readonly 'bulk-actions': "bulk-actions";
     readonly tabs: "tabs";
     readonly documentList: "documentList";
@@ -4274,6 +4333,8 @@ const PACKAGED_BROWSE_CONTEXT_MENU: readonly ExtensionActionDescriptor[];
 const PACKAGED_BULK_ACTIONS: readonly ExtensionActionDescriptor[];
 const PACKAGED_DOCUMENT_TABS: readonly ExtensionTabDescriptor[];
 const PACKAGED_DOCUMENT_TOOLBAR_ACTIONS: readonly ExtensionActionDescriptor[];
+const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[];
+const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>>;
 const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[];
 const PACKAGED_ROW_ACTIONS: readonly ExtensionActionDescriptor[];
 const PACKAGED_SEARCH_QUEUE_ITEM: NavItemDescriptor;
@@ -4330,6 +4391,7 @@ function descriptorLabel(descriptor: {
 }
 function extensionRoutePathRejection(path: unknown): string | null;
 function extensionRoutes(descriptors: readonly ExtensionRouteDescriptor[]): Routes;
+function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[];
 function mergeExtensionConfigs(...layers: readonly ExtensionConfig[]): ExtensionConfig;
 function partitionExtensionRouteDescriptors(descriptors: readonly ExtensionRouteDescriptor[]): PartitionedExtensionRoutes;
 function provideExtensionRoutes(options?: ExtensionRoutesOptions): EnvironmentProviders;
@@ -4340,7 +4402,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-328 exported symbol(s).
+329 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5549,16 +5611,17 @@ class SelectionService {
     readonly selectedLabels: import("@angular/core").WritableSignal<Map<string, string>>;
     readonly selectedPreviews: import("@angular/core").WritableSignal<Map<string, SelectionPreview>>;
     readonly selectedTypes: import("@angular/core").WritableSignal<Map<string, string>>;
+    readonly selectedNotCollectable: import("@angular/core").WritableSignal<Set<string>>;
     readonly clearOnlyMode: import("@angular/core").WritableSignal<boolean>;
+    readonly activeItem: import("@angular/core").WritableSignal<SelectionTarget | null>;
+    readonly pageActions: import("@angular/core").WritableSignal<boolean>;
     readonly selectedCount: () => number;
-    readonly selectedItems: () => {
-    id: string;
-    name: string;
-    preview: string | null;
-    type: string | undefined;
-    }[];
-    toggle(id: string, label?: string, preview?: SelectionPreview, type?: string): void;
-    selectAll(ids: string[], labels?: Record<string, string>, previews?: Record<string, SelectionPreview>, types?: Record<string, string>): void;
+    readonly selectedItems: () => SelectionTarget[];
+    readonly targets: () => SelectionTarget[];
+    setActive(item: SelectionTarget | null): void;
+    setPageActions(enabled: boolean): void;
+    toggle(id: string, label?: string, preview?: SelectionPreview, type?: string, notCollectable?: boolean): void;
+    selectAll(ids: string[], labels?: Record<string, string>, previews?: Record<string, SelectionPreview>, types?: Record<string, string>, notCollectable?: ReadonlySet<string>): void;
     forgetPreviews(): void;
     isSelected(id: string): boolean;
     isAllSelected(ids: string[]): boolean;
@@ -5569,6 +5632,14 @@ class SelectionService {
     deleteSelected(): Observable<NuxeoDocument[]>;
     static ɵfac: i0.ɵɵFactoryDeclaration<SelectionService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface SelectionTarget {
+    readonly id: string;
+    readonly name: string;
+    readonly preview: SelectionPreview;
+    readonly type?: string;
+    readonly notCollectable?: boolean;
     }
 }
 class SettingsService {
@@ -5673,6 +5744,7 @@ class TrashService {
     searchTrash(params?: TrashSearchParams): Observable<NuxeoDocumentList>;
     getPathSuggestions(parentPath: string): Observable<NuxeoDocumentList>;
     restoreDocument(uid: string): Observable<NuxeoDocument>;
+    moveToTrash(uid: string): Observable<NuxeoDocument>;
     permanentlyDelete(uid: string): Observable<void>;
     saveSearch(title: string, params: Record<string, unknown>): Observable<SavedSearch>;
     updateSearch(uid: string, title: string, params: Record<string, unknown>): Observable<SavedSearch>;

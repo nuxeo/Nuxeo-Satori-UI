@@ -33,6 +33,10 @@ your component runs it.
 - **Icons on their side.** `iconRotation` (`90`, `180` or `270`, clockwise) turns an entry's icon in
   the row and in the menu, never its check mark. The design's Show details is Satori's `thumbnails`
   at `270`, so no second drawing of the icon is needed.
+- **Destructive entries.** `destructive: true` draws a menu entry's label in `--mat-sys-error`, and
+  leaves its icon in the menu's icon colour, as the UX guide's Dispose menu draws Delete permanently
+  (Components, "Expired Records"). Inline entries are drawn as usual. The label says what it does,
+  so the colour is never the only signal.
 - **No empty menu.** With nothing to overflow, no "More actions" button renders.
 - **Room for your own controls.** Content you project renders inside the group, before the actions.
 - **Addressable entries.** Each control carries its ID as `data-action-id`.
