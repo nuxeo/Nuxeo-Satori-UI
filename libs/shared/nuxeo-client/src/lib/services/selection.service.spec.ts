@@ -120,4 +120,65 @@ describe('SelectionService', () => {
       expect(service.selectedPreviews().has('doc5')).toBe(false);
     });
   });
+
+  describe('targets and the active row (NXSAT-882)', () => {
+    const active = { id: 'row', name: 'Row', preview: null, type: 'File' };
+
+    it('targets the checked documents, else the active row, else nothing', () => {
+      expect(service.targets()).toEqual([]);
+
+      service.setActive(active);
+      expect(service.targets()).toEqual([active]);
+
+      service.toggle('a', 'Alpha', null, 'File');
+      expect(service.targets().map((target) => target.id)).toEqual(['a']);
+    });
+
+    it('ends the active row when a row is checked, by toggle or by select-all', () => {
+      service.setActive(active);
+      service.toggle('a');
+      expect(service.activeItem()).toBeNull();
+
+      service.clear();
+      service.setActive(active);
+      service.selectAll([]);
+      expect(service.activeItem()).toEqual(active);
+      service.selectAll(['a', 'b']);
+      expect(service.activeItem()).toBeNull();
+    });
+
+    it('keeps the active row on unchecking, and clears it on resetUiState', () => {
+      service.toggle('a');
+      service.setActive(active);
+      service.toggle('a');
+      expect(service.activeItem()).toEqual(active);
+
+      service.resetUiState();
+      expect(service.activeItem()).toBeNull();
+    });
+
+    it('remembers which checked documents Nuxeo refuses in a collection, and forgets them as they go', () => {
+      service.toggle('f', 'Domain', null, 'Domain', true);
+      service.toggle('d', 'Doc', null, 'File');
+      expect(service.selectedItems()).toEqual([
+        { id: 'f', name: 'Domain', preview: null, type: 'Domain', notCollectable: true },
+        { id: 'd', name: 'Doc', preview: null, type: 'File' },
+      ]);
+
+      service.selectAll(['d']);
+      expect(service.selectedNotCollectable().size).toBe(0);
+      service.toggle('f', 'Domain', null, 'Domain', true);
+      service.toggle('f');
+      expect(service.selectedNotCollectable().has('f')).toBe(false);
+      service.toggle('f', 'Domain', null, 'Domain', true);
+      service.clear();
+      expect(service.selectedNotCollectable().size).toBe(0);
+    });
+
+    it('says whether the page on screen offers the actions itself', () => {
+      expect(service.pageActions()).toBe(false);
+      service.setPageActions(true);
+      expect(service.pageActions()).toBe(true);
+    });
+  });
 });

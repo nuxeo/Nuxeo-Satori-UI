@@ -8,6 +8,7 @@ import {
   NxsCardComponent,
   NxsColumnPickerComponent,
   NxsDocumentListComponent,
+  NxsDocumentToolbarComponent,
   NxsDomainHintComponent,
   NxsDriveDialogComponent,
   NxsFolderPickerDialogComponent,
@@ -28,6 +29,9 @@ import {
   nxsDownloadCsv,
   nxsErrorStatus,
   provideNxsThumbnailCache,
+  nxsOpenPublishDialog,
+  nxsToggleFavorite,
+  nxsVersionLabel,
   type NxsBreadcrumbItem,
   type NxsDocumentListColumn,
   type NxsDocumentListRowAction,
@@ -40,6 +44,7 @@ import {
   type NxsMenuAction,
   type NxsPickableColumn,
   type NxsShareExternalDialogData,
+  type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
   NxsToastService,
   nxsVisibleText,
@@ -58,7 +63,8 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, LocationStrategy, NgTemplateOutlet } from '@angular/common';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -83,6 +89,7 @@ import {
   mergeMap,
   reduce,
   switchMap,
+  tap,
 } from 'rxjs/operators';
 
 import { MatIconModule } from '@angular/material/icon';
@@ -183,6 +190,8 @@ import {
   EXTENSION_SLOTS,
   descriptorLabel,
   ExtensionActionRegistry,
+  ExtensionComponentRegistry,
+  headerActionGroups,
   ExtensionOutletComponent,
   ExtensionRuleContextService,
   type ExtensionActionDescriptor,
@@ -240,6 +249,9 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
   author: 'dc:creator',
 };
 
+/** The Permissions tab's place in the tab group: View, Permissions, History, Trash. */
+const PERMISSIONS_TAB_INDEX = 1;
+
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
  * literal in apps/nuxeo-ui/src/app/auth/share-token.util.ts because a feature library cannot import the
@@ -280,6 +292,7 @@ const BULK_CONCURRENCY = 6;
     NxsCardComponent,
     NxsColumnPickerComponent,
     NxsDocumentListComponent,
+    NxsDocumentToolbarComponent,
     NxsDomainHintComponent,
     NxsErrorStateComponent,
     NxsFolderHeaderComponent,
@@ -330,6 +343,9 @@ export class BrowseComponent {
   private readonly extensions = inject(AppExtensionsService);
   private readonly ruleContext = inject(ExtensionRuleContextService);
   private readonly actionRegistry = inject(ExtensionActionRegistry);
+  private readonly componentRegistry = inject(ExtensionComponentRegistry);
+  private readonly clipboard = inject(Clipboard);
+  private readonly locationStrategy = inject(LocationStrategy);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
   private readonly importService = inject(DocumentImportService);
@@ -395,8 +411,18 @@ export class BrowseComponent {
   // Details side panel
   readonly panelOpen = signal(false);
   readonly panelSubTab = signal<'info' | 'tags' | 'activity'>('info');
+  /**
+   * What the details panel describes: the one target when there is one — Show details and
+   * Information open it for that document (NXSAT-882) — else the folder open.
+   */
+  readonly detailsDoc = computed<NuxeoDocument | null>(() => {
+    // One target and nothing resolved for it yet (off the page, its read pending or failed): the
+    // panel shows nothing rather than the folder, whose Tags tab would then take the edits.
+    if (this.targetCount() === 1) return this.singleTarget();
+    return this.currentDoc();
+  });
   readonly tags = computed<string[]>(() => {
-    const doc = this.currentDoc();
+    const doc = this.detailsDoc();
     if (!doc) return [];
     const raw = doc.properties?.['nxtag:tags'] as Array<{ label: string } | string> | undefined;
     if (!raw) return [];
@@ -405,7 +431,7 @@ export class BrowseComponent {
   readonly activityEntries = signal<AuditEntry[]>([]);
   readonly activityLoading = signal(false);
 
-  readonly canTag = computed(() => canTagDocument(this.currentDoc()));
+  readonly canTag = computed(() => canTagDocument(this.detailsDoc()));
 
   // Tabs
   readonly activeTabIndex = signal(0);
@@ -439,7 +465,13 @@ export class BrowseComponent {
           (ace.status === 'pending' || ace.status === 'effective'),
       );
   });
+  /**
+   * With nothing targeted, the header offers the open folder's own Edit and Delete, as before the
+   * item actions (NXSAT-882): the folder's More menu has neither, so they are the only way to edit
+   * or trash the folder from where it is browsed.
+   */
   readonly canWriteCurrentDoc = computed(() => canWriteDocument(this.currentDoc()));
+  readonly canRemoveCurrentDoc = computed(() => canRemoveDocument(this.currentDoc()));
   readonly canCreateContentHere = computed(() => {
     const doc = this.currentDoc();
     if (!doc || doc.type === 'Favorites' || !canAddChildren(doc) || !this.isBrowseFolderish(doc)) {
@@ -447,26 +479,143 @@ export class BrowseComponent {
     }
     return !isDomainParentType(doc.type) && !isRestrictedImportParentPath(doc.path);
   });
-  readonly canRemoveCurrentDoc = computed(() => canRemoveDocument(this.currentDoc()));
-  readonly singleSelectedEntry = computed(() => {
+
+  // ── Header actions on the checked rows, or the active row (NXSAT-882) ──
+
+  /** The document list's active row: clicked or focused while nothing is checked. */
+  readonly activeRowId = signal<string | null>(null);
+  /** The active row's document, while it is on the page. */
+  readonly activeEntry = computed(() => {
+    const id = this.activeRowId();
+    return id ? (this.entries().find((doc) => doc.uid === id) ?? null) : null;
+  });
+  /**
+   * How many documents the header actions apply to: the checked ones, or the active row when none
+   * is checked (UX guide, Behaviours, "Header actions").
+   */
+  readonly targetCount = computed(() => {
+    const checked = this.selectionService.selectedCount();
+    if (checked > 0) return checked;
+    return this.activeEntry() ? 1 : 0;
+  });
+  /** The one target's id, when there is exactly one. */
+  private readonly singleTargetId = computed<string | null>(() => {
     const ids = [...this.selectionService.selectedIds()];
-    if (ids.length !== 1) return null;
-    const id = ids[0];
+    if (ids.length === 1) return ids[0];
+    if (ids.length > 1) return null;
+    return this.activeEntry()?.uid ?? null;
+  });
+  /**
+   * The one target as Browse has it, with its favourite, subscription and lock state once read:
+   * the listing does not carry them, so the target is read in full when it becomes the one.
+   */
+  private readonly targetState = signal<{ uid: string; doc: NuxeoDocument } | null>(null);
+  private readonly targetLoading = signal(false);
+  /** An operation on the target (lock, favourite, subscription) is in flight. */
+  private readonly targetBusy = signal(false);
+  private readonly targetRequests$ = new Subject<string | null>();
+  /**
+   * Counts reads of the target, so only the latest one applies: a slow first read arriving after the
+   * re-read a toggle started would otherwise put the state from before the toggle back.
+   */
+  private targetReadSeq = 0;
+  /** The one target: its full read when it has arrived, else its row. */
+  readonly singleTarget = computed<NuxeoDocument | null>(() => {
+    const id = this.singleTargetId();
+    if (!id) return null;
+    const state = this.targetState();
+    if (state?.uid === id) return state.doc;
     return this.entries().find((doc) => doc.uid === id) ?? null;
   });
-  readonly showHeaderEdit = computed(() => {
-    const selected = this.singleSelectedEntry();
-    if (selected && isCollectionDocument(selected)) {
-      return canShowWriteDocumentAction(selected);
-    }
-    return this.canWriteCurrentDoc();
+  /** Whether the header shows its actions at all: only with a selection or an active row. */
+  readonly hasHeaderTargets = computed(() => this.targetCount() > 0);
+
+  /** The interface state the header's toggles read, published only to the header's own context. */
+  private readonly targetFlags = computed<Readonly<Record<string, boolean>>>(() => {
+    const id = this.singleTargetId();
+    const state = this.targetState();
+    const doc = state && state.uid === id ? state.doc : null;
+    const subscriptions = doc?.contextParameters?.['subscribedNotifications'];
+    return {
+      favorite: doc?.contextParameters?.favorites?.isFavorite === true,
+      subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
+      locked: !!(doc?.lockOwner || doc?.lockCreated),
+      // Until the target's state has arrived, which toggle half applies is unknown.
+      'busy.target': this.targetLoading() || this.targetBusy() || (!!id && !doc),
+    };
   });
-  readonly showHeaderDelete = computed(() => {
-    if (this.selectionService.selectedCount() > 0) {
-      return this.selectedEntries().some((doc) => canShowRemoveDocumentAction(doc));
-    }
-    return this.canRemoveCurrentDoc();
+
+  /**
+   * The rule context the header's actions are resolved and run against: the target as the focused
+   * document when there is one, and `selectionCount` counting targets, so the cardinality rules
+   * count an active row too. With several targets there is no focused document.
+   */
+  readonly headerActionContext = computed<ExtensionRuleContext>(() => ({
+    ...this.ruleContext.context(),
+    document: this.targetCount() === 1 ? this.singleTarget() : null,
+    selectionCount: this.targetCount(),
+    flags: this.targetFlags(),
+  }));
+
+  /** The `headerActions` slot, resolved for the targets. Empty with no target. */
+  readonly headerActions = computed<readonly ExtensionActionDescriptor[]>(() => {
+    if (!this.hasHeaderTargets()) return [];
+    return this.extensions.resolve<ExtensionActionDescriptor>(
+      EXTENSION_SLOTS.headerActions,
+      this.headerActionContext(),
+    );
   });
+
+  /** Nuxeo refuses every target as a collection member, so Add to collection has nothing to add. */
+  private readonly noCollectableTargets = computed(() => {
+    const ids = [...this.selectionService.selectedIds()];
+    if (ids.length === 0) {
+      const active = this.activeEntry();
+      return !!active && this.isNotCollectable(active);
+    }
+    const refused = this.selectionService.selectedNotCollectable();
+    return ids.every((id) => refused.has(id));
+  });
+
+  /**
+   * The header's actions as the action bar renders them: labels translated, enabled rules applied,
+   * groups for the dividers, and the toggles' state.
+   */
+  readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    const context = this.headerActionContext();
+    const actions = this.headerActions();
+    const inline = actions.filter((action) => !action.overflow);
+    const overflow = actions.filter((action) => action.overflow);
+    const groups = new Map<string, string | undefined>();
+    for (const section of [inline, overflow]) {
+      const assigned = headerActionGroups(section.map((action) => action.id));
+      section.forEach((action, index) => groups.set(action.id, assigned[index]));
+    }
+    return actions.map((action) => {
+      const notCollectable =
+        action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
+      const group = groups.get(action.id);
+      const pressed = this.headerActionPressed(action.id, context);
+      return {
+        id: action.id,
+        label: descriptorLabel(action, (key) => this.translate.instant(key)),
+        icon: action.icon,
+        tooltip: notCollectable
+          ? this.translate.instant('browse.header-actions.not-collectable')
+          : (action.tooltip ?? null),
+        disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
+        overflow: !!action.overflow,
+        ...(group ? { group } : {}),
+        ...(pressed === undefined ? {} : { pressed }),
+        ...(action.id === 'app.headerActions.showDetails' ? { iconRotation: 270 as const } : {}),
+      };
+    });
+  });
+
+  /** The bar's handler, for the action bar rendered by ID, which binds no outputs. */
+  readonly headerActionHandler = (entry: NxsToolbarAction): void => this.runHeaderEntry(entry);
+  readonly actionBarId = NXS_PRIMITIVE_IDS.actionBar;
   readonly canManageCurrentPermissions = computed(() =>
     canManageDocumentPermissions(this.currentDoc()),
   );
@@ -1037,6 +1186,26 @@ export class BrowseComponent {
     if (action) this.runContextMenuAction(action);
   }
 
+  /** A toggle's state, for the header entries that are toggles; `undefined` for the rest. */
+  private headerActionPressed(id: string, context: ExtensionRuleContext): boolean | undefined {
+    switch (id) {
+      case 'app.headerActions.showDetails':
+        return this.panelOpen();
+      case 'app.headerActions.favorite':
+        return context.flags['favorite'] === true;
+      case 'app.headerActions.subscribe':
+        return context.flags['subscribed'] === true;
+      default:
+        return undefined;
+    }
+  }
+
+  /** The descriptor behind the header entry chosen, run against the targets. */
+  runHeaderEntry(entry: NxsToolbarAction): void {
+    const action = this.headerActions().find((candidate) => candidate.id === entry.id);
+    if (action) this.actionRegistry.execute(action, this.headerActionContext());
+  }
+
   /**
    * The behaviour behind the packaged context-menu ids.
    *
@@ -1068,6 +1237,60 @@ export class BrowseComponent {
       'app.rowActions.delete': {
         execute: (context) => this.withRow(context, (doc) => this.trashEntry(doc)),
       },
+      // The header's actions on the targets (NXSAT-882). Add to collection, Download zip, Add to
+      // Clipboard and Compare name the bulk handlers through `action`, so they are not here.
+      'app.headerActions.copyLink': {
+        execute: (context) => this.withRow(context, (doc) => this.copyLink(doc)),
+      },
+      'app.headerActions.preview': {
+        execute: (context) => this.withRow(context, (doc) => this.previewEntry(doc)),
+      },
+      'app.headerActions.showDetails': { execute: () => this.togglePanel() },
+      'app.headerActions.information': { execute: () => this.panelOpen.set(true) },
+      'app.headerActions.download': {
+        execute: (context) => this.withRow(context, (doc) => this.downloadEntry(doc)),
+      },
+      'app.headerActions.startProcess': {
+        execute: (context) =>
+          this.withRow(context, (doc) => this.openOnDocumentPage(doc, 'startProcess')),
+      },
+      'app.headerActions.favorite': {
+        execute: (context) => this.withRow(context, (doc) => this.toggleTargetFavorite(doc)),
+      },
+      'app.headerActions.edit': {
+        execute: (context) => this.withRow(context, (doc) => this.editEntry(doc)),
+      },
+      'app.headerActions.rename': {
+        execute: (context) => this.withRow(context, (doc) => this.renameEntry(doc)),
+      },
+      'app.headerActions.lock': {
+        execute: (context) => this.withRow(context, (doc) => this.toggleTargetLock(doc)),
+      },
+      'app.headerActions.unlock': {
+        execute: (context) => this.withRow(context, (doc) => this.toggleTargetLock(doc)),
+      },
+      'app.headerActions.move': { execute: () => this.copyOrMoveTargets('move') },
+      'app.headerActions.copy': { execute: () => this.copyOrMoveTargets('copy') },
+      'app.headerActions.delete': { execute: () => this.deleteTargets() },
+      'app.headerActions.manageVersions': {
+        execute: (context) =>
+          this.withRow(context, (doc) => this.openOnDocumentPage(doc, 'versions')),
+      },
+      'app.headerActions.permissions': {
+        execute: (context) => this.withRow(context, (doc) => this.openPermissions(doc)),
+      },
+      'app.headerActions.share': {
+        execute: (context) => this.withRow(context, (doc) => this.openShareDialog(doc)),
+      },
+      'app.headerActions.publish': {
+        execute: (context) => this.withRow(context, (doc) => this.openPublishDialog(doc)),
+      },
+      'app.headerActions.export': {
+        execute: (context) => this.withRow(context, (doc) => this.openExportDialog(doc)),
+      },
+      'app.headerActions.subscribe': {
+        execute: (context) => this.withRow(context, (doc) => this.toggleTargetSubscription(doc)),
+      },
     });
     this.destroyRef.onDestroy(() => {
       registration.unregister();
@@ -1082,6 +1305,7 @@ export class BrowseComponent {
 
   constructor() {
     this.registerContextMenuHandlers();
+    this.trackHeaderTargets();
     const initialPath = parseBrowseNuxeoPathFromRouterUrl(this.router.url);
     this.currentNuxeoPath = initialPath;
     this.browsePath.set(initialPath);
@@ -1172,6 +1396,8 @@ export class BrowseComponent {
         this.currentDoc.set(folder);
         this.openedPath = payload.nuxeoPath;
         if (folderChanged && this.activeTabIndex() === 1) this.loadPermissions();
+        // Permissions on a folder row opens that folder at its Permissions tab.
+        this.showWantedPermissionsTab();
         this.unopenedPath.set(null);
         this.browseContext.setFromNuxeoPath(folder.path);
         this.entries.set(entries);
@@ -1188,7 +1414,12 @@ export class BrowseComponent {
         this.loading.set(false);
         this.filtering.set(false);
         this.syncClipboardTarget(folder, payload.nuxeoPath);
-        if (folder.uid && folder.uid !== 'virtual-root') {
+        // The panel's document, which is a target rather than the folder when there is one: a
+        // reload after copying it would otherwise put the folder's activity under its heading.
+        const details = this.detailsDoc();
+        if (details && details.uid !== folder.uid && details.uid !== 'virtual-root') {
+          this.loadActivity(details.uid, details);
+        } else if (folder.uid && folder.uid !== 'virtual-root') {
           this.loadActivity(folder.uid);
         }
       });
@@ -1203,13 +1434,10 @@ export class BrowseComponent {
         // And the selection goes with it, as it already does when the folder changes.
         //
         // Every selection helper resolves an id against `entries()`, which a filtered reload
-        // replaces wholesale. A selection the new rows do not contain therefore survives as a
-        // count with nothing behind it, and the header controls read that two different ways:
-        // `showHeaderDelete` finds no removable document and hides Delete, while `showHeaderEdit`
-        // sees `singleSelectedEntry()` go null and falls back to `canWriteCurrentDoc()` — so Edit
-        // stays enabled and quietly retargets from the row the user picked to the folder they are
-        // standing in. Resolving it instead would mean keeping every document of the folder in
-        // hand, which is the scan this replaced.
+        // replaces wholesale. A selection the new rows do not contain would survive as a count with
+        // nothing behind it: the header would offer its actions for documents no longer on screen,
+        // and the single-target ones would find no document to act on. Resolving it instead would
+        // mean keeping every document of the folder in hand, which is the scan this replaced.
         this.selectionService.clear();
         this.browsePath$.next({
           nuxeoPath: this.currentNuxeoPath,
@@ -1338,6 +1566,9 @@ export class BrowseComponent {
     this.filtering.set(false);
     this.serverFiltered.set(false);
     this.selectionService.clear();
+    this.offPageDocs.clear();
+    // Another folder: the active row was one of the last folder's.
+    this.activeRowId.set(null);
   }
 
   loadContent(): void {
@@ -1400,8 +1631,29 @@ export class BrowseComponent {
     return [{ sortBy: field, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }];
   }
 
-  /** Title and type of items selected from pages other than the one on screen. */
-  private readonly offPageDocs = new Map<string, { title: string; type: string }>();
+  /**
+   * What is known of each selected item once it leaves the page: its title and type for the
+   * selection, whether it can join a collection, and for a folder its path, which Move and Copy
+   * keep out of the destinations. Filled from "Select all items" and from each row as it is checked.
+   */
+  private readonly offPageDocs = new Map<
+    string,
+    { title: string; type: string; notCollectable: boolean; folderPath: string | null }
+  >();
+
+  private knownDoc(doc: NuxeoDocument): {
+    title: string;
+    type: string;
+    notCollectable: boolean;
+    folderPath: string | null;
+  } {
+    return {
+      title: doc.title ?? doc.uid,
+      type: doc.type,
+      notCollectable: this.isNotCollectable(doc),
+      folderPath: this.isFolderish(doc) && doc.path ? doc.path : null,
+    };
+  }
 
   /**
    * The ids of everything in the folder, across every page and in the order on screen, for the
@@ -1447,9 +1699,7 @@ export class BrowseComponent {
           });
         }
         this.offPageDocs.clear();
-        for (const doc of docs) {
-          this.offPageDocs.set(doc.uid, { title: doc.title ?? doc.uid, type: doc.type });
-        }
+        for (const doc of docs) this.offPageDocs.set(doc.uid, this.knownDoc(doc));
         return docs.map((doc) => doc.uid);
       }),
     );
@@ -1462,14 +1712,19 @@ export class BrowseComponent {
     // the whole selection every time. Ids already selected keep their label, preview and type.
     const labels: Record<string, string> = {};
     const types: Record<string, string> = {};
+    // What Nuxeo refuses as a collection member (NXSAT-882), so Add to collection can say so.
+    const notCollectable = new Set<string>();
     for (const id of ids) {
       if (current.has(id)) continue;
       const doc = this.entries().find((entry) => entry.uid === id);
-      const known = doc ? { title: doc.title, type: doc.type } : this.offPageDocs.get(id);
+      // Kept for when the row leaves the page: Move must still know a checked folder's path.
+      if (doc) this.offPageDocs.set(id, this.knownDoc(doc));
+      const known = this.offPageDocs.get(id);
       if (known?.title) labels[id] = known.title;
       if (known?.type) types[id] = known.type;
+      if (known?.notCollectable) notCollectable.add(id);
     }
-    this.selectionService.selectAll([...ids], labels, undefined, types);
+    this.selectionService.selectAll([...ids], labels, undefined, types, notCollectable);
   }
 
   /** Runs a row menu's entry through the registry, with the row's document in focus. */
@@ -1694,6 +1949,8 @@ export class BrowseComponent {
         );
         this.browseContext.requestTreeRefresh();
         this.reloadAfterContentChange();
+        // The header's full read of the target is cached by uid, which a rename keeps.
+        this.refreshTarget(doc.uid);
       });
   }
 
@@ -1721,7 +1978,6 @@ export class BrowseComponent {
       )
       .afterClosed()
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
         filter((target): target is NxsFolderPickerDialogResult => !!target),
         switchMap((target) =>
           (operation === 'copy'
@@ -1729,6 +1985,9 @@ export class BrowseComponent {
             : this.browseService.moveDocuments([doc.uid], target.uid)
           ).pipe(map(() => target)),
         ),
+        // Last, so leaving Browse cancels the copy or move too: `afterClosed()` has already
+        // completed by then, and a teardown above `switchMap` would not reach the request.
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (target) => {
@@ -1767,7 +2026,6 @@ export class BrowseComponent {
       doc.type === 'Collections' ? this.browseService.hasChildCollections(doc.uid) : of(false);
     guard$
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
         switchMap((blocked) => {
           if (blocked) {
             this.showCollectionsFolderDeleteBlockedMessage();
@@ -1783,6 +2041,9 @@ export class BrowseComponent {
         }),
         filter((confirmed) => confirmed === true),
         switchMap(() => this.detailService.trashDocument(doc.uid)),
+        // Last, so leaving Browse cancels the confirmation's wait and the trash request too: the
+        // guard completes at once, and a teardown above `switchMap` would reach neither.
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: () => {
@@ -1918,13 +2179,26 @@ export class BrowseComponent {
     this.panelSubTab.set(tab);
   }
 
-  private loadActivity(uid: string): void {
-    if (!this.currentDoc()) {
+  /** The document whose recent activity the panel holds, so it is read once per document. */
+  private activityFor: string | null = null;
+  /**
+   * Advances on every `loadActivity`, so only the latest read's answer lands: after A, B, then A
+   * again, the first A read is as stale as B's, though it names the same document.
+   */
+  private activitySeq = 0;
+
+  /** Recent activity of `uid`: the folder open, or the panel's target (`detailsDoc`). */
+  private loadActivity(uid: string, doc: NuxeoDocument | null = this.currentDoc()): void {
+    // Another document's entries never stand in for this one's, even when its read fails.
+    if (this.activityFor !== uid) this.activityEntries.set([]);
+    this.activityFor = uid;
+    const seq = ++this.activitySeq;
+    if (!doc) {
       this.activityLoading.set(false);
       return;
     }
 
-    if (!canViewDocumentAuditLog(this.currentDoc())) {
+    if (!canViewDocumentAuditLog(doc)) {
       this.activityEntries.set([]);
       this.activityLoading.set(false);
       return;
@@ -1936,21 +2210,25 @@ export class BrowseComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
+          // An answer to an earlier read, of this document or another, is not what is on screen.
+          if (seq !== this.activitySeq) return;
           this.activityEntries.set(res.entries);
           this.activityLoading.set(false);
         },
-        error: () => this.activityLoading.set(false),
+        error: () => {
+          if (seq === this.activitySeq) this.activityLoading.set(false);
+        },
       });
   }
 
   onTagsChange(uid: string, tags: readonly string[]): void {
-    this.currentDoc.update((doc) =>
-      doc?.uid === uid
-        ? {
-            ...doc,
-            properties: { ...doc.properties, 'nxtag:tags': tags.map((label) => ({ label })) },
-          }
-        : doc,
+    const tagged = (doc: NuxeoDocument): NuxeoDocument => ({
+      ...doc,
+      properties: { ...doc.properties, 'nxtag:tags': tags.map((label) => ({ label })) },
+    });
+    this.currentDoc.update((doc) => (doc?.uid === uid ? tagged(doc) : doc));
+    this.targetState.update((state) =>
+      state?.uid === uid ? { uid, doc: tagged(state.doc) } : state,
     );
   }
 
@@ -2077,6 +2355,8 @@ export class BrowseComponent {
   // ── View toggle ──
 
   setViewMode(mode: 'list' | 'card'): void {
+    // The cards have no active row, so one left from the list would be a target nobody can see.
+    if (mode !== 'list') this.activeRowId.set(null);
     this.viewMode.set(mode);
   }
 
@@ -2259,13 +2539,9 @@ export class BrowseComponent {
       });
   }
 
+  /** Reload browse content and nav tree after metadata changes (title rename, etc.). */
+  /** Edits the open folder's metadata: the header's Edit with nothing targeted. */
   openEditDialog(): void {
-    const selected = this.singleSelectedEntry();
-    if (selected && isCollectionDocument(selected)) {
-      this.openEditCollectionDialog(selected);
-      return;
-    }
-
     const doc = this.currentDoc();
     if (!doc) return;
     if (!canWriteDocument(doc)) {
@@ -2281,8 +2557,8 @@ export class BrowseComponent {
       coverage: (doc.properties?.['dc:coverage'] as string) ?? '',
       expires: (doc.properties?.['dc:expired'] as string) ?? null,
     };
-    const ref = this.dialog.open(EditMetadataDialogComponent, { data });
-    ref
+    this.dialog
+      .open(EditMetadataDialogComponent, { data })
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
@@ -2290,7 +2566,6 @@ export class BrowseComponent {
       });
   }
 
-  /** Reload browse content and nav tree after metadata changes (title rename, etc.). */
   private afterBrowseMetadataEdit(updatedDoc: NuxeoDocument): void {
     this.browseContext.requestTreeRefresh();
     const previousPath = this.currentDoc()?.path;
@@ -2344,6 +2619,7 @@ export class BrowseComponent {
               if (updatedDoc) {
                 this.browseContext.requestTreeRefresh();
                 this.reloadAfterContentChange();
+                this.refreshTarget(doc.uid);
                 this.toast.show(this.translate.instant('browse.message.collection-updated'));
               }
             });
@@ -2676,11 +2952,15 @@ export class BrowseComponent {
     });
   }
 
-  openShareDialog(): void {
-    const doc = this.currentDoc();
+  /** Shares the folder open, or `target` with its own link. */
+  openShareDialog(target?: NuxeoDocument): void {
+    const doc = target ?? this.currentDoc();
     if (!doc) return;
     this.dialog.open(ShareDialogComponent, {
-      data: { title: doc.title, url: window.location.href } as ShareDialogData,
+      data: {
+        title: doc.title,
+        url: target ? this.documentLink(target) : window.location.href,
+      } as ShareDialogData,
     });
   }
 
@@ -2710,8 +2990,9 @@ export class BrowseComponent {
     });
   }
 
-  openExportDialog(): void {
-    const doc = this.currentDoc();
+  /** Exports the folder open, or `target`. */
+  openExportDialog(target?: NuxeoDocument): void {
+    const doc = target ?? this.currentDoc();
     if (!doc) return;
     this.dialog.open(ExportDialogComponent, {
       data: {
@@ -2731,6 +3012,461 @@ export class BrowseComponent {
         },
       } as ExportDialogData,
     });
+  }
+
+  // ── Header actions (NXSAT-882) ──
+
+  /**
+   * Keeps the header's targets in step: the page offers the selection's actions itself, so the
+   * shell's selection bar stays hidden here; the active row is handed to `SelectionService`, so the
+   * bulk handlers the header reuses act on it; and the one target is read in full, for the state
+   * its toggles show.
+   */
+  private trackHeaderTargets(): void {
+    this.selectionService.setPageActions(true);
+    this.destroyRef.onDestroy(() => {
+      this.selectionService.setPageActions(false);
+      this.selectionService.setActive(null);
+    });
+
+    effect(() => {
+      const doc = this.activeEntry();
+      untracked(() =>
+        this.selectionService.setActive(
+          doc
+            ? {
+                id: doc.uid,
+                name: this.documentName(doc),
+                preview: null,
+                type: doc.type,
+                notCollectable: this.isNotCollectable(doc),
+              }
+            : null,
+        ),
+      );
+    });
+
+    this.targetRequests$
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((uid) => {
+          if (!uid) {
+            this.targetLoading.set(false);
+            return of(null);
+          }
+          this.targetLoading.set(true);
+          const seq = ++this.targetReadSeq;
+          return this.detailService.getFullDocument(uid).pipe(
+            map((doc) => ({ uid, doc })),
+            catchError(() => of(null)),
+            filter(() => seq === this.targetReadSeq),
+            finalize(() => this.targetLoading.set(false)),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((state) => this.targetState.set(state));
+
+    effect(() => {
+      const uid = this.singleTargetId();
+      untracked(() => this.targetRequests$.next(uid));
+    });
+
+    // The details panel follows its document: the target's activity, or the folder's again.
+    effect(() => {
+      const doc = this.detailsDoc();
+      if (!this.panelOpen() || !doc || doc.uid === 'virtual-root') return;
+      untracked(() => {
+        if (doc.uid !== this.activityFor) this.loadActivity(doc.uid, doc);
+      });
+    });
+  }
+
+  /** Reads the one target again, after an operation changed its state. */
+  private refreshTarget(uid: string): void {
+    this.rereadTarget(uid).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+  }
+
+  /**
+   * Reads the target again after a toggle, inside the toggle's busy chain so the control stays
+   * disabled until its new state is known. When the read fails, `changed` applies what the
+   * successful operation did to the state held, so the next click reverses it rather than repeating
+   * it.
+   */
+  private rereadTarget(
+    uid: string,
+    changed?: (doc: NuxeoDocument) => NuxeoDocument,
+  ): Observable<unknown> {
+    // The target changed while the operation ran: its document is no longer the header's, and
+    // advancing the sequence would throw away the read under way for the new target.
+    if (this.singleTargetId() !== uid) return EMPTY;
+    const seq = ++this.targetReadSeq;
+    const apply = (doc: NuxeoDocument): void => {
+      if (seq === this.targetReadSeq && this.singleTargetId() === uid) {
+        this.targetState.set({ uid, doc });
+      }
+    };
+    return this.detailService.getFullDocument(uid).pipe(
+      tap(apply),
+      catchError(() => {
+        const state = this.targetState();
+        if (changed && state?.uid === uid) apply(changed(state.doc));
+        return EMPTY;
+      }),
+    );
+  }
+
+  /** The list's active row changed: a row was clicked or focused, or it ended. */
+  onActiveRowChange(id: string | null): void {
+    this.activeRowId.set(id);
+  }
+
+  /**
+   * The address a document opens at in this application, as a full URL: a folder in Browse, a
+   * collection in Collections, anything else on its document page — where opening its row leads.
+   */
+  documentLink(doc: NuxeoDocument): string {
+    const commands = isCollectionDocument(doc)
+      ? ['/collections', doc.uid]
+      : this.isFolderish(doc)
+        ? ['/browse', ...doc.path.split('/').filter(Boolean)]
+        : ['/doc', doc.uid];
+    const internal = this.router.serializeUrl(this.router.createUrlTree(commands));
+    return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
+  }
+
+  /** Copy link: the document's address on the clipboard. */
+  copyLink(doc: NuxeoDocument): void {
+    const copied = this.clipboard.copy(this.documentLink(doc));
+    if (copied) this.toast.show(this.translate.instant('browse.header-actions.link-copied'));
+    else this.toast.error(this.translate.instant('browse.header-actions.link-copy-failed'));
+  }
+
+  /**
+   * Preview. The full-screen viewer arrives with NXSAT-871; until then it opens the document page,
+   * whose View tab is today's viewer.
+   */
+  previewEntry(doc: NuxeoDocument): void {
+    void this.router.navigateByUrl(`/doc/${doc.uid}`);
+  }
+
+  /**
+   * Opens the document page at what an action needs: its Start Process panel, its Permissions tab,
+   * or its versions, which the page's properties panel holds. Browse has none of the three for a
+   * document, so the action takes the user there.
+   */
+  openOnDocumentPage(doc: NuxeoDocument, open: 'startProcess' | 'permissions' | 'versions'): void {
+    void this.router.navigate(['/doc', doc.uid], { queryParams: { open } });
+  }
+
+  /** Permissions: a folder's in Browse's own Permissions tab, a document's on its page. */
+  openPermissions(doc: NuxeoDocument): void {
+    if (!this.isFolderish(doc) || !doc.path) {
+      this.openOnDocumentPage(doc, 'permissions');
+      return;
+    }
+    this.permissionsTabWanted = true;
+    if (nuxeoPathsEqualFlexible(doc.path, this.currentDoc()?.path ?? '')) {
+      this.showWantedPermissionsTab();
+      return;
+    }
+    this.browseContext.setFromNuxeoPath(doc.path);
+    // Segments, not a string: a folder named with `?`, `#` or `%` would otherwise be read as part of
+    // the address's query, fragment or an escape.
+    void this.router.navigate(['/browse', ...doc.path.split('/').filter(Boolean)]);
+  }
+
+  /** Set by Permissions on a folder, and taken up once that folder is open. */
+  private permissionsTabWanted = false;
+
+  private showWantedPermissionsTab(): void {
+    if (!this.permissionsTabWanted) return;
+    this.permissionsTabWanted = false;
+    this.onTabChange(PERMISSIONS_TAB_INDEX);
+  }
+
+  /** Edit: a collection's own dialog, else the metadata dialog, for a target or the folder open. */
+  editEntry(doc: NuxeoDocument): void {
+    if (isCollectionDocument(doc)) {
+      this.openEditCollectionDialog(doc);
+      return;
+    }
+    // As in Rename: the packaged rule's Immutable restriction, held here because a manifest may
+    // clear the rule, and a version's permissions still list Write.
+    if (!canWriteDocument(doc) || doc.facets?.includes('Immutable')) {
+      this.toast.error(this.translate.instant(PERMISSION_DENIED_KEY));
+      return;
+    }
+    const data: EditMetadataDialogData = {
+      uid: doc.uid,
+      title: doc.title,
+      description: (doc.properties?.['dc:description'] as string) ?? '',
+      nature: (doc.properties?.['dc:nature'] as string) ?? '',
+      subjects: (doc.properties?.['dc:subjects'] as string[]) ?? [],
+      coverage: (doc.properties?.['dc:coverage'] as string) ?? '',
+      expires: (doc.properties?.['dc:expired'] as string) ?? null,
+    };
+    const isFolderOpen = doc.uid === this.currentDoc()?.uid;
+    this.dialog
+      .open(EditMetadataDialogComponent, { data })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (!result) return;
+        if (isFolderOpen) {
+          this.afterBrowseMetadataEdit(result);
+          return;
+        }
+        this.browseContext.requestTreeRefresh();
+        this.reloadAfterContentChange();
+        this.refreshTarget(doc.uid);
+      });
+  }
+
+  /** Move or Copy: the checked documents, or the active row, to a folder chosen in the picker. */
+  copyOrMoveTargets(operation: 'copy' | 'move'): void {
+    const targets = this.selectionService.targets();
+    if (targets.length === 0) return;
+    if (targets.length === 1) {
+      const doc =
+        this.singleTarget() ?? this.entries().find((entry) => entry.uid === targets[0].id);
+      if (doc) this.copyOrMoveEntry(operation, doc);
+      return;
+    }
+    const here = this.currentDoc()?.path;
+    const count = targets.length;
+    // Nuxeo refuses to put a folder inside itself: no selected folder, nor anything in one, is a
+    // destination, as `copyOrMoveEntry` excludes the one folder. A folder checked on another page,
+    // or by "Select all items", is no longer among the rows, so its path comes from what was kept.
+    const excludePaths = targets
+      .map((target) => {
+        const doc = this.entries().find((entry) => entry.uid === target.id);
+        return doc
+          ? this.knownDoc(doc).folderPath
+          : (this.offPageDocs.get(target.id)?.folderPath ?? null);
+      })
+      .filter((path): path is string => !!path);
+    const data: NxsFolderPickerDialogData = {
+      heading: this.translate.instant(
+        operation === 'copy'
+          ? 'browse.header-actions.copy-heading'
+          : 'browse.header-actions.move-heading',
+        { count },
+      ),
+      confirmLabel: this.translate.instant(
+        operation === 'copy' ? 'browse.row-actions.copy-here' : 'browse.row-actions.move-here',
+      ),
+      initialPath: here,
+      excludePaths,
+      currentParentPath: operation === 'move' ? here : undefined,
+    };
+    const ids = targets.map((target) => target.id);
+    this.dialog
+      .open<NxsFolderPickerDialogComponent, NxsFolderPickerDialogData, NxsFolderPickerDialogResult>(
+        NxsFolderPickerDialogComponent,
+        { data },
+      )
+      .afterClosed()
+      .pipe(
+        filter((target): target is NxsFolderPickerDialogResult => !!target),
+        filter(
+          (target) => !excludePaths.some((path) => nuxeoPathIsSameOrInside(target.path, path)),
+        ),
+        switchMap((target) =>
+          (operation === 'copy'
+            ? this.browseService.copyDocuments(ids, target.uid)
+            : this.browseService.moveDocuments(ids, target.uid)
+          ).pipe(map(() => target)),
+        ),
+        // Last, so leaving Browse cancels the copy or move too: `afterClosed()` has already
+        // completed by then, and a teardown above `switchMap` would not reach the request.
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (target) => {
+          this.toast.show(
+            this.translate.instant(
+              operation === 'copy'
+                ? 'browse.header-actions.copied-many-to'
+                : 'browse.header-actions.moved-many-to',
+              { count, folder: target.title },
+            ),
+          );
+          // Only what was moved leaves the selection: a row checked while the move ran stays.
+          if (operation === 'move') {
+            for (const id of ids) {
+              if (this.selectionService.isSelected(id)) this.selectionService.toggle(id);
+            }
+          }
+          this.browseContext.requestTreeRefresh();
+          this.reloadAfterContentChange();
+        },
+        error: (err: unknown) =>
+          this.toast.error(
+            this.translate.instant(
+              isPermissionDeniedError(err)
+                ? PERMISSION_DENIED_KEY
+                : operation === 'copy'
+                  ? 'browse.message.failed-to-copy'
+                  : 'browse.message.failed-to-move',
+            ),
+          ),
+      });
+  }
+
+  /** Delete: the active row or one checked document as the row menu does, several as a batch. */
+  deleteTargets(): void {
+    if (this.selectionService.selectedCount() > 1) {
+      this.deleteDocument();
+      return;
+    }
+    const doc = this.singleTarget();
+    if (doc) this.trashEntry(doc);
+  }
+
+  /** Favourite: adds the target to the user's favourites, or takes it out. */
+  toggleTargetFavorite(doc: NuxeoDocument): void {
+    if (this.targetBusy()) return;
+    const favorite = this.targetFlags()['favorite'] === true;
+    this.targetBusy.set(true);
+    nxsToggleFavorite(this.detailService, doc.uid, favorite)
+      .pipe(
+        tap((nowFavorite) =>
+          this.toast.show(
+            this.translate.instant(
+              nowFavorite
+                ? 'browse.header-actions.added-to-favorites'
+                : 'browse.header-actions.removed-from-favorites',
+              { name: this.documentName(doc) },
+            ),
+          ),
+        ),
+        switchMap((nowFavorite) =>
+          this.rereadTarget(doc.uid, (held) => ({
+            ...held,
+            contextParameters: {
+              ...held.contextParameters,
+              favorites: { ...held.contextParameters?.favorites, isFavorite: nowFavorite },
+            },
+          })),
+        ),
+        finalize(() => this.targetBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        error: () =>
+          this.toast.error(this.translate.instant('browse.header-actions.favorites-failed')),
+      });
+  }
+
+  /** Lock or Unlock, by the target's state. */
+  toggleTargetLock(doc: NuxeoDocument): void {
+    if (this.targetBusy()) return;
+    const wasLocked = this.targetFlags()['locked'] === true;
+    this.targetBusy.set(true);
+    (wasLocked
+      ? this.detailService.unlockDocument(doc.uid)
+      : this.detailService.lockDocument(doc.uid)
+    )
+      .pipe(
+        tap(() =>
+          this.toast.show(
+            this.translate.instant(
+              wasLocked ? 'browse.header-actions.unlocked' : 'browse.header-actions.locked',
+              { name: this.documentName(doc) },
+            ),
+          ),
+        ),
+        switchMap(() =>
+          this.rereadTarget(doc.uid, (held) =>
+            wasLocked
+              ? { ...held, lockOwner: undefined, lockCreated: undefined }
+              : { ...held, lockCreated: new Date().toISOString() },
+          ),
+        ),
+        finalize(() => this.targetBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        error: (err: unknown) => {
+          const status = (err as { status?: number } | null)?.status;
+          this.toast.error(
+            this.translate.instant(
+              status === 403
+                ? wasLocked
+                  ? 'common.lock.unlock-no-permission'
+                  : 'common.lock.lock-no-permission'
+                : status === 409
+                  ? wasLocked
+                    ? 'common.lock.locked-by-another-user'
+                    : 'common.lock.already-locked'
+                  : 'browse.header-actions.lock-failed',
+            ),
+          );
+        },
+      });
+  }
+
+  /** Notify Me: subscribes to the target's changes, or stops. */
+  toggleTargetSubscription(doc: NuxeoDocument): void {
+    if (this.targetBusy()) return;
+    const wasSubscribed = this.targetFlags()['subscribed'] === true;
+    this.targetBusy.set(true);
+    (wasSubscribed
+      ? this.detailService.unsubscribe(doc.uid)
+      : this.detailService.subscribe(doc.uid)
+    )
+      .pipe(
+        tap(() =>
+          this.toast.show(
+            this.translate.instant(
+              wasSubscribed
+                ? 'browse.message.unsubscribed'
+                : 'browse.message.subscribed-to-notifications',
+            ),
+          ),
+        ),
+        switchMap(() =>
+          this.rereadTarget(doc.uid, (held) => ({
+            ...held,
+            contextParameters: {
+              ...held.contextParameters,
+              // Which notifications the subscription holds is Nuxeo's; only "some or none" is read.
+              subscribedNotifications: wasSubscribed ? [] : ['Modification'],
+            },
+          })),
+        ),
+        finalize(() => this.targetBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        error: () =>
+          this.toast.error(this.translate.instant('browse.message.failed-to-update-notifications')),
+      });
+  }
+
+  /** Publish: the target, through whatever `NXS_PUBLISH_DIALOG_ID` resolves to. */
+  openPublishDialog(doc: NuxeoDocument): void {
+    const renditions = doc.contextParameters?.['renditions'] as { name: string }[] | undefined;
+    const labels: Record<string, string> = {
+      thumbnail: this.translate.instant('rendition.thumbnail'),
+      pdf: this.translate.instant('rendition.pdf'),
+      zipExport: this.translate.instant('rendition.zip-export'),
+      xmlExport: this.translate.instant('rendition.xml-export'),
+    };
+    void nxsOpenPublishDialog(
+      this.dialog,
+      this.componentRegistry,
+      {
+        documentUid: doc.uid,
+        documentTitle: doc.title,
+        versionLabel: nxsVersionLabel(doc),
+        renditions: renditions
+          ? renditions.map((r) => ({ name: r.name, label: labels[r.name] ?? r.name }))
+          : Object.entries(labels).map(([name, label]) => ({ name, label })),
+      },
+      { stillWanted: () => !this.destroyRef.destroyed },
+    );
   }
 
   // ── Helpers ──
@@ -2768,7 +3504,7 @@ export class BrowseComponent {
   }
 
   docState(): string {
-    const doc = this.currentDoc();
+    const doc = this.detailsDoc();
     return (doc?.properties?.['dc:nature'] as string) ?? 'Project';
   }
 
@@ -2788,9 +3524,27 @@ export class BrowseComponent {
     return nxsVisibleText(doc.title) || doc.path || doc.uid;
   }
 
+  /**
+   * Nuxeo refuses it as a collection member (`CollectionManager.isCollectable`): it carries the
+   * `NotCollectionMember` facet, as a Domain, Root, WorkspaceRoot, SectionRoot, TemplateRoot,
+   * Collection, Collections and Favorites do. A Folder or Workspace does not.
+   */
+  private isNotCollectable(doc: NuxeoDocument): boolean {
+    return doc.facets?.includes('NotCollectionMember') ?? false;
+  }
+
   toggleSelection(id: string): void {
     const doc = this.filteredEntries().find((d) => d.uid === id);
-    this.selectionService.toggle(id, doc?.title ?? id, null, doc?.type);
+    // As the list's selection: kept for when the card leaves the page, so Move still knows a
+    // checked folder's path.
+    if (doc) this.offPageDocs.set(id, this.knownDoc(doc));
+    this.selectionService.toggle(
+      id,
+      doc?.title ?? id,
+      null,
+      doc?.type,
+      doc ? this.isNotCollectable(doc) : undefined,
+    );
   }
 
   onRowClick(doc: NuxeoDocument): void {
@@ -2979,4 +3733,15 @@ export class BrowseComponent {
         },
       });
   }
+}
+
+/** `path` is `container` or somewhere inside it, compared segment by segment. */
+function nuxeoPathIsSameOrInside(path: string, container: string): boolean {
+  const inner = normalizeNuxeoPath(path).split('/').filter(Boolean);
+  const outer = normalizeNuxeoPath(container).split('/').filter(Boolean);
+  return (
+    outer.length > 0 &&
+    outer.length <= inner.length &&
+    outer.every((segment, i) => segment === inner[i])
+  );
 }

@@ -1,17 +1,22 @@
 <div matSnackBarLabel class="nxs-toast__message">{{ data.message }}</div>
-<div matSnackBarActions class="nxs-toast__actions">
-  @if (data.action; as action) {
-    <button mat-button matSnackBarAction type="button" class="nxs-toast__action" (click)="act()">
-      {{ action.label }}
-    </button>
-  }
-  <button
-    mat-icon-button
-    type="button"
-    class="nxs-toast__dismiss"
-    [attr.aria-label]="'satori-components.toast.dismiss' | translate"
-    (click)="dismiss()"
-  >
-    <mat-icon aria-hidden="true" svgIcon="x_large" />
-  </button>
-</div>
+<!-- With no button to hold, no actions box: an empty one would still take the bar's 8px gap. -->
+@if (data.action || data.dismissible !== false) {
+  <div matSnackBarActions class="nxs-toast__actions">
+    @if (data.action; as action) {
+      <button mat-button matSnackBarAction type="button" class="nxs-toast__action" (click)="act()">
+        {{ action.label }}
+      </button>
+    }
+    @if (data.dismissible !== false) {
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-toast__dismiss"
+        [attr.aria-label]="'satori-components.toast.dismiss' | translate"
+        (click)="dismiss()"
+      >
+        <mat-icon aria-hidden="true" svgIcon="x_large" />
+      </button>
+    }
+  </div>
+}

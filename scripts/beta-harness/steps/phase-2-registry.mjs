@@ -533,14 +533,21 @@ export default async function run(page, h) {
 
   await h.step('The bulk-action bar is resolved from the registry, and a manifest changes it');
 
-  /** Select the first two rows in production browse, which raises the topbar. */
+  /**
+   * Select the first two results on Search, which raises the shell's topbar. Not Browse: since
+   * NXSAT-882 Browse offers a selection's actions in its own header, from the `headerActions` slot,
+   * and hides this bar (the step after this one asserts that). Search and Assets keep the bar.
+   */
   const selectTwoRows = async () => {
-    await h.goTo('/#/browse');
-    await page.waitForSelector('lib-browse');
-    await page.waitForTimeout(1500);
-    const checkboxes = page.locator('lib-browse mat-checkbox input[type="checkbox"]');
+    await h.goTo('/#/search');
+    await page.waitForSelector('lib-search');
+    const checkboxes = page.locator('lib-search .list-row mat-checkbox input[type="checkbox"]');
+    await checkboxes
+      .nth(1)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => undefined);
     const total = await checkboxes.count();
-    for (let index = 1; index < Math.min(total, 3); index += 1) {
+    for (let index = 0; index < Math.min(total, 2); index += 1) {
       await checkboxes.nth(index).click({ force: true });
     }
     await page.waitForTimeout(800);
@@ -549,6 +556,15 @@ export default async function run(page, h) {
         el.getAttribute('data-action-id'),
       ),
     );
+  };
+
+  /**
+   * Search keeps the network busy (its thumbnails and facets), so a reload there never reaches
+   * `networkidle`. Reloads start from Browse instead, which settles.
+   */
+  const leaveSearch = async () => {
+    await h.goTo('/#/browse');
+    await page.waitForSelector('lib-browse');
   };
 
   manifestBody = null;
@@ -577,6 +593,7 @@ export default async function run(page, h) {
       ],
     },
   });
+  await leaveSearch();
   await reloadApp(page);
   const customisedBulk = await selectTwoRows();
   h.check(
@@ -593,6 +610,69 @@ export default async function run(page, h) {
     `rendered: ${JSON.stringify(customisedBulk)}`,
   );
   await h.screenshot('manifest-customised-bulk-actions');
+
+  await h.step('Browse offers a selection’s actions in its header, resolved from the registry');
+
+  /** Check two rows in Browse; read the shell's bar and the header's inline action IDs. */
+  const selectTwoBrowseRows = async () => {
+    await h.goTo('/#/browse');
+    await page.waitForSelector('lib-browse');
+    const checkboxes = page.locator('lib-browse tbody mat-checkbox input[type="checkbox"]');
+    await checkboxes
+      .nth(1)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => undefined);
+    const total = await checkboxes.count();
+    for (let index = 0; index < Math.min(total, 2); index += 1) {
+      await checkboxes.nth(index).click({ force: true });
+    }
+    await page.waitForTimeout(800);
+    return page.evaluate(() => ({
+      topbar: document.querySelectorAll('lib-selection-topbar').length,
+      header: [
+        ...document.querySelectorAll('lib-browse .header-actions__bar [data-action-id]'),
+      ].map((el) => el.getAttribute('data-action-id')),
+    }));
+  };
+
+  manifestBody = null;
+  await leaveSearch();
+  await reloadApp(page);
+  const packagedHeader = await selectTwoBrowseRows();
+  h.check(
+    'with two rows checked, Browse shows no shell bar, so no action is offered twice',
+    packagedHeader.topbar === 0,
+    `lib-selection-topbar rendered ${packagedHeader.topbar} time(s)`,
+  );
+  h.check(
+    'the header offers the packaged multi-target row: Add to collection',
+    JSON.stringify(packagedHeader.header) === JSON.stringify(['app.headerActions.addToCollection']),
+    `rendered: ${JSON.stringify(packagedHeader.header)}`,
+  );
+  await h.screenshot('packaged-browse-header-actions');
+
+  manifestBody = manifestDocument({
+    overrides: { 'app.headerActions.addToCollection': { visible: false } },
+    slots: {
+      headerActions: [
+        {
+          id: 'acme.headerActions.archive',
+          label: 'Archive',
+          icon: 'archive',
+          order: 15,
+          rule: 'app.rules.hasSelection',
+        },
+      ],
+    },
+  });
+  await reloadApp(page);
+  const customisedHeader = await selectTwoBrowseRows();
+  h.check(
+    'a manifest hid a packaged header action and added its own, with no rebuild',
+    JSON.stringify(customisedHeader.header) === JSON.stringify(['acme.headerActions.archive']),
+    `rendered: ${JSON.stringify(customisedHeader.header)}`,
+  );
+  await h.screenshot('manifest-customised-browse-header-actions');
 
   await h.step('A malformed extensions block leaves a working application');
   // A valid envelope, so the response is applied and only the extensions reader is under test.

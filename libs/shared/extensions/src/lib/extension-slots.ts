@@ -45,6 +45,11 @@ export const EXTENSION_SLOTS = {
   contextMenu: 'contextMenu',
   /** The menu on each row of a document list, acting on that row's document. */
   rowActions: 'rowActions',
+  /**
+   * A page header's actions on the checked rows, or the active row when none is checked: icon
+   * buttons, then a "More actions" menu (UX guide, Layout, "App header"). Browse's today.
+   */
+  headerActions: 'headerActions',
   /** Actions over a multi-document selection. */
   'bulk-actions': 'bulk-actions',
   /** Document-detail tab children. */

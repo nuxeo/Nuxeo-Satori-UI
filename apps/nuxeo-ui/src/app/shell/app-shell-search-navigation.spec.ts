@@ -59,6 +59,20 @@ describe('AppShellComponent — search return navigation', () => {
     navigation.next(new NavigationEnd(1, url, url));
   }
 
+  it('leaves the search field when Search is closed, so no caret keeps blinking', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    input.focus();
+    expect(document.activeElement).withContext('the field is focused before closing').toBe(input);
+    fixture.componentInstance.closeSearch();
+    expect(document.activeElement).withContext('closing releases the field').not.toBe(input);
+    fixture.nativeElement.remove();
+  });
+
   it('returns to Browse after a customer Search navigation entry opens the workspace', () => {
     const shell = TestBed.createComponent(AppShellComponent).componentInstance;
     shell.onNavClick(
@@ -101,6 +115,24 @@ describe('AppShellComponent — search return navigation', () => {
     const shell = TestBed.createComponent(AppShellComponent).componentInstance;
     shell.closeSearch();
     expect(navigated).toEqual(['/dashboard']);
+  });
+
+  it('shows Ask Agent beside the open Search field, disabled until its picker exists', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    finishNavigation('/search');
+    fixture.detectChanges();
+    const pill = fixture.nativeElement.querySelector('.header-ask-agent') as HTMLButtonElement;
+    expect(pill).not.toBeNull();
+    // The test bed has no catalogue loaded, so the key itself is what renders.
+    expect(pill.textContent).toContain('search.workspace.ask-agent');
+    expect(pill.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('does not show Ask Agent while Search is closed', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    finishNavigation('/dashboard');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.header-ask-agent')).toBeNull();
   });
 
   it('restores the applied keyword when reopening a closed search with Enter', () => {

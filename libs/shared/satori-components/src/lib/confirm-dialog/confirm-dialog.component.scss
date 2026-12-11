@@ -8,3 +8,32 @@
   margin: 0;
   font: var(--mat-sys-body-medium);
 }
+
+// UX guide, Components, "Expired Records dialogs": the Delete permanently pattern fills the dialog it
+// is opened in — 480px, as the guide's are — rather than keeping the 400px every other caller has.
+:host(.nxs-confirm-dialog--acknowledge) {
+  width: auto;
+}
+
+// UX guide (11fd426), Components, "Expired Records dialogs": Delete permanently is 260px high. The
+// prototype's 260 is 24 + a two-line title (64) + 12 + the message + 32 to the tick box (the 12px gap
+// and the tick's own 20px margin) + 18 + 12 + the 40px buttons + 24. Material's checkbox puts its
+// 18px box 11px inside a 40px touch target, so 21px here lands the box 32px under the message.
+.nxs-confirm-dialog__acknowledgement {
+  display: block;
+  margin-top: 21px;
+}
+
+// Foundations, "Typography": body text is 14px/20px. Satori's body-medium is 14px/22px, so the
+// message keeps its font and takes the guide's line. Only this form, as its width.
+:host(.nxs-confirm-dialog--acknowledge) .nxs-confirm-dialog__message {
+  line-height: 20px;
+}
+
+// A destructive confirm is filled `--mat-sys-error` (the same section), through Material's own
+// filled-button tokens; disabled keeps Material's disabled colours.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-confirm-dialog__confirm--destructive {
+  --mat-button-filled-container-color: var(--mat-sys-error);
+  --mat-button-filled-label-text-color: var(--mat-sys-on-error);
+}
