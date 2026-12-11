@@ -413,8 +413,9 @@ export class CollectionDetailComponent {
           this.editingDetails.set(false);
           this.detailsSaved.set(true);
           // A read begun before the write (adding or removing files) must not land over it, and
-          // show the collection as it was before the save while "Changes saved" is on screen.
-          this.collectionGeneration += 1;
+          // show the collection as it was before the save. Starting a newer one invalidates it and,
+          // unlike discarding it, still ends in `loaded` with the lock state read back.
+          if (this.loadState() === 'loading') this.loadCollection();
         },
         error: (err: unknown) => {
           if (save !== this.detailsSave) return;

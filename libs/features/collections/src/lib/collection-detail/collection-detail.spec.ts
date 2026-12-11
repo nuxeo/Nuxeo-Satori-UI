@@ -775,14 +775,19 @@ describe('CollectionDetailComponent', () => {
   });
 
   describe('a read that was on its way when the details were saved', () => {
-    it('does not land over what was saved', () => {
+    const saved = {
+      ...mockCollection,
+      properties: { ...mockCollection.properties, 'dc:description': 'Saved' },
+    };
+
+    it('does not land over what was saved, and still ends loaded', () => {
       const late = new Subject<NuxeoDocument>();
-      mockDetailService.getFullDocument.mockReturnValueOnce(late);
+      mockDetailService.getFullDocument.mockReturnValueOnce(late).mockReturnValueOnce(of(saved));
       component['collectionUid'] = mockCollection.uid;
       component['requestedUid'].set(mockCollection.uid);
-      component['loadCollection']();
       component.collection.set(mockCollection);
-      component.loadState.set('loaded');
+      component['loadCollection']();
+      expect(component.loadState()).toBe('loading');
 
       component.saveDetails({ 'dc:description': 'Saved' });
       late.next({
@@ -790,6 +795,7 @@ describe('CollectionDetailComponent', () => {
         properties: { ...mockCollection.properties, 'dc:description': 'Old' },
       });
 
+      expect(component.loadState()).toBe('loaded');
       expect(component.collection()?.properties['dc:description']).toBe('Saved');
     });
   });
