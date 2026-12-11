@@ -52,6 +52,7 @@
     <sat-app-header
       [class.search-expanded]="searchExpanded()"
       [class.has-page-title]="!!pageHeader.template()"
+      [class.has-page-actions]="!!pageHeader.actions()"
     >
       <button
         #mobileNavigationTrigger
@@ -170,6 +171,13 @@
           alt=""
           crossorigin="anonymous"
         />
+      }
+
+      @if (pageHeader.actions(); as pageActionsTemplate) {
+        <!-- A page's own actions, drawn in the page's context: New collection, Add items. -->
+        <div satAppHeaderActions class="app-shell-page-actions">
+          <ng-container [ngTemplateOutlet]="pageActionsTemplate" />
+        </div>
       }
 
       <div satAppHeaderActions>

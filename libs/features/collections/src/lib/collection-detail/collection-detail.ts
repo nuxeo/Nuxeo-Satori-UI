@@ -1,24 +1,18 @@
 import {
-  NXS_PERMISSIONS_PANEL_ID,
   NXS_PRIMITIVE_IDS,
-  NxsDeletePermissionDialogComponent,
   NxsDocumentListComponent,
+  NxsDocumentToolbarComponent,
   NxsEmptyStateComponent,
   NxsRichTooltipComponent,
-  NxsShareExternalDialogComponent,
-  NxsUpdatePermissionDialogComponent,
-  nxsAceTimeFrame,
   nxsErrorStatus,
   provideNxsThumbnailCache,
   NxsToastService,
   provideNxsToast,
   type NxsBreadcrumbItem,
-  type NxsDeletePermissionDialogData,
   type NxsDocumentListColumn,
   type NxsDocumentListSort,
   type NxsErrorStatus,
-  type NxsShareExternalDialogData,
-  type NxsUpdatePermissionDialogData,
+  type NxsToolbarAction,
 } from '@nuxeo/satori-platform/components';
 
 import {
@@ -37,35 +31,16 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import {
-  concatMap,
-  EMPTY,
-  expand,
-  forkJoin,
-  from,
-  map,
-  Observable,
-  reduce,
-  throwError,
-  toArray,
-} from 'rxjs';
+import { concatMap, EMPTY, expand, from, map, Observable, reduce, throwError, toArray } from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { Sort } from '@angular/material/sort';
-import { PageEvent } from '@angular/material/paginator';
 
 import {
   NuxeoDocument,
-  NuxeoAce,
-  NuxeoAcl,
-  AuditEntry,
   CollectionService,
   DocumentDetailService,
-  DirectoryService,
-  DirectoryEntry,
   avatarColor,
-  canViewDocumentAuditLog,
   canWriteDocument,
   canRemoveDocument,
   canShowWriteDocumentAction,
@@ -73,19 +48,14 @@ import {
   hasDocumentPermissionsEnricher,
   PERMISSION_DENIED_KEY,
   isPermissionDeniedError,
-  isMailSendError,
-  mailSendFailureMessage,
   readClipboardDocs,
   writeClipboardDocs,
   type ClipboardDoc,
   CURRENT_USERNAME,
   ADMIN_ACCESS_CHECKS,
   shouldShowUserWorkspaceBreadcrumbs,
-  postTrashBrowseRouterUrl,
   BrowseContextService,
-  canManageDocumentPermissions,
   decodeNuxeoPathSegment,
-  permissionRightLabel,
   PageSizeService,
   SelectionService,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -95,13 +65,24 @@ import {
   ExportDialogComponent,
   ExportDialogData,
   ExportType,
-  ConfirmDialogComponent,
-  ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
-  PageHeaderService,
+  CollectionDetailsComponent,
+  PageIntroComponent,
+  SelectionActionsComponent,
+  SelectionClearComponent,
+  bindPageHeader,
 } from '@nuxeo/satori-platform/ui';
-import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+import {
+  AppExtensionsService,
+  COLLECTION_ACTIONS,
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionOutletComponent,
+  ExtensionRuleContextService,
+  descriptorLabel,
+  type ExtensionActionDescriptor,
+} from '@nuxeo/satori-platform/extensions';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -111,6 +92,7 @@ import {
 import { CollectionTitleComponent } from '../collection-title/collection-title';
 import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
 import { sharedWith } from '../collection-shared';
+import { confirmCollectionDelete } from '../collection-delete';
 
 /**
  * The property each member column sorts by on the server: the columns that can be, each of which
@@ -127,15 +109,41 @@ const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   modified: 'dc:modified',
 };
 
+/** The actions that change the collection, which wait while another is in flight. */
+const BUSY_GATED: ReadonlySet<string> = new Set([
+  COLLECTION_ACTIONS.edit,
+  COLLECTION_ACTIONS.notify,
+  COLLECTION_ACTIONS.lock,
+  COLLECTION_ACTIONS.delete,
+]);
+
+/** Where each of the page's actions sits in the action bar: a divider separates the groups. */
+const COLLECTION_ACTION_GROUPS: Readonly<Record<string, string>> = {
+  [COLLECTION_ACTIONS.edit]: 'row',
+  [COLLECTION_ACTIONS.notify]: 'row',
+  [COLLECTION_ACTIONS.details]: 'panel',
+  [COLLECTION_ACTIONS.permissions]: 'manage',
+  [COLLECTION_ACTIONS.history]: 'manage',
+  [COLLECTION_ACTIONS.lock]: 'manage',
+  [COLLECTION_ACTIONS.export]: 'manage',
+  [COLLECTION_ACTIONS.delete]: 'danger',
+};
+
 @Component({
   selector: 'lib-collection-detail',
   standalone: true,
   providers: [provideNxsToast(), provideNxsThumbnailCache()],
   imports: [
+    CollectionDetailsComponent,
     CollectionTitleComponent,
+    ExtensionOutletComponent,
     NxsDocumentListComponent,
+    NxsDocumentToolbarComponent,
     NxsEmptyStateComponent,
     NxsRichTooltipComponent,
+    PageIntroComponent,
+    SelectionActionsComponent,
+    SelectionClearComponent,
     TranslatePipe,
     MatIconModule,
     MatButtonModule,
@@ -151,18 +159,17 @@ export class CollectionDetailComponent {
   private readonly router = inject(Router);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
-  private readonly directoryService = inject(DirectoryService);
   private readonly toast = inject(NxsToastService);
   private readonly selection = inject(SelectionService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly currentUsername = inject(CURRENT_USERNAME);
+  protected readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly adminAccess = inject(ADMIN_ACCESS_CHECKS);
-  private readonly appConfig = inject(AppConfigService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly pageHeader = inject(PageHeaderService);
   /** The title the page puts in the app header: back arrow, name, pencil. */
   private readonly headerTitle = viewChild<TemplateRef<unknown>>('headerTitle');
+  /** The page's actions, drawn in the app header while the page is on screen. */
+  private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
 
   readonly collection = signal<NuxeoDocument | null>(null);
   /**
@@ -211,6 +218,13 @@ export class CollectionDetailComponent {
    * send the wrong operation to the collection now on screen.
    */
   private collectionGeneration = 0;
+  /** Tokens of the latest Undo of a lock and of a follow, kept apart from the requests above. */
+  private lockUndo = 0;
+  private subscribeUndo = 0;
+  /** Token of the follow request that owns `actionInProgress`; navigation invalidates it. */
+  private subscribeRequest = 0;
+  /** Token of the details save that owns `savingDetails`; navigation invalidates it. */
+  private detailsSave = 0;
   /** Token of the lock request that owns `actionInProgress`; navigation invalidates it. */
   private lockRequest = 0;
 
@@ -222,36 +236,20 @@ export class CollectionDetailComponent {
   readonly clipboardDocs = signal<ClipboardDoc[]>(readClipboardDocs());
 
   private collectionUid = '';
+  /** The uid the route asks for, as a signal, for what must follow it. */
+  private readonly requestedUid = signal('');
+  /**
+   * Whether the details panel may be drawn: the collection held is the one the route asks for. While
+   * another collection loads it is still the previous one, which must not be editable; a refresh of
+   * the same collection keeps it, so an unsaved draft survives adding or removing members.
+   */
+  protected readonly detailsReady = computed(
+    () => this.collection()?.uid === this.requestedUid() && this.requestedUid() !== '',
+  );
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly actionRegistry = inject(ExtensionActionRegistry);
+  private readonly ruleContext = inject(ExtensionRuleContextService);
 
-  // History tab state
-  readonly auditEntries = signal<AuditEntry[]>([]);
-  readonly auditLoading = signal(false);
-  readonly auditTotalSize = signal(0);
-  readonly auditPageSize = signal(20);
-  readonly auditPageIndex = signal(0);
-  readonly historyDisplayedColumns = [
-    'eventId',
-    'eventDate',
-    'principalName',
-    'category',
-    'comment',
-    'docLifeCycle',
-  ];
-  private historyLoaded = false;
-  private readonly activeTabIndex = signal(0);
-
-  readonly filterUsername = signal('');
-  readonly filterDateFrom = signal<Date | null>(null);
-  readonly filterDateTo = signal<Date | null>(null);
-  readonly filterAction = signal('');
-  readonly filterCategory = signal('');
-
-  readonly availableActions = signal<DirectoryEntry[]>([]);
-  readonly availableCategories = signal<DirectoryEntry[]>([]);
-  private eventTypeLabelMap = new Map<string, string>();
-  private eventCategoryLabelMap = new Map<string, string>();
-  private sortActive = signal('');
-  private sortDirection = signal<'asc' | 'desc' | ''>('');
   private breadcrumbPathCache: string | null = null;
   private breadcrumbItemsCache: NxsBreadcrumbItem[] = [];
   /** Rendered by ID, so the product shows Satori's and a host without it the built-in one. */
@@ -260,10 +258,25 @@ export class CollectionDetailComponent {
   readonly avatarId = NXS_PRIMITIVE_IDS.avatar;
   /** Rendered by ID, so the product shows Satori's status tag and a host without it the built-in one. */
   readonly statusTagId = NXS_PRIMITIVE_IDS.statusTag;
+  /** The empty collection's state, by ID likewise: Satori's draws the illustration. */
+  readonly emptyStateId = NXS_PRIMITIVE_IDS.emptyState;
+  protected readonly emptyInputs = computed(() => {
+    this.currentLang();
+    return {
+      heading: this.translate.instant('collections.collection-detail.this-collection-is-empty'),
+      icon: 'bookmark',
+      illustration: 'add-bookmark',
+    };
+  });
 
   readonly isInClipboard = computed(() =>
     this.clipboardDocs().some((d) => d.uid === this.collectionUid),
   );
+
+  /** Rendered by ID, so the product shows Satori's action bar and a host without it the built-in one. */
+  readonly actionBarId = NXS_PRIMITIVE_IDS.actionBar;
+  /** What the action bar rendered by ID calls in place of `(selected)`. */
+  readonly toolbarActionHandler = (entry: NxsToolbarAction): void => this.runToolbarEntry(entry);
 
   readonly canEditCollection = computed(() => canShowWriteDocumentAction(this.collection()));
   readonly canDeleteCollection = computed(() => canShowRemoveDocumentAction(this.collection()));
@@ -312,36 +325,6 @@ export class CollectionDetailComponent {
     );
   });
 
-  /** The collection's local and inherited entries: the `nxs-` panel, resolved by its ID. */
-  readonly permissionsPanelId = NXS_PERMISSIONS_PANEL_ID;
-  /** The panel's writes can change the external shares this tab lists itself. */
-  readonly onPermissionsChanged = () => this.loadCollection();
-
-  /**
-   * Web UI's external-user card: the collection's own pending and effective shares. An inherited
-   * share is the parent's to edit, and an archived one has expired.
-   */
-  readonly externalAces = computed<(NuxeoAce & { aclName: string })[]>(() => {
-    const acls = this.collection()?.contextParameters?.['acls'] as NuxeoAcl[] | undefined;
-    if (!acls) return [];
-    return acls
-      .filter((acl) => acl.name !== 'inherited')
-      .flatMap((acl) => acl.aces.map((ace) => ({ ...ace, aclName: acl.name })))
-      .filter(
-        (ace) =>
-          ace.externalUser &&
-          ace.granted &&
-          (ace.status === 'pending' || ace.status === 'effective'),
-      );
-  });
-
-  /** Web UI's `org.nuxeo.web.ui.permissions.externalUsers`, on unless a package turns it off. */
-  readonly showExternalShares = computed(() =>
-    this.appConfig.featureToggle('permissions.externalUsers', true),
-  );
-
-  readonly canManagePermissions = computed(() => canManageDocumentPermissions(this.collection()));
-
   /** The last tree-refresh count seen: a change means something outside this page changed documents. */
   private lastTreeRefresh = this.browseContext.treeRefreshTick();
 
@@ -358,20 +341,36 @@ export class CollectionDetailComponent {
         this.loadMembers();
       });
     });
-    // The title goes in the app header while this page is on screen, and the header goes back to the
-    // section's name when it leaves, or when the collection did not load.
-    effect((onCleanup) => {
-      const template = this.headerTitle();
-      if (!template) return;
-      this.pageHeader.show(template);
-      onCleanup(() => this.pageHeader.clear(template));
+    // The title and the actions go in the app header while this page is on screen, and the header
+    // goes back to the section's name when it leaves, or when the collection did not load.
+    bindPageHeader({
+      title: this.headerTitle,
+      actions: this.headerActions,
+      // Clear selection is in the intro row and the item actions are in the header, so the shell's
+      // selection bar stays out while this page is on screen.
+      ownsSelection: true,
     });
+    // Publishes which page the selection is on, so a registered action's rule can be about it
+    // ("only in a collection") without the page knowing the action.
+    const ruleContext = this.ruleContext;
+    this.registerHandlers();
+    // The collection in focus, for the rules and handlers of its actions, as a document page does.
+    effect(() => ruleContext.document.set(this.collection()));
+    this.destroyRef.onDestroy(() => ruleContext.document.set(null));
+    ruleContext.flags.update((flags) => ({ ...flags, 'page.collection': true }));
+    this.destroyRef.onDestroy(() =>
+      ruleContext.flags.update(({ 'page.collection': _gone, ...rest }) => rest),
+    );
 
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.releaseLockRequest();
+      this.detailsSave += 1;
+      this.savingDetails.set(false);
       this.collectionUid = params.get('uid') ?? '';
-      this.historyLoaded = false;
+      this.requestedUid.set(this.collectionUid);
       this.selection.clear();
+      this.editingDetails.set(false);
+      this.detailsSaved.set(false);
       this.memberCache.set(new Map());
       this.memberPageIndex.set(0);
       if (this.collectionUid) {
@@ -385,6 +384,67 @@ export class CollectionDetailComponent {
   /** Retry after a transport or permission failure. Not offered for `not-found`, which retrying cannot change. */
   retryLoad(): void {
     this.loadCollection();
+  }
+
+  /** Edit: the details panel, open, with its fields ready. */
+  private openDetailsForEdit(): void {
+    this.detailsSaved.set(false);
+    this.detailsOpen.set(true);
+    this.editingDetails.set(true);
+  }
+
+  /** Writes the Dublin Core fields the panel gives, and says how it went through the panel. */
+  saveDetails(properties: Record<string, unknown>): void {
+    const doc = this.collection();
+    // Not while another collection loads: `collection()` is still the previous one until it lands.
+    // A refresh of this same collection does not stop it.
+    if (!doc || this.savingDetails() || doc.uid !== this.collectionUid) return;
+    const uid = doc.uid;
+    const save = ++this.detailsSave;
+    this.savingDetails.set(true);
+    this.collectionService
+      .updateProperties(uid, properties)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          // Navigating away invalidates the save, so A, then B, then back to A cannot take an
+          // answer meant for the first visit.
+          if (save !== this.detailsSave) return;
+          this.savingDetails.set(false);
+          if (uid !== this.collectionUid) return;
+          this.collection.update((current) =>
+            current
+              ? {
+                  ...current,
+                  properties: { ...current.properties, ...properties, ...updated.properties },
+                }
+              : current,
+          );
+          this.editingDetails.set(false);
+          this.detailsSaved.set(true);
+          // A read begun before the write (adding or removing files) must not land over it, and
+          // show the collection as it was before the save. Starting a newer one invalidates it and,
+          // unlike discarding it, still ends in `loaded` with the lock state read back.
+          if (this.loadState() === 'loading') this.loadCollection();
+        },
+        error: (err: unknown) => {
+          if (save !== this.detailsSave) return;
+          this.savingDetails.set(false);
+          this.toast.error(
+            isPermissionDeniedError(err)
+              ? this.translate.instant(PERMISSION_DENIED_KEY)
+              : this.translate.instant('collections.collection-detail.details-save-failed', {
+                  name: doc.title,
+                }),
+          );
+        },
+      });
+  }
+
+  /** Permissions or History: a full screen of this collection, Back returning here. */
+  private openScreen(screen: 'permissions' | 'history'): void {
+    if (this.collectionUid)
+      void this.router.navigateByUrl(`/collections/${this.collectionUid}/${screen}`);
   }
 
   goToCollections(): void {
@@ -409,9 +469,6 @@ export class CollectionDetailComponent {
           this.collection.set(doc);
           this.loadState.set('loaded');
           this.syncActionStates(doc);
-          if (this.activeTabIndex() === 2 && !this.historyLoaded) {
-            this.loadAuditLog();
-          }
         },
         error: () => {
           if (!isCurrent()) return;
@@ -424,9 +481,6 @@ export class CollectionDetailComponent {
                 this.collection.set(doc);
                 this.loadState.set('loaded');
                 this.syncActionStates(doc);
-                if (this.activeTabIndex() === 2 && !this.historyLoaded) {
-                  this.loadAuditLog();
-                }
               },
               // Both reads failed. A 404 means the collection is genuinely absent — a mistyped,
               // stale or deleted link — and is reported as such; anything else is a transport or
@@ -608,6 +662,23 @@ export class CollectionDetailComponent {
       .map((id) => cache.get(id))
       .filter((member): member is NuxeoDocument => member !== undefined);
   });
+  /** Whether the details panel is open beside the list. */
+  readonly detailsOpen = signal(false);
+  /** Whether its Dublin Core fields are open for editing, a save is on its way, and it was saved. */
+  readonly editingDetails = signal(false);
+  readonly savingDetails = signal(false);
+  readonly detailsSaved = signal(false);
+
+  /** What the details panel says about the collection that only this page knows. */
+  readonly sharedWithText = computed(() => {
+    const doc = this.collection();
+    return doc ? sharedWith(doc, this.currentUsername()).join(', ') : '';
+  });
+  readonly itemsLabel = computed(() => {
+    this.currentLang();
+    return itemsText(this.translate, this.visibleCount());
+  });
+
   /** Whether a removal, or the Undo of one, is on its way. */
   readonly removing = signal(false);
   /** The other collections' names, so renaming can refuse a duplicate. */
@@ -939,6 +1010,156 @@ export class CollectionDetailComponent {
       });
   }
 
+  // --- The header's action bar ---
+
+  /**
+   * What the header's action bar holds, in the design's order. With nothing ticked it is the
+   * collection's own: Notify me (a pressed toggle) in the row, then Lock or Unlock, Export and
+   * Delete collection behind More. With members ticked the row's slots belong to the files, and the
+   * only collection entry is Open original location, for exactly one file.
+   *
+   * The entries come from the `collection-actions` slot. Render with template is not one yet: an
+   * entry with nothing behind it would be a button that does nothing.
+   */
+  readonly toolbarEntries = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    if (this.loadState() !== 'loaded') return [];
+    // With members ticked the row's slots belong to the files: `lib-selection-actions` shows them.
+    if (this.selectedMembers().length > 0) return [];
+    const busy = this.actionInProgress() !== null;
+    return this.collectionActions().flatMap((descriptor) => {
+      const entry = this.entryFor(descriptor, busy);
+      return entry ? [entry] : [];
+    });
+  });
+
+  /** The page's actions, as the `collection-actions` slot resolves them: a manifest changes these. */
+  private readonly collectionActions = computed(() =>
+    this.extensions.resolve<ExtensionActionDescriptor>(
+      EXTENSION_SLOTS['collection-actions'],
+      this.ruleContext.context(),
+    ),
+  );
+
+  /**
+   * One descriptor as a header entry, or null when this collection does not offer it. The registry
+   * decides what exists and in what order; what the person may do with this collection, and what
+   * state it is in, are the page's to say. Hiding is not the control: the server decides.
+   */
+  private entryFor(descriptor: ExtensionActionDescriptor, busy: boolean): NxsToolbarAction | null {
+    const text = (key: string): string =>
+      this.translate.instant(`collections.collection-detail.${key}`);
+    const label = descriptorLabel(descriptor, (key) => this.translate.instant(key));
+    const entry: NxsToolbarAction = {
+      id: descriptor.id,
+      label,
+      tooltip: descriptor.tooltip,
+      icon: descriptor.icon,
+      overflow: descriptor.overflow ?? false,
+      // Only what changes the collection waits for a request in flight; opening a screen does not.
+      disabled:
+        (busy && BUSY_GATED.has(descriptor.action ?? descriptor.id)) ||
+        !this.extensions.evaluateRule(descriptor.enabledRule, this.ruleContext.context()),
+      group: COLLECTION_ACTION_GROUPS[descriptor.id] ?? 'manage',
+    };
+    switch (descriptor.action ?? descriptor.id) {
+      case COLLECTION_ACTIONS.edit:
+        return this.canEditCollection() ? entry : null;
+      case COLLECTION_ACTIONS.notify:
+        return {
+          ...entry,
+          label: this.isSubscribed() ? text('notify-stop') : label,
+          pressed: this.isSubscribed(),
+        };
+      case COLLECTION_ACTIONS.details:
+        return this.detailsEntry(entry);
+      case COLLECTION_ACTIONS.lock:
+        return this.showsLockAction()
+          ? {
+              ...entry,
+              label: this.isLocked() ? text('unlock') : label,
+              tooltip: this.lockTooltip() ?? entry.tooltip,
+              icon: this.isLocked() ? 'unlocked' : entry.icon,
+            }
+          : null;
+      case COLLECTION_ACTIONS.delete:
+        return this.canDeleteCollection() ? entry : null;
+      case COLLECTION_ACTIONS.openLocation:
+        // Only for the one file ticked, and then in `selectionExtras`, never in the row.
+        return null;
+      default:
+        return entry;
+    }
+  }
+
+  /**
+   * The collection's own entries among the selected files' actions, behind More: Show details,
+   * which stays while files are ticked, as the design has it, and Open original location, for
+   * exactly one file.
+   */
+  readonly selectionExtras = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    const one = this.selectedMembers().length === 1;
+    return this.collectionActions().flatMap((descriptor) => {
+      const id = descriptor.action ?? descriptor.id;
+      if (id === COLLECTION_ACTIONS.details) {
+        return [this.detailsEntry(this.entryFor(descriptor, false) ?? this.bareEntry(descriptor))];
+      }
+      return id === COLLECTION_ACTIONS.openLocation && one ? [this.bareEntry(descriptor)] : [];
+    });
+  });
+
+  private bareEntry(descriptor: ExtensionActionDescriptor): NxsToolbarAction {
+    return {
+      id: descriptor.id,
+      label: descriptorLabel(descriptor, (key) => this.translate.instant(key)),
+      icon: descriptor.icon,
+      overflow: descriptor.overflow ?? false,
+      disabled: !this.extensions.evaluateRule(descriptor.enabledRule, this.ruleContext.context()),
+      group: COLLECTION_ACTION_GROUPS[descriptor.id],
+    };
+  }
+
+  /** The Show details toggle, which the row shows with or without files ticked. */
+  private detailsEntry(entry: NxsToolbarAction): NxsToolbarAction {
+    const open = this.detailsOpen();
+    return {
+      ...entry,
+      label: open
+        ? this.translate.instant('collections.collection-detail.hide-details')
+        : entry.label,
+      // Satori's `thumbnails` turned a quarter anticlockwise, as the design draws Show details.
+      iconRotation: 270,
+      pressed: open,
+      group: 'panel',
+    };
+  }
+
+  /**
+   * Runs the entry the action bar reports, through the registry, so a handler a customer registered
+   * for the action's id answers ahead of this page's own. Never called for a disabled entry.
+   */
+  runToolbarEntry(entry: NxsToolbarAction): void {
+    const descriptor = this.collectionActions().find((item) => item.id === entry.id);
+    if (descriptor) this.actionRegistry.execute(descriptor, this.ruleContext.context());
+  }
+
+  /** What this page does for each of its own actions; a customer's handler for an id outranks it. */
+  private registerHandlers(): void {
+    const registration = this.actionRegistry.registerPackaged({
+      [COLLECTION_ACTIONS.edit]: { execute: () => this.openDetailsForEdit() },
+      [COLLECTION_ACTIONS.details]: { execute: () => this.detailsOpen.update((open) => !open) },
+      [COLLECTION_ACTIONS.notify]: { execute: () => this.toggleSubscription() },
+      [COLLECTION_ACTIONS.permissions]: { execute: () => this.openScreen('permissions') },
+      [COLLECTION_ACTIONS.history]: { execute: () => this.openScreen('history') },
+      [COLLECTION_ACTIONS.lock]: { execute: () => this.toggleLock() },
+      [COLLECTION_ACTIONS.export]: { execute: () => this.exportCollection() },
+      [COLLECTION_ACTIONS.delete]: { execute: () => this.deleteCollection() },
+      [COLLECTION_ACTIONS.openLocation]: { execute: () => this.openSelectedLocation() },
+    });
+    this.destroyRef.onDestroy(() => registration.unregister());
+  }
+
   // --- Actions ---
 
   editCollection(): void {
@@ -966,7 +1187,11 @@ export class CollectionDetailComponent {
       });
   }
 
-  toggleLock(): void {
+  /**
+   * Locks the collection, or unlocks it. It says so with Undo, which reverses it without saying so
+   * again (`announce` false): the message names the collection, as the design's does.
+   */
+  toggleLock(announce = true): void {
     if (this.actionInProgress() || !this.showsLockAction()) return;
     if (!this.canEditCollection()) {
       this.toast.error(
@@ -980,6 +1205,7 @@ export class CollectionDetailComponent {
     // lands `collectionUid` and `isLocked()` may describe another collection.
     const uid = this.collectionUid;
     const wasLocked = this.isLocked();
+    const name = this.collection()?.title ?? '';
     const request = ++this.lockRequest;
     this.actionInProgress.set('lock');
     const op = wasLocked
@@ -998,13 +1224,17 @@ export class CollectionDetailComponent {
           wasLocked ? null : (updated?.lockOwner ?? this.currentUsername() ?? null),
         );
         this.lockCreated.set(wasLocked ? null : (updated?.lockCreated ?? new Date().toISOString()));
-        this.toast.show(
-          this.translate.instant(
-            wasLocked
-              ? 'collections.message.collection-unlocked'
-              : 'collections.message.collection-locked',
-          ),
-        );
+        if (announce) {
+          this.toast.show(
+            this.translate.instant(
+              wasLocked
+                ? 'collections.message.collection-unlocked-named'
+                : 'collections.message.collection-locked-named',
+              { name },
+            ),
+            this.undoOf(() => this.restoreLock(uid, wasLocked)),
+          );
+        }
       },
       error: (err: unknown) => {
         if (request !== this.lockRequest) return;
@@ -1016,12 +1246,52 @@ export class CollectionDetailComponent {
   }
 
   /**
+   * Undo for Lock/Unlock: puts the collection it was done to back as it was, whichever collection is
+   * on screen by now. The page is reused across `:uid`, so this must not read the page's own state.
+   */
+  private restoreLock(uid: string, wasLocked: boolean): void {
+    const op = wasLocked
+      ? this.detailService.lockDocument(uid)
+      : this.detailService.unlockDocument(uid);
+    // Undo never bumps the page's own token (that would strand `actionInProgress`); it reads it, so
+    // a lock request begun since, or a move to another collection, makes this answer stale.
+    const request = ++this.lockUndo;
+    const lockRequest = this.lockRequest;
+    op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => {
+        // A lock request the page has in flight owns the state, and sets it when it lands. A Follow
+        // in flight is unrelated, and does not hold this back.
+        if (
+          request !== this.lockUndo ||
+          lockRequest !== this.lockRequest ||
+          uid !== this.collectionUid ||
+          this.actionInProgress() === 'lock'
+        ) {
+          return;
+        }
+        this.isLocked.set(wasLocked);
+        this.lockOwner.set(
+          wasLocked ? (updated?.lockOwner ?? this.currentUsername() ?? null) : null,
+        );
+        this.lockCreated.set(wasLocked ? (updated?.lockCreated ?? new Date().toISOString()) : null);
+      },
+      error: (err: unknown) =>
+        this.toast.error(this.translate.instant(this.lockRefusalKey(err, !wasLocked))),
+    });
+  }
+
+  /**
    * On navigation, a lock request for the previous collection stops owning the busy flag, so the
    * new one's controls are not held disabled by it, and its late response cannot clear a newer one.
    */
   private releaseLockRequest(): void {
     this.lockRequest += 1;
-    if (this.actionInProgress() === 'lock') this.actionInProgress.set(null);
+    this.subscribeRequest += 1;
+    this.lockUndo += 1;
+    this.subscribeUndo += 1;
+    if (this.actionInProgress() === 'lock' || this.actionInProgress() === 'subscribe') {
+      this.actionInProgress.set(null);
+    }
   }
 
   /** "Locked by {owner} on {date}", or null while unlocked. */
@@ -1048,77 +1318,111 @@ export class CollectionDetailComponent {
     }
   }
 
-  toggleSubscription(): void {
+  /** Follows the collection, or stops; says so with Undo, as `toggleLock` does. */
+  toggleSubscription(announce = true): void {
     if (this.actionInProgress()) return;
+    const uid = this.collectionUid;
+    const wasSub = this.isSubscribed();
+    const name = this.collection()?.title ?? '';
     this.actionInProgress.set('subscribe');
-    const op = this.isSubscribed()
-      ? this.detailService.unsubscribe(this.collectionUid)
-      : this.detailService.subscribe(this.collectionUid);
+    const request = ++this.subscribeRequest;
+    const op = wasSub ? this.detailService.unsubscribe(uid) : this.detailService.subscribe(uid);
 
-    op.subscribe({
+    op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        const wasSub = this.isSubscribed();
-        this.isSubscribed.set(!wasSub);
+        if (request !== this.subscribeRequest) return;
         this.actionInProgress.set(null);
-        this.toast.show(
-          this.translate.instant(
-            wasSub
-              ? 'collections.message.notifications-disabled'
-              : 'collections.message.notifications-enabled',
-          ),
-        );
+        if (uid !== this.collectionUid) return;
+        this.isSubscribed.set(!wasSub);
+        if (announce) {
+          this.toast.show(
+            this.translate.instant(
+              wasSub
+                ? 'collections.message.notifications-disabled-named'
+                : 'collections.message.notifications-enabled-named',
+              { name },
+            ),
+            this.undoOf(() => this.restoreSubscription(uid, wasSub)),
+          );
+        }
       },
       error: () => {
+        if (request !== this.subscribeRequest) return;
         this.actionInProgress.set(null);
         this.toast.error(this.translate.instant('browse.message.action-failed'));
       },
     });
   }
 
+  /** Undo for Follow/Unfollow, bound to the collection it was done to, as `restoreLock` is. */
+  private restoreSubscription(uid: string, wasSub: boolean): void {
+    const op = wasSub ? this.detailService.subscribe(uid) : this.detailService.unsubscribe(uid);
+    const request = ++this.subscribeUndo;
+    const subscribeRequest = this.subscribeRequest;
+    op.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (
+          request === this.subscribeUndo &&
+          subscribeRequest === this.subscribeRequest &&
+          uid === this.collectionUid &&
+          this.actionInProgress() !== 'subscribe'
+        ) {
+          this.isSubscribed.set(wasSub);
+        }
+      },
+      error: () => this.toast.error(this.translate.instant('browse.message.action-failed')),
+    });
+  }
+
+  /**
+   * Deletes the collection after asking, in the design's words: its files stay where they are. It
+   * says it is deleting, and again when it is done, and goes back to the grid.
+   */
   deleteCollection(): void {
     const col = this.collection();
-    if (this.actionInProgress()) return;
-    if (col && hasDocumentPermissionsEnricher(col) && !canRemoveDocument(col)) {
+    if (!col || this.actionInProgress()) return;
+    if (hasDocumentPermissionsEnricher(col) && !canRemoveDocument(col)) {
       this.toast.error(this.translate.instant(PERMISSION_DENIED_KEY));
       return;
     }
-    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
-      data: {
-        title: this.translate.instant('confirm.delete-collection'),
-        message: this.translate.instant('confirm.delete-collection-question'),
-        confirmLabel: this.translate.instant('confirm.delete'),
-      } as ConfirmDialogData,
-    });
-
-    dialogRef
-      .afterClosed()
+    const uid = col.uid;
+    const name = col.title;
+    const t = (key: string): string =>
+      this.translate.instant(`collections.collections-grid.${key}`, { name });
+    confirmCollectionDelete(this.dialog, this.translate, name, this.visibleCount())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (!confirmed) return;
         this.actionInProgress.set('trash');
-
+        this.toast.show(t('deleting'));
         this.detailService
-          .trashDocument(this.collectionUid)
+          .trashDocument(uid)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
               this.actionInProgress.set(null);
-              this.toast.show(this.translate.instant('browse.message.collection-moved-to-trash'));
+              this.collectionService.recordRemoval(uid);
+              this.toast.show(t('deleted'));
               this.browseContext.requestTreeRefresh();
-              const col = this.collection();
-              const redirectUrl = col?.path ? postTrashBrowseRouterUrl(col.path) : '/collections';
-              void this.router.navigateByUrl(redirectUrl);
+              void this.router.navigateByUrl('/collections');
             },
             error: (err) => {
               this.actionInProgress.set(null);
               this.toast.error(
                 isPermissionDeniedError(err)
                   ? this.translate.instant(PERMISSION_DENIED_KEY)
-                  : this.translate.instant('browse.message.failed-to-delete-collection'),
+                  : t('delete-failed'),
               );
             },
           });
       });
+  }
+
+  /** The Undo a message offers: the toast's action, running `run`. */
+  private undoOf(run: () => void): { action: { label: string; run: () => void } } {
+    return {
+      action: { label: this.translate.instant('collections.collection-detail.undo'), run },
+    };
   }
 
   toggleClipboard(): void {
@@ -1172,253 +1476,6 @@ export class CollectionDetailComponent {
       } satisfies ShareDialogData,
       width: '520px',
     });
-  }
-
-  permissionLabel(permission: string): string {
-    return permissionRightLabel(permission, (key) => this.translate.instant(key));
-  }
-
-  /** The day each date's writer picked, as the panel and the dialogs show it. */
-  aceTimeFrame(ace: NuxeoAce): string {
-    return nxsAceTimeFrame(ace, (key, params) => this.translate.instant(key, params), this.locale);
-  }
-
-  deletePermission(ace: NuxeoAce & { aclName?: string }): void {
-    const dialogRef = this.dialog.open(NxsDeletePermissionDialogComponent, {
-      width: '560px',
-      maxWidth: '95vw',
-      role: 'alertdialog',
-      data: {
-        documentUid: this.collectionUid,
-        ace,
-        acl: ace.aclName,
-      } satisfies NxsDeletePermissionDialogData,
-    });
-
-    dialogRef
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((deleted: boolean | undefined) => {
-        if (deleted) {
-          this.loadCollection();
-          this.toast.show(this.translate.instant('browse.message.permission-deleted'));
-        }
-      });
-  }
-
-  displayUsername(ace: NuxeoAce): string {
-    return ace.username.replace(/^transient\//, '');
-  }
-
-  editExternalPermission(ace: NuxeoAce): void {
-    this.withVisiblePermissions((permissions) =>
-      this.dialog
-        .open(NxsUpdatePermissionDialogComponent, {
-          maxWidth: '95vw',
-          data: {
-            documentUid: this.collectionUid,
-            ace,
-            permissions,
-          } satisfies NxsUpdatePermissionDialogData,
-        })
-        .afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((updated: boolean | undefined) => {
-          if (updated) this.loadCollection();
-        }),
-    );
-  }
-
-  sendNotificationEmail(ace: NuxeoAce): void {
-    if (this.actionInProgress()) return;
-    this.actionInProgress.set('notify-' + ace.id);
-
-    this.detailService.sendNotificationEmailForPermission(this.collectionUid, ace.id).subscribe({
-      next: () => {
-        this.actionInProgress.set(null);
-        this.toast.show(this.translate.instant('browse.message.notification-email-sent'));
-      },
-      error: (err) => {
-        this.actionInProgress.set(null);
-        this.toast.error(
-          isMailSendError(err)
-            ? mailSendFailureMessage('send', (key) => this.translate.instant(key))
-            : this.translate.instant('collections.message.failed-to-send-notification'),
-        );
-      },
-    });
-  }
-
-  shareWithExternal(): void {
-    this.withVisiblePermissions((permissions) =>
-      this.dialog
-        .open(NxsShareExternalDialogComponent, {
-          maxWidth: '95vw',
-          data: {
-            documentUid: this.collectionUid,
-            permissions,
-          } satisfies NxsShareExternalDialogData,
-        })
-        .afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((shared: boolean | undefined) => {
-          if (shared) this.loadCollection();
-        }),
-    );
-  }
-
-  /**
-   * The rights a Collection offers, from the `userVisiblePermissions` enricher — Read,
-   * ReadCanCollect, ReadWrite and Everything on a stock server — rather than a fixed list. A
-   * failed read leaves the dialogs to their own default.
-   */
-  private withVisiblePermissions(open: (permissions: readonly string[] | null) => void): void {
-    const requestedFor = this.collectionUid;
-    this.detailService
-      .getDocumentPermissions(requestedFor)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (doc) => {
-          if (requestedFor !== this.collectionUid) return;
-          const visible = doc.contextParameters?.['userVisiblePermissions'];
-          open(Array.isArray(visible) ? (visible as string[]) : null);
-        },
-        error: () => {
-          if (requestedFor === this.collectionUid) open(null);
-        },
-      });
-  }
-
-  // --- History tab ---
-
-  readonly filteredAuditEntries = computed(() => {
-    let entries = this.auditEntries();
-    const username = this.filterUsername();
-    const dateFrom = this.filterDateFrom();
-    const dateTo = this.filterDateTo();
-    const action = this.filterAction();
-    const category = this.filterCategory();
-    const active = this.sortActive();
-    const direction = this.sortDirection();
-
-    if (username) {
-      const lower = username.toLowerCase();
-      entries = entries.filter((e) => e.principalName.toLowerCase().includes(lower));
-    }
-    if (dateFrom) {
-      const from = dateFrom.getTime();
-      entries = entries.filter((e) => new Date(e.eventDate).getTime() >= from);
-    }
-    if (dateTo) {
-      const to = new Date(dateTo);
-      to.setHours(23, 59, 59, 999);
-      entries = entries.filter((e) => new Date(e.eventDate).getTime() <= to.getTime());
-    }
-    if (action) {
-      entries = entries.filter((e) => e.eventId === action);
-    }
-    if (category) {
-      entries = entries.filter((e) => e.category === category);
-    }
-
-    if (active && direction) {
-      const dir = direction === 'asc' ? 1 : -1;
-      const key = active as keyof AuditEntry;
-      entries = [...entries].sort((a, b) => {
-        const va = a[key] ?? '';
-        const vb = b[key] ?? '';
-        return va < vb ? -dir : va > vb ? dir : 0;
-      });
-    }
-
-    return entries;
-  });
-
-  onTabChange(index: number): void {
-    this.activeTabIndex.set(index);
-    if (index === 2 && !this.historyLoaded) {
-      this.loadDirectoryEntries();
-      this.loadAuditLog();
-    }
-  }
-
-  private loadDirectoryEntries(): void {
-    forkJoin({
-      types: this.directoryService.getEventTypes(),
-      categories: this.directoryService.getEventCategories(),
-    }).subscribe({
-      next: ({ types, categories }) => {
-        this.availableActions.set(types);
-        this.availableCategories.set(categories);
-        this.eventTypeLabelMap = new Map(types.map((t) => [t.id, t.displayLabel]));
-        this.eventCategoryLabelMap = new Map(categories.map((c) => [c.id, c.displayLabel]));
-      },
-    });
-  }
-
-  loadAuditLog(): void {
-    if (!this.collectionUid) return;
-
-    const collection = this.collection();
-    if (!collection) {
-      this.auditLoading.set(false);
-      return;
-    }
-
-    if (!canViewDocumentAuditLog(collection)) {
-      this.auditEntries.set([]);
-      this.auditTotalSize.set(0);
-      this.auditLoading.set(false);
-      this.historyLoaded = true;
-      return;
-    }
-
-    this.auditLoading.set(true);
-
-    this.detailService
-      .getAuditLog(this.collectionUid, this.auditPageSize(), this.auditPageIndex())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          this.auditEntries.set(res.entries);
-          this.auditTotalSize.set(res.resultsCount ?? res.totalSize ?? res.entries.length);
-          this.auditLoading.set(false);
-          this.historyLoaded = true;
-        },
-        error: () => {
-          this.auditLoading.set(false);
-          this.historyLoaded = false;
-        },
-      });
-  }
-
-  onAuditPageChange(event: PageEvent): void {
-    this.auditPageSize.set(event.pageSize);
-    this.auditPageIndex.set(event.pageIndex);
-    this.loadAuditLog();
-  }
-
-  onAuditSort(sort: Sort): void {
-    this.sortActive.set(sort.active);
-    this.sortDirection.set(sort.direction);
-  }
-
-  eventLabel(eventId: string): string {
-    return (
-      this.eventTypeLabelMap.get(eventId) ??
-      eventId.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
-    );
-  }
-
-  categoryLabel(category: string): string {
-    return (
-      this.eventCategoryLabelMap.get(category) ??
-      category
-        .replace(/([A-Z])/g, ' $1')
-        .replace(/^./, (c) => c.toUpperCase())
-        .replace('event ', '')
-        .replace(' Category', '')
-    );
   }
 
   avatarColor = avatarColor;

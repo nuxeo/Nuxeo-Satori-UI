@@ -53,6 +53,14 @@ class HostComponent {
   readonly uid = signal('doc-1');
 }
 
+@Component({
+  standalone: true,
+  imports: [NxsDocumentHistoryComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `<nxs-document-history documentUid="doc-1" variant="screen" />`,
+})
+class ScreenHostComponent {}
+
 describe('NxsDocumentHistoryComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
@@ -212,7 +220,7 @@ describe('NxsDocumentHistoryComponent', () => {
   });
 
   it('filters by category on the server', async () => {
-    await choose('Category', 'Document');
+    await choose('Event category', 'Document');
     expect(lastCall()[3].eventCategory).toBe('eventDocumentCategory');
   });
 
@@ -265,8 +273,8 @@ describe('NxsDocumentHistoryComponent', () => {
     host.uid.set('doc-2');
     await settle();
     expect(el().textContent).toContain('No history entries yet');
-    await choose('Category', 'Document');
-    expect(el().textContent).toContain('No history entries match these filters');
+    await choose('Event category', 'Document');
+    expect(el().textContent).toContain('No events match these filters.');
   });
 
   it('offers Retry for a server error, which asks again', async () => {
@@ -292,12 +300,12 @@ describe('NxsDocumentHistoryComponent', () => {
   });
 
   it('starts again for another document: filters cleared, page one, a late answer dropped', async () => {
-    await choose('Category', 'Document');
+    await choose('Event category', 'Document');
     const late = new Subject<AuditLogList>();
     documents.getAuditLog.mockImplementation((uid: string) =>
       uid === 'doc-1' ? late : of(page([entry(7, { comment: 'current' })])),
     );
-    await choose('Category', 'Any');
+    await choose('Event category', 'All');
     host.uid.set('doc-2');
     await settle();
     expect(lastCall()[0]).toBe('doc-2');
@@ -307,5 +315,32 @@ describe('NxsDocumentHistoryComponent', () => {
     await settle();
     expect(el().textContent).toContain('current');
     expect(el().textContent).not.toContain('stale');
+  });
+
+  describe('as a full screen', () => {
+    beforeEach(async () => {
+      fixture = TestBed.createComponent(
+        ScreenHostComponent,
+      ) as unknown as ComponentFixture<HostComponent>;
+      await settle();
+    });
+
+    it('is told apart by its class, and offers the design’s five filters, in the order Tab reaches them', () => {
+      expect(el().querySelector('.nxs-document-history--screen')).not.toBeNull();
+      const labels = [...el().querySelectorAll('.nxs-document-history__filters > *')].map((f) =>
+        f.querySelector('mat-label')?.textContent?.trim(),
+      );
+      expect(labels).toEqual(['Username', 'Performed action', 'Event category', 'From', 'To']);
+      expect(el().querySelector('mat-hint')).toBeNull();
+    });
+
+    it('writes the date long, and the user and state as plain text', () => {
+      const [first] = rows();
+      expect(first[1]).toBe('October 13, 2026');
+      expect(el().querySelector('nxs-avatar')).toBeNull();
+      expect(el().querySelector('nxs-tag')).toBeNull();
+      expect(first[2]).toBe('jdoe');
+      expect(first[5]).toBe('project');
+    });
   });
 });
