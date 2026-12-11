@@ -132,6 +132,80 @@ const ONE_TARGET_MENU = [
 ];
 
 /**
+ * The focused control shows a visible 2px ring. Satori's action-bar button draws it as its own
+ * border, transparent until keyboard focus turns it the primary colour; a menu entry, as Material's
+ * strong focus indicator on `::before`. A transparent or faded ring is no ring.
+ */
+function showsFocusRing(element: Element | null): boolean {
+  if (!element) return false;
+  const own = getComputedStyle(element);
+  if (own.visibility === 'hidden' || parseFloat(own.opacity) === 0) return false;
+  const visibleLine = (style: string, width: string, colour: string) =>
+    style !== 'none' && parseFloat(width) >= 2 && colourAlpha(colour) > 0;
+  if (visibleLine(own.outlineStyle, own.outlineWidth, own.outlineColor)) return true;
+  if (visibleLine(own.borderTopStyle, own.borderTopWidth, own.borderTopColor)) return true;
+  const indicator = element.querySelector(':scope > .mat-focus-indicator') ?? element;
+  const before = getComputedStyle(indicator, '::before');
+  return (
+    before.content !== 'none' &&
+    before.display !== 'none' &&
+    before.visibility !== 'hidden' &&
+    parseFloat(before.opacity) > 0 &&
+    visibleLine(before.borderTopStyle, before.borderTopWidth, before.borderTopColor)
+  );
+}
+
+/**
+ * A computed colour's alpha, 0 to 1: `transparent`, `rgba(…, a)`, and the slash form of the newer
+ * notations; 1 when it carries none. The same reading as the built-in toolbar's stories.
+ */
+function colourAlpha(colour: string): number {
+  if (colour === 'transparent') return 0;
+  const args = /\(([^)]*)\)/.exec(colour)?.[1] ?? '';
+  const slash = args.split('/');
+  const commas = args.split(',');
+  const raw = slash.length > 1 ? slash[1] : commas.length === 4 ? commas[3] : undefined;
+  if (raw === undefined) return 1;
+  const value = parseFloat(raw);
+  return raw.trim().endsWith('%') ? value / 100 : value;
+}
+
+/**
+ * The check's own negative controls: a transparent border — what every unfocused Satori button
+ * has — and a faded `::before` ring must both be refused, and their visible versions accepted.
+ */
+async function focusRingCheckRefusesInvisibleRings(canvasElement: HTMLElement): Promise<void> {
+  const doc = canvasElement.ownerDocument;
+  const style = doc.createElement('style');
+  style.textContent =
+    '.nxs-ring-probe::before { content: ""; position: absolute; inset: 0;' +
+    ' border: 2px solid rgb(0, 0, 0); }' +
+    '.nxs-ring-probe--faded::before { opacity: 0; }';
+  const make = (css: string, className = '') => {
+    const probe = doc.createElement('button');
+    probe.style.cssText = css;
+    probe.className = className;
+    return probe;
+  };
+  const clearBorder = make('border: 2px solid rgba(0, 0, 0, 0); outline: none');
+  const visibleBorder = make('border: 2px solid rgb(0, 0, 0); outline: none');
+  const fadedBefore = make('border: none; outline: none', 'nxs-ring-probe nxs-ring-probe--faded');
+  const visibleBefore = make('border: none; outline: none', 'nxs-ring-probe');
+  const probes = [clearBorder, visibleBorder, fadedBefore, visibleBefore];
+  doc.head.append(style);
+  canvasElement.append(...probes);
+  try {
+    await expect(showsFocusRing(clearBorder)).toBe(false);
+    await expect(showsFocusRing(fadedBefore)).toBe(false);
+    await expect(showsFocusRing(visibleBorder)).toBe(true);
+    await expect(showsFocusRing(visibleBefore)).toBe(true);
+  } finally {
+    for (const probe of probes) probe.remove();
+    style.remove();
+  }
+}
+
+/**
  * What the host was given on `selected`. This Storybook has no Actions panel and hands a render
  * function no `fn()` from `args`, so the host records into its own.
  */
@@ -139,7 +213,7 @@ const ran = fn<(entry: NxsToolbarAction) => void>();
 
 /**
  * A host that flips a toggle's `pressed` on `selected`, as Browse does when Show details opens or
- * closes its panel, and records the press in the Actions panel.
+ * closes its panel, and records the press in `ran`.
  */
 function toggleHost(args: Record<string, unknown>) {
   const actions = signal<readonly NxsToolbarAction[]>(args['actions'] as NxsToolbarAction[]);
@@ -191,14 +265,21 @@ export const PageHeaderActiveRow: Story = {
     await expect(canvas.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
     await expect(canvas.getByRole('group', { name: 'Selected item actions' })).toBeInTheDocument();
 
-    // Tab walks the row in order; the divider is no stop.
+    // Tab walks the row in order, each stop with its ring and its neighbours without; the divider
+    // is no stop.
+    await focusRingCheckRefusesInvisibleRings(canvasElement);
     copyLink.focus();
     await userEvent.tab();
     await expect(named('Add to collection')).toHaveFocus();
+    await expect(showsFocusRing(named('Add to collection'))).toBe(true);
+    await expect(showsFocusRing(copyLink)).toBe(false);
     await userEvent.tab();
     await expect(named('Preview')).toHaveFocus();
+    await expect(showsFocusRing(named('Preview'))).toBe(true);
     await userEvent.tab();
     await expect(details).toHaveFocus();
+    await expect(showsFocusRing(details)).toBe(true);
+    await expect(showsFocusRing(named('Preview'))).toBe(false);
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
     await expect(details).toHaveFocus();
@@ -213,6 +294,7 @@ export const PageHeaderActiveRow: Story = {
     await expect(within(menu).getAllByRole('separator')).toHaveLength(3);
     const items = within(menu);
     await expect(items.getByRole('menuitem', { name: 'Download' })).toHaveFocus();
+    await expect(showsFocusRing(items.getByRole('menuitem', { name: 'Download' }))).toBe(true);
     await expect(items.getByRole('menuitemcheckbox', { name: 'Notify Me' })).toHaveAttribute(
       'aria-checked',
       'true',

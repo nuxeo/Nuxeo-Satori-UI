@@ -47,6 +47,17 @@
   @include focus-ring(var(--nxs-focus-ring-offset));
 }
 
+// The ring is for the keyboard (UX guide, Foundations, "Focus": "when keyboard focus reaches it"):
+// the `:focus` twins above would otherwise also draw it after a click, and on More once a mouse
+// choice hands focus back to it. As the document list and the search rows do.
+.nxs-document-toolbar__action:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.nxs-document-toolbar__more:focus:not(:focus-visible) {
+  outline: none;
+}
+
 // Never on a disabled control, so the highlight does not read as "you can press this".
 // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 .nxs-document-toolbar__action--active:not(.mat-mdc-button-disabled) {
@@ -135,5 +146,10 @@
 
   .mat-mdc-menu-item:focus {
     @include focus-ring(var(--nxs-focus-ring-offset-inset));
+  }
+
+  // Not when the mouse opened the menu: Material still focuses its first entry then.
+  .mat-mdc-menu-item:focus:not(:focus-visible) {
+    outline: none;
   }
 }

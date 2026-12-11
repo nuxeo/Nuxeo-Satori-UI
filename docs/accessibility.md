@@ -318,9 +318,12 @@ checked against `/me`.
 The page header's action bar — the built-in `nxs-document-toolbar` and Satori's
 `nxs-satori-action-bar`, the one the application draws — with the packaged `headerActions` sets:
 Browse with an active row, one checked row and two checked rows, and the Trash with an active row.
-A Storybook observation like the two above: it owns no verdict. Four stories in each of three builds
-(the default Material theme, the default Storybook under the Satori theme, and the Satori adapter's
-Storybook), each after its play function, in Chromium at 1280 px:
+A Storybook observation like the two above: it owns no verdict. It was a one-off audit, run by a
+Playwright script that is not in the repository, so the numbers below are a record of that run, not
+something a clone re-runs; what the repository re-checks on every Storybook run is listed after them.
+Four stories in each of three builds (the default Material theme, the default Storybook under the
+Satori theme, and the Satori adapter's Storybook), each after its play function, in Chromium at
+1280 px:
 
 - **axe:** the runtime layer's tags (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) and pinned
   engine (axe-core 4.13.0), with the More actions menu closed and again open.
@@ -344,9 +347,18 @@ Storybook), each after its play function, in Chromium at 1280 px:
   border, 6.13:1. Escape returned focus to More actions in all 12 stories.
 - **The Satori theme was not affected.** It turns Material's strong focus indicators on, so the
   built-in toolbar already had a ring there, and the fix draws none of its own: no double ring.
+- **Keyboard only.** The ring is for keyboard focus (UX guide, Foundations, "Focus"). The `:focus`
+  twins that IBM Equal Access reads would otherwise draw it after a mouse click too, and on the first
+  entry of a menu the mouse opened, where Material still puts focus; a
+  `:focus:not(:focus-visible) { outline: none }` rule removes it there, as the document list does.
+  Checked with a real mouse in both Storybooks after the review of #846.
+- **What the repository re-checks:** the `PageHeaderActiveRow` plays in both Storybooks assert a
+  visible 2px ring — width, style and a colour that is not transparent — on every row stop and on the
+  menu's first entry, and the Satori adapter's that the stops on either side show none. Each play
+  first proves its check refuses a transparent and a faded ring. Contrast is not re-measured.
 - **Not covered here:** dark mode, which no Storybook build here renders, and the viewer's title bar,
-  whose actions are not designed yet. The live application is checked by the NXSAT-881 end-to-end
-  run in Browse and the Trash.
+  whose actions are not designed yet. The live application was checked by a one-off end-to-end run
+  in Browse and the Trash, also outside the repository.
 
 ## The 2026-11-23 measurement
 
