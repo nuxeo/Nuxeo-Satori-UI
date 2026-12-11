@@ -591,6 +591,23 @@ describe('BrowseComponent — header action handlers', () => {
       },
     );
 
+    it('takes only the moved rows out of the selection, keeping one checked while the move ran', async () => {
+      await render();
+      component.onListSelectionChange([file.uid, file2.uid]);
+      await settle();
+      dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+      const pending = new Subject<unknown>();
+      browse()['moveDocuments'].mockReturnValue(pending);
+      run('move');
+      await settle();
+      // The user checks another row before the move answers.
+      selection.toggle(sub.uid, sub.title, null, sub.type);
+      pending.next([]);
+      pending.complete();
+      await settle();
+      expect([...selection.selectedIds()]).toEqual([sub.uid]);
+    });
+
     it.each([
       ['move', 'moveDocuments'],
       ['copy', 'copyDocuments'],

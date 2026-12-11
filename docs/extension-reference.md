@@ -2156,9 +2156,12 @@ before it in its section, so one at order 325 sits in the `organise` group rathe
 ```
 
 ```ts
+// In an injection context (a constructor, or a provider's factory): `inject()` cannot run later,
+// inside `execute`, so the service is taken first.
+const selection = inject(SelectionService);
 inject(ExtensionActionRegistry).register({
   'acme.headerActions.archive': {
-    execute: () => archive(inject(SelectionService).targets()),
+    execute: () => archive(selection.targets()),
   },
 });
 ```

@@ -3292,7 +3292,12 @@ export class BrowseComponent {
               { count, folder: target.title },
             ),
           );
-          if (operation === 'move') this.selectionService.clear();
+          // Only what was moved leaves the selection: a row checked while the move ran stays.
+          if (operation === 'move') {
+            for (const id of ids) {
+              if (this.selectionService.isSelected(id)) this.selectionService.toggle(id);
+            }
+          }
           this.browseContext.requestTreeRefresh();
           this.reloadAfterContentChange();
         },
