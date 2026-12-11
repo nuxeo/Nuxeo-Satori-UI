@@ -1,8 +1,13 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
-import { NxsConfirmDialogComponent, NxsToastService } from '@nuxeo/satori-platform/components';
+import {
+  NxsConfirmDialogComponent,
+  NxsToastService,
+  NxsTrashListComponent,
+} from '@nuxeo/satori-platform/components';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   EXTENSION_SLOTS,
@@ -213,7 +218,43 @@ describe('TrashComponent — header actions', () => {
     expect(context.document).toBeNull();
     expect(context.selectionCount).toBe(2);
     expect(context.selection.map((doc) => doc.uid)).toEqual(['uid-1', 'uid-3']);
-    expect(el().querySelector('.nxs-trash-list__selection')).toBeNull();
+    // The list keeps the count and Clear selection; the header has Restore and Delete permanently.
+    expect(el().querySelector('.nxs-trash-list__selection-count')?.textContent).toContain(
+      '2 selected',
+    );
+    expect(el().querySelector('.nxs-trash-list__restore-selected')).toBeNull();
+  });
+
+  it('keeps a row checked on another page a trashed target, with Restore, not live actions', async () => {
+    await render();
+    await check(0);
+    // The next page has other documents: the checked one is no longer shown.
+    searchTrash.mockReturnValue(of(page([trashed(4), trashed(5)])));
+    const list = fixture.debugElement.query(By.directive(NxsTrashListComponent))
+      .componentInstance as unknown as { goToPage(index: number): void };
+    list.goToPage(1);
+    await settle();
+    expect(component.shownDocuments().map((doc) => doc.uid)).toEqual(['uid-4', 'uid-5']);
+    // And one Select all items read from the server, never shown on any page.
+    selection.toggle('uid-9', 'Report 9.pdf', null, 'File');
+    await settle();
+
+    const context = component.headerActionContext();
+    expect(context.selectionCount).toBe(2);
+    expect(context.selection.map((doc) => [doc.uid, doc.title, doc.isTrashed])).toEqual([
+      ['uid-1', 'Report 1.pdf', true],
+      ['uid-9', 'Report 9.pdf', true],
+    ]);
+    expect(ids(inline())).toEqual(['restore']);
+    expect(ids(menu())).toEqual(['deletePermanently']);
+  });
+
+  it('passes a header action’s tooltip on to the bar', async () => {
+    await render([{ ...ACME_ARCHIVE, tooltip: 'Moves the selection to the archive' }]);
+    await check(0);
+    expect(component.headerEntries().find((entry) => entry.id === ACME_ARCHIVE.id)?.tooltip).toBe(
+      'Moves the selection to the archive',
+    );
   });
 
   it('restores the targets through the list, with the guide’s plural snackbar and Undo', async () => {

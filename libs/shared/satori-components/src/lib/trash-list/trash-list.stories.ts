@@ -139,7 +139,8 @@ export const LoadFailed: Story = {
 
 /**
  * For a page whose header offers Restore and Delete permanently (the application's `/trash`): an
- * active row, the selection two-way, the list's own selection bar off, and the control the header
+ * active row, the selection two-way, the list's selection bar without its
+ * Restore and Delete permanently, and the control the header
  * runs the actions through.
  */
 export const InAPageHeader: Story = {

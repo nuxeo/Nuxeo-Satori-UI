@@ -494,6 +494,31 @@ describe('NxsDocumentListComponent', () => {
         expect(host.opened).toEqual([]);
       });
 
+      it('ends the mark when its row leaves the rows, and marks it again when it comes back', async () => {
+        cell(1).click();
+        await render();
+        // Another folder: the active row's document is not among the new rows.
+        host.documents.set([doc(5), doc(6)]);
+        await render();
+        expect(host.activeRows).toEqual(['uid-2', null]);
+        // Back to the first folder: the row is not marked, and a click marks it again.
+        host.documents.set([doc(1), doc(2), doc(3), doc(4)]);
+        await render();
+        expect(rows()[1].classList).not.toContain('nxs-document-list__row--active');
+        cell(1).click();
+        await render();
+        expect(host.activeRows).toEqual(['uid-2', null, 'uid-2']);
+      });
+
+      it('keeps the mark when the same rows come again (a refresh)', async () => {
+        cell(1).click();
+        await render();
+        host.documents.set([doc(1), doc(2), doc(3), doc(4)]);
+        await render();
+        expect(host.activeRows).toEqual(['uid-2']);
+        expect(rows()[1].classList).toContain('nxs-document-list__row--active');
+      });
+
       it('still opens a file from its name', async () => {
         nameButton(2).click();
         await render();

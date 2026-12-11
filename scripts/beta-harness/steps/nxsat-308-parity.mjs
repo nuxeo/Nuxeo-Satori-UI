@@ -1563,14 +1563,16 @@ export default async function run(page, h, outDir) {
     );
   } else {
     // This surface replaced the bar with Browse's header actions (NXSAT-882): none rendered, and
-    // the header offers the checked row's actions instead.
+    // the header offers the checked row's actions instead. Copy link is offered for one target
+    // only, so it is what says the header counts one item, as the bar's "1 item" did: Add to
+    // collection alone would also pass for a header that wrongly counted several.
     const bars = await page.locator(A.shell.selectionBar).count();
     const headerIds = await page
       .locator(A.shell.headerActions)
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-action-id')));
     h.check(
-      `${CTX} Browse's header offers the checked row's actions, in place of the shell selection bar`,
-      bars === 0 && headerIds.length > 0,
+      `${CTX} Browse's header offers one checked row's actions, Copy link among them, in place of the shell selection bar`,
+      bars === 0 && headerIds.includes('app.headerActions.copyLink'),
       JSON.stringify({ bars, headerIds }),
     );
   }

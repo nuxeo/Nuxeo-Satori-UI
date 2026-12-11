@@ -48,6 +48,7 @@ type Internals = {
   purge(docs: readonly NuxeoDocument[]): void;
   documents(): readonly NuxeoDocument[];
   goToPage(index: number): void;
+  setView(view: 'table' | 'grid' | 'list'): void;
 };
 
 describe('NxsTrashListComponent for a page header', () => {
@@ -159,12 +160,44 @@ describe('NxsTrashListComponent for a page header', () => {
       expect(el().querySelector('.nxs-trash-list__selection')).not.toBeNull();
     });
 
-    it('leaves it out when the host offers the actions in its header', async () => {
-      await create({ selectedIds: ['uid-1'], hideSelectionBar: true });
-      expect(el().querySelector('.nxs-trash-list__selection')).toBeNull();
+    it('keeps only the count and Clear selection when the host offers the actions in its header', async () => {
+      const handler = vi.fn();
+      await create({ selectedIds: ['uid-1'], hideSelectionBar: true, selectionHandler: handler });
+      const bar = el().querySelector('.nxs-trash-list__selection');
+      expect(bar?.querySelector('.nxs-trash-list__selection-count')?.textContent).toContain(
+        '1 selected',
+      );
       expect(el().querySelector('.nxs-trash-list__restore-selected')).toBeNull();
+      expect(el().querySelector('.nxs-trash-list__purge-selected')).toBeNull();
       // The rows' own menus stay.
       expect(el().querySelectorAll('tr.nxs-document-list__row')).toHaveLength(3);
+
+      bar?.querySelector<HTMLButtonElement>('button')?.click();
+      await render();
+      expect(handler).toHaveBeenLastCalledWith([]);
+      expect(el().querySelector('.nxs-trash-list__selection')).toBeNull();
+    });
+
+    it('keeps the count in the grid view too, where there is no table message', async () => {
+      await create({ selectedIds: ['uid-1', 'uid-2'], hideSelectionBar: true });
+      internals().setView('grid');
+      await render();
+      expect(el().querySelector('.nxs-trash-list__selection-count')?.textContent).toContain(
+        '2 selected',
+      );
+    });
+
+    it('leaves the bar out where the table already says what is selected', async () => {
+      searchTrash.mockReturnValue(
+        of({
+          ...page([doc(1), doc(2), doc(3)]),
+          totalSize: 90,
+          resultsCount: 90,
+          isNextPageAvailable: true,
+        }),
+      );
+      await create({ selectedIds: ['uid-1'], hideSelectionBar: true });
+      expect(el().querySelector('.nxs-trash-list__selection')).toBeNull();
     });
   });
 
@@ -205,6 +238,33 @@ describe('NxsTrashListComponent for a page header', () => {
       await render();
       expect(active).toHaveBeenLastCalledWith('uid-1');
       expect(opened).not.toHaveBeenCalled();
+    });
+
+    it('ends the active row on leaving the table, so no header acts on a row nothing marks', async () => {
+      const active = vi.fn();
+      await create({ activeHandler: active });
+      row(1).click();
+      await render();
+      expect(active).toHaveBeenLastCalledWith('uid-2');
+      internals().setView('grid');
+      await render();
+      expect(active).toHaveBeenLastCalledWith(null);
+      expect(fixture.componentInstance.activeId()).toBeNull();
+      internals().setView('table');
+      await render();
+      expect(fixture.componentInstance.activeId()).toBeNull();
+      expect(row(1).getAttribute('aria-current')).toBeNull();
+    });
+
+    it('ends the active row when activation is turned off', async () => {
+      const active = vi.fn();
+      await create({ activeHandler: active });
+      row(0).click();
+      await render();
+      fixture.componentRef.setInput('activatable', false);
+      await render();
+      expect(active).toHaveBeenLastCalledWith(null);
+      expect(fixture.componentInstance.activeId()).toBeNull();
     });
 
     it('opens a clicked row when activatable is turned off', async () => {
@@ -305,6 +365,47 @@ describe('NxsTrashListComponent for a page header', () => {
       expect(el().querySelector('.nxs-trash-list__count')?.textContent).toContain(
         '3 trashed documents',
       );
+    });
+
+    it('puts back only what was on the page, leaving one checked on another page to the refresh', async () => {
+      let control: NxsTrashListControl | null = null;
+      await create({ controlHandler: (c: NxsTrashListControl | null) => (control = c) });
+      searchTrash.mockReturnValue(of(page([doc(4), doc(5)])));
+      internals().goToPage(1);
+      await render();
+      // uid-2 was checked on the first page; uid-4 is on this one.
+      control!.restore(['uid-2', 'uid-4']);
+      await render();
+      expect(titles()).toEqual(['Note 5']);
+
+      searchTrash.mockReturnValue(of(page([doc(4), doc(5)])));
+      lastShowOptions()?.action?.run();
+      await render();
+      expect(moveToTrash.mock.calls.map(([uid]) => uid).sort()).toEqual(['uid-2', 'uid-4']);
+      expect(titles()).toEqual(['Note 4', 'Note 5']);
+    });
+
+    it('puts nothing in by hand after another search, and shows what the refresh finds', async () => {
+      await create();
+      internals().restore([doc(2)]);
+      await render();
+      searchTrash.mockReturnValue(of(page([doc(7)])));
+      fixture.componentRef.setInput('filters', {
+        fullText: 'x',
+        path: '/',
+        author: '',
+        sizeRanges: [],
+      });
+      await render();
+      expect(titles()).toEqual(['Note 7']);
+
+      const calls = searchTrash.mock.calls.length;
+      lastShowOptions()?.action?.run();
+      await render();
+      expect(moveToTrash).toHaveBeenCalledWith('uid-2');
+      // Note 2 does not match the new search: it is not inserted, and the page is searched again.
+      expect(titles()).toEqual(['Note 7']);
+      expect(searchTrash.mock.calls.length).toBeGreaterThan(calls);
     });
 
     it('keeps the documents an Undo put back while the index still leaves them out', async () => {

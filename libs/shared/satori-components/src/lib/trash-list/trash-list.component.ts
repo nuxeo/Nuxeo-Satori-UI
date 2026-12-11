@@ -164,9 +164,10 @@ const SETTLE_DELAY_MS = 1_500;
  *
  * Its selection is two-way (`[(selectedIds)]`, or `selectionHandler` for a host that renders it by
  * ID), and like `nxs-document-list` it can have an active row (`activatable`, read with `(activeIdChange)` or
- * `activeHandler`), in the table. A host whose page header offers the selection's actions turns the
- * list's own selection bar off with `hideSelectionBar` and runs Restore and Delete permanently
- * through the `NxsTrashListControl` handed to `controlHandler`.
+ * `activeHandler`), in the table. A host whose page header offers the selection's actions takes
+ * them off the list's selection bar with `hideSelectionBar`, which keeps the count and Clear
+ * selection, and runs Restore and Delete permanently through the `NxsTrashListControl` handed to
+ * `controlHandler`.
  *
  * It does not navigate. Opening a document calls `openHandler`, and every change to what is shown
  * is reported to `resultsHandler`, so a host can mirror it elsewhere — a drawer's result list.
@@ -278,9 +279,9 @@ export class NxsTrashListComponent {
   /** Called with the active row's id whenever it changes, for a host rendering the list by ID. */
   readonly activeHandler = input<((id: string | null) => void) | null>(null);
   /**
-   * Hides the list's own selection bar (the count, Clear selection, Restore and Delete permanently),
-   * for a host whose page header offers those actions instead. Off by default. Accepts a bare
-   * attribute.
+   * Hides the selection bar's Restore and Delete permanently, for a host whose page header offers
+   * those actions instead. The count and Clear selection stay, as the selection can reach rows on
+   * other pages. Off by default. Accepts a bare attribute.
    */
   readonly hideSelectionBar = input(false, { transform: booleanAttribute });
   /**
@@ -488,6 +489,11 @@ export class NxsTrashListComponent {
     });
     this.destroyRef.onDestroy(() => handedTo?.(null));
 
+    // Turning activation off ends the active row, as leaving the table does.
+    effect(() => {
+      if (!this.activatable()) untracked(() => this.writeActive(null));
+    });
+
     // Another search or order is another set of rows: what was selected in the last one is not. The
     // first run only notes them, so a selection the host binds in (`[(selectedIds)]`) survives.
     let searched: unknown[] | null = null;
@@ -611,6 +617,9 @@ export class NxsTrashListComponent {
   protected setView(view: NxsTrashListView): void {
     this.view.set(view);
     this.pickerOpen.set(false);
+    // Only the table has an active row: leaving it ends the row's, or a host's header would go on
+    // acting on a row nothing marks.
+    if (view !== 'table') this.writeActive(null);
   }
 
   protected viewLabel(view: NxsTrashListView): string {
@@ -729,14 +738,16 @@ export class NxsTrashListComponent {
   protected restore(docs: readonly NuxeoDocument[]): void {
     const ready = docs.filter((doc) => !this.busy().has(doc.uid));
     if (ready.length === 0) return;
-    // Where each was, so an Undo can put it back in the same place.
+    // Where each was, and on which page of which search, so an Undo can put it back in the same
+    // place while that page is still the one on screen.
     const positions = new Map(this.documents().map((doc, index) => [doc.uid, index]));
+    const origin = this.request();
     this.run(ready, (doc) => this.trash.restoreDocument(doc.uid)).subscribe((outcome) => {
       const undo: NxsToastAction | undefined =
         outcome.failed.length === 0
           ? {
               label: this.translate.instant('satori-components.trash-list.undo'),
-              run: () => this.undoRestore(outcome.done, positions),
+              run: () => this.undoRestore(outcome.done, positions, origin),
             }
           : undefined;
       this.announce(outcome, 'restored', 'restore-failed', { undo });
@@ -744,34 +755,42 @@ export class NxsTrashListComponent {
   }
 
   /**
-   * Undo for a restore: moves the documents back to the trash with `Document.Trash`, and puts them
-   * back on the page where they were. One that fails stays restored, and says so.
+   * Undo for a restore: moves the documents back to the trash with `Document.Trash`. While the page
+   * the restore ran on is still the one on screen (same search, order, page and size), the ones that
+   * were on it go back where they were; the rest, checked on other pages, are left to the refresh.
+   * After a new search or another page nothing is put in by hand: the refresh shows what that page
+   * has. One that fails stays restored, and says so.
    */
   private undoRestore(
     docs: readonly NuxeoDocument[],
     positions: ReadonlyMap<string, number>,
+    origin: unknown,
   ): void {
     this.run(docs, (doc) => this.trash.moveToTrash(doc.uid)).subscribe(({ done, failed }) => {
+      const samePage = this.request() === origin;
+      const back = samePage
+        ? done
+            .filter((doc) => positions.has(doc.uid))
+            .sort((a, b) => (positions.get(a.uid) ?? 0) - (positions.get(b.uid) ?? 0))
+        : [];
       const until = Date.now() + HANDLED_TTL_MS;
-      for (const doc of done) {
-        this.handled.delete(doc.uid);
-        this.returning.set(doc.uid, until);
-      }
-      if (done.length > 0) {
+      for (const doc of done) this.handled.delete(doc.uid);
+      // Only what is put back is waited for: a refresh is not held for one this page cannot list.
+      for (const doc of back) this.returning.set(doc.uid, until);
+      if (back.length > 0) {
         const next = [...this.documents()];
-        const back = [...done].sort(
-          (a, b) => (positions.get(a.uid) ?? 0) - (positions.get(b.uid) ?? 0),
-        );
+        let added = 0;
         for (const doc of back) {
           if (next.some((shown) => shown.uid === doc.uid)) continue;
           next.splice(Math.min(positions.get(doc.uid) ?? 0, next.length), 0, doc);
+          added += 1;
         }
         this.documents.set(next);
-        if (this.totalSize() >= 0) this.totalSize.update((total) => total + back.length);
+        if (this.totalSize() >= 0) this.totalSize.update((total) => total + added);
         this.report();
         this.settleAttempts = SETTLE_ATTEMPTS;
-        this.reload$.next(true);
       }
+      if (done.length > 0) this.reload$.next(true);
       if (failed.length > 0) {
         const total = done.length + failed.length;
         this.toast.error(

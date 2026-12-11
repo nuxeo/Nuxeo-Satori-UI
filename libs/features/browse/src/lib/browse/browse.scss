@@ -669,6 +669,40 @@
 // item instead of blowing the card out. Its own comment records that. Giving the grid 40px more
 // hands the title ~122px, so the common case no longer needs to break, while `anywhere` stays as
 // the safety net for a long unbroken file name.
+// The cards' selection message, drawn as the list's own (nxs-document-list__selection).
+.card-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 4px 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+}
+
+.card-selection__clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

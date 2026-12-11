@@ -57,6 +57,26 @@
         }
       } @else {
         <!-- Nothing targeted: the actions on the folder open. -->
+        @if (canWriteCurrentDoc()) {
+          <button
+            mat-icon-button
+            [matTooltip]="'browse.browse.edit' | translate"
+            [attr.aria-label]="'browse.browse.edit' | translate"
+            (click)="openEditDialog()"
+          >
+            <mat-icon svgIcon="pencil" />
+          </button>
+        }
+        @if (canRemoveCurrentDoc()) {
+          <button
+            mat-icon-button
+            [matTooltip]="'browse.browse.delete' | translate"
+            [attr.aria-label]="'browse.browse.delete' | translate"
+            (click)="deleteDocument()"
+          >
+            <mat-icon svgIcon="trash" />
+          </button>
+        }
         <button
           mat-icon-button
           [matTooltip]="'browse.browse.download-all' | translate"
@@ -348,6 +368,29 @@
                 </div>
               }
               <!-- Card view -->
+              <!--
+                The header has the selection's actions and the shell's selection bar is hidden here,
+                so the cards say what is selected, and offer Clear selection, as the list does
+                (NXSAT-865): a selection can hold cards from other pages.
+              -->
+              @let checkedCount = selectionService.selectedCount();
+              @if (checkedCount > 0) {
+                <div class="card-selection" role="status">
+                  <span>{{
+                    (checkedCount === 1
+                      ? 'satori-components.document-list.selected-n-one'
+                      : 'satori-components.document-list.selected-n-other'
+                    ) | translate: { count: checkedCount }
+                  }}</span>
+                  <button
+                    type="button"
+                    class="card-selection__clear"
+                    (click)="selectionService.clear()"
+                  >
+                    {{ 'satori-components.document-list.clear-selection' | translate }}
+                  </button>
+                </div>
+              }
               <!-- Each card renders by ID, with the built-in card as the fallback. -->
               <div class="card-grid">
                 @for (card of cards(); track card.doc.uid) {

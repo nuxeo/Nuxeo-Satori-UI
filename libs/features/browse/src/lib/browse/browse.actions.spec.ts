@@ -1171,4 +1171,84 @@ describe('BrowseComponent — actions', () => {
     fixture.detectChanges();
     expect(component.isContextMenuActionEnabled(ruled)).toBe(true);
   });
+
+  // ── Metadata edit: the open folder's Edit, with nothing targeted ──
+
+  it('openEditDialog follows the document to its new path after a rename', () => {
+    component.currentDoc.set(folder);
+    const renamed = doc({
+      ...folder,
+      title: 'Renamed',
+      path: '/default-domain/workspaces/renamed',
+    });
+    dialogOpen.mockReturnValue({ afterClosed: () => of(renamed) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const load = vi.spyOn(component, 'loadContent');
+
+    component.openEditDialog();
+
+    expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/renamed');
+    expect(TestBed.inject(BrowseContextService).contextPath()).toBe(
+      '/default-domain/workspaces/renamed',
+    );
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('openEditDialog reloads in place when only the metadata changed', () => {
+    component.currentDoc.set(folder);
+    const updated = doc({ ...folder, properties: { 'dc:description': 'Updated' } });
+    dialogOpen.mockReturnValue({ afterClosed: () => of(updated) });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const load = vi.spyOn(component, 'loadContent');
+
+    component.openEditDialog();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalled();
+    expect(component.currentDoc()?.properties['dc:description']).toBe('Updated');
+  });
+
+  it('openEditDialog seeds the dialog from the current Dublin Core values', () => {
+    component.currentDoc.set(
+      doc({
+        ...folder,
+        properties: {
+          'dc:description': 'A workspace',
+          'dc:nature': 'contract',
+          'dc:subjects': ['legal'],
+          'dc:coverage': 'europe',
+          'dc:expired': '2027-01-01T00:00:00.000Z',
+        },
+      }),
+    );
+
+    component.openEditDialog();
+
+    expect(dialogData()).toEqual({
+      uid: 'ws-1',
+      title: 'Workspace',
+      description: 'A workspace',
+      nature: 'contract',
+      subjects: ['legal'],
+      coverage: 'europe',
+      expires: '2027-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('openEditDialog refuses a document the user cannot write', () => {
+    component.currentDoc.set(doc({ ...folder, contextParameters: { permissions: ['Read'] } }));
+
+    component.openEditDialog();
+
+    expect(dialogOpen).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      TestBed.inject(TranslateService).instant(PERMISSION_DENIED_KEY),
+    );
+  });
+
+  it('openEditDialog does nothing without a browsed document', () => {
+    component.openEditDialog();
+
+    expect(dialogOpen).not.toHaveBeenCalled();
+  });
 });

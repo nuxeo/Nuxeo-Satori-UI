@@ -465,6 +465,13 @@ export class BrowseComponent {
           (ace.status === 'pending' || ace.status === 'effective'),
       );
   });
+  /**
+   * With nothing targeted, the header offers the open folder's own Edit and Delete, as before the
+   * item actions (NXSAT-882): the folder's More menu has neither, so they are the only way to edit
+   * or trash the folder from where it is browsed.
+   */
+  readonly canWriteCurrentDoc = computed(() => canWriteDocument(this.currentDoc()));
+  readonly canRemoveCurrentDoc = computed(() => canRemoveDocument(this.currentDoc()));
   readonly canCreateContentHere = computed(() => {
     const doc = this.currentDoc();
     if (!doc || doc.type === 'Favorites' || !canAddChildren(doc) || !this.isBrowseFolderish(doc)) {
@@ -1559,6 +1566,7 @@ export class BrowseComponent {
     this.filtering.set(false);
     this.serverFiltered.set(false);
     this.selectionService.clear();
+    this.offPageDocs.clear();
     // Another folder: the active row was one of the last folder's.
     this.activeRowId.set(null);
   }
@@ -1623,11 +1631,29 @@ export class BrowseComponent {
     return [{ sortBy: field, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }];
   }
 
-  /** Title and type of items selected from pages other than the one on screen. */
+  /**
+   * What is known of each selected item once it leaves the page: its title and type for the
+   * selection, whether it can join a collection, and for a folder its path, which Move and Copy
+   * keep out of the destinations. Filled from "Select all items" and from each row as it is checked.
+   */
   private readonly offPageDocs = new Map<
     string,
-    { title: string; type: string; notCollectable: boolean }
+    { title: string; type: string; notCollectable: boolean; folderPath: string | null }
   >();
+
+  private knownDoc(doc: NuxeoDocument): {
+    title: string;
+    type: string;
+    notCollectable: boolean;
+    folderPath: string | null;
+  } {
+    return {
+      title: doc.title ?? doc.uid,
+      type: doc.type,
+      notCollectable: this.isNotCollectable(doc),
+      folderPath: this.isFolderish(doc) && doc.path ? doc.path : null,
+    };
+  }
 
   /**
    * The ids of everything in the folder, across every page and in the order on screen, for the
@@ -1673,13 +1699,7 @@ export class BrowseComponent {
           });
         }
         this.offPageDocs.clear();
-        for (const doc of docs) {
-          this.offPageDocs.set(doc.uid, {
-            title: doc.title ?? doc.uid,
-            type: doc.type,
-            notCollectable: this.isNotCollectable(doc),
-          });
-        }
+        for (const doc of docs) this.offPageDocs.set(doc.uid, this.knownDoc(doc));
         return docs.map((doc) => doc.uid);
       }),
     );
@@ -1697,9 +1717,9 @@ export class BrowseComponent {
     for (const id of ids) {
       if (current.has(id)) continue;
       const doc = this.entries().find((entry) => entry.uid === id);
-      const known = doc
-        ? { title: doc.title, type: doc.type, notCollectable: this.isNotCollectable(doc) }
-        : this.offPageDocs.get(id);
+      // Kept for when the row leaves the page: Move must still know a checked folder's path.
+      if (doc) this.offPageDocs.set(id, this.knownDoc(doc));
+      const known = this.offPageDocs.get(id);
       if (known?.title) labels[id] = known.title;
       if (known?.type) types[id] = known.type;
       if (known?.notCollectable) notCollectable.add(id);
@@ -2510,6 +2530,32 @@ export class BrowseComponent {
   }
 
   /** Reload browse content and nav tree after metadata changes (title rename, etc.). */
+  /** Edits the open folder's metadata: the header's Edit with nothing targeted. */
+  openEditDialog(): void {
+    const doc = this.currentDoc();
+    if (!doc) return;
+    if (!canWriteDocument(doc)) {
+      this.toast.error(this.translate.instant(PERMISSION_DENIED_KEY));
+      return;
+    }
+    const data: EditMetadataDialogData = {
+      uid: doc.uid,
+      title: doc.title,
+      description: (doc.properties?.['dc:description'] as string) ?? '',
+      nature: (doc.properties?.['dc:nature'] as string) ?? '',
+      subjects: (doc.properties?.['dc:subjects'] as string[]) ?? [],
+      coverage: (doc.properties?.['dc:coverage'] as string) ?? '',
+      expires: (doc.properties?.['dc:expired'] as string) ?? null,
+    };
+    this.dialog
+      .open(EditMetadataDialogComponent, { data })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (result) this.afterBrowseMetadataEdit(result);
+      });
+  }
+
   private afterBrowseMetadataEdit(updatedDoc: NuxeoDocument): void {
     this.browseContext.requestTreeRefresh();
     const previousPath = this.currentDoc()?.path;
@@ -3041,6 +3087,9 @@ export class BrowseComponent {
     uid: string,
     changed?: (doc: NuxeoDocument) => NuxeoDocument,
   ): Observable<unknown> {
+    // The target changed while the operation ran: its document is no longer the header's, and
+    // advancing the sequence would throw away the read under way for the new target.
+    if (this.singleTargetId() !== uid) return EMPTY;
     const seq = ++this.targetReadSeq;
     const apply = (doc: NuxeoDocument): void => {
       if (seq === this.targetReadSeq && this.singleTargetId() === uid) {
@@ -3177,11 +3226,16 @@ export class BrowseComponent {
     const here = this.currentDoc()?.path;
     const count = targets.length;
     // Nuxeo refuses to put a folder inside itself: no selected folder, nor anything in one, is a
-    // destination, as `copyOrMoveEntry` excludes the one folder.
+    // destination, as `copyOrMoveEntry` excludes the one folder. A folder checked on another page,
+    // or by "Select all items", is no longer among the rows, so its path comes from what was kept.
     const excludePaths = targets
-      .map((target) => this.entries().find((entry) => entry.uid === target.id))
-      .filter((doc): doc is NuxeoDocument => !!doc && this.isFolderish(doc) && !!doc.path)
-      .map((doc) => doc.path);
+      .map((target) => {
+        const doc = this.entries().find((entry) => entry.uid === target.id);
+        return doc
+          ? this.knownDoc(doc).folderPath
+          : (this.offPageDocs.get(target.id)?.folderPath ?? null);
+      })
+      .filter((path): path is string => !!path);
     const data: NxsFolderPickerDialogData = {
       heading: this.translate.instant(
         operation === 'copy'

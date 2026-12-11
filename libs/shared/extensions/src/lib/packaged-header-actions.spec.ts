@@ -219,6 +219,19 @@ describe('PACKAGED_HEADER_ACTIONS on trashed and live targets', () => {
     ]);
   });
 
+  it('offers one target the user may not remove neither Move nor Delete, as its row menu does', () => {
+    const readOnly = document('r1', { contextParameters: { permissions: ['Read', 'ReadWrite'] } });
+    const ids = shown({ document: readOnly, selectionCount: 1 });
+    expect(ids).not.toContain('move');
+    expect(ids).not.toContain('delete');
+    // Copy needs no Remove: the original stays where it is.
+    expect(ids).toContain('copy');
+    // Several targets are not gated: no one document's permissions speak for all of them.
+    expect(shown({ document: null, selectionCount: 2 })).toEqual(
+      expect.arrayContaining(['move', 'delete']),
+    );
+  });
+
   it('does not treat a mixed selection as trashed', () => {
     const selection = [document('t1', { isTrashed: true }), document('f1')];
     const ids = shown({ document: null, selection, selectionCount: 2 });

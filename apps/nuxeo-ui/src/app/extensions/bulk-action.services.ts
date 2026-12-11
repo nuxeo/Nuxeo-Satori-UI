@@ -37,7 +37,9 @@ import {
  *
  * Each acts on `SelectionService.targets()`: the checked documents, or the list's active row when
  * none is checked, so the Browse header's actions that reuse these handlers reach a row the user has
- * only clicked (NXSAT-882). Only Browse sets an active row, so elsewhere this is the selection.
+ * only clicked (NXSAT-882). Browse and the Trash (NXSAT-883) set an active row, so there a handler
+ * can be given a row that is only clicked, in the Trash a trashed one; elsewhere this is the
+ * selection.
  *
  * **None of this is a permission check.** Nuxeo evaluates the real ACL
  * server-side on every one of these operations.

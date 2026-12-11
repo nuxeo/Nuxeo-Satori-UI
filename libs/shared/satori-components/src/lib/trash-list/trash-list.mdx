@@ -82,7 +82,8 @@ sets none of them gets the list as before:
   row makes it the active row rather than opening it, as `nxs-document-list`'s `activeRow` does —
   its name still opens it. `[activatable]="false"` turns it off. The grid and list views have no
   active row;
-- `hideSelectionBar`, which leaves the list's own selection bar out;
+- `hideSelectionBar`, which takes Restore and Delete permanently off the list's selection bar and
+  keeps its count and Clear selection;
 - `controlHandler`, called with an `NxsTrashListControl` — `restore(ids)` and `purge(ids)` — so the
   header runs the list's own actions, with the same Undo, confirmation and failure handling.
 

@@ -70,9 +70,9 @@ const DELETE_PERMANENTLY = 'app.headerActions.deletePermanently';
  *
  * With rows checked, or an active row when none is, the header offers the `headerActions` slot after
  * Save as and Save, through the same action bar as Browse (NXSAT-883): Restore, then Delete
- * permanently under More actions. The list's selection is the shared `SelectionService` one, its own
- * selection bar is off and so is the shell's, and both actions run through the list's
- * `NxsTrashListControl`, so they behave exactly as its row actions do.
+ * permanently under More actions. The list's selection is the shared `SelectionService` one; the
+ * shell's selection bar is off, the list's keeps only its count and Clear selection, and both actions
+ * run through the list's `NxsTrashListControl`, so they behave exactly as its row actions do.
  */
 @Component({
   selector: 'lib-trash',
@@ -130,12 +130,34 @@ export class TrashComponent {
     const id = this.activeRowId();
     return id ? (this.shownDocuments().find((doc) => doc.uid === id) ?? null) : null;
   });
-  /** The documents the header's actions apply to: the checked ones, or the active row. */
+  /**
+   * Every trashed document the list has reported, by id, so a row checked on another page still has
+   * its document when the header is built.
+   */
+  private readonly seenDocuments = signal<ReadonlyMap<string, NuxeoDocument>>(new Map());
+  /**
+   * The documents the header's actions apply to: the checked ones, or the active row. A checked id
+   * the page has never shown (Select all items reads ids from the server) gets a stand-in with the
+   * title and type the selection holds: it came from a trash search, so it is trashed.
+   */
   readonly targetDocuments = computed<readonly NuxeoDocument[]>(() => {
     const ids = this.checkedIds();
     if (ids.length > 0) {
-      const checked = new Set(ids);
-      return this.shownDocuments().filter((doc) => checked.has(doc.uid));
+      const seen = this.seenDocuments();
+      const labels = this.selectionService.selectedLabels();
+      const types = this.selectionService.selectedTypes();
+      return ids.map(
+        (id) =>
+          seen.get(id) ?? {
+            uid: id,
+            title: labels.get(id) ?? id,
+            type: types.get(id) ?? '',
+            path: '',
+            lastModified: '',
+            properties: {},
+            isTrashed: true,
+          },
+      );
     }
     const active = this.activeEntry();
     return active ? [active] : [];
@@ -194,6 +216,7 @@ export class TrashComponent {
         id: action.id,
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
         icon: action.icon,
+        tooltip: action.tooltip ?? null,
         disabled: !this.extensions.evaluateRule(action.enabledRule, context),
         overflow: !!action.overflow,
         ...(group ? { group } : {}),
@@ -211,8 +234,8 @@ export class TrashComponent {
 
   /**
    * The list's inputs: the drawer's filters, the shared selection and active row, and the callbacks
-   * the outlet cannot bind as outputs. The list's own selection bar is off: the header has the
-   * actions.
+   * the outlet cannot bind as outputs. The list's selection bar keeps its count and Clear
+   * selection, without Restore and Delete permanently: the header has those.
    */
   protected readonly listInputs = computed(() => ({
     filters: this.trashFilterService.filters(),
@@ -272,7 +295,7 @@ export class TrashComponent {
     }
     for (const id of ids) {
       if (current.has(id)) continue;
-      const doc = this.shownDocuments().find((shown) => shown.uid === id);
+      const doc = this.seenDocuments().get(id);
       this.selectionService.toggle(id, doc?.title || id, null, doc?.type);
     }
   };
@@ -295,6 +318,13 @@ export class TrashComponent {
   private readonly mirrorResults = (results: NxsTrashListResults): void => {
     this.trashFilterService.resultsLoading.set(results.loading);
     this.shownDocuments.set(results.documents);
+    if (results.documents.length > 0) {
+      this.seenDocuments.update((seen) => {
+        const next = new Map(seen);
+        for (const doc of results.documents) next.set(doc.uid, doc);
+        return next;
+      });
+    }
     if (results.loading) return;
     this.trashFilterService.results.set(
       results.documents.map((d) => ({ uid: d.uid, title: d.title, type: d.type })),

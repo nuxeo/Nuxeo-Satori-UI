@@ -2017,7 +2017,8 @@ Registered by `PACKAGED_HEADER_ACTIONS` in `libs/shared/extensions/src/lib/packa
 rendered by Browse's header (NXSAT-882) and the Trash's (NXSAT-883) through the action bar
 (`nxs.primitives.actionBar`, section 6a) after a divider (UX guide v0.3, Layout, "App header"). The actions apply to the **targets**: the
 checked rows, or, when none is checked, the **active row** — the row last clicked or focused. With
-no target the header shows the folder's own Download all and More actions menu (section 10) instead.
+no target the header shows the folder's own Edit and Delete (each gated by the user's permission on
+the folder), Download all and More actions menu (section 10) instead.
 
 Browse resolves the slot with `selectionCount` set to the number of targets and, for one target,
 `document` set to it, read in full (its favourite, subscription and lock state). With several targets
@@ -2037,29 +2038,29 @@ Inline, as 40 x 40 icon buttons:
 
 In the More actions menu (`overflow: true`), with a divider between groups:
 
-| ID                                    | Label              | Icon              | Order | Group      | Shown when                                     |
-| ------------------------------------- | ------------------ | ----------------- | ----- | ---------- | ---------------------------------------------- |
-| `app.headerActions.download`          | Download           | `download`        | 110   | `download` | one target, not trashed, holds a file          |
-| `app.headerActions.downloadZip`       | Download zip       | `download`        | 110   | `download` | several targets, not trashed                   |
-| `app.headerActions.startProcess`      | Start Process      | `processes`       | 210   | `work`     | one target, not trashed, not a folder          |
-| `app.headerActions.favorite`          | Favourite          | `star`            | 220   | `work`     | one target, not trashed³                       |
-| `app.headerActions.edit`              | Edit               | `pencil`          | 230   | `work`     | one target, not trashed, `canWrite`, mutable   |
-| `app.headerActions.rename`            | Rename             | `note_edit`       | 240   | `work`     | as Edit                                        |
-| `app.headerActions.lock`              | Lock               | `unlocked`        | 250   | `work`     | as the document page's Lock³                   |
-| `app.headerActions.unlock`            | Unlock             | `lock`            | 250   | `work`     | locked; enabled with `canWrite`³               |
-| `app.headerActions.addToClipboard`    | Add to Clipboard   | `content_paste`   | 310   | `organise` | any target, not trashed                        |
-| `app.headerActions.move`              | Move               | `folder_shortcut` | 320   | `organise` | any target, not trashed                        |
-| `app.headerActions.copy`              | Copy               | `copy`            | 330   | `organise` | any target, not trashed                        |
-| `app.headerActions.delete`            | Delete             | `trash`           | 340   | `organise` | any target, not trashed                        |
-| `app.headerActions.deletePermanently` | Delete permanently | `trash_x`         | 345   | `organise` | any target, all trashed⁴                       |
-| `app.headerActions.compare`           | Compare            | `compare`         | 350   | `organise` | several targets, not trashed                   |
-| `app.headerActions.information`       | Information        | `info`            | 410   | `manage`   | one target, not trashed                        |
-| `app.headerActions.manageVersions`    | Manage Versions    | `restore`         | 420   | `manage`   | one target, not trashed, `Versionable`, a file |
-| `app.headerActions.permissions`       | Permissions        | `users`           | 430   | `manage`   | one target, not trashed                        |
-| `app.headerActions.share`             | Share              | `share`           | 440   | `manage`   | one target, not trashed                        |
-| `app.headerActions.publish`           | Publish            | `publish`         | 450   | `manage`   | one target, not trashed, `canPublish`          |
-| `app.headerActions.export`            | Export             | `file_export`     | 460   | `manage`   | one target, not trashed                        |
-| `app.headerActions.subscribe`         | Notify Me          | `bell`            | 470   | `manage`   | one target, not trashed³                       |
+| ID                                    | Label              | Icon              | Order | Group      | Shown when                                          |
+| ------------------------------------- | ------------------ | ----------------- | ----- | ---------- | --------------------------------------------------- |
+| `app.headerActions.download`          | Download           | `download`        | 110   | `download` | one target, not trashed, holds a file               |
+| `app.headerActions.downloadZip`       | Download zip       | `download`        | 110   | `download` | several targets, not trashed                        |
+| `app.headerActions.startProcess`      | Start Process      | `processes`       | 210   | `work`     | one target, not trashed, not a folder or collection |
+| `app.headerActions.favorite`          | Favourite          | `star`            | 220   | `work`     | one target, not trashed³                            |
+| `app.headerActions.edit`              | Edit               | `pencil`          | 230   | `work`     | one target, not trashed, `canWrite`, mutable        |
+| `app.headerActions.rename`            | Rename             | `note_edit`       | 240   | `work`     | as Edit                                             |
+| `app.headerActions.lock`              | Lock               | `unlocked`        | 250   | `work`     | as the document page's Lock³                        |
+| `app.headerActions.unlock`            | Unlock             | `lock`            | 250   | `work`     | locked; enabled with `canWrite`³                    |
+| `app.headerActions.addToClipboard`    | Add to Clipboard   | `content_paste`   | 310   | `organise` | any target, not trashed                             |
+| `app.headerActions.move`              | Move               | `folder_shortcut` | 320   | `organise` | any target, not trashed; one needs `canRemove`      |
+| `app.headerActions.copy`              | Copy               | `copy`            | 330   | `organise` | any target, not trashed                             |
+| `app.headerActions.delete`            | Delete             | `trash`           | 340   | `organise` | as Move                                             |
+| `app.headerActions.deletePermanently` | Delete permanently | `trash_x`         | 345   | `organise` | any target, all trashed⁴                            |
+| `app.headerActions.compare`           | Compare            | `compare`         | 350   | `organise` | several targets, not trashed                        |
+| `app.headerActions.information`       | Information        | `info`            | 410   | `manage`   | one target, not trashed                             |
+| `app.headerActions.manageVersions`    | Manage Versions    | `restore`         | 420   | `manage`   | one target, not trashed, `Versionable`, a file      |
+| `app.headerActions.permissions`       | Permissions        | `users`           | 430   | `manage`   | one target, not trashed, not a collection           |
+| `app.headerActions.share`             | Share              | `share`           | 440   | `manage`   | one target, not trashed                             |
+| `app.headerActions.publish`           | Publish            | `publish`         | 450   | `manage`   | one target, not trashed, `canPublish`               |
+| `app.headerActions.export`            | Export             | `file_export`     | 460   | `manage`   | one target, not trashed                             |
+| `app.headerActions.subscribe`         | Notify Me          | `bell`            | 470   | `manage`   | one target, not trashed³                            |
 
 ¹ Follows Nuxeo's own rule (`CollectionManager.isCollectable`): a document with the
 `NotCollectionMember` facet — a Domain, a root, a collection, Favorites — cannot be a member, so it

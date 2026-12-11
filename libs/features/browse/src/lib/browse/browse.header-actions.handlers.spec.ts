@@ -233,6 +233,39 @@ describe('BrowseComponent — header action handlers', () => {
     }
   });
 
+  it('offers the open folder its own Edit and Delete with nothing targeted, and not with a target', async () => {
+    await render();
+    component.currentDoc.set(folder);
+    await settle();
+    const header = (): HTMLElement =>
+      (fixture.nativeElement as HTMLElement).querySelector('.header-actions') as HTMLElement;
+    const named = (name: string) => header().querySelector(`button[aria-label="${name}"]`);
+    expect(named('Edit')).not.toBeNull();
+    expect(named('Delete')).not.toBeNull();
+    const edit = vi.spyOn(component, 'openEditDialog').mockImplementation(() => undefined);
+    (named('Edit') as HTMLButtonElement).click();
+    expect(edit).toHaveBeenCalled();
+
+    component.onActiveRowChange(file.uid);
+    await settle();
+    expect(named('Edit')).toBeNull();
+    expect(named('Delete')).toBeNull();
+  });
+
+  it('says what is selected in Card view, and clears it, as the list does', async () => {
+    await render();
+    component.setViewMode('card');
+    component.onListSelectionChange([file.uid, file2.uid]);
+    await settle();
+    const summary = (fixture.nativeElement as HTMLElement).querySelector('.card-selection');
+    expect(summary?.getAttribute('role')).toBe('status');
+    expect(summary?.textContent).toContain('2 items selected.');
+    (summary?.querySelector('.card-selection__clear') as HTMLButtonElement).click();
+    await settle();
+    expect(selection.selectedCount()).toBe(0);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.card-selection')).toBeNull();
+  });
+
   it('Information opens the details panel', async () => {
     await target();
     component.panelOpen.set(false);
@@ -362,6 +395,31 @@ describe('BrowseComponent — header action handlers', () => {
       ).toBe(true);
     });
 
+    it('lets a toggle on a target the user has left not cancel the read of the new one', async () => {
+      await render();
+      component.onActiveRowChange(file.uid);
+      await settle();
+      // The user moves to file2 while its read is still on its way.
+      const second = new Subject<NuxeoDocument>();
+      getFullDocument.mockReturnValueOnce(second);
+      component.onActiveRowChange(file2.uid);
+      await settle();
+      // The toggle on file finishes now and asks to read file again: it is no longer the target.
+      getFullDocument.mockClear();
+      (component as unknown as { refreshTarget(uid: string): void }).refreshTarget(file.uid);
+      expect(getFullDocument).not.toHaveBeenCalled();
+      const favourite = {
+        ...file2,
+        contextParameters: { ...file2.contextParameters, favorites: { isFavorite: true } },
+      };
+      second.next(favourite);
+      second.complete();
+      await settle();
+      const entry = component.headerEntries().find((e) => e.id === 'app.headerActions.favorite');
+      expect(entry?.disabled).toBe(false);
+      expect(entry?.pressed).toBe(true);
+    });
+
     it('keeps the lock and subscription it made when the read after it fails', async () => {
       await target();
       getFullDocument.mockReturnValue(throwError(() => new Error('offline')));
@@ -454,6 +512,24 @@ describe('BrowseComponent — header action handlers', () => {
     it('offers no checked folder, nor anything inside one, as the destination for several', async () => {
       await render();
       component.onListSelectionChange([file.uid, sub.uid]);
+      await settle();
+      dialogResult = { uid: 'inner', title: 'Inner', path: `${sub.path}/inner` };
+      run('move');
+      await settle();
+      const data = (dialogOpen.mock.calls.at(-1) as unknown[])[1] as {
+        data: { excludePaths?: readonly string[] };
+      };
+      expect(data.data.excludePaths).toEqual([sub.path]);
+      expect(browse()['moveDocuments']).not.toHaveBeenCalled();
+    });
+
+    it('keeps a folder checked on an earlier page out of the destinations', async () => {
+      await render();
+      component.onListSelectionChange([sub.uid]);
+      await settle();
+      // The next page: the folder is no longer among the rows.
+      component.entries.set([file2]);
+      component.onListSelectionChange([sub.uid, file2.uid]);
       await settle();
       dialogResult = { uid: 'inner', title: 'Inner', path: `${sub.path}/inner` };
       run('move');

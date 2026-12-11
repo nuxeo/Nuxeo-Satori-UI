@@ -404,16 +404,27 @@ const TRASHED_TARGETS: ExtensionRuleRef = some(
 /** The negation of {@link TRASHED_TARGETS}: true with no document in focus, as in Browse. */
 const NOT_TRASHED_TARGETS: ExtensionRuleRef = not(TRASHED_TARGETS);
 
-/** Visible only for one target, a file: what Download and Preview need. */
+/** Visible only for one target, a file that is not trashed: what Download needs. */
 const SINGLE_FILE: ExtensionRuleRef = every('app.rules.isNotTrashed', 'app.rules.hasFile');
 
-/** Not a version or a publication, which Nuxeo marks `Immutable`: Edit, Rename and the lock pair. */
-/** Not a collection: one opens in Collections, which has no Start Process panel or Permissions tab. */
+/**
+ * Not a collection: one opens in Collections, which has no Start Process panel or Permissions tab,
+ * and the preview has nothing to show for one.
+ */
 const NOT_COLLECTION: ExtensionRule = not({
   type: 'app.rules.hasFacet',
   parameters: ['Collection'],
 });
+/** Not a version or a publication, which Nuxeo marks `Immutable`: Edit and Rename. */
 const MUTABLE: ExtensionRule = not({ type: 'app.rules.hasFacet', parameters: ['Immutable'] });
+/**
+ * One target the user may remove from its folder, as the row menu asks; several targets are not
+ * gated, as a document rule cannot read them all, and Nuxeo refuses the ones the user may not move.
+ */
+const REMOVABLE_TARGET: ExtensionRuleRef = some(
+  'app.rules.hasMultipleSelection',
+  'app.rules.canRemove',
+);
 
 /**
  * A page header's actions on its targets: the checked rows, or the active row when none is checked
@@ -616,8 +627,9 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'folder_shortcut',
     order: 320,
     overflow: true,
-    // Not for trashed targets: Restore is the way out of the Trash.
-    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
+    // Not for trashed targets: Restore is the way out of the Trash. One target needs Remove, as the
+    // row menu's Move does.
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS, REMOVABLE_TARGET),
   },
   {
     id: 'app.headerActions.copy',
@@ -635,8 +647,9 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     icon: 'trash',
     order: 340,
     overflow: true,
-    // A trashed target is in the trash already; Delete permanently is the Trash's delete.
-    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
+    // A trashed target is in the trash already; Delete permanently is the Trash's delete. One target
+    // needs Remove, as the row menu's Delete does.
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS, REMOVABLE_TARGET),
   },
   {
     // The Trash's delete, which cannot be undone: it asks first, with an "I understand" tick (the UX
