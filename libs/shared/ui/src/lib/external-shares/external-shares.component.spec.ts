@@ -68,7 +68,7 @@ describe('ExternalSharesComponent', () => {
   async function render(doc: NuxeoDocument | null): Promise<void> {
     fixture = TestBed.createComponent(ExternalSharesComponent);
     fixture.componentRef.setInput('document', doc);
-    fixture.componentInstance.changed.subscribe(changed);
+    fixture.componentInstance.changed.subscribe(() => changed());
     fixture.detectChanges();
     await fixture.whenStable();
   }
