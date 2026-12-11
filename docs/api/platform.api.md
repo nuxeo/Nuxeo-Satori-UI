@@ -6415,7 +6415,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<3 | 4 | 2>;
+    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
@@ -6814,7 +6814,7 @@ class WidgetContainerComponent {
     readonly title: import("@angular/core").InputSignal<string>;
     readonly icon: import("@angular/core").InputSignal<string | undefined>;
     readonly iconColor: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<3 | 2>;
+    readonly headingLevel: import("@angular/core").InputSignal<2 | 3>;
     static ɵfac: i0.ɵɵFactoryDeclaration<WidgetContainerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<WidgetContainerComponent, "lib-widget-container", never, {
     "title": {
