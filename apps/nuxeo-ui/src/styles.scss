@@ -99,6 +99,8 @@ html:not([data-app-theme]) {
   // Layer 0 override on <html> still wins; on `sat-platform-nav` itself they would beat any inherited value.
   --sat-platform-nav-label-large-weight: 400;
   --sat-platform-nav-label-large-weight-prominent: 500;
+  // Expanded sidebar width: the prototype's is 288px (its collapsed rail is 56px, as ours). Satori defaults to 308px.
+  --sat-platform-nav-expanded-width: 288px;
 }
 
 html,

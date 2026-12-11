@@ -198,6 +198,29 @@ export default async function run(page, h) {
     !!railAlign && Math.abs(railAlign.logo - railAlign.icon) <= 1,
     JSON.stringify(railAlign),
   );
+  // Sidebar size matches the prototype: 24px icons, 56px collapsed rail, 288px expanded.
+  const railSize = async () =>
+    page.evaluate(() => {
+      const panel = document.querySelector('.sat-platform-nav-panel').getBoundingClientRect();
+      const svg = document.querySelector('sat-platform-nav a mat-icon svg').getBoundingClientRect();
+      return { panel: Math.round(panel.width), icon: Math.round(svg.width) };
+    });
+  const railCollapsed = await railSize();
+  await page.locator('#sat-platform-nav-title-icon').click();
+  await page.waitForTimeout(900);
+  const railExpanded = await railSize();
+  await page.locator('#sat-platform-nav-title-icon').click();
+  await page.waitForTimeout(900);
+  h.check(
+    'collapsed rail is 56px wide with 24px icons, as in the prototype',
+    railCollapsed.panel === 56 && railCollapsed.icon === 24,
+    JSON.stringify(railCollapsed),
+  );
+  h.check(
+    'expanded sidebar is 288px wide with 24px icons, as in the prototype',
+    railExpanded.panel === 288 && railExpanded.icon === 24,
+    JSON.stringify(railExpanded),
+  );
   expectIcon('Dashboard', 'home');
   expectIcon('Clipboard', 'content_paste');
   expectIcon('Personal Space', 'shapes');
