@@ -5501,6 +5501,10 @@ class SearchAggregationService {
     readonly selectedSavedSearchId: import("@angular/core").WritableSignal<string>;
     readonly selectedSavedSearchTitle: import("@angular/core").WritableSignal<string>;
     readonly savedSearchVersion: import("@angular/core").WritableSignal<number>;
+    readonly openSavedSearchRequest: import("@angular/core").WritableSignal<{
+    id: string;
+    title: string;
+    } | null>;
     markSavedSearchDirty(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<SearchAggregationService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
@@ -5592,6 +5596,7 @@ class SearchService {
     saveSavedSearch(request: SaveSavedSearchParams): Observable<unknown>;
     updateSavedSearch(id: string, request: SaveSavedSearchParams): Observable<unknown>;
     renameSavedSearch(id: string, title: string, pageProviderName?: string): Observable<unknown>;
+    setSavedSearchDescription(id: string, description: string): Observable<unknown>;
     deleteSavedSearch(id: string): Observable<unknown>;
     search(params: SearchQueryParams): Observable<SearchResponse>;
     getTagSuggestions(term: string): Observable<string[]>;

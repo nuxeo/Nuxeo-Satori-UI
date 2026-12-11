@@ -907,3 +907,92 @@ $ai-radius: 14px;
     display: none;
   }
 }
+
+// Saved searches group in the navigation (NXSAT-887). Logical properties, so it mirrors in RTL.
+.saved-searches {
+  padding-inline: 8px;
+}
+
+.saved-searches-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: var(--mat-sys-corner-medium, 8px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.saved-searches-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-searches-row {
+  display: flex;
+  align-items: center;
+
+  .saved-searches-link {
+    display: block;
+    flex: 1 1 auto;
+    padding-block: 10px;
+    border-radius: var(--mat-sys-corner-medium, 8px);
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--mat-sys-surface-container-highest);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    &--active {
+      background: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
+    }
+
+    min-inline-size: 0;
+    padding-inline-start: 36px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.saved-searches-rail {
+  position: relative;
+}
+
+.saved-searches-badge {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  min-inline-size: 16px;
+  padding-inline: 4px;
+  border-radius: 8px;
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+
+  // Drawn, not written, so the count is not part of the entry's accessible name.
+  &::after {
+    content: attr(data-count);
+  }
+}

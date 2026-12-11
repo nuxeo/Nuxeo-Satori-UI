@@ -161,6 +161,7 @@ const mockSearchAggregationService = {
   items: signal<SearchResultItem[]>([]),
   selectedSavedSearchId: signal(''),
   selectedSavedSearchTitle: signal(''),
+  openSavedSearchRequest: signal<{ id: string; title: string } | null>(null),
   markSavedSearchDirty: vi.fn(),
 };
 
@@ -1118,6 +1119,18 @@ describe('SearchComponent', () => {
       const open = vi.spyOn(session, 'openSavedSearch').mockReturnValue(of(undefined));
       component.selectFilterSet('ss-1');
       expect(open).toHaveBeenCalledWith('ss-1', 'My filters');
+    });
+
+    it('opens a saved search the navigation asked for, once (NXSAT-887)', () => {
+      const session = TestBed.inject(SearchSession);
+      const open = vi.spyOn(session, 'openSavedSearch').mockReturnValue(of(undefined));
+      mockSearchAggregationService.openSavedSearchRequest.set({ id: 'ss-7', title: 'From nav' });
+      TestBed.tick();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledWith('ss-7', 'From nav');
+      expect(mockSearchAggregationService.openSavedSearchRequest()).toBeNull();
+      TestBed.tick();
+      expect(open).toHaveBeenCalledTimes(1);
     });
 
     it('returns to empty criteria when Default is selected', () => {
@@ -2918,7 +2931,10 @@ describe('SearchComponent', () => {
 
       component.onSaveAs();
 
-      expect(mockDialog.open.mock.calls.at(-1)?.[1].data.existingNames).toEqual(['My filters']);
+      const config = mockDialog.open.mock.calls.at(-1)?.[1] as {
+        data: { existingNames: string[] };
+      };
+      expect(config.data.existingNames).toEqual(['My filters']);
       expect(mockSearchService.setSavedSearchDescription).toHaveBeenCalledWith('ss-1', 'Quarterly');
     });
 

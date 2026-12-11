@@ -3386,6 +3386,12 @@
     },
     "off": "Off",
     "overdue": "Overdue",
+    "saved-searches": {
+      "actions": "Actions for {{ name }}",
+      "delete": "Delete",
+      "rename": "Rename",
+      "title": "Saved searches ({{ count }})"
+    },
     "search": {
       "no-results": "No results found",
       "placeholder": "Search",

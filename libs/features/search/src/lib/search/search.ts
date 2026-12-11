@@ -574,6 +574,8 @@ export class SearchComponent {
    */
   private startEmptyWhenOpenedBare(bareUrl: boolean): void {
     if (!bareUrl || this.searchState.keywordRequest()) return;
+    // The navigation opened a saved search: its results are on the way, not the empty state.
+    if (this.searchState.openSavedSearchRequest()) return;
     if (this.session.hasFilters() || this.session.savedSearchId().trim()) return;
     this.session.showNotSearched();
   }
@@ -1509,6 +1511,16 @@ export class SearchComponent {
   }
 
   constructor() {
+    // A saved search chosen in the navigation (NXSAT-887), on arrival or while this page is open.
+    effect(() => {
+      const request = this.searchState.openSavedSearchRequest();
+      if (!request) return;
+      untracked(() => {
+        this.searchState.openSavedSearchRequest.set(null);
+        this.selectFilterSet(request.id, request.title);
+      });
+    });
+
     let firstParams = true;
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.applyPageQuery(params);
