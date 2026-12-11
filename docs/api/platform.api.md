@@ -4088,10 +4088,11 @@ function provideNxsToast(): Provider;
 
 ## @nuxeo/satori-platform/components-satori
 
-1 exported symbol(s).
+2 exported symbol(s).
 
 ```ts
 function provideNxsSatoriComponents(): EnvironmentProviders;
+function provideNxsSatoriIllustrations(): EnvironmentProviders;
 ```
 
 ## @nuxeo/satori-platform/extensions
@@ -4451,7 +4452,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-329 exported symbol(s).
+331 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5004,6 +5005,11 @@ class DocumentDetailService {
     deleteComment(uid: string, commentId: string): Observable<void>;
     static ɵfac: i0.ɵɵFactoryDeclaration<DocumentDetailService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface DocumentFileIcon {
+    readonly icon: string;
+    readonly missing: boolean;
     }
 }
 class DocumentImportService {
@@ -5928,6 +5934,12 @@ function directoryShowsParentField(directoryName: string, metadata?: DirectoryMe
 function directoryUsesL10nLabel(directoryName: string): boolean;
 function docTypeIcon(type: string): string;
 function docTypeLabel(type: string, translate: (key: string) => string): string;
+function documentFileIcon(doc: {
+    readonly type: string;
+    readonly title?: string;
+    readonly properties?: Readonly<Record<string, unknown>> | null;
+    }): DocumentFileIcon;
+}
 function documentHasMainBlob(doc: NuxeoDocument): boolean;
 function documentHasPersistedMainBlob(doc: NuxeoDocument): boolean;
 function documentNavigationUrl(doc: Pick<NuxeoDocument, 'facets' | 'path' | 'type' | 'uid'>, docTypeHint?: string): string;

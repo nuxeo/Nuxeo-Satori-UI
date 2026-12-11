@@ -204,7 +204,8 @@
   height: 20px;
   font-size: 20px;
   flex-shrink: 0;
-  color: var(--mat-sys-on-surface-variant);
+  // A file's kind is drawn in the primary colour (the design's lists).
+  color: var(--mat-sys-primary);
 }
 
 .nxs-document-list__icon--folder {

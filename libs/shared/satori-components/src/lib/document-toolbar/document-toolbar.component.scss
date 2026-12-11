@@ -14,7 +14,8 @@
 
 .nxs-document-toolbar__action,
 .nxs-document-toolbar__more {
-  color: var(--mat-sys-on-surface-variant);
+  // The guide's icon-button grey, set once by the app (`--nxs-icon-button-color`).
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
 }
 
 // Never on a disabled control, so the highlight does not read as "you can press this".
@@ -42,7 +43,7 @@
   display: inline-flex;
   float: inline-end;
   margin-inline-start: 12px;
-  color: var(--mat-sys-on-surface-variant);
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
 
   .nxs-document-toolbar__check-icon {
     margin: 0;

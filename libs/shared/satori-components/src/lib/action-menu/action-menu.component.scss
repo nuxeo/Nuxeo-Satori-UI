@@ -10,3 +10,8 @@
 .nxs-action-menu__menu-divider {
   @include menu.divider;
 }
+
+// The same icon grey as the header's icon buttons (the guide, "Icon button").
+.nxs-action-menu__trigger {
+  --mat-icon-button-icon-color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+}

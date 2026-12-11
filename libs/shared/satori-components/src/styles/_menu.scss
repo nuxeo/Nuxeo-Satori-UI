@@ -24,6 +24,8 @@
   --mat-menu-item-label-text-size: 14px;
   --mat-menu-item-label-text-line-height: 20px;
   --mat-menu-item-label-text-weight: 400;
+  // The guide's softer icon grey, set once by the app (`--nxs-icon-button-color`), as the header's icon buttons.
+  --mat-menu-item-icon-color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
 
   min-width: 206px;
   margin-block: 8px;
