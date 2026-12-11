@@ -75,7 +75,13 @@ const EMPTY = summary('c-empty', 'Zebra ideas', [], '2026-11-20T10:00:00Z');
 describe('CollectionsGridComponent', () => {
   let fixture: ComponentFixture<CollectionsGridComponent>;
   let changes: ReturnType<typeof signal<ReadonlyMap<string, number>>>;
-  let collections: { changes: unknown; getSummaries: ReturnType<typeof vi.fn> };
+  let removed: ReturnType<typeof signal<ReadonlySet<string>>>;
+  let collections: {
+    changes: unknown;
+    removed: unknown;
+    recordRemoval: ReturnType<typeof vi.fn>;
+    getSummaries: ReturnType<typeof vi.fn>;
+  };
   let documents: {
     createCollection: ReturnType<typeof vi.fn>;
     trashDocument: ReturnType<typeof vi.fn>;
@@ -139,7 +145,13 @@ describe('CollectionsGridComponent', () => {
 
   beforeEach(async () => {
     changes = signal<ReadonlyMap<string, number>>(new Map());
-    collections = { changes, getSummaries: vi.fn() };
+    removed = signal<ReadonlySet<string>>(new Set());
+    collections = {
+      changes,
+      removed,
+      recordRemoval: vi.fn((uid: string) => removed.update((set) => new Set(set).add(uid))),
+      getSummaries: vi.fn(),
+    };
     documents = {
       createCollection: vi.fn(),
       trashDocument: vi.fn(),
@@ -355,6 +367,25 @@ describe('CollectionsGridComponent', () => {
         });
       },
     );
+  });
+
+  describe('a collection deleted elsewhere', () => {
+    it('is left out, though the listing still shows it while the search index catches up', async () => {
+      removed.set(new Set(['c-legal']));
+      await render();
+
+      expect(names()).toEqual(['Brand assets', 'Zebra ideas']);
+    });
+
+    it('is noted when this grid deletes one, so it does not come back on the next visit', async () => {
+      await render();
+      dialogResult = true;
+      documents.trashDocument.mockReturnValue(of({}));
+      await choose('Brand assets', 'delete');
+      await settle();
+
+      expect(collections.recordRemoval).toHaveBeenCalledWith('c-brand');
+    });
   });
 
   describe('deleting a collection', () => {

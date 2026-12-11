@@ -54,7 +54,6 @@ import {
   CURRENT_USERNAME,
   ADMIN_ACCESS_CHECKS,
   shouldShowUserWorkspaceBreadcrumbs,
-  postTrashBrowseRouterUrl,
   BrowseContextService,
   decodeNuxeoPathSegment,
   PageSizeService,
@@ -66,8 +65,6 @@ import {
   ExportDialogComponent,
   ExportDialogData,
   ExportType,
-  ConfirmDialogComponent,
-  ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
   CollectionDetailsComponent,
@@ -89,6 +86,7 @@ import {
 import { CollectionTitleComponent } from '../collection-title/collection-title';
 import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
 import { sharedWith } from '../collection-shared';
+import { confirmCollectionDelete } from '../collection-delete';
 
 /**
  * The property each member column sorts by on the server: the columns that can be, each of which
@@ -1118,7 +1116,11 @@ export class CollectionDetailComponent {
       });
   }
 
-  toggleLock(): void {
+  /**
+   * Locks the collection, or unlocks it. It says so with Undo, which reverses it without saying so
+   * again (`announce` false): the message names the collection, as the design's does.
+   */
+  toggleLock(announce = true): void {
     if (this.actionInProgress() || !this.showsLockAction()) return;
     if (!this.canEditCollection()) {
       this.toast.error(
@@ -1132,6 +1134,7 @@ export class CollectionDetailComponent {
     // lands `collectionUid` and `isLocked()` may describe another collection.
     const uid = this.collectionUid;
     const wasLocked = this.isLocked();
+    const name = this.collection()?.title ?? '';
     const request = ++this.lockRequest;
     this.actionInProgress.set('lock');
     const op = wasLocked
@@ -1150,13 +1153,17 @@ export class CollectionDetailComponent {
           wasLocked ? null : (updated?.lockOwner ?? this.currentUsername() ?? null),
         );
         this.lockCreated.set(wasLocked ? null : (updated?.lockCreated ?? new Date().toISOString()));
-        this.toast.show(
-          this.translate.instant(
-            wasLocked
-              ? 'collections.message.collection-unlocked'
-              : 'collections.message.collection-locked',
-          ),
-        );
+        if (announce) {
+          this.toast.show(
+            this.translate.instant(
+              wasLocked
+                ? 'collections.message.collection-unlocked-named'
+                : 'collections.message.collection-locked-named',
+              { name },
+            ),
+            this.undoOf(() => this.toggleLock(false)),
+          );
+        }
       },
       error: (err: unknown) => {
         if (request !== this.lockRequest) return;
@@ -1200,8 +1207,10 @@ export class CollectionDetailComponent {
     }
   }
 
-  toggleSubscription(): void {
+  /** Follows the collection, or stops; says so with Undo, as `toggleLock` does. */
+  toggleSubscription(announce = true): void {
     if (this.actionInProgress()) return;
+    const name = this.collection()?.title ?? '';
     this.actionInProgress.set('subscribe');
     const op = this.isSubscribed()
       ? this.detailService.unsubscribe(this.collectionUid)
@@ -1212,13 +1221,17 @@ export class CollectionDetailComponent {
         const wasSub = this.isSubscribed();
         this.isSubscribed.set(!wasSub);
         this.actionInProgress.set(null);
-        this.toast.show(
-          this.translate.instant(
-            wasSub
-              ? 'collections.message.notifications-disabled'
-              : 'collections.message.notifications-enabled',
-          ),
-        );
+        if (announce) {
+          this.toast.show(
+            this.translate.instant(
+              wasSub
+                ? 'collections.message.notifications-disabled-named'
+                : 'collections.message.notifications-enabled-named',
+              { name },
+            ),
+            this.undoOf(() => this.toggleSubscription(false)),
+          );
+        }
       },
       error: () => {
         this.actionInProgress.set(null);
@@ -1227,50 +1240,55 @@ export class CollectionDetailComponent {
     });
   }
 
+  /**
+   * Deletes the collection after asking, in the design's words: its files stay where they are. It
+   * says it is deleting, and again when it is done, and goes back to the grid.
+   */
   deleteCollection(): void {
     const col = this.collection();
-    if (this.actionInProgress()) return;
-    if (col && hasDocumentPermissionsEnricher(col) && !canRemoveDocument(col)) {
+    if (!col || this.actionInProgress()) return;
+    if (hasDocumentPermissionsEnricher(col) && !canRemoveDocument(col)) {
       this.toast.error(this.translate.instant(PERMISSION_DENIED_KEY));
       return;
     }
-    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
-      data: {
-        title: this.translate.instant('confirm.delete-collection'),
-        message: this.translate.instant('confirm.delete-collection-question'),
-        confirmLabel: this.translate.instant('confirm.delete'),
-      } as ConfirmDialogData,
-    });
-
-    dialogRef
-      .afterClosed()
+    const uid = col.uid;
+    const name = col.title;
+    const t = (key: string): string =>
+      this.translate.instant(`collections.collections-grid.${key}`, { name });
+    confirmCollectionDelete(this.dialog, this.translate, name, this.visibleCount())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (!confirmed) return;
         this.actionInProgress.set('trash');
-
+        this.toast.show(t('deleting'));
         this.detailService
-          .trashDocument(this.collectionUid)
+          .trashDocument(uid)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
               this.actionInProgress.set(null);
-              this.toast.show(this.translate.instant('browse.message.collection-moved-to-trash'));
+              this.collectionService.recordRemoval(uid);
+              this.toast.show(t('deleted'));
               this.browseContext.requestTreeRefresh();
-              const col = this.collection();
-              const redirectUrl = col?.path ? postTrashBrowseRouterUrl(col.path) : '/collections';
-              void this.router.navigateByUrl(redirectUrl);
+              void this.router.navigateByUrl('/collections');
             },
             error: (err) => {
               this.actionInProgress.set(null);
               this.toast.error(
                 isPermissionDeniedError(err)
                   ? this.translate.instant(PERMISSION_DENIED_KEY)
-                  : this.translate.instant('browse.message.failed-to-delete-collection'),
+                  : t('delete-failed'),
               );
             },
           });
       });
+  }
+
+  /** The Undo a message offers: the toast's action, running `run`. */
+  private undoOf(run: () => void): { action: { label: string; run: () => void } } {
+    return {
+      action: { label: this.translate.instant('collections.collection-detail.undo'), run },
+    };
   }
 
   toggleClipboard(): void {

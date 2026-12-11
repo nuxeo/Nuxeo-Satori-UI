@@ -59,6 +59,7 @@ const mockCollectionService = {
   removeMembers: vi.fn((): Observable<void> => of(undefined)),
   updateProperties: vi.fn((): Observable<NuxeoDocument> => of({} as NuxeoDocument)),
   changes: () => new Map<string, number>(),
+  recordRemoval: vi.fn(),
 };
 
 const mockDetailService = {
@@ -646,6 +647,71 @@ describe('CollectionDetailComponent', () => {
     });
   });
 
+  describe('messages with Undo', () => {
+    beforeEach(() => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+    });
+
+    it('says the collection is locked, naming it, and Undo unlocks it without a second message', () => {
+      component.isLocked.set(false);
+      mockDetailService.lockDocument.mockReturnValue(of(undefined));
+      mockDetailService.unlockDocument.mockReturnValue(of(undefined));
+
+      component.toggleLock();
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('“Test Collection” is locked. Only you can change it.');
+      expect(options.action.label).toBe('Undo');
+
+      options.action.run();
+      expect(mockDetailService.unlockDocument).toHaveBeenCalledWith('collection-1');
+      expect(component.isLocked()).toBe(false);
+      expect(toast.show).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the collection is unlocked, and Undo locks it again', () => {
+      component.isLocked.set(true);
+      mockDetailService.unlockDocument.mockReturnValue(of(undefined));
+      mockDetailService.lockDocument.mockReturnValue(of(undefined));
+
+      component.toggleLock();
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('“Test Collection” is unlocked.');
+
+      options.action.run();
+      expect(mockDetailService.lockDocument).toHaveBeenCalledWith('collection-1');
+    });
+
+    it('says the person is following it, and Undo stops it', () => {
+      component.isSubscribed.set(false);
+      mockDetailService.subscribe.mockReturnValue(of(undefined));
+      mockDetailService.unsubscribe.mockReturnValue(of(undefined));
+
+      component.toggleSubscription();
+      const [message, options] = toast.show.mock.calls[0];
+      expect(message).toBe('You are now following “Test Collection”.');
+
+      options.action.run();
+      expect(mockDetailService.unsubscribe).toHaveBeenCalledWith('collection-1');
+      expect(component.isSubscribed()).toBe(false);
+      expect(toast.show).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the person stopped following it, and Undo follows again', () => {
+      component.isSubscribed.set(true);
+      mockDetailService.unsubscribe.mockReturnValue(of(undefined));
+      mockDetailService.subscribe.mockReturnValue(of(undefined));
+
+      component.toggleSubscription();
+      expect(toast.show.mock.calls[0][0]).toBe('You stopped following “Test Collection”.');
+
+      toast.show.mock.calls[0][1].action.run();
+      expect(mockDetailService.subscribe).toHaveBeenCalledWith('collection-1');
+    });
+  });
+
   describe('toggleSubscription', () => {
     it('should subscribe when not subscribed', () => {
       component.collection.set(mockCollection);
@@ -692,9 +758,38 @@ describe('CollectionDetailComponent', () => {
 
       expect(mockDialog.open).toHaveBeenCalled();
       expect(mockDetailService.trashDocument).toHaveBeenCalledWith('collection-1');
-      // NXSAT-204: after trashing, land in the collection's parent folder rather than
-      // back on `/collections`, which for a personal collection would 404 the user.
-      expect(navigateSpy).toHaveBeenCalledWith('/browse/default-domain/workspaces/collections');
+      // Back to the grid, as the design has it. NXSAT-204 sent the person to the collection's
+      // parent folder because `/collections` once 404ed for a personal collection; it is the grid
+      // now, and lists every collection the person can see, personal ones included.
+      expect(navigateSpy).toHaveBeenCalledWith('/collections');
+    });
+
+    it('asks in the design’s words, saying the files stay, then says it is deleting and when it is done', async () => {
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.actionInProgress.set(null);
+      toast.show.mockClear();
+      let asked: { title?: string; message?: string; confirmLabel?: string } | undefined;
+      mockDialog.open.mockImplementation((...args: unknown[]) => {
+        asked = (args[1] as { data?: typeof asked })?.data;
+        return { afterClosed: () => of(true) };
+      });
+      mockDetailService.trashDocument.mockReturnValue(of(undefined));
+
+      component.deleteCollection();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(asked?.title).toBe('Delete this collection?');
+      expect(asked?.message).toMatch(
+        /^“Test Collection” will be deleted\. Its \d+ items? stay where they are/,
+      );
+      expect(asked?.confirmLabel).toBe('Delete collection');
+      expect(mockCollectionService.recordRemoval).toHaveBeenCalledWith('collection-1');
+      expect(toast.show.mock.calls.map((c) => c[0])).toEqual([
+        'Deleting “Test Collection” in the background…',
+        '“Test Collection” was deleted. Its files were not touched.',
+      ]);
+      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
     });
 
     it('should not delete when cancelled', () => {

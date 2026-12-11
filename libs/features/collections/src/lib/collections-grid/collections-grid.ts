@@ -18,14 +18,12 @@ import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
-  NxsConfirmDialogComponent,
   NxsErrorStateComponent,
   NxsSpinnerComponent,
   NxsToastService,
   nxsErrorStatus,
   provideNxsThumbnailCache,
   provideNxsToast,
-  type NxsConfirmDialogData,
   type NxsMenuAction,
   type NxsErrorStatus,
 } from '@nuxeo/satori-platform/components';
@@ -39,6 +37,7 @@ import {
 import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
+import { confirmCollectionDelete } from '../collection-delete';
 import { itemsText, updatedText } from '../collection-format';
 import { isSharedCollection } from '../collection-shared';
 import {
@@ -121,7 +120,8 @@ export class CollectionsGridComponent {
   /** The collections in the order asked for, as the cards read them. */
   protected readonly rows = computed<readonly CollectionRow[]>(() => {
     this.language();
-    const loaded = this.loaded();
+    const removed = this.collections.removed();
+    const loaded = this.loaded()?.filter((summary) => !removed.has(summary.uid)) ?? null;
     if (loaded === null) return [];
     // Only changes made after this list was asked for: the server's own timestamps already cover the
     // rest, and an older change would keep ranking its collection first and calling it "Just now".
@@ -250,21 +250,7 @@ export class CollectionsGridComponent {
   protected deleteCollection(summary: CollectionSummary): void {
     // Hiding the button is not the control: the server decides, but a user without Remove is not asked.
     if (!canShowRemoveDocumentAction(summary.doc)) return;
-    const items = this.itemsText(summary.itemCount);
-    const data: NxsConfirmDialogData = {
-      title: this.translate.instant('collections.collections-grid.delete-title'),
-      message: this.translate.instant('collections.collections-grid.delete-message', {
-        name: summary.title,
-        items,
-      }),
-      confirmLabel: this.translate.instant('collections.collections-grid.delete-confirm'),
-    };
-    this.dialog
-      .open<NxsConfirmDialogComponent, NxsConfirmDialogData, true>(NxsConfirmDialogComponent, {
-        data,
-        width: '480px',
-      })
-      .afterClosed()
+    confirmCollectionDelete(this.dialog, this.translate, summary.title, summary.itemCount)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (confirmed) this.trash(summary);
@@ -280,6 +266,7 @@ export class CollectionsGridComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          this.collections.recordRemoval(summary.uid);
           this.loaded.update((list) => list?.filter((item) => item.uid !== summary.uid) ?? list);
           this.stopDeleting(summary.uid);
           this.toast.show(this.translate.instant('collections.collections-grid.deleted', { name }));

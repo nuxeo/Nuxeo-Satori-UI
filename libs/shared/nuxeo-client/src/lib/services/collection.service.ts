@@ -62,6 +62,20 @@ export class CollectionService {
     this.changed.update((current) => new Map(current).set(uid, next));
   }
 
+  private readonly removedUids = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Collections deleted since the page loaded. The listing reads the search index, which can still
+   * show a collection for several seconds after it went to the trash, so the grid leaves these out
+   * rather than show a collection the person has just deleted.
+   */
+  readonly removed = this.removedUids.asReadonly();
+
+  /** Notes that a collection was just deleted. Called after the delete succeeds, never before. */
+  recordRemoval(uid: string): void {
+    this.removedUids.update((current) => new Set(current).add(uid));
+  }
+
   getById(uid: string): Observable<NuxeoDocument> {
     return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
       properties: 'dublincore',

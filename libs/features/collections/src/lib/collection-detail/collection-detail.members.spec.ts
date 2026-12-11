@@ -138,6 +138,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     updateProperties: vi.fn(),
     findFiles: vi.fn(),
     changes: () => new Map<string, number>(),
+    recordRemoval: vi.fn(),
     bulkDownload: vi.fn(),
   };
   const details = {

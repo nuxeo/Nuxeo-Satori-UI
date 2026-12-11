@@ -89,6 +89,7 @@ export {
 } from './lib/i18n/platform-english-fallback';
 export {
   COLLECTION_NAME_MAX_LENGTH,
+  NEW_COLLECTION_NAME_MAX_LENGTH,
   validateCollectionName,
   type CollectionNameError,
 } from './lib/collection-name/collection-name';
@@ -106,6 +107,7 @@ export {
 export { PageIntroComponent } from './lib/page-intro/page-intro.component';
 export { CollectionDetailsComponent } from './lib/collection-details/collection-details.component';
 export { BackTitleComponent } from './lib/back-title/back-title.component';
+export { FieldErrorComponent } from './lib/field-error/field-error.component';
 export { BulkActionsService } from './lib/selection/bulk-actions.service';
 export { SelectionActionsComponent } from './lib/selection-actions/selection-actions.component';
 export { SelectionClearComponent } from './lib/selection-clear/selection-clear.component';

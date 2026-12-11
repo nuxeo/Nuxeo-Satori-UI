@@ -1079,13 +1079,17 @@
     "message": {
       "added-to-clipboard": "Added to clipboard",
       "collection-locked": "Collection locked",
+      "collection-locked-named": "“{{ name }}” is locked. Only you can change it.",
       "collection-unlocked": "Collection unlocked",
+      "collection-unlocked-named": "“{{ name }}” is unlocked.",
       "failed-to-load-collection-contents": "Failed to load collection contents.",
       "failed-to-send-notification": "Failed to send notification",
       "inheritance-blocked": "Inheritance blocked",
       "inheritance-unblocked": "Inheritance unblocked",
       "notifications-disabled": "Notifications disabled",
+      "notifications-disabled-named": "You stopped following “{{ name }}”.",
       "notifications-enabled": "Notifications enabled",
+      "notifications-enabled-named": "You are now following “{{ name }}”.",
       "removed-from-clipboard": "Removed from clipboard"
     },
     "new-collection-dialog": {
@@ -1094,6 +1098,8 @@
       "name": "Name",
       "name-required": "Enter a name for the collection.",
       "name-taken": "A collection with this name already exists.",
+      "name-taken-named": "A collection called “{{ name }}” already exists. Choose a different name.",
+      "name-too-long": "The name is {{ count }} characters too long. Use {{ max }} or fewer.",
       "title": "New collection"
     },
     "notify-me": "Notify Me",

@@ -320,6 +320,18 @@ describe('CollectionService', () => {
     });
   });
 
+  describe('removed', () => {
+    it('remembers each collection deleted, so a listing still showing it can leave it out', () => {
+      expect(service.removed().size).toBe(0);
+
+      service.recordRemoval('col-a');
+      service.recordRemoval('col-b');
+      service.recordRemoval('col-a');
+
+      expect([...service.removed()].sort()).toEqual(['col-a', 'col-b']);
+    });
+  });
+
   describe('changes', () => {
     it('counts each recorded change, so the latest sorts first', () => {
       expect(service.changes().size).toBe(0);
