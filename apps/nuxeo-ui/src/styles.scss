@@ -397,7 +397,10 @@ sat-app-header img.app-brand-logo {
 sat-app-header img.app-brand-logo {
   height: 40px;
   width: auto;
-  max-width: 200px;
+  // Up to 200px, but never into the centred Search group (Ask Agent + the pill: half of it 214px, with 8px of
+  // air). What is left of the right half is 50cqw - 222px, less the actions beside the logo (avatar, and the AI
+  // button when it is on: 96px) and the 8px between them and the logo, and the 24px header padding.
+  max-width: min(200px, max(0px, calc(50cqw - 350px)));
   object-fit: contain;
 }
 

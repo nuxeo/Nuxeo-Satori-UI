@@ -370,6 +370,37 @@ export default async function run(page, h) {
   await page.waitForTimeout(500);
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // A configured customer logo (up to 200px wide) must not reach the closed Search group. A probe image stands
+  // in for it: the rule is global, so it needs no scoped attribute.
+  for (const width of [850, 950, 1050, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const logo = await page.evaluate(() => {
+      const img = document.createElement('img');
+      img.className = 'app-brand-logo';
+      img.alt = '';
+      img.src =
+        'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><rect width="400" height="80" fill="gray"/></svg>';
+      const actions =
+        document.querySelector('[satAppHeaderActions]') ??
+        document.querySelector('.sat-app-header-actions');
+      actions.before(img);
+      const box = img.getBoundingClientRect();
+      const visible = getComputedStyle(img).display !== 'none' && box.width > 0;
+      const clear = Math.round(
+        box.left - document.querySelector('.header-search').getBoundingClientRect().right,
+      );
+      img.remove();
+      return { visible, width: Math.round(box.width), clear };
+    });
+    h.check(
+      `${width}px: a 200px-wide customer logo stays clear of the closed Search group`,
+      !logo.visible || logo.clear >= 0,
+      JSON.stringify(logo),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // A long editable page title (a collection's name with rename and cancel controls) in the single-row header.
   // A probe element stands in for it, carrying the shell's scoped attribute so the real rule applies.
   for (const width of [1001, 1060, 1100]) {
