@@ -81,6 +81,18 @@ html[data-app-theme='light'] {
   );
 }
 
+// The page behind every screen is the design's `surface`, not Satori's `surface-container-low`.
+// Satori's theme sets `--mat-sys-background` to container-low, which is lighter than the UX
+// prototype's page (dark #101112 against #1a1c1e) and left the header, search panel and cards with
+// less contrast against it than designed (validation finding 6; the guide's tokens.css has
+// `--mat-sys-background` = `--mat-sys-surface`). Declared after the theme blocks above at the same
+// specificity, so it applies to every theme; a Layer 0 token override on <html> still wins.
+/* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+html[data-app-theme],
+html:not([data-app-theme]) {
+  --mat-sys-background: var(--mat-sys-surface);
+}
+
 html,
 body {
   height: 100%;
