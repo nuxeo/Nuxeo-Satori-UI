@@ -3264,7 +3264,6 @@ export class BrowseComponent {
       )
       .afterClosed()
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
         filter((target): target is NxsFolderPickerDialogResult => !!target),
         filter(
           (target) => !excludePaths.some((path) => nuxeoPathIsSameOrInside(target.path, path)),
@@ -3275,6 +3274,9 @@ export class BrowseComponent {
             : this.browseService.moveDocuments(ids, target.uid)
           ).pipe(map(() => target)),
         ),
+        // Last, so leaving Browse cancels the copy or move too: `afterClosed()` has already
+        // completed by then, and a teardown above `switchMap` would not reach the request.
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (target) => {

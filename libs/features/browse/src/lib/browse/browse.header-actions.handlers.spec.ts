@@ -560,6 +560,37 @@ describe('BrowseComponent — header action handlers', () => {
       expect(browse()['moveDocuments']).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['move', 'moveDocuments'],
+      ['copy', 'copyDocuments'],
+    ])(
+      'cancels a %s of several still pending when Browse is left, and does not touch the next page',
+      async (operation, call) => {
+        await render();
+        component.onListSelectionChange([file.uid, file2.uid]);
+        await settle();
+        dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
+        const pending = new Subject<unknown>();
+        browse()[call].mockReturnValue(pending);
+        const show = vi.spyOn(toast(), 'show');
+        const error = vi.spyOn(toast(), 'error');
+        run(operation);
+        await settle();
+        expect(browse()[call]).toHaveBeenCalledWith([file.uid, file2.uid], 'dest-1');
+        expect(pending.observed).toBe(true);
+
+        // The picker has closed and its `afterClosed()` has completed: only the request is left.
+        fixture.destroy();
+        expect(pending.observed).toBe(false);
+
+        pending.next([]);
+        pending.complete();
+        expect(selection.selectedCount()).toBe(2);
+        expect(show).not.toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+      },
+    );
+
     it('moves one target through the row action', async () => {
       await target();
       const entry = vi.spyOn(component, 'copyOrMoveEntry').mockImplementation(() => undefined);
