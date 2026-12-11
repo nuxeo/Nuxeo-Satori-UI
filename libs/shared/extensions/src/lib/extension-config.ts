@@ -567,7 +567,13 @@ function withoutInvalidActionFields(record: Record<string, unknown>): {
 } {
   const kept = { ...record };
   const problems: string[] = [];
-  for (const [key, field] of Object.entries(ACTION_BAR_FIELDS)) {
+  // Each field under both spellings the merge reads: `group`, and `group.$replace`, which replaces an
+  // earlier layer's value outright and would otherwise carry a number or a list past this check.
+  const spellings = Object.entries(ACTION_BAR_FIELDS).flatMap(([name, field]) => [
+    [name, field] as const,
+    [`${name}.$replace`, field] as const,
+  ]);
+  for (const [key, field] of spellings) {
     if (!Object.hasOwn(record, key) || field.valid(record[key])) continue;
     // Any string either field refuses is a blank one; "not a string" would read as a contradiction.
     const found = typeof record[key] === 'string' ? 'a blank string' : describeShape(record[key]);

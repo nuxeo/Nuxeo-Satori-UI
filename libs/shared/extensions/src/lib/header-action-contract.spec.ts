@@ -419,6 +419,60 @@ describe('the manifest read refusing bad group and pressedRule values (NXSAT-880
     ]);
   });
 
+  it('checks the $replace spelling too, so a later layer cannot replace a valid value with a bad one', () => {
+    const read = resolveExtensionLayers([
+      {
+        $name: 'base',
+        overrides: { 'app.headerActions.delete': { group: 'organise' } },
+        slots: { headerActions: [{ id: 'acme.pin', label: 'Pin', pressedRule: 'core.true' }] },
+      },
+      {
+        $name: 'acme',
+        overrides: { 'app.headerActions.delete': { 'group.$replace': 42 } },
+        slots: { headerActions: [{ id: 'acme.pin', 'pressedRule.$replace': true }] },
+      },
+    ]);
+    // The bad replacement is dropped, so the earlier layer's valid value stands.
+    expect(read.config.overrides?.['app.headerActions.delete']).toEqual({ group: 'organise' });
+    expect(read.config.slots?.['headerActions']).toEqual([
+      { id: 'acme.pin', label: 'Pin', pressedRule: 'core.true' },
+    ]);
+    expect(read.refusedOverrides).toEqual([
+      {
+        id: 'app.headerActions.delete',
+        source: 'acme',
+        reason:
+          '"group.$replace" must be a non-blank string, or null for no group, not a number, so' +
+          ' "group.$replace" is ignored; the rest of the override applies',
+      },
+    ]);
+    expect(read.refused).toContainEqual({
+      slot: 'headerActions',
+      id: 'acme.pin',
+      source: 'acme',
+      reason:
+        'entry 1 "pressedRule.$replace" must be a rule id or an object with a rule "type", or null' +
+        ' for a plain button, not a boolean, so "pressedRule.$replace" is ignored',
+    });
+  });
+
+  it('lets a valid $replace replace an earlier layer’s object rule with a rule id', () => {
+    const read = resolveExtensionLayers([
+      {
+        overrides: {
+          'app.headerActions.share': {
+            pressedRule: { type: 'core.not', parameters: ['app.rules.isFavorite'] },
+          },
+        },
+      },
+      { overrides: { 'app.headerActions.share': { 'pressedRule.$replace': 'core.true' } } },
+    ]);
+    expect(read.refusedOverrides).toEqual([]);
+    expect(read.config.overrides?.['app.headerActions.share']).toEqual({
+      pressedRule: 'core.true',
+    });
+  });
+
   it('accepts every valid value, null included, and refuses nothing', () => {
     const read = resolveExtensionLayers([
       {
