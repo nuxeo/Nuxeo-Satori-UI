@@ -1,7 +1,9 @@
 :host {
   display: block;
   height: 100%;
-  background: var(--mat-sys-surface-container-lowest);
+  // The same colour as the folder tree beside it and the shell around it. `container-lowest` made
+  // the content a darker block next to the tree in dark mode (validation finding 6).
+  background: var(--mat-sys-surface);
 }
 
 .browse-container {
@@ -92,8 +94,9 @@
 
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
   ::ng-deep .mat-mdc-tab-header {
-    background: #fff;
-    border-bottom: 1px solid #e0e0e0;
+    // Theme tokens, not #fff/#e0e0e0: the hardcoded white strip stayed white in dark mode.
+    background: var(--mat-sys-surface);
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
     flex-shrink: 0;
   }
 

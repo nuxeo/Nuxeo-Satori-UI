@@ -398,6 +398,30 @@ export default async function run(page, h) {
   await h.screenshot('finding-7-collection-page-search-open');
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  await h.step('Finding 6 on Browse: tree, content and tab strip share one surface, in dark and light');
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await h.goTo('/#/browse');
+    await h.expectVisible(`${scheme}: Browse tabs rendered`, '.mat-mdc-tab-header');
+    await h.expectVisible(`${scheme}: folder tree rendered`, 'app-nav-drawer');
+    const bg = await page.evaluate(() => {
+      const c = (s) => getComputedStyle(document.querySelector(s)).backgroundColor;
+      return { tree: c('app-nav-drawer'), content: c('lib-browse'), tabs: c('.mat-mdc-tab-header') };
+    });
+    const surface = await resolveColor(page, 'background-color', 'var(--mat-sys-surface)');
+    const lowest = await resolveColor(page, 'background-color', 'var(--mat-sys-surface-container-lowest)');
+    h.check(`${scheme}: the content area matches the folder tree beside it`, bg.content === bg.tree, JSON.stringify(bg));
+    h.check(`${scheme}: the content area is --mat-sys-surface`, bg.content === surface, `content ${bg.content}, surface ${surface}`);
+    h.check(`${scheme}: the tab strip is --mat-sys-surface, not hardcoded white`, bg.tabs === surface, `tabs ${bg.tabs}, surface ${surface}`);
+    h.check(
+      `${scheme}: negative control: the old content colour (container-lowest) differs, so the check can fail`,
+      lowest !== surface,
+      `lowest ${lowest}, surface ${surface}`,
+    );
+    await h.screenshot(`finding-6-browse-surfaces-${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+
   await h.step('Health');
   h.note('Not covered: light theme for findings 2, 4, 5, 7, 8; widths other than 1440; RTL.');
   h.note('Console errors for optional config JSON (/agentic-ui-config/*.json), missing thumbnail renditions, the harness sign-out 404 and 403 on Directory.SuggestEntries (facet suggestions) are allow-listed as environmental; any other error still fails.');
