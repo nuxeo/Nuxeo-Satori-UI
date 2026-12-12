@@ -96,10 +96,12 @@
   border-inline-start: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container-lowest);
 
-  // The controls bar floats over the bottom of the screen, and on a narrow screen over this panel:
-  // its last rows scroll up clear of the bar, by the room the file area leaves under the file.
+  // The controls bar floats over the bottom of the screen, and on a narrow screen over this panel.
+  // A transparent border, not padding, keeps that room out of the scrollport: padding only adds
+  // room to scroll into, so a field under the bar would still count as in view, and Tab would
+  // focus it there without scrolling. The background still paints under the border.
   &--controls {
-    padding-block-end: var(--nxs-viewer-stage-block-end);
+    border-block-end: var(--nxs-viewer-stage-block-end) solid transparent;
   }
 
   // Focus comes here only when the panel opens over the whole file area on a phone and the focused

@@ -302,6 +302,29 @@ async function reachLastField(doc: Document): Promise<void> {
   await expect(doc.activeElement).toBe(field);
 }
 
+/**
+ * Tab through the Properties panel from the top, without scrolling it first: every field focus
+ * lands on is on top where it shows, never under the controls bar.
+ */
+async function tabThroughFields(doc: Document): Promise<void> {
+  const panel = doc.querySelector<HTMLElement>('.nxs-viewer__properties') as HTMLElement;
+  panel.scrollTop = 0;
+  const fields = within(panel).getAllByRole('textbox');
+  fields[0].focus();
+  const user = userEvent.setup({ document: doc });
+  for (let at = 0; at < fields.length; at++) {
+    const focused = doc.activeElement as HTMLElement;
+    await expect(focused).toBe(fields[at]);
+    const box = focused.getBoundingClientRect();
+    const hit = doc.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    await expect(
+      hit === focused || focused.contains(hit),
+      `field ${at + 1}: ${hit?.outerHTML.slice(0, 80)} is on top`,
+    ).toBe(true);
+    if (at < fields.length - 1) await user.tab();
+  }
+}
+
 /** A paged document with a long Properties panel: its last field shows above the controls bar. */
 export const LongProperties: Story = {
   render: (args) => ({
@@ -352,6 +375,7 @@ export const LongPropertiesOnAPhone: Story = {
     );
     await expect(frame.contentWindow?.innerWidth).toBe(375);
     await reachLastField(doc);
+    await tabThroughFields(doc);
   },
 };
 
