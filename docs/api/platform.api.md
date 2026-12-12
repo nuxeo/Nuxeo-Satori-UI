@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-219 exported symbol(s).
+222 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -2140,6 +2140,13 @@ interface NxsGroupFormDialogResult {
     readonly createAnother?: boolean;
     }
 }
+interface NxsHeaderActionState {
+    readonly label: string;
+    readonly disabled: boolean;
+    readonly tooltip?: string | null;
+    readonly pressed?: boolean;
+    }
+}
 type NxsHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 class NxsIconComponent {
     readonly name: import("@angular/core").InputSignal<string>;
@@ -4068,6 +4075,8 @@ function nxsDownloadCsv(filename: string, content: string | Blob, doc?: Document
 function nxsErrorStatus(error: unknown): NxsErrorStatus;
 function nxsFormatTimecode(seconds: number): string;
 function nxsHasSearchFilters(filters: NxsSearchFilters): boolean;
+function nxsHeaderActionEntries(actions: readonly ExtensionActionDescriptor[], state: (action: ExtensionActionDescriptor) => NxsHeaderActionState): readonly NxsToolbarAction[];
+function nxsHeaderActionPressed(id: string, context: Pick<ExtensionRuleContext, 'flags'>, detailsOpen: boolean): boolean | undefined;
 function nxsInitials(text: string | null | undefined, count: number): string;
 function nxsOfferedRights(visible: readonly string[] | null | undefined, current?: string): readonly string[];
 function nxsOpenPublishDialog(dialog: MatDialog, components: ExtensionComponentRegistry, data: NxsPublishDialogData, options?: NxsOpenPublishDialogOptions): Promise<MatDialogRef<unknown, NxsPublishDialogResult> | undefined>;
