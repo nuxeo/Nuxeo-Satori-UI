@@ -95,10 +95,22 @@ export class ViewerPdf implements ViewerFilePdf {
     }
     signal?.throwIfAborted();
     const task = pdfjs.getDocument(documentOptions(new Uint8Array(data), assets));
-    const abort = () => void task.destroy();
+    let cancelled = false;
+    const abort = () => {
+      cancelled = true;
+      void task.destroy();
+    };
     signal?.addEventListener('abort', abort, { once: true });
     try {
-      const proxy = await task.promise;
+      let proxy: PDFDocumentProxy;
+      try {
+        proxy = await task.promise;
+      } catch (error) {
+        // A PDF pdf.js could not open (password, damage) leaves its task, and the worker's copy of
+        // the file, alive until destroyed: nothing else holds it to destroy it later.
+        if (!cancelled) void task.destroy();
+        throw error;
+      }
       try {
         const pages = await Promise.all(
           Array.from({ length: proxy.numPages }, (_, at) => proxy.getPage(at + 1)),

@@ -29,6 +29,7 @@ const pdfjs = vi.hoisted(() => {
   const state = {
     pages: 3,
     size: [612, 792] as [number, number],
+    pendingFail: null as null | ((error: Error) => void),
     fail: null as Error | null,
     hold: false,
     pendingOpen: null as null | ((doc: unknown) => void),
@@ -75,7 +76,10 @@ const pdfjs = vi.hoisted(() => {
       ? Promise.reject(state.fail)
       : state.pendingOpen === null && state.hold === false
         ? Promise.resolve(doc())
-        : new Promise((resolve) => (state.pendingOpen = () => resolve(doc())));
+        : new Promise((resolve, reject) => {
+            state.pendingOpen = () => resolve(doc());
+            state.pendingFail = reject;
+          });
     return {
       promise,
       destroy: () => {
@@ -168,6 +172,7 @@ describe('ViewerFileStageComponent', () => {
     Object.assign(pdfjs.state, {
       pages: 3,
       size: [612, 792],
+      pendingFail: null,
       fail: null,
       hold: false,
       pendingOpen: null,
@@ -371,6 +376,22 @@ describe('ViewerFileStageComponent', () => {
       expect(lastLayout()).toMatchObject({ state: 'fallback', paged: false, pageCount: 1 });
       downloadButton()!.click();
       expect(host.downloads).toEqual([host.file()]);
+      // Nothing holds a PDF that did not open: its loading task is destroyed here, or never.
+      expect(pdfjs.state.destroyedTasks).toBe(1);
+    });
+
+    it('destroys the loading task once when a PDF that was aborted then fails', async () => {
+      pdfjs.state.pendingOpen = () => undefined;
+      await render(doc('application/pdf'));
+      const fail = pdfjs.state.pendingFail!;
+      host.file.set(doc('application/zip', { uid: 'doc-2' }));
+      fixture.detectChanges();
+      await settle();
+      fail(new pdfjs.module.PasswordException('No password given'));
+      await settle();
+
+      expect(pdfjs.state.destroyedTasks).toBe(1);
+      expect(lastLayout().state).toBe('fallback');
     });
 
     it.each([500, 403, 404])('falls back on HTTP %i', async (status) => {
