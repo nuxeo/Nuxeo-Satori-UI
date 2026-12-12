@@ -57,7 +57,8 @@ const properties = `
   <ng-template nxsViewerProperties let-file>
     <div style="padding: 24px">
       <h2 style="font: var(--mat-sys-title-medium); margin: 0 0 16px">Properties</h2>
-      <p style="margin: 0">{{ files[file] }}</p>
+      <p style="margin: 0 0 16px">{{ files[file] }}</p>
+      <label style="display: grid; gap: 4px">Title <input [value]="files[file]" /></label>
     </div>
   </ng-template>`;
 
@@ -255,14 +256,24 @@ export const MoreMenu: Story = {
 };
 
 /**
- * Left and Right step through the files without wrapping; Escape closes; Tab stays inside, and
- * still does after stepping from a thumbnail that the step removes.
+ * Left and Right step through the files without wrapping, but not from a field or from a file
+ * area that scrolls sideways; Escape closes; Tab stays inside, and still does after stepping from
+ * a thumbnail that the step removes.
  */
 export const KeyboardContract: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const user = userEvent.setup();
     const dialog = canvas.getByRole('dialog');
+    // A key the viewer ignores changes nothing, so give it a render to prove that.
+    const settle = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    // Whether the viewer took the last key: its handler is inside, so by the document it has run.
+    let taken: boolean | undefined;
+    const record = (event: KeyboardEvent) => {
+      taken = event.defaultPrevented;
+    };
+    canvasElement.ownerDocument.addEventListener('keydown', record);
     await waitFor(() => expect(dialog).toHaveFocus());
     await user.keyboard('{ArrowLeft}');
     await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
@@ -283,6 +294,25 @@ export const KeyboardContract: Story = {
     for (let step = 0; step < 4; step += 1) await user.keyboard('{Enter}');
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled());
     await waitFor(() => expect(dialog).toHaveFocus());
+    // A field keeps its arrows: Right in the Properties panel's Title field moves its caret.
+    await user.click(canvas.getByRole('textbox', { name: 'Title' }));
+    await user.keyboard('{ArrowRight}');
+    await settle();
+    await expect(taken).toBe(false);
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    // Zoomed wider than the screen, the file area scrolls sideways: there Right is the browser's
+    // (a real key press pans it; this synthetic one only proves the viewer leaves it alone).
+    const area = canvas.getByRole('region', { name: 'Document' });
+    for (let step = 0; step < 6 && area.scrollWidth <= area.clientWidth; step += 1) {
+      await user.click(canvas.getByRole('button', { name: 'Zoom in' }));
+      await settle();
+    }
+    await expect(area.scrollWidth).toBeGreaterThan(area.clientWidth);
+    area.focus();
+    await user.keyboard('{ArrowRight}');
+    await settle();
+    await expect(taken).toBe(false);
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
     // Stepping from a focused thumbnail closes the Pages column under it. Focus comes back to the
     // screen, so Escape still reaches the viewer.
     await user.click(canvas.getByRole('button', { name: 'Page thumbnails' }));
@@ -292,5 +322,6 @@ export const KeyboardContract: Story = {
     await waitFor(() => expect(dialog).toHaveFocus());
     await user.keyboard('{Escape}');
     await expect(args.closed).toHaveBeenCalledTimes(1);
+    canvasElement.ownerDocument.removeEventListener('keydown', record);
   },
 };
