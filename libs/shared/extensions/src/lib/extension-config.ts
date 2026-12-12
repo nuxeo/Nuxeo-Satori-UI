@@ -508,10 +508,108 @@ function readOverrides(
       });
       continue;
     }
-    read[id] = override as ExtensionOverride;
+    const { kept, problems } = withoutInvalidActionFields(override);
+    // "The rest applies" is only true when there is a rest: an override whose every key was
+    // refused is left empty, and an empty override changes nothing.
+    const outcome =
+      Object.keys(kept).length === 0
+        ? 'nothing else is left in the override, so it changes nothing'
+        : 'the rest of the override applies';
+    for (const problem of problems) {
+      refused.push({ id, source, reason: `${problem}; ${outcome}` });
+    }
+    read[id] = kept as ExtensionOverride;
   }
 
   return read;
+}
+
+/**
+ * The action-bar fields a manifest may write — on a slot entry or in an override — with what each
+ * accepts, worded for the message (NXSAT-880).
+ *
+ * Checked because the two are not read the way the other keys are. A non-string `group` would be
+ * compared by identity with its neighbours' and draw dividers nobody asked for, and a `pressedRule`
+ * of the wrong shape would reach the evaluator only to be refused there. Better to say so where the
+ * manifest is read, naming the key, than to let either show up as a stray divider or a toggle that
+ * never turns on.
+ *
+ * A bad value costs **that key only**: the entry and the override keep everything else, as §2a of
+ * `docs/extension-reference.md` promises ("that one key"). Absent is never a refusal — every
+ * manifest written before these fields existed omits both, and reads exactly as it did.
+ *
+ * Only the shape is checked. Whether a `pressedRule` names a rule this build has is known only once
+ * rules register, after the read, so the evaluator reports that, once, when the entry renders.
+ */
+const ACTION_BAR_FIELDS: Readonly<
+  Record<
+    string,
+    {
+      readonly accepts: string;
+      readonly valid: (value: unknown) => boolean;
+      /** The value as the bar should see it, given one `valid` accepted. Absent: as written. */
+      readonly normalise?: (value: unknown) => unknown;
+    }
+  >
+> = {
+  group: {
+    accepts: 'a non-blank string, or null for no group',
+    valid: (value) => value === null || isNonBlankString(value),
+    // Groups are compared by identity, so `"  records"` and `"records"` would be two groups and
+    // draw a divider between entries that read as one. Trimmed, they are the same group.
+    normalise: (value) => (typeof value === 'string' ? value.trim() : value),
+  },
+  pressedRule: {
+    accepts: 'a rule id or an object with a rule "type", or null for a plain button',
+    valid: (value) =>
+      value === null ||
+      isNonBlankString(value) ||
+      (isRecord(value) && isNonBlankString(value['type'])),
+  },
+};
+
+function isNonBlankString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/**
+ * The record without the action-bar fields it gets wrong, its valid ones normalised (a `group`
+ * trimmed), and a sentence for each one dropped.
+ *
+ * A copy, never the record itself trimmed in place: it belongs to the fetched manifest, which is
+ * shared — the reason `withoutAction` in the slot registry copies too.
+ */
+function withoutInvalidActionFields(record: Record<string, unknown>): {
+  readonly kept: Record<string, unknown>;
+  readonly problems: readonly string[];
+} {
+  const kept = { ...record };
+  const problems: string[] = [];
+  let normalised = false;
+  // Each field under both spellings the merge reads: `group`, and `group.$replace`, which replaces an
+  // earlier layer's value outright and would otherwise carry a number or a list past this check.
+  const spellings = Object.entries(ACTION_BAR_FIELDS).flatMap(([name, field]) => [
+    [name, field] as const,
+    [`${name}.$replace`, field] as const,
+  ]);
+  for (const [key, field] of spellings) {
+    if (!Object.hasOwn(record, key)) continue;
+    if (field.valid(record[key])) {
+      const value = field.normalise ? field.normalise(record[key]) : record[key];
+      if (value !== record[key]) {
+        kept[key] = value;
+        normalised = true;
+      }
+      continue;
+    }
+    // Any string either field refuses is a blank one; "not a string" would read as a contradiction.
+    const found = typeof record[key] === 'string' ? 'a blank string' : describeShape(record[key]);
+    problems.push(`"${key}" must be ${field.accepts}, not ${found}, so "${key}" is ignored`);
+    delete kept[key];
+  }
+  // Untouched when nothing was wrong or rewritten, so a manifest without these fields reads to the
+  // same objects.
+  return { kept: problems.length === 0 && !normalised ? record : kept, problems };
 }
 
 /**
@@ -622,7 +720,11 @@ function readSlotEntries(
       });
     }
     ids.add(entry.id);
-    kept.push(entry);
+    const checked = withoutInvalidActionFields(entry as unknown as Record<string, unknown>);
+    for (const problem of checked.problems) {
+      refused.push({ slot, id: entry.id, source, reason: `${at} ${problem}` });
+    }
+    kept.push(checked.kept as unknown as ExtensionElement);
   });
 
   return kept;

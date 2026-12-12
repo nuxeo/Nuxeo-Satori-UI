@@ -6,16 +6,59 @@
   flex-shrink: 0;
 }
 
+// 4px between icon buttons (UX guide, Foundations, "Spacing": "Toolbar and icon groups"), as the
+// prototype's header actions and Satori's action bar have; it was 8px, measured against the
+// prototype by NXSAT-881.
 .nxs-document-toolbar__group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .nxs-document-toolbar__action,
 .nxs-document-toolbar__more {
   // The guide's icon-button grey, set once by the app (`--nxs-icon-button-color`).
   color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+}
+
+// Material marks a focused icon button with its 12% state layer only, under the 3:1 a focus indicator
+// needs (WCAG 2.4.7, 1.4.11), unless the theme turns on Material's strong focus indicators, as the
+// Satori theme does. So a 2px primary ring outside the button (UX guide, Foundations, "Focus"), in
+// the style Material's `--mat-focus-indicator-fallback-border-style` names: the strong indicators set
+// it to `none`, so where they draw their own ring this one steps aside rather than doubling it. The
+// standalone `:focus` twin is what IBM Equal Access reads (AGENTS/08, pattern 17).
+@mixin focus-ring($offset) {
+  outline: var(--nxs-focus-ring-width) var(--mat-focus-indicator-fallback-border-style, solid)
+    var(--mat-sys-primary);
+  outline-offset: $offset;
+}
+
+// One selector a rule, so each `:focus-visible` ring has its standalone `:focus` twin.
+.nxs-document-toolbar__action:focus-visible {
+  @include focus-ring(var(--nxs-focus-ring-offset));
+}
+
+.nxs-document-toolbar__action:focus {
+  @include focus-ring(var(--nxs-focus-ring-offset));
+}
+
+.nxs-document-toolbar__more:focus-visible {
+  @include focus-ring(var(--nxs-focus-ring-offset));
+}
+
+.nxs-document-toolbar__more:focus {
+  @include focus-ring(var(--nxs-focus-ring-offset));
+}
+
+// The ring is for the keyboard (UX guide, Foundations, "Focus": "when keyboard focus reaches it"):
+// the `:focus` twins above would otherwise also draw it after a click, and on More once a mouse
+// choice hands focus back to it. As the document list and the search rows do.
+.nxs-document-toolbar__action:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.nxs-document-toolbar__more:focus:not(:focus-visible) {
+  outline: none;
 }
 
 // Never on a disabled control, so the highlight does not read as "you can press this".
@@ -56,9 +99,10 @@
 }
 
 // The design's divider: 1px by 32px in the outline-variant colour, which is Material's own divider
-// colour. The group's 8px gap is the design's spacing on each side, so it takes no margin.
+// colour, with 8px each side — the group's 4px gap and 4px of its own, as in the design.
 .nxs-document-toolbar__divider {
   height: 32px;
+  margin: 0 4px;
 }
 
 // The design's menu separator: flush between the entries rather than Material's 8px above and
@@ -78,4 +122,19 @@
 // (`styles/_menu.scss` says how).
 ::ng-deep .nxs-document-toolbar__menu.nxs-document-toolbar__menu {
   @include menu.panel;
+
+  // A focused entry, likewise: Material's state layer alone is under 3:1 without strong focus
+  // indicators. Drawn inside the entry, as the guide draws a ring in a dense container.
+  .mat-mdc-menu-item:focus-visible {
+    @include focus-ring(var(--nxs-focus-ring-offset-inset));
+  }
+
+  .mat-mdc-menu-item:focus {
+    @include focus-ring(var(--nxs-focus-ring-offset-inset));
+  }
+
+  // Not when the mouse opened the menu: Material still focuses its first entry then.
+  .mat-mdc-menu-item:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
