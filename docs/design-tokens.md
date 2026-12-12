@@ -1,7 +1,8 @@
 # Design tokens (`--nxs-*`)
 
 The layout, elevation, motion and stacking values from the Nuxeo UX design guide
-(<https://github.com/ShaneMaciakHyland/Hyland-Nuxeo-Product-UX-Design>, draft v0.2) live in one file:
+(<https://github.com/ShaneMaciakHyland/Hyland-Nuxeo-Product-UX-Design>, taken from draft v0.2; its
+`tokens.css` and `foundations.md` are unchanged in v0.3) live in one file:
 `libs/shared/satori-components/src/styles/_tokens.scss`. It is `@use`d once from
 `apps/nuxeo-ui/src/styles.scss` and from both Storybook themes.
 
