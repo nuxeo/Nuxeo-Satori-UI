@@ -1,0 +1,37 @@
+:host {
+  display: block;
+}
+
+.nxs-save-search-dialog__summary {
+  margin: 0 0 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.nxs-save-search-dialog__field {
+  display: block;
+  width: 100%;
+}
+
+.nxs-save-search-dialog__banner {
+  margin: 0 0 16px;
+  padding-block: 12px;
+  padding-inline: 16px;
+  border-radius: 8px;
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+
+  ul {
+    margin: 4px 0 0;
+    padding-inline-start: 20px;
+  }
+
+  a {
+    color: inherit;
+  }
+}
+
+.nxs-save-search-dialog__banner-title {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}

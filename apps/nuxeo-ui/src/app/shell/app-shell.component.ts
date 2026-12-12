@@ -480,6 +480,18 @@ export class AppShellComponent implements OnDestroy {
     return url === path || url.startsWith(path + '/');
   }
 
+  /**
+   * A saved search was chosen in the Saved searches drawer. The search page takes the request; the
+   * drawer stays open so another can be chosen, and the page opens only when it is not showing.
+   */
+  onSavedSearchChosen(): void {
+    this.clearGlobalSearch();
+    if (!this.searchExpanded()) {
+      this.searchReturnUrl = this.lastCompletedUrl;
+      void this.router.navigateByUrl(this.searchWorkspaceUrl());
+    }
+  }
+
   onNavClick(item: AppNavItem, event: Event): void {
     this.refreshClipboardCount();
     this.clearGlobalSearch();

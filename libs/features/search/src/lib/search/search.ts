@@ -24,6 +24,7 @@ import {
   type Observable,
   switchMap,
   catchError,
+  filter,
   of,
   map,
   Subject,
@@ -95,10 +96,16 @@ import {
 } from '@nuxeo/satori-platform/components';
 
 import { askSavedSearchName } from '../search-session/saved-search-dialogs';
+import {
+  SaveSearchDialogComponent,
+  type SaveSearchDialogData,
+  type SaveSearchDialogResult,
+} from '../save-search-dialog/save-search-dialog.component';
 import { quickFilterQuery } from '../search-session/quick-filter-query';
 import { ScopeCheckboxDirective } from './scope-checkbox.directive';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
+  SEARCH_PAGE_PROVIDER,
   SEARCH_PAGE_SIZE,
   SearchSession,
   type SearchResultsState,
@@ -521,6 +528,17 @@ export class SearchComponent {
   /** Whether the filters differ from the open saved search's: Save is offered only then. */
   readonly savedSearchDirty = this.session.dirty;
   readonly hasFilters = this.session.hasFilters;
+  /**
+   * Whether Save Search is offered: once a search has run and its results are on screen (NXSAT-887).
+   *
+   * It is off on the empty start, before the user runs the search, and off again once Clear puts the
+   * page back there. Changing or resetting a filter while results show does not turn it off — the
+   * search keeps running, so `loading` counts as showing. A failed search shows an error instead of
+   * results, so there is nothing to save.
+   */
+  readonly canSaveSearch = computed(
+    () => !this.notSearched() && this.resultsState().status !== 'failed',
+  );
   readonly canReset = computed(
     () =>
       this.hasFilters() ||
@@ -556,6 +574,8 @@ export class SearchComponent {
    */
   private startEmptyWhenOpenedBare(bareUrl: boolean): void {
     if (!bareUrl || this.searchState.keywordRequest()) return;
+    // The navigation opened a saved search: its results are on the way, not the empty state.
+    if (this.searchState.openSavedSearchRequest()) return;
     if (this.session.hasFilters() || this.session.savedSearchId().trim()) return;
     this.session.showNotSearched();
   }
@@ -1364,14 +1384,50 @@ export class SearchComponent {
     );
   }
 
-  /** Save the filters as a new saved search, under a name the user gives. */
+  /**
+   * Save the filters as a new saved search, under a name and an optional description the user gives
+   * in the Save this search dialog (NXSAT-887).
+   */
   onSaveAs(): void {
-    this.withSavedSearchName({ heading: this.translate.instant('ui.saved-search') }, (name) =>
-      this.session.saveAs(name).pipe(map(() => name)),
-    ).subscribe({
-      next: (name) => this.toast.show(this.translate.instant('common.search-saved', { name })),
-      error: () => this.savedSearchFailed('assets.message.failed-to-save-search'),
-    });
+    this.searchService
+      .getSavedSearches(SEARCH_PAGE_PROVIDER)
+      .pipe(
+        switchMap((existing) => {
+          const summary = this.session.saveSummary();
+          return this.dialog
+            .open<SaveSearchDialogComponent, SaveSearchDialogData, SaveSearchDialogResult>(
+              SaveSearchDialogComponent,
+              {
+                data: {
+                  keyword: summary.keyword,
+                  filterCount: summary.filterCount,
+                  existingNames: existing.map((search) => search.title),
+                },
+              },
+            )
+            .afterClosed();
+        }),
+        filter((result): result is SaveSearchDialogResult => !!result),
+        switchMap((result) =>
+          this.session
+            .saveAs(result.name, result.description)
+            .pipe(map((saved) => ({ name: result.name, saved }))),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ name, saved }) => {
+          this.toast.show(this.translate.instant('common.search-saved', { name }));
+          if (!saved.descriptionSaved)
+            this.toast.error(
+              this.translate.instant('search.save-dialog.description-failed', { name }),
+              {
+                duration: 5000,
+              },
+            );
+        },
+        error: () => this.savedSearchFailed('assets.message.failed-to-save-search'),
+      });
   }
 
   /** Save the filters into the open saved search. */
@@ -1455,6 +1511,16 @@ export class SearchComponent {
   }
 
   constructor() {
+    // A saved search chosen in the navigation (NXSAT-887), on arrival or while this page is open.
+    effect(() => {
+      const request = this.searchState.openSavedSearchRequest();
+      if (!request) return;
+      untracked(() => {
+        this.searchState.openSavedSearchRequest.set(null);
+        this.selectFilterSet(request.id, request.title);
+      });
+    });
+
     let firstParams = true;
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.applyPageQuery(params);

@@ -174,6 +174,7 @@ getSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>
 getSavedSearchById(id: string): Observable<Record<string, string>>   // lists as JSON; optional contentViewData retained
 saveSavedSearch(request: SaveSavedSearchParams): Observable<unknown>
 updateSavedSearch(id: string, request: SaveSavedSearchParams): Observable<unknown>
+setSavedSearchDescription(id: string, description: string): Observable<unknown>   // PUT /id/:id, dc:description
 renameSavedSearch(id: string, title: string, pageProviderName?: string): Observable<unknown>  // keeps params
 deleteSavedSearch(id: string): Observable<unknown>
 ```

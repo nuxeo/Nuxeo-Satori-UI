@@ -14,6 +14,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NgTemplateOutlet, DatePipe } from '@angular/common';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -71,6 +72,7 @@ import {
   ADMINISTRATION_DRAWER_ITEMS,
   POWERUSER_ADMINISTRATION_DRAWER_ITEMS,
 } from '../../platform-nav-items';
+import { SavedSearchesNav } from '../saved-searches-nav.service';
 import { ThemingFeatureFlagService } from '../../theme/theming-feature-flag.service';
 import { drawerDueKey } from './nav-drawer-due';
 import { drawerExpiredLabel } from './nav-drawer-expired';
@@ -98,6 +100,7 @@ export interface FolderNode {
     MatProgressSpinnerModule,
     MatButtonModule,
     MatTooltipModule,
+    MatMenuModule,
     MatSnackBarModule,
     TranslatePipe,
     ExtensionOutletComponent,
@@ -128,6 +131,9 @@ export class NavDrawerComponent {
   readonly activeItem = input<AppNavItem | null>(null);
   readonly itemSelected = output<string>();
   readonly navigateKeepDrawer = output<string>();
+  /** A saved search was chosen; the search page has been asked to open it (NXSAT-887). */
+  readonly savedSearchChosen = output<void>();
+  protected readonly savedNav = inject(SavedSearchesNav);
   readonly signOutSelected = output<void>();
   private readonly themingFlags = inject(ThemingFeatureFlagService);
   readonly settingsItems = computed(() =>
@@ -246,6 +252,9 @@ export class NavDrawerComponent {
       }
       if (item?.id === 'app.navbar.clipboard') {
         this.refreshClipboard();
+      }
+      if (item?.id === 'app.navbar.savedSearches') {
+        untracked(() => this.savedNav.load());
       }
       if (item?.id === 'app.navbar.favorites') {
         this.loadFavorites();
@@ -369,6 +378,15 @@ export class NavDrawerComponent {
 
   onAdministrationItemClick(path: string): void {
     this.navigateKeepDrawer.emit(path);
+  }
+
+  get isSavedSearches(): boolean {
+    return this.activeItem()?.id === 'app.navbar.savedSearches';
+  }
+
+  openSavedSearch(search: { id: string; title: string }): void {
+    this.savedNav.open(search);
+    this.savedSearchChosen.emit();
   }
 
   get isFavorites(): boolean {

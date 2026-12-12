@@ -48,6 +48,8 @@ export interface SavedSearchOption {
   id: string;
   title: string;
   query?: string;
+  /** The description given when it was saved, `dc:description`; absent when there is none. */
+  description?: string;
 }
 
 export interface SaveSavedSearchParams {
@@ -324,7 +326,14 @@ export class SearchService {
                 doc['query'],
               );
 
-              return { id, title, query } satisfies SavedSearchOption;
+              const description = this.asString(props['dc:description'])?.trim();
+
+              return {
+                id,
+                title,
+                query,
+                ...(description ? { description } : {}),
+              } satisfies SavedSearchOption;
             })
             .filter((item) => item.id.length > 0),
         ),
@@ -443,6 +452,23 @@ export class SearchService {
     return this.api.put<unknown>(
       `/nuxeo/api/v1/search/saved/${encodeURIComponent(id)}`,
       { 'entity-type': 'savedSearch', pageProviderName, title },
+      { 'Content-Type': 'application/json', accept: 'text/plain, application/json' },
+    );
+  }
+
+  /**
+   * Sets a saved search's description, `dc:description`.
+   *
+   * The saved-search endpoint ignores a `description` in the request that creates one — checked
+   * against a running server, which returned the search without it — but the search is a document
+   * like any other, so a second call to the document endpoint stores it, and the saved-search list
+   * returns it as a property. A description is optional, so a caller that fails here has still saved
+   * the search and says so rather than undoing it.
+   */
+  setSavedSearchDescription(id: string, description: string): Observable<unknown> {
+    return this.api.put<unknown>(
+      `/nuxeo/api/v1/id/${encodeURIComponent(id)}`,
+      { 'entity-type': 'document', properties: { 'dc:description': description } },
       { 'Content-Type': 'application/json', accept: 'text/plain, application/json' },
     );
   }

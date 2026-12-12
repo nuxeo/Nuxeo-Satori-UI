@@ -122,6 +122,7 @@ class ProbeBannerComponent implements NxsBannerInputs {
 
 const mockSearchService = {
   getSavedSearches: vi.fn(() => of([{ id: 'ss-1', title: 'My filters' }])),
+  setSavedSearchDescription: vi.fn(() => of({})),
   search: vi.fn((_request?: Record<string, unknown>): Observable<SearchResponseLike> =>
     of({ items: [], aggregations: {} }),
   ),
@@ -160,6 +161,7 @@ const mockSearchAggregationService = {
   items: signal<SearchResultItem[]>([]),
   selectedSavedSearchId: signal(''),
   selectedSavedSearchTitle: signal(''),
+  openSavedSearchRequest: signal<{ id: string; title: string } | null>(null),
   markSavedSearchDirty: vi.fn(),
 };
 
@@ -996,7 +998,7 @@ describe('SearchComponent', () => {
       );
     });
 
-    it('honors the existing AI visibility flag and enables save/reset only with criteria', async () => {
+    it('honors the existing AI visibility flag; Save follows the results on screen and Reset the criteria', async () => {
       TestBed.resetTestingModule();
       await configure({}, { rendered: true });
       mockAiFeatureFlagService.aiEnabled.set(false);
@@ -1008,7 +1010,8 @@ describe('SearchComponent', () => {
         const el = fixture.nativeElement as HTMLElement;
         expect(el.querySelectorAll('.search-tabs button')).toHaveLength(1);
         const buttons = el.querySelectorAll<HTMLButtonElement>('.search-workspace__actions button');
-        expect(buttons[0].disabled).toBe(true);
+        // The started search shows results, so Save is on; with no criteria Reset has nothing to do.
+        expect(buttons[0].disabled).toBe(false);
         expect(buttons[1].disabled).toBe(false);
         expect(buttons[1].getAttribute('aria-disabled')).toBe('true');
         const reset = vi.spyOn(component, 'resetSearch');
@@ -1100,7 +1103,7 @@ describe('SearchComponent', () => {
       const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
         '.search-workspace__actions button',
       );
-      expect(buttons[0].disabled).toBe(true);
+      expect(buttons[0].disabled).toBe(false);
       expect(buttons[1].disabled).toBe(false);
       buttons[1].click();
       fixture.detectChanges();
@@ -1116,6 +1119,18 @@ describe('SearchComponent', () => {
       const open = vi.spyOn(session, 'openSavedSearch').mockReturnValue(of(undefined));
       component.selectFilterSet('ss-1');
       expect(open).toHaveBeenCalledWith('ss-1', 'My filters');
+    });
+
+    it('opens a saved search the navigation asked for, once (NXSAT-887)', () => {
+      const session = TestBed.inject(SearchSession);
+      const open = vi.spyOn(session, 'openSavedSearch').mockReturnValue(of(undefined));
+      mockSearchAggregationService.openSavedSearchRequest.set({ id: 'ss-7', title: 'From nav' });
+      TestBed.tick();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledWith('ss-7', 'From nav');
+      expect(mockSearchAggregationService.openSavedSearchRequest()).toBeNull();
+      TestBed.tick();
+      expect(open).toHaveBeenCalledTimes(1);
     });
 
     it('returns to empty criteria when Default is selected', () => {
@@ -2227,6 +2242,63 @@ describe('SearchComponent', () => {
       );
     });
 
+    describe('Save Search button (NXSAT-887)', () => {
+      function saveButton(element: HTMLElement): HTMLButtonElement {
+        return element.querySelectorAll<HTMLButtonElement>('.search-workspace__actions button')[0];
+      }
+
+      it('is off before a search has run, on once results show, and off again after Clear', async () => {
+        const element = await openBare();
+        expect(component.notSearched()).toBe(true);
+        expect(saveButton(element).disabled).toBe(true);
+
+        // Search with no keyword runs on the filters alone, as the prototype's Search does.
+        mockSearchAggregationService.keywordRequest.set({ term: '' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.notSearched()).toBe(false);
+        expect(saveButton(element).disabled).toBe(false);
+
+        // Clear removes the results and puts the page back on its empty start.
+        mockSearchAggregationService.keywordRequest.set({ term: '', clear: true });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.notSearched()).toBe(true);
+        expect(saveButton(element).disabled).toBe(true);
+      });
+
+      it('stays on while a filter changes or is reset with results showing', async () => {
+        const element = await openBare();
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+
+        mockSearchAggregationService.drawerFilters.set({
+          ecm_fulltext: 'report',
+          nature: 'invoice',
+        });
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+
+        component.resetSearch();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+      });
+
+      it('is off when the search failed, because there are no results to save', async () => {
+        const element = await openBare();
+        mockSearchService.search.mockReturnValue(throwError(() => new Error('boom')));
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.canSaveSearch()).toBe(false);
+        expect(saveButton(element).disabled).toBe(true);
+      });
+    });
+
     it('shows the server’s content snippet as an italic line with the keyword marked', async () => {
       rows[0] = {
         ...rows[0],
@@ -2813,7 +2885,9 @@ describe('SearchComponent', () => {
     });
 
     it('saves a new search under the entered name, in the parameters default_search reads', () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of('  My Search  ') });
+      mockDialog.open.mockReturnValue({
+        afterClosed: () => of({ name: 'My Search', description: '' }),
+      });
       mockSearchService.saveSavedSearch.mockReturnValue(of({ id: 'ss-9', title: 'My Search' }));
       mockSearchAggregationService.drawerFilters.set({
         ecm_fulltext: 'contract',
@@ -2823,7 +2897,7 @@ describe('SearchComponent', () => {
 
       component.onSaveAs();
 
-      // Trimmed before it reaches the server, and under the page provider's own parameter names:
+      // Under the page provider's own parameter names:
       // `subjects` and `size` are refused by the server, which maps them onto document fields.
       expect(mockSearchService.saveSavedSearch).toHaveBeenCalledWith({
         title: 'My Search',
@@ -2841,16 +2915,45 @@ describe('SearchComponent', () => {
       expect(toast.show).toHaveBeenCalledWith('Search "My Search" saved.');
     });
 
-    it('does not save when the dialog is dismissed or the name is blank', () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of('   ') });
+    it('does not save when the dialog is dismissed', () => {
+      mockDialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
       component.onSaveAs();
       mockDialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
       component.onSaveAs();
       expect(mockSearchService.saveSavedSearch).not.toHaveBeenCalled();
     });
 
+    it('hands the dialog the existing names and stores the description after the save', () => {
+      mockDialog.open.mockReturnValue({
+        afterClosed: () => of({ name: 'Q3', description: 'Quarterly' }),
+      });
+      mockSearchService.setSavedSearchDescription.mockReturnValue(of({}));
+
+      component.onSaveAs();
+
+      const config = mockDialog.open.mock.calls.at(-1)?.[1] as {
+        data: { existingNames: string[] };
+      };
+      expect(config.data.existingNames).toEqual(['My filters']);
+      expect(mockSearchService.setSavedSearchDescription).toHaveBeenCalledWith('ss-1', 'Quarterly');
+    });
+
+    it('says so when the search saved but its description did not', () => {
+      mockDialog.open.mockReturnValue({
+        afterClosed: () => of({ name: 'Q3', description: 'Quarterly' }),
+      });
+      mockSearchService.setSavedSearchDescription.mockReturnValue(
+        throwError(() => ({ status: 403 })),
+      );
+
+      component.onSaveAs();
+
+      expect(toast.show).toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalled();
+    });
+
     it('reports a failed save and opens nothing', () => {
-      mockDialog.open.mockReturnValue({ afterClosed: () => of('Name') });
+      mockDialog.open.mockReturnValue({ afterClosed: () => of({ name: 'Name', description: '' }) });
       mockSearchService.saveSavedSearch.mockReturnValue(throwError(() => ({ status: 500 })));
 
       component.onSaveAs();

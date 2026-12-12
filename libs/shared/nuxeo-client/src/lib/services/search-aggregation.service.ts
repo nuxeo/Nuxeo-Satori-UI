@@ -24,6 +24,12 @@ export class SearchAggregationService {
   /** Incremented whenever a saved search is created so the drawer can refresh its list. */
   readonly savedSearchVersion = signal(0);
 
+  /**
+   * A saved search the navigation asked the search page to open (NXSAT-887). The page takes it and
+   * clears it, whether it was already open or is still being created by the navigation.
+   */
+  readonly openSavedSearchRequest = signal<{ id: string; title: string } | null>(null);
+
   markSavedSearchDirty(): void {
     this.savedSearchVersion.update((v) => v + 1);
   }

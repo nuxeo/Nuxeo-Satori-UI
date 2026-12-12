@@ -137,6 +137,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "nav.item.knowledge-discovery": "Knowledge Discovery",
   "nav.item.personal-space": "Personal Space",
   "nav.item.recently-viewed": "Recently viewed",
+  "nav.item.saved-searches": "Saved searches",
   "nav.item.tasks": "Tasks",
   "nav.item.trash": "Trash",
   "note-format.html": "HTML",

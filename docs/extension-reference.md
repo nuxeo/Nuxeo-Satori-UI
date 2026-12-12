@@ -697,6 +697,7 @@ Registered by `PACKAGED_NAV_ITEMS` in `libs/shared/extensions/src/lib/nav-items.
 | `app.navbar.favorites`          | Favorites                | `/favorites`           | 80    | `core.not(app.rules.isExternalUser)` | —                     |
 | `app.navbar.clipboard`          | Clipboard                | `/clipboard`           | 90    | —                                    | —                     |
 | `app.navbar.configurableView`   | User’s Configurable View | `/configurable-view`   | 100   | —                                    | Prototype placeholder |
+| `app.navbar.savedSearches`      | Saved searches           | `/saved-searches`      | 105   | `core.not(app.rules.isExternalUser)` | Drawer only, no route |
 | `app.navbar.tasks`              | Tasks                    | `/tasks`               | 110   | —                                    | —                     |
 | `app.navbar.expiredQueue`       | Expired Queues           | `/expired-queue`       | 120   | —                                    | —                     |
 | `app.navbar.administration`     | Administration           | `/administration`      | 130   | `app.rules.hasAdministrationAccess`  | —                     |

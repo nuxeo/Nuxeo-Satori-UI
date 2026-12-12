@@ -972,3 +972,58 @@
     height: 16px;
   }
 }
+
+// Saved searches panel (NXSAT-887)
+.saved-searches-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.saved-searches-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-block: 4px;
+  @include hide-scrollbar;
+}
+
+.saved-search-card {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 8px;
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-low);
+  }
+}
+
+.saved-search-card-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  padding: 12px 8px 12px 16px;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.saved-search-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mat-sys-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-search-card-menu {
+  flex-shrink: 0;
+  color: var(--mat-sys-on-surface-variant);
+}

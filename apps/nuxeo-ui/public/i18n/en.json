@@ -1853,6 +1853,10 @@
       "hint": "Use the star icon on documents to add them to your favorites.",
       "remove": "Remove from favorites"
     },
+    "saved-searches": {
+      "empty": "No saved searches yet",
+      "hint": "Save a search from the Search page to find it here."
+    },
     "folders": {
       "empty": "No folders found"
     },
@@ -1868,6 +1872,7 @@
       "knowledge-discovery": "Knowledge Discovery",
       "personal-space": "Personal Space",
       "recently-viewed": "Recently viewed",
+      "saved-searches": "Saved searches",
       "search-filters": "Search Filters",
       "configurable-view": "User’s Configurable View",
       "settings": "Settings",
@@ -3005,6 +3010,24 @@
       "no-containers": "No Containers",
       "validated": "Validated"
     },
+    "save-dialog": {
+      "title": "Save this search",
+      "summary-one": "Keyword “{{keyword}}” with {{count}} filter applied.",
+      "summary-many": "Keyword “{{keyword}}” with {{count}} filters applied.",
+      "summary-no-keyword-one": "No keyword, {{count}} filter applied.",
+      "summary-no-keyword-many": "No keyword, {{count}} filters applied.",
+      "banner": "Fix {{count}} things to save",
+      "name-label": "Name",
+      "description-label": "Description (optional)",
+      "name-required": "Enter a name.",
+      "name-too-long": "Use {{max}} characters or fewer.",
+      "name-slash": "A name cannot contain “/”.",
+      "name-duplicate": "A saved search with this name already exists.",
+      "description-too-long": "Use {{max}} characters or fewer.",
+      "description-failed": "“{{name}}” was saved, but its description could not be saved.",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
     "saved-searches": "Saved Searches",
     "search": {
       "add-to-favorites": "Add to favorites",
@@ -3449,6 +3472,11 @@
     },
     "off": "Off",
     "overdue": "Overdue",
+    "saved-searches": {
+      "actions": "Actions for {{ name }}",
+      "delete": "Delete",
+      "rename": "Rename"
+    },
     "search": {
       "no-results": "No results found",
       "placeholder": "Search",
