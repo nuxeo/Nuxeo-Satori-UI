@@ -133,15 +133,17 @@ discards an unsaved property edit, ends any AI review, then calls `viewer.close(
 
 - **`[nxsViewerTitleBar]`** gets `let-bar`: `index`, `count`, `canPrevious`, `canNext`,
   `propertiesOpen`, `fullscreen`, and `previous()`, `next()`, `toggleProperties()`,
-  `toggleFullscreen()`, `close()` and `note(text)`. The viewer gives it the 64px bar.
+  `toggleFullscreen()`, `close()` and `note(text)`. The viewer gives it the bar, `--nxs-header-height` (64px) tall.
   `canPrevious` and `canNext` are false at either end (the viewer does not wrap) and while a
   property is edited.
 - **`[nxsViewerStage]`** gets `let-stage`: `index`, `page`, `zoom` and `rotations`. For a paged
   document mark each page with `data-nxs-viewer-page="N"`: the viewer scrolls to it when the user
   goes to a page, and reads the page on screen as the stage scrolls (the last page whose top has
   passed 35% of the stage). Pages are known by that number, not their place, so a stage may draw
-  them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it
-  (`stage.page` says which), and scrolled to the end the page on screen is the last one drawn.
+  them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it,
+  however late (`stage.page` says which), and scrolled to the end the page on screen is the last
+  one drawn. One scroll waits at a time: a newer page jump replaces an older one, or a zoom's,
+  and the next file forgets it.
   Apply the zoom and the rotations to the pages; for a `zoomable` picture, apply the zoom and
   page 1's rotation to the picture.
 - **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel. Without it there is no
@@ -191,13 +193,15 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   `<body>`, outside the viewer, and a screen reader treats what is outside an `aria-modal` dialog
   as unavailable even while it shows. Instead each sibling along the viewer's path to `<body>`
   gets `aria-hidden="true"`, as the CDK dialog does, and `inert`, so nothing behind can take focus,
-  not even from script. On close each gets back the `aria-hidden` and `inert` it had before. Live
-  regions and the overlay container are left alone.
+  not even from script. A sibling rendered while the viewer is open (a selection bar behind an
+  `@if`) is hidden as it arrives. On close each gets back the `aria-hidden` and `inert` it had
+  before. Live regions and the overlay container are left alone.
 - **Tab stays inside.** Tab and Shift+Tab wrap inside the viewer.
 - **Escape.** Escape closes the viewer unless something inside handled the key first and called
   `preventDefault()`. The title bar's More menu closes itself first, because its panel lies
   outside the viewer. A property editor cancels its edit and calls `preventDefault()`. In browser
-  full screen, Escape is left to the browser, which leaves full screen.
+  full screen, Escape is left to the browser, which leaves full screen. While an input method is
+  composing text, Escape and the arrows belong to the composition.
 - **Left and Right** step through the files unless focus is in a field, a video or a slider, a
   modifier is held, or a property is being edited. A menu, a listbox, tabs, radio buttons, a tree
   or a grid keep their own arrows, and so does anything in an overlay: in browser full screen the
@@ -214,7 +218,8 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   Pages column is inert, out of the Tab order and the accessibility tree, when the panel hides all
   of it or every control in it: at 375px a 7px strip of the column shows, but no thumbnail button,
   so the column is inert. Each is measured on its own, against where the panel really is, whenever
-  the panel, its template or the Pages column comes or goes and on resize: at 400px with the column
+  the panel, its template or the Pages column comes or goes, whenever the stage's content changes
+  (the next file, a page or a picture that loads late) and on resize: at 400px with the column
   open the panel hides the file area but not the column, so only the file area is inert. Focus
   that was in what it now hides moves to the panel.
 - **Focus on close.** `NxsViewerLauncher` puts focus back on the first `returnFocus` element that
@@ -222,11 +227,13 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   render that removes the viewer, once the page behind is no longer inert, so an eye button
   disabled while the viewer was open takes focus again. One that is removed, hidden or disabled is
   passed over. Otherwise focus goes to what had focus when the viewer first opened: opening another
-  file over the viewer never records the viewer itself. Opening again before focus has gone back
-  cancels it.
+  file over the viewer never records the viewer itself, and nor does opening again after a close,
+  before the viewer has gone: the new session keeps the closed one's targets. Opening again before
+  focus has gone back cancels it.
 - **Full screen.** Closing leaves the viewer's own full screen and emits `closed` once the browser
   has left it. Close, the full screen toggle and the viewer's removal share one exit, so a second
-  exit never leaves the host page's own full screen, which the viewer never ends.
+  exit never leaves the host page's own full screen, which the viewer never ends. The close belongs
+  to its session: a session opened over the viewer while the exit was pending stays open.
 - **Notes** ("Full screen is not available here.") are a `status` live region and clear after 3.2
   seconds, or when the file changes. The empty region stays in the accessibility tree, out of
   sight, so the first note is announced.

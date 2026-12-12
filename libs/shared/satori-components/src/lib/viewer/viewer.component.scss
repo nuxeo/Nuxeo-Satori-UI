@@ -1,6 +1,6 @@
 // The full-screen viewer, after the prototype's `.preview-screen` and the UX guide's viewer shell:
-// a fixed screen above the profile flyover, a 64px title bar, the grey canvas, a 368px Properties
-// panel and the controls bar floating 24px above the bottom.
+// a fixed screen above the profile flyover, a title bar `--nxs-header-height` tall (64px), the
+// grey canvas, a 368px Properties panel and the controls bar floating 24px above the bottom.
 
 .nxs-viewer__screen {
   position: fixed;
@@ -22,7 +22,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  block-size: 64px;
+  block-size: var(--nxs-header-height);
   box-sizing: border-box;
   border-block-end: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container-lowest);

@@ -162,6 +162,7 @@ export class NxsViewerComponent {
   private readonly screen = viewChild.required<ElementRef<HTMLElement>>('screen');
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
+  private readonly doc = viewChild.required<ElementRef<HTMLElement>>('doc');
   private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
   private readonly pagesColumn = viewChild('pagesColumn', { read: ElementRef });
 
@@ -200,14 +201,21 @@ export class NxsViewerComponent {
   protected readonly pagesCovered = signal(false);
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private trackFrame = 0;
-  private pendingScroll: AfterRenderRef | undefined;
+  /**
+   * The one page the stage still has to be scrolled to, from a page jump or from a zoom keeping the
+   * page on screen. A newer request replaces it; it waits, render after render, until the stage
+   * has drawn that page, and goes with the file or the viewer.
+   */
+  private scrollTarget: number | null = null;
+  private scrollWatch: AfterRenderRef | undefined;
   /**
    * The viewer's exit from its own full screen, while the browser has not finished it. Close,
    * the full screen toggle and teardown share it: a second `exitFullscreen()` while the first is
    * pending would leave the next layer down, the host page's own full screen.
    */
   private pendingExit: Promise<void> | null = null;
-  private closing = false;
+  /** The session whose close waits for the full-screen exit, if one does. */
+  private closing: { readonly session: number | string | null } | null = null;
   private destroyed = false;
   /**
    * The page the viewer last scrolled to, and where that left the file area. The scroll event that
@@ -289,6 +297,29 @@ export class NxsViewerComponent {
       showBackground = nxsViewerHideBackground(this.host.nativeElement);
       this.screen().nativeElement.focus();
     });
+    // The stage's content changes without a toggle: a file switch, a page or a picture that loads
+    // late. What the panel hides is measured again, and a page waited for may have arrived.
+    let stageWatch: (() => void) | undefined;
+    afterNextRender(() => {
+      const doc = this.doc().nativeElement;
+      const changed = () => {
+        this.measureCover();
+        this.flushScroll();
+      };
+      const mutations = new MutationObserver(changed);
+      mutations.observe(doc, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['disabled', 'tabindex', 'hidden', 'style', 'class', 'contenteditable'],
+      });
+      const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(changed) : null;
+      sizes?.observe(doc);
+      stageWatch = () => {
+        mutations.disconnect();
+        sizes?.disconnect();
+      };
+    });
     // A control can disable itself under focus: Next page on the last page, Zoom out at 25%. The
     // browser then drops focus to <body>, outside the viewer, where Escape and the arrows no longer
     // reach it. After every render, focus that fell out like that comes back to the screen. Focus
@@ -312,7 +343,8 @@ export class NxsViewerComponent {
       showBackground?.();
       clearTimeout(this.noteTimer);
       cancelAnimationFrame(this.trackFrame);
-      this.pendingScroll?.destroy();
+      stageWatch?.();
+      this.clearScroll();
       // Teardown joins an exit already under way rather than asking for a second one.
       void this.exitOwnFullscreen();
     });
@@ -325,7 +357,7 @@ export class NxsViewerComponent {
     this.selectedPages.update((selected) =>
       nxsViewerSelectionForPage(selected, target, this.pages()),
     );
-    this.scrollToPage(target);
+    this.requestScroll(target);
   }
 
   /** Shows `text` at the bottom of the viewer for 3.2 seconds. */
@@ -338,19 +370,25 @@ export class NxsViewerComponent {
   /**
    * Leaves the viewer's own full screen and asks the host to close the viewer. In full screen
    * `closed` waits until the browser has left it, so the host never removes the viewer while its
-   * full screen is still ending. A second close while the first waits does nothing more.
+   * full screen is still ending. A second close while the first waits does nothing more. The
+   * request belongs to the session that made it: when another session opens over the viewer while
+   * the exit is pending, the new session stays open.
    */
   close(): void {
-    if (this.closing) return;
+    const session = this.sessionId();
+    if (this.closing?.session === session) return;
     const exit = this.exitOwnFullscreen();
     if (!exit) {
       this.closed.emit();
       return;
     }
-    this.closing = true;
+    const closing = { session };
+    this.closing = closing;
     void exit.then(() => {
-      this.closing = false;
-      if (!this.destroyed) this.closed.emit();
+      if (this.closing === closing) this.closing = null;
+      // Another session opened meanwhile: this close was not its.
+      if (this.destroyed || this.sessionId() !== session) return;
+      this.closed.emit();
     });
   }
 
@@ -392,11 +430,7 @@ export class NxsViewerComponent {
     const keep = this.page();
     this.zoom.set(nxsClampViewerZoom(zoom));
     // The pages change size, so the page on screen would drift: bring it back once they have.
-    this.pendingScroll?.destroy();
-    this.pendingScroll =
-      this.pages() > 1
-        ? afterNextRender(() => this.scrollToPage(keep), { injector: this.injector })
-        : undefined;
+    if (this.pages() > 1) this.requestScroll(keep);
   }
 
   protected rotatePages(pages: readonly number[]): void {
@@ -431,6 +465,8 @@ export class NxsViewerComponent {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    // Escape or an arrow while an input method composes text belongs to the composition.
+    if (event.isComposing) return;
     const canvas = this.canvas().nativeElement;
     const action = nxsViewerKeyAction(event, {
       editing: this.editing(),
@@ -458,6 +494,8 @@ export class NxsViewerComponent {
     cancelAnimationFrame(this.trackFrame);
     this.trackFrame = requestAnimationFrame(() => {
       const canvas = this.canvas().nativeElement;
+      // A page waited for keeps its place until the stage has been scrolled to it.
+      if (this.scrollTarget !== null) return;
       if (this.pinned && Math.abs(canvas.scrollTop - this.pinned.scrollTop) < 1) return;
       this.pinned = null;
       const atEnd =
@@ -499,8 +537,7 @@ export class NxsViewerComponent {
     clearTimeout(this.noteTimer);
     this.noteText.set('');
     cancelAnimationFrame(this.trackFrame);
-    this.pendingScroll?.destroy();
-    this.pendingScroll = undefined;
+    this.clearScroll();
     this.pinned = null;
     afterNextRender(
       () => {
@@ -509,6 +546,7 @@ export class NxsViewerComponent {
         canvas.scrollLeft = 0;
         this.pinned = { page: 1, scrollTop: canvas.scrollTop };
         this.keepFocusInside();
+        this.measureCover();
       },
       { injector: this.injector },
     );
@@ -546,22 +584,35 @@ export class NxsViewerComponent {
   }
 
   /**
-   * Scrolls the stage to `page`, found by its `data-nxs-viewer-page` number. A stage that draws
-   * pages as they come may not have drawn it yet: the viewer looks again once the stage has
-   * rendered, after it was given the new `page`.
+   * Asks for the stage to be scrolled to `page` after the next render, when the pages have their
+   * new size. It replaces any request still waiting: a newer page jump wins over an older zoom.
    */
-  private scrollToPage(page: number, again = true): void {
+  private requestScroll(page: number): void {
+    this.scrollTarget = page;
+    this.scrollWatch ??= afterEveryRender(() => this.flushScroll(), { injector: this.injector });
+  }
+
+  /**
+   * Scrolls the stage to the page waited for, found by its `data-nxs-viewer-page` number. A stage
+   * that draws pages as they come may not have drawn it yet: the request then waits for a later
+   * render, or for the stage's content to change.
+   */
+  private flushScroll(): void {
+    const page = this.scrollTarget;
+    if (page === null) return;
     const canvas = this.canvas().nativeElement;
     const element = this.pageElements().find((drawn) => drawn.page === page)?.element;
     if (element) element.scrollIntoView({ block: 'start', inline: 'nearest' });
     else if (page === 1) canvas.scrollTop = 0;
-    else if (again) {
-      this.pendingScroll?.destroy();
-      this.pendingScroll = afterNextRender(() => this.scrollToPage(page, false), {
-        injector: this.injector,
-      });
-    }
+    else return;
+    this.clearScroll();
     this.pinned = { page, scrollTop: canvas.scrollTop };
+  }
+
+  private clearScroll(): void {
+    this.scrollTarget = null;
+    this.scrollWatch?.destroy();
+    this.scrollWatch = undefined;
   }
 
   /** The pages the stage has drawn, in page order, each with its `data-nxs-viewer-page` number. */
