@@ -20,6 +20,7 @@ import {
   SelectionService,
   TagService,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import { provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
 import { ALL_COLUMNS } from '../column-settings-dialog/column-settings-dialog';
@@ -89,6 +90,7 @@ describe('BrowseComponent — documentList slot', () => {
     TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), BrowseComponent],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         { provide: BrowseService, useValue: stub.browse },
@@ -211,6 +213,7 @@ describe('BrowseComponent — documentList slot', () => {
     TestBed.configureTestingModule({
       imports: [testTranslateModule(), BrowseComponent],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         { provide: BrowseService, useValue: stub.browse },

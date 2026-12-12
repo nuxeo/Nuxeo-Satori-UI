@@ -1,0 +1,104 @@
+// Sits in nxs-viewer's file column, which centres its children and scrolls. A page takes its turned
+// footprint in the column, so a page turned a quarter never overlaps the next one.
+
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: min-content;
+}
+
+// The viewer's 64px title bar and the column's 24px padding above and below.
+$stage-height: calc(100dvh - 64px - 48px);
+
+// What the viewer leaves a picture of the file area's height (`nxs-viewer-canvas`, a size
+// container): 24px above it, and below it the room the viewer keeps for its controls bar, 112px
+// while the bar shows and 24px otherwise (`--nxs-viewer-stage-block-end`). So a fitted picture
+// ends above the bar rather than under it.
+$picture-height: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end, 24px));
+
+.lib-viewer-file-stage__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: $stage-height;
+}
+
+// The sheet a page is drawn on: the paper colour of the Pages column's sheets until it is drawn.
+.lib-viewer-file-stage__page {
+  flex: none;
+  margin-block-end: 24px;
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--nxs-shadow-menu-base);
+
+  &:last-child {
+    margin-block-end: 0;
+  }
+}
+
+// A picture takes the column's width, so its fitted size can be read from it (`100cqi`) rather
+// than from its own, which grows with the zoom.
+:host(.lib-viewer-file-stage--picture) {
+  align-self: stretch;
+  container-type: inline-size;
+}
+
+.lib-viewer-file-stage__picture,
+.lib-viewer-file-stage__video {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: $stage-height;
+  object-fit: contain;
+}
+
+.lib-viewer-file-stage__picture {
+  max-block-size: $picture-height;
+}
+
+// Centred while it fits; once zoomed past the column it starts at the column's start, so all of it
+// can be scrolled to (auto margins give way, centring would push its start out of reach).
+.lib-viewer-file-stage__picture-box {
+  margin-inline: auto;
+}
+
+// Once its size is known: the turned footprint fitted to the column and to the height the bar
+// leaves, no larger than the picture itself, times the zoom. The picture turns about the box's
+// centre.
+.lib-viewer-file-stage__picture-box--sized {
+  --lib-viewer-picture-fit: min(
+    var(--lib-viewer-picture-width),
+    100cqi,
+    #{$picture-height} * var(--lib-viewer-picture-ratio)
+  );
+  --lib-viewer-picture-box-width: calc(
+    var(--lib-viewer-picture-fit) * var(--lib-viewer-picture-zoom)
+  );
+  --lib-viewer-picture-box-height: calc(
+    var(--lib-viewer-picture-box-width) / var(--lib-viewer-picture-ratio)
+  );
+
+  position: relative;
+  flex: none;
+  inline-size: var(--lib-viewer-picture-box-width);
+  block-size: var(--lib-viewer-picture-box-height);
+
+  .lib-viewer-file-stage__picture {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    inline-size: var(--lib-viewer-picture-box-width);
+    block-size: var(--lib-viewer-picture-box-height);
+    max-inline-size: none;
+    max-block-size: none;
+    transform: translate(-50%, -50%) rotate(var(--lib-viewer-picture-turn));
+  }
+
+  .lib-viewer-file-stage__picture--sideways {
+    inline-size: var(--lib-viewer-picture-box-height);
+    block-size: var(--lib-viewer-picture-box-width);
+  }
+}
+
+.lib-viewer-file-stage__fallback {
+  margin-block-start: 72px;
+}

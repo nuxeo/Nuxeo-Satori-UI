@@ -2364,6 +2364,12 @@
       "label": "Pages",
       "go-to-page": "Go to page {{ page }}"
     },
+    "viewer": {
+      "label": "Document preview",
+      "document": "Document",
+      "properties": "Properties",
+      "fullscreen-unavailable": "Full screen is not available here."
+    },
     "permissions-panel": {
       "add": "New",
       "all-permissions": "All permissions",
@@ -3429,6 +3435,22 @@
       "saved": "Changes saved",
       "shared-with": "Shared with",
       "you": "You"
+    },
+    "viewer-file-stage": {
+      "download": "Download",
+      "loading": "Loading preview",
+      "no-preview": "No preview for this file type.",
+      "page": "Page {{ page }} of {{ count }}"
+    },
+    "viewer-host": {
+      "full-screen": "Full screen",
+      "exit-full-screen": "Exit full screen",
+      "copy-link": "Copy link",
+      "download": "Download",
+      "properties": "Properties",
+      "link-copied": "Link copied",
+      "link-copy-failed": "The link could not be copied.",
+      "download-failed": "The file could not be downloaded."
     }
   },
   "shell": {

@@ -24,6 +24,8 @@ import {
 } from './share-token.util';
 import { NUXEO_COOKIE_SESSION_ONLY, NUXEO_ESTABLISH_BROWSER_SESSION } from './nuxeo-auth.context';
 
+import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
+
 import {
   BrowseContextService,
   ClipboardTargetService,
@@ -833,6 +835,10 @@ export class AuthService {
     this.injector.get(SelectionService).resetUiState();
     this.injector.get(BrowseContextService).resetContext();
     this.injector.get(ClipboardTargetService).clear();
+    // The launcher is the app's, not the shell's, so it outlives the sign-out: without this the next
+    // user to sign in would see the last one's file, its title and its properties, in the viewer.
+    // Optional, as a configuration without the viewer provides none.
+    this.injector.get(NxsViewerLauncher, null)?.close();
   }
 
   /**

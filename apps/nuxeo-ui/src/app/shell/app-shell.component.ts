@@ -45,7 +45,11 @@ import {
   type NxsProfileItemId,
   type NxsProfileRowId,
 } from '@nuxeo/satori-platform/components';
-import { PageHeaderService, SelectionTopbarComponent } from '@nuxeo/satori-platform/ui';
+import {
+  PageHeaderService,
+  SelectionTopbarComponent,
+  ViewerHostComponent,
+} from '@nuxeo/satori-platform/ui';
 import { AiChatService, AiFeatureFlagService } from '@agentic-ui/shared/ai-client';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
@@ -89,6 +93,7 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
     PresetBadgeComponent,
     NxsProfileFlyoutComponent,
     SelectionTopbarComponent,
+    ViewerHostComponent,
     BrandLogoFallbackDirective,
     FormsModule,
     AiMarkdownPipe,
