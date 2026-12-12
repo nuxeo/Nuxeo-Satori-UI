@@ -59,6 +59,20 @@ describe('AppShellComponent — search return navigation', () => {
     navigation.next(new NavigationEnd(1, url, url));
   }
 
+  it('leaves the search field when Search is closed, so no caret keeps blinking', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector(
+      '#global-header-search-input',
+    ) as HTMLInputElement;
+    input.focus();
+    expect(document.activeElement).withContext('the field is focused before closing').toBe(input);
+    fixture.componentInstance.closeSearch();
+    expect(document.activeElement).withContext('closing releases the field').not.toBe(input);
+    fixture.nativeElement.remove();
+  });
+
   it('returns to Browse after a customer Search navigation entry opens the workspace', () => {
     const shell = TestBed.createComponent(AppShellComponent).componentInstance;
     shell.onNavClick(

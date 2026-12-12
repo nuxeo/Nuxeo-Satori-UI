@@ -124,7 +124,10 @@ interface EditorState {
   ],
   providers: [NxsPermissionsService, provideNxsDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'nxs-permissions-panel' },
+  host: {
+    class: 'nxs-permissions-panel',
+    '[class.nxs-permissions-panel--screen]': "variant() === 'screen'",
+  },
 })
 export class NxsPermissionsPanelComponent {
   private readonly beginDateControl = viewChild<NgModel>('beginDateControl');
@@ -148,6 +151,23 @@ export class NxsPermissionsPanelComponent {
    * so editing never changes it silently.
    */
   readonly offer = input<'all' | 'type'>('type');
+  /**
+   * `embedded`, the default, is a panel inside a page's own section: it names itself and the
+   * document. `screen` is the panel as a full screen's content, where the screen's header already
+   * names both, so the panel draws only its sections, each divided from the next and its tables
+   * edge to edge, as the design's Permissions screen has them.
+   */
+  readonly variant = input<'embedded' | 'screen'>('embedded');
+  /**
+   * A counter the host raises to ask for the editor to open on a new permission, as its own header's
+   * "Add permission" does. Zero asks for nothing, so an unchanged host opens nothing.
+   */
+  readonly addRequest = input(0);
+  /**
+   * The level of the section headings in the page outline. One below the page's own heading: on a
+   * full screen whose title is the page's level 1, they are level 2, not 3 (WCAG 1.3.1).
+   */
+  protected readonly sectionLevel = computed(() => (this.variant() === 'screen' ? 2 : 3));
 
   private readonly service = inject(NxsPermissionsService);
   private readonly translate = inject(TranslateService);
@@ -181,6 +201,8 @@ export class NxsPermissionsPanelComponent {
   private readonly addedLabels = new Map<string, string>();
 
   protected readonly editor = signal<EditorState | null>(null);
+  /** The last `addRequest` this panel has answered, by opening the editor or by declining. */
+  private handledAddRequest = 0;
   protected readonly editorPrincipal = signal<UserGroupSuggestion | null>(null);
   protected readonly editorQuery = signal('');
   protected readonly editorPermission = signal('Read');
@@ -367,6 +389,25 @@ export class NxsPermissionsPanelComponent {
           this.suggestions.set(results);
         }
       });
+
+    // Opens the editor on a request from the host, once per press. A press while the permissions are
+    // still loading or a write is in flight waits for the panel to be ready, rather than being lost;
+    // one the person cannot act on, or made while an entry is already being typed, is dropped, so it
+    // never clears what was entered.
+    effect(() => {
+      const request = this.addRequest();
+      if (request <= this.handledAddRequest) return;
+      const loaded = this.snapshot() !== null;
+      const open = this.editor() !== null;
+      const busy = this.saving() || this.inheritanceBusy();
+      // Whether the person may manage at all, apart from a write being in flight, which only waits.
+      if (open || (loaded && !this.canManage())) {
+        this.handledAddRequest = request;
+      } else if (loaded && !busy) {
+        this.handledAddRequest = request;
+        untracked(() => this.openAdd());
+      }
+    });
 
     // A new document is a new panel: nothing staged, shown or half-edited may carry over.
     effect(() => {

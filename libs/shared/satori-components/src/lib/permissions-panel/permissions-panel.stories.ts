@@ -277,9 +277,7 @@ export const NoLocalEntries: Story = {
   name: 'No Local Entries',
   decorators: [withDocument({ ...SHARED, local: [] })],
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('No permissions are set on this document itself.'),
-    ).toBeVisible();
+    await expect(await canvas.findByText('There are no local permissions.')).toBeVisible();
     await expect(canvas.getAllByRole('table')).toHaveLength(1);
   },
 };
@@ -323,7 +321,7 @@ export const SaveFailed: Story = {
 export const InvalidEntry: Story = {
   decorators: [withDocument(SHARED)],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Add' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'New' }));
     const form = await canvas.findByRole('form', { name: 'Add a permission' });
     await userEvent.click(within(form).getByRole('button', { name: 'Add' }));
     await expect(within(form).getByRole('alert')).toHaveTextContent(

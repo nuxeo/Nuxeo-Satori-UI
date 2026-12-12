@@ -1,11 +1,13 @@
-<div class="nxs-permissions-panel__header">
-  <div class="nxs-permissions-panel__title" role="heading" aria-level="2">
-    {{ 'satori-components.permissions-panel.title' | translate }}
+@if (variant() === 'embedded') {
+  <div class="nxs-permissions-panel__header">
+    <div class="nxs-permissions-panel__title" role="heading" aria-level="2">
+      {{ 'satori-components.permissions-panel.title' | translate }}
+    </div>
+    @if (snapshot(); as current) {
+      <p class="nxs-permissions-panel__document">{{ current.title }}</p>
+    }
   </div>
-  @if (snapshot(); as current) {
-    <p class="nxs-permissions-panel__document">{{ current.title }}</p>
-  }
-</div>
+}
 
 @if (loading() && !snapshot()) {
   <div class="nxs-permissions-panel__loading" role="status">
@@ -150,7 +152,7 @@
         class="nxs-permissions-panel__section-title"
         [id]="idPrefix + '-local'"
         role="heading"
-        aria-level="3"
+        [attr.aria-level]="sectionLevel()"
       >
         {{ 'satori-components.permissions-panel.local.heading' | translate }}
       </div>
@@ -165,14 +167,7 @@
           </mat-checkbox>
         }
         @if (canManage() && !editor()) {
-          <button
-            mat-stroked-button
-            type="button"
-            color="primary"
-            [disabled]="!editable()"
-            (click)="openAdd()"
-          >
-            <mat-icon aria-hidden="true" svgIcon="plus_large" />
+          <button mat-button type="button" [disabled]="!editable()" (click)="openAdd()">
             {{ 'satori-components.permissions-panel.add' | translate }}
           </button>
         }
@@ -554,13 +549,13 @@
         class="nxs-permissions-panel__section-title"
         [id]="idPrefix + '-inherited'"
         role="heading"
-        aria-level="3"
+        [attr.aria-level]="sectionLevel()"
       >
         {{ 'satori-components.permissions-panel.inherited.heading' | translate }}
       </div>
       @if (canManage()) {
         <button
-          mat-stroked-button
+          mat-button
           type="button"
           [disabled]="inheritanceBusy() || pendingCount() > 0"
           [matTooltip]="
@@ -585,10 +580,16 @@
         <span class="nxs-permissions-panel__server-message">{{ message }}</span>
       </p>
     }
+    <p class="nxs-permissions-panel__note">
+      {{
+        (current.inheritanceBlocked
+          ? 'satori-components.permissions-panel.inherited.blocked'
+          : 'satori-components.permissions-panel.inherited.note'
+        ) | translate
+      }}
+    </p>
     @if (current.inheritanceBlocked) {
-      <p class="nxs-permissions-panel__empty">
-        {{ 'satori-components.permissions-panel.inherited.blocked' | translate }}
-      </p>
+      <!-- Only the permissions defined locally apply: nothing is listed from above. -->
     } @else if (current.inherited.length === 0) {
       <p class="nxs-permissions-panel__empty">
         {{ 'satori-components.permissions-panel.inherited.empty' | translate }}
@@ -653,7 +654,7 @@
         class="nxs-permissions-panel__section-title"
         [id]="idPrefix + '-other'"
         role="heading"
-        aria-level="3"
+        [attr.aria-level]="sectionLevel()"
       >
         {{ 'satori-components.permissions-panel.other.heading' | translate }}
       </div>

@@ -31,14 +31,12 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { merge, type Observable, type Subscription } from 'rxjs';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
-  DOC_TYPE_ICONS,
   DocTypeLabelPipe,
-  MISSING_FILE_ICON,
   NON_CONTENT_DOCUMENT_TYPES,
   SelectionMessageService,
   avatarColor,
   docTypeIcon,
-  fileExtensionIcon,
+  documentFileIcon,
   isFolderishDocument,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -110,8 +108,6 @@ export interface NxsDocumentListRowAction {
 export const SELECT_ALL_LIMIT_ERROR = 'SelectAllLimitError';
 /** The `name` of the error a "Select all items" callback throws when the results changed while it read them. */
 export const SELECT_ALL_STALE_ERROR = 'SelectAllStaleError';
-
-const FILE_TYPES: ReadonlySet<string> = new Set(['File', 'Picture', 'Video', 'Audio']);
 
 /**
  * How wide each column is in the design's grid (prototype `.list-row`): the name takes what is left,
@@ -637,25 +633,13 @@ export class NxsDocumentListComponent {
     return type.length > 0 && !NON_CONTENT_DOCUMENT_TYPES.has(type);
   }
 
-  /** The icon by the file's extension where the type holds a file; `MISSING_FILE_ICON` for one Satori has no icon for. */
-  private extensionIcon(doc: NuxeoDocument): string | null {
-    if (this.isFolder(doc)) return null;
-    // Notes, collections and the like have an icon of their own; files and custom types go by name.
-    if (!FILE_TYPES.has(doc.type) && doc.type in DOC_TYPE_ICONS) return null;
-    const blob = doc.properties?.['file:content'];
-    const blobName =
-      typeof blob === 'object' && blob !== null ? (blob as { name?: unknown }).name : undefined;
-    return fileExtensionIcon(typeof blobName === 'string' && blobName ? blobName : doc.title);
-  }
-
   protected icon(doc: NuxeoDocument): string {
-    const byExtension = this.extensionIcon(doc);
-    return byExtension && byExtension !== MISSING_FILE_ICON ? byExtension : docTypeIcon(doc.type);
+    return this.isFolder(doc) ? docTypeIcon(doc.type) : documentFileIcon(doc).icon;
   }
 
   /** A file type Satori has no icon for: a dashed page in the error colour, so the gap is noticed. */
   protected iconMissing(doc: NuxeoDocument): boolean {
-    return this.extensionIcon(doc) === MISSING_FILE_ICON;
+    return !this.isFolder(doc) && documentFileIcon(doc).missing;
   }
 
   protected rowName(doc: NuxeoDocument): string {

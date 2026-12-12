@@ -14,7 +14,7 @@ import { catchError, of, switchMap, tap, timer } from 'rxjs';
 
 import {
   CollectionService,
-  docTypeIcon,
+  documentFileIcon,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
@@ -85,7 +85,7 @@ export class AddItemsDialogComponent {
         id: file.uid,
         label: file.title || file.uid,
         meta: this.folderOf(file),
-        icon: docTypeIcon(file.type),
+        icon: documentFileIcon(file).icon,
         state: picked.has(file.uid) ? 'checked' : 'unchecked',
       }));
   });

@@ -1,6 +1,8 @@
 :host {
   display: block;
   height: 100%;
+  // The design's Browse box: one `surface-container-lowest` surface for the folder tree and the contents,
+  // on a `surface` page (validation finding 6). The tree is painted by the shell drawer in the same token.
   background: var(--mat-sys-surface-container-lowest);
 }
 
@@ -107,8 +109,9 @@
 
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
   ::ng-deep .mat-mdc-tab-header {
-    background: #fff;
-    border-bottom: 1px solid #e0e0e0;
+    // Theme tokens, not #fff/#e0e0e0: the hardcoded white strip stayed white in dark mode.
+    background: var(--mat-sys-surface-container-lowest);
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
     flex-shrink: 0;
   }
 

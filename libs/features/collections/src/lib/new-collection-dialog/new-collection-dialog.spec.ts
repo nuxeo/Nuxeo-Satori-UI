@@ -13,7 +13,8 @@ describe('NewCollectionDialogComponent', () => {
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const input = (): HTMLInputElement => el().querySelector('input') as HTMLInputElement;
-  const error = (): string => el().querySelector('.error')?.textContent?.trim() ?? '';
+  const error = (): string =>
+    el().querySelector('lib-field-error [role="alert"]')?.textContent?.trim() ?? '';
 
   async function type(value: string): Promise<void> {
     input().value = value;
@@ -47,6 +48,10 @@ describe('NewCollectionDialogComponent', () => {
     expect(el().querySelector('h2')?.textContent?.trim()).toBe('New collection');
     expect(el().querySelector('label')?.textContent).toContain('Name');
     expect(input().maxLength).toBe(120);
+    // The design marks Name as required: the field says so to a screen reader as well.
+    expect(input().required).toBe(true);
+    // Material draws the asterisk from this marker class.
+    expect(el().querySelector('.mdc-floating-label--required')).not.toBeNull();
     expect([...el().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
       'Cancel',
       'Create',
@@ -74,7 +79,52 @@ describe('NewCollectionDialogComponent', () => {
     await submit();
 
     expect(close).not.toHaveBeenCalled();
-    expect(error()).toBe('A collection with this name already exists.');
+    expect(error()).toBe(
+      'A collection called “brand ASSETS” already exists. Choose a different name.',
+    );
+  });
+
+  it('refuses a name over 80 characters, saying how many to remove', async () => {
+    await type('x'.repeat(95));
+    await submit();
+
+    expect(close).not.toHaveBeenCalled();
+    expect(error()).toBe('The name is 15 characters too long. Use 80 or fewer.');
+  });
+
+  it('accepts exactly 80 characters', async () => {
+    await type('x'.repeat(80));
+    await submit();
+
+    expect(close).toHaveBeenCalledWith('x'.repeat(80));
+  });
+
+  it('marks the field itself and moves focus to it when the name is refused', async () => {
+    await type('   ');
+    (document.activeElement as HTMLElement | null)?.blur();
+    await submit();
+
+    expect(el().querySelector('mat-form-field')?.classList).toContain('mat-form-field-invalid');
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('checks as the person types once a reason has shown, and the reason goes when the name is right', async () => {
+    await type('x'.repeat(95));
+    await submit();
+    expect(error()).toContain('15 characters too long');
+
+    await type('x'.repeat(85));
+    expect(error()).toContain('5 characters too long');
+
+    await type('x'.repeat(80));
+    expect(error()).toBe('');
+  });
+
+  it('does not mark a field wrong before the person has tried', async () => {
+    await type('x'.repeat(95));
+
+    expect(error()).toBe('');
+    expect(input().getAttribute('aria-invalid')).toBe('false');
   });
 
   it('clears the error as soon as the name is edited', async () => {
@@ -84,6 +134,6 @@ describe('NewCollectionDialogComponent', () => {
 
     await type('L');
     expect(error()).toBe('');
-    expect(input().getAttribute('aria-invalid')).toBeNull();
+    expect(input().getAttribute('aria-invalid')).toBe('false');
   });
 });

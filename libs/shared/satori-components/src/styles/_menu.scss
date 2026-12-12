@@ -1,0 +1,40 @@
+// The UX guide's "Menu (More actions, Satori Menu/Basic)", once, for every menu that opens from an
+// icon button: the toolbar's More actions and a card's 3-dot menu.
+//
+// White (surface-container-lowest) rather than Material's surface-container, 6px corners, a soft 24px
+// shadow, at least 206px wide, 8px clear of its button. Items are 48px high, padded 0 12px, with a
+// 24px icon in a 32px slot (4px each side) and a 12px gap, so the icon starts 16px in and the label
+// 16px after it; the label is 14px/20px.
+//
+// The panel is drawn in the overlay, outside the component, so a component includes this under
+// `::ng-deep .<panel class>.<panel class>` (the class doubled to outrank Material's own `min-width:
+// 112px`, which is injected after the component's sheet). It only sets Material's menu tokens.
+@mixin panel {
+  --mat-menu-container-color: var(--mat-sys-surface-container-lowest);
+  --mat-menu-container-shape: var(--nxs-radius-menu, 6px);
+  --mat-menu-container-elevation-shadow: var(
+    --nxs-shadow-menu,
+    0 0 24px color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent)
+  );
+  --mat-menu-item-spacing: 16px;
+  --mat-menu-item-with-icon-leading-spacing: 16px;
+  --mat-menu-item-with-icon-trailing-spacing: 12px;
+  --mat-menu-item-leading-spacing: 12px;
+  --mat-menu-item-trailing-spacing: 12px;
+  --mat-menu-item-label-text-size: 14px;
+  --mat-menu-item-label-text-line-height: 20px;
+  --mat-menu-item-label-text-weight: 400;
+  // The guide's softer icon grey, set once by the app (`--nxs-icon-button-color`), as the header's icon buttons.
+  --mat-menu-item-icon-color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+
+  min-width: 206px;
+  margin-block: 8px;
+}
+
+// The separator: flush between the entries rather than Material's 8px above and below, and
+// outline-variant like the toolbar's own divider, where a menu's is surface-variant.
+@mixin divider {
+  --mat-menu-divider-top-spacing: 0;
+  --mat-menu-divider-bottom-spacing: 0;
+  --mat-menu-divider-color: var(--mat-sys-outline-variant);
+}

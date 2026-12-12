@@ -285,6 +285,12 @@ export interface NxsEmptyStateInputs {
   readonly message: InputSignal<string>;
   /** An optional icon name. Decorative, so hidden from assistive technology. */
   readonly icon: InputSignal<string>;
+  /**
+   * An optional Satori illustration, by name (`add-bookmark`), drawn medium (120px) in place of the
+   * icon where the implementation has Satori's. An implementation without illustrations draws the
+   * icon instead, so give both.
+   */
+  readonly illustration?: InputSignal<string>;
   /** Rendered under the message: buttons such as "Create folder" or "Clear filters". */
   readonly actions: InputSignal<TemplateRef<unknown> | null>;
 }

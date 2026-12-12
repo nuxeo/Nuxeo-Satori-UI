@@ -37,6 +37,11 @@
                 "glob": "satori-icons.svg",
                 "input": "node_modules/@hylandsoftware/satori-icons",
                 "output": "satori-icons"
+              },
+              {
+                "glob": "*.svg",
+                "input": "node_modules/@hylandsoftware/satori-illustrations/dist",
+                "output": "satori-svg"
               }
             ],
             "styles": ["apps/nuxeo-ui/src/styles.scss"]
@@ -86,6 +91,11 @@
                   "glob": "satori-icons.svg",
                   "input": "node_modules/@hylandsoftware/satori-icons",
                   "output": "satori-icons"
+                },
+                {
+                  "glob": "*.svg",
+                  "input": "node_modules/@hylandsoftware/satori-illustrations/dist",
+                  "output": "satori-svg"
                 }
               ]
             }

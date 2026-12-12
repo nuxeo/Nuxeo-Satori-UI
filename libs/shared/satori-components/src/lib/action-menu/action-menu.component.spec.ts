@@ -146,4 +146,21 @@ describe('NxsActionMenuComponent', () => {
     expect(trigger()).toBeNull();
     expect(el().querySelector('nxs-action-menu')?.children).toHaveLength(0);
   });
+
+  it('draws a divider only where two neighbouring entries are in different groups', async () => {
+    host.actions.set([
+      { id: 'open', label: 'Open', group: 'view' },
+      { id: 'history', label: 'History', group: 'view' },
+      { id: 'delete', label: 'Delete', group: 'danger' },
+      { id: 'loose', label: 'Loose' },
+    ]);
+    await render();
+    await open();
+
+    const panel = document.querySelector('.mat-mdc-menu-content') as HTMLElement;
+    const order = [...panel.children].map((node) =>
+      node.tagName === 'MAT-DIVIDER' ? '—' : (node as HTMLElement).dataset['actionId'],
+    );
+    expect(order).toEqual(['open', 'history', '—', 'delete', 'loose']);
+  });
 });
