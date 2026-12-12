@@ -53,7 +53,6 @@ import {
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
   addClipboardDocs,
-  clipboardAddedMessageKey,
   isPermissionDeniedError,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -126,8 +125,10 @@ const OVERFLOW_WHEN_NARROW: readonly string[] = [
  * - Copy link: the title bar's own Copy link.
  * - Preview: the file is in the viewer.
  * - Add to collection: left out by NXSAT-872.
- * - Show details and Information: they open Browse's details panel, behind the viewer; the
- *   viewer's Properties toggle is its details panel.
+ * - Show details: a toggle of Browse's details panel, behind the viewer; the viewer's Properties
+ *   toggle is the same thing, in its own row.
+ *
+ * Information stays, and opens the viewer's own Properties panel ({@link VIEWER_PROPERTIES_ACTIONS}).
  *
  * Review AI suggestions, which NXSAT-872 also leaves out, is not a header action at all (NXSAT-868
  * did not add it), so there is nothing to remove for it.
@@ -139,6 +140,15 @@ export const VIEWER_MENU_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   'app.headerActions.preview',
   'app.headerActions.addToCollection',
   'app.headerActions.showDetails',
+]);
+
+/**
+ * The header actions that open the viewer's own Properties panel, its details panel, instead of
+ * running their handler: Browse's opens Browse's details panel, which is behind the viewer. Each
+ * keeps the header's place, group and rule. It opens the panel when it is closed and leaves it
+ * open when it is open: Information is a command, not a toggle, so it never hides what it names.
+ */
+export const VIEWER_PROPERTIES_ACTIONS: ReadonlySet<string> = new Set([
   'app.headerActions.information',
 ]);
 
@@ -191,10 +201,11 @@ function urlPath(url: string): string {
  *   less {@link VIEWER_MENU_EXCLUDED_ACTIONS} and the selection bar's handlers. Each entry runs
  *   through `ExtensionActionRegistry` with the file as the context's document, except Add to
  *   Clipboard, whose handler acts on the selection: the viewer adds the file on screen itself
- *   ({@link VIEWER_DOCUMENT_HANDLERS}) and says so in its note. The registry is
- *   application-wide, and Browse registers the packaged handlers while it is mounted: an entry is
- *   offered only while a handler for it is registered, so a page that registers none gets no menu
- *   entries, and the menu empties the moment the page withdraws them.
+ *   ({@link VIEWER_DOCUMENT_HANDLERS}) and names it in its note; and Information, which opens the
+ *   viewer's Properties panel ({@link VIEWER_PROPERTIES_ACTIONS}). The registry is
+ *   application-wide, and Browse registers the packaged handlers while it is mounted: any other
+ *   entry is offered only while a handler for it is registered, so a page that registers none gets
+ *   only Information, and the rest go the moment the page withdraws them.
  * - **After an action**: the viewer listens to `DocumentChanges`. A changed document is read again,
  *   so a new name, lock or favourite shows at once and the menu's toggles follow; a removed one
  *   (moved to the trash) is dropped from the files the viewer steps through, and the viewer shows
@@ -587,6 +598,8 @@ export class ViewerHostComponent {
    */
   private offered(descriptor: ExtensionActionDescriptor): boolean {
     if (VIEWER_MENU_EXCLUDED_ACTIONS.has(descriptor.id)) return false;
+    // The viewer does this itself, whatever the page registers.
+    if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) return true;
     const handler = descriptor.action ?? descriptor.id;
     if (handler.startsWith(SELECTION_HANDLER_PREFIX) && !VIEWER_DOCUMENT_HANDLERS.has(handler)) {
       return false;
@@ -646,10 +659,14 @@ export class ViewerHostComponent {
   }
 
   /** A More actions entry: its descriptor's handler, run on the file on screen. */
-  private runMenuEntry(action: NxsToolbarAction, bar: ViewerNote): void {
+  private runMenuEntry(action: NxsToolbarAction, bar: NxsViewerTitleBar): void {
     const menu = this.menu();
     const descriptor = menu?.descriptors.find((candidate) => candidate.id === action.id);
     if (!menu || !descriptor) return;
+    if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) {
+      if (!bar.propertiesOpen) bar.toggleProperties();
+      return;
+    }
     const handler = descriptor.action ?? descriptor.id;
     if (VIEWER_DOCUMENT_HANDLERS.has(handler)) {
       if (menu.context.document) this.addToClipboard(menu.context.document, bar);
@@ -668,7 +685,16 @@ export class ViewerHostComponent {
     const added = addClipboardDocs([
       { uid: doc.uid, title: doc.title, ...(doc.type ? { type: doc.type } : {}) },
     ]);
-    bar.note(this.translate.instant(clipboardAddedMessageKey(added), { count: added }) as string);
+    // NXSAT-868's single-file wording, the file named through a translation parameter: the note
+    // shows it as text, never as markup.
+    bar.note(
+      this.translate.instant(
+        added > 0
+          ? 'shared-ui.viewer-host.added-to-clipboard'
+          : 'shared-ui.viewer-host.already-on-clipboard',
+        { name: doc.title },
+      ) as string,
+    );
   }
 
   /** Prints the file on screen alone; a failure is said in the viewer's note. */

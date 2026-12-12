@@ -542,19 +542,40 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
       ids.indexOf('app.headerActions.delete'),
     );
     // Negative: what the viewer has its own button for, or leaves out.
-    for (const id of [
-      'download',
-      'copyLink',
-      'preview',
-      'addToCollection',
-      'showDetails',
-      'information',
-    ]) {
+    for (const id of ['download', 'copyLink', 'preview', 'addToCollection', 'showDetails']) {
       expect(ids, id).not.toContain(`app.headerActions.${id}`);
     }
     // The groups draw dividers, as in the header's menu.
     expect(await page.locator('.mat-mdc-menu-panel mat-divider').count()).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
+  });
+
+  test('Information opens the viewer’s Properties panel', async ({ signedIn: page }) => {
+    await openFolder(page);
+    await nameOf(page, PDF_TITLE).click();
+    const panel = page.locator('nxs-viewer nxs-properties-panel');
+    await expect(panel).toBeVisible();
+    // Closed by the user first, from the title bar's Properties toggle.
+    await titleBar(page).locator('[data-action-id="viewer.properties"]').click();
+    await expect(panel).toHaveCount(0);
+
+    const ids = await menuIds(page);
+    // With the manage group, before Manage Versions, as in the header's menu.
+    expect(ids.indexOf('app.headerActions.information')).toBeGreaterThan(-1);
+    expect(ids.indexOf('app.headerActions.information')).toBeLessThan(
+      ids.indexOf('app.headerActions.permissions'),
+    );
+    await page
+      .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.information"]')
+      .click();
+    // Load-bearing: the viewer's own panel opens, and the viewer stays on top (Browse's details
+    // panel, behind it, is not what the user is shown).
+    await expect(panel).toBeVisible();
+    await expect(viewer(page)).toBeVisible();
+    await expect(titleBar(page).locator('[data-action-id="viewer.properties"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   test('Rename opens its dialog above the viewer, the title follows, and focus comes back', async ({
@@ -681,7 +702,7 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
       { uid: picture?.uid, title: PICTURE_TITLE, type: picture?.type },
     ]);
     const note = viewer(page).locator('[role="status"]');
-    await expect(note).toContainText('Added 1 item to clipboard.');
+    await expect(note).toHaveText(`Added “${PICTURE_TITLE}” to the clipboard.`);
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
     await page.screenshot({ path: `${EVIDENCE}/${browserName}-09-add-to-clipboard.png` });
 
@@ -690,7 +711,7 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     await page
       .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.addToClipboard"]')
       .click();
-    await expect(note).toContainText('Selected items are already in clipboard.');
+    await expect(note).toHaveText(`“${PICTURE_TITLE}” is already on the clipboard.`);
     expect(await clipboard()).toHaveLength(1);
     await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
   });

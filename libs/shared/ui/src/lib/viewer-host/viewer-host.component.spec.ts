@@ -677,6 +677,7 @@ describe('ViewerHostComponent', () => {
         'app.headerActions.move',
         'app.headerActions.copy',
         'app.headerActions.delete',
+        'app.headerActions.information',
         'app.headerActions.manageVersions',
         'app.headerActions.permissions',
         'app.headerActions.share',
@@ -691,6 +692,8 @@ describe('ViewerHostComponent', () => {
       const groupOf = (id: string) => menu().find((entry) => entry.id === id)?.group;
       expect(groupOf('app.headerActions.addToClipboard')).toBe('header.organise');
       expect(groupOf('app.headerActions.move')).toBe('header.organise');
+      // Information is the first of the manage group, as in the header.
+      expect(groupOf('app.headerActions.information')).toBe('header.manage');
       // The header's groups draw the dividers: work | organise | manage.
       expect(new Set(menu().map((entry) => entry.group))).toEqual(
         new Set(['header.work', 'header.organise', 'header.manage']),
@@ -719,11 +722,11 @@ describe('ViewerHostComponent', () => {
       }
     });
 
-    it('offers only what has a handler, and nothing on a page that registers none', async () => {
+    it('offers only what has a handler: on a page that registers none, only Information', async () => {
       detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
       await open([file('a')]);
-      expect(menu()).toEqual([]);
-      expect(el().querySelector('nxs-viewer-title-bar .nxs-document-toolbar__more')).toBeNull();
+      // Information is the viewer's own (its Properties panel), so it needs no page handler.
+      expect(menuIds()).toEqual(['app.headerActions.information']);
 
       register(HEADER_IDS.filter((id) => id !== 'app.headerActions.rename'));
       await settle();
@@ -734,7 +737,7 @@ describe('ViewerHostComponent', () => {
       registration?.unregister();
       registration = null;
       await settle();
-      expect(menu()).toEqual([]);
+      expect(menuIds()).toEqual(['app.headerActions.information']);
     });
 
     it('runs the chosen entry’s handler on the file on screen, with its state', async () => {
@@ -768,9 +771,13 @@ describe('ViewerHostComponent', () => {
       beforeEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
       afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
 
-      it('adds the file on screen, not the page’s selection, and says so in the note', async () => {
+      it('adds the file on screen, not the page’s selection, and names it in the note', async () => {
         register();
-        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        // A title that looks like markup: the note must show it as text.
+        const title = (uid: string) => (uid === 'b' ? '<i>Claim</i> b.pdf' : `${uid}.pdf`);
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { title: title(uid) })),
+        );
         const files = [file('a'), file('b')];
         await open(files, files[0]);
         button('Next file').click();
@@ -778,11 +785,13 @@ describe('ViewerHostComponent', () => {
 
         await choose('app.headerActions.addToClipboard');
         // b, on screen; not a, which opened the viewer and is Browse's active row.
-        expect(stored()).toEqual([{ uid: 'b', title: 'b.pdf', type: 'File' }]);
+        expect(stored()).toEqual([{ uid: 'b', title: '<i>Claim</i> b.pdf', type: 'File' }]);
         // Load-bearing negative: the selection bar's handler, which adds the page's targets, is
         // not run.
         expect(runs.map((run) => run.id)).not.toContain('app.bulkActions.addToClipboard');
-        expect(note()).toContain('Added 1 item to clipboard.');
+        // NXSAT-868's wording, with the file's title, as text and not as markup.
+        expect(note()).toBe('Added “<i>Claim</i> b.pdf” to the clipboard.');
+        expect(el().querySelector('[role="status"] i')).toBeNull();
       });
 
       it('says the file is in the clipboard already, and adds it no second time', async () => {
@@ -796,7 +805,7 @@ describe('ViewerHostComponent', () => {
 
         await choose('app.headerActions.addToClipboard');
         expect(stored()).toEqual([{ uid: 'a', title: 'a.pdf', type: 'File' }]);
-        expect(note()).toContain('Selected items are already in clipboard.');
+        expect(note()).toBe('“a.pdf” is already on the clipboard.');
       });
 
       it('is hidden for a trashed file, as in the Trash’s header', async () => {
@@ -807,6 +816,35 @@ describe('ViewerHostComponent', () => {
         await open([file('a', { isTrashed: true })]);
         expect(menuIds()).not.toContain('app.headerActions.addToClipboard');
       });
+    });
+
+    it('opens the viewer’s Properties from Information, and never runs Browse’s handler', async () => {
+      register();
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      await open([file('a')]);
+      const propertiesOpen = () => action('viewer.properties').getAttribute('aria-pressed');
+      // Properties opens with each session; the user closes it.
+      action('viewer.properties').click();
+      await settle();
+      expect(propertiesOpen()).toBe('false');
+
+      await choose('app.headerActions.information');
+      expect(propertiesOpen()).toBe('true');
+      // Load-bearing negative: Browse's handler would open its details panel behind the viewer.
+      expect(runs.map((run) => run.id)).not.toContain('app.headerActions.information');
+
+      // A command, not a toggle: chosen again, it leaves the panel open.
+      await choose('app.headerActions.information');
+      expect(propertiesOpen()).toBe('true');
+    });
+
+    it('hides Information for a trashed file, as the header’s rule does', async () => {
+      register();
+      detail.getFullDocument.mockImplementation((uid: string) =>
+        of(full(uid, { isTrashed: true })),
+      );
+      await open([file('t', { isTrashed: true })]);
+      expect(menuIds()).not.toContain('app.headerActions.information');
     });
 
     it('leaves out the toggles whose state a failed read left unknown, and enables the rest', async () => {

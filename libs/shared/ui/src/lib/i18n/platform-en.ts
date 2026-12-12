@@ -1175,6 +1175,8 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "shared-ui.viewer-file-stage.no-preview": "No preview for this file type.",
   "shared-ui.viewer-file-stage.page": "Page {{ page }} of {{ count }}",
   "shared-ui.viewer-host.action-unavailable": "This action is not available here.",
+  "shared-ui.viewer-host.added-to-clipboard": "Added “{{ name }}” to the clipboard.",
+  "shared-ui.viewer-host.already-on-clipboard": "“{{ name }}” is already on the clipboard.",
   "shared-ui.viewer-host.copy-link": "Copy link",
   "shared-ui.viewer-host.download": "Download",
   "shared-ui.viewer-host.download-failed": "The file could not be downloaded.",

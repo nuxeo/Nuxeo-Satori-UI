@@ -3453,7 +3453,9 @@
       "link-copy-failed": "The link could not be copied.",
       "download-failed": "The file could not be downloaded.",
       "print-failed": "The file could not be printed.",
-      "action-unavailable": "This action is not available here."
+      "action-unavailable": "This action is not available here.",
+      "added-to-clipboard": "Added “{{ name }}” to the clipboard.",
+      "already-on-clipboard": "“{{ name }}” is already on the clipboard."
     }
   },
   "shell": {

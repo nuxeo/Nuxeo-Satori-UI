@@ -2213,18 +2213,27 @@ the ones Browse publishes for its target (`favorite`, `subscribed`, `locked`, `b
 same rules, labels, `enabledRule`, `pressedRule` and groups apply, so a manifest change applies to
 both. Every entry the slot resolves goes in the menu, whatever its `overflow`, less Download,
 Download zip, Copy link and Preview (the viewer has its own), Add to collection (left out by
-NXSAT-872), Show details and Information (the viewer's Properties panel is its details panel), and
-any entry whose `action` is an `app.bulkActions.*` handler — those act on the page's selection, not
-on the file on screen. The exception is Add to Clipboard (`app.bulkActions.addToClipboard`): the
-viewer offers it where the header puts it and hides it where the header's rule does (a trashed
-file), but adds the file on screen itself, through `addClipboardDocs` — the selection bar's own
-implementation — and says "Added 1 item to clipboard." or "Selected items are already in
-clipboard." in its note. A customer handler registered for `app.bulkActions.addToClipboard`
-therefore changes the selection bar and Browse's header, not the viewer. Every other entry runs
-through `ExtensionActionRegistry` with that context. **An entry is offered only while a handler is
+NXSAT-872), Show details (the viewer's Properties toggle is the same thing), and any entry whose
+`action` is an `app.bulkActions.*` handler — those act on the page's selection, not on the file on
+screen. Two entries are the viewer's own, and never run their handler:
+
+- **Information** keeps the header's place, group and rule, and opens the viewer's Properties
+  panel (it leaves it open when it is open; it is a command, not a toggle). Browse's handler would
+  open Browse's details panel, behind the viewer.
+- **Add to Clipboard** (`app.bulkActions.addToClipboard`) is offered where the header puts it and
+  hidden where the header's rule hides it (a trashed file). The viewer adds the file on screen
+  itself, through `addClipboardDocs` — the selection bar's own implementation — and names it in its
+  note, as NXSAT-868 words it: “Added “<name>” to the clipboard.” or ““<name>” is already on the
+  clipboard.” (`shared-ui.viewer-host.added-to-clipboard`, `.already-on-clipboard`, the title passed
+  as the `name` parameter). The selection bar keeps its own count messages.
+
+A customer handler registered for either ID therefore changes Browse's header (and, for Add to
+Clipboard, the selection bar), not the viewer. Every other entry runs through
+`ExtensionActionRegistry` with that context. **An entry is offered only while a handler is
 registered for it** — `ExtensionActionRegistry.has()` is a signal read, so the menu follows
-registration — which means a page that registers no `app.headerActions.*` handlers gets no menu
-entries in the viewer; today the packaged ones are Browse's, registered while Browse is mounted.
+registration — which means a page that registers no `app.headerActions.*` handlers gets only
+Information in the viewer; today the packaged handlers are Browse's, registered while Browse is
+mounted.
 With one document in focus, Move, Copy and Delete act on that document, and Favourite, Lock and
 Notify Me flip the state its context's flags carry, rather than Browse's target's. A handler should
 report what it did through `DocumentChanges` (`updated` or `removed`), so the viewer reads the file
