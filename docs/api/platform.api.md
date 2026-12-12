@@ -4819,7 +4819,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-334 exported symbol(s).
+336 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -6275,6 +6275,7 @@ class WorkflowService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+function addClipboardDocs(docs: readonly ClipboardDoc[]): number;
 const administrationAccessGuard: CanActivateFn;
 const administrationLandingGuard: CanActivateFn;
 function auditActivityLabel(entry: AuditEntry, eventTypeLabels?: Map<string, string> | Record<string, string>): string;
@@ -6297,6 +6298,7 @@ function canShowWriteDocumentAction(doc: NuxeoDocument | null | undefined): bool
 function canTagDocument(doc: NuxeoDocument | null | undefined): boolean;
 function canViewDocumentAuditLog(doc: NuxeoDocument | null | undefined): boolean;
 function canWriteDocument(doc: NuxeoDocument | null | undefined): boolean;
+function clipboardAddedMessageKey(added: number): string;
 function createExpiresErrorStateMatcher(isInvalid: () => boolean): {
     isErrorState: () => boolean;
 };

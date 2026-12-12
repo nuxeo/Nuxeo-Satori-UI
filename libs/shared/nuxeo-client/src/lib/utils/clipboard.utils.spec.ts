@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NuxeoDocument } from '../models/document.model';
 import {
+  addClipboardDocs,
   canPasteClipboard,
+  clipboardAddedMessageKey,
   CLIPBOARD_STORAGE_KEY,
   readClipboardDocs,
   type ClipboardDoc,
@@ -83,5 +85,43 @@ describe('canPasteClipboard', () => {
   it('allows items without type for backward compatibility', () => {
     const legacy: ClipboardDoc[] = [{ uid: 'a', title: 'Doc A' }];
     expect(canPasteClipboard(legacy, folderWithSubtypes(['Folder']))).toBe(true);
+  });
+});
+
+describe('addClipboardDocs', () => {
+  afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+
+  it('adds what is not there yet, once each, after what is, and tells the clipboard views', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    try {
+      expect(
+        addClipboardDocs([
+          { uid: 'a', title: 'A' },
+          { uid: 'b', title: 'B', type: 'File' },
+          { uid: 'b', title: 'B', type: 'File' },
+        ]),
+      ).toBe(1);
+    } finally {
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([
+      { uid: 'a', title: 'A' },
+      { uid: 'b', title: 'B', type: 'File' },
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds nothing when every one is there already', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    expect(addClipboardDocs([{ uid: 'a', title: 'A' }])).toBe(0);
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
+  });
+
+  it('says how many were added, or that they were all there', () => {
+    expect(clipboardAddedMessageKey(0)).toBe('app.message.selected-items-are-already-in-clipboard');
+    expect(clipboardAddedMessageKey(1)).toBe('common.count.added-to-clipboard-one');
+    expect(clipboardAddedMessageKey(3)).toBe('common.count.added-to-clipboard-many');
   });
 });

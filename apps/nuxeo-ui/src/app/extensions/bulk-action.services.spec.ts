@@ -228,6 +228,27 @@ describe('bulk handlers on the targets', () => {
     expect(snackBar.open.calls.mostRecent().args[0]).toBe('t:common.count.added-to-clipboard-one');
   });
 
+  it('Add to Clipboard adds every target not there yet, and says when all are there', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'doc-1', title: 'One' }]));
+    targets = [
+      { id: 'doc-1', name: 'One', preview: null },
+      { id: 'doc-2', name: 'Two', preview: null },
+      { id: 'doc-3', name: 'Three', preview: null },
+    ];
+    TestBed.inject(BulkAddToClipboardActionService).execute();
+    expect(
+      JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]').map(
+        (item: { uid: string }) => item.uid,
+      ),
+    ).toEqual(['doc-1', 'doc-2', 'doc-3']);
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe('t:common.count.added-to-clipboard-many');
+
+    TestBed.inject(BulkAddToClipboardActionService).execute();
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe(
+      't:app.message.selected-items-are-already-in-clipboard',
+    );
+  });
+
   it('Download zip asks for nothing with no target, and downloads the targets otherwise', () => {
     TestBed.inject(BulkDownloadZipActionService).execute();
     expect(detail.bulkDownload).not.toHaveBeenCalled();

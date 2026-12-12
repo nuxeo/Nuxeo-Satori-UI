@@ -2215,8 +2215,13 @@ both. Every entry the slot resolves goes in the menu, whatever its `overflow`, l
 Download zip, Copy link and Preview (the viewer has its own), Add to collection (left out by
 NXSAT-872), Show details and Information (the viewer's Properties panel is its details panel), and
 any entry whose `action` is an `app.bulkActions.*` handler — those act on the page's selection, not
-on the file on screen, so Add to Clipboard is not offered there. Each entry runs through
-`ExtensionActionRegistry` with that context. **An entry is offered only while a handler is
+on the file on screen. The exception is Add to Clipboard (`app.bulkActions.addToClipboard`): the
+viewer offers it where the header puts it and hides it where the header's rule does (a trashed
+file), but adds the file on screen itself, through `addClipboardDocs` — the selection bar's own
+implementation — and says "Added 1 item to clipboard." or "Selected items are already in
+clipboard." in its note. A customer handler registered for `app.bulkActions.addToClipboard`
+therefore changes the selection bar and Browse's header, not the viewer. Every other entry runs
+through `ExtensionActionRegistry` with that context. **An entry is offered only while a handler is
 registered for it** — `ExtensionActionRegistry.has()` is a signal read, so the menu follows
 registration — which means a page that registers no `app.headerActions.*` handlers gets no menu
 entries in the viewer; today the packaged ones are Browse's, registered while Browse is mounted.

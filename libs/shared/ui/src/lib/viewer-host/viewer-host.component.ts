@@ -42,6 +42,8 @@ import {
   DocumentChanges,
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
+  addClipboardDocs,
+  clipboardAddedMessageKey,
   isPermissionDeniedError,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -132,10 +134,24 @@ export const VIEWER_MENU_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
  * The handlers the selection bar registers act on `SelectionService.targets()` — the page's checked
  * or active rows — and not on the context's document, so run from the viewer they would act on the
  * row that opened it rather than on the file on screen. An entry that names one through `action`
- * (Add to Clipboard, and Compare, Download zip and Add to collection, already left out) is not
- * offered in the viewer.
+ * is not offered in the viewer (Compare, Download zip and Add to collection are left out already),
+ * unless the viewer does that handler's work itself on the file on screen:
+ * {@link VIEWER_DOCUMENT_HANDLERS}.
  */
 const SELECTION_HANDLER_PREFIX = 'app.bulkActions.';
+
+/**
+ * The selection handlers the viewer does the work of itself, on the file on screen, and says the
+ * result of in its note — the header entry stays where the header puts it and is hidden where the
+ * header hides it, because it is resolved with the header's rules. The selection bar and Browse's
+ * header still run the registered handler.
+ *
+ * - Add to Clipboard (`app.bulkActions.addToClipboard`): `addClipboardDocs`, the selection bar's
+ *   own implementation, with the same messages (NXSAT-868).
+ */
+export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
+  'app.bulkActions.addToClipboard',
+]);
 
 /** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
 const MENU_GROUP_PREFIX = 'header.';
@@ -159,7 +175,9 @@ function urlPath(url: string): string {
  * - **More actions**: the page header's `headerActions` for the file on screen, resolved against
  *   it with the same rules, labels, groups and toggle states as Browse's header (`nxsHeaderActionEntries`),
  *   less {@link VIEWER_MENU_EXCLUDED_ACTIONS} and the selection bar's handlers. Each entry runs
- *   through `ExtensionActionRegistry` with the file as the context's document. The registry is
+ *   through `ExtensionActionRegistry` with the file as the context's document, except Add to
+ *   Clipboard, whose handler acts on the selection: the viewer adds the file on screen itself
+ *   ({@link VIEWER_DOCUMENT_HANDLERS}) and says so in its note. The registry is
  *   application-wide, and Browse registers the packaged handlers while it is mounted: an entry is
  *   offered only while a handler for it is registered, so a page that registers none gets no menu
  *   entries, and the menu empties the moment the page withdraws them.
@@ -522,7 +540,9 @@ export class ViewerHostComponent {
   private offered(descriptor: ExtensionActionDescriptor): boolean {
     if (VIEWER_MENU_EXCLUDED_ACTIONS.has(descriptor.id)) return false;
     const handler = descriptor.action ?? descriptor.id;
-    if (handler.startsWith(SELECTION_HANDLER_PREFIX)) return false;
+    if (handler.startsWith(SELECTION_HANDLER_PREFIX) && !VIEWER_DOCUMENT_HANDLERS.has(handler)) {
+      return false;
+    }
     return this.actionRegistry.has(handler);
   }
 
@@ -582,9 +602,25 @@ export class ViewerHostComponent {
     const menu = this.menu();
     const descriptor = menu?.descriptors.find((candidate) => candidate.id === action.id);
     if (!menu || !descriptor) return;
+    const handler = descriptor.action ?? descriptor.id;
+    if (VIEWER_DOCUMENT_HANDLERS.has(handler)) {
+      if (menu.context.document) this.addToClipboard(menu.context.document, bar);
+      return;
+    }
     if (!this.actionRegistry.execute(descriptor, menu.context)) {
       bar.note(this.translate.instant('shared-ui.viewer-host.action-unavailable') as string);
     }
+  }
+
+  /**
+   * Add to Clipboard for the file on screen, not the page's selection: what the selection bar's
+   * handler does with its targets, said in the viewer's note as Copy link is.
+   */
+  private addToClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
+    const added = addClipboardDocs([
+      { uid: doc.uid, title: doc.title, ...(doc.type ? { type: doc.type } : {}) },
+    ]);
+    bar.note(this.translate.instant(clipboardAddedMessageKey(added), { count: added }) as string);
   }
 
   /** Prints the file on screen alone; a failure is said in the viewer's note. */

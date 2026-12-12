@@ -319,7 +319,9 @@ export {
 } from './lib/utils/creatable-subtypes';
 export {
   CLIPBOARD_STORAGE_KEY,
+  addClipboardDocs,
   canPasteClipboard,
+  clipboardAddedMessageKey,
   readClipboardDocs,
   writeClipboardDocs,
   type ClipboardDoc,

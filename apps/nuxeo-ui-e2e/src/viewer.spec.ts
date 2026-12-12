@@ -645,6 +645,56 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     });
   });
 
+  test('Add to Clipboard adds the file on screen, not the row that opened it, and says so', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    const children = (await (
+      await api.get(`/nuxeo/api/v1/path${encodeURI(folder.path)}/@children`)
+    ).json()) as { entries: { uid: string; title: string; type: string }[] };
+    const picture = children.entries.find((entry) => entry.title === PICTURE_TITLE);
+    expect(picture, 'the picture should exist').toBeTruthy();
+    const clipboard = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('nuxeo_clipboard') ?? '[]') as unknown);
+
+    await openFolder(page);
+    await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
+    // Opened from the PDF's row, then stepped to the picture: the picture is the file on screen.
+    await nameOf(page, PDF_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(PDF_TITLE);
+    await titleBar(page).getByRole('button', { name: 'Next file' }).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(PICTURE_TITLE);
+
+    const ids = await menuIds(page);
+    // Placement: with Move, Copy and Delete, before Move, as in the header's menu.
+    expect(ids.indexOf('app.headerActions.addToClipboard')).toBeGreaterThan(-1);
+    expect(ids.indexOf('app.headerActions.addToClipboard')).toBe(
+      ids.indexOf('app.headerActions.move') - 1,
+    );
+    await page
+      .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.addToClipboard"]')
+      .click();
+
+    // Load-bearing: the clipboard holds exactly the picture, not the PDF whose row opened the
+    // viewer, and the viewer's note says it was added.
+    expect(await clipboard()).toEqual([
+      { uid: picture?.uid, title: PICTURE_TITLE, type: picture?.type },
+    ]);
+    const note = viewer(page).locator('[role="status"]');
+    await expect(note).toContainText('Added 1 item to clipboard.');
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-09-add-to-clipboard.png` });
+
+    // A second time: nothing is added, and the note says it is there already.
+    await more(page).click();
+    await page
+      .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.addToClipboard"]')
+      .click();
+    await expect(note).toContainText('Selected items are already in clipboard.');
+    expect(await clipboard()).toHaveLength(1);
+    await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
+  });
+
   test('at 375px Print is in More actions with Full screen and Copy link', async ({
     signedIn: page,
     browserName,

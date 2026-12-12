@@ -32,6 +32,7 @@ import {
   type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
 import {
+  CLIPBOARD_STORAGE_KEY,
   DocumentChanges,
   DocumentDetailService,
   type NuxeoDocument,
@@ -599,6 +600,7 @@ describe('ViewerHostComponent', () => {
         'app.headerActions.edit',
         'app.headerActions.rename',
         'app.headerActions.lock',
+        'app.headerActions.addToClipboard',
         'app.headerActions.move',
         'app.headerActions.copy',
         'app.headerActions.delete',
@@ -608,11 +610,14 @@ describe('ViewerHostComponent', () => {
         'app.headerActions.export',
         'app.headerActions.subscribe',
       ]);
-      // Load-bearing negative: each exclusion is absent, and Add to Clipboard, whose handler acts
-      // on the page's selection rather than on the file on screen.
-      for (const id of [...VIEWER_MENU_EXCLUDED_ACTIONS, 'app.headerActions.addToClipboard']) {
+      // Load-bearing negative: each exclusion is absent.
+      for (const id of VIEWER_MENU_EXCLUDED_ACTIONS) {
         expect(menuIds()).not.toContain(id);
       }
+      // Add to Clipboard sits with Move, Copy and Delete, as in the header.
+      const groupOf = (id: string) => menu().find((entry) => entry.id === id)?.group;
+      expect(groupOf('app.headerActions.addToClipboard')).toBe('header.organise');
+      expect(groupOf('app.headerActions.move')).toBe('header.organise');
       // The header's groups draw the dividers: work | organise | manage.
       expect(new Set(menu().map((entry) => entry.group))).toEqual(
         new Set(['header.work', 'header.organise', 'header.manage']),
@@ -680,6 +685,55 @@ describe('ViewerHostComponent', () => {
       expect(runs[0].context.document?.uid).toBe('b');
       expect(runs[0].context.selectionCount).toBe(1);
       expect(runs[0].context.flags['favorite']).toBe(true);
+    });
+
+    describe('Add to Clipboard', () => {
+      const stored = (): unknown =>
+        JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]') as unknown;
+      const note = () => el().querySelector('[role="status"]')?.textContent ?? '';
+
+      beforeEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+      afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+
+      it('adds the file on screen, not the page’s selection, and says so in the note', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        const files = [file('a'), file('b')];
+        await open(files, files[0]);
+        button('Next file').click();
+        await settle();
+
+        await choose('app.headerActions.addToClipboard');
+        // b, on screen; not a, which opened the viewer and is Browse's active row.
+        expect(stored()).toEqual([{ uid: 'b', title: 'b.pdf', type: 'File' }]);
+        // Load-bearing negative: the selection bar's handler, which adds the page's targets, is
+        // not run.
+        expect(runs.map((run) => run.id)).not.toContain('app.bulkActions.addToClipboard');
+        expect(note()).toContain('Added 1 item to clipboard.');
+      });
+
+      it('says the file is in the clipboard already, and adds it no second time', async () => {
+        register();
+        localStorage.setItem(
+          CLIPBOARD_STORAGE_KEY,
+          JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
+        );
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.addToClipboard');
+        expect(stored()).toEqual([{ uid: 'a', title: 'a.pdf', type: 'File' }]);
+        expect(note()).toContain('Selected items are already in clipboard.');
+      });
+
+      it('is hidden for a trashed file, as in the Trash’s header', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        await open([file('a', { isTrashed: true })]);
+        expect(menuIds()).not.toContain('app.headerActions.addToClipboard');
+      });
     });
 
     it('reads the file again after an action changed it: a rename shows in the title', async () => {

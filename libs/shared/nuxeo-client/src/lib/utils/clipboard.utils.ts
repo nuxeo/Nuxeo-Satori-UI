@@ -39,6 +39,39 @@ export function writeClipboardDocs(docs: ClipboardDoc[]): void {
 }
 
 /**
+ * Adds documents to the clipboard, skipping any already on it, and tells the clipboard's views
+ * (`clipboard-changed` on `window`). Returns how many were added: 0 when every one was there.
+ *
+ * The one implementation of Add to Clipboard, so the selection bar, the Browse header and the
+ * full-screen viewer add the same way and say the same thing ({@link clipboardAddedMessageKey}).
+ */
+export function addClipboardDocs(docs: readonly ClipboardDoc[]): number {
+  const current = readClipboardDocs();
+  const existing = new Set(current.map((item) => item.uid));
+  const additions: ClipboardDoc[] = [];
+  for (const doc of docs) {
+    if (existing.has(doc.uid)) continue;
+    existing.add(doc.uid);
+    additions.push(doc);
+  }
+  writeClipboardDocs([...current, ...additions]);
+  window.dispatchEvent(new Event('clipboard-changed'));
+  return additions.length;
+}
+
+/**
+ * The translation key that says what {@link addClipboardDocs} did, given its count (NXSAT-868):
+ * "Added N items to clipboard.", or "Selected items are already in clipboard." for none. The count
+ * is the key's `count` parameter.
+ */
+export function clipboardAddedMessageKey(added: number): string {
+  if (added === 0) return 'app.message.selected-items-are-already-in-clipboard';
+  return added === 1
+    ? 'common.count.added-to-clipboard-one'
+    : 'common.count.added-to-clipboard-many';
+}
+
+/**
  * Web UI `nuxeo-clipboard.canPaste`: target must be folderish and allow each item type.
  * Items without `type` skip subtype validation (backward compatible with older clipboard data).
  */
