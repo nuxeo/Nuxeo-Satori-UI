@@ -1,0 +1,52 @@
+@if (session(); as current) {
+  <nxs-viewer
+    #viewer
+    [count]="current.files.length"
+    [(index)]="index"
+    [sessionId]="current.id"
+    [paged]="paged()"
+    [pageCount]="pageCount()"
+    [(propertiesOpen)]="propertiesOpen"
+    [label]="file()?.title ?? ''"
+    (closed)="close()"
+  >
+    <ng-template nxsViewerTitleBar let-bar>
+      <nxs-viewer-title-bar
+        [location]="location()"
+        [name]="file()?.title ?? ''"
+        [docType]="file()?.type ?? 'File'"
+        [canPrevious]="bar.canPrevious"
+        [canNext]="bar.canNext"
+        [actions]="actions(bar)"
+        [overflowWhenNarrow]="overflowWhenNarrow"
+        (previousFile)="bar.previous()"
+        (nextFile)="bar.next()"
+        (selected)="run($event, bar)"
+        (closePreview)="bar.close()"
+      />
+    </ng-template>
+
+    <ng-template nxsViewerStage let-stage>
+      @if (document(); as doc) {
+        <lib-viewer-file-stage
+          [document]="doc"
+          [stage]="stage"
+          (layoutChange)="layout.set($event)"
+          (download)="download($event, viewer)"
+        />
+      } @else {
+        <div class="lib-viewer-host__loading">
+          <nxs-spinner diameter="36" [label]="'shared-ui.viewer-file-stage.loading' | translate" />
+        </div>
+      }
+    </ng-template>
+
+    <ng-template nxsViewerProperties>
+      <nxs-properties-panel [document]="document()" [versionLabel]="versionLabel()" />
+    </ng-template>
+
+    <ng-template nxsViewerPageThumbnail let-page>
+      <lib-viewer-page-thumbnail [layout]="layout()" [page]="page" />
+    </ng-template>
+  </nxs-viewer>
+}

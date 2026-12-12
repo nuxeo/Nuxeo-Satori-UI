@@ -27,6 +27,9 @@ export {
 } from './lib/viewer-file-stage/viewer-file-stage.component';
 export { ViewerPageThumbnailComponent } from './lib/viewer-file-stage/viewer-page-thumbnail.component';
 export { VIEWER_PDF_ASSETS_URL, type ViewerFilePdf } from './lib/viewer-file-stage/viewer-pdf';
+export { ViewerHostComponent } from './lib/viewer-host/viewer-host.component';
+export { isViewerDocument, viewerShowsFile } from './lib/viewer-host/viewer-document';
+export { DocumentFileActions } from './lib/document-file-actions/document-file-actions.service';
 export {
   ExportDialogComponent,
   type ExportDialogData,

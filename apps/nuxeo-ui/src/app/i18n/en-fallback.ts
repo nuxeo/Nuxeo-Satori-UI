@@ -640,6 +640,11 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shared-ui.viewer-file-stage.download': 'Download',
   'shared-ui.viewer-file-stage.loading': 'Loading preview',
   'shared-ui.viewer-file-stage.page': 'Page {{ page }} of {{ count }}',
+  'shared-ui.viewer-host.full-screen': 'Full screen',
+  'shared-ui.viewer-host.exit-full-screen': 'Exit full screen',
+  'shared-ui.viewer-host.copy-link': 'Copy link',
+  'shared-ui.viewer-host.download': 'Download',
+  'shared-ui.viewer-host.properties': 'Properties',
   'shared-ui.share-dialog.copy-link': 'Copy link',
   'shared-ui.share-dialog.share-link': 'Share link',
   'shared-ui.share-saved-search-add-permission-dialog.hi-could-you-comment-on-this':
