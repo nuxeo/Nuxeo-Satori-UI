@@ -4002,6 +4002,7 @@ class NxsViewerTitleBarComponent {
     protected readonly ownName: import("@angular/core").Signal<string>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     protected readonly shownActions: import("@angular/core").Signal<readonly NxsToolbarAction[]>;
+    protected select(shown: NxsToolbarAction): void;
     constructor();
     protected goPrevious(): void;
     protected goNext(): void;

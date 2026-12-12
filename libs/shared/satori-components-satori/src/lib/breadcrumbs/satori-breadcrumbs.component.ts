@@ -36,7 +36,8 @@ export class NxsSatoriBreadcrumbsComponent implements NxsBreadcrumbsInputs {
   /**
    * The "…" button's accessible name, already translated, such as "Show hidden levels". Blank keeps
    * Satori's own "Show more breadcrumbs". The same input as `nxs-breadcrumbs`, so a host passes the
-   * same inputs whichever implementation is registered.
+   * same inputs whichever implementation is registered. `sat-breadcrumbs` (1.0) gives that button no
+   * tooltip under either name, so unlike `nxs-breadcrumbs` this sets the accessible name only.
    */
   readonly moreLabel = input('');
 
