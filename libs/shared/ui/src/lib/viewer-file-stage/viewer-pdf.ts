@@ -130,7 +130,9 @@ export class ViewerPdf implements ViewerFilePdf {
     const turn = (((proxy.rotate + rotation) % 360) + 360) % 360;
     const css = proxy.getViewport({ scale: scale * VIEWER_PDF_CSS_SCALE, rotation: turn });
     const fit = Math.sqrt(VIEWER_PDF_MAX_CANVAS_PIXELS / Math.max(1, css.width * css.height));
-    const pixels = Math.max(0.1, Math.min(outputScale, fit));
+    // The cap is the last word: a huge page at a high zoom is drawn below 0.1 device pixels per
+    // CSS pixel rather than past it (a 14,400-point page at 400% would otherwise take 59 million).
+    const pixels = Math.min(Math.max(0.1, outputScale), fit);
     const viewport = proxy.getViewport({
       scale: scale * VIEWER_PDF_CSS_SCALE * pixels,
       rotation: turn,

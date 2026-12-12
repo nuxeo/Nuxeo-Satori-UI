@@ -28,6 +28,7 @@ const pdfjs = vi.hoisted(() => {
   }
   const state = {
     pages: 3,
+    size: [612, 792] as [number, number],
     fail: null as Error | null,
     hold: false,
     pendingOpen: null as null | ((doc: unknown) => void),
@@ -40,7 +41,8 @@ const pdfjs = vi.hoisted(() => {
     rotate: 0,
     getViewport: ({ scale, rotation = 0 }: { scale: number; rotation?: number }) => {
       const sideways = rotation % 180 !== 0;
-      return { width: (sideways ? 792 : 612) * scale, height: (sideways ? 612 : 792) * scale };
+      const [w, h] = state.size;
+      return { width: (sideways ? h : w) * scale, height: (sideways ? w : h) * scale };
     },
     render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
       const drawing: Drawing = {
@@ -165,6 +167,7 @@ describe('ViewerFileStageComponent', () => {
     revoked = [];
     Object.assign(pdfjs.state, {
       pages: 3,
+      size: [612, 792],
       fail: null,
       hold: false,
       pendingOpen: null,
@@ -297,6 +300,20 @@ describe('ViewerFileStageComponent', () => {
       const last = drawingsOf(1).at(-1)!;
       expect(last.width * last.height).toBeLessThanOrEqual(VIEWER_PDF_MAX_CANVAS_PIXELS);
       expect(last.width).toBeGreaterThan(816 * 4);
+    });
+
+    it('keeps a huge page under the pixel cap at 400%, below 0.1 device pixels per CSS pixel', async () => {
+      // 200 inches square, the largest page PDF allows: 76,800 CSS pixels across at 400%.
+      pdfjs.state.size = [14400, 14400];
+      pdfjs.state.pages = 1;
+      Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
+      await render(doc('application/pdf'));
+      setStage(400);
+      await settle();
+
+      const last = drawingsOf(1).at(-1)!;
+      expect(last.width * last.height).toBeLessThanOrEqual(VIEWER_PDF_MAX_CANVAS_PIXELS);
+      expect(last.width).toBe(4096);
     });
 
     it('draws a page only while it is on or near the screen, and drops it when it leaves', async () => {
