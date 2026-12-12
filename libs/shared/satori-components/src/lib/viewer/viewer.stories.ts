@@ -111,7 +111,7 @@ const meta: Meta<NxsViewerComponent> = {
     paged: true,
     pageCount: 5,
     editing: false,
-    propertiesOpen: false,
+    propertiesOpen: true,
     label: '',
     closed: fn(),
   },
@@ -169,6 +169,7 @@ export const Picture: Story = {
         <ng-template nxsViewerStage let-stage>
           <div role="img" [attr.aria-label]="files[stage.index]" style="inline-size: min(784px, 100%); aspect-ratio: 4 / 3; margin-block-start: 72px; background: var(--mat-sys-surface-container-highest)"></div>
         </ng-template>
+        ${properties}
       </nxs-viewer>
     `,
   }),
@@ -179,13 +180,18 @@ export const Picture: Story = {
   },
 };
 
-/** The Properties panel open on the right; it stays open as the user steps to the next file. */
-export const WithProperties: Story = {
-  args: { propertiesOpen: true },
+/**
+ * The Properties panel opens with the viewer. Closed with the Properties toggle, it stays closed as
+ * the user steps to the next file, and opens again from the same toggle.
+ */
+export const PropertiesClosed: Story = {
+  args: { propertiesOpen: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('complementary', { name: 'Properties' })).toBeVisible();
+    await expect(canvas.queryByRole('complementary', { name: 'Properties' })).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Next file' }));
+    await expect(canvas.queryByRole('complementary', { name: 'Properties' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Properties' }));
     await expect(canvas.getByRole('complementary', { name: 'Properties' })).toHaveTextContent(
       'Site photo.jpg',
     );

@@ -17,8 +17,9 @@ the controls bar floating at the bottom. It steps through the files of the page 
 - **Owns the viewing state.** The page on screen, the zoom, each page's rotation, the selected
   pages, the Pages column, browser full screen and the note are the viewer's. Each time the file
   changes, whoever changed `index`, they go back to page 1, 100%, no rotations, the Pages column
-  hidden, no note and the file area scrolled to its start. The Properties panel and browser full
-  screen stay as they were: they belong to the session, not to one file.
+  hidden, no note and the file area scrolled to its start. The Properties panel is open when the
+  viewer opens (`propertiesOpen` defaults to `true`); it and browser full screen then stay as they
+  were: they belong to the session, not to one file.
 - **One toolbar per file.** The controls bar shows for paged documents only. Pictures and video
   keep their own player's zoom and controls, so the viewer never shows two zoom toolbars.
 - **Keyboard.** Escape closes it, Left and Right step through the files, and Tab stays inside.
@@ -132,9 +133,9 @@ container; without it the canvas is Material's surface container.
 
 <Canvas of={ViewerStories.Picture} />
 
-### With the Properties panel
+### With the Properties panel closed
 
-<Canvas of={ViewerStories.WithProperties} />
+<Canvas of={ViewerStories.PropertiesClosed} />
 
 ### While a property is edited
 

@@ -391,6 +391,18 @@ describe('NxsViewerComponent', () => {
     expect(q('nxs-viewer-pages')).toBeNull();
   });
 
+  it('opens with the Properties panel open when the host does not say', async () => {
+    const own = TestBed.createComponent(NxsViewerComponent);
+    own.componentRef.setInput('count', 1);
+    own.detectChanges();
+    await own.whenStable();
+    expect(own.componentInstance.propertiesOpen()).toBe(true);
+    expect(
+      (own.nativeElement as HTMLElement).querySelector('aside[aria-label="Properties"]'),
+    ).not.toBeNull();
+    own.destroy();
+  });
+
   it('keeps the Properties panel open or closed between files', async () => {
     expect(q('aside[aria-label="Properties"]')).toBeNull();
     q('.props')?.click();

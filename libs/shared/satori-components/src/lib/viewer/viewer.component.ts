@@ -68,8 +68,8 @@ export const NXS_VIEWER_NOTE_MS = 3200;
  * is only the viewer's: the page on screen, the zoom, each page's rotation, the selected pages,
  * whether the thumbnails column is open, browser full screen and the note. Each time `index`
  * changes, whoever changed it, those go back to page 1, 100%, no rotations, the column hidden, no
- * note and the file area scrolled to its start. The Properties panel and browser full screen stay
- * as they were: both belong to the session, not to one file.
+ * note and the file area scrolled to its start. The Properties panel opens with the viewer; it and
+ * browser full screen then stay as they were: both belong to the session, not to one file.
  *
  * Escape closes it unless something inside handled the key first, Left and Right step through the
  * files, and Tab stays inside. While it is open the page behind it is hidden from assistive
@@ -117,8 +117,11 @@ export class NxsViewerComponent {
   readonly pageCount = input(1, { transform: numberAttribute });
   /** Whether a property is being edited: Previous and Next file wait until it is saved or cancelled. */
   readonly editing = input(false, { transform: booleanAttribute });
-  /** Whether the Properties panel is open. It stays as it is when the file changes. */
-  readonly propertiesOpen = model(false);
+  /**
+   * Whether the Properties panel is open. It is open when the viewer opens (product, 2026-12-11)
+   * and then stays as it is when the file changes.
+   */
+  readonly propertiesOpen = model(true);
   /** The screen's accessible name, already translated, usually the file name. Blank: "Document preview". */
   readonly label = input('');
 
