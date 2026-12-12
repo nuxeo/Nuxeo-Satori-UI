@@ -34,7 +34,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { DocumentFileActions } from '../document-file-actions/document-file-actions.service';
-import { viewerMainFile } from '../viewer-file-stage/viewer-file-kind';
+import { viewerFileKind, viewerMainFile } from '../viewer-file-stage/viewer-file-kind';
 import {
   ViewerFileStageComponent,
   type ViewerFileLayout,
@@ -81,8 +81,8 @@ const OVERFLOW_WHEN_NARROW: readonly string[] = [
  *   Next file, Full screen, Copy link, Download, the Properties toggle and Close preview. Print and
  *   the More actions menu of document actions are not offered yet.
  * - **File**: `lib-viewer-file-stage`. Its `layoutChange` gives the viewer `paged` and `pageCount`
- *   and the Pages column its thumbnails; both go back to a single unpaged page each time the file
- *   changes, so a page count never outlives its file.
+ *   and the Pages column its thumbnails, and marks a shown picture `zoomable`; all go back to a
+ *   single unpaged page each time the file changes, so a page count never outlives its file.
  * - **Properties**: `nxs-properties-panel`.
  *
  * A document read without the stage's schemas (`file:content`, a picture's views, a video's
@@ -168,6 +168,22 @@ export class ViewerHostComponent {
   });
   protected readonly paged = computed(() => this.layout()?.paged ?? false);
   protected readonly pageCount = computed(() => this.layout()?.pageCount ?? 1);
+  /**
+   * A picture on screen: the viewer's controls bar then offers zoom and rotate for it, which the
+   * stage applies as its page 1. Not before the stage has shown it, not for a picture it fell back
+   * on, and never for a video, whose player has its own controls.
+   */
+  protected readonly zoomable = computed(() => {
+    const layout = this.layout();
+    const doc = this.document();
+    return (
+      layout !== null &&
+      doc !== null &&
+      layout.state === 'ready' &&
+      !layout.paged &&
+      viewerFileKind(doc) === 'picture'
+    );
+  });
 
   protected readonly location = computed(() => {
     const file = this.file();
