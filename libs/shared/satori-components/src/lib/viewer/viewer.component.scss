@@ -1,0 +1,171 @@
+// The full-screen viewer, after the prototype's `.preview-screen` and the UX guide's viewer shell:
+// a fixed screen above the profile flyover, a title bar `--nxs-header-height` tall (64px), the
+// grey canvas, a 368px Properties panel and the controls bar floating 24px above the bottom.
+
+.nxs-viewer__screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nxs-z-screen);
+  display: flex;
+  flex-direction: column;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+
+  // The screen takes focus when it opens so that Escape and the arrows reach it; it is not a
+  // control, so it shows no ring. Its controls keep theirs.
+  &:focus {
+    outline: none;
+  }
+}
+
+.nxs-viewer__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  block-size: var(--nxs-header-height);
+  box-sizing: border-box;
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+// The title bar template fills the bar. Its root comes from the host's template and carries the
+// host's encapsulation attribute, so a rule here could not reach it; this wrapper is the viewer's
+// own, and as a one-column grid it stretches the root to the bar's full width and height.
+.nxs-viewer__bar-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+.nxs-viewer__body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.nxs-viewer__pages {
+  flex: none;
+}
+
+.nxs-viewer__canvas {
+  // A size container, so a stage can fit a picture to the file area's height:
+  // `calc(100cqb - 24px - var(--nxs-viewer-stage-block-end))` is what the bar leaves of it.
+  container: nxs-viewer-canvas / size;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: auto;
+  // The app maps this to Satori's neutral container (apps/nuxeo-ui/src/styles.scss); this library
+  // may not name a Satori token, so without the mapping it is Material's surface container.
+  background: var(--nxs-viewer-canvas-surface, var(--mat-sys-surface-container));
+
+  &:focus-visible {
+    outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+
+  &:focus {
+    outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+.nxs-viewer__doc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: min-content;
+  box-sizing: border-box;
+  padding: 24px 16px;
+  // Room under the file: 112px for the floating controls bar when it shows, set by the component
+  // as `--nxs-viewer-stage-block-end` so the stage can read it too.
+  padding-block-end: var(--nxs-viewer-stage-block-end, 24px);
+}
+
+.nxs-viewer__properties {
+  flex: none;
+  inline-size: var(--nxs-properties-panel-width);
+  box-sizing: border-box;
+  overflow: auto;
+  border-inline-start: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+
+  // The controls bar floats over the bottom of the screen, and on a narrow screen over this panel:
+  // its last rows scroll up clear of the bar, by the room the file area leaves under the file.
+  &--controls {
+    padding-block-end: var(--nxs-viewer-stage-block-end);
+  }
+
+  // Focus comes here only when the panel opens over the whole file area on a phone and the focused
+  // control went under it; the panel is a region, not a control, so it shows no ring.
+  &:focus {
+    outline: none;
+  }
+}
+
+// Centred with both insets and auto margins rather than `50%` and a translate, which pulls the
+// wrong way in a right-to-left page and clipped the bar on a narrow screen.
+.nxs-viewer__controls {
+  position: absolute;
+  inset-block-end: 24px;
+  inset-inline: 0;
+  z-index: 2;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 16px);
+  margin-inline: auto;
+}
+
+.nxs-viewer__note {
+  position: absolute;
+  inset-block-end: 96px;
+  inset-inline: 0;
+  z-index: 3;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 32px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--mat-sys-inverse-surface);
+  color: var(--mat-sys-inverse-on-surface);
+  font: var(--mat-sys-body-medium);
+
+  // Empty, the live region stays in the accessibility tree, only out of sight, so that a screen
+  // reader announces the first note. `display: none` would let it appear already filled.
+  &:empty {
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+// Below 900px the Properties panel lies over the page instead of narrowing it.
+@media (max-width: 900px) {
+  .nxs-viewer__properties {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 2;
+    box-shadow: var(--nxs-shadow-menu);
+  }
+}
+
+// The phone layout, at the prototype's and the UX guide's 720px.
+@media (max-width: 720px) {
+  .nxs-viewer__properties {
+    inline-size: min(var(--nxs-properties-panel-width), 100%);
+  }
+
+  .nxs-viewer__controls {
+    inset-block-end: 12px;
+  }
+}

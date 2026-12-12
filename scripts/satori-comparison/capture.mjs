@@ -73,6 +73,14 @@ const KEEP = flag('keep');
 const RESERVED_PORTS = new Set([6006, 6007]);
 const FIRST_PORT = 6008;
 
+/**
+ * The element measured and cropped for a component whose host has no box of its own. `nxs-viewer`
+ * renders only a `position: fixed` dialog, so its host is 0x0 and `fitViewport` would report it
+ * absent: the dialog is what is on screen.
+ */
+const CAPTURE_TARGETS = { 'nxs-viewer': 'nxs-viewer [role="dialog"]' };
+const captureTarget = (selector) => CAPTURE_TARGETS[selector] ?? selector;
+
 /** The three static Storybooks, by the directory each is served from. */
 const STORYBOOKS = {
   without: { target: 'satori-components:build-storybook', label: 'Material theme' },
@@ -595,10 +603,10 @@ try {
   for (const c of components) {
     const slug = c.image.replace(/-side-by-side\.png$/, '');
     const halves = {
-      without: { book: 'without', story: c.story, selector: c.selector },
+      without: { book: 'without', story: c.story, selector: captureTarget(c.selector) },
       with: c.own
-        ? { book: 'with-satori', story: c.satoriStory, selector: c.satoriSelector }
-        : { book: 'with-theme', story: c.story, selector: c.selector },
+        ? { book: 'with-satori', story: c.satoriStory, selector: captureTarget(c.satoriSelector) }
+        : { book: 'with-theme', story: c.story, selector: captureTarget(c.selector) },
     };
     const shot = {};
     for (const [side, h] of Object.entries(halves)) {
