@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, type Signal, signal } from '@angular/core';
 import { type Observable, Subject } from 'rxjs';
 
 /**
@@ -29,12 +29,21 @@ export interface DocumentChange {
  * A customer's handler for a header action should report what it did the same way, or the viewer
  * goes on showing the document as it was until the user steps away from it.
  *
- * An event stream, not state: nothing is held, and a change reported while no one listens is not
- * replayed. Report a change only once the server has accepted it.
+ * The changes are an event stream, not state: nothing is held, and a change reported while no one
+ * listens is not replayed. Report a change only once the server has accepted it.
+ *
+ * {@link inFlight} is state: the documents a change is being made to now, between {@link begin}
+ * and {@link end}. Browse refuses a second favourite, lock or subscription change while one is in
+ * flight, so the viewer disables those entries meanwhile rather than offer one that does nothing.
  */
 @Injectable({ providedIn: 'root' })
 export class DocumentChanges {
   private readonly events = new Subject<DocumentChange>();
+
+  private readonly changing = signal<ReadonlySet<string>>(new Set());
+
+  /** The documents a change is being made to now: see {@link begin}. */
+  readonly inFlight: Signal<ReadonlySet<string>> = this.changing.asReadonly();
 
   /** Every change reported from now on. */
   readonly changes: Observable<DocumentChange> = this.events.asObservable();
@@ -47,5 +56,19 @@ export class DocumentChanges {
   /** The document was moved to the trash or deleted. */
   removed(uid: string): void {
     this.events.next({ uid, kind: 'removed' });
+  }
+
+  /** A change to the document has been asked of the server, and has not finished yet. */
+  begin(uid: string): void {
+    this.changing.update((uids) => new Set([...uids, uid]));
+  }
+
+  /** The change {@link begin} announced has finished, whether it succeeded or failed. */
+  end(uid: string): void {
+    this.changing.update((uids) => {
+      const next = new Set(uids);
+      next.delete(uid);
+      return next;
+    });
   }
 }

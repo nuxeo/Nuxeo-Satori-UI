@@ -11,7 +11,17 @@ import {
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { catchError, filter, map, merge, of, scan, startWith, switchMap } from 'rxjs';
+import {
+  type Subscription,
+  catchError,
+  filter,
+  map,
+  merge,
+  of,
+  scan,
+  startWith,
+  switchMap,
+} from 'rxjs';
 
 import {
   NxsPropertiesPanelComponent,
@@ -68,13 +78,15 @@ interface HostSession {
 /**
  * What is known of the file on screen: `doc`, what the stage shows (`null` while it is read), and
  * `full`, the document read in full with its permissions and its favourite, subscription and lock
- * state (`null` until that read arrives, and when it fails). `doc` is the stage's for as long as
+ * state (`null` until that read arrives, and when it fails). `failed` says the last read failed, so
+ * `full` is not coming: the file is no longer being read, and those states are not known. `doc` is the stage's for as long as
  * the file is on screen; `full` is read again after an action changes the document.
  */
 interface ShownFile {
   readonly file: NuxeoDocument;
   readonly doc: NuxeoDocument | null;
   readonly full: NuxeoDocument | null;
+  readonly failed?: boolean;
 }
 
 /** The More actions menu as resolved for the file on screen. */
@@ -171,7 +183,9 @@ function urlPath(url: string): string {
  *   Close preview. At 720px or narrower Full screen, Copy link and Print move into More actions.
  * - **Print** (`ViewerPrint`): the PDF's pages (an Office file's `pdf` rendition) or the picture,
  *   alone, never the application around it. Disabled, as Download is without a file, for a video, a
- *   file the stage cannot show, and while the file loads.
+ *   file the stage cannot show, and while the file loads. A print still being prepared is cancelled
+ *   when the user steps to another file, closes the viewer or presses Print again; once the browser
+ *   has been asked to print, it is left to finish.
  * - **More actions**: the page header's `headerActions` for the file on screen, resolved against
  *   it with the same rules, labels, groups and toggle states as Browse's header (`nxsHeaderActionEntries`),
  *   less {@link VIEWER_MENU_EXCLUDED_ACTIONS} and the selection bar's handlers. Each entry runs
@@ -299,10 +313,20 @@ export class ViewerHostComponent {
     return (shown && shown.file === file ? (shown.full ?? shown.doc) : null) ?? file;
   });
 
-  /** Whether the file on screen has not been read in full yet. */
+  /** Whether the file on screen is still being read in full: not once that read has failed. */
   private readonly reading = computed(() => {
     const shown = this.shown();
-    return !shown || shown.file !== this.file() || shown.full === null;
+    return !shown || shown.file !== this.file() || (shown.full === null && !shown.failed);
+  });
+
+  /**
+   * The full read of the file on screen failed, so its favourite and subscription state are not
+   * known: the menu leaves those toggles out rather than show a state it does not know. The read
+   * is tried again when an action changes the file, and each time the user steps back onto it.
+   */
+  private readonly stateUnknown = computed(() => {
+    const shown = this.shown();
+    return !!shown && shown.file === this.file() && shown.full === null && !!shown.failed;
   });
 
   /** The stage's last `layoutChange` for the document on screen: `null` again on each new one. */
@@ -374,7 +398,9 @@ export class ViewerHostComponent {
    * The rule context the More actions menu is resolved and run against: the shell's, with the file
    * on screen as the one focused document, read in full when that has arrived. Its flags are the
    * ones Browse's header publishes for its target — favourite, subscribed, locked, and
-   * `busy.target` until the full read is in, so the toggles are not offered half-known.
+   * `busy.target` until the full read is in, so the toggles are not offered half-known, and while a
+   * favourite, lock or subscription change is in flight (`DocumentChanges.inFlight`): Browse's
+   * handlers refuse a second one until the first has finished.
    */
   private readonly menuContext = computed<ExtensionRuleContext | null>(() => {
     const doc = this.current();
@@ -389,7 +415,7 @@ export class ViewerHostComponent {
         favorite: doc.contextParameters?.favorites?.isFavorite === true,
         subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
         locked: !!(doc.lockOwner || doc.lockCreated),
-        'busy.target': this.reading(),
+        'busy.target': this.reading() || this.changes.inFlight().size > 0,
       },
     };
   });
@@ -422,9 +448,11 @@ export class ViewerHostComponent {
     });
     const descriptors: ExtensionActionDescriptor[] = [];
     const entries: NxsToolbarAction[] = [];
+    const stateUnknown = this.stateUnknown();
     resolved.forEach((descriptor, at) => {
       if (!this.offered(descriptor)) return;
       const { group, ...entry } = mapped[at];
+      if (stateUnknown && entry.pressed !== undefined) return;
       descriptors.push(descriptor);
       entries.push({
         ...entry,
@@ -485,6 +513,15 @@ export class ViewerHostComponent {
     ]);
   });
 
+  /** Which file of which session a print is for; a print is cancelled when it changes. */
+  private readonly printKey = computed(() => {
+    const file = this.file();
+    return `${this.session()?.id ?? ''}\u0000${file?.uid ?? ''}`;
+  });
+
+  /** The print being prepared, until the browser has been asked to print. */
+  private printing: Subscription | null = null;
+
   /** What is read: the file on screen, again each time an action changed it. */
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
@@ -502,7 +539,12 @@ export class ViewerHostComponent {
             map((full): ShownFile => ({ file, doc: stageDoc ?? full, full })),
             // Read as listed: the stage then offers what it can, or its no-preview message.
             catchError(() =>
-              of<ShownFile>({ file, doc: stageDoc ?? file, full: before?.full ?? null }),
+              of<ShownFile>({
+                file,
+                doc: stageDoc ?? file,
+                full: before?.full ?? null,
+                failed: true,
+              }),
             ),
             startWith<ShownFile>({ file, doc: stageDoc, full: before?.full ?? null }),
           );
@@ -510,6 +552,12 @@ export class ViewerHostComponent {
         takeUntilDestroyed(),
       )
       .subscribe((shown) => this.shown.set(shown));
+
+    // A print still being prepared is for the file on screen in this session: stepping, closing
+    // the viewer or a new session cancels it, before the browser is asked to print anything.
+    toObservable(this.printKey)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.cancelPrint());
 
     this.changes.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
       if (change.kind === 'removed') this.drop(change.uid);
@@ -627,13 +675,26 @@ export class ViewerHostComponent {
   protected print(doc: NuxeoDocument, bar: ViewerNote): void {
     const layout = this.layout();
     if (!layout) return;
-    this.printer
+    this.cancelPrint();
+    this.printing = this.printer
       .print(doc, layout)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        error: () =>
-          bar.note(this.translate.instant('shared-ui.viewer-host.print-failed') as string),
+        complete: () => (this.printing = null),
+        error: () => {
+          this.printing = null;
+          bar.note(this.translate.instant('shared-ui.viewer-host.print-failed') as string);
+        },
       });
+  }
+
+  /**
+   * Cancels the print being prepared, if any. Once the browser has been asked to print, the print
+   * has completed and is no longer held here, so the sheets its dialog uses are not taken away.
+   */
+  private cancelPrint(): void {
+    this.printing?.unsubscribe();
+    this.printing = null;
   }
 
   /** The file on screen's address on the clipboard, said in the viewer's note. */

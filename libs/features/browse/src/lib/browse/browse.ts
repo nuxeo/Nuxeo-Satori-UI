@@ -3369,6 +3369,7 @@ export class BrowseComponent {
   ): void {
     if (this.targetBusy()) return;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     nxsToggleFavorite(this.detailService, doc.uid, favorite)
       .pipe(
         tap(() => this.documentChanges.updated(doc.uid)),
@@ -3391,7 +3392,10 @@ export class BrowseComponent {
             },
           })),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3404,6 +3408,7 @@ export class BrowseComponent {
   toggleTargetLock(doc: NuxeoDocument, wasLocked = this.targetFlags()['locked'] === true): void {
     if (this.targetBusy()) return;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     (wasLocked
       ? this.detailService.unlockDocument(doc.uid)
       : this.detailService.lockDocument(doc.uid)
@@ -3425,7 +3430,10 @@ export class BrowseComponent {
               : { ...held, lockCreated: new Date().toISOString() },
           ),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3455,6 +3463,7 @@ export class BrowseComponent {
   ): void {
     if (this.targetBusy()) return;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     (wasSubscribed
       ? this.detailService.unsubscribe(doc.uid)
       : this.detailService.subscribe(doc.uid)
@@ -3480,7 +3489,10 @@ export class BrowseComponent {
             },
           })),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({

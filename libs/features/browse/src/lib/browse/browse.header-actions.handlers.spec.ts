@@ -739,6 +739,21 @@ describe('BrowseComponent — header action handlers', () => {
       ]);
     });
 
+    it('says a toggle is in flight until the server has answered, and refuses a second meanwhile', async () => {
+      await target();
+      const answer = new Subject<unknown>();
+      detail()['lockDocument'] = vi.fn(() => answer);
+      const changes = TestBed.inject(DocumentChanges);
+      execute('lock', { locked: false });
+      expect(changes.inFlight()).toEqual(new Set([file2.uid]));
+      // The viewer disables the toggles on this; pressed anyway, Browse refuses it.
+      execute('favorite', { favorite: false });
+      expect(detail()['addToFavorites']).not.toHaveBeenCalled();
+      answer.next({});
+      answer.complete();
+      expect(changes.inFlight().size).toBe(0);
+    });
+
     it('reports a rename and a trash once the server has taken them', async () => {
       await target();
       const changes: DocumentChange[] = [];

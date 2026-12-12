@@ -5236,9 +5236,12 @@ interface DocumentChange {
 }
 type DocumentChangeKind = 'removed' | 'updated';
 class DocumentChanges {
+    readonly inFlight: Signal<ReadonlySet<string>>;
     readonly changes: Observable<DocumentChange>;
     updated(uid: string): void;
     removed(uid: string): void;
+    begin(uid: string): void;
+    end(uid: string): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<DocumentChanges, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }

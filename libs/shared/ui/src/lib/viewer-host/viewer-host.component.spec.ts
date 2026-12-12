@@ -527,6 +527,79 @@ describe('ViewerHostComponent', () => {
       );
     });
 
+    it('cancels a print still being prepared when the user steps to another file or closes', async () => {
+      // The real print service, its picture fetched through a Subject the test answers late.
+      const real = TestBed.runInInjectionContext(() => new ViewerPrint());
+      printer.print.mockImplementation((doc: NuxeoDocument, layout: ViewerFileLayout) =>
+        real.print(doc, layout),
+      );
+      const fetches: Subject<Blob>[] = [];
+      detail.fetchBlob.mockImplementation(() => {
+        const fetch = new Subject<Blob>();
+        fetches.push(fetch);
+        return fetch;
+      });
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:print');
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(800);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(600);
+      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      const note = () => el().querySelector('[role="status"]')?.textContent ?? '';
+      const settled = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        await settle();
+      };
+
+      const files = [picture('a'), picture('b')];
+      await open(files, files[0]);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      action('viewer.print').click();
+      await settle();
+      expect(fetches).toHaveLength(1);
+
+      // Stepped to b while a's picture is fetched: a's fetch then fails, which says nothing on b.
+      button('Next file').click();
+      await settle();
+      fetches[0].error(new Error('slow link gave up'));
+      await settled();
+      expect(note()).not.toContain('could not be printed');
+
+      // Print b, close the viewer while b's picture is fetched, then let it arrive: nothing prints.
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      action('viewer.print').click();
+      await settle();
+      expect(fetches).toHaveLength(2);
+      button('Close preview').click();
+      await settle();
+      fetches[1].next(new Blob(['jpg'], { type: 'image/jpeg' }));
+      fetches[1].complete();
+      await settled();
+      // Load-bearing: the browser is never asked to print, and no sheet is left in the page.
+      expect(print).not.toHaveBeenCalled();
+      expect(document.querySelector('.lib-viewer-print')).toBeNull();
+    });
+
+    it('cancels the print being prepared when Print is pressed again', async () => {
+      const subscribed: Subject<void>[] = [];
+      printer.print.mockImplementation(() => {
+        const job = new Subject<void>();
+        subscribed.push(job);
+        return job;
+      });
+      await open([picture('a')]);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      action('viewer.print').click();
+      action('viewer.print').click();
+      await settle();
+      expect(subscribed).toHaveLength(2);
+      expect(subscribed[0].observed).toBe(false);
+      expect(subscribed[1].observed).toBe(true);
+    });
+
     it('moves into More actions at 720px or narrower, with Full screen and Copy link', async () => {
       await open([file('a')]);
       const bar = fixture.debugElement.query(By.directive(NxsViewerTitleBarComponent))
@@ -734,6 +807,58 @@ describe('ViewerHostComponent', () => {
         await open([file('a', { isTrashed: true })]);
         expect(menuIds()).not.toContain('app.headerActions.addToClipboard');
       });
+    });
+
+    it('leaves out the toggles whose state a failed read left unknown, and enables the rest', async () => {
+      register();
+      let fail = true;
+      detail.getFullDocument.mockImplementation((uid: string) =>
+        fail ? throwError(() => new Error('read failed')) : of(full(uid)),
+      );
+      const listed = file('a', { lockOwner: 'Administrator' });
+      await open([listed]);
+      const entry = (id: string) => menu().find((candidate) => candidate.id === id);
+
+      // Load-bearing: the file is no longer marked as being read, so nothing is held busy …
+      await choose('app.headerActions.share');
+      expect(runs.at(-1)?.context.flags['busy.target']).toBe(false);
+      // … Unlock, which the listed lock shows, is offered, disabled for want of the Write a read
+      // would have shown …
+      expect(entry('app.headerActions.unlock')?.disabled).toBe(true);
+      // … and Favourite and Notify Me, whose state is not known, are not offered with a guess.
+      expect(menuIds()).not.toContain('app.headerActions.favorite');
+      expect(menuIds()).not.toContain('app.headerActions.subscribe');
+      // What the listed file supports stays: Add to Clipboard needs no read.
+      expect(entry('app.headerActions.addToClipboard')?.disabled).toBe(false);
+
+      // The read succeeds on the next try (an action changed the file): the toggles come back.
+      fail = false;
+      TestBed.inject(DocumentChanges).updated('a');
+      await settle();
+      expect(entry('app.headerActions.favorite')?.disabled).toBe(false);
+      expect(entry('app.headerActions.favorite')?.pressed).toBe(false);
+    });
+
+    it('disables the toggles while a favourite, lock or subscription change is in flight', async () => {
+      register();
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      await open([file('a')]);
+      const changes = TestBed.inject(DocumentChanges);
+      const entry = (id: string) => menu().find((candidate) => candidate.id === id);
+      expect(entry('app.headerActions.favorite')?.disabled).toBe(false);
+
+      // Browse refuses a second toggle until the first has finished: the viewer says so by
+      // disabling them, whichever document the change is for.
+      changes.begin('elsewhere');
+      await settle();
+      expect(entry('app.headerActions.favorite')?.disabled).toBe(true);
+      expect(entry('app.headerActions.lock')?.disabled).toBe(true);
+      expect(entry('app.headerActions.subscribe')?.disabled).toBe(true);
+
+      changes.end('elsewhere');
+      await settle();
+      expect(entry('app.headerActions.favorite')?.disabled).toBe(false);
+      expect(entry('app.headerActions.lock')?.disabled).toBe(false);
     });
 
     it('reads the file again after an action changed it: a rename shows in the title', async () => {
