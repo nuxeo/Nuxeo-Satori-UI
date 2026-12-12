@@ -390,6 +390,144 @@ export const PACKAGED_ROW_ACTIONS: readonly ExtensionActionDescriptor[] = [
   },
 ];
 
+/** The ids of the collection page's own actions, which the page binds a handler to each of. */
+export const COLLECTION_ACTIONS = {
+  edit: 'app.collectionActions.edit',
+  notify: 'app.collectionActions.notify',
+  details: 'app.collectionActions.details',
+  permissions: 'app.collectionActions.permissions',
+  history: 'app.collectionActions.history',
+  lock: 'app.collectionActions.lock',
+  export: 'app.collectionActions.export',
+  delete: 'app.collectionActions.delete',
+  openLocation: 'app.collectionActions.openLocation',
+} as const;
+
+/**
+ * The collection page's header actions, in the design's order: Edit, Notify me and Show details in
+ * the row, the rest behind More.
+ *
+ * What is **not** a rule here is state the page itself holds: whether the person may edit or delete
+ * this collection (read from its permissions), whether it can be locked, and how many files are
+ * ticked, which decides between these entries and the files' own actions. Those still gate an entry
+ * after the registry has resolved it. Notify me, Lock and Show details swap their text and icon
+ * with the collection's state, so a manifest's relabelling reaches the default state only.
+ */
+export const PACKAGED_COLLECTION_ACTIONS: readonly ExtensionActionDescriptor[] = [
+  {
+    id: COLLECTION_ACTIONS.edit,
+    labelKey: 'collections.collection-detail.edit-details',
+    label: 'Edit collection',
+    icon: 'pencil',
+    order: 10,
+  },
+  {
+    id: COLLECTION_ACTIONS.notify,
+    labelKey: 'collections.collection-detail.notify',
+    label: 'Notify me about this collection',
+    icon: 'bell',
+    order: 20,
+  },
+  {
+    id: COLLECTION_ACTIONS.details,
+    labelKey: 'collections.collection-detail.show-details',
+    label: 'Show details',
+    icon: 'thumbnails',
+    order: 30,
+  },
+  {
+    id: COLLECTION_ACTIONS.permissions,
+    labelKey: 'collections.collection-detail.permissions',
+    label: 'Permissions',
+    icon: 'users',
+    order: 40,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.history,
+    labelKey: 'collections.collection-detail.history',
+    label: 'History',
+    icon: 'restore',
+    order: 50,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.lock,
+    labelKey: 'collections.collection-detail.lock',
+    label: 'Lock',
+    icon: 'lock',
+    order: 60,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.export,
+    labelKey: 'collections.collection-detail.export',
+    label: 'Export',
+    icon: 'file_export',
+    order: 70,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.delete,
+    labelKey: 'collections.collection-detail.delete-collection',
+    label: 'Delete collection',
+    icon: 'trash',
+    order: 80,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.openLocation,
+    labelKey: 'collections.collection-detail.open-location',
+    label: 'Open original location',
+    order: 90,
+    overflow: true,
+  },
+];
+
+/** The ids of the collection card's menu entries. */
+export const COLLECTION_CARD_ACTIONS = {
+  open: 'app.collectionCardMenu.open',
+  permissions: 'app.collectionCardMenu.permissions',
+  history: 'app.collectionCardMenu.history',
+  delete: 'app.collectionCardMenu.delete',
+} as const;
+
+/**
+ * The menu on each collection card. The icons are the design's: the eye Preview uses, two people,
+ * the history arrow Restore uses, and the trash. Whether the person may delete the collection is
+ * read by the grid from the collection's permissions, after the registry has resolved the entry.
+ */
+export const PACKAGED_COLLECTION_CARD_ACTIONS: readonly ExtensionActionDescriptor[] = [
+  {
+    id: COLLECTION_CARD_ACTIONS.open,
+    labelKey: 'collections.collections-grid.menu-open',
+    label: 'Open',
+    icon: 'view',
+    order: 10,
+  },
+  {
+    id: COLLECTION_CARD_ACTIONS.permissions,
+    labelKey: 'collections.collections-grid.menu-permissions',
+    label: 'Permissions',
+    icon: 'users',
+    order: 20,
+  },
+  {
+    id: COLLECTION_CARD_ACTIONS.history,
+    labelKey: 'collections.collections-grid.menu-history',
+    label: 'History',
+    icon: 'restore',
+    order: 30,
+  },
+  {
+    id: COLLECTION_CARD_ACTIONS.delete,
+    labelKey: 'collections.collections-grid.menu-delete',
+    label: 'Delete collection',
+    icon: 'trash',
+    order: 40,
+  },
+];
+
 /**
  * The header's targets are in the trash: the one target (`app.rules.isTrashed`), or every one of
  * several (`app.rules.isTrashedSelection`, which reads the documents the Trash page publishes as

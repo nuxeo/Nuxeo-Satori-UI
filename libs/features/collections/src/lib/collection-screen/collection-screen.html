@@ -1,0 +1,70 @@
+<ng-template #headerTitle>
+  <lib-back-title [title]="title()" [backLabel]="backLabel()" (back)="goBack()" />
+</ng-template>
+
+<!-- Add permission is the primary action of the Permissions screen, in the header where the design
+     puts it; the panel's own New (local) opens the same editor. -->
+<ng-template #headerActions>
+  @if (kind() === 'permissions' && collection()) {
+    <button mat-flat-button type="button" (click)="addRequests.set(addRequests() + 1)">
+      {{ 'collections.collection-screen.add-permission' | translate }}
+    </button>
+  }
+</ng-template>
+
+<lib-page-intro [subtitle]="collection()?.title ?? ''" />
+
+<div class="body">
+  @if (error(); as status) {
+    <nxs-error-state
+      [status]="status"
+      [heading]="'collections.collection-detail.the-collection-could-not-be-loaded' | translate"
+      retryable
+      [retryHandler]="reload"
+    />
+  } @else if (collection(); as current) {
+    @if (kind() === 'history') {
+      <!-- The history draws its own cards: the filters, then the table. -->
+      <nxs-document-history
+        class="history"
+        variant="screen"
+        [documentUid]="current.uid"
+        [headingLevel]="2"
+      />
+    } @else {
+      <div class="card">
+        <!-- Local and inherited entries: the nxs- panel, by its registered ID so a customer library
+             can re-register a replacement. -->
+        <lib-extension-outlet
+          #permissionsOutlet
+          [componentId]="permissionsPanelId"
+          [componentInputs]="{
+            documentId: current.uid,
+            permissionsChanged: reload,
+            variant: 'screen',
+            addRequest: addRequests(),
+          }"
+        />
+        @if (permissionsOutlet.unresolved()) {
+          <nxs-permissions-panel
+            variant="screen"
+            [addRequest]="addRequests()"
+            [documentId]="current.uid"
+            [permissionsChanged]="reload"
+          />
+        }
+        <lib-external-shares
+          [headingLevel]="2"
+          [document]="current"
+          [note]="'collections.collection-screen.external-note' | translate"
+          [emptyText]="'collections.collection-screen.external-empty' | translate"
+          (changed)="load()"
+        />
+      </div>
+    }
+  } @else {
+    <div class="loading">
+      <nxs-spinner [label]="'collections.collection-screen.loading' | translate" />
+    </div>
+  }
+</div>

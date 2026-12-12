@@ -342,25 +342,27 @@ that is not `true` or `false` is ignored, and a later fragment's value wins.
 
 ## 2. Slots
 
-A slot is a named, ordered list of descriptors. Fourteen exist for Beta, of which eight
+A slot is a named, ordered list of descriptors. Sixteen exist for Beta, of which ten
 carry packaged entries.
 
-| Slot               | What it addresses                                                    | Status in Beta                                     |
-| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------- |
-| `navbar`           | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
-| `bulk-actions`     | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
-| `sidebar`          | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
-| `routes`           | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
-| `toolbar`          | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
-| `contextMenu`      | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
-| `rowActions`       | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
-| `headerActions`    | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
-| `tabs`             | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
-| `documentList`     | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
-| `documentView`     | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
-| `documentMetadata` | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
-| `documentEdit`     | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
-| `documentCreate`   | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
+| Slot                   | What it addresses                                                    | Status in Beta                                     |
+| ---------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
+| `navbar`               | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
+| `bulk-actions`         | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
+| `collection-actions`   | The collection page's header actions                                 | **Populated** — 9 packaged actions, section 5a     |
+| `collection-card-menu` | The menu on each collection card                                     | **Populated** — 4 packaged actions, section 5a     |
+| `sidebar`              | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
+| `routes`               | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
+| `toolbar`              | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
+| `contextMenu`          | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
+| `rowActions`           | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
+| `headerActions`        | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
+| `tabs`                 | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
+| `documentList`         | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
+| `documentView`         | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
+| `documentMetadata`     | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
+| `documentEdit`         | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
+| `documentCreate`       | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
 
 Read the three states precisely, because they are different promises:
 
@@ -970,6 +972,38 @@ registration order. Prefer it over this paragraph if the two ever disagree.
 
 ---
 
+## 5a. `collection-actions` and `collection-card-menu` — the Collections pages
+
+Registered by `PACKAGED_COLLECTION_ACTIONS` and `PACKAGED_COLLECTION_CARD_ACTIONS` in
+`libs/shared/extensions/src/lib/packaged-actions.ts`. The first is the action bar in the header of a
+collection page; the second is the 3-dot menu on each card of the Collections landing, resolved per
+collection with that collection as `document`.
+
+| ID                                   | Label                           | Icon          | Order | Placed          |
+| ------------------------------------ | ------------------------------- | ------------- | ----- | --------------- |
+| `app.collectionActions.edit`         | Edit collection                 | `pencil`      | 10    | row             |
+| `app.collectionActions.notify`       | Notify me about this collection | `bell`        | 20    | row             |
+| `app.collectionActions.details`      | Show details                    | `thumbnails`  | 30    | row             |
+| `app.collectionActions.permissions`  | Permissions                     | `users`       | 40    | behind More     |
+| `app.collectionActions.history`      | History                         | `restore`     | 50    | behind More     |
+| `app.collectionActions.lock`         | Lock                            | `lock`        | 60    | behind More     |
+| `app.collectionActions.export`       | Export                          | `file_export` | 70    | behind More     |
+| `app.collectionActions.delete`       | Delete collection               | `trash`       | 80    | behind More     |
+| `app.collectionActions.openLocation` | Open original location          | none          | 90    | one file ticked |
+| `app.collectionCardMenu.open`        | Open                            | `view`        | 10    | card menu       |
+| `app.collectionCardMenu.permissions` | Permissions                     | `users`       | 20    | card menu       |
+| `app.collectionCardMenu.history`     | History                         | `restore`     | 30    | card menu       |
+| `app.collectionCardMenu.delete`      | Delete collection               | `trash`       | 40    | card menu       |
+
+None carries a `rule`: whether the person may edit or delete a collection, and whether it can be
+locked, are read from the collection's own permissions by the page after the slot resolves, so an
+entry the person may not use is not offered. **Nuxeo decides whether the operation succeeds.**
+Notify me, Lock and Show details swap their text and icon with the collection's state, so a
+relabelling in a manifest reaches the default state only. A descriptor a manifest adds is offered
+and runs the handler registered for its id through `ExtensionActionRegistry`.
+
+---
+
 ## 6. `sidebar` — drawer components
 
 Two mechanisms share this name, and the distinction matters.
@@ -1055,7 +1089,7 @@ Packages access, leave it out and every ID still resolves, on Material.
 | `nxs.primitives.richTooltip` | `heading`, `content`, `triggerLabel`, `icon`                                                                                 | `NxsRichTooltipComponent`     | `sat-rich-tooltip`                                       |
 | `nxs.primitives.errorState`  | `status`, `heading`, `headingLevel`, `retryable`, `retryHandler`                                                             | `NxsErrorStateComponent`      | `sat-401-error-state` … `sat-500-error-state`            |
 | `nxs.primitives.tabs`        | `tabs`, `label`, `selectedIndex`, `body`, `selectHandler`                                                                    | `NxsTabsComponent`            | `sat-navigation-tabs`                                    |
-| `nxs.primitives.actionBar`   | `actions`, `label`, `moreLabel`, `actionHandler`                                                                             | `NxsDocumentToolbarComponent` | Satori's action-bar button, `button[satActionBarButton]` |
+| `nxs.primitives.actionBar`   | `actions`, `label`, `moreLabel`, `actionHandler`, `targetName`                                                               | `NxsDocumentToolbarComponent` | Satori's action-bar button, `button[satActionBarButton]` |
 | `nxs.primitives.card`        | `heading`, `subheading`, `selected`, `selectionLabel`, `selectionHandler`, `openHandler`, `media`, `headerAction`, `actions` | `NxsCardComponent`            | `sat-interactive-card`                                   |
 | `nxs.primitives.emptyState`  | `heading`, `headingLevel`, `message`, `icon`, `actions`                                                                      | `NxsEmptyStateComponent`      | `sat-empty-state`                                        |
 | `nxs.primitives.upload`      | `label`, `buttonLabel`, `multiple`, `accept`, `disabled`, `filesHandler`                                                     | `NxsDropzoneComponent`        | `sat-upload-field`                                       |
@@ -2088,6 +2122,27 @@ is gated on targets that are not trashed and drops out:
 | Delete                                                                                                                           | hidden       | the target is in the trash already; Delete permanently is the Trash's delete                                                       |
 | Download zip, Compare, Export                                                                                                    | hidden       | as Download, which was already "not trashed"                                                                                       |
 | Preview, Download, Start Process, Favourite, Edit, Rename, Lock, Unlock, Manage Versions, Permissions, Share, Publish, Notify Me | hidden       | already `app.rules.isNotTrashed` (NXSAT-882)                                                                                       |
+
+**The target's name in the labels** (NXSAT-879). With an active row and nothing checked, both pages
+pass the row's name (its title, else its path, else its UID, as the list names it —
+`nxsDocumentName`) as the bar's `targetName`, and each inline button's accessible name ends with
+it: `Copy link “Product imagery”`, `Restore “Report 2.pdf”`. With any row checked — one or several —
+`targetName` is blank and the names are plain. This follows the prototype, which appends the active
+row's name to the `aria-label` of the buttons in the header row and nowhere else. So the name is in
+the inline buttons' accessible names only: the visible text, the tooltips, the More actions button
+and the menu items stay plain. The bar words it, not the page, through one translation key,
+`satori-components.document-toolbar.target-label` (`{{ label }} “{{ name }}”`), with
+`nxsToolbarActionTargetLabel`; what an entry's tooltip adds follows it (an inline Unlock would read
+`Unlock “Q3”. Locked by Jane`). An action bar registered in place of ours receives `targetName`
+only if it declares the input — the outlet ignores one it does not — and `nxsActionBarView` builds
+the names for it.
+
+What this does **not** cover: in the packaged header the inline buttons are Copy link, Add to
+collection, Preview, Show details and, in the Trash, Restore. Move, Copy, Delete, Delete
+permanently, Rename and Lock are `overflow: true`, so they are More actions menu entries and are not
+named after the target — the actions where an ambiguous target costs most. Whether the menu entries
+should name it too is an **open design question**, left as the prototype has it until it is
+decided.
 
 Restore runs `Document.Untrash` and shows the UX guide's snackbar — `Restored “name” to its original
 location.` or `N items restored to their original locations.` — with Undo, which runs `Document.Trash`
