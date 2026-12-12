@@ -13,8 +13,9 @@ import { VIEWER_PDF_MAX_CANVAS_PIXELS } from './viewer-pdf';
 import { ViewerPageThumbnailComponent } from './viewer-page-thumbnail.component';
 
 /**
- * pdf.js, replaced: a Letter-sized document of `pages` pages whose loading can be made to fail or
- * wait, and whose page drawings are recorded and can be held so a cancellation can be seen.
+ * pdf.js, replaced: a document of `pages` pages, Letter-sized unless `size` says otherwise, whose
+ * loading can be made to fail or wait, whose page drawings are recorded and can be held so a
+ * cancellation can be seen, and whose text layers are recorded.
  */
 const pdfjs = vi.hoisted(() => {
   class PasswordException extends Error {}
@@ -26,9 +27,16 @@ const pdfjs = vi.hoisted(() => {
     rotation: number;
     cancelled: boolean;
   }
+  interface Text {
+    page: number;
+    container: HTMLElement;
+    cancelled: boolean;
+    updates: number;
+  }
   const state = {
     pages: 3,
     size: [612, 792] as [number, number],
+    texts: [] as Text[],
     pendingFail: null as null | ((error: Error) => void),
     fail: null as Error | null,
     hold: false,
@@ -40,11 +48,19 @@ const pdfjs = vi.hoisted(() => {
   };
   const page = (n: number) => ({
     rotate: 0,
+    pageNumber: n,
     getViewport: ({ scale, rotation = 0 }: { scale: number; rotation?: number }) => {
       const sideways = rotation % 180 !== 0;
       const [w, h] = state.size;
-      return { width: (sideways ? h : w) * scale, height: (sideways ? w : h) * scale };
+      return {
+        width: (sideways ? h : w) * scale,
+        height: (sideways ? w : h) * scale,
+        scale,
+        rotation,
+        userUnit: 1,
+      };
     },
+    streamTextContent: () => ({ page: n }),
     render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
       const drawing: Drawing = {
         page: n,
@@ -88,10 +104,38 @@ const pdfjs = vi.hoisted(() => {
       },
     };
   };
+  /** Lays out the page's text as a span, as pdf.js does; `cancel` and `update` are recorded. */
+  class TextLayer {
+    private readonly text: Text;
+    constructor({
+      textContentSource,
+      container,
+    }: {
+      textContentSource: { page: number };
+      container: HTMLElement;
+    }) {
+      this.text = { page: textContentSource.page, container, cancelled: false, updates: 0 };
+      state.texts.push(this.text);
+    }
+    render(): Promise<void> {
+      const span = document.createElement('span');
+      span.textContent = `Text of page ${this.text.page}`;
+      this.text.container.append(span);
+      return Promise.resolve();
+    }
+    update({ viewport }: { viewport: { rotation: number } }): void {
+      this.text.updates += 1;
+      this.text.container.dataset['mainRotation'] = String(viewport.rotation);
+    }
+    cancel(): void {
+      this.text.cancelled = true;
+    }
+  }
   return {
     state,
     module: {
       getDocument,
+      TextLayer,
       GlobalWorkerOptions: { workerSrc: '' },
       PasswordException,
       InvalidPDFException,
@@ -176,6 +220,7 @@ describe('ViewerFileStageComponent', () => {
     Object.assign(pdfjs.state, {
       pages: 3,
       size: [612, 792],
+      texts: [],
       pendingFail: null,
       fail: null,
       hold: false,
@@ -399,6 +444,49 @@ describe('ViewerFileStageComponent', () => {
       // Fitted into the 80 x 104 sheet: a Letter page at 80/816.
       expect(Math.round(drawingsOf(3).find((d) => d.width < 200)!.width)).toBe(80);
       expect(detail.fetchBlob).toHaveBeenCalledTimes(1);
+    });
+
+    it('names each page for assistive technology as a group that holds its text', async () => {
+      await render(doc('application/pdf'));
+
+      expect(pages().map((page) => page.getAttribute('role'))).toEqual(['group', 'group', 'group']);
+      expect(pages()[2].getAttribute('aria-label')).toBe('Page 3 of 3');
+      expect(pages()[2].textContent).toContain('Text of page 3');
+      const layer = pages()[0].querySelector<HTMLElement>('.lib-viewer-pdf-canvas__text')!;
+      expect(layer.style.getPropertyValue('--total-scale-factor')).toBe(String(96 / 72));
+      // The Pages column's thumbnails are decorative: no text there.
+      expect(pdfjs.state.texts.map((text) => text.page)).toEqual([1, 2, 3]);
+    });
+
+    it('moves the text with a zoom or turn, without laying it out again', async () => {
+      await render(doc('application/pdf'));
+      setStage(200, [[1, 90]]);
+      await settle();
+
+      const [first] = pdfjs.state.texts;
+      expect(pdfjs.state.texts).toHaveLength(3);
+      expect(first.updates).toBeGreaterThan(0);
+      expect(first.container.style.getPropertyValue('--total-scale-factor')).toBe(
+        String((2 * 96) / 72),
+      );
+      expect(first.container.dataset['mainRotation']).toBe('90');
+    });
+
+    it('lays the text out only near the screen, and drops it with the canvas', async () => {
+      const observed = observeIntersections();
+      await render(doc('application/pdf'));
+      expect(pdfjs.state.texts).toEqual([]);
+      const firstPage = observerOf(observed, '[data-nxs-viewer-page="1"]').report;
+
+      firstPage([{ isIntersecting: true }]);
+      await settle();
+      expect(pages()[0].textContent).toContain('Text of page 1');
+      expect(pdfjs.state.texts.map((text) => text.page)).toEqual([1]);
+
+      firstPage([{ isIntersecting: false }]);
+      await settle();
+      expect(pdfjs.state.texts[0].cancelled).toBe(true);
+      expect(pages()[0].querySelector('.lib-viewer-pdf-canvas__text')).toBeNull();
     });
 
     it.each([

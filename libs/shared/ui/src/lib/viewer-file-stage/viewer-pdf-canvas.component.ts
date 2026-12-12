@@ -3,14 +3,17 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  ViewEncapsulation,
   afterNextRender,
+  booleanAttribute,
   effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 
-import type { ViewerPdf, ViewerPdfDrawing } from './viewer-pdf';
+import type { ViewerPdf, ViewerPdfDrawing, ViewerPdfText } from './viewer-pdf';
 import { scrollContainerOf } from './viewer-scroll-container';
 
 /** How far outside the scrollport a page is drawn ahead of being scrolled to: one screen each way. */
@@ -26,7 +29,12 @@ const AHEAD = '100% 0px';
  * Pages column), found once it is in the page: against the browser window, the margin would end
  * at the container's clipping edge, and a page would be drawn only once visible.
  *
- * Internal to the file stage: the stage draws its pages with it, the thumbnail its sheet.
+ * With `text`, the page's text is laid over the canvas, as long as the canvas is: transparent,
+ * selectable, and what a screen reader reads.
+ *
+ * Internal to the file stage: the stage draws its pages with it, the thumbnail its sheet. Its
+ * styles are global, under its own class: pdf.js creates the canvas and the text's elements, so
+ * emulated encapsulation would not reach them.
  */
 @Component({
   selector: 'lib-viewer-pdf-canvas',
@@ -34,6 +42,7 @@ const AHEAD = '100% 0px';
   templateUrl: './viewer-pdf-canvas.component.html',
   styleUrl: './viewer-pdf-canvas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
   host: { class: 'lib-viewer-pdf-canvas' },
 })
 export class ViewerPdfCanvasComponent {
@@ -47,10 +56,14 @@ export class ViewerPdfCanvasComponent {
   readonly scale = input.required<number>();
   /** The clockwise turn on top of the PDF's own, in degrees. */
   readonly rotation = input(0);
+  /** Whether to lay the page's text over it, for selection and screen readers. */
+  readonly text = input(false, { transform: booleanAttribute });
 
   /** Whether the element is on or near the screen. Without IntersectionObserver, always. */
   private readonly near = signal(typeof IntersectionObserver === 'undefined');
   private drawing: ViewerPdfDrawing | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private layer: { readonly element: HTMLElement; readonly text: ViewerPdfText } | null = null;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -65,7 +78,10 @@ export class ViewerPdfCanvasComponent {
         destroyRef.onDestroy(() => observer.disconnect());
       });
     }
-    destroyRef.onDestroy(() => this.drawing?.cancel());
+    destroyRef.onDestroy(() => {
+      this.drawing?.cancel();
+      this.layer?.text.cancel();
+    });
 
     effect(() => {
       const pdf = this.pdf();
@@ -75,21 +91,45 @@ export class ViewerPdfCanvasComponent {
       this.drawing?.cancel();
       this.drawing = null;
       if (!this.near()) {
-        this.host.replaceChildren();
+        this.canvas?.remove();
+        this.canvas = null;
         return;
       }
       const drawing = pdf.draw(page, scale, rotation, globalThis.devicePixelRatio || 1);
       this.drawing = drawing;
       void drawing.done.then((canvas) => {
         if (!canvas || this.drawing !== drawing) return;
-        // Created here, so the component's styles do not reach it: drawn at device resolution,
-        // shown at this element's CSS size.
-        canvas.style.display = 'block';
-        canvas.style.inlineSize = '100%';
-        canvas.style.blockSize = '100%';
-        canvas.style.objectFit = 'contain';
-        this.host.replaceChildren(canvas);
+        canvas.className = 'lib-viewer-pdf-canvas__sheet';
+        if (this.canvas) this.canvas.replaceWith(canvas);
+        else this.host.prepend(canvas);
+        this.canvas = canvas;
       });
     });
+
+    // The text is laid out once per page while near; a zoom or turn only moves it.
+    effect(() => {
+      const pdf = this.pdf();
+      const page = this.page();
+      const wanted = this.text() && this.near();
+      untracked(() => {
+        this.dropText();
+        if (!wanted) return;
+        const element = document.createElement('div');
+        element.className = 'lib-viewer-pdf-canvas__text';
+        this.host.append(element);
+        this.layer = { element, text: pdf.text(page, element, this.scale(), this.rotation()) };
+      });
+    });
+    effect(() => {
+      const scale = this.scale();
+      const rotation = this.rotation();
+      untracked(() => this.layer?.text.update(scale, rotation));
+    });
+  }
+
+  private dropText(): void {
+    this.layer?.text.cancel();
+    this.layer?.element.remove();
+    this.layer = null;
   }
 }

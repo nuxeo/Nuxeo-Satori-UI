@@ -1,6 +1,8 @@
 import { InjectionToken } from '@angular/core';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 
+type PdfJs = typeof import('pdfjs-dist');
+
 /**
  * Where the app serves pdf.js's worker and data files, relative to the document's base URL: the
  * build copies `node_modules/pdfjs-dist` `build/pdf.worker.min.mjs`, `standard_fonts/`, `cmaps/`,
@@ -29,6 +31,19 @@ export interface ViewerPdfDrawing {
   readonly done: Promise<HTMLCanvasElement | null>;
   cancel(): void;
 }
+
+/**
+ * One page's text being laid out over its canvas: `done` settles `true` once laid out, `false`
+ * when cancelled, the page has no text layer or the document is closed. `update` follows a new
+ * zoom or turn without laying the text out again.
+ */
+export interface ViewerPdfText {
+  readonly done: Promise<boolean>;
+  update(scale: number, rotation: number): void;
+  cancel(): void;
+}
+
+const NOTHING = (): void => undefined;
 
 /** CSS pixels per PDF point: a PDF point is 1/72 inch, a CSS pixel 1/96. */
 export const VIEWER_PDF_CSS_SCALE = 96 / 72;
@@ -67,6 +82,7 @@ export class ViewerPdf implements ViewerFilePdf {
   private destroyed = false;
 
   private constructor(
+    private readonly pdfjs: PdfJs,
     private readonly proxy: PDFDocumentProxy,
     private readonly pages: readonly PDFPageProxy[],
     /** Each page's size, by page from 1 at index 0. */
@@ -120,7 +136,7 @@ export class ViewerPdf implements ViewerFilePdf {
           return { width, height };
         });
         signal?.throwIfAborted();
-        return new ViewerPdf(proxy, pages, sizes);
+        return new ViewerPdf(pdfjs, proxy, pages, sizes);
       } catch (error) {
         void proxy.loadingTask.destroy();
         throw error;
@@ -139,7 +155,7 @@ export class ViewerPdf implements ViewerFilePdf {
   draw(page: number, scale: number, rotation: number, outputScale: number): ViewerPdfDrawing {
     const proxy = this.pages[page - 1];
     if (!proxy || this.destroyed) return { done: Promise.resolve(null), cancel: () => undefined };
-    const turn = (((proxy.rotate + rotation) % 360) + 360) % 360;
+    const turn = turnOf(proxy, rotation);
     const css = proxy.getViewport({ scale: scale * VIEWER_PDF_CSS_SCALE, rotation: turn });
     const fit = Math.sqrt(VIEWER_PDF_MAX_CANVAS_PIXELS / Math.max(1, css.width * css.height));
     // The cap is the last word: a huge page at a high zoom is drawn below 0.1 device pixels per
@@ -163,6 +179,43 @@ export class ViewerPdf implements ViewerFilePdf {
     };
   }
 
+  /**
+   * Lays out `page`'s text in `container`, transparent but selectable and read by screen readers,
+   * over the canvas drawn at the same `scale` and `rotation`. The container is sized and turned
+   * like the page (pdf.js's own layout: percentages of the page, sizes from
+   * `--total-scale-factor`), so a zoom or turn only needs `update`.
+   */
+  text(page: number, container: HTMLElement, scale: number, rotation: number): ViewerPdfText {
+    const proxy = this.pages[page - 1];
+    if (!proxy || this.destroyed) {
+      return { done: Promise.resolve(false), update: NOTHING, cancel: NOTHING };
+    }
+    const viewportOf = (at: number, turn: number) => {
+      const viewport = proxy.getViewport({
+        scale: at * VIEWER_PDF_CSS_SCALE,
+        rotation: turnOf(proxy, turn),
+      });
+      scaleLayer(container, viewport);
+      return viewport;
+    };
+    const layer = new this.pdfjs.TextLayer({
+      textContentSource: proxy.streamTextContent({
+        includeMarkedContent: true,
+        disableNormalization: true,
+      }),
+      container,
+      viewport: viewportOf(scale, rotation),
+    });
+    return {
+      done: layer.render().then(
+        () => true,
+        () => false,
+      ),
+      update: (at, turn) => layer.update({ viewport: viewportOf(at, turn) }),
+      cancel: () => layer.cancel(),
+    };
+  }
+
   /** Closes the document and stops its worker work. Safe to call twice. */
   destroy(): void {
     if (this.destroyed) return;
@@ -170,6 +223,22 @@ export class ViewerPdf implements ViewerFilePdf {
     // pdf.js closes a document through the task that opened it.
     void this.proxy.loadingTask.destroy();
   }
+}
+
+/** A page's turn: the PDF's own, then `rotation` degrees clockwise, from 0 to 270. */
+function turnOf(proxy: PDFPageProxy, rotation: number): number {
+  return (((proxy.rotate + rotation) % 360) + 360) % 360;
+}
+
+/** What pdf.js's text layer sizes its text and itself from, as its own viewer sets it. */
+function scaleLayer(
+  container: HTMLElement,
+  viewport: ReturnType<PDFPageProxy['getViewport']>,
+): void {
+  container.style.setProperty(
+    '--total-scale-factor',
+    String(viewport.scale * (viewport.userUnit || 1)),
+  );
 }
 
 /** The opened PDF behind a layout's `pdf`, or `null` for anything else. */

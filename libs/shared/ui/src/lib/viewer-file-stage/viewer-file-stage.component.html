@@ -7,7 +7,7 @@
     @for (box of pages(); track box.page) {
       <div
         class="lib-viewer-file-stage__page"
-        role="img"
+        role="group"
         [attr.data-nxs-viewer-page]="box.page"
         [attr.aria-label]="
           'shared-ui.viewer-file-stage.page' | translate: { page: box.page, count: pages().length }
@@ -20,6 +20,7 @@
           [page]="box.page"
           [scale]="stage().zoom / 100"
           [rotation]="box.rotation"
+          text
         />
       </div>
     }
