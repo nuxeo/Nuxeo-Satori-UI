@@ -2960,6 +2960,15 @@
       "rotate-selected-page": "Rotate the selected page",
       "full-screen": "Full screen",
       "exit-full-screen": "Exit full screen"
+    },
+    "viewer-title-bar": {
+      "location": "File location",
+      "show-hidden-levels": "Show hidden levels",
+      "previous-file": "Previous file",
+      "next-file": "Next file",
+      "untitled": "Document preview",
+      "actions": "Viewer actions",
+      "close": "Close preview"
     }
   },
   "search": {
