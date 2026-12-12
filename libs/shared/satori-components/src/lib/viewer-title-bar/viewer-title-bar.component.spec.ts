@@ -33,7 +33,7 @@ const ACTIONS: readonly NxsToolbarAction[] = [
   { id: 'viewer.delete', label: 'Delete', icon: 'delete', overflow: true, group: 'remove' },
 ];
 
-const NARROW_HIDDEN = ['viewer.fullscreen', 'viewer.print'];
+const NARROW_OVERFLOW = ['viewer.fullscreen', 'viewer.copy-link', 'viewer.print'];
 
 @Component({
   standalone: true,
@@ -48,7 +48,7 @@ const NARROW_HIDDEN = ['viewer.fullscreen', 'viewer.print'];
         [canPrevious]="canPrevious()"
         [canNext]="canNext()"
         [actions]="actions()"
-        [hiddenWhenNarrow]="hiddenWhenNarrow()"
+        [overflowWhenNarrow]="overflowWhenNarrow()"
         [label]="label()"
         (previousFile)="previous = previous + 1"
         (nextFile)="next = next + 1"
@@ -66,7 +66,7 @@ class HostComponent {
   readonly canPrevious = signal(true);
   readonly canNext = signal(true);
   readonly actions = signal<readonly NxsToolbarAction[]>(ACTIONS);
-  readonly hiddenWhenNarrow = signal<readonly string[]>(NARROW_HIDDEN);
+  readonly overflowWhenNarrow = signal<readonly string[]>(NARROW_OVERFLOW);
   readonly label = signal('');
   readonly chosen: NxsToolbarAction[] = [];
   previous = 0;
@@ -413,33 +413,58 @@ describe('NxsViewerTitleBarComponent', () => {
       expect(q('nav')).toBeNull();
     });
 
-    it('takes the listed actions out of the row, leaving no divider without a neighbour', async () => {
+    it('moves the listed actions from the row into the menu, and draws no divider in the row', async () => {
       await widthIs(375);
+      expect(actionsRow()).toEqual(['Download', 'Properties', 'More actions', 'Close preview']);
+      expect(action('viewer.fullscreen')).toBeNull();
+      expect(action('viewer.copy-link')).toBeNull();
+      expect(action('viewer.print')).toBeNull();
+    });
+
+    it('keeps every moved action reachable from More actions, first, with the menu’s dividers', async () => {
+      await widthIs(375);
+      q<HTMLButtonElement>('.nxs-document-toolbar__more')!.click();
+      await render();
+      const items = [...document.querySelectorAll('.nxs-document-toolbar__menu [role="menuitem"]')];
+      expect(items.map((item) => item.getAttribute('data-action-id'))).toEqual([
+        'viewer.fullscreen',
+        'viewer.copy-link',
+        'viewer.print',
+        'viewer.move',
+        'viewer.delete',
+      ]);
+      // screen | file | edit | remove: the moved entries keep their groups in the menu.
+      expect(document.querySelectorAll('.nxs-document-toolbar__menu-divider')).toHaveLength(3);
+      (items[1] as HTMLButtonElement).click();
+      expect(host.chosen.at(-1)?.id).toBe('viewer.copy-link');
+    });
+
+    it('moves only what the host lists', async () => {
+      host.overflowWhenNarrow.set([]);
+      await widthIs(375);
+      expect(action('viewer.fullscreen')).not.toBeNull();
+      expect(action('viewer.print')).not.toBeNull();
+      host.overflowWhenNarrow.set(['viewer.unknown']);
+      await render();
       expect(actionsRow()).toEqual([
+        'Full screen',
         'Copy link',
         'Download',
-        '|',
+        'Print',
         'Properties',
         'More actions',
         'Close preview',
       ]);
-      expect(action('viewer.fullscreen')).toBeNull();
-      expect(action('viewer.print')).toBeNull();
     });
 
-    it('keeps Copy link, which the More actions menu does not hold', async () => {
+    it('gives the file-type icon’s room to the name at 360px or narrower', async () => {
       await widthIs(375);
-      expect(action('viewer.copy-link')).not.toBeNull();
-    });
-
-    it('hides only what the host lists', async () => {
-      host.hiddenWhenNarrow.set([]);
-      await widthIs(375);
-      expect(action('viewer.fullscreen')).not.toBeNull();
-      expect(action('viewer.print')).not.toBeNull();
-      host.hiddenWhenNarrow.set(['viewer.unknown']);
-      await render();
-      expect(actionsRow()).toHaveLength(9);
+      expect(q('nxs-doc-type-icon')).not.toBeNull();
+      await widthIs(360);
+      expect(bar().classList).toContain('nxs-viewer-title-bar--compact');
+      expect(q('nxs-doc-type-icon')).toBeNull();
+      await widthIs(720);
+      expect(q('nxs-doc-type-icon')).not.toBeNull();
     });
 
     it('keeps the title, Previous, Next and Close preview', async () => {

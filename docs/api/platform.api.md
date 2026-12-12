@@ -754,6 +754,7 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
 interface NxsBreadcrumbsInputs {
     readonly items: InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: InputSignal<string>;
+    readonly moreLabel: InputSignal<string>;
     }
 }
 class NxsCardComponent implements NxsCardInputs {
@@ -3989,13 +3990,14 @@ class NxsViewerTitleBarComponent {
     readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly canNext: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly actions: import("@angular/core").InputSignal<readonly NxsToolbarAction[]>;
-    readonly hiddenWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
+    readonly overflowWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly previousFile: import("@angular/core").OutputEmitterRef<void>;
     readonly nextFile: import("@angular/core").OutputEmitterRef<void>;
     readonly selected: import("@angular/core").OutputEmitterRef<NxsToolbarAction>;
     readonly closePreview: import("@angular/core").OutputEmitterRef<void>;
     protected readonly narrow: import("@angular/core").WritableSignal<boolean>;
+    protected readonly compact: import("@angular/core").WritableSignal<boolean>;
     protected readonly crumbs: import("@angular/core").Signal<readonly NxsBreadcrumbItem[]>;
     protected readonly ownName: import("@angular/core").Signal<string>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
@@ -4035,8 +4037,8 @@ class NxsViewerTitleBarComponent {
     "required": false;
     "isSignal": true;
     };
-    "hiddenWhenNarrow": {
-    "alias": "hiddenWhenNarrow";
+    "overflowWhenNarrow": {
+    "alias": "overflowWhenNarrow";
     "required": false;
     "isSignal": true;
     };

@@ -30,6 +30,11 @@ import { nxsVisibleText } from '../visible-text';
  * guide's phone width ("720px or less"), as the viewer controls bar uses.
  */
 const NARROW_MAX_WIDTH = 720;
+/**
+ * The widest the bar is drawn without the file-type icon. Below this the icon's 28px goes to the
+ * name, which would otherwise have next to no room beside Previous, Next and the four actions.
+ */
+const COMPACT_MAX_WIDTH = 360;
 
 /**
  * The full-screen viewer's title bar: where the file is stored, Previous and Next file around the
@@ -44,9 +49,10 @@ const NARROW_MAX_WIDTH = 720;
  *
  * At 720px wide or narrower — the bar's own width, which in the full-screen viewer is the window's —
  * the location is not shown, the title moves to the left and takes the room, and the actions named
- * in `hiddenWhenNarrow` leave the row. They are taken out of the list the toolbar draws rather
- * than hidden with CSS, so the toolbar's group dividers are judged on what is left and none is
- * left behind.
+ * in `overflowWhenNarrow` move from the row into the More actions menu, so every action stays
+ * reachable and the name keeps room on a phone. The row then draws no dividers; the menu keeps its
+ * groups. At 360px or narrower the file-type icon goes too. This is done on the list the toolbar
+ * draws rather than with CSS, so the toolbar's dividers are judged on what is left.
  */
 @Component({
   selector: 'nxs-viewer-title-bar',
@@ -66,6 +72,7 @@ const NARROW_MAX_WIDTH = 720;
   host: {
     class: 'nxs-viewer-title-bar',
     '[class.nxs-viewer-title-bar--narrow]': 'narrow()',
+    '[class.nxs-viewer-title-bar--compact]': 'compact()',
   },
 })
 export class NxsViewerTitleBarComponent {
@@ -92,10 +99,10 @@ export class NxsViewerTitleBarComponent {
    */
   readonly actions = input<readonly NxsToolbarAction[]>([]);
   /**
-   * The IDs of the actions that leave the row at 720px wide or narrower, such as Full screen and
-   * Print. An ID that is not in `actions` does nothing.
+   * The IDs of the actions that move from the row into the More actions menu at 720px wide or
+   * narrower, such as Full screen, Copy link and Print. An ID that is not in `actions` does nothing.
    */
-  readonly hiddenWhenNarrow = input<readonly string[]>([]);
+  readonly overflowWhenNarrow = input<readonly string[]>([]);
   /** The actions group's accessible name, already translated. Blank names it "Viewer actions". */
   readonly label = input('');
 
@@ -112,6 +119,8 @@ export class NxsViewerTitleBarComponent {
   private readonly destroyRef = inject(DestroyRef);
   /** Whether the bar is in its narrow layout, from its own width. */
   protected readonly narrow = signal(false);
+  /** Whether the bar is so narrow that the file-type icon gives its room to the name. */
+  protected readonly compact = signal(false);
 
   protected readonly crumbs = computed<readonly NxsBreadcrumbItem[]>(() =>
     this.location()
@@ -121,12 +130,19 @@ export class NxsViewerTitleBarComponent {
   );
   protected readonly ownName = computed(() => nxsVisibleText(this.name()));
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
-  /** The actions the toolbar draws: all of them, or, when narrow, those not hidden then. */
-  protected readonly shownActions = computed(() => {
+  /**
+   * The actions the toolbar draws: as given, or, when narrow, with the listed ones moved into the
+   * More actions menu and the row's entries ungrouped, so the row draws no dividers.
+   */
+  protected readonly shownActions = computed<readonly NxsToolbarAction[]>(() => {
     const actions = this.actions();
     if (!this.narrow()) return actions;
-    const hidden = new Set(this.hiddenWhenNarrow());
-    return actions.filter((action) => !hidden.has(action.id));
+    const moved = new Set(this.overflowWhenNarrow());
+    return actions.map((action) => {
+      if (moved.has(action.id)) return { ...action, overflow: true };
+      if (action.overflow) return action;
+      return { ...action, group: undefined };
+    });
   });
 
   constructor() {
@@ -134,7 +150,10 @@ export class NxsViewerTitleBarComponent {
     // given; in the full-screen viewer that box is the window, as the prototype's media query is.
     afterNextRender(() => {
       const element = this.host.nativeElement;
-      const update = (width: number) => this.narrow.set(width > 0 && width <= NARROW_MAX_WIDTH);
+      const update = (width: number) => {
+        this.narrow.set(width > 0 && width <= NARROW_MAX_WIDTH);
+        this.compact.set(width > 0 && width <= COMPACT_MAX_WIDTH);
+      };
       update(element.getBoundingClientRect().width);
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver((entries) =>

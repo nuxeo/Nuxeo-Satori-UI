@@ -27,7 +27,9 @@
     >
       <mat-icon aria-hidden="true" svgIcon="chevron_left" />
     </button>
-    <nxs-doc-type-icon class="nxs-viewer-title-bar__type" [type]="docType()" />
+    @if (!compact()) {
+      <nxs-doc-type-icon class="nxs-viewer-title-bar__type" [type]="docType()" />
+    }
     <h2 class="nxs-viewer-title-bar__name" [attr.title]="ownName() || null">
       {{ ownName() || ('satori-components.viewer-title-bar.untitled' | translate) }}
     </h2>

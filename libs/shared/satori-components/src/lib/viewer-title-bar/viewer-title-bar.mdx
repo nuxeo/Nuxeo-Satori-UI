@@ -24,9 +24,12 @@ with [Viewer controls](?path=/docs/media-viewer-controls--overview) under the sa
   so `group` draws the dividers, `pressed` makes Properties a toggle and `overflow` fills the More
   actions menu. Close preview is the bar's own button, after the toolbar.
 - **Narrow windows.** At 720px or narrower the location is not shown, the title moves to the left
-  and takes the room, and the actions listed in `hiddenWhenNarrow` leave the row. They are taken
-  out of the toolbar's list, not hidden with CSS, so the dividers are judged on what is left and
-  none is left without a neighbour.
+  and takes the room, and the actions listed in `overflowWhenNarrow` move from the row into the
+  More actions menu, first, so every action stays reachable and the name keeps room on a phone.
+  The row then draws no dividers; the menu keeps its groups. At 360px or narrower the file-type
+  icon goes too. This is done on the toolbar's list, not with CSS.
+- **Wide windows.** The actions never shrink below their own width: in a tight bar the title gives
+  way and its name is cut short, rather than sliding under them.
 
 ## Demo showcase
 
@@ -48,7 +51,7 @@ export const usageHtml = `<nxs-viewer-title-bar
   [canPrevious]="index() > 0 && !editing()"
   [canNext]="index() < files().length - 1 && !editing()"
   [actions]="actions()"
-  [hiddenWhenNarrow]="['viewer.fullscreen', 'viewer.print']"
+  [overflowWhenNarrow]="['viewer.fullscreen', 'viewer.copyLink', 'viewer.print']"
   (previousFile)="show(index() - 1)"
   (nextFile)="show(index() + 1)"
   (selected)="run($event)"
@@ -87,9 +90,17 @@ given a narrower box elsewhere, such as the 375px story, lays itself out for tha
 
 <Canvas of={ViewerTitleBarStories.PropertiesOpen} />
 
+### A long name at 800px
+
+<Canvas of={ViewerTitleBarStories.LongNameAt800px} />
+
 ### Narrow, 375px
 
 <Canvas of={ViewerTitleBarStories.Narrow375px} />
+
+### Narrow, 320px
+
+<Canvas of={ViewerTitleBarStories.Narrow320px} />
 
 ## UX alignment
 
@@ -152,7 +163,7 @@ Measured against the UX prototype's preview title bar (`styles.css`, `.pv-bar` a
     </tr>
     <tr>
       <td>Narrow (720px or less)</td>
-      <td>one row, gap 8px, padding 0 8px, name 16px, actions gap 0</td>
+      <td>one row, gap 8px, padding 0 8px, name 16px, actions gap 0; title gap 4px; no type icon at 360px or less</td>
       <td>—</td>
     </tr>
   </tbody>
@@ -160,12 +171,14 @@ Measured against the UX prototype's preview title bar (`styles.css`, `.pv-bar` a
 
 ### Differences from the prototype
 
-- **Copy link stays on a narrow window.** The prototype hides it at 720px, but it is not in the
-  More actions menu, so a phone user could not copy the link at all. Full screen and Print still
-  leave the row.
-- **One divider is left on a narrow window.** The prototype also hides the divider between Print
-  and Properties. Here the toolbar draws a divider wherever the group changes, so with Copy link
-  kept there is one between Download and Properties.
+- **Full screen, Copy link and Print move into More actions on a narrow window.** The prototype
+  hides them at 720px, and none is in its More actions menu, so a phone user could not copy the
+  link, print or go full screen at all. Moving them also leaves the name room: with all of them in
+  the row, Previous, Next and the actions take more than a 375px screen before the name gets any.
+- **No divider in the narrow row.** With only Download, Properties and More actions left, the row
+  is drawn without its group dividers; the More actions menu keeps them.
+- **The title's gap is 4px when narrow, and the type icon goes at 360px or less.** The prototype
+  keeps 8px and the icon; at 320px that leaves the name no room.
 - **The actions keep the toolbar's 4px gap when narrow.** The prototype sets the actions' gap to 0;
   that applies here between the toolbar and Close preview, while the toolbar keeps the gap of its
   own buttons.

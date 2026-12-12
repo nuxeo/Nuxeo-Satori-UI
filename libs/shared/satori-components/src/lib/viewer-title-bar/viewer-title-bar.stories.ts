@@ -54,8 +54,45 @@ function viewerActions({
   ];
 }
 
-/** What the prototype hides at 720px or narrower: Full screen and Print. */
-const HIDDEN_WHEN_NARROW = ['viewer.fullscreen', 'viewer.print'];
+/** What moves into More actions at 720px or narrower: Full screen, Copy link and Print. */
+const OVERFLOW_WHEN_NARROW = ['viewer.fullscreen', 'viewer.copyLink', 'viewer.print'];
+
+/** Asserts the name is drawn at least `min` pixels wide and nothing in the bar overlaps it. */
+async function expectNameRoom(canvasElement: HTMLElement, min: number): Promise<void> {
+  const name = canvasElement.querySelector('.nxs-viewer-title-bar__name') as HTMLElement;
+  await waitFor(() => expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(min));
+  const box = name.getBoundingClientRect();
+  const next = canvasElement.querySelector('.nxs-viewer-title-bar__next') as HTMLElement;
+  // The first control drawn in the actions area, not the area's box: a squeezed area keeps its
+  // controls at their size and lets them spill out of it, over the title.
+  const firstAction = canvasElement.querySelector(
+    '.nxs-viewer-title-bar__actions button',
+  ) as HTMLElement;
+  const bar = canvasElement.querySelector('.nxs-viewer-title-bar__bar') as HTMLElement;
+  const barBox = bar.getBoundingClientRect();
+  const lastAction = canvasElement.querySelector('.nxs-viewer-title-bar__close') as HTMLElement;
+  await expect(box.right).toBeLessThanOrEqual(next.getBoundingClientRect().left);
+  await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(
+    firstAction.getBoundingClientRect().left,
+  );
+  await expect(lastAction.getBoundingClientRect().right).toBeLessThanOrEqual(barBox.right);
+}
+
+/** A bar in a box of the given width, for the layouts that follow the bar's own width. */
+function inBox(width: number): Story['render'] {
+  return (args) => ({
+    props: args,
+    template: `<div style="width: ${width}px">
+      <nxs-viewer-title-bar
+        [location]="location" [name]="name" [docType]="docType"
+        [canPrevious]="canPrevious" [canNext]="canNext"
+        [actions]="actions" [overflowWhenNarrow]="overflowWhenNarrow" [label]="label"
+        (previousFile)="previousFile()" (nextFile)="nextFile()"
+        (selected)="selected($event)" (closePreview)="closePreview()"
+      />
+    </div>`,
+  });
+}
 
 /** The names of the buttons in the bar, in reading order. */
 function buttonNames(canvasElement: HTMLElement): string[] {
@@ -79,7 +116,7 @@ const meta: Meta<NxsViewerTitleBarComponent> = {
     canPrevious: true,
     canNext: true,
     actions: viewerActions(),
-    hiddenWhenNarrow: HIDDEN_WHEN_NARROW,
+    overflowWhenNarrow: OVERFLOW_WHEN_NARROW,
     label: '',
     previousFile: fn(),
     nextFile: fn(),
@@ -100,9 +137,10 @@ const meta: Meta<NxsViewerTitleBarComponent> = {
       description:
         'The viewer’s actions, resolved by the host: `group` draws dividers, `pressed` a toggle, `overflow` the More actions menu.',
     },
-    hiddenWhenNarrow: {
+    overflowWhenNarrow: {
       control: 'object',
-      description: 'The IDs of the actions that leave the row at 720px wide or narrower.',
+      description:
+        'The IDs of the actions that move from the row into More actions at 720px wide or narrower.',
     },
     label: {
       control: 'text',
@@ -210,24 +248,31 @@ export const PropertiesOpen: Story = {
 };
 
 /**
- * In a 375px box: one row, no location, the title on the left. Full screen and Print leave the
- * row; Copy link stays, since the More actions menu does not hold it. One divider is left, between
- * Download and Properties.
+ * A long name at 800px, where the bar is wide but tight: the actions keep their width and the name
+ * is cut short before Next file, never under the actions.
+ */
+export const LongNameAt800px: Story = {
+  name: 'Long name at 800px',
+  args: {
+    name: 'Quarterly business review for the marketing and communications department, final.pdf',
+  },
+  render: inBox(800),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('navigation', { name: 'File location' }),
+    ).toBeVisible();
+    await expectNameRoom(canvasElement, 40);
+  },
+};
+
+/**
+ * In a 375px box: one row, no location, the title on the left. Full screen, Copy link and Print
+ * move into More actions, so the row is Download, Properties, More actions and Close preview, with
+ * no divider, and the name keeps room.
  */
 export const Narrow375px: Story = {
   name: 'Narrow 375px',
-  render: (args) => ({
-    props: args,
-    template: `<div style="width: 375px">
-      <nxs-viewer-title-bar
-        [location]="location" [name]="name" [docType]="docType"
-        [canPrevious]="canPrevious" [canNext]="canNext"
-        [actions]="actions" [hiddenWhenNarrow]="hiddenWhenNarrow" [label]="label"
-        (previousFile)="previousFile()" (nextFile)="nextFile()"
-        (selected)="selected($event)" (closePreview)="closePreview()"
-      />
-    </div>`,
-  }),
+  render: inBox(375),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() =>
@@ -236,13 +281,41 @@ export const Narrow375px: Story = {
     await expect(buttonNames(canvasElement)).toEqual([
       'Previous file',
       'Next file',
-      'Copy link',
       'Download',
       'Properties',
       'More actions',
       'Close preview',
     ]);
-    await expect(canvasElement.querySelectorAll('.nxs-document-toolbar__divider')).toHaveLength(1);
+    await expect(canvasElement.querySelectorAll('.nxs-document-toolbar__divider')).toHaveLength(0);
+    await expectNameRoom(canvasElement, 40);
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    const menu = await within(document.body).findByRole('menu');
+    // Full screen is a toggle, so in the menu it is a checkbox item. The menu animates open.
+    await waitFor(() =>
+      expect(within(menu).getByRole('menuitemcheckbox', { name: /Full screen/ })).toBeVisible(),
+    );
+    const items = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')].map(
+      (item) => item.getAttribute('data-action-id'),
+    );
+    await expect(items.slice(0, 3)).toEqual([
+      'viewer.fullscreen',
+      'viewer.copyLink',
+      'viewer.print',
+    ]);
+    await userEvent.keyboard('{Escape}');
+  },
+};
+
+/** In a 320px box: as at 375px, and the file-type icon gives its room to the name. */
+export const Narrow320px: Story = {
+  name: 'Narrow 320px',
+  render: inBox(320),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.nxs-viewer-title-bar--compact')).not.toBeNull(),
+    );
+    await expect(canvasElement.querySelector('nxs-doc-type-icon')).toBeNull();
+    await expectNameRoom(canvasElement, 40);
   },
 };
 

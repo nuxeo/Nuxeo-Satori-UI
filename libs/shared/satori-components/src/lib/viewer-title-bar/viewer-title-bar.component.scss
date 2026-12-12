@@ -10,7 +10,9 @@
 
 .nxs-viewer-title-bar__bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  // The actions' track never goes below the actions' own width, so in a tight bar the title gives
+  // way (its name cut short) rather than sliding under them; with room, the 1fr tracks centre it.
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
   box-sizing: border-box;
@@ -40,13 +42,17 @@
   color: var(--mat-sys-primary);
 }
 
-.nxs-viewer-title-bar__name {
+// Doubled to outrank the app theme's `html[data-app-theme] .mat-typography h1`–`h6`, which would
+// otherwise draw the name at display size (AGENTS/00-architecture.md, as `nxs-error-state` does).
+.nxs-viewer-title-bar__name.nxs-viewer-title-bar__name {
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
+  font-family: inherit;
   font-size: 20px;
   font-weight: 400;
   line-height: 28px;
+  letter-spacing: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -116,7 +122,7 @@
 
 // The prototype's narrow layout, at 720px or narrower: one row, no location, the title on the left
 // taking the room. Which actions leave is the host's list, applied to the toolbar's entries
-// (`hiddenWhenNarrow`), not CSS, so no divider is left without a neighbour.
+// (`overflowWhenNarrow`, moved into More actions), not CSS, so the row draws no stray divider.
 :host(.nxs-viewer-title-bar--narrow) {
   .nxs-viewer-title-bar__bar {
     display: flex;
@@ -131,10 +137,11 @@
   .nxs-viewer-title-bar__title {
     flex: 1 1 auto;
     justify-content: flex-start;
+    gap: 4px;
     max-inline-size: none;
   }
 
-  .nxs-viewer-title-bar__name {
+  .nxs-viewer-title-bar__name.nxs-viewer-title-bar__name {
     font-size: 16px;
   }
 
