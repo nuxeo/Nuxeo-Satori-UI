@@ -1,5 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatTooltip } from '@angular/material/tooltip';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
@@ -264,6 +266,27 @@ describe('NxsBreadcrumbsComponent folding', () => {
       '/browse/default-domain',
       '/browse/default-domain/workspaces',
     ]);
+  });
+
+  it('names the "…" button from moreLabel, and keeps its own name when that is blank', async () => {
+    layout(330);
+    resize?.();
+    fixture.componentRef.setInput('moreLabel', 'Show hidden levels');
+    await render();
+    const more = (): HTMLButtonElement =>
+      el().querySelector('.nxs-breadcrumbs__overflow') as HTMLButtonElement;
+    expect(more().getAttribute('aria-label')).toBe('Show hidden levels');
+    const tooltip = fixture.debugElement
+      .queryAll(By.directive(MatTooltip))
+      .find((debug) => debug.nativeElement === more())
+      ?.injector.get(MatTooltip);
+    expect(tooltip?.message).toBe('Show hidden levels');
+
+    for (const blank of ['', '   ', '​']) {
+      fixture.componentRef.setInput('moreLabel', blank);
+      await render();
+      expect(more().getAttribute('aria-label')).toBe('Show more breadcrumbs');
+    }
   });
 
   it('routes a folded router item through the app router, not a full-page navigation', async () => {

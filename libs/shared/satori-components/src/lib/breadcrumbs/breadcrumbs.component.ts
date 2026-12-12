@@ -62,8 +62,15 @@ export class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
    * only whitespace or zero-width characters, leaves the landmark unnamed rather than named " ".
    */
   readonly label = input('');
+  /**
+   * The "…" button's accessible name and tooltip, already translated, such as "Show hidden levels"
+   * for a file's location. Blank, or only whitespace or zero-width characters, keeps the library's
+   * own "Show more breadcrumbs".
+   */
+  readonly moreLabel = input('');
 
   protected readonly name = computed(() => nxsVisibleText(this.label()));
+  protected readonly ownMoreLabel = computed(() => nxsVisibleText(this.moreLabel()));
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);

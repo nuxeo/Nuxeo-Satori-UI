@@ -378,6 +378,17 @@ describe('the Satori primitives, rendered by ID', () => {
       expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Fil d’Ariane');
       expect(el.querySelectorAll('sat-breadcrumbs')).toHaveLength(1);
       expect(el.querySelector('sat-breadcrumbs')).toBe(first);
+
+      // The "…" takes our name when given one, and Satori's back when it is blank.
+      fixture.componentRef.setInput('moreLabel', 'Show hidden levels');
+      await settle();
+      expect(showMore()).toBeNull();
+      expect(el.querySelector('button.mat-mdc-menu-trigger')?.getAttribute('aria-label')).toBe(
+        'Show hidden levels',
+      );
+      fixture.componentRef.setInput('moreLabel', ' ');
+      await settle();
+      expect(showMore()).not.toBeNull();
     } finally {
       if (original.offsetWidth) Object.defineProperty(proto, 'offsetWidth', original.offsetWidth);
       // `scrollWidth` lives on Element.prototype; only the HTMLElement shadow was added.
