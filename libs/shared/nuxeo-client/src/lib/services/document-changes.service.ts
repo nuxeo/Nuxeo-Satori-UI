@@ -1,4 +1,4 @@
-import { Injectable, type Signal, signal } from '@angular/core';
+import { Injectable, type Signal, computed, signal } from '@angular/core';
 import { type Observable, Subject } from 'rxjs';
 
 /**
@@ -40,10 +40,14 @@ export interface DocumentChange {
 export class DocumentChanges {
   private readonly events = new Subject<DocumentChange>();
 
-  private readonly changing = signal<ReadonlySet<string>>(new Set());
+  /** How many changes are under way for each document, so overlapping ones are each counted. */
+  private readonly changing = signal<ReadonlyMap<string, number>>(new Map());
 
-  /** The documents a change is being made to now: see {@link begin}. */
-  readonly inFlight: Signal<ReadonlySet<string>> = this.changing.asReadonly();
+  /**
+   * The documents a change is being made to now: each `begin` not yet matched by its `end`. See
+   * {@link begin}.
+   */
+  readonly inFlight: Signal<ReadonlySet<string>> = computed(() => new Set(this.changing().keys()));
 
   /** Every change reported from now on. */
   readonly changes: Observable<DocumentChange> = this.events.asObservable();
@@ -58,16 +62,27 @@ export class DocumentChanges {
     this.events.next({ uid, kind: 'removed' });
   }
 
-  /** A change to the document has been asked of the server, and has not finished yet. */
+  /**
+   * A change to the document has been asked of the server, and has not finished yet. Pair each
+   * call with exactly one {@link end}, made in the request's `finalize` so that it runs whether
+   * the request succeeds, fails or is cancelled: a missed `end` leaves the document in flight, and
+   * the viewer's toggles disabled, for good.
+   */
   begin(uid: string): void {
-    this.changing.update((uids) => new Set([...uids, uid]));
+    this.changing.update((counts) => new Map(counts).set(uid, (counts.get(uid) ?? 0) + 1));
   }
 
-  /** The change {@link begin} announced has finished, whether it succeeded or failed. */
+  /**
+   * One change {@link begin} announced has finished, whether it succeeded or failed. The document
+   * stays in flight while another change to it is still under way.
+   */
   end(uid: string): void {
-    this.changing.update((uids) => {
-      const next = new Set(uids);
-      next.delete(uid);
+    this.changing.update((counts) => {
+      const count = counts.get(uid) ?? 0;
+      if (count === 0) return counts;
+      const next = new Map(counts);
+      if (count === 1) next.delete(uid);
+      else next.set(uid, count - 1);
       return next;
     });
   }

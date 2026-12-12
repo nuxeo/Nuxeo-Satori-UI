@@ -77,7 +77,19 @@ class ViewerPrintJob {
   private root: HTMLElement | null = null;
   disposed = false;
 
-  constructor(private readonly document: Document) {}
+  constructor(
+    private readonly document: Document,
+    private readonly stillWanted: () => boolean = () => true,
+  ) {}
+
+  /**
+   * Whether the print is over: cancelled, or no longer wanted, in which case it is disposed now.
+   * Asked between the steps of preparing it and just before the browser is asked to print.
+   */
+  abandoned(): boolean {
+    if (!this.disposed && !this.stillWanted()) this.dispose();
+    return this.disposed;
+  }
 
   /** An object URL for `blob`, revoked with the job; revoked at once if the job is over. */
   url(blob: Blob): string {
@@ -182,16 +194,28 @@ export class ViewerPrint {
    * Prints `doc` as the stage shows it (`layout`, its last `layoutChange`). Emits once the browser
    * has been asked to print, and completes; errors when the file cannot be prepared, and when it is
    * not printable ({@link viewerCanPrint}). Unsubscribing before then cancels it.
+   *
+   * `stillWanted` is asked between the steps of preparing the print, and last just before the
+   * browser would be asked to print: when it says no (the user has moved on, and the caller has not
+   * unsubscribed yet), nothing is printed, the sheets are let go and the print completes without
+   * emitting.
    */
-  print(doc: NuxeoDocument, layout: ViewerFileLayout): Observable<void> {
+  print(
+    doc: NuxeoDocument,
+    layout: ViewerFileLayout,
+    stillWanted: () => boolean = () => true,
+  ): Observable<void> {
     return new Observable<void>((subscriber) => {
       this.pending?.dispose();
-      const job = new ViewerPrintJob(this.document);
+      const job = new ViewerPrintJob(this.document, stillWanted);
       this.pending = job;
       let printing = false;
       this.prepare(job, doc, layout).then(
         () => {
-          if (job.disposed) return;
+          if (job.abandoned()) {
+            subscriber.complete();
+            return;
+          }
           printing = true;
           this.printAndRelease(job);
           subscriber.next();
@@ -226,7 +250,7 @@ export class ViewerPrint {
     if (!mediaTypeEssence(blob.type).startsWith('image/')) {
       throw new Error('The picture was not served as an image.');
     }
-    if (job.disposed) return;
+    if (job.abandoned()) return;
     await job.show([job.url(blob)], ([image]) =>
       image && image.naturalWidth > image.naturalHeight
         ? `size: landscape; margin: ${PICTURE_MARGIN};`
@@ -237,7 +261,7 @@ export class ViewerPrint {
   private async preparePdf(job: ViewerPrintJob, pdf: ViewerPdf): Promise<void> {
     const urls: string[] = [];
     for (let page = 1; page <= pdf.pageCount; page += 1) {
-      if (job.disposed) return;
+      if (job.abandoned()) return;
       const canvas = await pdf.draw(page, PRINT_ZOOM, 0, 1, 'print').done;
       if (!canvas) throw new Error(`Page ${page} could not be drawn.`);
       const png = await pngOf(canvas);
@@ -246,7 +270,7 @@ export class ViewerPrint {
       canvas.height = 0;
       urls.push(job.url(png));
     }
-    if (job.disposed) return;
+    if (job.abandoned()) return;
     const first = pdf.sizes[0];
     // CSS pixels at 100% back to PDF points, the unit `@page` is given in, as pdf.js does.
     const toPoints = (px: number) => Math.round((px / VIEWER_PDF_CSS_SCALE) * 100) / 100;

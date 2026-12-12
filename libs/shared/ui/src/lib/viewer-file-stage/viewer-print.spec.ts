@@ -213,6 +213,35 @@ describe('ViewerPrint', () => {
     expect(revoked).toEqual(created);
   });
 
+  it('prints nothing once no longer wanted, completing without emitting and leaving nothing', async () => {
+    // Wanted while the PDF's pages are drawn, not by the time they are: the user stepped away.
+    let wanted = true;
+    const { pdf, draw } = openedPdf(2);
+    const drawn = vi.fn();
+    draw.mockImplementation(() => {
+      drawn();
+      if (drawn.mock.calls.length === 2) wanted = false;
+      const canvas = document.createElement('canvas');
+      canvas.width = 10;
+      canvas.height = 10;
+      return { done: Promise.resolve(canvas), cancel: () => undefined };
+    });
+    const emitted = vi.fn();
+    await new Promise<void>((resolve, reject) =>
+      printer
+        .print(doc(), pdfLayout(pdf), () => wanted)
+        .subscribe({
+          next: emitted,
+          complete: resolve,
+          error: reject,
+        }),
+    );
+    expect(emitted).not.toHaveBeenCalled();
+    expect(window.print).not.toHaveBeenCalled();
+    expect(sheetsLeft()).toBe(0);
+    expect(revoked).toEqual(created);
+  });
+
   it('says what is printable: a PDF or Office file with its pages open, a shown picture', () => {
     const { pdf } = openedPdf(1);
     const office = doc({

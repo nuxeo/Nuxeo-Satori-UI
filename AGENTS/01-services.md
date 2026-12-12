@@ -129,14 +129,17 @@ Says across the application that an action changed or removed a document, once t
 A customer handler for a header action should report the same way. An event stream: nothing is
 replayed. `inFlight` is state: Browse brackets a favourite, lock or subscription change with
 `begin`/`end`, and the viewer disables those toggles meanwhile, as Browse refuses a second one.
+`begin` is counted per document, so overlapping changes (Browse's and a customer's) each hold it
+in flight until their own `end`. **Call `end` in the request's `finalize`**, so it runs on success,
+error and cancellation alike; a missed `end` keeps the viewer's toggles disabled for good.
 
 ```typescript
 readonly changes: Observable<DocumentChange>   // { uid, kind: 'updated' | 'removed' }
 updated(uid: string): void
 removed(uid: string): void
-readonly inFlight: Signal<ReadonlySet<string>> // uids with a change in progress
-begin(uid: string): void
-end(uid: string): void
+readonly inFlight: Signal<ReadonlySet<string>> // uids with a begin not yet matched by an end
+begin(uid: string): void                       // counted: one end per begin
+end(uid: string): void                         // in finalize()
 ```
 
 ---

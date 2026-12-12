@@ -754,6 +754,25 @@ describe('BrowseComponent — header action handlers', () => {
       expect(changes.inFlight().size).toBe(0);
     });
 
+    it.each([
+      ['favorite', 'addToFavorites', { favorite: false }],
+      ['lock', 'lockDocument', { locked: false }],
+      ['subscribe', 'subscribe', { subscribed: false }],
+    ] as const)(
+      'ends the in-flight %s when its request fails, so the toggles are not held disabled',
+      async (id, call, flags) => {
+        await target();
+        const answer = new Subject<unknown>();
+        detail()[call] = vi.fn(() => answer);
+        const changes = TestBed.inject(DocumentChanges);
+        execute(id, flags);
+        expect(changes.inFlight()).toEqual(new Set([file2.uid]));
+        answer.error({ status: 500 });
+        // Load-bearing: the failure ends it, as a success does.
+        expect(changes.inFlight().size).toBe(0);
+      },
+    );
+
     it('reports a rename and a trash once the server has taken them', async () => {
       await target();
       const changes: DocumentChange[] = [];

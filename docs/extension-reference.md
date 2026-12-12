@@ -2209,7 +2209,11 @@ Permissions tab. Show details and Information open the same details panel, on th
 
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are
-the ones Browse publishes for its target (`favorite`, `subscribed`, `locked`, `busy.target`). The
+the ones Browse publishes for its target (`favorite`, `subscribed`, `locked`, `busy.target`).
+`busy.target` is true while the file is read (again after an action) and while a favourite, lock or
+subscription change is in flight (`DocumentChanges.inFlight`). When a read fails, Favourite, Notify
+Me, Lock and Unlock are left out until a read succeeds: a listing carries neither the lock nor the
+favourite and subscription state, and a read held from before an action is out of date. The
 same rules, labels, `enabledRule`, `pressedRule` and groups apply, so a manifest change applies to
 both. Every entry the slot resolves goes in the menu, whatever its `overflow`, less Download,
 Download zip, Copy link and Preview (the viewer has its own), Add to collection (left out by

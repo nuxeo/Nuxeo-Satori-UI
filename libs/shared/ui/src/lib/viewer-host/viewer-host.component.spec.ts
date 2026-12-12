@@ -10,7 +10,7 @@ import {
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { NEVER, Subject, finalize, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -25,6 +25,7 @@ import {
 import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
+  ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
   type ExtensionActionHandler,
@@ -517,7 +518,10 @@ describe('ViewerHostComponent', () => {
       await settle();
       action('viewer.print').click();
       await settle();
-      expect(printer.print).toHaveBeenCalledWith(a, layout);
+      expect(printer.print).toHaveBeenCalledWith(a, layout, expect.any(Function));
+      // Still wanted while a is on screen in this session.
+      const stillWanted = printer.print.mock.calls[0][2] as () => boolean;
+      expect(stillWanted()).toBe(true);
 
       printer.print.mockReturnValue(throwError(() => new Error('decode')));
       action('viewer.print').click();
@@ -530,8 +534,9 @@ describe('ViewerHostComponent', () => {
     it('cancels a print still being prepared when the user steps to another file or closes', async () => {
       // The real print service, its picture fetched through a Subject the test answers late.
       const real = TestBed.runInInjectionContext(() => new ViewerPrint());
-      printer.print.mockImplementation((doc: NuxeoDocument, layout: ViewerFileLayout) =>
-        real.print(doc, layout),
+      printer.print.mockImplementation(
+        (doc: NuxeoDocument, layout: ViewerFileLayout, stillWanted?: () => boolean) =>
+          real.print(doc, layout, stillWanted),
       );
       const fetches: Subject<Blob>[] = [];
       detail.fetchBlob.mockImplementation(() => {
@@ -578,6 +583,43 @@ describe('ViewerHostComponent', () => {
       fetches[1].complete();
       await settled();
       // Load-bearing: the browser is never asked to print, and no sheet is left in the page.
+      expect(print).not.toHaveBeenCalled();
+      expect(document.querySelector('.lib-viewer-print')).toBeNull();
+    });
+
+    it('prints nothing for a file stepped away from before change detection has run', async () => {
+      const real = TestBed.runInInjectionContext(() => new ViewerPrint());
+      // Records when the print has finished — printed, or given up — so the spec knows the race
+      // was run to its end within the task, not left for a later one.
+      let finished = false;
+      printer.print.mockImplementation(
+        (doc: NuxeoDocument, layout: ViewerFileLayout, stillWanted?: () => boolean) =>
+          real.print(doc, layout, stillWanted).pipe(finalize(() => (finished = true))),
+      );
+      const fetch = new Subject<Blob>();
+      detail.fetchBlob.mockImplementation(() => fetch);
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:print');
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(800);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(600);
+      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+
+      const files = [picture('a'), picture('b')];
+      await open(files, files[0]);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      action('viewer.print').click();
+      await settle();
+
+      // The race, made deterministic: the step and the picture's arrival in one task, and the
+      // print's remaining steps (microtasks) run before any change detection could cancel it.
+      button('Next file').click();
+      fetch.next(new Blob(['jpg'], { type: 'image/jpeg' }));
+      fetch.complete();
+      for (let turn = 0; turn < 200 && !finished; turn += 1) await Promise.resolve();
+      expect(finished, 'the print should finish within the task').toBe(true);
+      // Load-bearing: a's picture is not printed with b on screen, and no sheet is left behind.
       expect(print).not.toHaveBeenCalled();
       expect(document.querySelector('.lib-viewer-print')).toBeNull();
     });
@@ -847,27 +889,34 @@ describe('ViewerHostComponent', () => {
       expect(menuIds()).not.toContain('app.headerActions.information');
     });
 
+    /** The built-in toggles whose state only the full read gives. */
+    const READ_STATE = [
+      'app.headerActions.favorite',
+      'app.headerActions.subscribe',
+      'app.headerActions.lock',
+      'app.headerActions.unlock',
+    ];
+
     it('leaves out the toggles whose state a failed read left unknown, and enables the rest', async () => {
       register();
       let fail = true;
       detail.getFullDocument.mockImplementation((uid: string) =>
         fail ? throwError(() => new Error('read failed')) : of(full(uid)),
       );
-      const listed = file('a', { lockOwner: 'Administrator' });
+      // As a real listing has it: the permissions enricher, and no lock fields (a listing does not
+      // ask for `fetch-document: lock`), so the file looks unlocked whoever holds its lock.
+      const listed = file('a', { contextParameters: { permissions: WRITE } });
       await open([listed]);
       const entry = (id: string) => menu().find((candidate) => candidate.id === id);
 
       // Load-bearing: the file is no longer marked as being read, so nothing is held busy …
       await choose('app.headerActions.share');
       expect(runs.at(-1)?.context.flags['busy.target']).toBe(false);
-      // … Unlock, which the listed lock shows, is offered, disabled for want of the Write a read
-      // would have shown …
-      expect(entry('app.headerActions.unlock')?.disabled).toBe(true);
-      // … and Favourite and Notify Me, whose state is not known, are not offered with a guess.
-      expect(menuIds()).not.toContain('app.headerActions.favorite');
-      expect(menuIds()).not.toContain('app.headerActions.subscribe');
-      // What the listed file supports stays: Add to Clipboard needs no read.
-      expect(entry('app.headerActions.addToClipboard')?.disabled).toBe(false);
+      // … what the listing's permissions allow is offered (Rename needs Write) …
+      expect(entry('app.headerActions.rename')?.disabled).toBe(false);
+      // … and Favourite, Notify Me, Lock and Unlock, whose state is not known, are not offered
+      // with a guess: an enabled Lock on a file someone else has locked would be wrong.
+      for (const id of READ_STATE) expect(menuIds(), id).not.toContain(id);
 
       // The read succeeds on the next try (an action changed the file): the toggles come back.
       fail = false;
@@ -875,6 +924,53 @@ describe('ViewerHostComponent', () => {
       await settle();
       expect(entry('app.headerActions.favorite')?.disabled).toBe(false);
       expect(entry('app.headerActions.favorite')?.pressed).toBe(false);
+      expect(entry('app.headerActions.lock')?.disabled).toBe(false);
+    });
+
+    it('does not show the state from before an action when reading it again fails', async () => {
+      register();
+      let fail = false;
+      detail.getFullDocument.mockImplementation((uid: string) =>
+        fail
+          ? throwError(() => new Error('read failed'))
+          : of(
+              full(uid, {
+                contextParameters: { permissions: WRITE, favorites: { isFavorite: false } },
+              }),
+            ),
+      );
+      await open([file('a')]);
+      expect(menu().find((entry) => entry.id === 'app.headerActions.favorite')?.pressed).toBe(
+        false,
+      );
+
+      // Favourite succeeded (the file is a favourite now), and reading it again fails: the held
+      // read says "not a favourite", which is from before the action.
+      fail = true;
+      TestBed.inject(DocumentChanges).updated('a');
+      await settle();
+      for (const id of READ_STATE) expect(menuIds(), id).not.toContain(id);
+      // The name and location still come from the last read.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+    });
+
+    it('keeps a customer toggle whose state does not come from the read', async () => {
+      TestBed.inject(ExtensionSlotRegistry).register(EXTENSION_SLOTS.headerActions, [
+        {
+          id: 'acme.headerActions.pin',
+          label: 'Pin',
+          icon: 'pin',
+          order: 455,
+          overflow: true,
+          pressedRule: 'app.rules.isNotTrashed',
+        },
+      ]);
+      register([...HEADER_IDS, 'acme.headerActions.pin']);
+      detail.getFullDocument.mockImplementation(() => throwError(() => new Error('read failed')));
+      await open([file('a', { contextParameters: { permissions: WRITE } })]);
+      const pin = menu().find((entry) => entry.id === 'acme.headerActions.pin');
+      expect(pin?.pressed).toBe(true);
+      expect(menuIds()).not.toContain('app.headerActions.favorite');
     });
 
     it('disables the toggles while a favourite, lock or subscription change is in flight', async () => {

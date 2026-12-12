@@ -77,14 +77,19 @@ interface HostSession {
 /**
  * What is known of the file on screen: `doc`, what the stage shows (`null` while it is read), and
  * `full`, the document read in full with its permissions and its favourite, subscription and lock
- * state (`null` until that read arrives, and when it fails). `failed` says the last read failed, so
- * `full` is not coming: the file is no longer being read, and those states are not known. `doc` is the stage's for as long as
- * the file is on screen; `full` is read again after an action changes the document.
+ * state (`null` until that read arrives, and when the first one fails). `doc` is the stage's for as
+ * long as the file is on screen; `full` is read again after an action changes the document, and
+ * the last answer stands meanwhile for the name and location.
+ *
+ * - `pending`: a read is under way, so the toggles' state may be about to change.
+ * - `failed`: the last read failed, so the toggles' state is not known — even when an earlier
+ *   `full` is held, as it is from before the action that asked for the read.
  */
 interface ShownFile {
   readonly file: NuxeoDocument;
   readonly doc: NuxeoDocument | null;
   readonly full: NuxeoDocument | null;
+  readonly pending?: boolean;
   readonly failed?: boolean;
 }
 
@@ -150,6 +155,20 @@ export const VIEWER_MENU_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
  */
 export const VIEWER_PROPERTIES_ACTIONS: ReadonlySet<string> = new Set([
   'app.headerActions.information',
+]);
+
+/**
+ * The header's toggles whose state only the full read gives: the favourite and subscription
+ * enrichers, and the lock (a listing asks for neither, so its document carries no lock fields).
+ * While that read has failed the menu leaves them out — showing Lock on a file someone else has
+ * locked, or Favourite unpressed on a favourite, would be a guess. A customer toggle whose state
+ * comes from elsewhere is not affected.
+ */
+const VIEWER_READ_STATE_ACTIONS: ReadonlySet<string> = new Set([
+  'app.headerActions.favorite',
+  'app.headerActions.subscribe',
+  'app.headerActions.lock',
+  'app.headerActions.unlock',
 ]);
 
 /**
@@ -324,20 +343,25 @@ export class ViewerHostComponent {
     return (shown && shown.file === file ? (shown.full ?? shown.doc) : null) ?? file;
   });
 
-  /** Whether the file on screen is still being read in full: not once that read has failed. */
+  /**
+   * Whether the file on screen is being read in full: the first read, and a read again after an
+   * action, whose answer may change the toggles' state. Not once the read has answered or failed.
+   */
   private readonly reading = computed(() => {
     const shown = this.shown();
-    return !shown || shown.file !== this.file() || (shown.full === null && !shown.failed);
+    return !shown || shown.file !== this.file() || !!shown.pending;
   });
 
   /**
-   * The full read of the file on screen failed, so its favourite and subscription state are not
-   * known: the menu leaves those toggles out rather than show a state it does not know. The read
-   * is tried again when an action changes the file, and each time the user steps back onto it.
+   * The last full read of the file on screen failed — the first, or a read again after an action —
+   * so the state the toggles show is not known: an earlier read's is from before the action. The
+   * menu leaves {@link VIEWER_READ_STATE_ACTIONS} out rather than show a state it does not know.
+   * The read is tried again when an action changes the file, and each time the user steps back
+   * onto it.
    */
   private readonly stateUnknown = computed(() => {
     const shown = this.shown();
-    return !!shown && shown.file === this.file() && shown.full === null && !!shown.failed;
+    return !!shown && shown.file === this.file() && !!shown.failed;
   });
 
   /** The stage's last `layoutChange` for the document on screen: `null` again on each new one. */
@@ -463,7 +487,7 @@ export class ViewerHostComponent {
     resolved.forEach((descriptor, at) => {
       if (!this.offered(descriptor)) return;
       const { group, ...entry } = mapped[at];
-      if (stateUnknown && entry.pressed !== undefined) return;
+      if (stateUnknown && VIEWER_READ_STATE_ACTIONS.has(descriptor.id)) return;
       descriptors.push(descriptor);
       entries.push({
         ...entry,
@@ -557,7 +581,12 @@ export class ViewerHostComponent {
                 failed: true,
               }),
             ),
-            startWith<ShownFile>({ file, doc: stageDoc, full: before?.full ?? null }),
+            startWith<ShownFile>({
+              file,
+              doc: stageDoc,
+              full: before?.full ?? null,
+              pending: true,
+            }),
           );
         }),
         takeUntilDestroyed(),
@@ -702,8 +731,11 @@ export class ViewerHostComponent {
     const layout = this.layout();
     if (!layout) return;
     this.cancelPrint();
+    // Asked again, synchronously, just before the browser is asked to print: the cancellation on a
+    // step or a close (below) runs at the next change detection, which a fast print can outrun.
+    const key = this.printKey();
     this.printing = this.printer
-      .print(doc, layout)
+      .print(doc, layout, () => this.printKey() === key)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         complete: () => (this.printing = null),
