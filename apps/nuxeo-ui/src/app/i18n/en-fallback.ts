@@ -630,6 +630,9 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shared-ui.selection-actions.more': 'More actions',
   'shared-ui.selection-topbar.close': 'Close',
   'shared-ui.selection-topbar.close-selected-items-popup': 'Close selected items popup',
+  'shared-ui.viewer-file-stage.download': 'Download',
+  'shared-ui.viewer-file-stage.loading': 'Loading preview',
+  'shared-ui.viewer-file-stage.page': 'Page {{ page }} of {{ count }}',
   'shared-ui.share-dialog.copy-link': 'Copy link',
   'shared-ui.share-dialog.share-link': 'Share link',
   'shared-ui.share-saved-search-add-permission-dialog.hi-could-you-comment-on-this':

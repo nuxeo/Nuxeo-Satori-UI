@@ -1,0 +1,54 @@
+@if (view(); as current) {
+  @if (current.kind === 'loading') {
+    <div class="lib-viewer-file-stage__loading">
+      <nxs-spinner diameter="36" [label]="'shared-ui.viewer-file-stage.loading' | translate" />
+    </div>
+  } @else if (current.kind === 'pages') {
+    @for (box of pages(); track box.page) {
+      <div
+        class="lib-viewer-file-stage__page"
+        role="img"
+        [attr.data-nxs-viewer-page]="box.page"
+        [attr.aria-label]="
+          'shared-ui.viewer-file-stage.page' | translate: { page: box.page, count: pages().length }
+        "
+        [style.inline-size.px]="box.width"
+        [style.block-size.px]="box.height"
+      >
+        <lib-viewer-pdf-canvas
+          [pdf]="current.pdf"
+          [page]="box.page"
+          [scale]="stage().zoom / 100"
+          [rotation]="box.rotation"
+        />
+      </div>
+    }
+  } @else if (current.kind === 'picture') {
+    <img
+      class="lib-viewer-file-stage__picture"
+      [src]="current.url"
+      [alt]="document().title"
+      (error)="failed()"
+    />
+  } @else if (current.kind === 'video') {
+    <video
+      class="lib-viewer-file-stage__video"
+      controls
+      [src]="current.url"
+      [attr.aria-label]="document().title"
+      (error)="failed()"
+    ></video>
+  } @else {
+    <nxs-empty-state
+      class="lib-viewer-file-stage__fallback"
+      icon="page"
+      [heading]="'shared-ui.viewer-file-stage.no-preview' | translate"
+    >
+      @if (canDownload()) {
+        <button mat-flat-button type="button" (click)="download.emit(document())">
+          {{ 'shared-ui.viewer-file-stage.download' | translate }}
+        </button>
+      }
+    </nxs-empty-state>
+  }
+}

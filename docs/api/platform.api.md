@@ -6325,7 +6325,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): void;
 
 ## @nuxeo/satori-platform/ui
 
-70 exported symbol(s).
+75 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -7158,6 +7158,7 @@ class UiComponent {
     static ɵcmp: i0.ɵɵComponentDeclaration<UiComponent, "lib-ui", never, {}, {}, never, never, true, never>;
     }
 }
+const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
 interface VideoInfo {
     duration?: number;
     width?: number;
@@ -7172,6 +7173,66 @@ interface VideoSource {
     url: string;
     mimeType: string;
     label?: string;
+    }
+}
+interface ViewerFileLayout {
+    readonly state: 'fallback' | 'loading' | 'ready';
+    readonly paged: boolean;
+    readonly pageCount: number;
+    readonly pdf: ViewerFilePdf | null;
+    }
+}
+interface ViewerFilePdf {
+    readonly pageCount: number;
+    }
+}
+class ViewerFileStageComponent {
+    readonly document: import("@angular/core").InputSignal<NuxeoDocument>;
+    readonly stage: import("@angular/core").InputSignal<NxsViewerStage>;
+    readonly layoutChange: import("@angular/core").OutputEmitterRef<ViewerFileLayout>;
+    readonly download: import("@angular/core").OutputEmitterRef<NuxeoDocument>;
+    protected readonly view: import("@angular/core").WritableSignal<StageView>;
+    protected readonly canDownload: import("@angular/core").Signal<boolean>;
+    protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
+    protected readonly pages: import("@angular/core").Signal<readonly PageBox[]>;
+    constructor();
+    protected failed(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerFileStageComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerFileStageComponent, "lib-viewer-file-stage", never, {
+    "document": {
+    "alias": "document";
+    "required": true;
+    "isSignal": true;
+    };
+    "stage": {
+    "alias": "stage";
+    "required": true;
+    "isSignal": true;
+    };
+    }, {
+    "layoutChange": "layoutChange";
+    "download": "download";
+    }, never, never, true, never>;
+    }
+}
+class ViewerPageThumbnailComponent {
+    readonly layout: import("@angular/core").InputSignal<ViewerFileLayout | null>;
+    readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
+    protected readonly scale: import("@angular/core").Signal<number>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerPageThumbnailComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerPageThumbnailComponent, "lib-viewer-page-thumbnail", never, {
+    "layout": {
+    "alias": "layout";
+    "required": false;
+    "isSignal": true;
+    };
+    "page": {
+    "alias": "page";
+    "required": true;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
     }
 }
 class WidgetContainerComponent {

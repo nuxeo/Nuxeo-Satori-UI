@@ -1,0 +1,164 @@
+import { InjectionToken } from '@angular/core';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+
+/**
+ * Where the app serves pdf.js's worker and data files, relative to the document's base URL: the
+ * build copies `node_modules/pdfjs-dist` `build/pdf.worker.min.mjs`, `standard_fonts/`, `cmaps/`,
+ * `iccs/` and `wasm/` there (`angular.json`, `pdfjs/`). Same origin, never a CDN. A host that serves
+ * them elsewhere provides this token, with a trailing slash.
+ */
+export const VIEWER_PDF_ASSETS_URL = new InjectionToken<string>('VIEWER_PDF_ASSETS_URL', {
+  providedIn: 'root',
+  factory: () => 'pdfjs/',
+});
+
+/** A PDF the stage has opened, for the Pages column's thumbnails. Opaque: hand it on as it is. */
+export interface ViewerFilePdf {
+  /** How many pages it has. */
+  readonly pageCount: number;
+}
+
+/** A page's size in CSS pixels at 100%, upright as the PDF itself turns it. */
+export interface ViewerPdfPageSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** One page being drawn: `done` settles when it is drawn, failed or cancelled. */
+export interface ViewerPdfDrawing {
+  readonly done: Promise<HTMLCanvasElement | null>;
+  cancel(): void;
+}
+
+/** CSS pixels per PDF point: a PDF point is 1/72 inch, a CSS pixel 1/96. */
+export const VIEWER_PDF_CSS_SCALE = 96 / 72;
+
+/**
+ * The most pixels one page's canvas may hold, as pdf.js's own viewer caps it (2^24, about 4096
+ * square, 64 MB of RGBA). Past it the page is drawn at a lower resolution rather than not at all:
+ * a Letter page at 400% on a 2x screen would otherwise take 55 million pixels.
+ */
+export const VIEWER_PDF_MAX_CANVAS_PIXELS = 2 ** 24;
+
+/** The pdf.js options that are not about where the data is: no XFA, no scripting, errors only. */
+function documentOptions(data: Uint8Array, assets: string) {
+  return {
+    data,
+    // XFA forms are rendered as HTML into the page; this stage draws canvases only.
+    enableXfa: false,
+    // pdf.js 6 has no `isEvalSupported` (it no longer compiles fonts with `eval`) and takes no
+    // `enableScripting` here: scripting lives in the annotation layer, which this stage never uses.
+    verbosity: 0,
+    standardFontDataUrl: `${assets}standard_fonts/`,
+    cMapUrl: `${assets}cmaps/`,
+    cMapPacked: true,
+    iccUrl: `${assets}iccs/`,
+    wasmUrl: `${assets}wasm/`,
+  };
+}
+
+let workerConfigured: string | null = null;
+
+/**
+ * A PDF opened with pdf.js, which is loaded on first use (`import('pdfjs-dist')`) so it is not in
+ * the application's initial bundle. Parsing runs in pdf.js's worker; pages are drawn on demand.
+ */
+export class ViewerPdf implements ViewerFilePdf {
+  private destroyed = false;
+
+  private constructor(
+    private readonly proxy: PDFDocumentProxy,
+    private readonly pages: readonly PDFPageProxy[],
+    /** Each page's size, by page from 1 at index 0. */
+    readonly sizes: readonly ViewerPdfPageSize[],
+  ) {}
+
+  get pageCount(): number {
+    return this.pages.length;
+  }
+
+  /**
+   * Opens `data` (consumed: it is handed to the worker). Rejects for anything pdf.js cannot open:
+   * a password-protected PDF (`PasswordException`), one that is not a PDF or is damaged beyond
+   * repair (`InvalidPDFException`), or a worker that will not start. `signal` aborts the load.
+   */
+  static async open(
+    data: ArrayBuffer,
+    assetsUrl: string,
+    signal?: AbortSignal,
+  ): Promise<ViewerPdf> {
+    const pdfjs = await import('pdfjs-dist');
+    const assets = new URL(assetsUrl, document.baseURI).href;
+    if (workerConfigured !== assets) {
+      pdfjs.GlobalWorkerOptions.workerSrc = `${assets}pdf.worker.min.mjs`;
+      workerConfigured = assets;
+    }
+    signal?.throwIfAborted();
+    const task = pdfjs.getDocument(documentOptions(new Uint8Array(data), assets));
+    const abort = () => void task.destroy();
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      const proxy = await task.promise;
+      try {
+        const pages = await Promise.all(
+          Array.from({ length: proxy.numPages }, (_, at) => proxy.getPage(at + 1)),
+        );
+        const sizes = pages.map((page) => {
+          const { width, height } = page.getViewport({ scale: VIEWER_PDF_CSS_SCALE });
+          return { width, height };
+        });
+        signal?.throwIfAborted();
+        return new ViewerPdf(proxy, pages, sizes);
+      } catch (error) {
+        void proxy.loadingTask.destroy();
+        throw error;
+      }
+    } finally {
+      signal?.removeEventListener('abort', abort);
+    }
+  }
+
+  /**
+   * Draws `page` on a new canvas, `scale` times its 100% size, turned `rotation` degrees clockwise
+   * on top of the PDF's own turn, at `outputScale` device pixels per CSS pixel (lowered so the
+   * canvas stays under {@link VIEWER_PDF_MAX_CANVAS_PIXELS}). `done` is the canvas, or `null` when
+   * cancelled, the page does not exist or the document is closed.
+   */
+  draw(page: number, scale: number, rotation: number, outputScale: number): ViewerPdfDrawing {
+    const proxy = this.pages[page - 1];
+    if (!proxy || this.destroyed) return { done: Promise.resolve(null), cancel: () => undefined };
+    const turn = (((proxy.rotate + rotation) % 360) + 360) % 360;
+    const css = proxy.getViewport({ scale: scale * VIEWER_PDF_CSS_SCALE, rotation: turn });
+    const fit = Math.sqrt(VIEWER_PDF_MAX_CANVAS_PIXELS / Math.max(1, css.width * css.height));
+    const pixels = Math.max(0.1, Math.min(outputScale, fit));
+    const viewport = proxy.getViewport({
+      scale: scale * VIEWER_PDF_CSS_SCALE * pixels,
+      rotation: turn,
+    });
+    const canvas = document.createElement('canvas');
+    // Floored, so the cap holds, past floating-point noise: 612 x 80/816 x 96/72 is 79.99999.
+    canvas.width = Math.max(1, Math.floor(viewport.width + 1e-6));
+    canvas.height = Math.max(1, Math.floor(viewport.height + 1e-6));
+    const task = proxy.render({ canvas, viewport });
+    return {
+      done: task.promise.then(
+        () => canvas,
+        () => null,
+      ),
+      cancel: () => task.cancel(),
+    };
+  }
+
+  /** Closes the document and stops its worker work. Safe to call twice. */
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    // pdf.js closes a document through the task that opened it.
+    void this.proxy.loadingTask.destroy();
+  }
+}
+
+/** The opened PDF behind a layout's `pdf`, or `null` for anything else. */
+export function viewerPdfOf(pdf: ViewerFilePdf | null | undefined): ViewerPdf | null {
+  return pdf instanceof ViewerPdf ? pdf : null;
+}

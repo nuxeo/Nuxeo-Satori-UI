@@ -1,0 +1,43 @@
+// Sits in nxs-viewer's file column, which centres its children and scrolls. A page takes its turned
+// footprint in the column, so a page turned a quarter never overlaps the next one.
+
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: min-content;
+}
+
+// The viewer's 64px title bar and the column's 24px padding above and below.
+$stage-height: calc(100dvh - 64px - 48px);
+
+.lib-viewer-file-stage__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: $stage-height;
+}
+
+// The sheet a page is drawn on: the paper colour of the Pages column's sheets until it is drawn.
+.lib-viewer-file-stage__page {
+  flex: none;
+  margin-block-end: 24px;
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--nxs-shadow-menu-base, 0 1px 3px rgb(0 0 0 / 20%));
+
+  &:last-child {
+    margin-block-end: 0;
+  }
+}
+
+.lib-viewer-file-stage__picture,
+.lib-viewer-file-stage__video {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: $stage-height;
+  object-fit: contain;
+}
+
+.lib-viewer-file-stage__fallback {
+  margin-block-start: 72px;
+}

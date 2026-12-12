@@ -3426,6 +3426,12 @@
       "saved": "Changes saved",
       "shared-with": "Shared with",
       "you": "You"
+    },
+    "viewer-file-stage": {
+      "download": "Download",
+      "loading": "Loading preview",
+      "no-preview": "No preview for this file type.",
+      "page": "Page {{ page }} of {{ count }}"
     }
   },
   "shell": {
