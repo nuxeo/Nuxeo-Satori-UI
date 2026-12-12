@@ -121,6 +121,22 @@ Path helpers: `libs/shared/nuxeo-client/src/lib/utils/browse-path.utils.ts`
 
 ---
 
+## DocumentChanges (`document-changes.service.ts`)
+
+Says across the application that an action changed or removed a document, once the server took it
+(NXSAT-872). Browse's header handlers report rename, edit, move, lock, favourite, subscription
+(`updated`) and trash (`removed`); the full-screen viewer reads the file again, or steps past it.
+A customer handler for a header action should report the same way. An event stream: nothing is
+replayed.
+
+```typescript
+readonly changes: Observable<DocumentChange>   // { uid, kind: 'updated' | 'removed' }
+updated(uid: string): void
+removed(uid: string): void
+```
+
+---
+
 ## ClipboardTargetService (`clipboard-target.service.ts`)
 
 Tracks the current browse folder used as the paste target for clipboard Copy/Move (Web UI `target-document`).

@@ -206,6 +206,11 @@ export {
 } from './lib/utils/browse-path.utils';
 export { ContentLakeIngestService } from './lib/services/content-lake-ingest.service';
 export {
+  DocumentChanges,
+  type DocumentChange,
+  type DocumentChangeKind,
+} from './lib/services/document-changes.service';
+export {
   DocumentDetailService,
   type UserGroupSuggestion,
   type NuxeoComment,
