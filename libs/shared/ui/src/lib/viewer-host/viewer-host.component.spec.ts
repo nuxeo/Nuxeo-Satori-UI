@@ -209,9 +209,12 @@ describe('ViewerHostComponent', () => {
   it('closes through the launcher from Close preview and from Escape', async () => {
     const close = vi.spyOn(launcher, 'close');
     await open([file('a')], file('a'));
+    const opened = launcher.session()?.id;
     button('Close preview').click();
     await settle();
     expect(close).toHaveBeenCalledTimes(1);
+    // The close names the session it was asked in, so a stale one cannot close a newer session.
+    expect(close).toHaveBeenCalledWith(opened);
     expect(viewer()).toBeNull();
 
     await open([file('a')], file('a'));

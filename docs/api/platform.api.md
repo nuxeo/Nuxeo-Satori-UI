@@ -7344,7 +7344,7 @@ class ViewerHostComponent {
     protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
     protected copyLink(bar: ViewerNote): void;
     protected download(doc: NuxeoDocument, bar: ViewerNote): void;
-    protected close(): void;
+    protected close(sessionId: number | string | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<ViewerHostComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<ViewerHostComponent, "lib-viewer-host", never, {}, {}, never, never, true, never>;
     }

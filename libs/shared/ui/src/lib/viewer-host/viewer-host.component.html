@@ -9,7 +9,7 @@
     [zoomable]="zoomable()"
     [(propertiesOpen)]="propertiesOpen"
     [label]="file()?.title ?? ''"
-    (closed)="close()"
+    (closed)="close($event)"
   >
     <ng-template nxsViewerTitleBar let-bar>
       <nxs-viewer-title-bar

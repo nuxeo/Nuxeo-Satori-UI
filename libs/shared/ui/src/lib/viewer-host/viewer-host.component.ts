@@ -333,7 +333,11 @@ export class ViewerHostComponent {
       });
   }
 
-  protected close(): void {
-    this.launcher.close();
+  /**
+   * The viewer asked to close the session it names: a close that ends after another file was
+   * opened over it names the old session, and the launcher leaves the new one open.
+   */
+  protected close(sessionId: number | string | null): void {
+    this.launcher.close(sessionId);
   }
 }
