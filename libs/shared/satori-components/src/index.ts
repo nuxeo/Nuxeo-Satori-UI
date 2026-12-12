@@ -146,6 +146,7 @@ export {
   nxsViewerSelectPages,
   type NxsViewerSelectionMode,
 } from './lib/viewer-pages/viewer-pages-math';
+export { NxsViewerTitleBarComponent } from './lib/viewer-title-bar/viewer-title-bar.component';
 export {
   NXS_PERMISSIONS_PANEL_ID,
   NxsPermissionsPanelComponent,

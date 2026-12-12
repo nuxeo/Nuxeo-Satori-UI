@@ -1,0 +1,211 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as ViewerTitleBarStories from './viewer-title-bar.stories';
+
+<Meta of={ViewerTitleBarStories} name="Overview" />
+
+# Viewer title bar
+
+The bar at the top of the full-screen document viewer: where the file is stored, Previous and
+Next file around the file's type icon and name, the viewer's actions and Close preview. Use it
+with [Viewer controls](?path=/docs/media-viewer-controls--overview) under the same viewer shell.
+
+## Key features
+
+- **Holds no file data.** The host passes the file's location, name and type, says whether there
+  is a file before and after it, and runs what the bar asks for. The bar reads nothing from Nuxeo.
+- **File location as plain text.** The folders are text, not links. A path too long for its space
+  folds into a "…" button named "Show hidden levels", whose menu lists the folders it hides; the
+  first and the last folder stay.
+- **Previous and Next file.** On each side of the type icon and the name, which never wrap; a long
+  name is cut short with an ellipsis and given in full as a tooltip. The host disables Previous at
+  the first file, Next at the last, and both while the file's properties are edited.
+- **The host's actions.** The action area is an `nxs-document-toolbar` given the host's entries,
+  so `group` draws the dividers, `pressed` makes Properties a toggle and `overflow` fills the More
+  actions menu. Close preview is the bar's own button, after the toolbar.
+- **Narrow windows.** At 720px or narrower the location is not shown, the title moves to the left
+  and takes the room, and the actions listed in `overflowWhenNarrow` move from the row into the
+  More actions menu, first, so every action stays reachable and the name keeps room on a phone.
+  The row then draws no dividers; the menu keeps its groups. At 360px or narrower the file-type
+  icon goes too. This is done on the toolbar's list, not with CSS.
+- **Wide windows.** The actions never shrink below their own width: in a tight bar the title gives
+  way and its name is cut short, rather than sliding under them.
+
+## Demo showcase
+
+<Canvas of={ViewerTitleBarStories.Default} />
+
+## Usage
+
+export const usageImport = `import {
+  NxsViewerTitleBarComponent,
+  type NxsToolbarAction,
+} from '@nuxeo/satori-platform/components';`;
+
+<Source language="typescript" dark code={usageImport} />
+
+export const usageHtml = `<nxs-viewer-title-bar
+  [location]="folders()"
+  [name]="file().title"
+  [docType]="file().type"
+  [canPrevious]="index() > 0 && !editing()"
+  [canNext]="index() < files().length - 1 && !editing()"
+  [actions]="actions()"
+  [overflowWhenNarrow]="['viewer.fullscreen', 'viewer.copyLink', 'viewer.print']"
+  (previousFile)="show(index() - 1)"
+  (nextFile)="show(index() + 1)"
+  (selected)="run($event)"
+  (closePreview)="close()"
+/>`;
+
+<Source language="html" dark code={usageHtml} />
+
+Every input is optional. `actions` are `NxsToolbarAction` entries, the type `nxs-document-toolbar`
+takes: in the prototype's order Full screen, then Copy link, Download and Print, then Properties
+(`thumbnails` turned `270`, `pressed` while the panel is open), then the More actions entries with
+`overflow: true` — the document header's menu without Download. `selected` emits the entry as it
+was given; Copy link, Download and Print are the host's to run. The bar's own words are translated
+with ngx-translate under `satori-components.viewer-title-bar.*`, and
+`providePlatformEnglishFallback()` supplies the English names when your catalogue does not.
+
+The bar's narrow layout follows its own width, not the window's. In the full-screen viewer the two
+are the same, so it switches where the prototype's `max-width: 720px` media query does; a bar
+given a narrower box elsewhere, such as the 375px story, lays itself out for that box.
+
+## Examples
+
+### A long path, folded
+
+<Canvas of={ViewerTitleBarStories.LongPathFolded} />
+
+### The first file
+
+<Canvas of={ViewerTitleBarStories.FirstFile} />
+
+### While the properties are edited
+
+<Canvas of={ViewerTitleBarStories.WhileEditing} />
+
+### Properties open
+
+<Canvas of={ViewerTitleBarStories.PropertiesOpen} />
+
+### A long name at 800px
+
+<Canvas of={ViewerTitleBarStories.LongNameAt800px} />
+
+### Narrow, 375px
+
+<Canvas of={ViewerTitleBarStories.Narrow375px} />
+
+### Narrow, 320px
+
+<Canvas of={ViewerTitleBarStories.Narrow320px} />
+
+## UX alignment
+
+Measured against the UX prototype's preview title bar (`styles.css`, `.pv-bar` and its
+`max-width: 720px` block).
+
+<table>
+  <thead>
+    <tr>
+      <th>What</th>
+      <th>Value</th>
+      <th>Token</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Bar</td>
+      <td>64px high, padding 0 24px, gap 12px, three-column grid</td>
+      <td>—</td>
+    </tr>
+    <tr>
+      <td>Bar surface and bottom border</td>
+      <td>1px border</td>
+      <td><code>--mat-sys-surface-container-lowest</code>, <code>--mat-sys-outline-variant</code></td>
+    </tr>
+    <tr>
+      <td>Title</td>
+      <td>gap 8px, at most 640px wide, centred</td>
+      <td>—</td>
+    </tr>
+    <tr>
+      <td>Type icon</td>
+      <td>24px</td>
+      <td><code>--mat-sys-primary</code></td>
+    </tr>
+    <tr>
+      <td>File name</td>
+      <td>20px / 28px, weight 400, ellipsis</td>
+      <td><code>--mat-sys-on-surface</code></td>
+    </tr>
+    <tr>
+      <td>Icon buttons</td>
+      <td>40 × 40px</td>
+      <td>—</td>
+    </tr>
+    <tr>
+      <td>Actions</td>
+      <td>gap 4px, at the end</td>
+      <td>—</td>
+    </tr>
+    <tr>
+      <td>Divider</td>
+      <td>1px by 32px, 4px each side</td>
+      <td><code>--mat-sys-outline-variant</code></td>
+    </tr>
+    <tr>
+      <td>Pressed toggle</td>
+      <td>—</td>
+      <td><code>--mat-sys-secondary-container</code>, <code>--mat-sys-on-secondary-container</code></td>
+    </tr>
+    <tr>
+      <td>Narrow (720px or less)</td>
+      <td>one row, gap 8px, padding 0 8px, name 16px, actions gap 0; title gap 4px; no type icon at 360px or less</td>
+      <td>—</td>
+    </tr>
+  </tbody>
+</table>
+
+### Differences from the prototype
+
+- **Full screen, Copy link and Print move into More actions on a narrow window.** The prototype
+  hides them at 720px, and none is in its More actions menu, so a phone user could not copy the
+  link, print or go full screen at all. Moving them also leaves the name room: with all of them in
+  the row, Previous, Next and the actions take more than a 375px screen before the name gets any.
+- **No divider in the narrow row.** With only Download, Properties and More actions left, the row
+  is drawn without its group dividers; the More actions menu keeps them.
+- **The title's gap is 4px when narrow, and the type icon goes at 360px or less.** The prototype
+  keeps 8px and the icon; at 320px that leaves the name no room.
+- **The actions keep the toolbar's 4px gap when narrow.** The prototype sets the actions' gap to 0;
+  that applies here between the toolbar and Close preview, while the toolbar keeps the gap of its
+  own buttons.
+- **The location's last folder is in the breadcrumbs' current-page colour.** The prototype draws
+  every folder in `--mat-sys-on-surface-variant`; `nxs-breadcrumbs` draws the last, which it marks
+  as the current item, in `--mat-sys-on-surface`.
+- **Hidden levels are listed as disabled entries.** `nxs-breadcrumbs` draws a folded folder that
+  has no link as a disabled menu item, so the "…" menu lists them greyed out; the prototype draws
+  them as plain text entries.
+- **Disabled buttons are Material's.** The prototype fades a disabled Previous or Next file to
+  opacity 0.38; Material draws the disabled icon in `--mat-sys-on-surface` at 38%, which looks the
+  same against the bar's surface.
+- **A `div`, not a `header`.** The prototype's `<header>` would be a banner landmark outside a
+  sectioning element. The viewer shell is the dialog that names the screen.
+
+## Accessibility
+
+- **The location is a named landmark.** It is a `nav` named "File location", its folders plain
+  text. The "…" of a folded path is named "Show hidden levels", with a matching tooltip, and opens a
+  menu of the hidden folders. As in the prototype, the last folder is marked `aria-current`.
+- **The name is a heading.** The file name is an `h2`, so a screen reader can jump to it; a file
+  with no name is headed "Document preview" rather than given an empty heading. The type icon
+  beside it is decorative.
+- **Named controls.** Previous file, Next file and Close preview show only an icon; each is named,
+  with a matching tooltip, and the icons are hidden from assistive technology. The actions are a
+  `role="group"` named "Viewer actions" unless you give it a `label`, and Properties carries
+  `aria-pressed`. A disabled Previous or Next file is a native disabled button and is skipped.
+- **Keyboard.** Every control is a Tab stop in reading order: **Enter** or **Space** presses a
+  button. The bar handles no arrow keys: Left and Right move between files in the viewer shell,
+  which owns them, so the bar adds no handler of its own.

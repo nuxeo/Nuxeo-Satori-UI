@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-230 exported symbol(s).
+231 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -725,7 +725,9 @@ interface NxsBreadcrumbItem {
 class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     readonly items: import("@angular/core").InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly moreLabel: import("@angular/core").InputSignal<string>;
     protected readonly name: import("@angular/core").Signal<string>;
+    protected readonly ownMoreLabel: import("@angular/core").Signal<string>;
     protected readonly hiddenItems: import("@angular/core").Signal<NxsBreadcrumbItem[]>;
     protected readonly entries: import("@angular/core").Signal<readonly TrailEntry[]>;
     constructor();
@@ -742,12 +744,18 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     "required": false;
     "isSignal": true;
     };
+    "moreLabel": {
+    "alias": "moreLabel";
+    "required": false;
+    "isSignal": true;
+    };
     }, {}, never, never, true, never>;
     }
 }
 interface NxsBreadcrumbsInputs {
     readonly items: InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: InputSignal<string>;
+    readonly moreLabel: InputSignal<string>;
     }
 }
 class NxsCardComponent implements NxsCardInputs {
@@ -4038,6 +4046,79 @@ class NxsViewerPagesComponent {
 type NxsViewerRotation = 0 | 90 | 180 | 270;
 type NxsViewerRotations = ReadonlyMap<number, NxsViewerRotation>;
 type NxsViewerSelectionMode = 'range' | 'single' | 'toggle';
+class NxsViewerTitleBarComponent {
+    readonly location: import("@angular/core").InputSignal<readonly string[]>;
+    readonly name: import("@angular/core").InputSignal<string>;
+    readonly docType: import("@angular/core").InputSignal<string>;
+    readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly canNext: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly actions: import("@angular/core").InputSignal<readonly NxsToolbarAction[]>;
+    readonly overflowWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly previousFile: import("@angular/core").OutputEmitterRef<void>;
+    readonly nextFile: import("@angular/core").OutputEmitterRef<void>;
+    readonly selected: import("@angular/core").OutputEmitterRef<NxsToolbarAction>;
+    readonly closePreview: import("@angular/core").OutputEmitterRef<void>;
+    protected readonly narrow: import("@angular/core").WritableSignal<boolean>;
+    protected readonly compact: import("@angular/core").WritableSignal<boolean>;
+    protected readonly crumbs: import("@angular/core").Signal<readonly NxsBreadcrumbItem[]>;
+    protected readonly ownName: import("@angular/core").Signal<string>;
+    protected readonly ownLabel: import("@angular/core").Signal<string>;
+    protected readonly shownActions: import("@angular/core").Signal<readonly NxsToolbarAction[]>;
+    protected select(shown: NxsToolbarAction): void;
+    constructor();
+    protected goPrevious(): void;
+    protected goNext(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerTitleBarComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerTitleBarComponent, "nxs-viewer-title-bar", never, {
+    "location": {
+    "alias": "location";
+    "required": false;
+    "isSignal": true;
+    };
+    "name": {
+    "alias": "name";
+    "required": false;
+    "isSignal": true;
+    };
+    "docType": {
+    "alias": "docType";
+    "required": false;
+    "isSignal": true;
+    };
+    "canPrevious": {
+    "alias": "canPrevious";
+    "required": false;
+    "isSignal": true;
+    };
+    "canNext": {
+    "alias": "canNext";
+    "required": false;
+    "isSignal": true;
+    };
+    "actions": {
+    "alias": "actions";
+    "required": false;
+    "isSignal": true;
+    };
+    "overflowWhenNarrow": {
+    "alias": "overflowWhenNarrow";
+    "required": false;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "previousFile": "previousFile";
+    "nextFile": "nextFile";
+    "selected": "selected";
+    "closePreview": "closePreview";
+    }, never, never, true, never>;
+    }
+}
 type NxsVocabularyLabel = (directory: string, id: string) => string;
 class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, DoCheck {
     readonly directory: import("@angular/core").InputSignal<string>;
