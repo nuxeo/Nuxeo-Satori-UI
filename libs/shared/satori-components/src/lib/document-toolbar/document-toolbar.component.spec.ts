@@ -7,6 +7,7 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatTooltip } from '@angular/material/tooltip';
 import { By } from '@angular/platform-browser';
+import { TranslateService } from '@ngx-translate/core';
 
 import { NxsDocumentToolbarComponent, type NxsToolbarAction } from './document-toolbar.component';
 
@@ -39,6 +40,7 @@ const ACTIONS: readonly NxsToolbarAction[] = [
       [actions]="actions()"
       [label]="label()"
       [moreLabel]="moreLabel()"
+      [targetName]="targetName()"
       (selected)="chosen.push($event.id)"
     >
       <button type="button" class="projected">Classify</button>
@@ -49,6 +51,7 @@ class HostComponent {
   readonly actions = signal<readonly NxsToolbarAction[]>(ACTIONS);
   readonly label = signal('');
   readonly moreLabel = signal('');
+  readonly targetName = signal('');
   readonly chosen: string[] = [];
 }
 
@@ -377,6 +380,92 @@ describe('NxsDocumentToolbarComponent', () => {
       expect(
         inline('app.headerActions.restore')?.querySelector('[class*="destructive"]'),
       ).toBeNull();
+    });
+  });
+
+  describe('target name (NXSAT-879)', () => {
+    const NAME = 'Product imagery';
+
+    it('adds the target to each inline name, in curly quotes, before what the tooltip adds', async () => {
+      host.targetName.set(NAME);
+      await render();
+      expect(nameOf(inline('app.toolbar.edit'))).toBe('Edit “Product imagery”');
+      expect(nameOf(inline('app.toolbar.unlock'))).toBe(
+        'Unlock “Product imagery”. Locked by Jane on May 3, 2026',
+      );
+      expect(nameOf(inline('app.toolbar.delete'))).toBe('Delete “Product imagery”');
+    });
+
+    it('keeps icon buttons named by text, never aria-label, with a target too (WCAG 2.5.3)', async () => {
+      host.targetName.set(NAME);
+      await render();
+      for (const button of Array.from(el().querySelectorAll('.nxs-document-toolbar__action'))) {
+        expect(button.hasAttribute('aria-label')).toBe(false);
+      }
+    });
+
+    it('leaves the tooltips plain: the label, or the tooltip the entry was given', async () => {
+      host.targetName.set(NAME);
+      await render();
+      expect(tooltipOf(inline('app.toolbar.edit')).message).toBe('Edit');
+      expect(tooltipOf(inline('app.toolbar.unlock')).message).toBe('Locked by Jane on May 3, 2026');
+    });
+
+    it('leaves the More actions button and the menu items plain', async () => {
+      host.targetName.set(NAME);
+      await render();
+      expect(nameOf(more())).toBe('More actions');
+      expect(tooltipOf(more()).message).toBe('More actions');
+      more()?.click();
+      await render();
+      expect(menuItem('app.toolbar.export')?.hasAttribute('aria-label')).toBe(false);
+      expect(nameOf(menuItem('app.toolbar.export'))).toBe('Export');
+      expect(nameOf(menuItem('app.toolbar.publish'))).toBe('Publish document');
+    });
+
+    it('keeps a text entry showing its plain label, and names it with the target after it', async () => {
+      host.actions.set([{ id: 'x', label: 'Share', tooltip: 'Shared with 3 people' }]);
+      host.targetName.set(NAME);
+      await render();
+      expect(inline('x')?.querySelector('.nxs-document-toolbar__text')?.textContent?.trim()).toBe(
+        'Share',
+      );
+      expect(inline('x')?.hasAttribute('aria-label')).toBe(false);
+      expect(nameOf(inline('x'))).toBe('Share “Product imagery”. Shared with 3 people');
+    });
+
+    it('goes back to the plain names when the target is cleared, or blank', async () => {
+      host.targetName.set(NAME);
+      await render();
+      host.targetName.set('');
+      await render();
+      expect(nameOf(inline('app.toolbar.edit'))).toBe('Edit');
+      host.targetName.set(' \u200b ');
+      await render();
+      expect(nameOf(inline('app.toolbar.edit'))).toBe('Edit');
+      host.actions.set([{ id: 'x', label: 'Share', tooltip: 'Shared with 3 people' }]);
+      await render();
+      expect(nameOf(inline('x'))).toBe('Share. Shared with 3 people');
+    });
+
+    it('words the name from the translation, and follows a change of language', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation(
+        'fr',
+        {
+          'satori-components': {
+            'document-toolbar': { 'target-label': '{{ label }} « {{ name }} »' },
+          },
+        },
+        true,
+      );
+      host.targetName.set(NAME);
+      await render();
+      translate.use('fr');
+      await render();
+      expect(nameOf(inline('app.toolbar.edit'))).toBe('Edit « Product imagery »');
+      translate.use('en');
+      await render();
     });
   });
 
