@@ -1,0 +1,67 @@
+@let previousLabel = 'satori-components.viewer-title-bar.previous-file' | translate;
+@let nextLabel = 'satori-components.viewer-title-bar.next-file' | translate;
+@let closeLabel = 'satori-components.viewer-title-bar.close' | translate;
+<!-- A div, not the prototype's <header>: a header outside any sectioning element is a banner
+     landmark, and the page already has one. The viewer shell is the dialog that names the screen. -->
+<div class="nxs-viewer-title-bar__bar">
+  <div class="nxs-viewer-title-bar__location">
+    @if (!narrow() && crumbs().length > 0) {
+      <nxs-breadcrumbs
+        class="nxs-viewer-title-bar__crumbs"
+        [items]="crumbs()"
+        [label]="'satori-components.viewer-title-bar.location' | translate"
+        [moreLabel]="'satori-components.viewer-title-bar.show-hidden-levels' | translate"
+      />
+    }
+  </div>
+
+  <div class="nxs-viewer-title-bar__title">
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-viewer-title-bar__previous"
+      [disabled]="!canPrevious()"
+      [matTooltip]="previousLabel"
+      [attr.aria-label]="previousLabel"
+      (click)="goPrevious()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="chevron_left" />
+    </button>
+    <nxs-doc-type-icon class="nxs-viewer-title-bar__type" [type]="docType()" />
+    <h2 class="nxs-viewer-title-bar__name" [attr.title]="ownName() || null">
+      {{ ownName() || ('satori-components.viewer-title-bar.untitled' | translate) }}
+    </h2>
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-viewer-title-bar__next"
+      [disabled]="!canNext()"
+      [matTooltip]="nextLabel"
+      [attr.aria-label]="nextLabel"
+      (click)="goNext()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="chevron_right" />
+    </button>
+  </div>
+
+  <div class="nxs-viewer-title-bar__actions">
+    <!-- Close preview follows the toolbar rather than being one of its actions: the toolbar draws
+         projected content before its actions, and Close is the last control in the row. -->
+    <nxs-document-toolbar
+      class="nxs-viewer-title-bar__toolbar"
+      [actions]="shownActions()"
+      [label]="ownLabel() || ('satori-components.viewer-title-bar.actions' | translate)"
+      (selected)="selected.emit($event)"
+    />
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-viewer-title-bar__close"
+      [matTooltip]="closeLabel"
+      [attr.aria-label]="closeLabel"
+      (click)="closePreview.emit()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="x_large" />
+    </button>
+  </div>
+</div>

@@ -1,0 +1,155 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  booleanAttribute,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { TranslatePipe } from '@ngx-translate/core';
+
+import { NxsBreadcrumbsComponent } from '../breadcrumbs/breadcrumbs.component';
+import { NxsDocTypeIconComponent } from '../doc-type-icon/doc-type-icon.component';
+import {
+  NxsDocumentToolbarComponent,
+  type NxsToolbarAction,
+} from '../document-toolbar/document-toolbar.component';
+import type { NxsBreadcrumbItem } from '../primitives';
+import { nxsVisibleText } from '../visible-text';
+
+/**
+ * The widest the bar is drawn in its narrow layout, in CSS pixels: the prototype's and the UX
+ * guide's phone width ("720px or less"), as the viewer controls bar uses.
+ */
+const NARROW_MAX_WIDTH = 720;
+
+/**
+ * The full-screen viewer's title bar: where the file is stored, Previous and Next file around the
+ * file's type icon and name, the viewer's actions and Close preview.
+ *
+ * Presentational. The host passes the file's location, name and type, says whether there is a file
+ * before and after this one, resolves the actions (labels translated, `pressed` for the Properties
+ * toggle, `overflow` for the More actions menu) and runs what the bar emits — Copy link, Download
+ * and Print included. The bar reads nothing from Nuxeo and holds no file data of its own.
+ *
+ * Left and Right arrow keys are the viewer shell's, not the bar's: it adds no key handling.
+ *
+ * At 720px wide or narrower — the bar's own width, which in the full-screen viewer is the window's —
+ * the location is not shown, the title moves to the left and takes the room, and the actions named
+ * in `hiddenWhenNarrow` leave the row. They are taken out of the list the toolbar draws rather
+ * than hidden with CSS, so the toolbar's group dividers are judged on what is left and none is
+ * left behind.
+ */
+@Component({
+  selector: 'nxs-viewer-title-bar',
+  standalone: true,
+  templateUrl: './viewer-title-bar.component.html',
+  styleUrl: './viewer-title-bar.component.scss',
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MatTooltipModule,
+    NxsBreadcrumbsComponent,
+    NxsDocTypeIconComponent,
+    NxsDocumentToolbarComponent,
+    TranslatePipe,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'nxs-viewer-title-bar',
+    '[class.nxs-viewer-title-bar--narrow]': 'narrow()',
+  },
+})
+export class NxsViewerTitleBarComponent {
+  /**
+   * The folders the file is in, outermost first, already as the user should read them. Shown as
+   * plain text, never links; a path too long for its space folds into a "…" menu.
+   */
+  readonly location = input<readonly string[]>([]);
+  /** The file's name. Blank, or only whitespace or zero-width characters, shows "Document preview". */
+  readonly name = input('');
+  /** The file's Nuxeo document type, for its icon. An unknown type gets the generic file icon. */
+  readonly docType = input('File');
+  /**
+   * Whether there is a file before this one to go to. The host also says `false` while the file's
+   * properties are being edited.
+   */
+  readonly canPrevious = input(false, { transform: booleanAttribute });
+  /** Whether there is a file after this one to go to; `false` while properties are edited. */
+  readonly canNext = input(false, { transform: booleanAttribute });
+  /**
+   * The viewer's actions, in display order, already resolved by the host: `group` draws the
+   * dividers, `pressed` makes a toggle, `overflow` puts an entry in the More actions menu. Close
+   * preview is not one of them: it is the bar's own, after the actions.
+   */
+  readonly actions = input<readonly NxsToolbarAction[]>([]);
+  /**
+   * The IDs of the actions that leave the row at 720px wide or narrower, such as Full screen and
+   * Print. An ID that is not in `actions` does nothing.
+   */
+  readonly hiddenWhenNarrow = input<readonly string[]>([]);
+  /** The actions group's accessible name, already translated. Blank names it "Viewer actions". */
+  readonly label = input('');
+
+  /** Asks the host to show the file before this one. Never while `canPrevious` is `false`. */
+  readonly previousFile = output<void>();
+  /** Asks the host to show the file after this one. Never while `canNext` is `false`. */
+  readonly nextFile = output<void>();
+  /** The action the user ran, as the host gave it. Never a disabled one. */
+  readonly selected = output<NxsToolbarAction>();
+  /** Asks the host to close the viewer. */
+  readonly closePreview = output<void>();
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
+  /** Whether the bar is in its narrow layout, from its own width. */
+  protected readonly narrow = signal(false);
+
+  protected readonly crumbs = computed<readonly NxsBreadcrumbItem[]>(() =>
+    this.location()
+      .map((label) => nxsVisibleText(label))
+      .filter((label) => label !== '')
+      .map((label) => ({ label })),
+  );
+  protected readonly ownName = computed(() => nxsVisibleText(this.name()));
+  protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
+  /** The actions the toolbar draws: all of them, or, when narrow, those not hidden then. */
+  protected readonly shownActions = computed(() => {
+    const actions = this.actions();
+    if (!this.narrow()) return actions;
+    const hidden = new Set(this.hiddenWhenNarrow());
+    return actions.filter((action) => !hidden.has(action.id));
+  });
+
+  constructor() {
+    // The bar's own width rather than a media query, so the bar lays itself out for the box it is
+    // given; in the full-screen viewer that box is the window, as the prototype's media query is.
+    afterNextRender(() => {
+      const element = this.host.nativeElement;
+      const update = (width: number) => this.narrow.set(width > 0 && width <= NARROW_MAX_WIDTH);
+      update(element.getBoundingClientRect().width);
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver((entries) =>
+        update(entries.at(-1)?.contentRect.width ?? element.getBoundingClientRect().width),
+      );
+      observer.observe(element);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    });
+  }
+
+  protected goPrevious(): void {
+    if (this.canPrevious()) this.previousFile.emit();
+  }
+
+  protected goNext(): void {
+    if (this.canNext()) this.nextFile.emit();
+  }
+}

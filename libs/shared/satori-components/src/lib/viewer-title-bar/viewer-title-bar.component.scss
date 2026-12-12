@@ -1,0 +1,145 @@
+// Sizes from the UX prototype's preview title bar (`.pv-bar`, `.pv-crumbs`, `.pv-title`,
+// `.pv-name`, `.pv-actions` and its `@media (max-width: 720px)` block). The toolbar's own dividers,
+// toggles and gaps are `nxs-document-toolbar`'s, and the location's are `nxs-breadcrumbs`'.
+:host {
+  display: block;
+  min-inline-size: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface);
+}
+
+.nxs-viewer-title-bar__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  block-size: 64px;
+  padding: 0 24px;
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.nxs-viewer-title-bar__location {
+  min-inline-size: 0;
+  line-height: 24px;
+}
+
+.nxs-viewer-title-bar__title {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: min(640px, 100%);
+}
+
+.nxs-viewer-title-bar__type {
+  flex: none;
+  color: var(--mat-sys-primary);
+}
+
+.nxs-viewer-title-bar__name {
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nxs-viewer-title-bar__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.nxs-viewer-title-bar__previous,
+.nxs-viewer-title-bar__next,
+.nxs-viewer-title-bar__close {
+  flex: none;
+  // The guide's icon-button grey, as the toolbar's buttons beside them.
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+}
+
+// Previous and Next point the way the files run, which turns with the writing direction.
+:host-context([dir='rtl']) .nxs-viewer-title-bar__previous mat-icon,
+:host-context([dir='rtl']) .nxs-viewer-title-bar__next mat-icon {
+  transform: scaleX(-1);
+}
+
+// A 2px primary ring outside the button, as `nxs-document-toolbar` draws on the buttons next to
+// these (UX guide, Foundations, "Focus"); where the theme's strong focus indicators draw their own
+// ring, Material sets the fallback style to `none` and this one steps aside. Each `:focus-visible`
+// rule has its standalone `:focus` twin, which IBM Equal Access reads (AGENTS/08, pattern 17).
+@mixin focus-ring {
+  outline: var(--nxs-focus-ring-width) var(--mat-focus-indicator-fallback-border-style, solid)
+    var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset);
+}
+
+.nxs-viewer-title-bar__previous:focus-visible {
+  @include focus-ring;
+}
+
+.nxs-viewer-title-bar__previous:focus {
+  @include focus-ring;
+}
+
+.nxs-viewer-title-bar__next:focus-visible {
+  @include focus-ring;
+}
+
+.nxs-viewer-title-bar__next:focus {
+  @include focus-ring;
+}
+
+.nxs-viewer-title-bar__close:focus-visible {
+  @include focus-ring;
+}
+
+.nxs-viewer-title-bar__close:focus {
+  @include focus-ring;
+}
+
+// The ring is for the keyboard, not after a click.
+.nxs-viewer-title-bar__previous:focus:not(:focus-visible),
+.nxs-viewer-title-bar__next:focus:not(:focus-visible),
+.nxs-viewer-title-bar__close:focus:not(:focus-visible) {
+  outline: none;
+}
+
+// The prototype's narrow layout, at 720px or narrower: one row, no location, the title on the left
+// taking the room. Which actions leave is the host's list, applied to the toolbar's entries
+// (`hiddenWhenNarrow`), not CSS, so no divider is left without a neighbour.
+:host(.nxs-viewer-title-bar--narrow) {
+  .nxs-viewer-title-bar__bar {
+    display: flex;
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .nxs-viewer-title-bar__location {
+    display: none;
+  }
+
+  .nxs-viewer-title-bar__title {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    max-inline-size: none;
+  }
+
+  .nxs-viewer-title-bar__name {
+    font-size: 16px;
+  }
+
+  .nxs-viewer-title-bar__actions {
+    flex: none;
+    gap: 0;
+  }
+}
