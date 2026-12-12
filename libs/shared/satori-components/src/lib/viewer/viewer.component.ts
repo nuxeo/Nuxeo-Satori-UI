@@ -59,6 +59,25 @@ import {
 /** How long a note stays at the bottom of the viewer, as in the prototype. */
 export const NXS_VIEWER_NOTE_MS = 3200;
 
+/** The keys that scroll the file area up or down. */
+const NXS_VIEWER_SCROLL_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  ' ',
+]);
+
+/** Whether keys typed at `target` edit text rather than scroll. */
+function nxsViewerIsField(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+  );
+}
+
 /** What can take focus with Tab: what decides whether the Properties panel hides a part. */
 const FOCUSABLE =
   'a[href], area[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
@@ -151,8 +170,13 @@ export class NxsViewerComponent {
    */
   readonly sessionId = input<number | string | null>(null);
 
-  /** The viewer asks to close: Close preview or Escape. The host removes it and restores focus. */
-  readonly closed = output<void>();
+  /**
+   * The viewer asks to close: Close preview or Escape. The host removes it and restores focus.
+   * The payload is the `sessionId` the close was asked in, so a close that finishes after another
+   * session opened (it waited for full screen to end) can be told apart: pass it on to
+   * `NxsViewerLauncher.close($event)`. A host that ignores it closes on every event, as before.
+   */
+  readonly closed = output<number | string | null>();
 
   protected readonly titleBar = contentChild(NxsViewerTitleBarDirective);
   protected readonly stage = contentChild(NxsViewerStageDirective);
@@ -311,13 +335,38 @@ export class NxsViewerComponent {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['disabled', 'tabindex', 'hidden', 'style', 'class', 'contenteditable'],
+        attributeFilter: [
+          'data-nxs-viewer-page',
+          'disabled',
+          'tabindex',
+          'hidden',
+          'style',
+          'class',
+          'contenteditable',
+        ],
       });
       const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(changed) : null;
       sizes?.observe(doc);
+      // What the user does to scroll the file area: a page jump still waiting gives way to it.
+      const canvas = this.canvas().nativeElement;
+      const userScroll = () => this.yieldToUserScroll();
+      const scrollbar = (event: PointerEvent) => {
+        if (event.target === canvas) userScroll();
+      };
+      const scrollKey = (event: KeyboardEvent) => {
+        if (NXS_VIEWER_SCROLL_KEYS.has(event.key) && !nxsViewerIsField(event.target)) userScroll();
+      };
+      canvas.addEventListener('wheel', userScroll, { passive: true });
+      canvas.addEventListener('touchmove', userScroll, { passive: true });
+      canvas.addEventListener('pointerdown', scrollbar);
+      canvas.addEventListener('keydown', scrollKey);
       stageWatch = () => {
         mutations.disconnect();
         sizes?.disconnect();
+        canvas.removeEventListener('wheel', userScroll);
+        canvas.removeEventListener('touchmove', userScroll);
+        canvas.removeEventListener('pointerdown', scrollbar);
+        canvas.removeEventListener('keydown', scrollKey);
       };
     });
     // A control can disable itself under focus: Next page on the last page, Zoom out at 25%. The
@@ -329,6 +378,19 @@ export class NxsViewerComponent {
     effect(() => {
       this.file();
       untracked(() => this.leaveFile());
+    });
+    // Fewer pages than before (the count corrected once the file is known): the page on screen,
+    // the selection and a jump still waiting stay within the file.
+    effect(() => {
+      const last = this.pages();
+      untracked(() => {
+        if (this.page() > last) this.page.set(last);
+        const kept = this.selectedPages().filter((page) => page <= last);
+        if (kept.length !== this.selectedPages().length) {
+          this.selectedPages.set(kept.length ? kept : [this.page()]);
+        }
+        if (this.scrollTarget !== null && this.scrollTarget > last) this.clearScroll();
+      });
     });
     // The panel opening or closing, its slot coming or going, or the Pages column, changes what
     // the panel hides.
@@ -379,7 +441,7 @@ export class NxsViewerComponent {
     if (this.closing?.session === session) return;
     const exit = this.exitOwnFullscreen();
     if (!exit) {
-      this.closed.emit();
+      this.closed.emit(session);
       return;
     }
     const closing = { session };
@@ -388,7 +450,7 @@ export class NxsViewerComponent {
       if (this.closing === closing) this.closing = null;
       // Another session opened meanwhile: this close was not its.
       if (this.destroyed || this.sessionId() !== session) return;
-      this.closed.emit();
+      this.closed.emit(session);
     });
   }
 
@@ -601,12 +663,25 @@ export class NxsViewerComponent {
     const page = this.scrollTarget;
     if (page === null) return;
     const canvas = this.canvas().nativeElement;
-    const element = this.pageElements().find((drawn) => drawn.page === page)?.element;
+    const drawn = this.pageElements();
+    const element = drawn.find((each) => each.page === page)?.element;
     if (element) element.scrollIntoView({ block: 'start', inline: 'nearest' });
-    else if (page === 1) canvas.scrollTop = 0;
+    // Page 1 waits for its marker like any page; only a stage that marks no page goes to the top.
+    else if (page === 1 && (!this.paged() || drawn.length === 0)) canvas.scrollTop = 0;
     else return;
     this.clearScroll();
     this.pinned = { page, scrollTop: canvas.scrollTop };
+  }
+
+  /**
+   * The user scrolls (the wheel, a touch, the scroll bar or a scroll key in the file area): a page
+   * jump still waiting for its page gives way, and the page on screen follows the reading line
+   * again. Scrolling that only follows the layout (a page drawn above) keeps the request.
+   */
+  private yieldToUserScroll(): void {
+    if (this.scrollTarget === null) return;
+    this.clearScroll();
+    this.pinned = null;
   }
 
   private clearScroll(): void {

@@ -95,7 +95,7 @@ export const usageHtml = `@if (viewer.session(); as session) {
     [editing]="editingProperty()"
     [(propertiesOpen)]="propertiesOpen"
     [label]="file().title"
-    (closed)="closeViewer()"
+    (closed)="closeViewer($event)"
   >
     <ng-template nxsViewerTitleBar let-bar>
       <!-- File location, Previous and Next file, the name and the actions; bar.next(), bar.close() -->
@@ -126,8 +126,11 @@ another file while the viewer is open (a citation inside it) keeps the viewer mo
 page's width at 100%. The working stage is `pagedStage` in `viewer.stories.ts`. One launcher
 serves every entry point, so `session().files` is
 `unknown[]`: narrow each file to your own type (a type guard) rather than casting it. `pageImages()` stands for blob URLs the host fetched through its
-authenticated client: never bind a raw Nuxeo URL to an `img`. In `closeViewer()` the host
-discards an unsaved property edit, ends any AI review, then calls `viewer.close()`.
+authenticated client: never bind a raw Nuxeo URL to an `img`. In `closeViewer(sessionId)` the
+host discards an unsaved property edit, ends any AI review, then calls `viewer.close(sessionId)`.
+`closed` carries the `sessionId` the close was asked in: a close that waited for full screen to
+end, while another file was opened over the viewer, names the old session, and the launcher then
+leaves the new one open.
 
 ## The slots
 
@@ -142,7 +145,12 @@ discards an unsaved property edit, ends any AI review, then calls `viewer.close(
   passed 35% of the stage). Pages are known by that number, not their place, so a stage may draw
   them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it,
   however late (`stage.page` says which), and scrolled to the end the page on screen is the last
-  one drawn. One scroll waits at a time: a newer page jump replaces an older one, or a zoom's,
+  one drawn. Page 1 waits for its marker like any other page; only a stage that marks no page
+  is scrolled to its top. A page that gets its marker later, on an element already drawn, is
+  scrolled to as well. Scrolling the file area yourself (the wheel, a touch, the scroll bar, a
+  scroll key) gives up a jump still waiting, and the page on screen follows the reading line
+  again. When `pageCount` shrinks, the page on screen and the selection stay within the file, and
+  a jump past the new last page is dropped. One scroll waits at a time: a newer page jump replaces an older one, or a zoom's,
   and the next file forgets it.
   Apply the zoom and the rotations to the pages; for a `zoomable` picture, apply the zoom and
   page 1's rotation to the picture.

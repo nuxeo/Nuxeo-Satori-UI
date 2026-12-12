@@ -44,7 +44,8 @@ export interface NxsViewerSession<T> {
 /**
  * Opens and closes the full-screen viewer. Every entry point (the pane's eye button, a file name,
  * the header Preview button, a Filmstrip tile, a citation) calls `open()`; the page that hosts
- * `nxs-viewer` renders it while `session()` is set and calls `close()` on its `closed` event.
+ * `nxs-viewer` renders it while `session()` is set and calls `close($event)` on its `closed` event,
+ * passing on the session the close was asked for.
  *
  * Closing puts focus back on the first `returnFocus` element that takes it, else on what had
  * focus when the viewer opened. It does so once the viewer has been removed and the page behind it
@@ -108,11 +109,14 @@ export class NxsViewerLauncher {
 
   /**
    * Closes the viewer and, once it has been removed, puts focus back. Does nothing when it is
-   * closed.
+   * closed, or when `sessionId` (the viewer's `closed` payload) names a session that is no longer
+   * the open one: a close the old session asked for, finishing after another opened over it.
+   * Without an id (or with `null`, a viewer given no `sessionId`), it closes whatever is open.
    */
-  close(): void {
+  close(sessionId?: number | string | null): void {
     const state = this.state();
     if (!state) return;
+    if (sessionId !== undefined && sessionId !== null && sessionId !== state.id) return;
     this.state.set(null);
     this.pendingFocus?.destroy();
     this.closingTargets = state.returnFocus;
