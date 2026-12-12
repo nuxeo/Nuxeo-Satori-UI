@@ -1,5 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, type Provider, computed, inject, signal } from '@angular/core';
+import {
+  type AfterRenderRef,
+  Injectable,
+  Injector,
+  type Provider,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 
 import { nxsViewerFileList, nxsViewerReturnFocus } from './viewer-math';
 
@@ -23,6 +32,11 @@ export interface NxsViewerOpenRequest<T> {
 
 /** The viewer that is open: the files it steps through and the one it opened on. */
 export interface NxsViewerSession<T> {
+  /**
+   * Which opening this is, new on every `open()`. Bind it to the viewer's `sessionId`: a second
+   * `open()` while the viewer shows keeps it mounted, and the id is how it knows the file is new.
+   */
+  readonly id: number;
   readonly files: readonly T[];
   readonly index: number;
 }
@@ -33,8 +47,15 @@ export interface NxsViewerSession<T> {
  * `nxs-viewer` renders it while `session()` is set and calls `close()` on its `closed` event.
  *
  * Closing puts focus back on the first `returnFocus` element that takes it, else on what had
- * focus when the viewer opened. Ending an AI review and discarding an unsaved property edit are
- * the host's, as they belong to its own state.
+ * focus when the viewer opened. It does so once the viewer has been removed and the page behind it
+ * is no longer hidden and inert, so an eye button disabled while the viewer was open takes focus
+ * again. Opening again before that cancels it. Ending an AI review and discarding an unsaved
+ * property edit are the host's, as they belong to its own state.
+ *
+ * Opening while the viewer is open (a citation inside it, say) replaces the session with a new
+ * `id`, and the viewer starts the new file at page 1. Focus still goes back, on close, to where it
+ * was before the first opening: the new request's `returnFocus` is tried first, then the first
+ * opening's targets; what has focus inside the viewer is never recorded, as it goes with it.
  *
  * One launcher serves every entry point, so it cannot know the file type: `session().files` is
  * `unknown[]`. The host narrows each file to its own type (a type guard, say) rather than the
@@ -46,17 +67,20 @@ export interface NxsViewerSession<T> {
 @Injectable()
 export class NxsViewerLauncher {
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly state = signal<
     | (NxsViewerSession<unknown> & {
         readonly returnFocus: readonly (HTMLElement | null | undefined)[];
       })
     | null
   >(null);
+  private lastId = 0;
+  private pendingFocus: AfterRenderRef | undefined;
 
-  /** The open viewer's files and first file, or `null` when it is closed. */
+  /** The open viewer's id, files and first file, or `null` when it is closed. */
   readonly session = computed<NxsViewerSession<unknown> | null>(() => {
     const state = this.state();
-    return state && { files: state.files, index: state.index };
+    return state && { id: state.id, files: state.files, index: state.index };
   });
 
   /** Whether the viewer is open. */
@@ -65,18 +89,34 @@ export class NxsViewerLauncher {
   /** Opens the viewer on `request.file`, stepping through the page's visible files. */
   open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T> {
     const { files, index } = nxsViewerFileList(request.visibleFiles, request.file, request);
-    const opener =
-      this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
-    this.state.set({ files, index, returnFocus: [...(request.returnFocus ?? []), opener] });
-    return { files, index };
+    this.pendingFocus?.destroy();
+    this.pendingFocus = undefined;
+    const current = this.state();
+    // Opened over an open viewer, focus is inside it and goes with it: keep the first opener.
+    const before = current
+      ? current.returnFocus
+      : [this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null];
+    const id = ++this.lastId;
+    this.state.set({ id, files, index, returnFocus: [...(request.returnFocus ?? []), ...before] });
+    return { id, files, index };
   }
 
-  /** Closes the viewer and puts focus back. Does nothing when it is closed. */
+  /**
+   * Closes the viewer and, once it has been removed, puts focus back. Does nothing when it is
+   * closed.
+   */
   close(): void {
     const state = this.state();
     if (!state) return;
     this.state.set(null);
-    nxsViewerReturnFocus(state.returnFocus);
+    this.pendingFocus?.destroy();
+    this.pendingFocus = afterNextRender(
+      () => {
+        this.pendingFocus = undefined;
+        nxsViewerReturnFocus(state.returnFocus);
+      },
+      { injector: this.injector },
+    );
   }
 }
 

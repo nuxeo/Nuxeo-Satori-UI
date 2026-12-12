@@ -3901,6 +3901,7 @@ class NxsViewerComponent {
     readonly editing: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly propertiesOpen: import("@angular/core").ModelSignal<boolean>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly sessionId: import("@angular/core").InputSignal<string | number | null>;
     readonly closed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly titleBar: import("@angular/core").Signal<NxsViewerTitleBarDirective | undefined>;
     protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
@@ -3917,6 +3918,7 @@ class NxsViewerComponent {
     protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pages: import("@angular/core").Signal<number>;
     protected readonly showThumbnails: import("@angular/core").Signal<boolean>;
+    protected readonly showProperties: import("@angular/core").Signal<boolean>;
     protected readonly screenLabel: import("@angular/core").Signal<string>;
     protected readonly titleBarContext: import("@angular/core").Signal<NxsViewerTitleBarContext>;
     protected readonly stageContext: import("@angular/core").Signal<NxsViewerStageContext>;
@@ -3967,6 +3969,11 @@ class NxsViewerComponent {
     };
     "label": {
     "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    "sessionId": {
+    "alias": "sessionId";
     "required": false;
     "isSignal": true;
     };
@@ -4158,6 +4165,7 @@ type NxsViewerRotation = 0 | 90 | 180 | 270;
 type NxsViewerRotations = ReadonlyMap<number, NxsViewerRotation>;
 type NxsViewerSelectionMode = 'range' | 'single' | 'toggle';
 interface NxsViewerSession<T> {
+    readonly id: number;
     readonly files: readonly T[];
     readonly index: number;
     }
