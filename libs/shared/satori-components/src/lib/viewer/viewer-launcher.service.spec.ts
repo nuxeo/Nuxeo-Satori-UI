@@ -137,6 +137,22 @@ describe('NxsViewerLauncher', () => {
     fixture.destroy();
   });
 
+  it('reopened before the closed viewer has gone, keeps the closed session’s opener', () => {
+    const opener = button();
+    opener.focus();
+    launcher.open({ visibleFiles: [a], file: a });
+    // Focus is inside the viewer, which is still on the page, when it closes and opens again.
+    const insideViewer = button();
+    insideViewer.focus();
+    launcher.close();
+    launcher.open({ visibleFiles: [b], file: b });
+    TestBed.tick();
+    insideViewer.remove();
+    launcher.close();
+    TestBed.tick();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('does not put focus back when another viewer opens before the first has gone', () => {
     const eye = button();
     const elsewhere = button();

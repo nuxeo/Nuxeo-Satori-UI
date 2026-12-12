@@ -66,6 +66,17 @@ describe('nxsViewerStepFile', () => {
   ])('steps %s', (_case, index, count, offset, expected) => {
     expect(nxsViewerStepFile(index, count, offset)).toBe(expected);
   });
+
+  it.each([
+    ['still loading (NaN)', Number.NaN],
+    ['zero', 0],
+    ['a fraction', 2.5],
+    ['negative', -3],
+    ['infinite', Number.POSITIVE_INFINITY],
+  ])('steps nowhere while the count is %s', (_case, count) => {
+    expect(nxsViewerStepFile(0, count, 1)).toBeNull();
+    expect(nxsViewerStepFile(1, count, -1)).toBeNull();
+  });
 });
 
 describe('nxsViewerKeyAction', () => {
@@ -327,6 +338,44 @@ describe('nxsViewerHideBackground', () => {
     expect(byId('inert').hasAttribute('inert')).toBe(true);
     expect(byId('inert').hasAttribute('aria-hidden')).toBe(false);
     expect(byId('shown').getAttribute('aria-hidden')).toBe('false');
+  });
+
+  it('hides a sibling rendered after the viewer opened, until it closes', async () => {
+    document.body.innerHTML = `<main id="app"><div id="host"><div id="viewer"></div></div></main>`;
+    const byId = (id: string) => document.getElementById(id) as HTMLElement;
+    const show = nxsViewerHideBackground(byId('viewer'));
+    const make = (parent: Element, setup: (element: HTMLElement) => void = () => undefined) => {
+      const element = document.createElement('div');
+      setup(element);
+      parent.append(element);
+      return element;
+    };
+    // A selection bar the shell renders behind an @if, beside the viewer's host and at <body>.
+    const bar = make(byId('app'));
+    const late = make(document.body, (element) => element.setAttribute('aria-hidden', 'false'));
+    const overlays = make(document.body, (element) =>
+      element.classList.add('cdk-overlay-container'),
+    );
+    const announcer = make(document.body, (element) => element.setAttribute('aria-live', 'polite'));
+    await Promise.resolve();
+    expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect(bar.hasAttribute('inert')).toBe(true);
+    expect(late.hasAttribute('inert')).toBe(true);
+    expect(overlays.hasAttribute('inert')).toBe(false);
+    expect(overlays.hasAttribute('aria-hidden')).toBe(false);
+    expect(announcer.hasAttribute('inert')).toBe(false);
+    // Inside the viewer's own host, nothing is touched.
+    const inside = make(byId('viewer'));
+    await Promise.resolve();
+    expect(inside.hasAttribute('inert')).toBe(false);
+    show();
+    expect(bar.hasAttribute('inert')).toBe(false);
+    expect(bar.hasAttribute('aria-hidden')).toBe(false);
+    expect(late.getAttribute('aria-hidden')).toBe('false');
+    // Closed: what is added now stays as it is.
+    const after = make(document.body);
+    await Promise.resolve();
+    expect(after.hasAttribute('inert')).toBe(false);
   });
 
   it('leaves the other overlays alone when the viewer is itself in the overlay container', () => {

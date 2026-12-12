@@ -39,10 +39,13 @@ export function nxsViewerFileList<T>(
 }
 
 /**
- * The file `offset` steps from `index` among `count` files, or `null` past either end: the viewer
- * does not wrap around (the preview pane does).
+ * The file `offset` steps from `index` among `count` files, or `null` past either end, and always
+ * `null` while `count` is not a positive integer: the viewer does not wrap around (the preview
+ * pane does).
  */
 export function nxsViewerStepFile(index: number, count: number, offset: number): number | null {
+  // A count still loading (NaN), zero, a fraction or a negative: there is nothing to step to.
+  if (!Number.isInteger(count) || count < 1) return null;
   const next = index + offset;
   if (!Number.isInteger(next) || next < 0 || next >= count) return null;
   return next;
@@ -213,27 +216,49 @@ function nxsViewerKeepsVisible(element: Element): boolean {
  * as well: `aria-hidden` alone leaves a control focusable from script, and focus would land on
  * something a screen reader cannot see (AGENTS/08-bug-patterns.md, `aria_hidden_focus_misuse`).
  * The overlay container, live regions (the CDK's announcer), scripts and styles are left alone.
- * Inside the overlay container nothing is hidden: the siblings there are other overlays. What a
- * sibling had before (its own `aria-hidden`, its own `inert`) is what it gets back.
+ * Inside the overlay container nothing is hidden: the siblings there are other overlays. A sibling
+ * added while the viewer is open is hidden as it arrives, until the viewer closes. What a sibling
+ * had before (its own `aria-hidden`, its own `inert`) is what it gets back.
  */
 export function nxsViewerHideBackground(element: Element): () => void {
   const hidden: { sibling: Element; ariaHidden: string | null; inert: boolean }[] = [];
+  const hide = (sibling: Element) => {
+    if (nxsViewerKeepsVisible(sibling) || hidden.some((entry) => entry.sibling === sibling)) return;
+    hidden.push({
+      sibling,
+      ariaHidden: sibling.getAttribute('aria-hidden'),
+      inert: sibling.hasAttribute('inert'),
+    });
+    sibling.setAttribute('aria-hidden', 'true');
+    sibling.setAttribute('inert', '');
+  };
+  // Each parent along the path, with the child on the path that stays shown.
+  const path = new Map<Element, Element>();
   const body = element.ownerDocument.body;
   for (let node: Element | null = element; node && node !== body; node = node.parentElement) {
     const parent: Element | null = node.parentElement;
     if (!parent || parent.closest('.cdk-overlay-container')) continue;
-    for (const sibling of Array.from(parent.children)) {
-      if (sibling === node || nxsViewerKeepsVisible(sibling)) continue;
-      hidden.push({
-        sibling,
-        ariaHidden: sibling.getAttribute('aria-hidden'),
-        inert: sibling.hasAttribute('inert'),
-      });
-      sibling.setAttribute('aria-hidden', 'true');
-      sibling.setAttribute('inert', '');
-    }
+    path.set(parent, node);
+    for (const sibling of Array.from(parent.children)) if (sibling !== node) hide(sibling);
   }
+  // A sibling rendered after the viewer opened (a selection bar behind an `@if`) is hidden too,
+  // with the same exemptions, until the viewer closes.
+  const MutationObserverOf = element.ownerDocument.defaultView?.MutationObserver;
+  const added = MutationObserverOf
+    ? new MutationObserverOf((records) => {
+        for (const record of records) {
+          const kept = path.get(record.target as Element);
+          for (const node of Array.from(record.addedNodes)) {
+            if (node instanceof Element && node !== kept && node.parentElement === record.target) {
+              hide(node);
+            }
+          }
+        }
+      })
+    : null;
+  for (const parent of path.keys()) added?.observe(parent, { childList: true });
   return () => {
+    added?.disconnect();
     for (const { sibling, ariaHidden, inert } of hidden) {
       if (ariaHidden === null) sibling.removeAttribute('aria-hidden');
       else sibling.setAttribute('aria-hidden', ariaHidden);

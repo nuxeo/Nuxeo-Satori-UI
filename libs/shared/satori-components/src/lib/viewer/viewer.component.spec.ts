@@ -5,6 +5,7 @@ import {
   signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 
 import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
@@ -31,6 +32,7 @@ import {
         [count]="count()"
         [(index)]="index"
         [paged]="paged()"
+        [zoomable]="zoomable()"
         [pageCount]="pageCount()"
         [editing]="editing()"
         [(propertiesOpen)]="propertiesOpen"
@@ -89,6 +91,7 @@ class HostComponent {
   readonly count = signal(3);
   readonly index = signal(0);
   readonly paged = signal(true);
+  readonly zoomable = signal(false);
   readonly pageCount = signal(4);
   readonly editing = signal(false);
   readonly propertiesOpen = signal(false);
@@ -335,12 +338,57 @@ describe('NxsViewerComponent', () => {
     expect(host.closes).toBe(0);
   });
 
-  it('shows the controls bar for paged documents only', async () => {
+  const doc = (): HTMLElement => q('.nxs-viewer__doc') as HTMLElement;
+  const stageBlockEnd = (): string => doc().style.getPropertyValue('--nxs-viewer-stage-block-end');
+
+  it('shows the controls bar for a paged document, with room under the file for it', async () => {
     expect(q('nxs-viewer-controls')).not.toBeNull();
+    expect(doc().classList.contains('nxs-viewer__doc--controls')).toBe(true);
+    expect(stageBlockEnd()).toBe('112px');
+  });
+
+  it('shows no controls bar for a file without pages that is not zoomable (a video)', async () => {
     host.paged.set(false);
     await render();
     expect(q('nxs-viewer-controls')).toBeNull();
-    expect(q('.nxs-viewer__doc--paged')).toBeNull();
+    expect(doc().classList.contains('nxs-viewer__doc--controls')).toBe(false);
+    expect(stageBlockEnd()).toBe('24px');
+  });
+
+  it('shows zoom and rotate, without paging, for a zoomable file without pages (a picture)', async () => {
+    host.paged.set(false);
+    host.zoomable.set(true);
+    await render();
+    expect(q('nxs-viewer-controls')).not.toBeNull();
+    expect(controlsButton('Zoom in')).not.toBeNull();
+    expect(controlsButton('Rotate this page')).not.toBeNull();
+    expect(controlsButton('Full screen')).not.toBeNull();
+    expect(controlsButton('Page thumbnails')).toBeNull();
+    expect(controlsButton('Next page')).toBeNull();
+    expect(q('nxs-viewer-controls input[aria-label^="Page number"]')).toBeNull();
+    expect(q('nxs-viewer-pages')).toBeNull();
+    expect(stageBlockEnd()).toBe('112px');
+    // A paged file shows the bar whatever zoomable says.
+    host.paged.set(true);
+    host.zoomable.set(false);
+    await render();
+    expect(controlsButton('Page thumbnails')).not.toBeNull();
+  });
+
+  it('zooms and turns a picture as page 1, and starts again on the next file', async () => {
+    host.paged.set(false);
+    host.zoomable.set(true);
+    await render();
+    controlsButton('Zoom in').click();
+    controlsButton('Rotate this page').click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('125');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('90');
+    expect(q('[data-nxs-viewer-page="2"]')?.getAttribute('data-rotation')).toBe('0');
+    q('.next')?.click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('100');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
   });
 
   it('zooms and turns pages through the stage', async () => {
@@ -720,6 +768,79 @@ describe('NxsViewerComponent', () => {
     }
   });
 
+  it('does not close a session opened while the last one’s full-screen exit was pending', async () => {
+    const own = screen();
+    let inFullscreen = true;
+    let leave = (): void => undefined;
+    document.exitFullscreen = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          leave = () => {
+            inFullscreen = false;
+            resolve();
+          };
+        }),
+    );
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => (inFullscreen ? own : null),
+    });
+    try {
+      host.sessionId.set(1);
+      await render();
+      q('.close')?.click();
+      // Session 2 opens over the viewer before the browser has left full screen.
+      host.sessionId.set(2);
+      await render();
+      leave();
+      await render();
+      expect(host.closes).toBe(0);
+      expect(screen()).not.toBeNull();
+      // Session 2 closes as any other does.
+      q('.close')?.click();
+      expect(host.closes).toBe(1);
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    }
+  });
+
+  it('leaves keys to an input method that is composing text', () => {
+    const escape = press('Escape', q('.field') as HTMLElement, { isComposing: true });
+    press('ArrowRight', screen(), { isComposing: true });
+    expect(escape.defaultPrevented).toBe(false);
+    expect(host.closes).toBe(0);
+    expect(host.index()).toBe(0);
+  });
+
+  it('measures what the panel hides again when the stage’s content changes', async () => {
+    // 800px: the panel lies over the right of the file area. The first file's only control is
+    // under it; the next file's shows.
+    let field: [number, number] = [500, 700];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const edges: Record<string, [number, number]> = {
+        '.nxs-viewer__properties': [432, 800],
+        '.nxs-viewer__canvas': [0, 800],
+        '.field': field,
+      };
+      const found = Object.entries(edges).find(([selector]) => this.matches(selector));
+      const [left, right] = found ? found[1] : [0, 0];
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    host.drawn.set([1]);
+    host.propertiesOpen.set(true);
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(true);
+    // The next file's page draws late, with its control in view: no toggle, no resize.
+    field = [100, 300];
+    host.drawn.set([1, 2]);
+    await render();
+    await Promise.resolve();
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(false);
+  });
+
   it('starts the file again when a new session opens at the same index', async () => {
     host.sessionId.set(1);
     await render();
@@ -787,6 +908,44 @@ describe('NxsViewerComponent', () => {
     expect(stage().dataset['page']).toBe('2');
     // Page 3 is not page 2.
     expect(scrolled).not.toContain(q('[data-nxs-viewer-page="3"]'));
+  });
+
+  it('scrolls to a page however late the stage draws it', async () => {
+    host.drawn.set([1]);
+    await render();
+    controlsButton('Next page').click();
+    await render();
+    await render();
+    expect(scrolled).toEqual([]);
+    // The page arrives renders later, after its fetch.
+    host.drawn.set([1, 2]);
+    await render();
+    expect(scrolled).toContain(q('[data-nxs-viewer-page="2"]'));
+  });
+
+  it('forgets a page it waited for when the file changes', async () => {
+    host.drawn.set([1]);
+    await render();
+    controlsButton('Next page').click();
+    await render();
+    host.index.set(1);
+    await render();
+    // The next file draws its page 2: nothing asked for it.
+    host.drawn.set([1, 2]);
+    await render();
+    expect(scrolled).not.toContain(q('[data-nxs-viewer-page="2"]'));
+  });
+
+  it('lets a newer page jump win over an older zoom keeping its page', async () => {
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    controlsButton('Zoom in').click();
+    viewer.goToPage(3);
+    await render();
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    expect(scrolled.at(-1)).toBe(q('[data-nxs-viewer-page="3"]'));
+    expect(scrolled).not.toContain(q('[data-nxs-viewer-page="1"]'));
   });
 
   it('scrolls to a page the stage draws only after it is asked for it', async () => {

@@ -7,8 +7,8 @@ import * as ViewerStories from './viewer.stories';
 # Viewer
 
 The full-screen viewer: a screen over the page with the title bar along the top, the Pages column
-on the left, the file in the middle, the Properties panel on the right and, for paged documents,
-the controls bar floating at the bottom. It steps through the files of the page it was opened from.
+on the left, the file in the middle, the Properties panel on the right and, for paged documents
+and pictures, the controls bar floating at the bottom. It steps through the files of the page it was opened from.
 
 ## Key features
 
@@ -21,8 +21,16 @@ the controls bar floating at the bottom. It steps through the files of the page 
   to its start. The Properties panel is open when the
   viewer opens (`propertiesOpen` defaults to `true`); it and browser full screen then stay as they
   were: they belong to the session, not to one file.
-- **One toolbar per file.** The controls bar shows for paged documents only. Pictures and video
-  keep their own player's zoom and controls, so the viewer never shows two zoom toolbars.
+- **One toolbar per file.** The controls bar shows for paged documents (Pages column, paging,
+  zoom, rotate, full screen) and for a file the host marks `zoomable`, a picture (zoom, rotate and
+  full screen only). Video is neither: it keeps its own player's controls, so the viewer never
+  shows two toolbars over it. A picture's rotation is page 1's in `stage.rotations`, and its zoom
+  and rotation start again on the next file as a document's do. (Product, 2026-12-12; until then
+  pictures kept their own controls too.)
+- **Room for the bar.** Whenever the bar shows, the page area leaves 112px under the file for it,
+  24px otherwise, and sets that as `--nxs-viewer-stage-block-end` for the stage. The file area is
+  a size container, so a stage fits a picture to what the bar leaves with
+  `block-size: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end))` (24px is the room above).
 - **Keyboard.** Escape closes it, Left and Right step through the files, and Tab stays inside.
 - **One open API.** Every entry point opens it through `NxsViewerLauncher`, which also puts focus
   back on close.
@@ -82,6 +90,7 @@ export const usageHtml = `@if (viewer.session(); as session) {
     [(index)]="index"
     [sessionId]="session.id"
     [paged]="isPaged(file())"
+    [zoomable]="isPicture(file())"
     [pageCount]="pageCount()"
     [editing]="editingProperty()"
     [(propertiesOpen)]="propertiesOpen"
@@ -124,16 +133,19 @@ discards an unsaved property edit, ends any AI review, then calls `viewer.close(
 
 - **`[nxsViewerTitleBar]`** gets `let-bar`: `index`, `count`, `canPrevious`, `canNext`,
   `propertiesOpen`, `fullscreen`, and `previous()`, `next()`, `toggleProperties()`,
-  `toggleFullscreen()`, `close()` and `note(text)`. The viewer gives it the 64px bar.
+  `toggleFullscreen()`, `close()` and `note(text)`. The viewer gives it the bar, `--nxs-header-height` (64px) tall.
   `canPrevious` and `canNext` are false at either end (the viewer does not wrap) and while a
   property is edited.
 - **`[nxsViewerStage]`** gets `let-stage`: `index`, `page`, `zoom` and `rotations`. For a paged
   document mark each page with `data-nxs-viewer-page="N"`: the viewer scrolls to it when the user
   goes to a page, and reads the page on screen as the stage scrolls (the last page whose top has
   passed 35% of the stage). Pages are known by that number, not their place, so a stage may draw
-  them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it
-  (`stage.page` says which), and scrolled to the end the page on screen is the last one drawn.
-  Apply the zoom and the rotations to the pages.
+  them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it,
+  however late (`stage.page` says which), and scrolled to the end the page on screen is the last
+  one drawn. One scroll waits at a time: a newer page jump replaces an older one, or a zoom's,
+  and the next file forgets it.
+  Apply the zoom and the rotations to the pages; for a `zoomable` picture, apply the zoom and
+  page 1's rotation to the picture.
 - **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel. Without it there is no
   panel, whatever `propertiesOpen` says.
 - **`[nxsViewerPageThumbnail]`** is passed to the Pages column for each page's thumbnail.
@@ -153,7 +165,15 @@ container; without it the canvas is Material's surface container.
 
 ### A picture
 
+Zoom, rotate and full screen, no paging; the picture fits the height the bar leaves it.
+
 <Canvas of={ViewerStories.Picture} />
+
+### A video
+
+Not `zoomable`: no controls bar, the video's own player has the controls.
+
+<Canvas of={ViewerStories.Video} />
 
 ### With the Properties panel closed
 
@@ -173,13 +193,15 @@ container; without it the canvas is Material's surface container.
   `<body>`, outside the viewer, and a screen reader treats what is outside an `aria-modal` dialog
   as unavailable even while it shows. Instead each sibling along the viewer's path to `<body>`
   gets `aria-hidden="true"`, as the CDK dialog does, and `inert`, so nothing behind can take focus,
-  not even from script. On close each gets back the `aria-hidden` and `inert` it had before. Live
-  regions and the overlay container are left alone.
+  not even from script. A sibling rendered while the viewer is open (a selection bar behind an
+  `@if`) is hidden as it arrives. On close each gets back the `aria-hidden` and `inert` it had
+  before. Live regions and the overlay container are left alone.
 - **Tab stays inside.** Tab and Shift+Tab wrap inside the viewer.
 - **Escape.** Escape closes the viewer unless something inside handled the key first and called
   `preventDefault()`. The title bar's More menu closes itself first, because its panel lies
   outside the viewer. A property editor cancels its edit and calls `preventDefault()`. In browser
-  full screen, Escape is left to the browser, which leaves full screen.
+  full screen, Escape is left to the browser, which leaves full screen. While an input method is
+  composing text, Escape and the arrows belong to the composition.
 - **Left and Right** step through the files unless focus is in a field, a video or a slider, a
   modifier is held, or a property is being edited. A menu, a listbox, tabs, radio buttons, a tree
   or a grid keep their own arrows, and so does anything in an overlay: in browser full screen the
@@ -196,7 +218,8 @@ container; without it the canvas is Material's surface container.
   Pages column is inert, out of the Tab order and the accessibility tree, when the panel hides all
   of it or every control in it: at 375px a 7px strip of the column shows, but no thumbnail button,
   so the column is inert. Each is measured on its own, against where the panel really is, whenever
-  the panel, its template or the Pages column comes or goes and on resize: at 400px with the column
+  the panel, its template or the Pages column comes or goes, whenever the stage's content changes
+  (the next file, a page or a picture that loads late) and on resize: at 400px with the column
   open the panel hides the file area but not the column, so only the file area is inert. Focus
   that was in what it now hides moves to the panel.
 - **Focus on close.** `NxsViewerLauncher` puts focus back on the first `returnFocus` element that
@@ -204,11 +227,13 @@ container; without it the canvas is Material's surface container.
   render that removes the viewer, once the page behind is no longer inert, so an eye button
   disabled while the viewer was open takes focus again. One that is removed, hidden or disabled is
   passed over. Otherwise focus goes to what had focus when the viewer first opened: opening another
-  file over the viewer never records the viewer itself. Opening again before focus has gone back
-  cancels it.
+  file over the viewer never records the viewer itself, and nor does opening again after a close,
+  before the viewer has gone: the new session keeps the closed one's targets. Opening again before
+  focus has gone back cancels it.
 - **Full screen.** Closing leaves the viewer's own full screen and emits `closed` once the browser
   has left it. Close, the full screen toggle and the viewer's removal share one exit, so a second
-  exit never leaves the host page's own full screen, which the viewer never ends.
+  exit never leaves the host page's own full screen, which the viewer never ends. The close belongs
+  to its session: a session opened over the viewer while the exit was pending stays open.
 - **Notes** ("Full screen is not available here.") are a `status` live region and clear after 3.2
   seconds, or when the file changes. The empty region stays in the accessibility tree, out of
   sight, so the first note is announced.

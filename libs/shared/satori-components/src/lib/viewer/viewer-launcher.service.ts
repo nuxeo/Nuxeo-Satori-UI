@@ -53,8 +53,9 @@ export interface NxsViewerSession<T> {
  * property edit are the host's, as they belong to its own state.
  *
  * Opening while the viewer is open (a citation inside it, say) replaces the session with a new
- * `id`, and the viewer starts the new file at page 1. Focus still goes back, on close, to where it
- * was before the first opening: the new request's `returnFocus` is tried first, then the first
+ * `id`, and the viewer starts the new file at page 1. So does opening again after a close, before
+ * the viewer has been removed. Focus still goes back, on close, to where it was before the first
+ * opening: the new request's `returnFocus` is tried first, then the first
  * opening's targets; what has focus inside the viewer is never recorded, as it goes with it.
  *
  * One launcher serves every entry point, so it cannot know the file type: `session().files` is
@@ -76,6 +77,8 @@ export class NxsViewerLauncher {
   >(null);
   private lastId = 0;
   private pendingFocus: AfterRenderRef | undefined;
+  /** The closed session's return targets, while focus has not gone back to one yet. */
+  private closingTargets: readonly (HTMLElement | null | undefined)[] | null = null;
 
   /** The open viewer's id, files and first file, or `null` when it is closed. */
   readonly session = computed<NxsViewerSession<unknown> | null>(() => {
@@ -91,11 +94,13 @@ export class NxsViewerLauncher {
     const { files, index } = nxsViewerFileList(request.visibleFiles, request.file, request);
     this.pendingFocus?.destroy();
     this.pendingFocus = undefined;
-    const current = this.state();
-    // Opened over an open viewer, focus is inside it and goes with it: keep the first opener.
-    const before = current
-      ? current.returnFocus
-      : [this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null];
+    // Opened over an open viewer, or over one closed but not yet removed, focus is inside it and
+    // goes with it: keep the first opener rather than record what has focus now.
+    const before = this.state()?.returnFocus ??
+      this.closingTargets ?? [
+        this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null,
+      ];
+    this.closingTargets = null;
     const id = ++this.lastId;
     this.state.set({ id, files, index, returnFocus: [...(request.returnFocus ?? []), ...before] });
     return { id, files, index };
@@ -110,9 +115,11 @@ export class NxsViewerLauncher {
     if (!state) return;
     this.state.set(null);
     this.pendingFocus?.destroy();
+    this.closingTargets = state.returnFocus;
     this.pendingFocus = afterNextRender(
       () => {
         this.pendingFocus = undefined;
+        this.closingTargets = null;
         nxsViewerReturnFocus(state.returnFocus);
       },
       { injector: this.injector },

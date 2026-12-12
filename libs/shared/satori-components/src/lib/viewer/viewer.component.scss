@@ -1,6 +1,6 @@
 // The full-screen viewer, after the prototype's `.preview-screen` and the UX guide's viewer shell:
-// a fixed screen above the profile flyover, a 64px title bar, the grey canvas, a 368px Properties
-// panel and the controls bar floating 24px above the bottom.
+// a fixed screen above the profile flyover, a title bar `--nxs-header-height` tall (64px), the
+// grey canvas, a 368px Properties panel and the controls bar floating 24px above the bottom.
 
 .nxs-viewer__screen {
   position: fixed;
@@ -22,7 +22,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  block-size: 64px;
+  block-size: var(--nxs-header-height);
   box-sizing: border-box;
   border-block-end: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container-lowest);
@@ -51,6 +51,9 @@
 }
 
 .nxs-viewer__canvas {
+  // A size container, so a stage can fit a picture to the file area's height:
+  // `calc(100cqb - 24px - var(--nxs-viewer-stage-block-end))` is what the bar leaves of it.
+  container: nxs-viewer-canvas / size;
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: auto;
@@ -80,11 +83,9 @@
   min-inline-size: min-content;
   box-sizing: border-box;
   padding: 24px 16px;
-
-  // Room under the last page for the floating controls bar.
-  &--paged {
-    padding-block-end: 112px;
-  }
+  // Room under the file: 112px for the floating controls bar when it shows, set by the component
+  // as `--nxs-viewer-stage-block-end` so the stage can read it too.
+  padding-block-end: var(--nxs-viewer-stage-block-end, 24px);
 }
 
 .nxs-viewer__properties {
