@@ -40,6 +40,9 @@
   // The guide does not measure this rail (decisions-and-gaps.md), so the value is the prototype's.
   line-height: 15px;
   cursor: pointer;
+  // Tab scrolls a thumbnail only until its own edge shows, which left 2px of its focus ring cut off
+  // at the column's edge (NXSAT-876 audit). Leave room for the whole ring.
+  scroll-margin-block: calc(var(--nxs-focus-ring-width) * 2);
 
   &:hover {
     background: color-mix(

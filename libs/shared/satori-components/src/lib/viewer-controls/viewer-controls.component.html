@@ -18,7 +18,12 @@
 <!-- A named group, not role="toolbar": every control is its own Tab stop and there is no arrow-key
      movement, so a toolbar's navigation hint would promise what the bar does not do. Same contract
      as nxs-document-toolbar. -->
-<div class="nxs-viewer-controls__bar" role="group" [attr.aria-label]="name">
+<div
+  class="nxs-viewer-controls__bar"
+  role="group"
+  [attr.aria-label]="name"
+  (focusin)="keepRingInView($event)"
+>
   @if (paged()) {
     <button
       mat-icon-button

@@ -11,7 +11,11 @@ import {
   ADMIN_ACCESS_CHECKS,
   ARENDER_PREPARE_SESSION,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import { provideNxsComponents, provideNxsTagWrites } from '@nuxeo/satori-platform/components';
+import {
+  provideNxsComponents,
+  provideNxsTagWrites,
+  provideNxsViewerFullscreenOverlays,
+} from '@nuxeo/satori-platform/components';
 import {
   provideNxsSatoriComponents,
   provideNxsSatoriIllustrations,
@@ -51,6 +55,9 @@ export const appConfig: ApplicationConfig = {
     provideNxsSatoriIllustrations(),
     // At the root, so a tag change outlives the Browse panel or document page that made it.
     provideNxsTagWrites(),
+    // At the root, because the overlay container is a root singleton: tooltips and menus stay
+    // visible while the full-screen viewer is in browser full screen.
+    provideNxsViewerFullscreenOverlays(),
     // Layer 1: registers the application's slot, rule and component IDs. Must
     // follow `provideAppConfig()`, which loads the manifest they are merged with.
     ...provideAppExtensions(),

@@ -1,0 +1,93 @@
+<section
+  #screen
+  class="nxs-viewer__screen"
+  [class.nxs-viewer__screen--paged]="paged()"
+  role="dialog"
+  tabindex="-1"
+  cdkTrapFocus
+  [attr.aria-label]="screenLabel() || ('satori-components.viewer.label' | translate)"
+  (keydown)="onKeydown($event)"
+>
+  <header class="nxs-viewer__bar">
+    @if (titleBar(); as bar) {
+      <div class="nxs-viewer__bar-slot">
+        <ng-container *ngTemplateOutlet="bar.template; context: titleBarContext()" />
+      </div>
+    }
+  </header>
+
+  <div #body class="nxs-viewer__body">
+    @if (showThumbnails()) {
+      <nxs-viewer-pages
+        #pagesColumn
+        class="nxs-viewer__pages"
+        [attr.inert]="pagesCovered() ? '' : null"
+        [pageCount]="pages()"
+        [page]="page()"
+        [selectedPages]="selectedPages()"
+        [rotations]="rotations()"
+        (selectionChange)="selectedPages.set($event)"
+        (pageChange)="goToPage($event)"
+      >
+        @if (pageThumbnail(); as thumbnail) {
+          <ng-template nxsViewerPageThumbnail let-thumbnailPage>
+            <ng-container
+              *ngTemplateOutlet="
+                thumbnail.template;
+                context: { $implicit: thumbnailPage, page: thumbnailPage }
+              "
+            />
+          </ng-template>
+        }
+      </nxs-viewer-pages>
+    }
+
+    <div
+      #canvas
+      class="nxs-viewer__canvas"
+      role="region"
+      tabindex="0"
+      [attr.inert]="canvasCovered() ? '' : null"
+      [attr.aria-label]="'satori-components.viewer.document' | translate"
+      (scroll)="trackPage()"
+    >
+      <div class="nxs-viewer__doc" [class.nxs-viewer__doc--paged]="paged()">
+        @if (stage(); as content) {
+          <ng-container *ngTemplateOutlet="content.template; context: stageContext()" />
+        }
+      </div>
+    </div>
+
+    @if (propertiesOpen()) {
+      <aside
+        #propertiesPanel
+        class="nxs-viewer__properties"
+        tabindex="-1"
+        [attr.aria-label]="'satori-components.viewer.properties' | translate"
+      >
+        @if (properties(); as panel) {
+          <ng-container *ngTemplateOutlet="panel.template; context: propertiesContext()" />
+        }
+      </aside>
+    }
+  </div>
+
+  @if (paged()) {
+    <nxs-viewer-controls
+      class="nxs-viewer__controls"
+      [page]="page()"
+      [pageCount]="pages()"
+      [zoom]="zoom()"
+      [thumbnailsOpen]="thumbnailsOpen()"
+      [selectedPages]="selectedPages()"
+      [fullscreen]="fullscreen()"
+      (pageChange)="goToPage($event)"
+      (zoomChange)="setZoom($event)"
+      (rotate)="rotatePages($event)"
+      (thumbnailsToggle)="toggleThumbnails()"
+      (fullscreenToggle)="toggleFullscreen()"
+    />
+  }
+
+  <p class="nxs-viewer__note" role="status">{{ noteText() }}</p>
+</section>

@@ -1,0 +1,183 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as ViewerStories from './viewer.stories';
+
+<Meta of={ViewerStories} name="Overview" />
+
+# Viewer
+
+The full-screen viewer: a screen over the page with the title bar along the top, the Pages column
+on the left, the file in the middle, the Properties panel on the right and, for paged documents,
+the controls bar floating at the bottom. It steps through the files of the page it was opened from.
+
+## Key features
+
+- **Knows nothing about files.** The host says how many files there are and which is on screen,
+  and projects templates for the title bar, the file (the stage) and the Properties panel.
+- **Owns the viewing state.** The page on screen, the zoom, each page's rotation, the selected
+  pages, the Pages column, browser full screen and the note are the viewer's. Each time the file
+  changes, whoever changed `index`, they go back to page 1, 100%, no rotations, the Pages column
+  hidden, no note and the file area scrolled to its start. The Properties panel and browser full
+  screen stay as they were: they belong to the session, not to one file.
+- **One toolbar per file.** The controls bar shows for paged documents only. Pictures and video
+  keep their own player's zoom and controls, so the viewer never shows two zoom toolbars.
+- **Keyboard.** Escape closes it, Left and Right step through the files, and Tab stays inside.
+- **One open API.** Every entry point opens it through `NxsViewerLauncher`, which also puts focus
+  back on close.
+
+## Demo showcase
+
+<Canvas of={ViewerStories.Document} />
+
+## Usage
+
+export const usageImport = `import {
+  NxsViewerComponent,
+  NxsViewerLauncher,
+  NxsViewerPropertiesDirective,
+  NxsViewerStageDirective,
+  NxsViewerTitleBarDirective,
+  provideNxsViewerLauncher,
+} from '@nuxeo/satori-platform/components';`;
+
+<Source language="typescript" dark code={usageImport} />
+
+List `provideNxsViewerFullscreenOverlays()` in the **application's root** providers. In browser
+full screen only the viewer is shown, and the overlay container (tooltips, the More menu, a
+property's select panel) sits outside it at the end of `<body>`; this provider moves it into the
+viewer while it is full screen. `Overlay` is a root singleton, so a route's providers do not reach
+it.
+
+List `provideNxsViewerLauncher()` once where the entry points and the page hosting the viewer both
+see it, a route's or the app's providers, so they share one launcher. An entry point opens the
+viewer with the files visible on its page. The launcher leaves folders
+out and adds the opened file at the end when it is not visible (a file opened from a citation):
+
+export const usageOpen = `private readonly viewer = inject(NxsViewerLauncher);
+
+openPreview(file: NuxeoDocument, eyeButton: HTMLElement, row: HTMLElement | null): void {
+  this.viewer.open({
+    visibleFiles: this.rows(),
+    file,
+    isFolder: (doc) => doc.facets.includes('Folderish'),
+    sameFile: (a, b) => a.uid === b.uid,
+    returnFocus: [eyeButton, row],
+  });
+}`;
+
+<Source language="typescript" dark code={usageOpen} />
+
+The page that hosts the viewer renders it while a session is open:
+
+export const usageHtml = `@if (viewer.session(); as session) {
+  <nxs-viewer
+    [count]="session.files.length"
+    [(index)]="index"
+    [paged]="isPaged(file())"
+    [pageCount]="pageCount()"
+    [editing]="editingProperty()"
+    [(propertiesOpen)]="propertiesOpen"
+    [label]="file().title"
+    (closed)="closeViewer()"
+  >
+    <ng-template nxsViewerTitleBar let-bar>
+      <!-- File location, Previous and Next file, the name and the actions; bar.next(), bar.close() -->
+    </ng-template>
+    <ng-template nxsViewerStage let-stage>
+      @for (page of pageImages(); track $index) {
+        <img [attr.data-nxs-viewer-page]="$index + 1" [src]="page" alt="" />
+      }
+    </ng-template>
+    <ng-template nxsViewerProperties>
+      <nxs-properties-panel [document]="file()" />
+    </ng-template>
+  </nxs-viewer>
+}`;
+
+<Source language="html" dark code={usageHtml} />
+
+`index` starts at `session.index`. One launcher serves every entry point, so `session().files` is
+`unknown[]`: narrow each file to your own type (a type guard) rather than casting it. `pageImages()` stands for blob URLs the host fetched through its
+authenticated client: never bind a raw Nuxeo URL to an `img`. In `closeViewer()` the host
+discards an unsaved property edit, ends any AI review, then calls `viewer.close()`.
+
+## The slots
+
+- **`[nxsViewerTitleBar]`** gets `let-bar`: `index`, `count`, `canPrevious`, `canNext`,
+  `propertiesOpen`, `fullscreen`, and `previous()`, `next()`, `toggleProperties()`,
+  `toggleFullscreen()`, `close()` and `note(text)`. The viewer gives it the 64px bar.
+  `canPrevious` and `canNext` are false at either end (the viewer does not wrap) and while a
+  property is edited.
+- **`[nxsViewerStage]`** gets `let-stage`: `index`, `page`, `zoom` and `rotations`. For a paged
+  document mark each page with `data-nxs-viewer-page="N"`: the viewer scrolls to it when the user
+  goes to a page, and reads the page on screen as the stage scrolls (the last page whose top has
+  passed 35% of the stage). Apply the zoom and the rotations to the pages.
+- **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel.
+- **`[nxsViewerPageThumbnail]`** is passed to the Pages column for each page's thumbnail.
+
+## Where its data comes from
+
+The viewer reads nothing from Nuxeo. The host gives it the page count once the stage knows it (a
+PDF rendition's page count, for example) and fills every slot. What a document page shows, and
+how much of a large file is fetched, is still open with product.
+
+## Theming
+
+The file area's grey is `--nxs-viewer-canvas-surface`. The app sets it to Satori's neutral
+container; without it the canvas is Material's surface container.
+
+## Examples
+
+### A picture
+
+<Canvas of={ViewerStories.Picture} />
+
+### With the Properties panel
+
+<Canvas of={ViewerStories.WithProperties} />
+
+### While a property is edited
+
+<Canvas of={ViewerStories.WhileEditing} />
+
+## Accessibility
+
+- **A dialog over the page.** The screen is a `dialog`, named for the file (`label`) or "Document
+  preview". It takes focus when it opens so that the keys below reach it.
+- **The page behind is hidden** from assistive technology while the viewer is open, all but the
+  overlay container. The viewer does not use `aria-modal`: a menu or select panel opened from it
+  (the title bar's More menu, a property's select) lies in the overlay container at the end of
+  `<body>`, outside the viewer, and a screen reader treats what is outside an `aria-modal` dialog
+  as unavailable even while it shows. Instead each sibling along the viewer's path to `<body>`
+  gets `aria-hidden="true"`, as the CDK dialog does, and loses it again on close. Live regions,
+  and what was hidden already, are left as they were.
+- **Tab stays inside.** Tab and Shift+Tab wrap inside the viewer.
+- **Escape.** Escape closes the viewer unless something inside handled the key first and called
+  `preventDefault()`. The title bar's More menu closes itself first, because its panel lies
+  outside the viewer. A property editor cancels its edit and calls `preventDefault()`. In browser
+  full screen, Escape is left to the browser, which leaves full screen.
+- **Left and Right** step through the files unless focus is in a field, a video or a slider, a
+  modifier is held, or a property is being edited. A menu, a listbox, tabs, radio buttons, a tree
+  or a grid keep their own arrows, and so does anything in an overlay: in browser full screen the
+  More menu lies inside the viewer, and its arrows must not change the file under it. When focus is in the file area and it scrolls
+  sideways (a zoomed page wider than the screen), they pan it instead.
+- **Focus stays in the viewer.** When stepping removes what had focus (a thumbnail, as the Pages
+  column closes), or a control disables itself under focus (Next page on the last page, Zoom out
+  at 25%), focus comes back to the screen, so Escape and the arrows still reach it. Focus in an
+  overlay outside the viewer, such as the More menu, is left where it is.
+- **Landmarks.** The file area is a region named "Document" and scrolls with the keyboard. The
+  Properties panel is named "Properties", and the Pages column "Pages".
+- **Covered content.** Below 900px the Properties panel lies over the page. What it hides
+  completely, the file area or the Pages column, is inert: out of the Tab order and the
+  accessibility tree. Each is measured on its own, against where the panel really is, whenever the
+  panel or the Pages column opens or closes and on resize: at 400px with the column open the panel
+  hides the file area but not the column, so only the file area is inert. Focus that was in what
+  it now hides moves to the panel.
+- **Focus on close.** `NxsViewerLauncher` puts focus back on the first `returnFocus` element that
+  takes it: the eye button if it opened the viewer, then the file's list row. One that is removed,
+  hidden or disabled is passed over. Otherwise focus goes to what had focus when the viewer opened.
+- **Full screen.** Closing leaves the viewer's own full screen. When the host page is in full screen
+  of its own, the viewer never ends it.
+- **Notes** ("Full screen is not available here.") are a `status` live region and clear after 3.2
+  seconds, or when the file changes. The empty region stays in the accessibility tree, out of
+  sight, so the first note is announced.

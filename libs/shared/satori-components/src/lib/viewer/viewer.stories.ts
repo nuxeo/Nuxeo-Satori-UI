@@ -1,0 +1,290 @@
+import { MatMenuModule } from '@angular/material/menu';
+import { applicationConfig, moduleMetadata, type Meta, type StoryObj } from '@storybook/angular';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+
+import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
+import { NxsViewerComponent } from './viewer.component';
+import { provideNxsViewerFullscreenOverlays } from './viewer-fullscreen-overlays';
+import {
+  NxsViewerPropertiesDirective,
+  NxsViewerStageDirective,
+  NxsViewerTitleBarDirective,
+} from './viewer-slots.directive';
+
+/**
+ * The full-screen viewer. Each story renders in its own frame because the viewer covers the
+ * window. The title bar, the pages and the Properties panel here are stand-ins that exist only in
+ * these stories: the real title bar is NXSAT-872, the real stage renders the file, and the real
+ * panel is `nxs-properties-panel`.
+ */
+const files = ['Quarterly report.pdf', 'Site photo.jpg', 'Contract draft.docx'];
+
+const titleBar = `
+  <ng-template nxsViewerTitleBar let-bar>
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 24px; box-sizing: border-box">
+      <button type="button" [disabled]="!bar.canPrevious" (click)="bar.previous()">Previous file</button>
+      <strong style="font: var(--mat-sys-title-medium)">{{ files[bar.index] }}</strong>
+      <button type="button" [disabled]="!bar.canNext" (click)="bar.next()">Next file</button>
+      <span style="flex: 1"></span>
+      <button type="button" [attr.aria-pressed]="bar.propertiesOpen" (click)="bar.toggleProperties()">Properties</button>
+      <button type="button" [matMenuTriggerFor]="more">More actions</button>
+      <mat-menu #more="matMenu">
+        <button mat-menu-item type="button" (click)="bar.note('Link copied')">Copy link</button>
+        <button mat-menu-item type="button">Download</button>
+      </mat-menu>
+      <button type="button" (click)="bar.close()">Close preview</button>
+    </div>
+  </ng-template>`;
+
+const pagedStage = `
+  <ng-template nxsViewerStage let-stage>
+    @for (n of pageNumbers; track n) {
+      <div
+        [attr.data-nxs-viewer-page]="n"
+        role="img"
+        [attr.aria-label]="'Page ' + n"
+        [style.inline-size.px]="784 * stage.zoom / 100"
+        [style.block-size.px]="1014 * stage.zoom / 100"
+        [style.rotate.deg]="stage.rotations.get(n) ?? 0"
+        style="flex: none; margin-block-end: 24px; box-sizing: border-box; padding: 48px; background: #fff; color: #333; box-shadow: var(--nxs-shadow-menu-base); transition: rotate 160ms"
+      >
+        <span style="font: var(--mat-sys-headline-small)">{{ files[stage.index] }}, page {{ n }}</span>
+      </div>
+    }
+  </ng-template>`;
+
+const properties = `
+  <ng-template nxsViewerProperties let-file>
+    <div style="padding: 24px">
+      <h2 style="font: var(--mat-sys-title-medium); margin: 0 0 16px">Properties</h2>
+      <p style="margin: 0">{{ files[file] }}</p>
+    </div>
+  </ng-template>`;
+
+const meta: Meta<NxsViewerComponent> = {
+  title: 'Media/Viewer',
+  component: NxsViewerComponent,
+  tags: ['autodocs'],
+  decorators: [
+    // As the app lists it at its root: tooltips stay visible in browser full screen.
+    applicationConfig({ providers: [provideNxsViewerFullscreenOverlays()] }),
+    moduleMetadata({
+      imports: [
+        MatMenuModule,
+        NxsViewerTitleBarDirective,
+        NxsViewerStageDirective,
+        NxsViewerPropertiesDirective,
+        NxsViewerPageThumbnailDirective,
+      ],
+    }),
+  ],
+  parameters: {
+    layout: 'fullscreen',
+    docs: { story: { inline: false, iframeHeight: 560 } },
+  },
+  render: (args) => ({
+    props: {
+      ...args,
+      files,
+      pageNumbers: Array.from({ length: Number(args.pageCount ?? 1) }, (_, at) => at + 1),
+    },
+    template: `
+      <nxs-viewer
+        [count]="count"
+        [(index)]="index"
+        [paged]="paged"
+        [pageCount]="pageCount"
+        [editing]="editing"
+        [(propertiesOpen)]="propertiesOpen"
+        [label]="files[index]"
+        (closed)="closed()"
+      >
+        ${titleBar}
+        ${pagedStage}
+        ${properties}
+      </nxs-viewer>
+    `,
+  }),
+  args: {
+    count: 3,
+    index: 0,
+    paged: true,
+    pageCount: 5,
+    editing: false,
+    propertiesOpen: false,
+    label: '',
+    closed: fn(),
+  },
+  argTypes: {
+    count: {
+      control: { type: 'number', min: 1 },
+      description: 'How many files the viewer steps through.',
+    },
+    index: { control: { type: 'number', min: 0 }, description: 'The file on screen, from 0.' },
+    paged: {
+      control: 'boolean',
+      description: 'Whether the file has pages: shows the Pages column and controls bar.',
+    },
+    pageCount: { control: { type: 'number', min: 1 }, description: 'How many pages the file has.' },
+    editing: {
+      control: 'boolean',
+      description: 'A property is being edited: Previous and Next file wait.',
+    },
+    propertiesOpen: { control: 'boolean', description: 'Whether the Properties panel is open.' },
+    label: {
+      control: 'text',
+      description: 'The screen’s accessible name; blank is “Document preview”.',
+    },
+    closed: { control: false, description: 'Close preview or Escape.' },
+  },
+};
+
+export default meta;
+
+type Story = StoryObj<NxsViewerComponent>;
+
+/** A five-page document, the first of three files. Zoom, rotate, page through it, open the Pages column. */
+export const Document: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    await expect(canvas.getByRole('group', { name: 'Viewer controls' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Page thumbnails' }));
+    await expect(await canvas.findByRole('complementary', { name: 'Pages' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Go to page 3' }));
+    await waitFor(() =>
+      expect(canvas.getByRole('textbox', { name: /Page number/ })).toHaveValue('3'),
+    );
+  },
+};
+
+/** A picture: no pages, so no Pages column and no controls bar; the picture's own player has its controls. */
+export const Picture: Story = {
+  args: { index: 1, paged: false, pageCount: 1 },
+  render: (args) => ({
+    props: { ...args, files },
+    template: `
+      <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [label]="files[index]" (closed)="closed()">
+        ${titleBar}
+        <ng-template nxsViewerStage let-stage>
+          <div role="img" [attr.aria-label]="files[stage.index]" style="inline-size: min(784px, 100%); aspect-ratio: 4 / 3; margin-block-start: 72px; background: var(--mat-sys-surface-container-highest)"></div>
+        </ng-template>
+      </nxs-viewer>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('img', { name: 'Site photo.jpg' })).toBeVisible();
+    await expect(canvas.queryByRole('group', { name: 'Viewer controls' })).toBeNull();
+  },
+};
+
+/** The Properties panel open on the right; it stays open as the user steps to the next file. */
+export const WithProperties: Story = {
+  args: { propertiesOpen: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('complementary', { name: 'Properties' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Next file' }));
+    await expect(canvas.getByRole('complementary', { name: 'Properties' })).toHaveTextContent(
+      'Site photo.jpg',
+    );
+  },
+};
+
+/** A property is being edited: Previous and Next file wait until it is saved or cancelled. */
+export const WhileEditing: Story = {
+  args: { index: 1, editing: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Previous file' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Next file' })).toBeDisabled();
+  },
+};
+
+/**
+ * Opened from a file's menu, as in the app, so the overlay container already exists when the
+ * viewer opens. The title bar's More menu then opens in that container at the end of `<body>`,
+ * outside the viewer. The page behind the viewer is hidden from assistive technology; the
+ * container, and the menu in it, are not.
+ */
+export const MoreMenu: Story = {
+  render: (args) => ({
+    props: { ...args, files, pageNumbers: [1, 2, 3, 4, 5], open: false },
+    template: `
+      <button type="button" [matMenuTriggerFor]="fileMenu">File actions</button>
+      <mat-menu #fileMenu="matMenu">
+        <button mat-menu-item type="button" (click)="open = true">Preview</button>
+      </mat-menu>
+      @if (open) {
+        <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [pageCount]="pageCount" [label]="files[index]" (closed)="open = false">
+          ${titleBar}
+          ${pagedStage}
+        </nxs-viewer>
+      }
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    // The panel fades in and takes no clicks until it has: wait for the animation to end.
+    const ready = (element: HTMLElement) =>
+      waitFor(() => {
+        expect(element).toBeVisible();
+        expect(getComputedStyle(element).pointerEvents).not.toBe('none');
+      });
+    await userEvent.click(canvas.getByRole('button', { name: 'File actions' }));
+    const preview = await page.findByRole('menuitem', { name: 'Preview' });
+    await ready(preview);
+    await userEvent.click(preview);
+    await waitFor(() => expect(canvas.getByRole('dialog')).toHaveFocus());
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    // Found by role only if nothing hides it: a role query skips what is aria-hidden.
+    const menu = await page.findByRole('menu');
+    const copyLink = within(menu).getByRole('menuitem', { name: 'Copy link' });
+    await ready(copyLink);
+    await userEvent.click(copyLink);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Link copied');
+  },
+};
+
+/**
+ * Left and Right step through the files without wrapping; Escape closes; Tab stays inside, and
+ * still does after stepping from a thumbnail that the step removes.
+ */
+export const KeyboardContract: Story = {
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const user = userEvent.setup();
+    const dialog = canvas.getByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveFocus());
+    await user.keyboard('{ArrowLeft}');
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    await user.keyboard('{ArrowRight}');
+    await expect(canvas.getByRole('dialog', { name: 'Site photo.jpg' })).toBeVisible();
+    await user.keyboard('{ArrowLeft}');
+    await expect(canvas.getByRole('dialog', { name: 'Quarterly report.pdf' })).toBeVisible();
+    // Previous file is disabled on the first file, so Next file is the first control. Shift+Tab
+    // from it wraps to the last, Full screen; Tab from there comes back to Next file.
+    const nextFile = canvas.getByRole('button', { name: 'Next file' });
+    nextFile.focus();
+    await user.tab({ shift: true });
+    await expect(canvas.getByRole('button', { name: 'Full screen' })).toHaveFocus();
+    await user.tab();
+    await expect(nextFile).toHaveFocus();
+    // Next page disables itself on the last page; focus comes back to the screen, not <body>.
+    canvas.getByRole('button', { name: 'Next page' }).focus();
+    for (let step = 0; step < 4; step += 1) await user.keyboard('{Enter}');
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled());
+    await waitFor(() => expect(dialog).toHaveFocus());
+    // Stepping from a focused thumbnail closes the Pages column under it. Focus comes back to the
+    // screen, so Escape still reaches the viewer.
+    await user.click(canvas.getByRole('button', { name: 'Page thumbnails' }));
+    canvas.getByRole('button', { name: 'Go to page 2' }).focus();
+    await user.keyboard('{ArrowRight}');
+    await expect(canvas.getByRole('dialog', { name: 'Site photo.jpg' })).toBeVisible();
+    await waitFor(() => expect(dialog).toHaveFocus());
+    await user.keyboard('{Escape}');
+    await expect(args.closed).toHaveBeenCalledTimes(1);
+  },
+};
