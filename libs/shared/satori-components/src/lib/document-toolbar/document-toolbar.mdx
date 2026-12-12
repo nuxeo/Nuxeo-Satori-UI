@@ -38,8 +38,11 @@ your component runs it.
   (Components, "Expired Records"). Inline entries are drawn as usual. The label says what it does,
   so the colour is never the only signal.
 - **Named after its target.** `targetName`, such as the active row's title, ends each inline
-  entry's accessible name — `Copy link “Product imagery”` — so Delete or Move is never ambiguous.
-  The visible text, the tooltips, More actions and the menu entries stay plain.
+  entry's accessible name — `Copy link “Product imagery”` — so a screen reader says which document
+  the row's buttons act on. Only the inline entries are named: the visible text, the tooltips, More
+  actions and the menu entries stay plain, and in the page header the menu is where Move, Copy,
+  Delete and Delete permanently are. Whether the menu entries should name their target too is an
+  open design question.
 - **No empty menu.** With nothing to overflow, no "More actions" button renders.
 - **Room for your own controls.** Content you project renders inside the group, before the actions.
 - **Addressable entries.** Each control carries its ID as `data-action-id`.

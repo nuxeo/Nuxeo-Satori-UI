@@ -145,6 +145,13 @@ function showsFocusRing(element: Element | null): boolean {
   if (visibleLine(own.outlineStyle, own.outlineWidth, own.outlineColor)) return true;
   if (visibleLine(own.borderTopStyle, own.borderTopWidth, own.borderTopColor)) return true;
   const indicator = element.querySelector(':scope > .mat-focus-indicator') ?? element;
+  // A hidden or faded indicator hides its ring, though its `::before` still computes as visible.
+  if (indicator !== element) {
+    const box = getComputedStyle(indicator);
+    if (box.display === 'none' || box.visibility === 'hidden' || parseFloat(box.opacity) === 0) {
+      return false;
+    }
+  }
   const before = getComputedStyle(indicator, '::before');
   return (
     before.content !== 'none' &&
@@ -153,6 +160,25 @@ function showsFocusRing(element: Element | null): boolean {
     parseFloat(before.opacity) > 0 &&
     visibleLine(before.borderTopStyle, before.borderTopWidth, before.borderTopColor)
   );
+}
+
+/**
+ * Keyboard focus is on `focused`, and the ring with it: `focused` shows one and no other button in
+ * the row does — the stops already left and the ones still ahead.
+ */
+async function ringOnlyOn(canvasElement: HTMLElement, focused: HTMLElement): Promise<void> {
+  await expect(focused).toHaveFocus();
+  const stops = [...canvasElement.querySelectorAll<HTMLElement>('[role="group"] button')];
+  await expect(stops).toContain(focused);
+  for (const stop of stops) {
+    await expect({
+      stop: stop.getAttribute('aria-label') ?? stop.textContent?.trim(),
+      ring: showsFocusRing(stop),
+    }).toEqual({
+      stop: stop.getAttribute('aria-label') ?? stop.textContent?.trim(),
+      ring: stop === focused,
+    });
+  }
 }
 
 /**
@@ -178,9 +204,10 @@ async function focusRingCheckRefusesInvisibleRings(canvasElement: HTMLElement): 
   const doc = canvasElement.ownerDocument;
   const style = doc.createElement('style');
   style.textContent =
-    '.nxs-ring-probe::before { content: ""; position: absolute; inset: 0;' +
-    ' border: 2px solid rgb(0, 0, 0); }' +
-    '.nxs-ring-probe--faded::before { opacity: 0; }';
+    // Doubled to outrank Material's own `.mat-focus-indicator::before`, which hides it.
+    '.nxs-ring-probe.nxs-ring-probe::before { content: ""; display: block; position: absolute;' +
+    ' inset: 0; border: 2px solid rgb(0, 0, 0); opacity: 1; }' +
+    '.nxs-ring-probe.nxs-ring-probe--faded::before { opacity: 0; }';
   const make = (css: string, className = '') => {
     const probe = doc.createElement('button');
     probe.style.cssText = css;
@@ -192,6 +219,20 @@ async function focusRingCheckRefusesInvisibleRings(canvasElement: HTMLElement): 
   const fadedBefore = make('border: none; outline: none', 'nxs-ring-probe nxs-ring-probe--faded');
   const visibleBefore = make('border: none; outline: none', 'nxs-ring-probe');
   const probes = [clearBorder, visibleBorder, fadedBefore, visibleBefore];
+  // Material draws its ring on a child `.mat-focus-indicator`: fading that element hides the ring
+  // even though its `::before` still computes to opacity 1.
+  const indicatorProbe = (faded: boolean) => {
+    const button = doc.createElement('button');
+    button.style.cssText = 'border: none; outline: none';
+    const indicator = doc.createElement('span');
+    indicator.className = 'mat-focus-indicator nxs-ring-probe';
+    if (faded) indicator.style.opacity = '0';
+    button.append(indicator);
+    return button;
+  };
+  const fadedIndicator = indicatorProbe(true);
+  const visibleIndicator = indicatorProbe(false);
+  probes.push(fadedIndicator, visibleIndicator);
   doc.head.append(style);
   canvasElement.append(...probes);
   try {
@@ -199,6 +240,8 @@ async function focusRingCheckRefusesInvisibleRings(canvasElement: HTMLElement): 
     await expect(showsFocusRing(fadedBefore)).toBe(false);
     await expect(showsFocusRing(visibleBorder)).toBe(true);
     await expect(showsFocusRing(visibleBefore)).toBe(true);
+    await expect(showsFocusRing(fadedIndicator)).toBe(false);
+    await expect(showsFocusRing(visibleIndicator)).toBe(true);
   } finally {
     for (const probe of probes) probe.remove();
     style.remove();
@@ -268,18 +311,19 @@ export const PageHeaderActiveRow: Story = {
     // Tab walks the row in order, each stop with its ring and its neighbours without; the divider
     // is no stop.
     await focusRingCheckRefusesInvisibleRings(canvasElement);
+    const more = canvas.getByRole('button', { name: 'More actions' });
     copyLink.focus();
     await userEvent.tab();
-    await expect(named('Add to collection')).toHaveFocus();
-    await expect(showsFocusRing(named('Add to collection'))).toBe(true);
-    await expect(showsFocusRing(copyLink)).toBe(false);
+    await ringOnlyOn(canvasElement, named('Add to collection'));
+    // Back to the first stop from the keyboard, so its ring is a keyboard ring, then on again.
+    await userEvent.tab({ shift: true });
+    await ringOnlyOn(canvasElement, copyLink);
     await userEvent.tab();
-    await expect(named('Preview')).toHaveFocus();
-    await expect(showsFocusRing(named('Preview'))).toBe(true);
+    await ringOnlyOn(canvasElement, named('Add to collection'));
     await userEvent.tab();
-    await expect(details).toHaveFocus();
-    await expect(showsFocusRing(details)).toBe(true);
-    await expect(showsFocusRing(named('Preview'))).toBe(false);
+    await ringOnlyOn(canvasElement, named('Preview'));
+    await userEvent.tab();
+    await ringOnlyOn(canvasElement, details);
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(details).toHaveAttribute('aria-pressed', 'true'));
     await expect(details).toHaveFocus();
@@ -287,7 +331,7 @@ export const PageHeaderActiveRow: Story = {
       expect.objectContaining({ id: `${ID}showDetails`, pressed: false }),
     );
     await userEvent.tab();
-    await expect(canvas.getByRole('button', { name: 'More actions' })).toHaveFocus();
+    await ringOnlyOn(canvasElement, more);
 
     const menu = await openMoreFromKeyboard(canvasElement);
     await expect(menuSequence(menu)).toEqual(ONE_TARGET_MENU);

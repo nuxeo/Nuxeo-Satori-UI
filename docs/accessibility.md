@@ -325,8 +325,10 @@ Four stories in each of three builds (the default Material theme, the default St
 Satori theme, and the Satori adapter's Storybook), each after its play function, in Chromium at
 1280 px:
 
-- **axe:** the runtime layer's tags (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) and pinned
-  engine (axe-core 4.13.0), with the More actions menu closed and again open.
+- **axe:** the runtime layer's tags (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`), with the More
+  actions menu closed and again open, on axe-core **4.13.0**, the version installed when the audit
+  ran. That is not the runtime layer's pinned engine, which is 4.14.1
+  (`scripts/beta-harness/axe-engine.mjs`), so its rule coverage may differ from a runtime-layer run.
 - **Focus visibility and focus indicator contrast (2.4.7, 1.4.11):** every row stop from **Tab**
   and every menu entry from **Down**, 159 focus stops in all, each focused control's ring (outline,
   border or Material's focus indicator) read against the colour it sits on. A deliberate run with an
@@ -352,10 +354,12 @@ Satori theme, and the Satori adapter's Storybook), each after its play function,
   entry of a menu the mouse opened, where Material still puts focus; a
   `:focus:not(:focus-visible) { outline: none }` rule removes it there, as the document list does.
   Checked with a real mouse in both Storybooks after the review of #846.
-- **What the repository re-checks:** the `PageHeaderActiveRow` plays in both Storybooks assert a
-  visible 2px ring — width, style and a colour that is not transparent — on every row stop and on the
-  menu's first entry, and the Satori adapter's that the stops on either side show none. Each play
-  first proves its check refuses a transparent and a faded ring. Contrast is not re-measured.
+- **What the repository re-checks:** the `PageHeaderActiveRow` plays in both Storybooks walk the
+  row from the keyboard, Copy link (reached again with **Shift+Tab**) to More actions, and at every
+  stop assert a visible 2px ring — width, style and a colour that is not transparent — on the
+  focused button and on no other button in the row; then the same ring on the menu's first entry.
+  Each play first proves its check refuses a transparent ring, a faded `::before` and a faded
+  `.mat-focus-indicator`. Contrast is not re-measured.
 - **Not covered here:** dark mode, which no Storybook build here renders, and the viewer's title bar,
   whose actions are not designed yet. The live application was checked by a one-off end-to-end run
   in Browse and the Trash, also outside the repository.
