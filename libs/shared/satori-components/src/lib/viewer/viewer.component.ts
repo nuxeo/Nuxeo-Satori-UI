@@ -65,9 +65,12 @@ const FOCUSABLE =
   'textarea:not([disabled]), iframe, audio[controls], video[controls], summary, ' +
   '[contenteditable=""], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
+/** The room the viewer leaves under the file: under the floating controls bar, or without it. */
+const NXS_VIEWER_STAGE_BLOCK_END = { controls: '112px', bare: '24px' } as const;
+
 /**
  * The full-screen viewer: a screen over the page with a title bar, the page thumbnails column,
- * the file, the Properties panel and, for paged documents, the controls bar.
+ * the file, the Properties panel and, for paged documents and pictures, the controls bar.
  *
  * It knows nothing about files. The host says how many there are and which is on screen, and
  * projects templates for the title bar, the stage and the Properties panel. The viewer owns what
@@ -85,8 +88,12 @@ const FOCUSABLE =
  * until the browser has left it, and emits `closed`; the host discards an unsaved property edit,
  * ends any AI review and puts focus back (`NxsViewerLauncher` does that).
  *
- * The controls bar shows for paged documents only: pictures and video keep their own player's
- * controls, so the viewer never shows two zoom toolbars.
+ * The controls bar shows for paged documents, with the Pages column, paging, zoom and rotate, and
+ * for a file the host marks `zoomable` (a picture), with zoom, rotate and full screen only: a
+ * picture's one rotation is page 1's in `stage.rotations`. Video keeps its own player's controls,
+ * so the viewer never shows two toolbars over it (product, 2026-12-12; until then pictures kept
+ * their own too). Whenever the bar shows, the file area leaves room under the file for it, and
+ * tells the stage how much in `--nxs-viewer-stage-block-end`.
  */
 @Component({
   selector: 'nxs-viewer',
@@ -120,6 +127,12 @@ export class NxsViewerComponent {
   readonly index = model(0);
   /** Whether the file on screen has pages (a document): shows the thumbnails column and controls bar. */
   readonly paged = input(false, { transform: booleanAttribute });
+  /**
+   * Whether the viewer's zoom and rotate apply to a file without pages (a picture): shows the
+   * controls bar without its Pages column toggle and page controls. Leave it `false` for video,
+   * whose own player has the controls. A paged file shows the bar whatever this says.
+   */
+  readonly zoomable = input(false, { transform: booleanAttribute });
   /** How many pages the file on screen has, once the stage knows. */
   readonly pageCount = input(1, { transform: numberAttribute });
   /** Whether a property is being edited: Previous and Next file wait until it is saved or cancelled. */
@@ -206,6 +219,15 @@ export class NxsViewerComponent {
     this.paged() ? nxsViewerPageCount(this.pageCount()) : 1,
   );
   protected readonly showThumbnails = computed(() => this.paged() && this.thumbnailsOpen());
+  /** The controls bar: for a paged document, and for a file without pages the host marks zoomable. */
+  protected readonly showControls = computed(() => this.paged() || this.zoomable());
+  /**
+   * The room under the file, as `--nxs-viewer-stage-block-end` on the page area: 112px under the
+   * floating bar, 24px without it. A stage fits a picture to what the bar leaves with it.
+   */
+  protected readonly stageBlockEnd = computed(() =>
+    this.showControls() ? NXS_VIEWER_STAGE_BLOCK_END.controls : NXS_VIEWER_STAGE_BLOCK_END.bare,
+  );
   /**
    * The panel shows while it is open and the host gave it a template. With no template there is
    * nothing to show, and an empty panel would only cover the file on a phone; `propertiesOpen`

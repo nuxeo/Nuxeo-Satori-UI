@@ -3897,6 +3897,7 @@ class NxsViewerComponent {
     readonly count: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly index: import("@angular/core").ModelSignal<number>;
     readonly paged: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly zoomable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly editing: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly propertiesOpen: import("@angular/core").ModelSignal<boolean>;
@@ -3918,6 +3919,8 @@ class NxsViewerComponent {
     protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pages: import("@angular/core").Signal<number>;
     protected readonly showThumbnails: import("@angular/core").Signal<boolean>;
+    protected readonly showControls: import("@angular/core").Signal<boolean>;
+    protected readonly stageBlockEnd: import("@angular/core").Signal<"112px" | "24px">;
     protected readonly showProperties: import("@angular/core").Signal<boolean>;
     protected readonly screenLabel: import("@angular/core").Signal<string>;
     protected readonly titleBarContext: import("@angular/core").Signal<NxsViewerTitleBarContext>;
@@ -3949,6 +3952,11 @@ class NxsViewerComponent {
     };
     "paged": {
     "alias": "paged";
+    "required": false;
+    "isSignal": true;
+    };
+    "zoomable": {
+    "alias": "zoomable";
     "required": false;
     "isSignal": true;
     };

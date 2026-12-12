@@ -110,6 +110,7 @@ const meta: Meta<NxsViewerComponent> = {
     count: 3,
     index: 0,
     paged: true,
+    zoomable: false,
     pageCount: 5,
     editing: false,
     propertiesOpen: true,
@@ -125,6 +126,11 @@ const meta: Meta<NxsViewerComponent> = {
     paged: {
       control: 'boolean',
       description: 'Whether the file has pages: shows the Pages column and controls bar.',
+    },
+    zoomable: {
+      control: 'boolean',
+      description:
+        'A file without pages the viewer zooms and rotates (a picture): the bar without paging.',
     },
     pageCount: { control: { type: 'number', min: 1 }, description: 'How many pages the file has.' },
     editing: {
@@ -159,16 +165,28 @@ export const Document: Story = {
   },
 };
 
-/** A picture: no pages, so no Pages column and no controls bar; the picture's own player has its controls. */
+/**
+ * A picture: no pages, so no Pages column and no page controls, but the viewer's zoom, rotate and
+ * full screen (`zoomable`). The picture fits the height the bar leaves it: the file area is a size
+ * container and `--nxs-viewer-stage-block-end` is the room under the file. Zoomed in and turned,
+ * it starts again at 100% and upright on the next file.
+ */
 export const Picture: Story = {
-  args: { index: 1, paged: false, pageCount: 1 },
+  args: { index: 1, paged: false, zoomable: true, pageCount: 1 },
   render: (args) => ({
     props: { ...args, files },
     template: `
-      <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [label]="files[index]" (closed)="closed()">
+      <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [zoomable]="zoomable" [label]="files[index]" (closed)="closed()">
         ${titleBar}
         <ng-template nxsViewerStage let-stage>
-          <div role="img" [attr.aria-label]="files[stage.index]" style="inline-size: min(784px, 100%); aspect-ratio: 4 / 3; margin-block-start: 72px; background: var(--mat-sys-surface-container-highest)"></div>
+          <div
+            role="img"
+            [attr.aria-label]="files[stage.index]"
+            [attr.data-zoom]="stage.zoom"
+            [style.block-size]="'calc((100cqb - 24px - var(--nxs-viewer-stage-block-end)) * ' + stage.zoom / 100 + ')'"
+            [style.rotate.deg]="stage.rotations.get(1) ?? 0"
+            style="flex: none; aspect-ratio: 4 / 3; background: var(--mat-sys-surface-container-highest); transition: rotate 160ms"
+          ></div>
         </ng-template>
         ${properties}
       </nxs-viewer>
@@ -176,7 +194,57 @@ export const Picture: Story = {
   }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('img', { name: 'Site photo.jpg' })).toBeVisible();
+    const user = userEvent.setup();
+    const picture = canvas.getByRole('img', { name: 'Site photo.jpg' });
+    await expect(picture).toBeVisible();
+    const bar = canvas.getByRole('group', { name: 'Viewer controls' });
+    await expect(bar).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Rotate this page' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Page thumbnails' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Next page' })).toBeNull();
+    await expect(canvas.queryByRole('textbox', { name: /Page number/ })).toBeNull();
+    // Fitted to the room the bar leaves: a real height (the size container resolved), ending
+    // above the bar.
+    await expect(picture.getBoundingClientRect().height).toBeGreaterThan(300);
+    await expect(picture.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      bar.getBoundingClientRect().top,
+    );
+    await user.click(canvas.getByRole('button', { name: 'Zoom in' }));
+    await user.click(canvas.getByRole('button', { name: 'Rotate this page' }));
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Zoom' })).toHaveValue('125%'));
+    await waitFor(() => expect(picture.style.rotate).toBe('90deg'));
+    await user.click(canvas.getByRole('button', { name: 'Next file' }));
+    const next = await canvas.findByRole('img', { name: 'Contract draft.docx' });
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Zoom' })).toHaveValue('100%'));
+    await expect(next.dataset['zoom']).toBe('100');
+    await expect(next.style.rotate).toBe('0deg');
+  },
+};
+
+/**
+ * A video: no pages and not `zoomable`, so no controls bar at all; the video's own player has its
+ * controls. The stand-in here takes the place of that player.
+ */
+export const Video: Story = {
+  args: { index: 0, count: 1, paged: false, zoomable: false, pageCount: 1 },
+  render: (args) => ({
+    props: { ...args, files: ['Site walkthrough.mp4'] },
+    template: `
+      <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [zoomable]="zoomable" [label]="files[index]" (closed)="closed()">
+        ${titleBar}
+        <ng-template nxsViewerStage let-stage>
+          <div role="img" [attr.aria-label]="files[stage.index] + ', the video player'" style="inline-size: min(784px, 100%); aspect-ratio: 16 / 9; margin-block-start: 72px; background: var(--mat-sys-surface-container-highest)"></div>
+        </ng-template>
+        ${properties}
+      </nxs-viewer>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByRole('img', { name: 'Site walkthrough.mp4, the video player' }),
+    ).toBeVisible();
     await expect(canvas.queryByRole('group', { name: 'Viewer controls' })).toBeNull();
   },
 };

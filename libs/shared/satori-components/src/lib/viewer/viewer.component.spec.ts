@@ -31,6 +31,7 @@ import {
         [count]="count()"
         [(index)]="index"
         [paged]="paged()"
+        [zoomable]="zoomable()"
         [pageCount]="pageCount()"
         [editing]="editing()"
         [(propertiesOpen)]="propertiesOpen"
@@ -89,6 +90,7 @@ class HostComponent {
   readonly count = signal(3);
   readonly index = signal(0);
   readonly paged = signal(true);
+  readonly zoomable = signal(false);
   readonly pageCount = signal(4);
   readonly editing = signal(false);
   readonly propertiesOpen = signal(false);
@@ -335,12 +337,57 @@ describe('NxsViewerComponent', () => {
     expect(host.closes).toBe(0);
   });
 
-  it('shows the controls bar for paged documents only', async () => {
+  const doc = (): HTMLElement => q('.nxs-viewer__doc') as HTMLElement;
+  const stageBlockEnd = (): string => doc().style.getPropertyValue('--nxs-viewer-stage-block-end');
+
+  it('shows the controls bar for a paged document, with room under the file for it', async () => {
     expect(q('nxs-viewer-controls')).not.toBeNull();
+    expect(doc().classList.contains('nxs-viewer__doc--controls')).toBe(true);
+    expect(stageBlockEnd()).toBe('112px');
+  });
+
+  it('shows no controls bar for a file without pages that is not zoomable (a video)', async () => {
     host.paged.set(false);
     await render();
     expect(q('nxs-viewer-controls')).toBeNull();
-    expect(q('.nxs-viewer__doc--paged')).toBeNull();
+    expect(doc().classList.contains('nxs-viewer__doc--controls')).toBe(false);
+    expect(stageBlockEnd()).toBe('24px');
+  });
+
+  it('shows zoom and rotate, without paging, for a zoomable file without pages (a picture)', async () => {
+    host.paged.set(false);
+    host.zoomable.set(true);
+    await render();
+    expect(q('nxs-viewer-controls')).not.toBeNull();
+    expect(controlsButton('Zoom in')).not.toBeNull();
+    expect(controlsButton('Rotate this page')).not.toBeNull();
+    expect(controlsButton('Full screen')).not.toBeNull();
+    expect(controlsButton('Page thumbnails')).toBeNull();
+    expect(controlsButton('Next page')).toBeNull();
+    expect(q('nxs-viewer-controls input[aria-label^="Page number"]')).toBeNull();
+    expect(q('nxs-viewer-pages')).toBeNull();
+    expect(stageBlockEnd()).toBe('112px');
+    // A paged file shows the bar whatever zoomable says.
+    host.paged.set(true);
+    host.zoomable.set(false);
+    await render();
+    expect(controlsButton('Page thumbnails')).not.toBeNull();
+  });
+
+  it('zooms and turns a picture as page 1, and starts again on the next file', async () => {
+    host.paged.set(false);
+    host.zoomable.set(true);
+    await render();
+    controlsButton('Zoom in').click();
+    controlsButton('Rotate this page').click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('125');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('90');
+    expect(q('[data-nxs-viewer-page="2"]')?.getAttribute('data-rotation')).toBe('0');
+    q('.next')?.click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('100');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
   });
 
   it('zooms and turns pages through the stage', async () => {

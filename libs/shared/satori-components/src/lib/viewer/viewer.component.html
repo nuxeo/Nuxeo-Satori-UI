@@ -50,7 +50,11 @@
       [attr.aria-label]="'satori-components.viewer.document' | translate"
       (scroll)="trackPage()"
     >
-      <div class="nxs-viewer__doc" [class.nxs-viewer__doc--paged]="paged()">
+      <div
+        class="nxs-viewer__doc"
+        [class.nxs-viewer__doc--controls]="showControls()"
+        [style.--nxs-viewer-stage-block-end]="stageBlockEnd()"
+      >
         @if (stage(); as content) {
           <ng-container *ngTemplateOutlet="content.template; context: stageContext()" />
         }
@@ -71,9 +75,10 @@
     }
   </div>
 
-  @if (paged()) {
+  @if (showControls()) {
     <nxs-viewer-controls
       class="nxs-viewer__controls"
+      [paged]="paged()"
       [page]="page()"
       [pageCount]="pages()"
       [zoom]="zoom()"

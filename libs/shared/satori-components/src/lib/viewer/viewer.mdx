@@ -7,8 +7,8 @@ import * as ViewerStories from './viewer.stories';
 # Viewer
 
 The full-screen viewer: a screen over the page with the title bar along the top, the Pages column
-on the left, the file in the middle, the Properties panel on the right and, for paged documents,
-the controls bar floating at the bottom. It steps through the files of the page it was opened from.
+on the left, the file in the middle, the Properties panel on the right and, for paged documents
+and pictures, the controls bar floating at the bottom. It steps through the files of the page it was opened from.
 
 ## Key features
 
@@ -21,8 +21,16 @@ the controls bar floating at the bottom. It steps through the files of the page 
   to its start. The Properties panel is open when the
   viewer opens (`propertiesOpen` defaults to `true`); it and browser full screen then stay as they
   were: they belong to the session, not to one file.
-- **One toolbar per file.** The controls bar shows for paged documents only. Pictures and video
-  keep their own player's zoom and controls, so the viewer never shows two zoom toolbars.
+- **One toolbar per file.** The controls bar shows for paged documents (Pages column, paging,
+  zoom, rotate, full screen) and for a file the host marks `zoomable`, a picture (zoom, rotate and
+  full screen only). Video is neither: it keeps its own player's controls, so the viewer never
+  shows two toolbars over it. A picture's rotation is page 1's in `stage.rotations`, and its zoom
+  and rotation start again on the next file as a document's do. (Product, 2026-12-12; until then
+  pictures kept their own controls too.)
+- **Room for the bar.** Whenever the bar shows, the page area leaves 112px under the file for it,
+  24px otherwise, and sets that as `--nxs-viewer-stage-block-end` for the stage. The file area is
+  a size container, so a stage fits a picture to what the bar leaves with
+  `block-size: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end))` (24px is the room above).
 - **Keyboard.** Escape closes it, Left and Right step through the files, and Tab stays inside.
 - **One open API.** Every entry point opens it through `NxsViewerLauncher`, which also puts focus
   back on close.
@@ -82,6 +90,7 @@ export const usageHtml = `@if (viewer.session(); as session) {
     [(index)]="index"
     [sessionId]="session.id"
     [paged]="isPaged(file())"
+    [zoomable]="isPicture(file())"
     [pageCount]="pageCount()"
     [editing]="editingProperty()"
     [(propertiesOpen)]="propertiesOpen"
@@ -133,7 +142,8 @@ discards an unsaved property edit, ends any AI review, then calls `viewer.close(
   passed 35% of the stage). Pages are known by that number, not their place, so a stage may draw
   them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it
   (`stage.page` says which), and scrolled to the end the page on screen is the last one drawn.
-  Apply the zoom and the rotations to the pages.
+  Apply the zoom and the rotations to the pages; for a `zoomable` picture, apply the zoom and
+  page 1's rotation to the picture.
 - **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel. Without it there is no
   panel, whatever `propertiesOpen` says.
 - **`[nxsViewerPageThumbnail]`** is passed to the Pages column for each page's thumbnail.
@@ -153,7 +163,15 @@ container; without it the canvas is Material's surface container.
 
 ### A picture
 
+Zoom, rotate and full screen, no paging; the picture fits the height the bar leaves it.
+
 <Canvas of={ViewerStories.Picture} />
+
+### A video
+
+Not `zoomable`: no controls bar, the video's own player has the controls.
+
+<Canvas of={ViewerStories.Video} />
 
 ### With the Properties panel closed
 
