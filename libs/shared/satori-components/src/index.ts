@@ -165,6 +165,7 @@ export {
 } from './lib/viewer/viewer-launcher.service';
 export { provideNxsViewerFullscreenOverlays } from './lib/viewer/viewer-fullscreen-overlays';
 export { nxsViewerFileList, type NxsViewerFileList } from './lib/viewer/viewer-math';
+export { NxsViewerTitleBarComponent } from './lib/viewer-title-bar/viewer-title-bar.component';
 export {
   NXS_PERMISSIONS_PANEL_ID,
   NxsPermissionsPanelComponent,
