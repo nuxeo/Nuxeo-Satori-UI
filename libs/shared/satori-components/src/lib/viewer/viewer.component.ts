@@ -43,6 +43,7 @@ import {
 import { nxsVisibleText } from '../visible-text';
 import {
   nxsViewerHideBackground,
+  nxsViewerHidesPart,
   nxsViewerHidesReachable,
   nxsViewerKeyAction,
   nxsViewerStepFile,
@@ -76,6 +77,20 @@ function nxsViewerIsField(target: EventTarget | null): boolean {
     target instanceof Element &&
     !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
   );
+}
+
+/**
+ * Whether a page marker has a layout box. One that is `hidden` or `display: none` is not drawn yet:
+ * a jump waits for it and scroll tracking leaves it out. `checkVisibility()` asks the browser; a DOM
+ * without it (a test DOM, an older browser) is asked about `hidden` and `display` up the path.
+ */
+function nxsViewerHasBox(element: HTMLElement): boolean {
+  if (typeof element.checkVisibility === 'function') return element.checkVisibility();
+  const view = element.ownerDocument.defaultView;
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (node.hidden || view?.getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
 }
 
 /** What can take focus with Tab: what decides whether the Properties panel hides a part. */
@@ -223,6 +238,8 @@ export class NxsViewerComponent {
    */
   protected readonly canvasCovered = signal(false);
   protected readonly pagesCovered = signal(false);
+  /** The controls the panel covers on their own, each with whether it was inert already. */
+  private readonly coveredParts = new Map<HTMLElement, boolean>();
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private trackFrame = 0;
   /**
@@ -354,6 +371,8 @@ export class NxsViewerComponent {
         if (event.target === canvas) userScroll();
       };
       const scrollKey = (event: KeyboardEvent) => {
+        // A key the stage handled itself (a control's own Space or ArrowUp) scrolled nothing.
+        if (event.defaultPrevented) return;
         if (NXS_VIEWER_SCROLL_KEYS.has(event.key) && !nxsViewerIsField(event.target)) userScroll();
       };
       canvas.addEventListener('wheel', userScroll, { passive: true });
@@ -407,6 +426,7 @@ export class NxsViewerComponent {
       cancelAnimationFrame(this.trackFrame);
       stageWatch?.();
       this.clearScroll();
+      this.coverParts(new Set());
       // Teardown joins an exit already under way rather than asking for a second one.
       void this.exitOwnFullscreen();
     });
@@ -477,15 +497,47 @@ export class NxsViewerComponent {
     const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
     const canvasCovered = hides(canvas);
     const pagesCovered = hides(pages);
+    // Partly covered, the part that shows stays usable, but each control under the panel leaves
+    // the Tab order and the accessibility tree on its own.
+    const parts = new Set<HTMLElement>();
+    for (const [container, whole] of [
+      [canvas, canvasCovered],
+      [pages, pagesCovered],
+    ] as const) {
+      if (!edges || !container || whole) continue;
+      const box = container.getBoundingClientRect();
+      for (const part of container.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+        if (nxsViewerHidesPart(edges, box, part.getBoundingClientRect())) parts.add(part);
+      }
+    }
+    this.coverParts(parts);
     const active = this.document.activeElement;
     const wasHidden =
       active instanceof Node &&
       !panel?.contains(active) &&
       ((canvasCovered && !this.canvasCovered() && canvas.contains(active)) ||
-        (pagesCovered && !this.pagesCovered() && !!pages?.contains(active)));
+        (pagesCovered && !this.pagesCovered() && !!pages?.contains(active)) ||
+        [...parts].some((part) => part.contains(active)));
     this.canvasCovered.set(canvasCovered);
     this.pagesCovered.set(pagesCovered);
     if (wasHidden) panel?.focus();
+  }
+
+  /**
+   * Makes `parts` inert and gives every control it made inert before, and no longer covered, the
+   * `inert` it had. Called with nothing, it gives them all back.
+   */
+  private coverParts(parts: ReadonlySet<HTMLElement>): void {
+    for (const [part, hadInert] of this.coveredParts) {
+      if (parts.has(part) && part.isConnected) continue;
+      if (!hadInert) part.removeAttribute('inert');
+      this.coveredParts.delete(part);
+    }
+    for (const part of parts) {
+      if (this.coveredParts.has(part)) continue;
+      this.coveredParts.set(part, part.hasAttribute('inert'));
+      part.setAttribute('inert', '');
+    }
   }
 
   protected setZoom(zoom: number): void {
@@ -513,8 +565,13 @@ export class NxsViewerComponent {
       void this.exitOwnFullscreen();
       return;
     }
-    const unavailable = () =>
+    // A refusal that arrives after the file changed or the viewer closed is no longer news.
+    const { index, session } = this.file();
+    const unavailable = () => {
+      const now = this.file();
+      if (this.destroyed || now.index !== index || now.session !== session) return;
       this.note(this.translate.instant('satori-components.viewer.fullscreen-unavailable'));
+    };
     if (!this.document.fullscreenEnabled || typeof screen.requestFullscreen !== 'function') {
       unavailable();
       return;
@@ -666,8 +723,9 @@ export class NxsViewerComponent {
     const drawn = this.pageElements();
     const element = drawn.find((each) => each.page === page)?.element;
     if (element) element.scrollIntoView({ block: 'start', inline: 'nearest' });
-    // Page 1 waits for its marker like any page; only a stage that marks no page goes to the top.
-    else if (page === 1 && (!this.paged() || drawn.length === 0)) canvas.scrollTop = 0;
+    // In a paged document page 1 waits for its marker like any page, drawn yet or not; only a file
+    // without pages goes back to the top.
+    else if (page === 1 && !this.paged()) canvas.scrollTop = 0;
     else return;
     this.clearScroll();
     this.pinned = { page, scrollTop: canvas.scrollTop };
@@ -690,11 +748,16 @@ export class NxsViewerComponent {
     this.scrollWatch = undefined;
   }
 
-  /** The pages the stage has drawn, in page order, each with its `data-nxs-viewer-page` number. */
+  /**
+   * The pages the stage has drawn, in page order, each with its `data-nxs-viewer-page` number. A
+   * marker without a layout box (`hidden`, `display: none`) is not drawn yet.
+   */
   private pageElements(): { readonly element: HTMLElement; readonly page: number }[] {
     return [...this.canvas().nativeElement.querySelectorAll<HTMLElement>('[data-nxs-viewer-page]')]
       .map((element) => ({ element, page: Number(element.dataset['nxsViewerPage']) }))
-      .filter(({ page }) => Number.isInteger(page) && page >= 1)
+      .filter(
+        ({ element, page }) => Number.isInteger(page) && page >= 1 && nxsViewerHasBox(element),
+      )
       .sort((a, b) => a.page - b.page);
   }
 }

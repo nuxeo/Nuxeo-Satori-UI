@@ -179,6 +179,19 @@ describe('NxsViewerLauncher', () => {
     expect(launcher.isOpen()).toBe(false);
   });
 
+  it('opened three times, falls back to the first opening’s targets, not the one in between', () => {
+    const aTarget = button();
+    const bTarget = button();
+    aTarget.focus();
+    launcher.open({ visibleFiles: [a], file: a, returnFocus: [aTarget] });
+    // B replaces A with a target of its own; C replaces B with none. Both targets stay focusable.
+    launcher.open({ visibleFiles: [b], file: b, returnFocus: [bTarget] });
+    launcher.open({ visibleFiles: [a], file: a });
+    launcher.close();
+    TestBed.tick();
+    expect(document.activeElement).toBe(aTarget);
+  });
+
   it('does nothing when closed twice', () => {
     launcher.open({ visibleFiles: [a], file: a });
     launcher.close();

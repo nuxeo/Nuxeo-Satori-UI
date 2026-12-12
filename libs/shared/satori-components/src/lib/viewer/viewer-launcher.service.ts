@@ -73,12 +73,14 @@ export class NxsViewerLauncher {
   private readonly state = signal<
     | (NxsViewerSession<unknown> & {
         readonly returnFocus: readonly (HTMLElement | null | undefined)[];
+        /** The first opening's targets, which every session opened over it falls back to. */
+        readonly first: readonly (HTMLElement | null | undefined)[];
       })
     | null
   >(null);
   private lastId = 0;
   private pendingFocus: AfterRenderRef | undefined;
-  /** The closed session's return targets, while focus has not gone back to one yet. */
+  /** The closed session's first-opening targets, while focus has not gone back to one yet. */
   private closingTargets: readonly (HTMLElement | null | undefined)[] | null = null;
 
   /** The open viewer's id, files and first file, or `null` when it is closed. */
@@ -97,13 +99,16 @@ export class NxsViewerLauncher {
     this.pendingFocus = undefined;
     // Opened over an open viewer, or over one closed but not yet removed, focus is inside it and
     // goes with it: keep the first opener rather than record what has focus now.
-    const before = this.state()?.returnFocus ??
-      this.closingTargets ?? [
-        this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null,
-      ];
+    // Only the first opening's targets carry over: a session in between (B, between A and C) does
+    // not leave its own behind.
+    const inherited = this.state()?.first ?? this.closingTargets;
     this.closingTargets = null;
+    const opener =
+      this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
+    const first = inherited ?? [...(request.returnFocus ?? []), opener];
+    const returnFocus = inherited ? [...(request.returnFocus ?? []), ...inherited] : first;
     const id = ++this.lastId;
-    this.state.set({ id, files, index, returnFocus: [...(request.returnFocus ?? []), ...before] });
+    this.state.set({ id, files, index, first, returnFocus });
     return { id, files, index };
   }
 
@@ -119,7 +124,7 @@ export class NxsViewerLauncher {
     if (sessionId !== undefined && sessionId !== null && sessionId !== state.id) return;
     this.state.set(null);
     this.pendingFocus?.destroy();
-    this.closingTargets = state.returnFocus;
+    this.closingTargets = state.first;
     this.pendingFocus = afterNextRender(
       () => {
         this.pendingFocus = undefined;

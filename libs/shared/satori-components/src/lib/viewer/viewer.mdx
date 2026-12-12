@@ -93,7 +93,6 @@ export const usageHtml = `@if (viewer.session(); as session) {
     [zoomable]="isPicture(file())"
     [pageCount]="pageCount()"
     [editing]="editingProperty()"
-    [(propertiesOpen)]="propertiesOpen"
     [label]="file().title"
     (closed)="closeViewer($event)"
   >
@@ -126,11 +125,25 @@ another file while the viewer is open (a citation inside it) keeps the viewer mo
 page's width at 100%. The working stage is `pagedStage` in `viewer.stories.ts`. One launcher
 serves every entry point, so `session().files` is
 `unknown[]`: narrow each file to your own type (a type guard) rather than casting it. `pageImages()` stands for blob URLs the host fetched through its
-authenticated client: never bind a raw Nuxeo URL to an `img`. In `closeViewer(sessionId)` the
-host discards an unsaved property edit, ends any AI review, then calls `viewer.close(sessionId)`.
+authenticated client: never bind a raw Nuxeo URL to an `img`.
+
 `closed` carries the `sessionId` the close was asked in: a close that waited for full screen to
-end, while another file was opened over the viewer, names the old session, and the launcher then
-leaves the new one open.
+end, while another file was opened over the viewer, names the old session. Check it before any
+cleanup, so a late close of the old session never discards the new one's edit:
+
+export const usageClose = `closeViewer(sessionId: number | string | null): void {
+  // A late close of a session another opening replaced: the open one is not this one.
+  if (sessionId !== null && sessionId !== this.viewer.session()?.id) return;
+  this.discardPropertyEdit();
+  this.endAiReview();
+  this.viewer.close(sessionId);
+}`;
+
+<Source language="typescript" dark code={usageClose} />
+
+The sample leaves `propertiesOpen` to the viewer, which opens the Properties panel on every
+opening. A host that binds `[(propertiesOpen)]` keeps the user's choice past a close, so it
+should set it back to `true` for each new `session.id`.
 
 ## The slots
 
@@ -145,9 +158,11 @@ leaves the new one open.
   passed 35% of the stage). Pages are known by that number, not their place, so a stage may draw
   them as they come: going to a page not drawn yet scrolls to it once the stage has drawn it,
   however late (`stage.page` says which), and scrolled to the end the page on screen is the last
-  one drawn. Page 1 waits for its marker like any other page; only a stage that marks no page
-  is scrolled to its top. A page that gets its marker later, on an element already drawn, is
-  scrolled to as well. Scrolling the file area yourself (the wheel, a touch, the scroll bar, a
+  one drawn. Page 1 waits for its marker like any other page, even before the stage has drawn
+  any; only a file without pages goes back to the top. A marker without a layout box (`hidden`,
+  `display: none`) is not drawn yet, for jumps and for the page on screen alike. A page that gets
+  its marker, or its box, later, on an element already there, is scrolled to as well. A scroll
+  key the stage handles itself (`preventDefault()`) does not count as scrolling. Scrolling the file area yourself (the wheel, a touch, the scroll bar, a
   scroll key) gives up a jump still waiting, and the page on screen follows the reading line
   again. When `pageCount` shrinks, the page on screen and the selection stay within the file, and
   a jump past the new last page is dropped. One scroll waits at a time: a newer page jump replaces an older one, or a zoom's,
@@ -228,8 +243,10 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   so the column is inert. Each is measured on its own, against where the panel really is, whenever
   the panel, its template or the Pages column comes or goes, whenever the stage's content changes
   (the next file, a page or a picture that loads late) and on resize: at 400px with the column
-  open the panel hides the file area but not the column, so only the file area is inert. Focus
-  that was in what it now hides moves to the panel.
+  open the panel hides the file area but not the column, so only the file area is inert. When the
+  panel hides only some controls, the part that shows stays usable and each control under the
+  panel is inert on its own, until the panel moves off it or the viewer closes; each gets back the
+  `inert` it had. Focus that was in what it now hides moves to the panel.
 - **Focus on close.** `NxsViewerLauncher` puts focus back on the first `returnFocus` element that
   takes it: the eye button if it opened the viewer, then the file's list row. It does so after the
   render that removes the viewer, once the page behind is no longer inert, so an eye button

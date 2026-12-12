@@ -181,19 +181,33 @@ export function nxsViewerHidesReachable(
   parts: readonly NxsViewerEdges[],
 ): boolean {
   if (nxsViewerCovers(cover, container)) return true;
+  const verdicts = parts
+    .map((part) => nxsViewerHidesPart(cover, container, part))
+    .filter((hidden): hidden is boolean => hidden !== null);
+  return verdicts.length > 0 && verdicts.every(Boolean);
+}
+
+/**
+ * Whether `cover` hides one focusable `part` of `container`, by the rule `nxsViewerHidesReachable`
+ * describes: covered from left to right by a panel that spans the container's height. `null` for
+ * a part with no size, which is passed over.
+ */
+export function nxsViewerHidesPart(
+  cover: NxsViewerEdges,
+  container: NxsViewerEdges,
+  part: NxsViewerEdges,
+): boolean | null {
+  if (part.right - part.left <= 0 || part.bottom - part.top <= 0) return null;
   const slack = 0.5;
   const spansHeight =
     cover.right - cover.left > 0 &&
     cover.top <= container.top + slack &&
     cover.bottom >= container.bottom - slack;
-  const sized = parts.filter((part) => part.right - part.left > 0 && part.bottom - part.top > 0);
-  if (!spansHeight || !sized.length) return false;
-  return sized.every((part) => {
-    const left = Math.max(part.left, container.left);
-    const right = Math.min(part.right, container.right);
-    if (right - left <= 0) return false;
-    return cover.left <= left + slack && cover.right >= right - slack;
-  });
+  if (!spansHeight) return false;
+  const left = Math.max(part.left, container.left);
+  const right = Math.min(part.right, container.right);
+  if (right - left <= 0) return false;
+  return cover.left <= left + slack && cover.right >= right - slack;
 }
 
 /** What hiding the page behind the viewer must leave alone. */
