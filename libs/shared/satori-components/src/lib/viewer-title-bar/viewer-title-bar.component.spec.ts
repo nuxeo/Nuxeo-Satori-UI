@@ -439,6 +439,20 @@ describe('NxsViewerTitleBarComponent', () => {
       expect(host.chosen.at(-1)?.id).toBe('viewer.copy-link');
     });
 
+    it('emits the host’s own action objects while narrow, moved or left in the row', async () => {
+      await widthIs(375);
+      action('viewer.download')!.click();
+      expect(host.chosen.at(-1)).toBe(ACTIONS[2]);
+      q<HTMLButtonElement>('.nxs-document-toolbar__more')!.click();
+      await render();
+      document
+        .querySelector<HTMLButtonElement>(
+          '.nxs-document-toolbar__menu [data-action-id="viewer.copy-link"]',
+        )!
+        .click();
+      expect(host.chosen.at(-1)).toBe(ACTIONS[1]);
+    });
+
     it('moves only what the host lists', async () => {
       host.overflowWhenNarrow.set([]);
       await widthIs(375);

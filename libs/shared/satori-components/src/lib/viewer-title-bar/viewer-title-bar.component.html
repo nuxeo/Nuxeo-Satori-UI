@@ -53,7 +53,7 @@
       class="nxs-viewer-title-bar__toolbar"
       [actions]="shownActions()"
       [label]="ownLabel() || ('satori-components.viewer-title-bar.actions' | translate)"
-      (selected)="selected.emit($event)"
+      (selected)="select($event)"
     />
     <button
       mat-icon-button

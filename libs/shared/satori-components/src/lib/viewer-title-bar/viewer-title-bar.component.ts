@@ -145,6 +145,15 @@ export class NxsViewerTitleBarComponent {
     });
   });
 
+  /**
+   * Emits the host's own entry for what the toolbar ran: while narrow the toolbar draws copies
+   * (moved into the menu, or ungrouped in the row), and `selected` promises the host's object
+   * whatever the bar's width.
+   */
+  protected select(shown: NxsToolbarAction): void {
+    this.selected.emit(this.actions().find((action) => action.id === shown.id) ?? shown);
+  }
+
   constructor() {
     // The bar's own width rather than a media query, so the bar lays itself out for the box it is
     // given; in the full-screen viewer that box is the window, as the prototype's media query is.
