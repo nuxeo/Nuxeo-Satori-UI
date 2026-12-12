@@ -134,6 +134,7 @@ export {
   type NxsViewerRotation,
   type NxsViewerRotations,
 } from './lib/viewer-controls/viewer-controls-math';
+export { NxsViewerTitleBarComponent } from './lib/viewer-title-bar/viewer-title-bar.component';
 export {
   NXS_PERMISSIONS_PANEL_ID,
   NxsPermissionsPanelComponent,
