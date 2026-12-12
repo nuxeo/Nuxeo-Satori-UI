@@ -20,7 +20,7 @@ and pictures, the controls bar floating at the bottom. It steps through the file
   back to page 1, 100%, no rotations, the Pages column hidden, no note and the file area scrolled
   to its start. The Properties panel is open when the
   viewer opens (`propertiesOpen` defaults to `true`); it and browser full screen then stay as they
-  were: they belong to the session, not to one file.
+  were while the viewer stays open, from file to file and through a session opened over it.
 - **One toolbar per file.** The controls bar shows for paged documents (Pages column, paging,
   zoom, rotate, full screen) and for a file the host marks `zoomable`, a picture (zoom, rotate and
   full screen only). Video is neither: it keeps its own player's controls, so the viewer never
@@ -52,6 +52,7 @@ export const usageImport = `import {
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,
+  provideNxsViewerFullscreenOverlays,
   provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';`;
 
@@ -141,9 +142,19 @@ export const usageClose = `closeViewer(sessionId: number | string | null): void 
 
 <Source language="typescript" dark code={usageClose} />
 
-The sample leaves `propertiesOpen` to the viewer, which opens the Properties panel on every
-opening. A host that binds `[(propertiesOpen)]` keeps the user's choice past a close, so it
-should set it back to `true` for each new `session.id`.
+The sample leaves `propertiesOpen` to the viewer: the Properties panel is open each time the viewer
+mounts, and keeps the user's choice while it stays mounted, a session opened over it included. A
+host that binds `[(propertiesOpen)]="propertiesOpen"` owns the value, past a close too. To open the
+panel for every session, a new one opened in place over the mounted viewer as well as one that
+mounts it, derive the value from `session.id`:
+
+export const usagePropertiesOpen = `// Back to open on each new session; the user's toggle holds until the next one.
+readonly propertiesOpen = linkedSignal({
+  source: () => this.viewer.session()?.id,
+  computation: () => true,
+});`;
+
+<Source language="typescript" dark code={usagePropertiesOpen} />
 
 ## The slots
 

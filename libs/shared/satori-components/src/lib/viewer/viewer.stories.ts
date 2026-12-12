@@ -267,6 +267,94 @@ export const PropertiesClosed: Story = {
   },
 };
 
+/** A Properties panel longer than the screen: its last field ends 24 rows down. */
+const longProperties = `
+  <ng-template nxsViewerProperties let-file>
+    <div style="padding: 24px; display: grid; gap: 16px">
+      <h2 style="font: var(--mat-sys-title-medium); margin: 0">Properties</h2>
+      @for (n of fieldNumbers; track n) {
+        <label style="display: grid; gap: 4px">Field {{ n }} <input /></label>
+      }
+      <label style="display: grid; gap: 4px">Last field <input /></label>
+    </div>
+  </ng-template>`;
+
+/**
+ * Scrolls the Properties panel to its end and clicks its last field where it shows: the point a
+ * finger would land on must be the field, not the controls bar floating over the panel.
+ */
+async function reachLastField(doc: Document): Promise<void> {
+  const panel = await waitFor(() => {
+    const found = doc.querySelector<HTMLElement>('.nxs-viewer__properties');
+    if (!found) throw new Error('no Properties panel yet');
+    return found;
+  });
+  panel.scrollTop = panel.scrollHeight;
+  const field = within(panel).getByRole('textbox', { name: 'Last field' });
+  await waitFor(() => {
+    const box = field.getBoundingClientRect();
+    const hit = doc.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    expect(hit === field || field.contains(hit), `${hit?.outerHTML.slice(0, 80)} is on top`).toBe(
+      true,
+    );
+  });
+  await userEvent.setup({ document: doc }).click(field);
+  await expect(doc.activeElement).toBe(field);
+}
+
+/** A paged document with a long Properties panel: its last field shows above the controls bar. */
+export const LongProperties: Story = {
+  render: (args) => ({
+    props: {
+      ...args,
+      files,
+      pageNumbers: Array.from({ length: Number(args.pageCount ?? 1) }, (_, at) => at + 1),
+      fieldNumbers: Array.from({ length: 23 }, (_, at) => at + 1),
+    },
+    template: `
+      <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [pageCount]="pageCount" [label]="files[index]" (closed)="closed()">
+        ${titleBar}
+        ${pagedStage}
+        ${longProperties}
+      </nxs-viewer>
+    `,
+  }),
+  play: async ({ canvasElement }) => reachLastField(canvasElement.ownerDocument),
+};
+
+/**
+ * `LongProperties` on a 375px phone, in a frame of that width so the viewer's narrow layout
+ * applies: the panel covers the file area and the controls bar floats over the panel's bottom.
+ * Scrolled to its end, the panel's last field still shows above the bar and takes the click.
+ */
+export const LongPropertiesOnAPhone: Story = {
+  // The frame is a Storybook preview with its own axe run: one axe reaching into another's frame
+  // never finishes. The framed story is `LongProperties`, which axe checks on its own.
+  parameters: { a11y: { options: { iframes: false } } },
+  render: () => ({
+    template: `
+      <iframe
+        title="The viewer on a 375px phone"
+        src="iframe.html?id=media-viewer--long-properties&viewMode=story"
+        style="inline-size: 375px; block-size: 700px; border: 0"
+      ></iframe>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const frame = canvasElement.querySelector('iframe') as HTMLIFrameElement;
+    const doc = await waitFor(
+      () => {
+        const inner = frame.contentDocument;
+        if (!inner?.querySelector('.nxs-viewer__controls')) throw new Error('viewer not drawn');
+        return inner;
+      },
+      { timeout: 15000 },
+    );
+    await expect(frame.contentWindow?.innerWidth).toBe(375);
+    await reachLastField(doc);
+  },
+};
+
 /** A property is being edited: Previous and Next file wait until it is saved or cancelled. */
 export const WhileEditing: Story = {
   args: { index: 1, editing: true },

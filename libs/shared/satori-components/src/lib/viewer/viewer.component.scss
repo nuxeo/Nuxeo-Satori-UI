@@ -96,6 +96,12 @@
   border-inline-start: 1px solid var(--mat-sys-outline-variant);
   background: var(--mat-sys-surface-container-lowest);
 
+  // The controls bar floats over the bottom of the screen, and on a narrow screen over this panel:
+  // its last rows scroll up clear of the bar, by the room the file area leaves under the file.
+  &--controls {
+    padding-block-end: var(--nxs-viewer-stage-block-end);
+  }
+
   // Focus comes here only when the panel opens over the whole file area on a phone and the focused
   // control went under it; the panel is a region, not a control, so it shows no ring.
   &:focus {

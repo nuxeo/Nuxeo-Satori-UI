@@ -242,6 +242,7 @@ export class NxsViewerComponent {
   private readonly coveredParts = new Map<HTMLElement, boolean>();
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private trackFrame = 0;
+  private coverFrame = 0;
   /**
    * The one page the stage still has to be scrolled to, from a page jump or from a zoom keeping the
    * page on screen. A newer request replaces it; it waits, render after render, until the stage
@@ -424,6 +425,7 @@ export class NxsViewerComponent {
       showBackground?.();
       clearTimeout(this.noteTimer);
       cancelAnimationFrame(this.trackFrame);
+      cancelAnimationFrame(this.coverFrame);
       stageWatch?.();
       this.clearScroll();
       this.coverParts(new Set());
@@ -565,11 +567,12 @@ export class NxsViewerComponent {
       void this.exitOwnFullscreen();
       return;
     }
-    // A refusal that arrives after the file changed or the viewer closed is no longer news.
-    const { index, session } = this.file();
+    // A refusal that arrives after the file changed or the viewer closed is no longer news. The
+    // visit is compared, not its index: going to another file and back is a new visit, and the
+    // refusal belongs to the one that asked.
+    const visit = this.file();
     const unavailable = () => {
-      const now = this.file();
-      if (this.destroyed || now.index !== index || now.session !== session) return;
+      if (this.destroyed || this.file() !== visit) return;
       this.note(this.translate.instant('satori-components.viewer.fullscreen-unavailable'));
     };
     if (!this.document.fullscreenEnabled || typeof screen.requestFullscreen !== 'function') {
@@ -599,6 +602,17 @@ export class NxsViewerComponent {
     event.preventDefault();
     if (action === 'close') this.close();
     else this.step(action === 'previous' ? -1 : 1);
+  }
+
+  /**
+   * The stage scrolled, on either axis and in a file of any length: panning a zoomed page sideways
+   * moves its controls under the Properties panel or out from under it, so what the panel hides is
+   * measured again, once a frame. Then the page on screen follows.
+   */
+  protected onStageScroll(): void {
+    cancelAnimationFrame(this.coverFrame);
+    this.coverFrame = requestAnimationFrame(() => this.measureCover());
+    this.trackPage();
   }
 
   /**
@@ -740,6 +754,9 @@ export class NxsViewerComponent {
     if (this.scrollTarget === null) return;
     this.clearScroll();
     this.pinned = null;
+    // The toolbar showed the page waited for. A gesture that scrolls nothing (a wheel at the end of
+    // the file) sends no scroll event, so the page actually on screen is read here.
+    this.trackPage();
   }
 
   private clearScroll(): void {
@@ -750,13 +767,16 @@ export class NxsViewerComponent {
 
   /**
    * The pages the stage has drawn, in page order, each with its `data-nxs-viewer-page` number. A
-   * marker without a layout box (`hidden`, `display: none`) is not drawn yet.
+   * marker without a layout box (`hidden`, `display: none`) is not drawn yet, and one past the
+   * file's `pageCount` (a stage still showing a longer file's pages) is not one of its pages.
    */
   private pageElements(): { readonly element: HTMLElement; readonly page: number }[] {
+    const last = this.pages();
     return [...this.canvas().nativeElement.querySelectorAll<HTMLElement>('[data-nxs-viewer-page]')]
       .map((element) => ({ element, page: Number(element.dataset['nxsViewerPage']) }))
       .filter(
-        ({ element, page }) => Number.isInteger(page) && page >= 1 && nxsViewerHasBox(element),
+        ({ element, page }) =>
+          Number.isInteger(page) && page >= 1 && page <= last && nxsViewerHasBox(element),
       )
       .sort((a, b) => a.page - b.page);
   }
