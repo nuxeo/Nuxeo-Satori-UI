@@ -95,6 +95,12 @@ optional and fall back to the library's own "Document actions" and "More actions
 `satori-components.document-toolbar.*` with English from `providePlatformEnglishFallback()`. The
 toolbar needs no providers.
 
+`targetName` is the name of the one item the entries act on, such as the active row's title. Each
+inline entry's accessible name then ends with it — `Copy link “Product imagery”`, worded by
+`satori-components.document-toolbar.target-label` — while its visible text, its tooltip, the More
+actions button and the menu items stay plain, as in the UX guide's prototype. Leave it blank for a
+checked selection, and the names are plain again.
+
 It is registered as `nxs.primitives.actionBar` by `provideNxsComponents()`, and Satori's action-bar
 buttons re-register the ID when `provideNxsSatoriComponents()` follows it. A page that renders the ID
 through `lib-extension-outlet` shows whichever is registered — the document page does — and passes

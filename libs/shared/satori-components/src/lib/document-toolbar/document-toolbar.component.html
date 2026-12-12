@@ -30,6 +30,10 @@
           [svgIcon]="action.icon"
           [style.transform]="action.iconRotation ? 'rotate(' + action.iconRotation + 'deg)' : null"
         />
+      } @else if (view.ownTargetName()) {
+        <!-- Named after the target: the full name is read, starting with the label shown. -->
+        <span class="nxs-document-toolbar__text" aria-hidden="true">{{ action.label }}</span>
+        <span class="cdk-visually-hidden" cdkAriaLive="off">{{ view.nameOf(action) }}</span>
       } @else {
         <span class="nxs-document-toolbar__text">{{ action.label }}</span>
         @if (view.extraOf(action); as extra) {

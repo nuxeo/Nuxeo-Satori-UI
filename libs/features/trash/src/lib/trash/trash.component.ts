@@ -34,6 +34,7 @@ import {
   NXS_TRASH_LIST_ID,
   NxsDocumentToolbarComponent,
   NxsTrashListComponent,
+  nxsDocumentName,
   type NxsToolbarAction,
   type NxsTrashListControl,
   type NxsTrashListResults,
@@ -169,6 +170,15 @@ export class TrashComponent {
   });
   /** Whether the header shows the selection's actions at all. */
   readonly hasHeaderTargets = computed(() => this.targetCount() > 0);
+  /**
+   * The active row's name, which the action bar adds to each header button's accessible name —
+   * `Restore “Product imagery”` — as Browse's. Blank while any row is checked (NXSAT-879).
+   */
+  readonly headerTargetName = computed(() => {
+    if (this.selectionService.selectedCount() > 0) return '';
+    const active = this.activeEntry();
+    return active ? nxsDocumentName(active) : '';
+  });
 
   /**
    * The rule context the header's actions are resolved and run against, as Browse's: one target is

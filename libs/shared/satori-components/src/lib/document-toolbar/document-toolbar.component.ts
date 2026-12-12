@@ -105,6 +105,13 @@ export class NxsDocumentToolbarComponent implements NxsActionBarInputs {
   readonly moreLabel = input('');
   /** Called with the entry the user ran, as `selected` emits it. Never a disabled one. */
   readonly actionHandler = input<((action: NxsToolbarAction) => void) | null>(null);
+  /**
+   * The name of the one item the entries act on — the active row's title. Each inline entry's
+   * accessible name then ends with it, `Copy link “Product imagery”`; its visible text, tooltip,
+   * the More actions button and the menu items stay plain. Blank, as for a checked selection,
+   * every name is plain.
+   */
+  readonly targetName = input('');
 
   /** The entry the user ran. Never a disabled one. */
   readonly selected = output<NxsToolbarAction>();

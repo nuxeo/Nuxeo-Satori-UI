@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Clipboard } from '@angular/cdk/clipboard';
@@ -11,6 +12,7 @@ import { vi } from 'vitest';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   EXTENSION_SLOTS,
+  ExtensionOutletComponent,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
   type ExtensionActionDescriptor,
@@ -321,6 +323,97 @@ describe('BrowseComponent — header actions', () => {
       .headerEntries()
       .find((entry) => entry.id === 'app.headerActions.favorite');
     expect(favourite?.disabled).toBe(true);
+  });
+
+  describe('the target’s name in the labels (NXSAT-879)', () => {
+    /** What the header passes the bar rendered by ID, as the registered implementation gets it. */
+    const outletInputs = (): Readonly<Record<string, unknown>> => {
+      const outlet = fixture.debugElement
+        .queryAll(By.directive(ExtensionOutletComponent))
+        .map((debug) => debug.componentInstance as ExtensionOutletComponent)
+        .find((candidate) => candidate.componentId() === 'nxs.primitives.actionBar');
+      if (!outlet) throw new Error('no action bar outlet');
+      return outlet.componentInputs() ?? {};
+    };
+
+    it('passes the active row’s name to the bar rendered by ID, and a blank one for a checked row', async () => {
+      await render();
+      component.onActiveRowChange(file.uid);
+      await settle();
+      expect(outletInputs()['targetName']).toBe('Readme.md');
+      selection.toggle('x-1', 'Other', null, 'File', false);
+      await settle();
+      expect(outletInputs()['targetName']).toBe('');
+    });
+
+    /** A header button's accessible name: its aria-label, else its text minus what is hidden. */
+    const nameOf = (id: string): string => {
+      const button = (fixture.nativeElement as HTMLElement).querySelector(
+        `.header-actions__bar button[data-action-id="app.headerActions.${id}"]`,
+      );
+      if (!button) throw new Error(`no header button ${id}`);
+      const label = button.getAttribute('aria-label');
+      if (label) return label;
+      const copy = button.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+      return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+    };
+
+    it('names the active row in each header button, and leaves the menu entries plain', async () => {
+      await render((uid) => (uid === file.uid ? file : undefined));
+      component.onActiveRowChange(file.uid);
+      await settle();
+
+      expect(component.headerTargetName()).toBe('Readme.md');
+      expect(nameOf('copyLink')).toBe('Copy link “Readme.md”');
+      expect(nameOf('addToCollection')).toBe('Add to collection “Readme.md”');
+      expect(nameOf('preview')).toBe('Preview “Readme.md”');
+      expect(nameOf('showDetails')).toBe('Show details “Readme.md”');
+      // The entries themselves stay plain: the bar adds the name, and only to its row.
+      expect(component.headerEntries().map((entry) => entry.label)).not.toContain(
+        'Copy link “Readme.md”',
+      );
+    });
+
+    it('names a row by its path when it has no title, as the list does', async () => {
+      await render();
+      component.entries.set([{ ...file, title: ' ' }, file2, sub]);
+      component.onActiveRowChange(file.uid);
+      await settle();
+      expect(component.headerTargetName()).toBe(file.path);
+    });
+
+    it('goes back to the plain names once a row is checked', async () => {
+      await render();
+      component.onActiveRowChange(file.uid);
+      await settle();
+      selection.toggle(file.uid, file.title, null, file.type, false);
+      await settle();
+
+      expect(component.targetCount()).toBe(1);
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf('copyLink')).toBe('Copy link');
+    });
+
+    it('keeps the names plain with several rows checked', async () => {
+      await render();
+      component.onActiveRowChange(file.uid);
+      selection.toggle(file.uid, file.title, null, file.type, false);
+      selection.toggle(file2.uid, file2.title, null, file2.type, false);
+      await settle();
+
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf('addToCollection')).toBe('Add to collection');
+    });
+
+    it('drops the name when the active row ends', async () => {
+      await render();
+      component.onActiveRowChange(file.uid);
+      await settle();
+      component.onActiveRowChange(null);
+      await settle();
+      expect(component.headerTargetName()).toBe('');
+    });
   });
 
   it('hands the active row to SelectionService, and ends it when a row is checked', async () => {
