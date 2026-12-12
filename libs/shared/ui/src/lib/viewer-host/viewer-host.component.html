@@ -43,7 +43,11 @@
     </ng-template>
 
     <ng-template nxsViewerProperties>
-      <nxs-properties-panel [document]="document()" [versionLabel]="versionLabel()" />
+      <nxs-properties-panel
+        class="lib-viewer-host__properties"
+        [document]="document()"
+        [versionLabel]="versionLabel()"
+      />
     </ng-template>
 
     <ng-template nxsViewerPageThumbnail let-page>

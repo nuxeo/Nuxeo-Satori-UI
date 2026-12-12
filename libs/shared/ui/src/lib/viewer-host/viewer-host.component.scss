@@ -11,3 +11,10 @@
   justify-content: center;
   min-block-size: calc(100dvh - 64px - 48px);
 }
+
+// The panel's body as the document page's details panel pads it (`nxs-details-panel__body`), so
+// its rows do not touch the panel's edge.
+.lib-viewer-host__properties {
+  display: block;
+  padding: 16px;
+}

@@ -11,9 +11,9 @@
 // The viewer's 64px title bar and the column's 24px padding above and below.
 $stage-height: calc(100dvh - 64px - 48px);
 
-// What the viewer leaves a picture of the file area's height (\`nxs-viewer-canvas\`, a size
+// What the viewer leaves a picture of the file area's height (`nxs-viewer-canvas`, a size
 // container): 24px above it, and below it the room the viewer keeps for its controls bar, 112px
-// while the bar shows and 24px otherwise (\`--nxs-viewer-stage-block-end\`). So a fitted picture
+// while the bar shows and 24px otherwise (`--nxs-viewer-stage-block-end`). So a fitted picture
 // ends above the bar rather than under it.
 $picture-height: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end, 24px));
 
