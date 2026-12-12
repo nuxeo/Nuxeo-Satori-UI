@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-227 exported symbol(s).
+230 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -2139,6 +2139,13 @@ interface NxsGroupFormDialogResult {
     readonly grouplabel: string;
     readonly memberUsers: string[];
     readonly createAnother?: boolean;
+    }
+}
+interface NxsHeaderActionState {
+    readonly label: string;
+    readonly disabled: boolean;
+    readonly tooltip?: string | null;
+    readonly pressed?: boolean;
     }
 }
 type NxsHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -4131,6 +4138,8 @@ function nxsDownloadCsv(filename: string, content: string | Blob, doc?: Document
 function nxsErrorStatus(error: unknown): NxsErrorStatus;
 function nxsFormatTimecode(seconds: number): string;
 function nxsHasSearchFilters(filters: NxsSearchFilters): boolean;
+function nxsHeaderActionEntries(actions: readonly ExtensionActionDescriptor[], state: (action: ExtensionActionDescriptor) => NxsHeaderActionState): readonly NxsToolbarAction[];
+function nxsHeaderActionPressed(id: string, context: Pick<ExtensionRuleContext, 'flags'>, detailsOpen: boolean): boolean | undefined;
 function nxsInitials(text: string | null | undefined, count: number): string;
 function nxsOfferedRights(visible: readonly string[] | null | undefined, current?: string): readonly string[];
 function nxsOpenPublishDialog(dialog: MatDialog, components: ExtensionComponentRegistry, data: NxsPublishDialogData, options?: NxsOpenPublishDialogOptions): Promise<MatDialogRef<unknown, NxsPublishDialogResult> | undefined>;
@@ -4193,6 +4202,7 @@ class AppExtensionsService {
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
     evaluateRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext): boolean;
     evaluateOptInRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext, setting: string): boolean;
+    evaluatePressed(action: Pick<ExtensionActionDescriptor, 'id' | 'pressedRule'>, context: ExtensionRuleContext, hostState?: boolean): boolean | undefined;
     inventory(): Readonly<Record<string, readonly string[]>>;
     static ɵfac: i0.ɵɵFactoryDeclaration<AppExtensionsService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
@@ -4256,6 +4266,8 @@ interface ExtensionActionDescriptor extends ExtensionElement {
     readonly enabledRule?: ExtensionRule;
     readonly overflow?: boolean;
     readonly action?: string;
+    readonly group?: string | null;
+    readonly pressedRule?: ExtensionRule | null;
     }
 }
 interface ExtensionActionHandler {
@@ -4357,6 +4369,8 @@ interface ExtensionOverride {
     readonly order?: number | null;
     readonly label?: string | null;
     readonly rule?: ExtensionRule | null;
+    readonly group?: string | null;
+    readonly pressedRule?: ExtensionRule | null;
     }
 }
 interface ExtensionRouteDescriptor extends ExtensionElement {
@@ -4519,7 +4533,7 @@ function descriptorLabel(descriptor: {
 }
 function extensionRoutePathRejection(path: unknown): string | null;
 function extensionRoutes(descriptors: readonly ExtensionRouteDescriptor[]): Routes;
-function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[];
+function headerActionGroups(entries: readonly (string | Pick<ExtensionActionDescriptor, 'group' | 'id'>)[]): readonly (string | undefined)[];
 function mergeExtensionConfigs(...layers: readonly ExtensionConfig[]): ExtensionConfig;
 function partitionExtensionRouteDescriptors(descriptors: readonly ExtensionRouteDescriptor[]): PartitionedExtensionRoutes;
 function provideExtensionRoutes(options?: ExtensionRoutesOptions): EnvironmentProviders;

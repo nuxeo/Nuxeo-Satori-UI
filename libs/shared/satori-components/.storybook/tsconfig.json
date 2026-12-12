@@ -10,6 +10,7 @@
     "api-members.ts",
     "compodoc.ts",
     "story-router.ts",
-    "dialog-preview.ts"
+    "dialog-preview.ts",
+    "header-action-sets.ts"
   ]
 }

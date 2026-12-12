@@ -64,6 +64,11 @@ export {
   type NxsActionBarView,
 } from './lib/document-toolbar/action-bar-view';
 export {
+  nxsHeaderActionEntries,
+  nxsHeaderActionPressed,
+  type NxsHeaderActionState,
+} from './lib/document-toolbar/header-action-entries';
+export {
   nxsToolbarActionTargetLabel,
   type NxsTranslateFn,
 } from './lib/document-toolbar/toolbar-action-text';
