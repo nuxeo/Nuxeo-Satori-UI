@@ -23,7 +23,7 @@ $stage-height: calc(100dvh - 64px - 48px);
   flex: none;
   margin-block-end: 24px;
   background: var(--mat-sys-surface-container-lowest);
-  box-shadow: var(--nxs-shadow-menu-base, 0 1px 3px rgb(0 0 0 / 20%));
+  box-shadow: var(--nxs-shadow-menu-base);
 
   &:last-child {
     margin-block-end: 0;
