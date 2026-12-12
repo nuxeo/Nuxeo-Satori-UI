@@ -329,6 +329,23 @@ describe('TrashComponent — header actions', () => {
     );
   });
 
+  it('reads a descriptor’s own group and pressedRule (NXSAT-880)', async () => {
+    await render([
+      { ...ACME_ARCHIVE, group: 'records', pressedRule: 'app.rules.isTrashedSelection' },
+      { ...ACME_ARCHIVE, id: 'acme.headerActions.plain', order: 347, pressedRule: null },
+    ]);
+    await check(0);
+    const entry = (id: string) => component.headerEntries().find((e) => e.id === id);
+    // Its own group, after Delete permanently's organise group: a divider between the two.
+    expect(entry(ACME_ARCHIVE.id)).toMatchObject({ group: 'records', pressed: true });
+    // The next one names no group and joins the one before it; null makes a plain button.
+    expect(entry('acme.headerActions.plain')?.group).toBe('records');
+    expect(entry('acme.headerActions.plain')).not.toHaveProperty('pressed');
+    // Packaged entries are untouched: no toggle, the packaged groups.
+    expect(inline()[0]).not.toHaveProperty('pressed');
+    expect(entry('app.headerActions.deletePermanently')?.group).toBe('organise');
+  });
+
   it('restores the targets through the list, with the guide’s plural snackbar and Undo', async () => {
     await render();
     await check(0, 2);

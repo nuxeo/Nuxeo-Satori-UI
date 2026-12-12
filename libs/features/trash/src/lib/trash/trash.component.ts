@@ -217,11 +217,13 @@ export class TrashComponent {
       actions.filter((action) => !action.overflow),
       actions.filter((action) => action.overflow),
     ]) {
-      const assigned = headerActionGroups(section.map((action) => action.id));
+      const assigned = headerActionGroups(section);
       section.forEach((action, index) => groups.set(action.id, assigned[index]));
     }
     return actions.map((action) => {
       const group = groups.get(action.id);
+      // The Trash keeps no toggle of its own, so only a descriptor's `pressedRule` makes one.
+      const pressed = this.extensions.evaluatePressed(action, context);
       return {
         id: action.id,
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
@@ -230,6 +232,7 @@ export class TrashComponent {
         disabled: !this.extensions.evaluateRule(action.enabledRule, context),
         overflow: !!action.overflow,
         ...(group ? { group } : {}),
+        ...(pressed === undefined ? {} : { pressed }),
         // UX guide, Components, "Expired Records": Delete permanently's label is in the error colour.
         ...(action.id === DELETE_PERMANENTLY ? { destructive: true } : {}),
       };

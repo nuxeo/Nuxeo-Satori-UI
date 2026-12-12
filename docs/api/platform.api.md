@@ -4127,6 +4127,7 @@ class AppExtensionsService {
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
     evaluateRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext): boolean;
     evaluateOptInRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext, setting: string): boolean;
+    evaluatePressed(action: Pick<ExtensionActionDescriptor, 'id' | 'pressedRule'>, context: ExtensionRuleContext, hostState?: boolean): boolean | undefined;
     inventory(): Readonly<Record<string, readonly string[]>>;
     static ɵfac: i0.ɵɵFactoryDeclaration<AppExtensionsService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
@@ -4190,6 +4191,8 @@ interface ExtensionActionDescriptor extends ExtensionElement {
     readonly enabledRule?: ExtensionRule;
     readonly overflow?: boolean;
     readonly action?: string;
+    readonly group?: string | null;
+    readonly pressedRule?: ExtensionRule | null;
     }
 }
 interface ExtensionActionHandler {
@@ -4291,6 +4294,8 @@ interface ExtensionOverride {
     readonly order?: number | null;
     readonly label?: string | null;
     readonly rule?: ExtensionRule | null;
+    readonly group?: string | null;
+    readonly pressedRule?: ExtensionRule | null;
     }
 }
 interface ExtensionRouteDescriptor extends ExtensionElement {
@@ -4453,7 +4458,7 @@ function descriptorLabel(descriptor: {
 }
 function extensionRoutePathRejection(path: unknown): string | null;
 function extensionRoutes(descriptors: readonly ExtensionRouteDescriptor[]): Routes;
-function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[];
+function headerActionGroups(entries: readonly (string | Pick<ExtensionActionDescriptor, 'group' | 'id'>)[]): readonly (string | undefined)[];
 function mergeExtensionConfigs(...layers: readonly ExtensionConfig[]): ExtensionConfig;
 function partitionExtensionRouteDescriptors(descriptors: readonly ExtensionRouteDescriptor[]): PartitionedExtensionRoutes;
 function provideExtensionRoutes(options?: ExtensionRoutesOptions): EnvironmentProviders;
