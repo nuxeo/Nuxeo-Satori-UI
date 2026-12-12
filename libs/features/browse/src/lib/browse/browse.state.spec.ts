@@ -24,7 +24,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { BrowseComponent } from './browse';
-import { NxsToastService } from '@nuxeo/satori-platform/components';
+import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 function doc(overrides: Partial<NuxeoDocument> & Pick<NuxeoDocument, 'uid'>): NuxeoDocument {
   return {
@@ -148,6 +148,7 @@ describe('BrowseComponent — listing state', () => {
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), BrowseComponent],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([{ path: '**', children: [] }], withDisabledInitialNavigation()),
         { provide: BrowseService, useValue: browse },
