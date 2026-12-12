@@ -165,6 +165,20 @@ describe('NxsViewerLauncher', () => {
     expect(launcher.isOpen()).toBe(true);
   });
 
+  it('leaves a session open when the close names the session before it', () => {
+    const first = launcher.open({ visibleFiles: [a], file: a });
+    const second = launcher.open({ visibleFiles: [b], file: b });
+    // The first session's close, late: it waited for full screen to end.
+    launcher.close(first.id);
+    expect(launcher.session()?.id).toBe(second.id);
+    launcher.close(second.id);
+    expect(launcher.isOpen()).toBe(false);
+    // Without an id, or with a viewer's null one, it closes whatever is open.
+    launcher.open({ visibleFiles: [a], file: a });
+    launcher.close(null);
+    expect(launcher.isOpen()).toBe(false);
+  });
+
   it('does nothing when closed twice', () => {
     launcher.open({ visibleFiles: [a], file: a });
     launcher.close();
