@@ -104,6 +104,34 @@ describe('AppShellComponent — configured logo (branding.logo)', () => {
     expect(header.querySelector('img[satAppHeaderLogo]')).toBeNull();
   });
 
+  /**
+   * The vendor navigation draws its title as a fixed literal. The shell writes the Layer 0
+   * `branding.applicationTitle` over it, so the sidebar and the header name the same product.
+   */
+  describe('the navigation title', () => {
+    function navigationTitle(): string | undefined {
+      // No `whenStable()`: the testing HTTP backend keeps requests pending until `afterEach`, so
+      // waiting for stability hangs. The title is written after render, so two passes settle it.
+      fixture.detectChanges();
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement)
+        .querySelector('h2.sat-platform-nav-title')
+        ?.textContent?.trim();
+    }
+
+    it('shows the configured application title', async () => {
+      await headerWithBootstrap({ branding: { applicationTitle: 'Acme Insurance' } });
+
+      expect(navigationTitle()).toBe('Acme Insurance');
+    });
+
+    it('shows the default product name, not the vendor literal, when none is configured', async () => {
+      await headerWithBootstrap({});
+
+      expect(navigationTitle()).toBe('Hyland Nuxeo');
+    });
+  });
+
   it('draws no logo when the configured src is a Nuxeo REST path', async () => {
     const header = await headerWithBootstrap({
       branding: { logo: { src: '/nuxeo/api/v1/id/abc/@blob/file:content', alt: 'x' } },

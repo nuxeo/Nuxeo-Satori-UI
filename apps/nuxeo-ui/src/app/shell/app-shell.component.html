@@ -82,23 +82,36 @@
       <app-preset-badge satAppHeaderTitle />
 
       <div #globalSearchContainer class="header-search" satAppHeaderActions>
-        @if (searchExpanded()) {
-          <!--
-            The design shows Ask Agent beside the open Search field. Its agent picker is not built
-            yet (the guide leaves the composer unmeasured), so it renders as the design's disabled
-            state: visible, announced as unavailable, and not activatable.
-          -->
-          <button
-            matButton="outlined"
-            type="button"
-            class="header-ask-agent"
-            disabled
-            [disabledInteractive]="true"
-          >
-            {{ 'search.workspace.ask-agent' | translate }}
-            <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
-          </button>
-        }
+        <!--
+          Always in the header, as in the prototype, so opening Search never adds or removes it. Its
+          agent picker is not built yet (the guide leaves the composer unmeasured), so it renders as
+          the design's disabled state: visible, announced as unavailable, and not activatable.
+        -->
+        <button
+          matButton="outlined"
+          type="button"
+          class="header-ask-agent"
+          disabled
+          [disabledInteractive]="true"
+        >
+          {{ 'search.workspace.ask-agent' | translate }}
+          <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
+        </button>
+        <!-- The sparkle's gradient fill (the prototype's #kd-grad); the button's styles point the icon at it. -->
+        <svg
+          class="header-ask-agent-gradient"
+          width="0"
+          height="0"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <defs>
+            <linearGradient id="nxs-ask-agent-gradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" style="stop-color: var(--nxs-ask-agent-gradient-start)" />
+              <stop offset="1" style="stop-color: var(--nxs-ask-agent-gradient-end)" />
+            </linearGradient>
+          </defs>
+        </svg>
         <div
           class="header-search-input-wrap"
           [class.header-search-filled]="globalSearchTerm().trim().length > 0"
@@ -147,6 +160,7 @@
             >
               <mat-icon svgIcon="x_large" />
             </button>
+            <span class="header-search-divider" aria-hidden="true"></span>
           </div>
         }
       </div>
