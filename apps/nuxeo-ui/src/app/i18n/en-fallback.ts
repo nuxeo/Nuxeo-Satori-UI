@@ -447,6 +447,8 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.viewer-controls.rotate-selected-page': 'Rotate the selected page',
   'satori-components.viewer-controls.full-screen': 'Full screen',
   'satori-components.viewer-controls.exit-full-screen': 'Exit full screen',
+  'satori-components.viewer-pages.label': 'Pages',
+  'satori-components.viewer-pages.go-to-page': 'Go to page {{ page }}',
   'satori-components.viewer-title-bar.location': 'File location',
   'satori-components.viewer-title-bar.show-hidden-levels': 'Show hidden levels',
   'satori-components.viewer-title-bar.previous-file': 'Previous file',

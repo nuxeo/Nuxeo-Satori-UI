@@ -2360,6 +2360,10 @@
       "range": "Showing {{ first }}–{{ last }}",
       "range-of": "Showing {{ first }}–{{ last }} of {{ total }}"
     },
+    "viewer-pages": {
+      "label": "Pages",
+      "go-to-page": "Go to page {{ page }}"
+    },
     "permissions-panel": {
       "add": "New",
       "all-permissions": "All permissions",

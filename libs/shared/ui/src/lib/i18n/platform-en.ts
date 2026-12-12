@@ -939,6 +939,8 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.viewer-controls.zoom": "Zoom",
   "satori-components.viewer-controls.zoom-in": "Zoom in",
   "satori-components.viewer-controls.zoom-out": "Zoom out",
+  "satori-components.viewer-pages.go-to-page": "Go to page {{ page }}",
+  "satori-components.viewer-pages.label": "Pages",
   "satori-components.viewer-title-bar.actions": "Viewer actions",
   "satori-components.viewer-title-bar.close": "Close preview",
   "satori-components.viewer-title-bar.location": "File location",

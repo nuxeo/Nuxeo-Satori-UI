@@ -1,0 +1,107 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as ViewerPagesStories from './viewer-pages.stories';
+
+<Meta of={ViewerPagesStories} name="Overview" />
+
+# Viewer pages
+
+The page thumbnails column beside the document in the full-screen viewer, labelled "Pages": one
+thumbnail per page, the page on screen marked, the selected pages highlighted. The viewer controls
+bar's Page thumbnails toggle opens and closes it. Use it for paged documents only.
+
+## Key features
+
+- **Holds no viewer state.** The host owns the page on screen, the selection and each page's
+  rotation. It passes them in and applies what the column asks for.
+- **Selecting pages.** A plain click selects one page and asks to go to it. Ctrl click (Cmd click
+  on a Mac, where Ctrl click opens the context menu) adds or removes a page without moving; the
+  last selected page cannot be removed. Shift click selects
+  every page from the page on screen to the clicked one.
+- **Turned pages.** Each sheet turns with its page's rotation, so the column shows what Rotate did.
+- **Page images from the host.** A projected `[nxsViewerPageThumbnail]` template draws each page.
+  Without one each sheet is empty.
+
+## Demo showcase
+
+<Canvas of={ViewerPagesStories.Document} />
+
+## Usage
+
+export const usageImport = `import {
+  NxsViewerPageThumbnailDirective,
+  NxsViewerPagesComponent,
+  nxsViewerPageAtReadingLine,
+  nxsViewerSelectionForPage,
+} from '@nuxeo/satori-platform/components';`;
+
+<Source language="typescript" dark code={usageImport} />
+
+export const usageHtml = `@if (thumbnailsOpen()) {
+  <nxs-viewer-pages
+    [pageCount]="pageCount()"
+    [page]="page()"
+    [selectedPages]="selectedPages()"
+    [rotations]="rotations()"
+    (selectionChange)="selectedPages.set($event)"
+    (pageChange)="scrollToPage($event)"
+  >
+    <ng-template nxsViewerPageThumbnail let-page>
+      <img [src]="pageImageUrl(page)" alt="" />
+    </ng-template>
+  </nxs-viewer-pages>
+}`;
+
+<Source language="html" dark code={usageHtml} />
+
+`pageImageUrl` stands for a blob URL the host has fetched through its authenticated client: never
+bind a raw Nuxeo URL to an `img`. Every input is optional.
+
+The stage keeps the page on screen in step with scrolling. On scroll, pass the page tops and the
+visible area to `nxsViewerPageAtReadingLine`: a page is on screen once its top passes 35% of the
+area. Then pass the new page to `nxsViewerSelectionForPage`, which moves a single selection with
+the page and keeps a selection of several, as the prototype does.
+
+## Where its data comes from
+
+The column reads nothing from Nuxeo. The page count comes from whatever renders the stage, a PDF
+rendition for example. Where page images come from, and what a page shows while it loads or when it
+cannot, is still open with product, so the column leaves the sheet to the host.
+
+## Examples
+
+### Selecting pages
+
+<Canvas of={ViewerPagesStories.SelectingPages} />
+
+### Several pages selected
+
+<Canvas of={ViewerPagesStories.SeveralSelected} />
+
+### Turned pages
+
+<Canvas of={ViewerPagesStories.Rotated} />
+
+### With page images
+
+<Canvas of={ViewerPagesStories.WithPageImages} />
+
+An `<img>` is scaled to fill the sheet and keeps its proportions:
+
+<Canvas of={ViewerPagesStories.WithImageThumbnails} />
+
+## Accessibility
+
+- **A named region.** The column is an `aside` named "Pages" unless you give it a `label`, as in
+  the prototype.
+- **Named thumbnails.** Each is a button named "Go to page N". The number under it is decoration,
+  hidden from assistive technology.
+- **State.** A selected page is a pressed button (`aria-pressed`); the page on screen carries
+  `aria-current`. On screen, the page on screen shows through the selection, which follows it until
+  several pages are selected.
+- **Keyboard.** Every thumbnail is a Tab stop in page order: **Enter** or **Space** selects it and
+  goes to the page. **Ctrl+Enter** or **Ctrl+Space** (**Cmd+Enter** on a Mac) adds the page to
+  the selection or takes it out, without moving, as Ctrl or Cmd click does. Browsers do not press a
+  button on those keys the same way, so the column handles them itself and cancels the browser's
+  own press; holding the key does not flip the page on and off. **Shift+Enter** selects the range
+  from the page on screen. A host can also call `select(page, 'toggle')`.

@@ -1,0 +1,26 @@
+<aside
+  class="nxs-viewer-pages__column"
+  [attr.aria-label]="ownLabel() || ('satori-components.viewer-pages.label' | translate)"
+>
+  @for (n of pages(); track n) {
+    <button
+      type="button"
+      class="nxs-viewer-pages__thumb"
+      [class.nxs-viewer-pages__thumb--selected]="selected().has(n)"
+      [attr.aria-pressed]="selected().has(n)"
+      [attr.aria-current]="n === page() ? 'true' : null"
+      [attr.aria-label]="'satori-components.viewer-pages.go-to-page' | translate: { page: n }"
+      (click)="choose(n, $event)"
+      (keydown)="toggleFromKeyboard(n, $event)"
+    >
+      <span class="nxs-viewer-pages__sheet" [style.rotate.deg]="rotationOf(n)">
+        @if (thumbnail(); as projected) {
+          <ng-container
+            *ngTemplateOutlet="projected.template; context: { $implicit: n, page: n }"
+          />
+        }
+      </span>
+      <span class="nxs-viewer-pages__number" aria-hidden="true">{{ n }}</span>
+    </button>
+  }
+</aside>
