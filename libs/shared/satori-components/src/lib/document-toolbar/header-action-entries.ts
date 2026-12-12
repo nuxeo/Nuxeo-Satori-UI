@@ -25,7 +25,7 @@ export interface NxsHeaderActionState {
  * The page header's resolved `headerActions` as the action bar draws them (NXSAT-881). Browse, the
  * Trash and the action bar's stories all map them here, so the stories cannot drift from what the
  * pages draw: the row and the More actions menu grouped separately for their dividers
- * (`headerActionGroups`), the overflow flag, the icon, Show details' icon turned a quarter
+ * (`headerActionGroups`, which honours a descriptor's own `group`), the overflow flag, the icon, Show details' icon turned a quarter
  * anticlockwise (the UX guide's icon audit), and Delete permanently's label in the error colour (UX
  * guide, Components, "Expired Records").
  *
@@ -41,7 +41,7 @@ export function nxsHeaderActionEntries(
     actions.filter((action) => !action.overflow),
     actions.filter((action) => action.overflow),
   ]) {
-    const assigned = headerActionGroups(section.map((action) => action.id));
+    const assigned = headerActionGroups(section);
     section.forEach((action, index) => groups.set(action.id, assigned[index]));
   }
   return actions.map((action) => {

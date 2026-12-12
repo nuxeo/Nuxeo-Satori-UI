@@ -215,10 +215,15 @@ export class TrashComponent {
   readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerActionContext();
-    return nxsHeaderActionEntries(this.headerActions(), (action) => ({
-      label: descriptorLabel(action, (key) => this.translate.instant(key)),
-      disabled: !this.extensions.evaluateRule(action.enabledRule, context),
-    }));
+    return nxsHeaderActionEntries(this.headerActions(), (action) => {
+      // The Trash keeps no toggle of its own, so only a descriptor's `pressedRule` makes one.
+      const pressed = this.extensions.evaluatePressed(action, context);
+      return {
+        label: descriptorLabel(action, (key) => this.translate.instant(key)),
+        disabled: !this.extensions.evaluateRule(action.enabledRule, context),
+        ...(pressed === undefined ? {} : { pressed }),
+      };
+    });
   });
 
   /** The bar's handler, for the action bar rendered by ID, which binds no outputs. */

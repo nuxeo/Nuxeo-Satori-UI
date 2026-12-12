@@ -36,6 +36,18 @@ describe('nxsHeaderActionEntries (NXSAT-881)', () => {
     expect(entries[2]).not.toHaveProperty('group');
   });
 
+  it('honours a descriptor’s own group, a null one included, over the packaged one (NXSAT-880)', () => {
+    const entries = nxsHeaderActionEntries(
+      [
+        descriptor('download', { overflow: true, group: null }),
+        descriptor('move', { overflow: true, group: 'acme' }),
+        descriptor('copy', { overflow: true }),
+      ],
+      plain,
+    );
+    expect(entries.map((entry) => entry.group)).toEqual([undefined, 'acme', 'organise']);
+  });
+
   it('turns Show details’ icon and draws Delete permanently destructive, and nothing else', () => {
     const entries = nxsHeaderActionEntries(
       [descriptor('showDetails'), descriptor('deletePermanently'), descriptor('delete')],

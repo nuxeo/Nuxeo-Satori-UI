@@ -22,6 +22,17 @@ export interface ExtensionOverride {
   readonly label?: string | null;
   /** Registered rule id, or a nested rule reference. */
   readonly rule?: ExtensionRule | null;
+  /**
+   * Replaces the action's group, which decides where the action bar draws its dividers. `null`
+   * takes the entry out of every group, the packaged one included. See
+   * `ExtensionActionDescriptor.group`.
+   */
+  readonly group?: string | null;
+  /**
+   * Makes the action a toggle, pressed while this rule passes. `null` makes it a plain button,
+   * clearing a packaged toggle's state too. See `ExtensionActionDescriptor.pressedRule`.
+   */
+  readonly pressedRule?: ExtensionRule | null;
 }
 
 /** What a slot's resolution needs from the manifest. */
@@ -178,6 +189,13 @@ export class ExtensionSlotRegistry {
     // `rule: null` in a manifest is an explicit "ungate this", so it must clear
     // the packaged rule rather than be treated as "no opinion".
     if (override.rule !== undefined) patch['rule'] = override.rule;
+    // The same "null clears it" for the action bar's fields (NXSAT-880). Clearing is not
+    // "no opinion" here either: `null` is written into the descriptor, where it outranks the
+    // host's default for the id — the packaged group, the packaged toggle state — which is the
+    // only way a manifest can take an entry out of its packaged group or stop a packaged toggle
+    // being one. `extension-config.ts` has already refused any other shape.
+    if (override.group !== undefined) patch['group'] = override.group;
+    if (override.pressedRule !== undefined) patch['pressedRule'] = override.pressedRule;
 
     return {
       value: { ...entry, ...patch } as T,

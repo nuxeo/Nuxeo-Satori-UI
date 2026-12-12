@@ -599,7 +599,12 @@ export class BrowseComponent {
     return nxsHeaderActionEntries(this.headerActions(), (action) => {
       const notCollectable =
         action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
-      const pressed = nxsHeaderActionPressed(action.id, context, this.panelOpen());
+      // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
+      const pressed = this.extensions.evaluatePressed(
+        action,
+        context,
+        nxsHeaderActionPressed(action.id, context, this.panelOpen()),
+      );
       return {
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
         disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
