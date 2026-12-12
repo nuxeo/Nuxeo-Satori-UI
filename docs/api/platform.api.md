@@ -5486,6 +5486,7 @@ interface SavedSearchOption {
     id: string;
     title: string;
     query?: string;
+    description?: string;
     }
 }
 class SearchAggregationService {

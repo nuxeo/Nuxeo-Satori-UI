@@ -25,7 +25,7 @@ const SAVED_SEARCHES: AppNavItem = {
 
 describe('NavDrawer — Saved searches (NXSAT-887)', () => {
   let fixture: ComponentFixture<NavDrawerComponent>;
-  let list: { id: string; title: string }[];
+  let list: { id: string; title: string; description?: string }[];
 
   async function open(): Promise<HTMLElement> {
     await TestBed.configureTestingModule({
@@ -79,6 +79,23 @@ describe('NavDrawer — Saved searches (NXSAT-887)', () => {
       title: 'Mine',
     });
     expect(chosen).toBe(1);
+  });
+
+  it('shows the description as a tooltip, and none for a search without one', async () => {
+    list = [
+      { id: 'a', title: 'Mine', description: 'Open invoices' },
+      { id: 'b', title: 'Other' },
+    ];
+    const el = await open();
+    const [described, plain] = Array.from(
+      el.querySelectorAll('.saved-search-card-main'),
+    ) as HTMLButtonElement[];
+    described.dispatchEvent(new Event('mouseenter'));
+    plain.dispatchEvent(new Event('mouseenter'));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    fixture.detectChanges();
+    expect(document.querySelector('.mat-mdc-tooltip')?.textContent).toContain('Open invoices');
+    expect(document.querySelectorAll('.mat-mdc-tooltip').length).toBe(1);
   });
 
   it('gives every search an actions menu named after it', async () => {

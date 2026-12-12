@@ -292,6 +292,9 @@
               <button
                 class="saved-search-card-main"
                 type="button"
+                [matTooltip]="search.description ?? ''"
+                [matTooltipDisabled]="!search.description"
+                matTooltipPosition="right"
                 (click)="openSavedSearch(search)"
               >
                 <span class="saved-search-card-title">{{ search.title }}</span>

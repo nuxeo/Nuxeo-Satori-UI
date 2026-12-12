@@ -451,6 +451,22 @@ describe('SearchService', () => {
       await result;
     });
 
+    it('returns each saved search with its description, when it has one', async () => {
+      const result = firstValueFrom(service.getSavedSearches());
+      const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/search/saved');
+      req.flush({
+        entries: [
+          { id: 'a', title: 'With', properties: { 'dc:description': '  Open invoices ' } },
+          { id: 'b', title: 'Without', properties: { 'dc:description': '   ' } },
+          { id: 'c', title: 'None' },
+        ],
+      });
+      const [withText, blank, none] = await result;
+      expect(withText.description).toBe('Open invoices');
+      expect(blank).not.toHaveProperty('description');
+      expect(none).not.toHaveProperty('description');
+    });
+
     it('passes a refused description update on, so the caller can report it', async () => {
       const result = firstValueFrom(service.setSavedSearchDescription('ss-1', 'x'));
       http.expectOne('/nuxeo/api/v1/id/ss-1').flush('no', { status: 403, statusText: 'Forbidden' });

@@ -48,6 +48,8 @@ export interface SavedSearchOption {
   id: string;
   title: string;
   query?: string;
+  /** The description given when it was saved, `dc:description`; absent when there is none. */
+  description?: string;
 }
 
 export interface SaveSavedSearchParams {
@@ -324,7 +326,14 @@ export class SearchService {
                 doc['query'],
               );
 
-              return { id, title, query } satisfies SavedSearchOption;
+              const description = this.asString(props['dc:description'])?.trim();
+
+              return {
+                id,
+                title,
+                query,
+                ...(description ? { description } : {}),
+              } satisfies SavedSearchOption;
             })
             .filter((item) => item.id.length > 0),
         ),
