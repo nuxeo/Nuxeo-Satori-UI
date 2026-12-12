@@ -468,6 +468,23 @@ describe('evaluatePressed (NXSAT-880)', () => {
         ' "app.rules.isFavourite"; shown not pressed',
     ]);
   });
+
+  it('keeps the host’s state for a pressedRule of the wrong shape, which the read refused', () => {
+    // A number is refused where the manifest is read, so evaluation never sees it: the entry reads
+    // as though it set no pressedRule, and Favourite stays as Browse has it — on, here. Only `null`
+    // makes it a plain button whatever the host says.
+    const read = resolveExtensionLayers([
+      { overrides: { 'app.headerActions.favorite': { pressedRule: 42 } } },
+    ]);
+    expect(read.refusedOverrides).toHaveLength(1);
+    const favourite = {
+      id: 'app.headerActions.favorite',
+      ...read.config.overrides?.['app.headerActions.favorite'],
+    };
+    expect(favourite).not.toHaveProperty('pressedRule');
+    expect(service.evaluatePressed(favourite, ctx, true)).toBe(true);
+    expect(service.evaluatePressed({ ...favourite, pressedRule: null }, ctx, true)).toBeUndefined();
+  });
 });
 
 describe('the manifest read refusing bad group and pressedRule values (NXSAT-880)', () => {

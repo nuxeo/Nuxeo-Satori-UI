@@ -2189,11 +2189,18 @@ reads (a document's state, a surface flag), and the next resolution shows it.
 | a rule        | A toggle, pressed exactly while the rule passes. Outranks Browse's own state.                 |
 | `null`        | A plain button, even for Show details, Favourite and Notify Me.                               |
 
-Unlike `rule` and `enabledRule`, which fail **open**, `pressedRule` fails **closed**: a rule this
-build does not have, or a malformed one, reads as **not pressed**, and is reported once on the
-console as `[agentic-ui-extensions] <id>.pressedRule: unknown rule "…"; shown not pressed`. A typo
-in a visibility rule must not strip a working action from the UI; a typo in a pressed state has
-nothing to strip, and announcing "on" to a screen reader would be a lie.
+Unlike `rule` and `enabledRule`, which fail **open**, `pressedRule` fails **closed** when it is
+evaluated: a rule ID this build does not have, or a rule object the evaluator cannot run, reads as
+**not pressed**, and is reported once on the console as
+`[agentic-ui-extensions] <id>.pressedRule: unknown rule "…"; shown not pressed`. A typo in a
+visibility rule must not strip a working action from the UI; a typo in a pressed state has nothing
+to strip, and announcing "on" to a screen reader would be a lie.
+
+A value of the wrong **shape** — a number, a list, an object without a `type` — never gets that far.
+The manifest read refuses that key and reports it (section 2a), so the entry reads as though it set
+no `pressedRule` at all: the first row of the table above, Browse's own state for Show details,
+Favourite and Notify Me, which may well be on. To be sure an entry is never drawn pressed, set
+`null`.
 
 The surface rules of section 4 are the ones a toggle usually wants — `app.rules.isFavorite`,
 `app.rules.isSubscribed`, `app.rules.isLocked` — and Browse publishes all three for one target. As

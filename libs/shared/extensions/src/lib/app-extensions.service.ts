@@ -267,10 +267,13 @@ export class AppExtensionsService {
    * `null`, the entry is a plain button; a rule decides otherwise.
    *
    * The rule is evaluated as an opt-in is, failing **closed**: a rule this build does not have, or a
-   * malformed one, reads as not pressed and is reported once, as
+   * rule object it cannot run, reads as not pressed and is reported once, as
    * `<id>.pressedRule: unknown rule "…"; shown not pressed`. Visibility rules fail open so a typo
    * cannot strip a working action out of the UI; a pressed state has nothing to strip, and a typo
    * announcing "on" to a screen reader would be a lie.
+   *
+   * A `pressedRule` of the wrong shape never reaches this: the manifest read refuses the key, so the
+   * descriptor arrives without one and `hostState` stands.
    */
   evaluatePressed(
     action: Pick<ExtensionActionDescriptor, 'id' | 'pressedRule'>,
