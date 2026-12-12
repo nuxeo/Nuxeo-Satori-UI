@@ -88,8 +88,10 @@ function release(view: StageView): void {
  *   and tracks the page on screen at once; a page is drawn only on or near the screen. Paged.
  * - **Office** (Word, Excel, PowerPoint, OpenDocument, RTF): the PDF Nuxeo converts it to (the
  *   `pdf` rendition), drawn the same way. Paged.
- * - **Picture**: its FullHD view (else Medium, else Small, else the file). **Video**: its MP4
- *   transcoding (else another, else the file), in the browser's player. Neither is paged.
+ * - **Picture**: its FullHD view (else Medium, else Small, else the file), at the stage's zoom and
+ *   turned as its page 1. At 100% it fits the file area, no larger than its own size, as it showed
+ *   before it could zoom. **Video**: its MP4 transcoding (else another, else the file), in the
+ *   browser's player. Neither is paged.
  * - **Anything else**, and any of those that cannot be shown (no file, a type it does not
  *   preview, a file over 100 MB, a request that fails, a conversion that fails, a password-
  *   protected or damaged PDF, an image or video the browser cannot decode), shows "No preview for
@@ -112,7 +114,10 @@ function release(view: StageView): void {
   templateUrl: './viewer-file-stage.component.html',
   styleUrl: './viewer-file-stage.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'lib-viewer-file-stage' },
+  host: {
+    class: 'lib-viewer-file-stage',
+    '[class.lib-viewer-file-stage--picture]': "view().kind === 'picture'",
+  },
 })
 export class ViewerFileStageComponent {
   private readonly detail = inject(DocumentDetailService);
@@ -158,6 +163,25 @@ export class ViewerFileStageComponent {
     });
   });
 
+  /** The picture's own size, once the browser has decoded it; `null` before, and for anything else. */
+  private readonly natural = signal<{ readonly width: number; readonly height: number } | null>(
+    null,
+  );
+
+  /** The picture's clockwise turn: the stage's page 1. */
+  protected readonly pictureTurn = computed(() => this.stage().rotations.get(1) ?? 0);
+
+  /** The picture's turned footprint at its own size, for the box the template sizes from it. */
+  protected readonly picture = computed(() => {
+    const size = this.natural();
+    if (!size) return null;
+    const turn = this.pictureTurn();
+    const sideways = turn === 90 || turn === 270;
+    const width = sideways ? size.height : size.width;
+    const height = sideways ? size.width : size.height;
+    return { width: `${width}px`, ratio: width / height, sideways };
+  });
+
   constructor() {
     toObservable(this.document)
       .pipe(
@@ -173,8 +197,17 @@ export class ViewerFileStageComponent {
     this.show(FALLBACK);
   }
 
+  /** The picture is decoded: its size is known, so it can be fitted, zoomed and turned. */
+  protected measured(event: Event): void {
+    const image = event.target as HTMLImageElement;
+    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+      this.natural.set({ width: image.naturalWidth, height: image.naturalHeight });
+    }
+  }
+
   private show(next: StageView): void {
     const previous = this.view();
+    if (previous !== next) this.natural.set(null);
     this.view.set(next);
     this.layoutChange.emit(layoutOf(next));
     // After the new layout is out, so a thumbnail never holds a closed PDF it was not told about.

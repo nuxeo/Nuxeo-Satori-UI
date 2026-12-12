@@ -25,12 +25,23 @@
       </div>
     }
   } @else if (current.kind === 'picture') {
-    <img
-      class="lib-viewer-file-stage__picture"
-      [src]="current.url"
-      [alt]="document().title"
-      (error)="failed()"
-    />
+    <div
+      class="lib-viewer-file-stage__picture-box"
+      [class.lib-viewer-file-stage__picture-box--sized]="picture() !== null"
+      [style.--lib-viewer-picture-width]="picture()?.width"
+      [style.--lib-viewer-picture-ratio]="picture()?.ratio"
+      [style.--lib-viewer-picture-zoom]="stage().zoom / 100"
+    >
+      <img
+        class="lib-viewer-file-stage__picture"
+        [class.lib-viewer-file-stage__picture--sideways]="picture()?.sideways"
+        [style.--lib-viewer-picture-turn]="pictureTurn() + 'deg'"
+        [src]="current.url"
+        [alt]="document().title"
+        (load)="measured($event)"
+        (error)="failed()"
+      />
+    </div>
   } @else if (current.kind === 'video') {
     <video
       class="lib-viewer-file-stage__video"

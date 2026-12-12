@@ -595,6 +595,56 @@ describe('ViewerFileStageComponent', () => {
       expect(lastLayout()).toMatchObject({ state: 'ready', paged: false, pdf: null });
     });
 
+    /** Decodes the picture on the stage as `width` x `height`, as the browser would. */
+    function decode(width: number, height: number): HTMLImageElement {
+      const image = element.querySelector<HTMLImageElement>('img.lib-viewer-file-stage__picture')!;
+      Object.defineProperty(image, 'naturalWidth', { value: width, configurable: true });
+      Object.defineProperty(image, 'naturalHeight', { value: height, configurable: true });
+      image.dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      return image;
+    }
+
+    const pictureBox = () =>
+      element.querySelector<HTMLElement>('.lib-viewer-file-stage__picture-box')!;
+
+    it('fits a decoded picture at 100% and follows the stage’s zoom', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['p'], { type: 'image/png' })));
+      await render(doc('image/png'));
+      expect(pictureBox().classList).not.toContain('lib-viewer-file-stage__picture-box--sized');
+
+      decode(1920, 1080);
+      const box = pictureBox();
+      expect(box.classList).toContain('lib-viewer-file-stage__picture-box--sized');
+      expect(box.style.getPropertyValue('--lib-viewer-picture-width')).toBe('1920px');
+      expect(Number(box.style.getPropertyValue('--lib-viewer-picture-ratio'))).toBeCloseTo(16 / 9);
+      expect(box.style.getPropertyValue('--lib-viewer-picture-zoom')).toBe('1');
+      expect(element.querySelector('lib-viewer-file-stage')!.classList).toContain(
+        'lib-viewer-file-stage--picture',
+      );
+
+      setStage(250);
+      expect(pictureBox().style.getPropertyValue('--lib-viewer-picture-zoom')).toBe('2.5');
+    });
+
+    it('turns a picture as the stage turns page 1, its box taking the turned footprint', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['p'], { type: 'image/png' })));
+      await render(doc('image/png'));
+      const image = decode(1920, 1080);
+      setStage(100, [[1, 90]]);
+
+      expect(image.style.getPropertyValue('--lib-viewer-picture-turn')).toBe('90deg');
+      expect(image.classList).toContain('lib-viewer-file-stage__picture--sideways');
+      expect(pictureBox().style.getPropertyValue('--lib-viewer-picture-width')).toBe('1080px');
+      expect(Number(pictureBox().style.getPropertyValue('--lib-viewer-picture-ratio'))).toBeCloseTo(
+        9 / 16,
+      );
+
+      setStage(100, [[1, 180]]);
+      expect(image.classList).not.toContain('lib-viewer-file-stage__picture--sideways');
+      expect(image.style.getPropertyValue('--lib-viewer-picture-turn')).toBe('180deg');
+    });
+
     it('shows the main file of an image with no views', async () => {
       detail.fetchBlob.mockReturnValue(of(new Blob(['p'], { type: 'image/png' })));
       await render(doc('image/png'));

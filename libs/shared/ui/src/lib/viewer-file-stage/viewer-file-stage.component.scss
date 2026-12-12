@@ -30,12 +30,62 @@ $stage-height: calc(100dvh - 64px - 48px);
   }
 }
 
+// A picture takes the column's width, so its fitted size can be read from it (`100cqi`) rather
+// than from its own, which grows with the zoom.
+:host(.lib-viewer-file-stage--picture) {
+  align-self: stretch;
+  container-type: inline-size;
+}
+
 .lib-viewer-file-stage__picture,
 .lib-viewer-file-stage__video {
   display: block;
   max-inline-size: 100%;
   max-block-size: $stage-height;
   object-fit: contain;
+}
+
+// Centred while it fits; once zoomed past the column it starts at the column's start, so all of it
+// can be scrolled to (auto margins give way, centring would push its start out of reach).
+.lib-viewer-file-stage__picture-box {
+  margin-inline: auto;
+}
+
+// Once its size is known: the turned footprint fitted to the column and the stage's height, no
+// larger than the picture itself, times the zoom. The picture turns about the box's centre.
+.lib-viewer-file-stage__picture-box--sized {
+  --lib-viewer-picture-fit: min(
+    var(--lib-viewer-picture-width),
+    100cqi,
+    #{$stage-height} * var(--lib-viewer-picture-ratio)
+  );
+  --lib-viewer-picture-box-width: calc(
+    var(--lib-viewer-picture-fit) * var(--lib-viewer-picture-zoom)
+  );
+  --lib-viewer-picture-box-height: calc(
+    var(--lib-viewer-picture-box-width) / var(--lib-viewer-picture-ratio)
+  );
+
+  position: relative;
+  flex: none;
+  inline-size: var(--lib-viewer-picture-box-width);
+  block-size: var(--lib-viewer-picture-box-height);
+
+  .lib-viewer-file-stage__picture {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    inline-size: var(--lib-viewer-picture-box-width);
+    block-size: var(--lib-viewer-picture-box-height);
+    max-inline-size: none;
+    max-block-size: none;
+    transform: translate(-50%, -50%) rotate(var(--lib-viewer-picture-turn));
+  }
+
+  .lib-viewer-file-stage__picture--sideways {
+    inline-size: var(--lib-viewer-picture-box-height);
+    block-size: var(--lib-viewer-picture-box-width);
+  }
 }
 
 .lib-viewer-file-stage__fallback {

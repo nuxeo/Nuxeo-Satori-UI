@@ -6787,7 +6787,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<2 | 4 | 3>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
@@ -7203,8 +7203,15 @@ class ViewerFileStageComponent {
     protected readonly canDownload: import("@angular/core").Signal<boolean>;
     protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
     protected readonly pages: import("@angular/core").Signal<readonly PageBox[]>;
+    protected readonly pictureTurn: import("@angular/core").Signal<import("@nuxeo/satori-platform/components").NxsViewerRotation>;
+    protected readonly picture: import("@angular/core").Signal<{
+    width: string;
+    ratio: number;
+    sideways: boolean;
+    } | null>;
     constructor();
     protected failed(): void;
+    protected measured(event: Event): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<ViewerFileStageComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<ViewerFileStageComponent, "lib-viewer-file-stage", never, {
     "document": {
