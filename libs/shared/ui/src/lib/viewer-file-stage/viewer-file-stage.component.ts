@@ -26,6 +26,7 @@ import {
 
 import {
   type ViewerFileKind,
+  VIEWER_PDF_MAX_BYTES,
   viewerFileKind,
   viewerMainFile,
   viewerPictureXpath,
@@ -251,6 +252,10 @@ export class ViewerFileStageComponent {
    * PDF if it opens anyway, so a file stepped past never keeps a document in the worker.
    */
   private openPdf(blob: Blob): Observable<StageView> {
+    // The size the document declares is checked before any fetch, but an Office file's PDF
+    // rendition, or a PDF that declares no length, is only known once it has arrived: neither is
+    // copied into a buffer or handed to the worker when it is over the limit.
+    if (blob.size > VIEWER_PDF_MAX_BYTES) return of(FALLBACK);
     return new Observable<StageView>((subscriber) => {
       const abort = new AbortController();
       let taken = false;

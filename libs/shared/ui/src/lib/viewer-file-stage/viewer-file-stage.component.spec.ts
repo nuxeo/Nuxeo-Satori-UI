@@ -558,6 +558,33 @@ describe('ViewerFileStageComponent', () => {
       expect(fallback()?.textContent).toContain('No preview for this file type.');
     });
 
+    it('falls back without opening a converted PDF over 100 MB, or one that declared no length', async () => {
+      // A Blob that says it is large, without allocating 101 MB in the test.
+      const huge = () => {
+        const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+        Object.defineProperty(blob, 'size', { value: 101 * 1024 * 1024 });
+        const read = vi.spyOn(blob, 'arrayBuffer');
+        return { blob, read };
+      };
+      const converted = huge();
+      detail.fetchPdfRendition.mockReturnValue(of(converted.blob));
+      await render(doc(docx));
+
+      expect(converted.read).not.toHaveBeenCalled();
+      expect(pdfjs.state.options).toBeNull();
+      expect(fallback()?.textContent).toContain('No preview for this file type.');
+
+      // A PDF whose `file:content` gives no length passes the check before the fetch.
+      const undeclared = huge();
+      detail.fetchBlob.mockReturnValue(of(undeclared.blob));
+      await render(doc('application/pdf', {}, { length: undefined }));
+
+      expect(detail.fetchBlob).toHaveBeenCalled();
+      expect(undeclared.read).not.toHaveBeenCalled();
+      expect(pdfjs.state.options).toBeNull();
+      expect(fallback()).not.toBeNull();
+    });
+
     it('falls back when what came back is not a PDF pdf.js can open', async () => {
       detail.fetchPdfRendition.mockReturnValue(of(new Blob(['<html>'], { type: 'text/html' })));
       pdfjs.state.fail = new pdfjs.module.InvalidPDFException('Invalid PDF structure.');
