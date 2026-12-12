@@ -47,7 +47,7 @@ import {
   type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
   NxsToastService,
-  nxsVisibleText,
+  nxsDocumentName,
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
@@ -529,6 +529,16 @@ export class BrowseComponent {
   });
   /** Whether the header shows its actions at all: only with a selection or an active row. */
   readonly hasHeaderTargets = computed(() => this.targetCount() > 0);
+  /**
+   * The active row's name, which the action bar adds to each header button's accessible name —
+   * `Copy link “Product imagery”` — so the button says what it acts on. Blank while any row is
+   * checked: the prototype names only the active row (NXSAT-879).
+   */
+  readonly headerTargetName = computed(() => {
+    if (this.selectionService.selectedCount() > 0) return '';
+    const active = this.activeEntry();
+    return active ? this.documentName(active) : '';
+  });
 
   /** The interface state the header's toggles read, published only to the header's own context. */
   private readonly targetFlags = computed<Readonly<Record<string, boolean>>>(() => {
@@ -3521,7 +3531,7 @@ export class BrowseComponent {
    * UID — as the document list names a row — so a card's controls are never unnamed.
    */
   documentName(doc: NuxeoDocument): string {
-    return nxsVisibleText(doc.title) || doc.path || doc.uid;
+    return nxsDocumentName(doc);
   }
 
   /**

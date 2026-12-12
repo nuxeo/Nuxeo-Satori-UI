@@ -63,6 +63,10 @@ export {
   type NxsActionBarSource,
   type NxsActionBarView,
 } from './lib/document-toolbar/action-bar-view';
+export {
+  nxsToolbarActionTargetLabel,
+  type NxsTranslateFn,
+} from './lib/document-toolbar/toolbar-action-text';
 export { NxsDateInputComponent } from './lib/date-input/date-input.component';
 export { nxsCsvText, nxsDownloadCsv, type NxsCsvCell } from './lib/csv-export/csv-export';
 export { NxsDocTypeIconComponent } from './lib/doc-type-icon/doc-type-icon.component';
@@ -246,7 +250,7 @@ export {
   type NxsUploadInputs,
 } from './lib/primitives';
 export { provideNxsComponents } from './lib/provide-nxs-components';
-export { nxsInitials, nxsVisibleText } from './lib/visible-text';
+export { nxsDocumentName, nxsInitials, nxsVisibleText } from './lib/visible-text';
 export { NxsSearchFiltersComponent } from './lib/search-filters/search-filters.component';
 export {
   NXS_EMPTY_SEARCH_FILTERS,

@@ -2153,7 +2153,8 @@
     },
     "document-toolbar": {
       "label": "Document actions",
-      "more-actions": "More actions"
+      "more-actions": "More actions",
+      "target-label": "{{ label }} “{{ name }}”"
     },
     "document-list": {
       "actions": "Actions",
