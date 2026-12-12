@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  afterNextRender,
   effect,
   inject,
   input,
@@ -10,8 +11,9 @@ import {
 } from '@angular/core';
 
 import type { ViewerPdf, ViewerPdfDrawing } from './viewer-pdf';
+import { scrollContainerOf } from './viewer-scroll-container';
 
-/** How far outside the screen a page is drawn ahead of being scrolled to: one screen each way. */
+/** How far outside the scrollport a page is drawn ahead of being scrolled to: one screen each way. */
 const AHEAD = '100% 0px';
 
 /**
@@ -19,6 +21,10 @@ const AHEAD = '100% 0px';
  * screen. Each change of document, page, scale or rotation cancels the drawing under way and
  * draws again on a new canvas, which replaces the old one only once drawn, so a zoom never shows
  * a blank page. Off screen the canvas is dropped, which frees its memory.
+ *
+ * "Near" is measured against the element's scrolling container (the viewer's file area, or the
+ * Pages column), found once it is in the page: against the browser window, the margin would end
+ * at the container's clipping edge, and a page would be drawn only once visible.
  *
  * Internal to the file stage: the stage draws its pages with it, the thumbnail its sheet.
  */
@@ -47,15 +53,19 @@ export class ViewerPdfCanvasComponent {
   private drawing: ViewerPdfDrawing | null = null;
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
     if (typeof IntersectionObserver !== 'undefined') {
-      const observer = new IntersectionObserver(
-        (entries) => this.near.set(entries.some((entry) => entry.isIntersecting)),
-        { rootMargin: AHEAD },
-      );
-      observer.observe(this.host);
-      inject(DestroyRef).onDestroy(() => observer.disconnect());
+      // After the first render, when the element is in the page and its container can be found.
+      afterNextRender(() => {
+        const observer = new IntersectionObserver(
+          (entries) => this.near.set(entries.some((entry) => entry.isIntersecting)),
+          { root: scrollContainerOf(this.host), rootMargin: AHEAD },
+        );
+        observer.observe(this.host);
+        destroyRef.onDestroy(() => observer.disconnect());
+      });
     }
-    inject(DestroyRef).onDestroy(() => this.drawing?.cancel());
+    destroyRef.onDestroy(() => this.drawing?.cancel());
 
     effect(() => {
       const pdf = this.pdf();

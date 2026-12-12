@@ -130,13 +130,17 @@ const pdfBlob = () => of(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
   standalone: true,
   imports: [ViewerFileStageComponent, ViewerPageThumbnailComponent],
   template: `
-    <lib-viewer-file-stage
-      [document]="file()"
-      [stage]="stage()"
-      (layoutChange)="layouts.push($event); layout.set($event)"
-      (download)="downloads.push($event)"
-    />
-    <div class="thumbs">
+    <div class="scroller" style="overflow: auto">
+      <div>
+        <lib-viewer-file-stage
+          [document]="file()"
+          [stage]="stage()"
+          (layoutChange)="layouts.push($event); layout.set($event)"
+          (download)="downloads.push($event)"
+        />
+      </div>
+    </div>
+    <div class="thumbs" style="overflow-y: auto">
       @for (page of [1, 2, 3]; track page) {
         <lib-viewer-page-thumbnail [layout]="layout()" [page]="page" />
       }
@@ -235,6 +239,43 @@ describe('ViewerFileStageComponent', () => {
     [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Download');
   const drawingsOf = (page: number) => pdfjs.state.drawings.filter((d) => d.page === page);
 
+  type Visibility = (entries: Array<{ isIntersecting: boolean }>) => void;
+  interface Observed {
+    readonly target: Element;
+    readonly root: Element | Document | null | undefined;
+    readonly rootMargin: string | undefined;
+    readonly report: Visibility;
+  }
+
+  /** Replaces IntersectionObserver: nothing is on screen until a test says so. */
+  function observeIntersections(): Observed[] {
+    const observed: Observed[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(
+          private readonly callback: Visibility,
+          private readonly options: IntersectionObserverInit = {},
+        ) {}
+        observe(target: Element): void {
+          observed.push({
+            target,
+            root: this.options.root,
+            rootMargin: this.options.rootMargin,
+            report: this.callback,
+          });
+        }
+        disconnect(): void {
+          observed.splice(0, observed.length);
+        }
+      },
+    );
+    return observed;
+  }
+
+  const observerOf = (observed: Observed[], selector: string) =>
+    observed.find(({ target }) => target.closest(selector))!;
+
   describe('PDF', () => {
     it('opens the fetched file with pdf.js, without XFA, from same-origin assets', async () => {
       await render(doc('application/pdf'));
@@ -321,26 +362,22 @@ describe('ViewerFileStageComponent', () => {
       expect(last.width).toBe(4096);
     });
 
+    it('measures “near” against the scrolling container, not the window', async () => {
+      const observed = observeIntersections();
+      await render(doc('application/pdf'));
+
+      const page = observerOf(observed, '[data-nxs-viewer-page="2"]');
+      expect(page.root).toBe(element.querySelector('.scroller'));
+      expect(page.rootMargin).toBe('100% 0px');
+      // A thumbnail's is the Pages column.
+      expect(observerOf(observed, '.thumbs').root).toBe(element.querySelector('.thumbs'));
+    });
+
     it('draws a page only while it is on or near the screen, and drops it when it leaves', async () => {
-      type Callback = (entries: Array<{ isIntersecting: boolean }>) => void;
-      const observed = new Map<Element, Callback>();
-      vi.stubGlobal(
-        'IntersectionObserver',
-        class {
-          constructor(private readonly callback: Callback) {}
-          observe(target: Element): void {
-            observed.set(target, this.callback);
-          }
-          disconnect(): void {
-            observed.clear();
-          }
-        },
-      );
+      const observed = observeIntersections();
       await render(doc('application/pdf'));
       expect(pdfjs.state.drawings).toEqual([]);
-      const firstPage = [...observed].find(([target]) =>
-        target.closest('[data-nxs-viewer-page="1"]'),
-      )![1];
+      const firstPage = observerOf(observed, '[data-nxs-viewer-page="1"]').report;
 
       firstPage([{ isIntersecting: true }]);
       await settle();
