@@ -19,6 +19,8 @@ import { expect, newNuxeoApiContext, test } from './fixtures';
 
 let api: APIRequestContext;
 let folder: { uid: string; path: string; title: string };
+/** A second folder for More actions, whose files a test renames and trashes (NXSAT-872). */
+let actionsFolder: { uid: string; path: string; title: string };
 const made: string[] = [];
 
 const PDF_TITLE = 'A three-page report.pdf';
@@ -26,6 +28,13 @@ const PICTURE_TITLE = 'B gradient picture.png';
 const SECOND_TITLE = 'C second report.pdf';
 const SUBFOLDER_TITLE = 'D subfolder';
 const NOTE_TITLE = 'E meeting note';
+const RENAME_TITLE = 'R rename me.pdf';
+const RENAMED_TITLE = 'R renamed in the viewer.pdf';
+const TRASH_TITLE = 'S trash me.pdf';
+const AFTER_TITLE = 'T after the trashed one.pdf';
+
+/** Where the evidence screenshots go: outside the repository, never committed. */
+const EVIDENCE = `${process.env['HOME'] ?? '.'}/Desktop/agentic-ui-evidence/NXSAT-867/print-more`;
 
 /** A text-only PDF of `pages` Letter pages, each saying its number. */
 function pdf(pages: number): Buffer {
@@ -89,9 +98,15 @@ async function create(
   return { uid: body.uid, path: body.path };
 }
 
-async function createFile(type: string, title: string, mime: string, bytes: Buffer) {
+async function createFile(
+  type: string,
+  title: string,
+  mime: string,
+  bytes: Buffer,
+  parentPath = folder.path,
+) {
   const { batch } = await upload(title, mime, bytes);
-  return create(folder.path, type, title, {
+  return create(parentPath, type, title, {
     'file:content': { 'upload-batch': batch, 'upload-fileId': '0' },
   });
 }
@@ -127,10 +142,16 @@ test.beforeAll(async ({ browser }) => {
   await createFile('File', SECOND_TITLE, 'application/pdf', pdf(2));
   await create(folder.path, 'Folder', SUBFOLDER_TITLE);
   await create(folder.path, 'Note', NOTE_TITLE, { 'note:note': 'Agenda' });
+
+  const actionsTitle = uniqueTitle('NXSAT-872 viewer actions');
+  actionsFolder = { ...(await create(workspace, 'Folder', actionsTitle)), title: actionsTitle };
+  for (const title of [RENAME_TITLE, TRASH_TITLE, AFTER_TITLE]) {
+    await createFile('File', title, 'application/pdf', pdf(1), actionsFolder.path);
+  }
 });
 
 test.afterAll(async () => {
-  // The folder last, so a failed child delete still leaves nothing half-made in the workspace.
+  // The folders last, so a failed child delete still leaves nothing half-made in the workspace.
   for (const uid of made.reverse()) await removeDoc(api, uid);
   await api?.dispose();
 });
@@ -138,6 +159,11 @@ test.afterAll(async () => {
 async function openFolder(page: Page): Promise<void> {
   await page.goto(`/#/browse${folder.path}`, { waitUntil: 'networkidle' });
   await expect(page.locator('lib-browse tbody tr').filter({ hasText: PDF_TITLE })).toBeVisible();
+}
+
+async function openActionsFolder(page: Page): Promise<void> {
+  await page.goto(`/#/browse${actionsFolder.path}`, { waitUntil: 'networkidle' });
+  await expect(page.locator('lib-browse tbody tr').filter({ hasText: AFTER_TITLE })).toBeVisible();
 }
 
 const nameOf = (page: Page, title: string): Locator =>
@@ -332,5 +358,310 @@ test.describe('full-screen viewer from Browse', () => {
     expect((await bar.locator('h2').boundingBox())?.width ?? 0).toBeGreaterThan(60);
     await expect(bar.getByRole('button', { name: 'Close preview' })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('05-title-bar-375.png') });
+  });
+});
+
+/** What was in the page when the app asked the browser to print, recorded by a stubbed `print()`. */
+interface PrintRecord {
+  readonly sheets: number;
+  readonly images: readonly { src: string; width: number; height: number }[];
+  readonly styles: string;
+}
+
+/** Replaces `window.print` with a recorder, so the test sees what would print. */
+async function stubPrint(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const records: unknown[] = [];
+    (window as unknown as { __prints: unknown[] }).__prints = records;
+    window.print = () => {
+      const root = document.querySelector('.lib-viewer-print');
+      records.push({
+        sheets: root?.querySelectorAll('.lib-viewer-print__page').length ?? 0,
+        images: [...(root?.querySelectorAll('img') ?? [])].map((image) => ({
+          src: image.src,
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+        })),
+        styles: root?.querySelector('style')?.textContent ?? '',
+      });
+    };
+  });
+}
+
+async function printed(page: Page): Promise<PrintRecord> {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __prints: unknown[] }).__prints.length))
+    .toBe(1);
+  return page.evaluate(
+    () => (window as unknown as { __prints: PrintRecord[] }).__prints[0],
+  ) as Promise<PrintRecord>;
+}
+
+/**
+ * In print media, what is shown: whether the application root is drawn, and how many print sheets
+ * are. The stylesheet the print adds is what decides it, so this is what a printer would get.
+ */
+async function printMedia(page: Page): Promise<{ app: string; sheets: string }> {
+  await page.emulateMedia({ media: 'print' });
+  const shown = await page.evaluate(() => ({
+    app: getComputedStyle(document.querySelector('app-root') as Element).display,
+    sheets: getComputedStyle(document.querySelector('.lib-viewer-print') as Element).display,
+  }));
+  return shown;
+}
+
+/** Whether a blob URL still answers: a revoked one does not. */
+async function blobAlive(page: Page, url: string): Promise<boolean> {
+  return page.evaluate(async (src) => {
+    try {
+      await (await fetch(src)).blob();
+      return true;
+    } catch {
+      return false;
+    }
+  }, url);
+}
+
+test.describe('Print in the viewer (NXSAT-872)', () => {
+  test('a PDF prints its pages alone, one per sheet, and lets go of them afterwards', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    await openFolder(page);
+    await nameOf(page, PDF_TITLE).click();
+    await expect(page.locator('[data-nxs-viewer-page]')).toHaveCount(3);
+    const print = titleBar(page).locator('[data-action-id="viewer.print"]');
+    await expect(print).toBeEnabled();
+    await expect(print).not.toHaveAttribute('aria-disabled', 'true');
+    await stubPrint(page);
+    await print.click();
+
+    // Load-bearing: three sheets, each the page drawn at 150 dpi (612pt is 1275px), at the PDF's
+    // own page size with no margin.
+    const record = await printed(page);
+    expect(record.sheets).toBe(3);
+    expect(record.images).toHaveLength(3);
+    for (const image of record.images) {
+      expect(image.src).toMatch(/^blob:/);
+      expect(image.width).toBe(1275);
+      expect(image.height).toBe(1650);
+    }
+    expect(record.styles).toContain('@page { size: 612pt 792pt; margin: 0; }');
+
+    // Load-bearing: in print media the application is not drawn, the sheets are.
+    const media = await printMedia(page);
+    expect(media).toEqual({ app: 'none', sheets: 'block' });
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-01-pdf-print-preview.png` });
+    expect(await blobAlive(page, record.images[0].src)).toBe(true);
+    if (browserName === 'chromium') {
+      // What the browser would print, as a PDF: one page per sheet, nothing else. Chromium fires
+      // a real `afterprint` once it has made it, which is what lets the sheets go here.
+      const printedPdf = await page.pdf({ preferCSSPageSize: true });
+      const pages = printedPdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? [];
+      expect(pages.length, 'the printed PDF should have three pages').toBe(3);
+    } else {
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    }
+    await page.emulateMedia({ media: 'screen' });
+
+    // Load-bearing: afterprint removes the sheets and revokes their blob URLs.
+    await expect(page.locator('.lib-viewer-print')).toHaveCount(0);
+    for (const image of record.images) expect(await blobAlive(page, image.src)).toBe(false);
+  });
+
+  test('a picture prints alone, fitted to one sheet', async ({ signedIn: page, browserName }) => {
+    await openFolder(page);
+    await nameOf(page, PICTURE_TITLE).click();
+    await expect(page.locator('nxs-viewer img.lib-viewer-file-stage__picture')).toBeVisible();
+    await stubPrint(page);
+    await titleBar(page).locator('[data-action-id="viewer.print"]').click();
+
+    const record = await printed(page);
+    // Load-bearing: one sheet, the picture (wider than tall, so landscape), and nothing else.
+    expect(record.sheets).toBe(1);
+    expect(record.images).toHaveLength(1);
+    expect(record.images[0].width).toBeGreaterThan(record.images[0].height);
+    expect(record.styles).toContain('@page { size: landscape; margin: 12mm; }');
+    expect(record.styles).toContain('object-fit: contain');
+    const media = await printMedia(page);
+    expect(media).toEqual({ app: 'none', sheets: 'block' });
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-02-picture-print-preview.png` });
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await expect(page.locator('.lib-viewer-print')).toHaveCount(0);
+    expect(await blobAlive(page, record.images[0].src)).toBe(false);
+  });
+
+  test('a Note has nothing to print: Print is disabled, as Download is', async ({
+    signedIn: page,
+  }) => {
+    await openFolder(page);
+    await nameOf(page, SECOND_TITLE).click();
+    await titleBar(page).getByRole('button', { name: 'Next file' }).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(NOTE_TITLE);
+    await expect(titleBar(page).locator('[data-action-id="viewer.print"]')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(titleBar(page).locator('[data-action-id="viewer.download"]')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+});
+
+test.describe('More actions in the viewer (NXSAT-872)', () => {
+  const more = (page: Page) => titleBar(page).locator('.nxs-document-toolbar__more');
+  const menuItems = (page: Page) =>
+    page.locator('.mat-mdc-menu-panel').locator('[role="menuitem"], [role="menuitemcheckbox"]');
+
+  async function menuIds(page: Page): Promise<string[]> {
+    await more(page).click();
+    await expect(menuItems(page).first()).toBeVisible();
+    // The menu fades in: wait until it has, so a screenshot shows it as the user sees it.
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCSS('opacity', '1');
+    return menuItems(page).evaluateAll((items) =>
+      items.map((item) => item.getAttribute('data-action-id') ?? ''),
+    );
+  }
+
+  test('lists the header menu for the file, without what the viewer has or leaves out', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    await openFolder(page);
+    await nameOf(page, PDF_TITLE).click();
+    await expect(viewer(page)).toBeVisible();
+    const ids = await menuIds(page);
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-03-more-actions-open.png` });
+    // Load-bearing: what the account may do to the file, in the header's order.
+    for (const id of ['rename', 'favorite', 'move', 'copy', 'delete', 'permissions', 'share']) {
+      expect(ids, id).toContain(`app.headerActions.${id}`);
+    }
+    expect(ids.indexOf('app.headerActions.rename')).toBeLessThan(
+      ids.indexOf('app.headerActions.delete'),
+    );
+    // Negative: what the viewer has its own button for, or leaves out.
+    for (const id of [
+      'download',
+      'copyLink',
+      'preview',
+      'addToCollection',
+      'showDetails',
+      'information',
+    ]) {
+      expect(ids, id).not.toContain(`app.headerActions.${id}`);
+    }
+    // The groups draw dividers, as in the header's menu.
+    expect(await page.locator('.mat-mdc-menu-panel mat-divider').count()).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+  });
+
+  test('Rename opens its dialog above the viewer, the title follows, and focus comes back', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    await openActionsFolder(page);
+    await nameOf(page, RENAME_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(RENAME_TITLE);
+    await more(page).click();
+    await page.locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.rename"]').click();
+
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog).toBeVisible();
+    // Load-bearing: the dialog is drawn above the viewer (what is at its centre is the dialog), and
+    // takes focus.
+    const onTop = await dialog.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return !!hit && node.contains(hit);
+    });
+    expect(onTop, 'the rename dialog should be above the viewer').toBe(true);
+    await expect(dialog.locator('input')).toBeFocused();
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-04-rename-dialog-over-viewer.png` });
+
+    await dialog.locator('input').fill(RENAMED_TITLE);
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    await expect(dialog).toHaveCount(0);
+    // Load-bearing: the viewer shows the new name, and focus is back inside the viewer.
+    await expect(titleBar(page).locator('h2')).toHaveText(RENAMED_TITLE);
+    await expect
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('nxs-viewer')))
+      .toBe(true);
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-05-renamed-in-viewer.png` });
+
+    // Rename it back, so the next run in the other browser starts from the same names; this time
+    // cancelled first, which must also return focus.
+    await more(page).click();
+    await page.locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.rename"]').click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('nxs-viewer')))
+      .toBe(true);
+    await more(page).click();
+    await page.locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.rename"]').click();
+    await dialog.locator('input').fill(RENAME_TITLE);
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(RENAME_TITLE);
+  });
+
+  test('Delete moves the file to the trash and the viewer steps to the next one', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    await openActionsFolder(page);
+    await nameOf(page, TRASH_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(TRASH_TITLE);
+    const trashed = (await (
+      await api.get(`/nuxeo/api/v1/path${encodeURI(actionsFolder.path)}/@children`)
+    ).json()) as { entries: { uid: string; title: string }[] };
+    const uid = trashed.entries.find((entry) => entry.title === TRASH_TITLE)?.uid ?? '';
+    expect(uid).not.toBe('');
+
+    await more(page).click();
+    await page.locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.delete"]').click();
+    const confirm = page.locator('mat-dialog-container');
+    await expect(confirm).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-06-trash-confirm-over-viewer.png` });
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+
+    // Load-bearing: the viewer no longer shows the trashed file; the next one is on screen, and
+    // Nuxeo has it in the trash.
+    await expect(titleBar(page).locator('h2')).toHaveText(AFTER_TITLE);
+    await expect(titleBar(page).getByRole('button', { name: 'Next file' })).toBeDisabled();
+    const state = await (await api.get(`/nuxeo/api/v1/id/${uid}`)).json();
+    expect(state.isTrashed).toBe(true);
+    // Stepping back never reaches the trashed file.
+    await titleBar(page).getByRole('button', { name: 'Previous file' }).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(RENAME_TITLE);
+    await expect(titleBar(page).getByRole('button', { name: 'Previous file' })).toBeDisabled();
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-07-after-trash.png` });
+
+    // Restore it for the other browser's run.
+    await api.post('/nuxeo/api/v1/automation/Document.Untrash', {
+      data: { input: uid, params: {} },
+    });
+  });
+
+  test('at 375px Print is in More actions with Full screen and Copy link', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    await openFolder(page);
+    await nameOf(page, PDF_TITLE).click();
+    await expect(page.locator('[data-nxs-viewer-page]')).toHaveCount(3);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(titleBar(page).locator('[data-action-id="viewer.print"]')).toHaveCount(0);
+    const ids = await menuIds(page);
+    // Load-bearing: the three narrow-overflow actions come first, then the header's.
+    expect(ids.slice(0, 3)).toEqual(['viewer.fullscreen', 'viewer.copyLink', 'viewer.print']);
+    expect(ids).toContain('app.headerActions.rename');
+    await page.screenshot({ path: `${EVIDENCE}/${browserName}-08-more-actions-375.png` });
+    await stubPrint(page);
+    await page.locator('.mat-mdc-menu-panel [data-action-id="viewer.print"]').click();
+    expect((await printed(page)).sheets).toBe(3);
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   });
 });

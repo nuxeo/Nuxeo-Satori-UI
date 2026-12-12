@@ -4819,7 +4819,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-331 exported symbol(s).
+334 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5227,6 +5227,20 @@ class DocTypeLabelPipe implements PipeTransform {
     transform(type: string | null | undefined): string;
     static ɵfac: i0.ɵɵFactoryDeclaration<DocTypeLabelPipe, never>;
     static ɵpipe: i0.ɵɵPipeDeclaration<DocTypeLabelPipe, "docTypeLabel", true>;
+    }
+}
+interface DocumentChange {
+    readonly uid: string;
+    readonly kind: DocumentChangeKind;
+    }
+}
+type DocumentChangeKind = 'removed' | 'updated';
+class DocumentChanges {
+    readonly changes: Observable<DocumentChange>;
+    updated(uid: string): void;
+    removed(uid: string): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentChanges, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 class DocumentDetailService {
@@ -7332,10 +7346,12 @@ class ViewerFileStageComponent {
 class ViewerHostComponent {
     protected readonly overflowWhenNarrow: readonly string[];
     protected readonly session: import("@angular/core").Signal<HostSession | null>;
+    protected readonly files: import("@angular/core").Signal<readonly NuxeoDocument[]>;
     protected readonly index: import("@angular/core").WritableSignal<number>;
     protected readonly propertiesOpen: import("@angular/core").WritableSignal<boolean>;
     protected readonly file: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly document: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly current: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly layout: import("@angular/core").WritableSignal<ViewerFileLayout | null>;
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;
@@ -7345,6 +7361,7 @@ class ViewerHostComponent {
     constructor();
     protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
     protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
+    protected print(doc: NuxeoDocument, bar: ViewerNote): void;
     protected copyLink(bar: ViewerNote): void;
     protected download(doc: NuxeoDocument, bar: ViewerNote): void;
     protected close(sessionId: number | string | null): void;

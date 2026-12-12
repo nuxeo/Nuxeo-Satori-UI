@@ -2207,6 +2207,26 @@ the document page with `?open=startProcess`, `?open=permissions` or `?open=versi
 that dialog, tab or panel and drops the parameter. A folder's Permissions opens Browse's own
 Permissions tab. Show details and Information open the same details panel, on the target.
 
+**In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
+the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are
+the ones Browse publishes for its target (`favorite`, `subscribed`, `locked`, `busy.target`). The
+same rules, labels, `enabledRule`, `pressedRule` and groups apply, so a manifest change applies to
+both. Every entry the slot resolves goes in the menu, whatever its `overflow`, less Download,
+Download zip, Copy link and Preview (the viewer has its own), Add to collection (left out by
+NXSAT-872), Show details and Information (the viewer's Properties panel is its details panel), and
+any entry whose `action` is an `app.bulkActions.*` handler — those act on the page's selection, not
+on the file on screen, so Add to Clipboard is not offered there. Each entry runs through
+`ExtensionActionRegistry` with that context. **An entry is offered only while a handler is
+registered for it** — `ExtensionActionRegistry.has()` is a signal read, so the menu follows
+registration — which means a page that registers no `app.headerActions.*` handlers gets no menu
+entries in the viewer; today the packaged ones are Browse's, registered while Browse is mounted.
+With one document in focus, Move, Copy and Delete act on that document, and Favourite, Lock and
+Notify Me flip the state its context's flags carry, rather than Browse's target's. A handler should
+report what it did through `DocumentChanges` (`updated` or `removed`), so the viewer reads the file
+again (a new name, lock or favourite shows at once) or drops it and shows the next file, the
+previous at the end, or closes on the last. A navigation to another page closes the viewer, so
+Start Process, Manage Versions and a document's Permissions land on the document page.
+
 **Groups and dividers (NXSAT-880).** The action bar draws a divider between two neighbouring
 entries of a section — the row, or the More actions menu — whose groups differ. There is no divider
 field: a divider is a change of group. **A group never moves an entry**: `order` decides where it

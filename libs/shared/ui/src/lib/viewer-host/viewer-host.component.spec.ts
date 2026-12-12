@@ -4,28 +4,46 @@ import {
   input,
   output,
   provideZonelessChangeDetection,
+  signal,
   type DebugElement,
 } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
-import { Subject, of, throwError } from 'rxjs';
+import { Router, provideRouter } from '@angular/router';
+import { NEVER, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   NxsViewerComponent,
   NxsViewerLauncher,
+  NxsViewerTitleBarComponent,
   provideNxsViewerLauncher,
+  type NxsToolbarAction,
   type NxsViewerStage,
 } from '@nuxeo/satori-platform/components';
-import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  PACKAGED_HEADER_ACTIONS,
+  provideSatoriExtensions,
+  type ExtensionActionHandler,
+  type ExtensionActionRegistration,
+  type ExtensionRuleContext,
+} from '@nuxeo/satori-platform/extensions';
+import {
+  DocumentChanges,
+  DocumentDetailService,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
 import {
   ViewerFileStageComponent,
   type ViewerFileLayout,
 } from '../viewer-file-stage/viewer-file-stage.component';
+import { ViewerPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
-import { ViewerHostComponent } from './viewer-host.component';
+import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
 @Component({ selector: 'lib-viewer-file-stage', standalone: true, template: '' })
@@ -35,6 +53,10 @@ class StubStageComponent {
   readonly layoutChange = output<ViewerFileLayout>();
   readonly download = output<NuxeoDocument>();
 }
+
+/** Any page the router lands on. */
+@Component({ selector: 'lib-blank-page', standalone: true, template: '' })
+class BlankPageComponent {}
 
 function file(uid: string, overrides: Partial<NuxeoDocument> = {}): NuxeoDocument {
   return {
@@ -58,6 +80,21 @@ const ready = (paged: boolean, pageCount = 1): ViewerFileLayout => ({
   pdf: null,
 });
 
+/** The rights a Nuxeo `permissions` enricher lists for a user who may change the document. */
+const WRITE = ['Read', 'Write', 'ReadWrite', 'Remove', 'Everything'];
+
+/** `file` as `getFullDocument` reads it: its permissions, favourite and lock state. */
+function full(uid: string, overrides: Partial<NuxeoDocument> = {}): NuxeoDocument {
+  return file(uid, {
+    facets: ['Versionable', 'Commentable'],
+    contextParameters: { permissions: WRITE, favorites: { isFavorite: false } },
+    ...overrides,
+  });
+}
+
+/** Every header action ID with a packaged descriptor: what Browse registers handlers for. */
+const HEADER_IDS = PACKAGED_HEADER_ACTIONS.map((action) => action.action ?? action.id);
+
 describe('ViewerHostComponent', () => {
   let fixture: ComponentFixture<ViewerHostComponent>;
   let launcher: NxsViewerLauncher;
@@ -65,6 +102,7 @@ describe('ViewerHostComponent', () => {
     getFullDocument: ReturnType<typeof vi.fn>;
     fetchBlob: ReturnType<typeof vi.fn>;
   };
+  let printer: { print: ReturnType<typeof vi.fn> };
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const viewer = (): DebugElement | null =>
@@ -84,24 +122,32 @@ describe('ViewerHostComponent', () => {
     fixture.detectChanges();
   }
 
-  async function open(files: readonly unknown[], at: unknown): Promise<void> {
+  /** Opens the viewer on `at`, by default the first of `files`. */
+  async function open(files: readonly unknown[], at: unknown = files[0]): Promise<void> {
     launcher.open({ visibleFiles: files, file: at });
     await settle();
   }
 
   beforeEach(async () => {
     detail = {
-      getFullDocument: vi.fn(),
+      // Never answers unless a test says otherwise: the listed document is what shows.
+      getFullDocument: vi.fn(() => NEVER),
       fetchBlob: vi.fn(() => of(new Blob(['%PDF'], { type: 'application/pdf' }))),
     };
+    printer = { print: vi.fn(() => of(undefined)) };
     Element.prototype.scrollIntoView = () => undefined;
     await TestBed.configureTestingModule({
       imports: [ViewerHostComponent],
       providers: [
         provideZonelessChangeDetection(),
-        provideRouter([]),
+        provideRouter([{ path: '**', component: BlankPageComponent }]),
         provideNxsViewerLauncher(),
         { provide: DocumentDetailService, useValue: detail },
+        { provide: ViewerPrint, useValue: printer },
+        { provide: AppConfigService, useValue: { manifest: signal({ extensionLayers: [] }) } },
+        provideSatoriExtensions({
+          slots: { [EXTENSION_SLOTS.headerActions]: PACKAGED_HEADER_ACTIONS },
+        }),
       ],
     })
       .overrideComponent(ViewerHostComponent, {
@@ -367,5 +413,340 @@ describe('ViewerHostComponent', () => {
     ).toEqual(['Domain', 'Workspaces', 'Claims']);
     expect(viewerNeedsFullDocument(file('a'))).toBe(false);
     expect(viewerNeedsFullDocument(file('a', { properties: {} }))).toBe(true);
+  });
+
+  describe('Print', () => {
+    const picture = (uid: string) =>
+      file(uid, {
+        type: 'Picture',
+        title: `${uid}.jpg`,
+        properties: {
+          'file:content': { name: `${uid}.jpg`, 'mime-type': 'image/jpeg', length: 10 },
+          'picture:views': [],
+        },
+      });
+    const video = file('v', {
+      type: 'Video',
+      properties: {
+        'file:content': { name: 'v.mp4', 'mime-type': 'video/mp4', length: 10 },
+        'vid:transcodedVideos': [],
+      },
+    });
+    const office = file('o', {
+      properties: {
+        'file:content': {
+          name: 'o.docx',
+          'mime-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          length: 10,
+        },
+      },
+    });
+    /** A stage layout holding an opened PDF, as `viewerPdfOf` recognises one. */
+    async function pdfLayout(pageCount: number): Promise<ViewerFileLayout> {
+      const { ViewerPdf } = await import('../viewer-file-stage/viewer-pdf');
+      const pdf = Object.create(ViewerPdf.prototype) as ViewerFileLayout['pdf'];
+      Object.defineProperty(pdf, 'pageCount', { value: pageCount });
+      return { state: 'ready', paged: true, pageCount, pdf };
+    }
+    const disabled = (id: string) => action(id).getAttribute('aria-disabled') === 'true';
+
+    it('is offered, after Download, for a PDF and an Office file once their pages are open, and a picture once it shows', async () => {
+      const files = [file('a'), office, picture('p')];
+      await open(files, files[0]);
+      const ids = [...el().querySelectorAll('nxs-viewer-title-bar [data-action-id]')].map((node) =>
+        node.getAttribute('data-action-id'),
+      );
+      expect(ids.slice(0, 5)).toEqual([
+        'viewer.fullscreen',
+        'viewer.copyLink',
+        'viewer.download',
+        'viewer.print',
+        'viewer.properties',
+      ]);
+      expect(disabled('viewer.print')).toBe(true);
+      stage()?.layoutChange.emit(await pdfLayout(3));
+      await settle();
+      expect(disabled('viewer.print')).toBe(false);
+
+      button('Next file').click();
+      await settle();
+      expect(disabled('viewer.print')).toBe(true);
+      stage()?.layoutChange.emit(await pdfLayout(2));
+      await settle();
+      expect(disabled('viewer.print')).toBe(false);
+
+      button('Next file').click();
+      await settle();
+      expect(disabled('viewer.print')).toBe(true);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      expect(disabled('viewer.print')).toBe(false);
+    });
+
+    it('is disabled, as Download is without a file, for a video, a file with no preview and a failed one', async () => {
+      const note = file('n', { type: 'Note', properties: { 'file:content': null } });
+      await open([video, note, file('a')], video);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      expect(disabled('viewer.print')).toBe(true);
+
+      button('Next file').click();
+      await settle();
+      stage()?.layoutChange.emit({ state: 'fallback', paged: false, pageCount: 1, pdf: null });
+      await settle();
+      expect(disabled('viewer.print')).toBe(true);
+      expect(disabled('viewer.download')).toBe(true);
+
+      // A PDF the stage could not open (damaged, say) is not printable either.
+      button('Next file').click();
+      await settle();
+      stage()?.layoutChange.emit({ state: 'fallback', paged: false, pageCount: 1, pdf: null });
+      await settle();
+      expect(disabled('viewer.print')).toBe(true);
+      action('viewer.print').click();
+      await settle();
+      expect(printer.print).not.toHaveBeenCalled();
+    });
+
+    it('prints the file on screen as the stage shows it, and says a failure', async () => {
+      const a = file('a');
+      await open([a], a);
+      const layout = await pdfLayout(3);
+      stage()?.layoutChange.emit(layout);
+      await settle();
+      action('viewer.print').click();
+      await settle();
+      expect(printer.print).toHaveBeenCalledWith(a, layout);
+
+      printer.print.mockReturnValue(throwError(() => new Error('decode')));
+      action('viewer.print').click();
+      await settle();
+      expect(el().querySelector('[role="status"]')?.textContent).toContain(
+        'The file could not be printed.',
+      );
+    });
+
+    it('moves into More actions at 720px or narrower, with Full screen and Copy link', async () => {
+      await open([file('a')]);
+      const bar = fixture.debugElement.query(By.directive(NxsViewerTitleBarComponent))
+        .componentInstance as NxsViewerTitleBarComponent;
+      expect(bar.overflowWhenNarrow()).toEqual([
+        'viewer.fullscreen',
+        'viewer.copyLink',
+        'viewer.print',
+      ]);
+    });
+  });
+
+  describe('More actions', () => {
+    let registry: ExtensionActionRegistry;
+    let registration: ExtensionActionRegistration | null;
+    let runs: { id: string; context: ExtensionRuleContext }[];
+
+    /** Registers a handler for each ID, as Browse does while mounted; `run` is what they do. */
+    function register(
+      ids: readonly string[] = HEADER_IDS,
+      run: (id: string, context: ExtensionRuleContext) => void = () => undefined,
+    ): void {
+      const handlers: Record<string, ExtensionActionHandler> = {};
+      for (const id of ids) {
+        handlers[id] = {
+          execute: (context) => {
+            runs.push({ id, context });
+            run(id, context);
+          },
+        };
+      }
+      registration = registry.registerPackaged(handlers);
+    }
+
+    /** The entries the title bar puts in More actions, in order. */
+    function menu(): readonly NxsToolbarAction[] {
+      const bar = fixture.debugElement.query(By.directive(NxsViewerTitleBarComponent))
+        .componentInstance as NxsViewerTitleBarComponent;
+      return bar.actions().filter((entry) => entry.overflow);
+    }
+    const menuIds = () => menu().map((entry) => entry.id);
+
+    /** Opens More actions and chooses the entry, as a user does. */
+    async function choose(id: string): Promise<void> {
+      (
+        el().querySelector('nxs-viewer-title-bar .nxs-document-toolbar__more') as HTMLElement
+      ).click();
+      await settle();
+      const item = document.querySelector(`.mat-mdc-menu-panel [data-action-id="${id}"]`);
+      expect(item, `${id} should be in the open menu`).not.toBeNull();
+      (item as HTMLElement).click();
+      await settle();
+    }
+
+    beforeEach(() => {
+      registry = TestBed.inject(ExtensionActionRegistry);
+      registration = null;
+      runs = [];
+    });
+
+    afterEach(() => registration?.unregister());
+
+    it('is the header menu for the file, in its order and groups, less what the viewer leaves out', async () => {
+      register();
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      await open([file('a')]);
+
+      expect(menuIds()).toEqual([
+        'app.headerActions.startProcess',
+        'app.headerActions.favorite',
+        'app.headerActions.edit',
+        'app.headerActions.rename',
+        'app.headerActions.lock',
+        'app.headerActions.move',
+        'app.headerActions.copy',
+        'app.headerActions.delete',
+        'app.headerActions.manageVersions',
+        'app.headerActions.permissions',
+        'app.headerActions.share',
+        'app.headerActions.export',
+        'app.headerActions.subscribe',
+      ]);
+      // Load-bearing negative: each exclusion is absent, and Add to Clipboard, whose handler acts
+      // on the page's selection rather than on the file on screen.
+      for (const id of [...VIEWER_MENU_EXCLUDED_ACTIONS, 'app.headerActions.addToClipboard']) {
+        expect(menuIds()).not.toContain(id);
+      }
+      // The header's groups draw the dividers: work | organise | manage.
+      expect(new Set(menu().map((entry) => entry.group))).toEqual(
+        new Set(['header.work', 'header.organise', 'header.manage']),
+      );
+      // Favourite is a toggle, unpressed for a document that is not a favourite.
+      expect(menu().find((entry) => entry.id === 'app.headerActions.favorite')?.pressed).toBe(
+        false,
+      );
+    });
+
+    it('hides what the user may not do, as the header does', async () => {
+      register();
+      detail.getFullDocument.mockImplementation((uid: string) =>
+        of(full(uid, { contextParameters: { permissions: ['Read'] } })),
+      );
+      await open([file('a')]);
+      expect(menuIds()).toContain('app.headerActions.favorite');
+      for (const id of [
+        'app.headerActions.edit',
+        'app.headerActions.rename',
+        'app.headerActions.lock',
+        'app.headerActions.move',
+        'app.headerActions.delete',
+      ]) {
+        expect(menuIds(), `${id} needs a right the user lacks`).not.toContain(id);
+      }
+    });
+
+    it('offers only what has a handler, and nothing on a page that registers none', async () => {
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      await open([file('a')]);
+      expect(menu()).toEqual([]);
+      expect(el().querySelector('nxs-viewer-title-bar .nxs-document-toolbar__more')).toBeNull();
+
+      register(HEADER_IDS.filter((id) => id !== 'app.headerActions.rename'));
+      await settle();
+      expect(menuIds()).toContain('app.headerActions.edit');
+      expect(menuIds()).not.toContain('app.headerActions.rename');
+
+      // The page withdraws its handlers (Browse destroyed): the menu empties with them.
+      registration?.unregister();
+      registration = null;
+      await settle();
+      expect(menu()).toEqual([]);
+    });
+
+    it('runs the chosen entry’s handler on the file on screen, with its state', async () => {
+      register();
+      detail.getFullDocument.mockImplementation((uid: string) =>
+        of(
+          full(uid, {
+            contextParameters: { permissions: WRITE, favorites: { isFavorite: uid === 'b' } },
+          }),
+        ),
+      );
+      const files = [file('a'), file('b')];
+      await open(files, files[0]);
+      button('Next file').click();
+      await settle();
+      expect(menu().find((entry) => entry.id === 'app.headerActions.favorite')?.pressed).toBe(true);
+
+      await choose('app.headerActions.favorite');
+      expect(runs).toHaveLength(1);
+      expect(runs[0].id).toBe('app.headerActions.favorite');
+      expect(runs[0].context.document?.uid).toBe('b');
+      expect(runs[0].context.selectionCount).toBe(1);
+      expect(runs[0].context.flags['favorite']).toBe(true);
+    });
+
+    it('reads the file again after an action changed it: a rename shows in the title', async () => {
+      const changes = TestBed.inject(DocumentChanges);
+      let title = 'a.pdf';
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid, { title })));
+      register(HEADER_IDS, (id, context) => {
+        if (id !== 'app.headerActions.rename' || !context.document) return;
+        title = 'Renamed.pdf';
+        changes.updated(context.document.uid);
+      });
+      await open([file('a')]);
+      const reads = detail.getFullDocument.mock.calls.length;
+      const shownDoc = stage()?.document();
+
+      await choose('app.headerActions.rename');
+      expect(detail.getFullDocument.mock.calls.length).toBe(reads + 1);
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe(
+        'Renamed.pdf',
+      );
+      // The stage is not reloaded for a change of name.
+      expect(stage()?.document()).toBe(shownDoc);
+    });
+
+    it('steps to the next file when the one on screen is trashed, the previous at the end, and closes on the last', async () => {
+      const changes = TestBed.inject(DocumentChanges);
+      register(HEADER_IDS, (id, context) => {
+        if (id === 'app.headerActions.delete' && context.document) {
+          changes.removed(context.document.uid);
+        }
+      });
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      const files = [file('a'), file('b'), file('c')];
+      await open(files, files[1]);
+      const close = vi.spyOn(launcher, 'close');
+
+      await choose('app.headerActions.delete');
+      // b is gone: c, which followed it, is on screen, and the viewer counts two files.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('c.pdf');
+      expect(viewerOf().count()).toBe(2);
+      expect(stage()?.document().uid).toBe('c');
+
+      await choose('app.headerActions.delete');
+      // c was the last: a, before it, is on screen.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+      expect(viewerOf().count()).toBe(1);
+
+      await choose('app.headerActions.delete');
+      expect(close).toHaveBeenCalledWith(launcher.session()?.id ?? expect.anything());
+      await settle();
+      expect(viewer()).toBeNull();
+    });
+
+    it('ignores the removal of a file it is not showing among its own', async () => {
+      const changes = TestBed.inject(DocumentChanges);
+      const files = [file('a'), file('b')];
+      await open(files, files[0]);
+      changes.removed('elsewhere');
+      await settle();
+      expect(viewerOf().count()).toBe(2);
+    });
+
+    it('closes when an action takes the user to another page', async () => {
+      await open([file('a')]);
+      await TestBed.inject(Router).navigateByUrl('/doc/a?open=versions');
+      await settle();
+      expect(viewer()).toBeNull();
+    });
   });
 });

@@ -644,6 +644,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shared-ui.viewer-host.exit-full-screen': 'Exit full screen',
   'shared-ui.viewer-host.copy-link': 'Copy link',
   'shared-ui.viewer-host.download': 'Download',
+  'shared-ui.viewer-host.print': 'Print',
   'shared-ui.viewer-host.properties': 'Properties',
   'shared-ui.share-dialog.copy-link': 'Copy link',
   'shared-ui.share-dialog.share-link': 'Share link',

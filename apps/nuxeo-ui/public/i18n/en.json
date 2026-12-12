@@ -3447,10 +3447,13 @@
       "exit-full-screen": "Exit full screen",
       "copy-link": "Copy link",
       "download": "Download",
+      "print": "Print",
       "properties": "Properties",
       "link-copied": "Link copied",
       "link-copy-failed": "The link could not be copied.",
-      "download-failed": "The file could not be downloaded."
+      "download-failed": "The file could not be downloaded.",
+      "print-failed": "The file could not be printed.",
+      "action-unavailable": "This action is not available here."
     }
   },
   "shell": {
