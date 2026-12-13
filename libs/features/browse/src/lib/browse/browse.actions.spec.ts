@@ -29,7 +29,7 @@ import {
 import type { ExportDialogData } from '@nuxeo/satori-platform/ui';
 
 import { BrowseComponent } from './browse';
-import { NxsToastService } from '@nuxeo/satori-platform/components';
+import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 /** A complete `NuxeoDocument`, so a fixture states only the fields its test is about. */
 function doc(overrides: Partial<NuxeoDocument> & Pick<NuxeoDocument, 'uid'>): NuxeoDocument {
@@ -189,6 +189,7 @@ describe('BrowseComponent — actions', () => {
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), BrowseComponent],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         { provide: BrowseService, useValue: browse },

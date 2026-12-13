@@ -6425,7 +6425,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): void;
 
 ## @nuxeo/satori-platform/ui
 
-70 exported symbol(s).
+78 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6601,6 +6601,13 @@ interface DocumentCompareDialogData {
     id: string;
     name: string;
     }>;
+    }
+}
+class DocumentFileActions {
+    link(doc: NuxeoDocument): string;
+    download(doc: NuxeoDocument): Observable<void>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentFileActions, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 class DocumentViewerComponent {
@@ -7258,6 +7265,7 @@ class UiComponent {
     static ɵcmp: i0.ɵɵComponentDeclaration<UiComponent, "lib-ui", never, {}, {}, never, never, true, never>;
     }
 }
+const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
 interface VideoInfo {
     duration?: number;
     width?: number;
@@ -7272,6 +7280,96 @@ interface VideoSource {
     url: string;
     mimeType: string;
     label?: string;
+    }
+}
+interface ViewerFileLayout {
+    readonly state: 'fallback' | 'loading' | 'ready';
+    readonly paged: boolean;
+    readonly pageCount: number;
+    readonly pdf: ViewerFilePdf | null;
+    }
+}
+interface ViewerFilePdf {
+    readonly pageCount: number;
+    }
+}
+class ViewerFileStageComponent {
+    readonly document: import("@angular/core").InputSignal<NuxeoDocument>;
+    readonly stage: import("@angular/core").InputSignal<NxsViewerStage>;
+    readonly layoutChange: import("@angular/core").OutputEmitterRef<ViewerFileLayout>;
+    readonly download: import("@angular/core").OutputEmitterRef<NuxeoDocument>;
+    protected readonly view: import("@angular/core").WritableSignal<StageView>;
+    protected readonly canDownload: import("@angular/core").Signal<boolean>;
+    protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
+    protected readonly pages: import("@angular/core").Signal<readonly PageBox[]>;
+    protected readonly pictureTurn: import("@angular/core").Signal<import("@nuxeo/satori-platform/components").NxsViewerRotation>;
+    protected readonly picture: import("@angular/core").Signal<{
+    width: string;
+    ratio: number;
+    sideways: boolean;
+    } | null>;
+    constructor();
+    protected failed(): void;
+    protected measured(event: Event): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerFileStageComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerFileStageComponent, "lib-viewer-file-stage", never, {
+    "document": {
+    "alias": "document";
+    "required": true;
+    "isSignal": true;
+    };
+    "stage": {
+    "alias": "stage";
+    "required": true;
+    "isSignal": true;
+    };
+    }, {
+    "layoutChange": "layoutChange";
+    "download": "download";
+    }, never, never, true, never>;
+    }
+}
+class ViewerHostComponent {
+    protected readonly overflowWhenNarrow: readonly string[];
+    protected readonly session: import("@angular/core").Signal<HostSession | null>;
+    protected readonly index: import("@angular/core").WritableSignal<number>;
+    protected readonly propertiesOpen: import("@angular/core").WritableSignal<boolean>;
+    protected readonly file: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly document: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly layout: import("@angular/core").WritableSignal<ViewerFileLayout | null>;
+    protected readonly paged: import("@angular/core").Signal<boolean>;
+    protected readonly pageCount: import("@angular/core").Signal<number>;
+    protected readonly zoomable: import("@angular/core").Signal<boolean>;
+    protected readonly location: import("@angular/core").Signal<readonly string[]>;
+    protected readonly versionLabel: import("@angular/core").Signal<string>;
+    constructor();
+    protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
+    protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
+    protected copyLink(bar: ViewerNote): void;
+    protected download(doc: NuxeoDocument, bar: ViewerNote): void;
+    protected close(sessionId: number | string | null): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerHostComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerHostComponent, "lib-viewer-host", never, {}, {}, never, never, true, never>;
+    }
+}
+class ViewerPageThumbnailComponent {
+    readonly layout: import("@angular/core").InputSignal<ViewerFileLayout | null>;
+    readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
+    protected readonly scale: import("@angular/core").Signal<number>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerPageThumbnailComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerPageThumbnailComponent, "lib-viewer-page-thumbnail", never, {
+    "layout": {
+    "alias": "layout";
+    "required": false;
+    "isSignal": true;
+    };
+    "page": {
+    "alias": "page";
+    "required": true;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
     }
 }
 class WidgetContainerComponent {
@@ -7331,5 +7429,6 @@ function trashSelectedDocumentsConfirmData(count: number, translate: TranslateFn
 function validateCollectionName(name: string, otherNames: readonly string[],
     maxLength?: number): CollectionNameError | null;
 }
+function viewerShowsFile(doc: NuxeoDocument): boolean;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```

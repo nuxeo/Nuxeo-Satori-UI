@@ -47,6 +47,7 @@ import {
   type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
   NxsToastService,
+  NxsViewerLauncher,
   nxsDocumentName,
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
@@ -56,6 +57,7 @@ import {
 import {
   Component,
   DestroyRef,
+  ElementRef,
   LOCALE_ID,
   computed,
   effect,
@@ -65,7 +67,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
-import { DatePipe, LocationStrategy, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -180,6 +182,8 @@ import {
   trashSelectedDocumentsConfirmData,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
+  DocumentFileActions,
+  viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
 
 import {
@@ -346,7 +350,9 @@ export class BrowseComponent {
   private readonly actionRegistry = inject(ExtensionActionRegistry);
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly clipboard = inject(Clipboard);
-  private readonly locationStrategy = inject(LocationStrategy);
+  private readonly fileActions = inject(DocumentFileActions);
+  private readonly viewer = inject(NxsViewerLauncher);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
   private readonly importService = inject(DocumentImportService);
@@ -1890,19 +1896,10 @@ export class BrowseComponent {
 
   /** The row's main file, saved by the browser under the file's own name. */
   downloadEntry(doc: NuxeoDocument): void {
-    this.detailService
-      .fetchBlob(doc.uid, { clientReason: 'download' })
+    this.fileActions
+      .download(doc)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (blob) => {
-          const content = doc.properties?.['file:content'] as { name?: string } | null | undefined;
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = content?.name || doc.title || 'download';
-          link.click();
-          URL.revokeObjectURL(url);
-        },
         error: (err: unknown) =>
           this.toast.error(
             this.translate.instant(
@@ -3115,13 +3112,7 @@ export class BrowseComponent {
    * collection in Collections, anything else on its document page — where opening its row leads.
    */
   documentLink(doc: NuxeoDocument): string {
-    const commands = isCollectionDocument(doc)
-      ? ['/collections', doc.uid]
-      : this.isFolderish(doc)
-        ? ['/browse', ...doc.path.split('/').filter(Boolean)]
-        : ['/doc', doc.uid];
-    const internal = this.router.serializeUrl(this.router.createUrlTree(commands));
-    return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
+    return this.fileActions.link(doc);
   }
 
   /** Copy link: the document's address on the clipboard. */
@@ -3132,11 +3123,31 @@ export class BrowseComponent {
   }
 
   /**
-   * Preview. The full-screen viewer arrives with NXSAT-871; until then it opens the document page,
-   * whose View tab is today's viewer.
+   * Preview: the document in the full-screen viewer (NXSAT-871), which steps through the files of
+   * this listing in the order shown, folders and collections left out. Closing it puts focus back
+   * on what opened it (the header's Preview button), else on the row's name, else on the row.
    */
   previewEntry(doc: NuxeoDocument): void {
-    void this.router.navigateByUrl(`/doc/${doc.uid}`);
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.openInViewer(doc, [trigger, ...this.rowFocusTargets(doc)]);
+  }
+
+  /** Opens the full-screen viewer on `doc`, among this listing's files. */
+  private openInViewer(doc: NuxeoDocument, returnFocus: readonly (HTMLElement | null)[]): void {
+    this.viewer.open({
+      visibleFiles: this.filteredEntries(),
+      file: doc,
+      isFolder: (entry) => isCollectionDocument(entry) || this.isFolderish(entry),
+      sameFile: (a, b) => a.uid === b.uid,
+      returnFocus,
+    });
+  }
+
+  /** The row's name, then the row itself, in the list view; neither in the card view. */
+  private rowFocusTargets(doc: NuxeoDocument): (HTMLElement | null)[] {
+    const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('tr[data-uid]');
+    const row = Array.from(rows).find((each) => each.dataset['uid'] === doc.uid) ?? null;
+    return [row?.querySelector<HTMLElement>('.nxs-document-list__open') ?? null, row];
   }
 
   /**
@@ -3536,6 +3547,10 @@ export class BrowseComponent {
     );
   }
 
+  /**
+   * Opens a row: a collection in Collections, a folder in Browse, a file in the full-screen viewer
+   * among this listing's files, and a document with nothing to view on its page.
+   */
   onRowClick(doc: NuxeoDocument): void {
     if (isCollectionDocument(doc)) {
       void this.router.navigateByUrl(`/collections/${doc.uid}`);
@@ -3544,7 +3559,11 @@ export class BrowseComponent {
     if (this.isFolderish(doc)) {
       this.browseContext.setFromNuxeoPath(doc.path);
       void this.router.navigateByUrl(`/browse${doc.path}`);
+    } else if (viewerShowsFile(doc)) {
+      // A file opens in the full-screen viewer; focus comes back to its name on close.
+      this.openInViewer(doc, this.rowFocusTargets(doc));
     } else {
+      // Nothing to view (a Note, say): its document page.
       void this.router.navigateByUrl(`/doc/${doc.uid}`);
     }
   }

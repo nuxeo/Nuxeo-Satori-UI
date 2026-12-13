@@ -1,0 +1,5 @@
+@if (pdf(); as source) {
+  @if (scale() > 0) {
+    <lib-viewer-pdf-canvas [pdf]="source" [page]="page()" [scale]="scale()" />
+  }
+}

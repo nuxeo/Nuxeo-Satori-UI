@@ -23,7 +23,7 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsToastService } from '@nuxeo/satori-platform/components';
+import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -117,6 +117,7 @@ describe('BrowseComponent — header action handlers', () => {
     await TestBed.configureTestingModule({
       imports: [BrowseComponent, testTranslateModule()],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         provideHttpClient(withXhr()),

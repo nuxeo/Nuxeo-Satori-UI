@@ -20,5 +20,5 @@
   "lib": {
     "entryFile": "src/index.ts"
   },
-  "allowedNonPeerDependencies": ["dompurify"]
+  "allowedNonPeerDependencies": ["dompurify", "pdfjs-dist"]
 }

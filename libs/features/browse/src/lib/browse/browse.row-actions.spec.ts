@@ -31,6 +31,7 @@ import {
   NxsFolderPickerDialogComponent,
   NxsRenameDialogComponent,
   NxsToastService,
+  provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 import { ConfirmDialogComponent } from '@nuxeo/satori-platform/ui';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -145,6 +146,7 @@ describe('BrowseComponent — row actions', () => {
     await TestBed.configureTestingModule({
       imports: [BrowseComponent, testTranslateModule()],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         provideHttpClient(withXhr()),

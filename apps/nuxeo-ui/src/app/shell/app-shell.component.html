@@ -389,3 +389,7 @@
     </mat-sidenav-container>
   </sat-platform-nav-main-content>
 </sat-platform-nav-container>
+
+<!-- The full-screen viewer, at shell level so no page's stacking context keeps it under the shell's
+     sticky bars. It renders while a page has opened it through NxsViewerLauncher (NXSAT-871). -->
+<lib-viewer-host />
