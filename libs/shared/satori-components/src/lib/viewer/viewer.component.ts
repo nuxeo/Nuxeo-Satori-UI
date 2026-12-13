@@ -238,7 +238,7 @@ export class NxsViewerComponent {
    * Pages column. Each is measured on its own: at 400px with the column open the panel hides the
    * file area but not the column. What it hides leaves the Tab order and the accessibility tree.
    * Over part of a region, it can still hide single controls (a field at the right of a page):
-   * those leave on their own, in `obscured`.
+   * those leave on their own, in `coveredParts`, applied by `coverParts()`.
    */
   protected readonly canvasCovered = signal(false);
   protected readonly pagesCovered = signal(false);
@@ -503,31 +503,45 @@ export class NxsViewerComponent {
   protected measureCover(): void {
     const panel = this.propertiesPanel()?.nativeElement;
     const edges = panel ? panel.getBoundingClientRect() : null;
+    const canvas = this.canvas().nativeElement;
+    const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
+    // A region the panel does not reach has nothing under it, so its controls are not measured:
+    // this runs after every render while the panel shows, and a long PDF has a thumbnail per page.
+    const reached = (element: HTMLElement | undefined): DOMRect | null => {
+      if (!edges || !element) return null;
+      const box = element.getBoundingClientRect();
+      const overlaps =
+        edges.left < box.right &&
+        edges.right > box.left &&
+        edges.top < box.bottom &&
+        edges.bottom > box.top;
+      return overlaps ? box : null;
+    };
+    const canvasBox = reached(canvas);
+    const pagesBox = reached(pages);
     // Hidden when the panel covers all of it, or every control in it: at 375px a 7px strip of the
     // Pages column shows, but not one thumbnail button.
-    const hides = (element: HTMLElement | undefined) =>
+    const hides = (element: HTMLElement | undefined, box: DOMRect | null) =>
       !!edges &&
       !!element &&
+      !!box &&
       nxsViewerHidesReachable(
         edges,
-        element.getBoundingClientRect(),
+        box,
         [...element.querySelectorAll<HTMLElement>(FOCUSABLE)].map((part) =>
           part.getBoundingClientRect(),
         ),
       );
-    const canvas = this.canvas().nativeElement;
-    const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
-    const canvasCovered = hides(canvas);
-    const pagesCovered = hides(pages);
+    const canvasCovered = hides(canvas, canvasBox);
+    const pagesCovered = hides(pages, pagesBox);
     // Partly covered, the part that shows stays usable, but each control under the panel leaves
     // the Tab order and the accessibility tree on its own.
     const parts = new Set<HTMLElement>();
-    for (const [container, whole] of [
-      [canvas, canvasCovered],
-      [pages, pagesCovered],
+    for (const [container, box, whole] of [
+      [canvas, canvasBox, canvasCovered],
+      [pages, pagesBox, pagesCovered],
     ] as const) {
-      if (!edges || !container || whole) continue;
-      const box = container.getBoundingClientRect();
+      if (!edges || !container || !box || whole) continue;
       for (const part of container.querySelectorAll<HTMLElement>(FOCUSABLE)) {
         if (nxsViewerHidesPart(edges, box, part.getBoundingClientRect())) parts.add(part);
       }

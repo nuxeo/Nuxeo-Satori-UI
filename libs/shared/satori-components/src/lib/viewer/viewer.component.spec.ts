@@ -896,6 +896,30 @@ describe('NxsViewerComponent', () => {
     ]);
   });
 
+  it('measures no control in a region the panel does not reach, render after render', async () => {
+    // A wide screen: the panel lies beside the file area (800px to 1168px), not over it.
+    let fieldReads = 0;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      let edges: [number, number] = [0, 0];
+      if (this.matches('.nxs-viewer__properties')) edges = [800, 1168];
+      else if (this.matches('.nxs-viewer__canvas')) edges = [0, 800];
+      else if (this.matches('.field')) {
+        fieldReads++;
+        edges = [200, 400];
+      }
+      const [left, right] = edges;
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    host.propertiesOpen.set(true);
+    await render();
+    host.index.set(1);
+    await render();
+    expect(fieldReads).toBe(0);
+    expect(el().querySelectorAll('.field[inert]').length).toBe(0);
+  });
+
   it('closes from its own full screen once the browser has left it, asking to leave once', async () => {
     const own = screen();
     let inFullscreen = true;
