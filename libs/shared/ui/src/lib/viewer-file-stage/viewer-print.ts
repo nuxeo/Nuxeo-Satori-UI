@@ -289,8 +289,8 @@ export class ViewerPrint {
       );
       return () => {
         if (!printing) job.dispose();
+        if (this.preparing === job) this.preparing = null;
       };
-    });
   }
 
   private async prepare(
