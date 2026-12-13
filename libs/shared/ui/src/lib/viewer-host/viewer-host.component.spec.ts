@@ -397,6 +397,41 @@ describe('ViewerHostComponent', () => {
     expect(stage()?.document()).toBe(bare);
   });
 
+  it('shows the file read in full once a read again succeeds, after the first failed for a listing without the stage’s schemas', async () => {
+    const changes = TestBed.inject(DocumentChanges);
+    detail.getFullDocument.mockReturnValue(throwError(() => new Error('500')));
+    const bare = file('a', { properties: { 'dc:title': 'a.pdf' } });
+    await open([bare], bare);
+    expect(stage()?.document()).toBe(bare);
+
+    const read = full('a');
+    detail.getFullDocument.mockReturnValue(of(read));
+    changes.updated('a');
+    await settle();
+    // Load-bearing: the stage gets the document with its file, not the listing it fell back to,
+    // which it can only say "No preview" of and which Print is never offered for.
+    expect(stage()?.document()).toBe(read);
+
+    // Once it has what it needs, a read again keeps it: the stage is not reloaded.
+    detail.getFullDocument.mockReturnValue(of(full('a', { title: 'Renamed.pdf' })));
+    changes.updated('a');
+    await settle();
+    expect(stage()?.document()).toBe(read);
+  });
+
+  it('keeps a listing that has the stage’s schemas on the stage when a read again succeeds after a failed one', async () => {
+    const changes = TestBed.inject(DocumentChanges);
+    detail.getFullDocument.mockReturnValue(throwError(() => new Error('500')));
+    const listed = file('a');
+    await open([listed], listed);
+    expect(stage()?.document()).toBe(listed);
+
+    detail.getFullDocument.mockReturnValue(of(full('a')));
+    changes.updated('a');
+    await settle();
+    expect(stage()?.document()).toBe(listed);
+  });
+
   it('names the file’s location from the breadcrumb titles, else the path', () => {
     expect(viewerLocation(file('a'))).toEqual(['default-domain', 'workspaces', 'Claims']);
     expect(

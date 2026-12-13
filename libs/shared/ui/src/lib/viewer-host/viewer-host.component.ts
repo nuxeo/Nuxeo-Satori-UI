@@ -569,7 +569,14 @@ export class ViewerHostComponent {
           // stands until the new one arrives.
           const held = this.shown();
           const before = held && held.file === file ? held : null;
-          const stageDoc = before?.doc ?? (viewerNeedsFullDocument(file) ? null : file);
+          // Kept only when it is what the stage needs: a full read, or a listing with the stage's
+          // schemas. A listing without them, shown because the first read failed, is replaced by
+          // the read that succeeds, or the stage would say "No preview" of it for good.
+          const kept =
+            before?.doc && (before.doc === before.full || !viewerNeedsFullDocument(before.doc))
+              ? before.doc
+              : null;
+          const stageDoc = kept ?? (viewerNeedsFullDocument(file) ? null : file);
           return this.detail.getFullDocument(file.uid).pipe(
             map((full): ShownFile => ({ file, doc: stageDoc ?? full, full })),
             // Read as listed: the stage then offers what it can, or its no-preview message.
