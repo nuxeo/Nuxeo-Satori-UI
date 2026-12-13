@@ -640,6 +640,11 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     ).json()) as { entries: { uid: string; title: string }[] };
     const uid = trashed.entries.find((entry) => entry.title === TRASH_TITLE)?.uid ?? '';
     expect(uid).not.toBe('');
+    // Zoomed in before it goes, so the next file taking its place can be seen to start again.
+    const zoom = controls(page).locator('input.nxs-viewer-controls__zoom');
+    await expect(zoom).toHaveValue(/^100\b/);
+    await controls(page).getByRole('button', { name: 'Zoom in' }).click();
+    await expect(zoom).toHaveValue(/^125\b/);
 
     await more(page).click();
     await page.locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.delete"]').click();
@@ -652,6 +657,9 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     // Nuxeo has it in the trash.
     await expect(titleBar(page).locator('h2')).toHaveText(AFTER_TITLE);
     await expect(titleBar(page).getByRole('button', { name: 'Next file' })).toBeDisabled();
+    // Load-bearing: the next file took the trashed one's place (its index) and is at 100%, not
+    // the trashed file's 125%.
+    await expect(zoom).toHaveValue(/^100\b/);
     const state = await (await api.get(`/nuxeo/api/v1/id/${uid}`)).json();
     expect(state.isTrashed).toBe(true);
     // Stepping back never reaches the trashed file.
