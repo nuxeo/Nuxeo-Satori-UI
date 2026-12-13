@@ -294,14 +294,19 @@ function layoutOf(view: StageView): ViewerFileLayout {
   }
 }
 
+/** What a server sends for bytes it gives no type: they say nothing against the file's kind. */
+const UNTYPED_MEDIA = new Set(['', 'application/octet-stream', 'binary/octet-stream']);
+
 /**
- * A picture or video, shown only when the server served that kind of file: the `img` and the
- * player decode by the bytes, but a file recorded as a picture and served as something else is
- * not one to show.
+ * A picture or video, shown only when the server served that kind of file, or served it with no
+ * type: the `img` and the player decode by the bytes, and a file already known as a picture or
+ * video (by its recorded type or its extension) may come back untyped. A file recorded as a
+ * picture and served as a different explicit type is not one to show. Bytes that do not decode
+ * end in `failed()`.
  */
 function media(blob: Blob, kind: 'picture' | 'video'): StageView {
   const type = mediaTypeEssence(blob.type);
   const expected = kind === 'picture' ? 'image/' : 'video/';
-  if (!type.startsWith(expected)) return FALLBACK;
+  if (!type.startsWith(expected) && !UNTYPED_MEDIA.has(type)) return FALLBACK;
   return { kind, url: URL.createObjectURL(blob) };
 }

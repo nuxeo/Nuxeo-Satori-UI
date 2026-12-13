@@ -680,6 +680,14 @@ describe('ViewerFileStageComponent', () => {
       expect(element.querySelector('img.lib-viewer-file-stage__picture')).not.toBeNull();
     });
 
+    it('shows a picture known by its extension that is served with no type', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['p'])));
+      await render(doc('application/octet-stream', {}, { name: 'scan.png' }));
+
+      expect(fallback()).toBeNull();
+      expect(element.querySelector('img.lib-viewer-file-stage__picture')).not.toBeNull();
+    });
+
     it('falls back when the picture is served as something else, or cannot be decoded', async () => {
       detail.fetchBlob.mockReturnValue(of(new Blob(['x'], { type: 'text/html' })));
       await render(doc('image/png'));
@@ -695,6 +703,14 @@ describe('ViewerFileStageComponent', () => {
   });
 
   describe('video', () => {
+    it('plays a video known by its extension that is served as octet-stream', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['v'], { type: 'application/octet-stream' })));
+      await render(doc('', {}, { name: 'walkthrough.mp4' }));
+
+      expect(fallback()).toBeNull();
+      expect(element.querySelector('video')?.getAttribute('src')).toBe(created.at(-1));
+    });
+
     it('plays the MP4 transcoding of a Video in the browser player', async () => {
       detail.fetchBlobByXpath.mockReturnValue(of(new Blob(['v'], { type: 'video/mp4' })));
       await render(
