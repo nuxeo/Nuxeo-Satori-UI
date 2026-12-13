@@ -310,7 +310,11 @@ export class ViewerPrint {
       xpath ? this.detail.fetchBlobByXpath(doc.uid, xpath) : this.detail.fetchBlob(doc.uid),
     );
     if (job.abandoned()) return;
-    if (!mediaTypeEssence(blob.type).startsWith('image/')) {
+    const type = mediaTypeEssence(blob.type);
+    if (
+      !type.startsWith('image/') &&
+      !['', 'application/octet-stream', 'binary/octet-stream'].includes(type)
+    ) {
       throw new Error('The picture was not served as an image.');
     }
     if (job.abandoned()) return;
