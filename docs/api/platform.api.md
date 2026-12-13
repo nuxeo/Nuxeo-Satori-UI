@@ -3945,6 +3945,7 @@ class NxsViewerComponent {
     protected toggleFullscreen(): void;
     protected syncFullscreen(): void;
     protected onKeydown(event: KeyboardEvent): void;
+    protected onStageScroll(): void;
     protected trackPage(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerComponent, "nxs-viewer", never, {

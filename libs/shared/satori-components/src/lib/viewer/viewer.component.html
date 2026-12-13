@@ -48,7 +48,7 @@
       tabindex="0"
       [attr.inert]="canvasCovered() ? '' : null"
       [attr.aria-label]="'satori-components.viewer.document' | translate"
-      (scroll)="trackPage()"
+      (scroll)="onStageScroll()"
     >
       <div
         #doc
@@ -67,6 +67,8 @@
         #propertiesPanel
         class="nxs-viewer__properties"
         tabindex="-1"
+        [class.nxs-viewer__properties--controls]="showControls()"
+        [style.--nxs-viewer-stage-block-end]="stageBlockEnd()"
         [attr.aria-label]="'satori-components.viewer.properties' | translate"
       >
         @if (properties(); as panel) {
