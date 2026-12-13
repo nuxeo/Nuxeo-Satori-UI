@@ -256,6 +256,42 @@ describe('ViewerHostComponent', () => {
     );
   });
 
+  it('says nothing of a download that fails after the viewer moved to another file or session', async () => {
+    const failures: Subject<Blob>[] = [];
+    detail.fetchBlob.mockImplementation(() => {
+      const failure = new Subject<Blob>();
+      failures.push(failure);
+      return failure;
+    });
+    const status = () => el().querySelector('[role="status"]')?.textContent ?? '';
+    const files = [file('a'), file('b')];
+
+    // Started on a, failing once Next shows b.
+    await open(files, files[0]);
+    action('viewer.download').click();
+    await settle();
+    button('Next file').click();
+    await settle();
+    failures[0].error(new Error('offline'));
+    await settle();
+    expect(status()).not.toContain('The file could not be downloaded.');
+
+    // Started on b, failing once a new session has opened on b.
+    action('viewer.download').click();
+    await settle();
+    await open(files, files[1]);
+    failures[1].error(new Error('offline'));
+    await settle();
+    expect(status()).not.toContain('The file could not be downloaded.');
+
+    // The file and session it started in are still on screen: the failure is said.
+    action('viewer.download').click();
+    await settle();
+    failures[2].error(new Error('offline'));
+    await settle();
+    expect(status()).toContain('The file could not be downloaded.');
+  });
+
   it('offers no download for a document without a main file', async () => {
     const note = file('n', { type: 'Note', properties: { 'file:content': null } });
     await open([note], note);

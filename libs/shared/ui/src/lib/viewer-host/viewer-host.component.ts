@@ -316,20 +316,27 @@ export class ViewerHostComponent {
     );
   }
 
-  /** Saves the document's main file; a failure is said in the viewer's note. */
+  /**
+   * Saves the document's main file; a failure is said in the viewer's note, unless the viewer has
+   * moved to another file or session meanwhile, where it would be said of the wrong file.
+   */
   protected download(doc: NuxeoDocument, bar: ViewerNote): void {
+    const file = this.file();
+    const session = this.session()?.id;
     this.fileActions
       .download(doc)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        error: (error: unknown) =>
+        error: (error: unknown) => {
+          if (this.file() !== file || this.session()?.id !== session) return;
           bar.note(
             this.translate.instant(
               isPermissionDeniedError(error)
                 ? PERMISSION_DENIED_KEY
                 : 'shared-ui.viewer-host.download-failed',
             ) as string,
-          ),
+          );
+        },
       });
   }
 
