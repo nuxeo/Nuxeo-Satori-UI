@@ -30,22 +30,29 @@ export function readClipboardDocs(): ClipboardDoc[] {
   }
 }
 
-export function writeClipboardDocs(docs: ClipboardDoc[]): void {
+/**
+ * Stores the clipboard. Returns whether it was kept: `false` when storage refused it (full, or
+ * unavailable in a restricted browser context), the clipboard then staying as it was.
+ */
+export function writeClipboardDocs(docs: ClipboardDoc[]): boolean {
   try {
     localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(docs));
+    return true;
   } catch {
     // Storage can be unavailable in restricted browser contexts and test runners.
+    return false;
   }
 }
 
 /**
  * Adds documents to the clipboard, skipping any already on it, and tells the clipboard's views
- * (`clipboard-changed` on `window`). Returns how many were added: 0 when every one was there.
+ * (`clipboard-changed` on `window`). Returns how many were added: 0 when every one was there, and
+ * `null` when storage refused the write — nothing was added then, and no view is told of a change.
  *
  * The one implementation of Add to Clipboard, so the selection bar, the Browse header and the
  * full-screen viewer add the same way and say the same thing ({@link clipboardAddedMessageKey}).
  */
-export function addClipboardDocs(docs: readonly ClipboardDoc[]): number {
+export function addClipboardDocs(docs: readonly ClipboardDoc[]): number | null {
   const current = readClipboardDocs();
   const existing = new Set(current.map((item) => item.uid));
   const additions: ClipboardDoc[] = [];
@@ -54,17 +61,19 @@ export function addClipboardDocs(docs: readonly ClipboardDoc[]): number {
     existing.add(doc.uid);
     additions.push(doc);
   }
-  writeClipboardDocs([...current, ...additions]);
+  if (!writeClipboardDocs([...current, ...additions])) return null;
   window.dispatchEvent(new Event('clipboard-changed'));
   return additions.length;
 }
 
 /**
  * The translation key that says what {@link addClipboardDocs} did, given its count (NXSAT-868):
- * "Added N items to clipboard.", or "Selected items are already in clipboard." for none. The count
- * is the key's `count` parameter.
+ * "Added N items to clipboard.", "Selected items are already in clipboard." for none, or "Failed
+ * to add items to clipboard." when storage refused them (`null`). The count is the key's `count`
+ * parameter.
  */
-export function clipboardAddedMessageKey(added: number): string {
+export function clipboardAddedMessageKey(added: number | null): string {
+  if (added === null) return 'app.message.failed-to-add-clipboard-items';
   if (added === 0) return 'app.message.selected-items-are-already-in-clipboard';
   return added === 1
     ? 'common.count.added-to-clipboard-one'

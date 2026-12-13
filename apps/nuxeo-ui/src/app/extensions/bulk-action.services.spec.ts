@@ -249,6 +249,18 @@ describe('bulk handlers on the targets', () => {
     );
   });
 
+  it('Add to Clipboard says nothing was added when storage refuses the write', () => {
+    targets = [{ id: 'doc-1', name: 'Contract.pdf', preview: null, type: 'File' }];
+    spyOn(Storage.prototype, 'setItem').and.throwError(
+      new DOMException('The quota has been exceeded.', 'QuotaExceededError'),
+    );
+    TestBed.inject(BulkAddToClipboardActionService).execute();
+    // Load-bearing: not "Added 1 item to clipboard." for an item that was not kept.
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe(
+      't:app.message.failed-to-add-clipboard-items',
+    );
+  });
+
   it('Download zip asks for nothing with no target, and downloads the targets otherwise', () => {
     TestBed.inject(BulkDownloadZipActionService).execute();
     expect(detail.bulkDownload).not.toHaveBeenCalled();

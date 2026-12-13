@@ -483,6 +483,7 @@
     },
     "message": {
       "ai-insights-unavailable": "AI insights unavailable.",
+      "failed-to-add-clipboard-items": "Failed to add items to clipboard.",
       "failed-to-change-password-please-check-your": "Failed to change password. Please check your current password and try again.",
       "failed-to-copy-clipboard-items": "Failed to copy clipboard items.",
       "failed-to-delete-selected-documents": "Failed to delete selected documents. Please try again.",
@@ -3455,7 +3456,8 @@
       "print-failed": "The file could not be printed.",
       "action-unavailable": "This action is not available here.",
       "added-to-clipboard": "Added “{{ name }}” to the clipboard.",
-      "already-on-clipboard": "“{{ name }}” is already on the clipboard."
+      "already-on-clipboard": "“{{ name }}” is already on the clipboard.",
+      "not-added-to-clipboard": "“{{ name }}” could not be added to the clipboard."
     }
   },
   "shell": {

@@ -715,15 +715,14 @@ export class ViewerHostComponent {
       { uid: doc.uid, title: doc.title, ...(doc.type ? { type: doc.type } : {}) },
     ]);
     // NXSAT-868's single-file wording, the file named through a translation parameter: the note
-    // shows it as text, never as markup.
-    bar.note(
-      this.translate.instant(
-        added > 0
+    // shows it as text, never as markup. Storage refusing it is said too, not claimed as added.
+    const key =
+      added === null
+        ? 'shared-ui.viewer-host.not-added-to-clipboard'
+        : added > 0
           ? 'shared-ui.viewer-host.added-to-clipboard'
-          : 'shared-ui.viewer-host.already-on-clipboard',
-        { name: doc.title },
-      ) as string,
-    );
+          : 'shared-ui.viewer-host.already-on-clipboard';
+    bar.note(this.translate.instant(key, { name: doc.title }) as string);
   }
 
   /** Prints the file on screen alone; a failure is said in the viewer's note. */

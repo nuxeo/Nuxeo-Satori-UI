@@ -6284,7 +6284,7 @@ class WorkflowService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
-function addClipboardDocs(docs: readonly ClipboardDoc[]): number;
+function addClipboardDocs(docs: readonly ClipboardDoc[]): number | null;
 const administrationAccessGuard: CanActivateFn;
 const administrationLandingGuard: CanActivateFn;
 function auditActivityLabel(entry: AuditEntry, eventTypeLabels?: Map<string, string> | Record<string, string>): string;
@@ -6307,7 +6307,7 @@ function canShowWriteDocumentAction(doc: NuxeoDocument | null | undefined): bool
 function canTagDocument(doc: NuxeoDocument | null | undefined): boolean;
 function canViewDocumentAuditLog(doc: NuxeoDocument | null | undefined): boolean;
 function canWriteDocument(doc: NuxeoDocument | null | undefined): boolean;
-function clipboardAddedMessageKey(added: number): string;
+function clipboardAddedMessageKey(added: number | null): string;
 function createExpiresErrorStateMatcher(isInvalid: () => boolean): {
     isErrorState: () => boolean;
 };
@@ -6445,7 +6445,7 @@ function userWorkspaceRootFromPath(nuxeoPath: string): string | null;
 function vocabularyParentRequired(directoryName: string, metadata?: DirectoryMetadata): boolean;
 function vocabularySupportsParent(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly Pick<ManagedDirectoryEntry, 'parent' | 'propertyKeys'>[]): boolean;
 function vocabularyTableColumns(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly ManagedDirectoryEntry[]): string[];
-function writeClipboardDocs(docs: ClipboardDoc[]): void;
+function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 ```
 
 ## @nuxeo/satori-platform/ui

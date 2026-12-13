@@ -850,6 +850,27 @@ describe('ViewerHostComponent', () => {
         expect(note()).toBe('“a.pdf” is already on the clipboard.');
       });
 
+      it('says the file could not be added when storage refuses it, and claims no addition', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        const changed = vi.fn();
+        window.addEventListener('clipboard-changed', changed);
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+        try {
+          await choose('app.headerActions.addToClipboard');
+        } finally {
+          vi.mocked(Storage.prototype.setItem).mockRestore();
+          window.removeEventListener('clipboard-changed', changed);
+        }
+        // Load-bearing: the failure is said, and no "Added" note or clipboard change claims otherwise.
+        expect(note()).toBe('“a.pdf” could not be added to the clipboard.');
+        expect(changed).not.toHaveBeenCalled();
+        expect(stored()).toEqual([]);
+      });
+
       it('is hidden for a trashed file, as in the Trash’s header', async () => {
         register();
         detail.getFullDocument.mockImplementation((uid: string) =>

@@ -7,6 +7,7 @@ import {
   clipboardAddedMessageKey,
   CLIPBOARD_STORAGE_KEY,
   readClipboardDocs,
+  writeClipboardDocs,
   type ClipboardDoc,
 } from './clipboard.utils';
 
@@ -119,9 +120,40 @@ describe('addClipboardDocs', () => {
     expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
   });
 
-  it('says how many were added, or that they were all there', () => {
+  it('says nothing was added, and tells no view, when storage refuses the write', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    try {
+      // Load-bearing: null, not the 1 that was meant to be added; and no change is announced.
+      expect(addClipboardDocs([{ uid: 'b', title: 'B' }])).toBeNull();
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
+  });
+
+  it('says whether the write was kept', () => {
+    expect(writeClipboardDocs([{ uid: 'a', title: 'A' }])).toBe(true);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    try {
+      expect(writeClipboardDocs([{ uid: 'b', title: 'B' }])).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('says how many were added, that they were all there, or that none could be', () => {
     expect(clipboardAddedMessageKey(0)).toBe('app.message.selected-items-are-already-in-clipboard');
     expect(clipboardAddedMessageKey(1)).toBe('common.count.added-to-clipboard-one');
     expect(clipboardAddedMessageKey(3)).toBe('common.count.added-to-clipboard-many');
+    expect(clipboardAddedMessageKey(null)).toBe('app.message.failed-to-add-clipboard-items');
   });
 });
