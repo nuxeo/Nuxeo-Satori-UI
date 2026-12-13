@@ -291,6 +291,14 @@ async function reachLastField(doc: Document): Promise<void> {
   });
   panel.scrollTop = panel.scrollHeight;
   const field = within(panel).getByRole('textbox', { name: 'Last field' });
+  // Scrolled to its end, the panel leaves the stage's room for the bar under its content, no more:
+  // a second reservation on top of it left a blank band over the bar.
+  const content = panel.querySelector(':scope > div') as HTMLElement;
+  const room = parseFloat(panel.style.getPropertyValue('--nxs-viewer-stage-block-end'));
+  await expect(room).toBeGreaterThan(0);
+  await expect(
+    Math.round(panel.getBoundingClientRect().bottom - content.getBoundingClientRect().bottom),
+  ).toBe(room);
   await waitFor(() => {
     const box = field.getBoundingClientRect();
     const hit = doc.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);

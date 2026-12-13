@@ -161,4 +161,33 @@ export class NxsViewerControlsComponent {
   protected resetZoom(field: HTMLInputElement): void {
     field.value = this.zoomText();
   }
+
+  /**
+   * In a bar too narrow for its controls, which scrolls sideways, scrolls the focused control's
+   * ring into view. The browser scrolls only when the control's own box is out of view, so a button
+   * that ends exactly at the bar's edge stayed put with its ring cut off, and a scroll margin is
+   * applied only when it does scroll.
+   */
+  protected keepRingInView(event: FocusEvent): void {
+    const bar = event.currentTarget;
+    const control = event.target;
+    if (!(bar instanceof HTMLElement) || !(control instanceof HTMLElement) || control === bar)
+      return;
+    if (bar.scrollWidth <= bar.clientWidth) return;
+    const style = getComputedStyle(control);
+    const ring =
+      (parseFloat(style.outlineWidth) || 0) + Math.max(0, parseFloat(style.outlineOffset) || 0);
+    if (ring <= 0) return;
+    const start = bar.getBoundingClientRect().left + bar.clientLeft;
+    const end = start + bar.clientWidth;
+    const box = control.getBoundingClientRect();
+    const shift =
+      box.left - ring < start
+        ? box.left - ring - start
+        : box.right + ring > end
+          ? box.right + ring - end
+          : 0;
+    // `scrollLeft` grows towards the right in a right-to-left bar too (from a negative start).
+    if (shift !== 0) bar.scrollLeft += shift;
+  }
 }

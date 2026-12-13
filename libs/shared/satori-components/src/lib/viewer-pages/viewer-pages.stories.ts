@@ -110,8 +110,10 @@ export const Rotated: Story = {
 };
 
 /**
- * With a `[nxsViewerPageThumbnail]` template the host draws each page. This stand-in, a page
- * number on lines, exists only in this story; a real host renders the page's own image.
+ * With a `[nxsViewerPageThumbnail]` template the host draws each page. This stand-in, a heading
+ * and lines, exists only in this story; a real host renders the page's own image. It holds no
+ * text: text in a thumbnail joins the button's visible label, which then no longer matches its
+ * name "Go to page N" (WCAG 2.5.3, found by the NXSAT-876 audit).
  */
 export const WithPageImages: Story = {
   render: (args) => ({
@@ -121,7 +123,7 @@ export const WithPageImages: Story = {
         <nxs-viewer-pages [pageCount]="pageCount" [page]="page" [selectedPages]="selectedPages">
           <ng-template nxsViewerPageThumbnail let-page>
             <span style="display: flex; flex-direction: column; gap: 6px; padding: 14px 10px; box-sizing: border-box">
-              <span style="font: var(--mat-sys-label-small)">Page {{ page }}</span>
+              <span data-stand-in-page style="block-size: 6px; inline-size: 50%; background: var(--mat-sys-on-surface-variant)"></span>
               <span style="block-size: 3px; background: var(--mat-sys-outline-variant)"></span>
               <span style="block-size: 3px; background: var(--mat-sys-outline-variant)"></span>
               <span style="block-size: 3px; inline-size: 70%; background: var(--mat-sys-outline-variant)"></span>
@@ -132,7 +134,8 @@ export const WithPageImages: Story = {
     `,
   }),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Page 6')).toBeInTheDocument();
+    // Every page drew the host's template, inside its thumbnail.
+    await expect(canvasElement.querySelectorAll('button [data-stand-in-page]')).toHaveLength(6);
   },
 };
 
@@ -183,7 +186,15 @@ export const KeyboardContract: Story = {
     const canvas = within(canvasElement);
     canvas.getByRole('button', { name: 'Go to page 1' }).focus();
     await userEvent.tab();
-    await expect(canvas.getByRole('button', { name: 'Go to page 2' })).toHaveFocus();
+    const second = canvas.getByRole('button', { name: 'Go to page 2' });
+    await expect(second).toHaveFocus();
+    // Tab scrolls a thumbnail only until its own edge shows: its scroll margin must leave room for
+    // the whole focus ring outside it, or the ring is cut off at the column's edge.
+    const style = getComputedStyle(second);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    await expect(ring).toBeGreaterThan(0);
+    await expect(parseFloat(style.scrollMarginTop)).toBeGreaterThanOrEqual(ring);
+    await expect(parseFloat(style.scrollMarginBottom)).toBeGreaterThanOrEqual(ring);
     await userEvent.keyboard('{Enter}');
     await expect(args.pageChange).toHaveBeenLastCalledWith(2);
     await userEvent.tab();

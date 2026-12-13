@@ -96,6 +96,9 @@ An `<img>` is scaled to fill the sheet and keeps its proportions:
   the prototype.
 - **Named thumbnails.** Each is a button named "Go to page N". The number under it is decoration,
   hidden from assistive technology.
+- **No text in a thumbnail.** A `[nxsViewerPageThumbnail]` template draws a picture of the page.
+  Text in it (a "Page 2" caption, say) joins the button's visible label, which then no longer
+  matches its name (WCAG 2.5.3, label in name).
 - **State.** A selected page is a pressed button (`aria-pressed`); the page on screen carries
   `aria-current`. On screen, the page on screen shows through the selection, which follows it until
   several pages are selected.

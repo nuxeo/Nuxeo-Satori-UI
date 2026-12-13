@@ -6,7 +6,23 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { NxsViewerComponent } from './viewer.component';
 import { NxsViewerLauncher, provideNxsViewerLauncher } from './viewer-launcher.service';
+
+/** A page hosting the real viewer as an app does: rendered while the launcher has a session. */
+@Component({
+  standalone: true,
+  imports: [NxsViewerComponent],
+  template: `
+    <button class="opener">Open</button>
+    @if (launcher.session()) {
+      <nxs-viewer (closed)="launcher.close($event)" />
+    }
+  `,
+})
+class ViewerPageComponent {
+  readonly launcher = inject(NxsViewerLauncher);
+}
 
 interface File {
   readonly id: string;
@@ -196,5 +212,31 @@ describe('NxsViewerLauncher', () => {
     launcher.open({ visibleFiles: [a], file: a });
     launcher.close();
     expect(() => launcher.close()).not.toThrow();
+  });
+
+  it('puts focus back only once the viewer is gone and the page behind is exposed again', async () => {
+    const fixture = TestBed.createComponent(ViewerPageComponent);
+    const page = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(page);
+    const opener = page.querySelector<HTMLButtonElement>('.opener') as HTMLButtonElement;
+    opener.focus();
+    launcher.open({ visibleFiles: [a], file: a });
+    await fixture.whenStable();
+    expect(page.querySelector('nxs-viewer')).not.toBeNull();
+    expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
+
+    // What the page looked like at the moment focus came back.
+    let seen: { hidden: boolean; viewer: boolean } | null = null;
+    opener.addEventListener('focus', () => {
+      seen = {
+        hidden: !!opener.closest('[aria-hidden="true"]'),
+        viewer: !!page.querySelector('nxs-viewer'),
+      };
+    });
+    launcher.close();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(opener);
+    expect(seen).toEqual({ hidden: false, viewer: false });
+    fixture.destroy();
   });
 });

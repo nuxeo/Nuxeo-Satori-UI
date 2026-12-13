@@ -16,6 +16,8 @@
   // The full-screen viewer covers the shell, the sticky selection bar (1200) and the profile flyout
   // (1250) included, and stays under the CDK overlay layer (1300, below) so that its tooltips, its
   // More menu and a property's select panel open over it. The library's 30 only clears its header.
+  // The token is only half of it: the screen's host must not sit inside a lower stacking context
+  // (a transformed or z-indexed ancestor), which would cap it there.
   --nxs-z-screen: 1280;
   // The guide's softer icon-button grey (decisions-and-gaps.md, "Deviations from Satori"). It lives here,
   // not in the component, because the published Storybook may not carry a raw Satori token.

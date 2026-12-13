@@ -115,7 +115,8 @@ const NXS_VIEWER_STAGE_BLOCK_END = { controls: '112px', bare: '24px' } as const;
  * note and the file area scrolled to its start. The Properties panel opens with the viewer; it and
  * browser full screen then stay as they were: both belong to the session, not to one file.
  *
- * Escape closes it unless something inside handled the key first, Left and Right step through the
+ * Escape closes it unless something handled the key first, inside the viewer or in an overlay
+ * opened from it (a tooltip, a menu: the first Escape closes only that), Left and Right step through the
  * files, and Tab stays inside. While it is open the page behind it is hidden from assistive
  * technology and inert, all but the overlay container, so a menu or select panel opened from it
  * stays available. Closing leaves the viewer's own full screen (never the host page's), waits
@@ -146,6 +147,7 @@ const NXS_VIEWER_STAGE_BLOCK_END = { controls: '112px', bare: '24px' } as const;
   host: {
     class: 'nxs-viewer',
     '(document:fullscreenchange)': 'syncFullscreen()',
+    '(document:keydown)': 'onDocumentKeydown($event)',
     '(window:resize)': 'measureCover()',
   },
 })
@@ -235,6 +237,8 @@ export class NxsViewerComponent {
    * The Properties panel, lying over the page below 900px, hides all of the file area or all of the
    * Pages column. Each is measured on its own: at 400px with the column open the panel hides the
    * file area but not the column. What it hides leaves the Tab order and the accessibility tree.
+   * Over part of a region, it can still hide single controls (a field at the right of a page):
+   * those leave on their own, in `coveredParts`, applied by `coverParts()`.
    */
   protected readonly canvasCovered = signal(false);
   protected readonly pagesCovered = signal(false);
@@ -393,7 +397,21 @@ export class NxsViewerComponent {
     // browser then drops focus to <body>, outside the viewer, where Escape and the arrows no longer
     // reach it. After every render, focus that fell out like that comes back to the screen. Focus
     // in an overlay outside the viewer (the title bar's More menu) is left where it is.
-    afterEveryRender(() => this.keepFocusInside());
+    // A render can add controls under the Properties panel (the stage loading the file), so while it
+    // shows what it hides is measured again.
+    afterEveryRender(() => {
+      this.keepFocusInside();
+      if (this.showProperties()) this.measureCover();
+    });
+    // Scrolling the Pages column moves its thumbnails under the panel and out again (the file area
+    // has its own handler, onStageScroll). Scroll does not bubble, so the viewer listens in the
+    // capture phase, once a frame.
+    const onScroll = () => {
+      if (!this.showProperties()) return;
+      cancelAnimationFrame(this.coverFrame);
+      this.coverFrame = requestAnimationFrame(() => this.measureCover());
+    };
+    this.host.nativeElement.addEventListener('scroll', onScroll, { capture: true, passive: true });
     // A new file, however `index` changed, or a new session: what belonged to the old one goes.
     effect(() => {
       this.file();
@@ -426,6 +444,7 @@ export class NxsViewerComponent {
       clearTimeout(this.noteTimer);
       cancelAnimationFrame(this.trackFrame);
       cancelAnimationFrame(this.coverFrame);
+      this.host.nativeElement.removeEventListener('scroll', onScroll, { capture: true });
       stageWatch?.();
       this.clearScroll();
       this.coverParts(new Set());
@@ -477,44 +496,59 @@ export class NxsViewerComponent {
   }
 
   /**
-   * What the Properties panel hides: all of the file area, all of the Pages column, either or both.
-   * What it hides is inert, and focus that was in it moves to the panel.
+   * What the Properties panel hides: all of the file area, all of the Pages column, either or both,
+   * and in a region it hides only part of, each control it lies wholly over. What it hides is
+   * inert, and focus that was in it moves to the panel.
    */
   protected measureCover(): void {
     const panel = this.propertiesPanel()?.nativeElement;
     const edges = panel ? panel.getBoundingClientRect() : null;
+    const canvas = this.canvas().nativeElement;
+    const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
+    // A region the panel does not reach has nothing under it, so its controls are not measured:
+    // this runs after every render while the panel shows, and a long PDF has a thumbnail per page.
+    const reached = (element: HTMLElement | undefined): DOMRect | null => {
+      if (!edges || !element) return null;
+      const box = element.getBoundingClientRect();
+      const overlaps =
+        edges.left < box.right &&
+        edges.right > box.left &&
+        edges.top < box.bottom &&
+        edges.bottom > box.top;
+      return overlaps ? box : null;
+    };
+    const canvasBox = reached(canvas);
+    const pagesBox = reached(pages);
     // Hidden when the panel covers all of it, or every control in it: at 375px a 7px strip of the
     // Pages column shows, but not one thumbnail button.
-    const hides = (element: HTMLElement | undefined) =>
+    const hides = (element: HTMLElement | undefined, box: DOMRect | null) =>
       !!edges &&
       !!element &&
+      !!box &&
       nxsViewerHidesReachable(
         edges,
-        element.getBoundingClientRect(),
+        box,
         [...element.querySelectorAll<HTMLElement>(FOCUSABLE)].map((part) =>
           part.getBoundingClientRect(),
         ),
       );
-    const canvas = this.canvas().nativeElement;
-    const pages: HTMLElement | undefined = this.pagesColumn()?.nativeElement;
-    const canvasCovered = hides(canvas);
-    const pagesCovered = hides(pages);
+    const canvasCovered = hides(canvas, canvasBox);
+    const pagesCovered = hides(pages, pagesBox);
     // Partly covered, the part that shows stays usable, but each control under the panel leaves
     // the Tab order and the accessibility tree on its own.
     const parts = new Set<HTMLElement>();
-    for (const [container, whole] of [
-      [canvas, canvasCovered],
-      [pages, pagesCovered],
+    for (const [container, box, whole] of [
+      [canvas, canvasBox, canvasCovered],
+      [pages, pagesBox, pagesCovered],
     ] as const) {
-      if (!edges || !container || whole) continue;
-      const box = container.getBoundingClientRect();
+      if (!edges || !container || !box || whole) continue;
       for (const part of container.querySelectorAll<HTMLElement>(FOCUSABLE)) {
         if (nxsViewerHidesPart(edges, box, part.getBoundingClientRect())) parts.add(part);
       }
     }
     this.coverParts(parts);
     const active = this.document.activeElement;
-    const wasHidden =
+    const hidden =
       active instanceof Node &&
       !panel?.contains(active) &&
       ((canvasCovered && !this.canvasCovered() && canvas.contains(active)) ||
@@ -522,7 +556,7 @@ export class NxsViewerComponent {
         [...parts].some((part) => part.contains(active)));
     this.canvasCovered.set(canvasCovered);
     this.pagesCovered.set(pagesCovered);
-    if (wasHidden) panel?.focus();
+    if (hidden) panel?.focus();
   }
 
   /**
@@ -586,11 +620,34 @@ export class NxsViewerComponent {
     this.fullscreen.set(this.ownsFullscreen());
   }
 
+  /** Left and Right step through the files. Escape is left to `onDocumentKeydown`. */
   protected onKeydown(event: KeyboardEvent): void {
+    const action = this.keyAction(event);
+    if (!action || action === 'close') return;
+    event.preventDefault();
+    this.step(action === 'previous' ? -1 : 1);
+  }
+
+  /**
+   * Escape closes the viewer once it reaches the document. An overlay opened from the viewer (a
+   * controls bar tooltip) handles Escape on `<body>`, after the viewer's own section but before the
+   * document, and stops or marks it there; closing in the section would close the viewer as well as
+   * the tooltip on the first press.
+   */
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    const target = event.target;
+    if (!(target instanceof Node) || !this.screen().nativeElement.contains(target)) return;
+    if (this.keyAction(event) !== 'close') return;
+    event.preventDefault();
+    this.close();
+  }
+
+  private keyAction(event: KeyboardEvent): ReturnType<typeof nxsViewerKeyAction> {
     // Escape or an arrow while an input method composes text belongs to the composition.
-    if (event.isComposing) return;
+    if (event.isComposing) return null;
     const canvas = this.canvas().nativeElement;
-    const action = nxsViewerKeyAction(event, {
+    return nxsViewerKeyAction(event, {
       editing: this.editing(),
       fullscreen: !!this.document.fullscreenElement,
       pansSideways:
@@ -598,10 +655,6 @@ export class NxsViewerComponent {
         canvas.contains(event.target) &&
         canvas.scrollWidth > canvas.clientWidth,
     });
-    if (!action) return;
-    event.preventDefault();
-    if (action === 'close') this.close();
-    else this.step(action === 'previous' ? -1 : 1);
   }
 
   /**
