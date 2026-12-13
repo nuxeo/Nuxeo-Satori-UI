@@ -2242,7 +2242,10 @@ With one document in focus, Move, Copy and Delete act on that document, and Favo
 Notify Me flip the state its context's flags carry, rather than Browse's target's. A handler should
 report what it did through `DocumentChanges` (`updated` or `removed`), so the viewer reads the file
 again (a new name, lock or favourite shows at once) or drops it and shows the next file, the
-previous at the end, or closes on the last. A navigation to another page closes the viewer, so
+previous at the end, or closes on the last. The file that takes a removed file's place starts at
+page 1, 100% and upright; when a file before the one on screen is removed, the file on screen keeps
+its page, zoom and rotations (the viewer tells files apart by uid, `nxs-viewer`'s `fileKey`, not
+by position). A navigation to another page closes the viewer, so
 Start Process, Manage Versions and a document's Permissions land on the document page.
 
 **Groups and dividers (NXSAT-880).** The action bar draws a divider between two neighbouring

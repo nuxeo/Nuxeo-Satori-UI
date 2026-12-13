@@ -38,6 +38,7 @@ import {
         [(propertiesOpen)]="propertiesOpen"
         [label]="label()"
         [sessionId]="sessionId()"
+        [fileKey]="fileKey()"
         (closed)="closes = closes + 1; lastClosed = $event"
       >
         <ng-template nxsViewerTitleBar let-bar>
@@ -99,6 +100,7 @@ class HostComponent {
   readonly withThumbnail = signal(false);
   readonly withProperties = signal(true);
   readonly sessionId = signal<number | null>(null);
+  readonly fileKey = signal<string | null>(null);
   /** The pages the stage has drawn; all of them when `null`. */
   readonly drawn = signal<number[] | null>(null);
   closes = 0;
@@ -1107,6 +1109,82 @@ describe('NxsViewerComponent', () => {
     expect(stage().dataset['page']).toBe('1');
     expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
     expect(q('nxs-viewer-pages')).toBeNull();
+  });
+
+  describe('with a fileKey', () => {
+    /** Zooms, turns page 1, opens the Pages column and goes to page 2 of the file on screen. */
+    async function changeTheView(): Promise<void> {
+      controlsButton('Page thumbnails').click();
+      controlsButton('Zoom in').click();
+      controlsButton('Rotate this page').click();
+      controlsButton('Next page').click();
+      await render();
+      expect(stage().dataset['zoom']).toBe('125');
+      expect(stage().dataset['page']).toBe('2');
+    }
+
+    it('starts the next file again when the file on screen is removed and it takes the index', async () => {
+      // Files a, b, c with b on screen; b is deleted, so c moves up to index 1.
+      host.index.set(1);
+      host.fileKey.set('b');
+      await render();
+      await changeTheView();
+      const canvas = stubCanvas({ scrollTop: 700 });
+      host.count.set(2);
+      host.fileKey.set('c');
+      await render();
+      expect(host.index()).toBe(1);
+      expect(stage().dataset['zoom']).toBe('100');
+      expect(stage().dataset['page']).toBe('1');
+      expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
+      expect(q('nxs-viewer-pages')).toBeNull();
+      expect(canvas.scrollTop).toBe(0);
+    });
+
+    it('keeps the view of the file on screen when an earlier file is removed', async () => {
+      // Files a, b, c with b on screen; a is deleted, so b moves down to index 0.
+      host.index.set(1);
+      host.fileKey.set('b');
+      await render();
+      await changeTheView();
+      host.count.set(2);
+      host.index.set(0);
+      await render();
+      expect(stage().dataset['zoom']).toBe('125');
+      expect(stage().dataset['page']).toBe('2');
+      expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('90');
+      expect(q('nxs-viewer-pages')).not.toBeNull();
+    });
+
+    it('still starts the file again for a new session with the same key', async () => {
+      host.sessionId.set(1);
+      host.fileKey.set('b');
+      await render();
+      await changeTheView();
+      host.sessionId.set(2);
+      await render();
+      expect(stage().dataset['zoom']).toBe('100');
+      expect(stage().dataset['page']).toBe('1');
+    });
+  });
+
+  it('without a fileKey, a new index is a new file and the same index is the same file', async () => {
+    host.index.set(1);
+    await render();
+    controlsButton('Zoom in').click();
+    controlsButton('Rotate this page').click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('125');
+    // The file on screen removed with nothing to tell the viewer: same index, so the view stays.
+    host.count.set(2);
+    await render();
+    expect(stage().dataset['zoom']).toBe('125');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('90');
+    // An earlier file removed: a new index, so it starts again.
+    host.index.set(0);
+    await render();
+    expect(stage().dataset['zoom']).toBe('100');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
   });
 
   it('keeps page 1 after a new file, until the user scrolls', async () => {

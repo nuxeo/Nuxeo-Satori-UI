@@ -1034,16 +1034,33 @@ describe('ViewerHostComponent', () => {
       expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('c.pdf');
       expect(viewerOf().count()).toBe(2);
       expect(stage()?.document().uid).toBe('c');
+      // At the same index as b: only the key tells the viewer it is a new file, to start again.
+      expect(viewerOf().index()).toBe(1);
+      expect(viewerOf().fileKey()).toBe('c');
 
       await choose('app.headerActions.delete');
       // c was the last: a, before it, is on screen.
       expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
       expect(viewerOf().count()).toBe(1);
+      expect(viewerOf().fileKey()).toBe('a');
 
       await choose('app.headerActions.delete');
       expect(close).toHaveBeenCalledWith(launcher.session()?.id ?? expect.anything());
       await settle();
       expect(viewer()).toBeNull();
+    });
+
+    it('keeps the file on screen, and its key, when a file before it is removed', async () => {
+      const changes = TestBed.inject(DocumentChanges);
+      const files = [file('a'), file('b'), file('c')];
+      await open(files, files[1]);
+      expect(viewerOf().fileKey()).toBe('b');
+      changes.removed('a');
+      await settle();
+      // b moves down to index 0; the same key tells the viewer to keep its zoom and rotations.
+      expect(viewerOf().index()).toBe(0);
+      expect(viewerOf().fileKey()).toBe('b');
+      expect(stage()?.document().uid).toBe('b');
     });
 
     it('ignores the removal of a file it is not showing among its own', async () => {

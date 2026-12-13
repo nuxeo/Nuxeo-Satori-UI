@@ -4,6 +4,7 @@
     [count]="files().length"
     [(index)]="index"
     [sessionId]="open.id"
+    [fileKey]="current()?.uid ?? null"
     [paged]="paged()"
     [pageCount]="pageCount()"
     [zoomable]="zoomable()"

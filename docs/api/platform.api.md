@@ -3911,6 +3911,7 @@ class NxsViewerComponent {
     readonly propertiesOpen: import("@angular/core").ModelSignal<boolean>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly sessionId: import("@angular/core").InputSignal<string | number | null>;
+    readonly fileKey: import("@angular/core").InputSignal<string | number | null>;
     readonly closed: import("@angular/core").OutputEmitterRef<string | number | null>;
     protected readonly titleBar: import("@angular/core").Signal<NxsViewerTitleBarDirective | undefined>;
     protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
@@ -3992,6 +3993,11 @@ class NxsViewerComponent {
     };
     "sessionId": {
     "alias": "sessionId";
+    "required": false;
+    "isSignal": true;
+    };
+    "fileKey": {
+    "alias": "fileKey";
     "required": false;
     "isSignal": true;
     };
