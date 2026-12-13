@@ -1096,6 +1096,49 @@ describe('CollectionDetailComponent', () => {
       expect(component.clipboardDocs().length).toBe(0);
     });
 
+    describe('when storage refuses the write', () => {
+      let setItem: { mockRestore(): void } | undefined;
+      let changed: ReturnType<typeof vi.fn>;
+      beforeEach(() => {
+        component.collection.set(mockCollection);
+        component['collectionUid'] = 'collection-1';
+        toast.show.mockClear();
+        toast.error.mockClear();
+        changed = vi.fn();
+        window.addEventListener('clipboard-changed', changed);
+        setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+      });
+      afterEach(() => {
+        setItem?.mockRestore();
+        window.removeEventListener('clipboard-changed', changed);
+      });
+
+      it('says the collection was not added, and tells no view of a change', () => {
+        component.clipboardDocs.set([]);
+
+        component.toggleClipboard();
+
+        // Load-bearing: not "Added to clipboard" for a collection that was not kept.
+        expect(toast.error).toHaveBeenCalledWith('Failed to add items to clipboard.');
+        expect(toast.show).not.toHaveBeenCalled();
+        expect(component.clipboardDocs()).toEqual([]);
+        expect(changed).not.toHaveBeenCalled();
+      });
+
+      it('says the collection was not removed, and keeps it on the clipboard', () => {
+        component.clipboardDocs.set([{ uid: 'collection-1', title: 'Test' }]);
+
+        component.toggleClipboard();
+
+        expect(toast.error).toHaveBeenCalledWith('Failed to remove items from clipboard.');
+        expect(toast.show).not.toHaveBeenCalled();
+        expect(component.clipboardDocs()).toEqual([{ uid: 'collection-1', title: 'Test' }]);
+        expect(changed).not.toHaveBeenCalled();
+      });
+    });
+
     it('should do nothing when no collection', () => {
       component.collection.set(null);
       const initialDocs = component.clipboardDocs();

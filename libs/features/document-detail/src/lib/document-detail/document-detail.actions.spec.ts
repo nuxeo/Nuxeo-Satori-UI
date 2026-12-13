@@ -885,6 +885,49 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]')).toEqual([]);
     });
 
+    describe('when storage refuses the write', () => {
+      let setItem: { mockRestore(): void } | undefined;
+      const refuse = () => {
+        setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+      };
+      afterEach(() => setItem?.mockRestore());
+
+      it('says the document was not added, and tells no view of a change', async () => {
+        await build(doc({ title: 'Clip me' }));
+        const changed = vi.fn();
+        window.addEventListener('clipboard-changed', changed);
+        refuse();
+
+        component.toggleClipboard();
+        window.removeEventListener('clipboard-changed', changed);
+
+        // Load-bearing: not "Added to clipboard" for a document that was not kept.
+        expect(toast.error).toHaveBeenCalledWith('Failed to add items to clipboard.');
+        expect(toast.show).not.toHaveBeenCalledWith('Added to clipboard');
+        expect(component.isInClipboard()).toBe(false);
+        expect(changed).not.toHaveBeenCalled();
+      });
+
+      it('says the document was not removed, and keeps it on the clipboard', async () => {
+        await build();
+        component.toggleClipboard();
+        toast.show.mockClear();
+        const changed = vi.fn();
+        window.addEventListener('clipboard-changed', changed);
+        refuse();
+
+        component.toggleClipboard();
+        window.removeEventListener('clipboard-changed', changed);
+
+        expect(toast.error).toHaveBeenCalledWith('Failed to remove items from clipboard.');
+        expect(toast.show).not.toHaveBeenCalled();
+        expect(component.isInClipboard()).toBe(true);
+        expect(changed).not.toHaveBeenCalled();
+      });
+    });
+
     it('does nothing when there is no document on screen', async () => {
       mockDetailService.getFullDocument.mockReturnValue(throwError(() => new Error('403')));
       fixture = TestBed.createComponent(DocumentDetailComponent);

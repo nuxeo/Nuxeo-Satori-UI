@@ -909,15 +909,28 @@ export class NavDrawerComponent {
   }
 
   removeFromClipboard(doc: ClipboardDoc): void {
-    const updated = this.clipboardDocs().filter((d) => d.uid !== doc.uid);
-    this.clipboardDocs.set(updated);
-    writeClipboardDocs(updated);
-    window.dispatchEvent(new Event('clipboard-changed'));
+    this.storeClipboard(this.clipboardDocs().filter((d) => d.uid !== doc.uid));
   }
 
   clearClipboard(): void {
-    this.clipboardDocs.set([]);
-    writeClipboardDocs([]);
+    this.storeClipboard([]);
+  }
+
+  /**
+   * Stores the clipboard, then shows it and tells its other views. Storage can refuse the write
+   * (full, or blocked by privacy settings): the clipboard then stays as it was, on screen too, and
+   * the drawer says so instead.
+   */
+  private storeClipboard(updated: ClipboardDoc[]): void {
+    if (!writeClipboardDocs(updated)) {
+      this.snackBar.open(
+        this.translate.instant('app.message.failed-to-remove-clipboard-items'),
+        this.translate.instant('common.dismiss'),
+        { duration: 4000 },
+      );
+      return;
+    }
+    this.clipboardDocs.set(updated);
     window.dispatchEvent(new Event('clipboard-changed'));
   }
 

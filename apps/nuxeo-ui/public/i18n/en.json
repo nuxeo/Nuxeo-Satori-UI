@@ -495,6 +495,7 @@
       "failed-to-load-recently-viewed-documents": "Failed to load recently viewed documents.",
       "failed-to-load-workspace-folders": "Failed to load workspace folders.",
       "failed-to-move-clipboard-items": "Failed to move clipboard items.",
+      "failed-to-remove-clipboard-items": "Failed to remove items from clipboard.",
       "opening-publish-dialog-for-the-first-selected": "Opening publish dialog for the first selected item.",
       "not-collectable": "None of the selected items can be added to a collection.",
       "select-a-file-first": "Select a file first, then choose Add to collection.",
