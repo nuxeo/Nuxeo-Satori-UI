@@ -306,6 +306,27 @@ describe('ViewerPrint', () => {
     expect(aborted).toBe(true);
   });
 
+  it('forgets a print cancelled while its picture is fetched, so the service keeps no viewer', () => {
+    // The aborted request never settles, so only the cancel can let go of the job, and of the
+    // `stillWanted` closure, which holds the viewer that asked.
+    detail.fetchBlobByXpath.mockReturnValue(new Observable<Blob>(() => undefined));
+    const subscription = printer.print(picture, pictureLayout, () => true).subscribe();
+    const held = () => (printer as unknown as { preparing: unknown }).preparing;
+    expect(held()).not.toBeNull();
+    subscription.unsubscribe();
+    expect(held()).toBeNull();
+  });
+
+  it('prints a picture served with no type, as the stage shows it', async () => {
+    for (const type of ['', 'application/octet-stream', 'binary/octet-stream']) {
+      detail.fetchBlobByXpath.mockReturnValue(of(new Blob(['jpg'], { type })));
+      await firstValueFrom(printer.print(picture, pictureLayout));
+      window.dispatchEvent(new Event('afterprint'));
+    }
+    expect(window.print).toHaveBeenCalledTimes(3);
+    expect(printed.map((sheet) => sheet.sheets)).toEqual([1, 1, 1]);
+  });
+
   it('cancels the page being drawn when the print is cancelled, and encodes nothing after', async () => {
     let finish: (canvas: HTMLCanvasElement) => void = () => undefined;
     const cancel = vi.fn();

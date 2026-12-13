@@ -10,6 +10,23 @@ import { mediaTypeEssence, type NuxeoDocument } from '@nuxeo/satori-platform/nux
  */
 export type ViewerFileKind = 'pdf' | 'office' | 'picture' | 'video' | 'none';
 
+/** What a server sends for bytes it gives no type: they say nothing against the file's kind. */
+const UNTYPED_MEDIA: ReadonlySet<string> = new Set([
+  '',
+  'application/octet-stream',
+  'binary/octet-stream',
+]);
+
+/**
+ * Whether bytes served as `type` may be shown, or printed, as a picture or video the document is
+ * already known as: served as that kind, or served with no type. The `img` and the player decode by
+ * the bytes, so untyped bytes that are not one fail to decode; any other explicit type is refused.
+ */
+export function viewerServedAs(type: string, kind: 'picture' | 'video'): boolean {
+  const essence = mediaTypeEssence(type);
+  return essence.startsWith(kind === 'picture' ? 'image/' : 'video/') || UNTYPED_MEDIA.has(essence);
+}
+
 /**
  * The Office and office-like types the `pdf` rendition converts (LibreOffice's `any2pdf`): Word,
  * Excel, PowerPoint, OpenDocument and RTF. Plain text, CSV and HTML convert too, but they are not
