@@ -166,6 +166,56 @@ describe('ViewerPrint', () => {
     expect(revoked).toEqual(created);
   });
 
+  it('leaves a print handed to the browser alone until it is let go: a second Print meanwhile prints nothing', async () => {
+    // A browser whose print() returns before its dialog closes, saying nothing yet (headless
+    // WebKit 27.2 measured: print() returned, and no afterprint within 500 ms).
+    const { pdf } = openedPdf(1);
+    await firstValueFrom(printer.print(doc(), pdfLayout(pdf)));
+    const first = [...created];
+    expect(window.print).toHaveBeenCalledTimes(1);
+
+    const emitted = vi.fn();
+    await new Promise<void>((resolve, reject) =>
+      printer.print(doc(), pdfLayout(openedPdf(1).pdf)).subscribe({
+        next: emitted,
+        complete: resolve,
+        error: reject,
+      }),
+    );
+    // Load-bearing: the first print's sheets and URLs are still there for its dialog, and the
+    // second press did not ask the browser to print over it.
+    expect(emitted).not.toHaveBeenCalled();
+    expect(window.print).toHaveBeenCalledTimes(1);
+    expect(sheetsLeft()).toBe(1);
+    expect(revoked).toEqual([]);
+    expect(document.querySelector<HTMLImageElement>(`.${VIEWER_PRINT_CLASS} img`)?.src).toBe(
+      first[0],
+    );
+
+    // Once the browser says it is done, Print prints again.
+    window.dispatchEvent(new Event('afterprint'));
+    expect(revoked).toEqual(first);
+    await firstValueFrom(printer.print(doc(), pdfLayout(openedPdf(1).pdf)));
+    expect(window.print).toHaveBeenCalledTimes(2);
+  });
+
+  it('replaces a print still being prepared when Print is pressed again', async () => {
+    let finish: (canvas: HTMLCanvasElement) => void = () => undefined;
+    const { pdf, draw } = openedPdf(1);
+    draw.mockImplementationOnce(() => ({
+      done: new Promise<HTMLCanvasElement>((resolve) => (finish = resolve)),
+      cancel: () => undefined,
+    }));
+    const superseded = vi.fn();
+    printer.print(doc(), pdfLayout(pdf)).subscribe({ next: superseded });
+    await firstValueFrom(printer.print(doc(), pdfLayout(openedPdf(1).pdf)));
+    finish(document.createElement('canvas'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(superseded).not.toHaveBeenCalled();
+    expect(window.print).toHaveBeenCalledTimes(1);
+    expect(sheetsLeft()).toBe(1);
+  });
+
   it('prints the picture alone, the view the stage shows, fitted on one sheet, landscape when wide', async () => {
     await firstValueFrom(printer.print(picture, pictureLayout));
     // FullHD before Small, through the authenticated client, as the stage fetches it.

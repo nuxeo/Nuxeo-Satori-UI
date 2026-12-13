@@ -221,14 +221,23 @@ function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
  *
  * Afterwards, on `afterprint` or after {@link VIEWER_PRINT_CLEANUP_MS}, the sheets are removed and
  * every object URL made for them revoked. They are also let go when the print is cancelled
- * (unsubscribed) or fails before the print dialog, and when another print starts.
+ * (unsubscribed) or fails before the print dialog, and when another print starts while it is still
+ * being prepared. Once the browser has been asked to print, the sheets are its dialog's until then:
+ * a Print pressed meanwhile prints nothing (see {@link ViewerPrint.print}).
  */
 @Injectable({ providedIn: 'root' })
 export class ViewerPrint {
   private readonly document = inject(DOCUMENT);
   private readonly detail = inject(DocumentDetailService);
-  /** The print whose sheets are still in the page, if any. */
-  private pending: ViewerPrintJob | null = null;
+  /** The print being prepared, if any: another print replaces it. */
+  private preparing: ViewerPrintJob | null = null;
+  /**
+   * The print the browser has been asked for and not let go yet, if any: its dialog may still be
+   * open and reading its sheets. A browser whose `print()` returns before its dialog closes keeps
+   * it here until `afterprint` or the timeout — measured, headless WebKit 27.2 returns at once and
+   * fires no `afterprint` — while Chromium's blocking `print()` has let it go before returning.
+   */
+  private submitted: ViewerPrintJob | null = null;
 
   /**
    * Prints `doc` as the stage shows it (`layout`, its last `layoutChange`). Emits once the browser
@@ -239,6 +248,12 @@ export class ViewerPrint {
    * browser would be asked to print: when it says no (the user has moved on, and the caller has not
    * unsubscribed yet), nothing is printed, the sheets are let go and the print completes without
    * emitting.
+   *
+   * While an earlier print is with the browser ({@link submitted}), this one prints nothing and
+   * completes without emitting: tearing that print's sheets down, or adding a second set beside
+   * them, could change what its dialog prints. Ignored rather than queued, because a queued print
+   * would open its dialog whenever the first is let go — up to a minute later, after the user may
+   * have moved to another file — and the user who wants it can press Print again then.
    */
   print(
     doc: NuxeoDocument,
@@ -246,12 +261,17 @@ export class ViewerPrint {
     stillWanted: () => boolean = () => true,
   ): Observable<void> {
     return new Observable<void>((subscriber) => {
-      this.pending?.dispose();
+      if (this.submitted) {
+        subscriber.complete();
+        return;
+      }
+      this.preparing?.dispose();
       const job = new ViewerPrintJob(this.document, stillWanted);
-      this.pending = job;
+      this.preparing = job;
       let printing = false;
       this.prepare(job, doc, layout).then(
         () => {
+          if (this.preparing === job) this.preparing = null;
           if (job.abandoned()) {
             subscriber.complete();
             return;
@@ -262,6 +282,7 @@ export class ViewerPrint {
           subscriber.complete();
         },
         (error: unknown) => {
+          if (this.preparing === job) this.preparing = null;
           job.dispose();
           subscriber.error(error);
         },
@@ -340,8 +361,9 @@ export class ViewerPrint {
       view.removeEventListener('afterprint', release);
       if (timer !== undefined) clearTimeout(timer);
       job.dispose();
-      if (this.pending === job) this.pending = null;
+      if (this.submitted === job) this.submitted = null;
     };
+    this.submitted = job;
     view.addEventListener('afterprint', release);
     try {
       view.print();
