@@ -150,9 +150,17 @@ export class ViewerPdf implements ViewerFilePdf {
    * Draws `page` on a new canvas, `scale` times its 100% size, turned `rotation` degrees clockwise
    * on top of the PDF's own turn, at `outputScale` device pixels per CSS pixel (lowered so the
    * canvas stays under {@link VIEWER_PDF_MAX_CANVAS_PIXELS}). `done` is the canvas, or `null` when
-   * cancelled, the page does not exist or the document is closed.
+   * cancelled, the page does not exist or the document is closed. `intent` is pdf.js's: `print`
+   * draws what the PDF marks for printing (an annotation's print appearance, say), as pdf.js's own
+   * viewer prints.
    */
-  draw(page: number, scale: number, rotation: number, outputScale: number): ViewerPdfDrawing {
+  draw(
+    page: number,
+    scale: number,
+    rotation: number,
+    outputScale: number,
+    intent: 'display' | 'print' = 'display',
+  ): ViewerPdfDrawing {
     const proxy = this.pages[page - 1];
     if (!proxy || this.destroyed) return { done: Promise.resolve(null), cancel: () => undefined };
     const turn = turnOf(proxy, rotation);
@@ -169,7 +177,7 @@ export class ViewerPdf implements ViewerFilePdf {
     // Floored, so the cap holds, past floating-point noise: 612 x 80/816 x 96/72 is 79.99999.
     canvas.width = Math.max(1, Math.floor(viewport.width + 1e-6));
     canvas.height = Math.max(1, Math.floor(viewport.height + 1e-6));
-    const task = proxy.render({ canvas, viewport });
+    const task = proxy.render({ canvas, viewport, intent });
     return {
       done: task.promise.then(
         () => canvas,

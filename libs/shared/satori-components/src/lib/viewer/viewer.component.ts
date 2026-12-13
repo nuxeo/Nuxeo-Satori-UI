@@ -186,6 +186,15 @@ export class NxsViewerComponent {
    * same (two citation previews, both at index 0).
    */
   readonly sessionId = input<number | string | null>(null);
+  /**
+   * The file on screen's own identity, such as its document's uid. Optional; when given, it is
+   * what tells one file from another, not `index`: a new key starts the file's view again (page,
+   * zoom, rotations, selected pages, the Pages column, scroll) even at the same index, as when the
+   * file on screen is removed and the next one takes its place, while an index change with the
+   * same key (a file before it removed) keeps them. A new `sessionId` starts it again either way.
+   * Left `null`, a new index is a new file, as before.
+   */
+  readonly fileKey = input<string | number | null>(null);
 
   /**
    * The viewer asks to close: Close preview or Escape. The host removes it and restores focus.
@@ -207,10 +216,22 @@ export class NxsViewerComponent {
   private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
   private readonly pagesColumn = viewChild('pagesColumn', { read: ElementRef });
 
-  /** The file on screen: a new index, or a new session at the same index, is a new file. */
-  private readonly file = computed(() => ({ index: this.index(), session: this.sessionId() }), {
-    equal: (a, b) => a.index === b.index && a.session === b.session,
-  });
+  /**
+   * The file on screen: a new session is a new file, and so is a new `fileKey` when the host gives
+   * one, else a new index.
+   */
+  private readonly file = computed(
+    () => {
+      const key = this.fileKey();
+      return {
+        session: this.sessionId(),
+        key,
+        // With a key, the index is not the file's identity: it shifts when an earlier file goes.
+        index: key === null ? this.index() : null,
+      };
+    },
+    { equal: (a, b) => a.session === b.session && a.key === b.key && a.index === b.index },
+  );
 
   /** Each of these starts again whenever the file changes. */
   protected readonly page = linkedSignal({ source: this.file, computation: () => 1 });

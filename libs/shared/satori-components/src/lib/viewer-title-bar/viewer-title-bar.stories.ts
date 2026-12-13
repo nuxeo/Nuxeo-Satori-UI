@@ -4,6 +4,32 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import type { NxsToolbarAction } from '../document-toolbar/document-toolbar.component';
 import { NxsViewerTitleBarComponent } from './viewer-title-bar.component';
 
+/** The header menu's entries in the viewer, as `lib-viewer-host` passes them (NXSAT-872). */
+const MORE_ACTIONS: readonly NxsToolbarAction[] = [
+  ['startProcess', 'Start Process', 'processes', 'work'],
+  ['favorite', 'Favourite', 'star', 'work'],
+  ['edit', 'Edit', 'pencil', 'work'],
+  ['rename', 'Rename', 'note_edit', 'work'],
+  ['lock', 'Lock', 'unlocked', 'work'],
+  ['addToClipboard', 'Add to Clipboard', 'content_paste', 'organise'],
+  ['move', 'Move', 'folder_shortcut', 'organise'],
+  ['copy', 'Copy', 'copy', 'organise'],
+  ['delete', 'Delete', 'trash', 'organise'],
+  ['information', 'Information', 'info', 'manage'],
+  ['manageVersions', 'Manage Versions', 'restore', 'manage'],
+  ['permissions', 'Permissions', 'users', 'manage'],
+  ['share', 'Share', 'share', 'manage'],
+  ['export', 'Export', 'file_export', 'manage'],
+  ['subscribe', 'Notify Me', 'bell', 'manage'],
+].map(([id, label, icon, group]) => ({
+  id: `app.headerActions.${id}`,
+  label,
+  icon,
+  overflow: true,
+  group: `header.${group}`,
+  ...(id === 'favorite' || id === 'subscribe' ? { pressed: id === 'favorite' } : {}),
+}));
+
 /**
  * The viewer's actions as a host resolves them, in the prototype's order: Full screen, Copy link,
  * Download and Print, Properties, then the More actions menu. The groups draw the two dividers.
@@ -34,23 +60,10 @@ function viewerActions({
       group: 'panel',
       pressed: propertiesOpen,
     },
-    {
-      id: 'app.toolbar.addToFavorites',
-      label: 'Add to Favorites',
-      icon: 'star',
-      overflow: true,
-      group: 'follow',
-    },
-    {
-      id: 'app.toolbar.subscribe',
-      label: 'Notify Me',
-      icon: 'bell',
-      overflow: true,
-      group: 'follow',
-    },
-    { id: 'app.toolbar.share', label: 'Share', icon: 'share', overflow: true, group: 'share' },
-    { id: 'app.toolbar.lock', label: 'Lock', icon: 'unlocked', overflow: true, group: 'edit' },
-    { id: 'app.toolbar.delete', label: 'Delete', icon: 'trash', overflow: true, group: 'remove' },
+    // The More actions menu: the page header's menu for the file (NXSAT-868) without Download,
+    // Copy link, Preview and Add to collection, in its order and groups, as the viewer host
+    // resolves it from the `headerActions` slot.
+    ...MORE_ACTIONS,
   ];
 }
 
@@ -243,6 +256,40 @@ export const PropertiesOpen: Story = {
     await userEvent.click(properties);
     await expect(args.selected).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'viewer.properties', pressed: true }),
+    );
+  },
+};
+
+/**
+ * More actions: the page header's menu for the file, without what the bar has its own button for.
+ * Favourite and Notify Me are toggles, so they are checkbox items; the groups draw the dividers.
+ */
+export const MoreActionsMenu: Story = {
+  name: 'More actions menu',
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    const menu = await within(document.body).findByRole('menu');
+    await waitFor(() =>
+      expect(within(menu).getByRole('menuitem', { name: 'Rename' })).toBeVisible(),
+    );
+    const items = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')].map(
+      (item) => item.getAttribute('data-action-id'),
+    );
+    await expect(items).toEqual(MORE_ACTIONS.map((action) => action.id));
+    await expect(items).not.toContain('viewer.download');
+    await expect(within(menu).getByRole('menuitemcheckbox', { name: /Favourite/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // work | organise | manage: two dividers.
+    await expect(menu.querySelectorAll('mat-divider')).toHaveLength(2);
+    // The menu animates open and takes no pointer until it has.
+    const rename = within(menu).getByRole('menuitem', { name: 'Rename' });
+    await waitFor(() => expect(getComputedStyle(rename).pointerEvents).not.toBe('none'));
+    await userEvent.click(rename);
+    await expect(args.selected).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'app.headerActions.rename' }),
     );
   },
 };

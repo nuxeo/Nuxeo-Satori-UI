@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NuxeoDocument } from '../models/document.model';
 import {
+  addClipboardDocs,
   canPasteClipboard,
+  clipboardAddedMessageKey,
   CLIPBOARD_STORAGE_KEY,
   readClipboardDocs,
+  writeClipboardDocs,
   type ClipboardDoc,
 } from './clipboard.utils';
 
@@ -83,5 +86,74 @@ describe('canPasteClipboard', () => {
   it('allows items without type for backward compatibility', () => {
     const legacy: ClipboardDoc[] = [{ uid: 'a', title: 'Doc A' }];
     expect(canPasteClipboard(legacy, folderWithSubtypes(['Folder']))).toBe(true);
+  });
+});
+
+describe('addClipboardDocs', () => {
+  afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+
+  it('adds what is not there yet, once each, after what is, and tells the clipboard views', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    try {
+      expect(
+        addClipboardDocs([
+          { uid: 'a', title: 'A' },
+          { uid: 'b', title: 'B', type: 'File' },
+          { uid: 'b', title: 'B', type: 'File' },
+        ]),
+      ).toBe(1);
+    } finally {
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([
+      { uid: 'a', title: 'A' },
+      { uid: 'b', title: 'B', type: 'File' },
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds nothing when every one is there already', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    expect(addClipboardDocs([{ uid: 'a', title: 'A' }])).toBe(0);
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
+  });
+
+  it('says nothing was added, and tells no view, when storage refuses the write', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    try {
+      // Load-bearing: null, not the 1 that was meant to be added; and no change is announced.
+      expect(addClipboardDocs([{ uid: 'b', title: 'B' }])).toBeNull();
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
+  });
+
+  it('says whether the write was kept', () => {
+    expect(writeClipboardDocs([{ uid: 'a', title: 'A' }])).toBe(true);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    try {
+      expect(writeClipboardDocs([{ uid: 'b', title: 'B' }])).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('says how many were added, that they were all there, or that none could be', () => {
+    expect(clipboardAddedMessageKey(0)).toBe('app.message.selected-items-are-already-in-clipboard');
+    expect(clipboardAddedMessageKey(1)).toBe('common.count.added-to-clipboard-one');
+    expect(clipboardAddedMessageKey(3)).toBe('common.count.added-to-clipboard-many');
+    expect(clipboardAddedMessageKey(null)).toBe('app.message.failed-to-add-clipboard-items');
   });
 });

@@ -127,6 +127,7 @@ import {
   isBrowseRouterUrl,
   nuxeoPathsEqualFlexible,
   normalizeNuxeoPath,
+  DocumentChanges,
   DocumentDetailService,
   DirectoryService,
   DocumentImportService,
@@ -280,6 +281,14 @@ const SELECT_ALL_PAGES_MAX = 20;
 /** How many requests a bulk delete keeps in flight at once. */
 const BULK_CONCURRENCY = 6;
 
+/** The path of the folder a document at `path` is in; `undefined` without a path or a parent. */
+function parentPathOf(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const trimmed = path.replace(/\/+$/, '');
+  const at = trimmed.lastIndexOf('/');
+  return at > 0 ? trimmed.slice(0, at) : undefined;
+}
+
 @Component({
   selector: 'lib-browse',
   standalone: true,
@@ -343,6 +352,7 @@ export class BrowseComponent {
   private readonly browseContext = inject(BrowseContextService);
   private readonly clipboardTargetService = inject(ClipboardTargetService);
   private readonly detailService = inject(DocumentDetailService);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly directoryService = inject(DirectoryService);
   readonly selectionService = inject(SelectionService);
   private readonly extensions = inject(AppExtensionsService);
@@ -1249,8 +1259,14 @@ export class BrowseComponent {
         execute: (context) =>
           this.withRow(context, (doc) => this.openOnDocumentPage(doc, 'startProcess')),
       },
+      // The toggles read the state they flip from the context they were run with, so a surface
+      // that runs them on a document other than Browse's target (the full-screen viewer) flips
+      // that document's state, not the target's. Browse's own context carries `targetFlags`.
       'app.headerActions.favorite': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetFavorite(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetFavorite(doc, context.flags['favorite'] === true),
+          ),
       },
       'app.headerActions.edit': {
         execute: (context) => this.withRow(context, (doc) => this.editEntry(doc)),
@@ -1259,14 +1275,36 @@ export class BrowseComponent {
         execute: (context) => this.withRow(context, (doc) => this.renameEntry(doc)),
       },
       'app.headerActions.lock': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetLock(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetLock(doc, context.flags['locked'] === true),
+          ),
       },
       'app.headerActions.unlock': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetLock(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetLock(doc, context.flags['locked'] === true),
+          ),
       },
-      'app.headerActions.move': { execute: () => this.copyOrMoveTargets('move') },
-      'app.headerActions.copy': { execute: () => this.copyOrMoveTargets('copy') },
-      'app.headerActions.delete': { execute: () => this.deleteTargets() },
+      // With one document in focus these act on it, as the row menu's do; with none (several
+      // targets) on the targets. Browse's header context has the document exactly when it has one
+      // target, so the two agree there; the viewer's always has the file on screen.
+      'app.headerActions.move': {
+        execute: (context) =>
+          context.document
+            ? this.copyOrMoveEntry('move', context.document)
+            : this.copyOrMoveTargets('move'),
+      },
+      'app.headerActions.copy': {
+        execute: (context) =>
+          context.document
+            ? this.copyOrMoveEntry('copy', context.document)
+            : this.copyOrMoveTargets('copy'),
+      },
+      'app.headerActions.delete': {
+        execute: (context) =>
+          context.document ? this.trashEntry(context.document) : this.deleteTargets(),
+      },
       'app.headerActions.manageVersions': {
         execute: (context) =>
           this.withRow(context, (doc) => this.openOnDocumentPage(doc, 'versions')),
@@ -1284,7 +1322,10 @@ export class BrowseComponent {
         execute: (context) => this.withRow(context, (doc) => this.openExportDialog(doc)),
       },
       'app.headerActions.subscribe': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetSubscription(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetSubscription(doc, context.flags['subscribed'] === true),
+          ),
       },
     });
     this.destroyRef.onDestroy(() => {
@@ -1933,6 +1974,7 @@ export class BrowseComponent {
         this.toast.show(
           this.translate.instant('browse.message.renamed', { name: updated.title ?? doc.title }),
         );
+        this.documentChanges.updated(doc.uid);
         this.browseContext.requestTreeRefresh();
         this.reloadAfterContentChange();
         // The header's full read of the target is cached by uid, which a rename keeps.
@@ -1955,7 +1997,10 @@ export class BrowseComponent {
       ),
       initialPath: here,
       excludePath: this.isFolderish(doc) ? doc.path : undefined,
-      currentParentPath: operation === 'move' ? here : undefined,
+      // The folder the document is in now, from its own path: the viewer passes a document moved
+      // since (read again), which is no longer in the folder Browse shows. Browse's folder only
+      // when the document carries no path.
+      currentParentPath: operation === 'move' ? (parentPathOf(doc.path) ?? here) : undefined,
     };
     this.dialog
       .open<NxsFolderPickerDialogComponent, NxsFolderPickerDialogData, NxsFolderPickerDialogResult>(
@@ -1986,6 +2031,8 @@ export class BrowseComponent {
           if (operation === 'move' && this.selectionService.isSelected(doc.uid)) {
             this.selectionService.toggle(doc.uid);
           }
+          // Moved, it is still the same document, in another folder.
+          if (operation === 'move') this.documentChanges.updated(doc.uid);
           this.browseContext.requestTreeRefresh();
           this.reloadAfterContentChange();
         },
@@ -2034,6 +2081,7 @@ export class BrowseComponent {
       .subscribe({
         next: () => {
           if (this.selectionService.isSelected(doc.uid)) this.selectionService.toggle(doc.uid);
+          this.documentChanges.removed(doc.uid);
           this.toast.show(this.translate.instant('browse.message.moved-to-trash'));
           this.browseContext.requestTreeRefresh();
           this.reloadAfterContentChange();
@@ -3213,6 +3261,7 @@ export class BrowseComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (!result) return;
+        this.documentChanges.updated(doc.uid);
         if (isFolderOpen) {
           this.afterBrowseMetadataEdit(result);
           return;
@@ -3325,12 +3374,16 @@ export class BrowseComponent {
   }
 
   /** Favourite: adds the target to the user's favourites, or takes it out. */
-  toggleTargetFavorite(doc: NuxeoDocument): void {
+  toggleTargetFavorite(
+    doc: NuxeoDocument,
+    favorite = this.targetFlags()['favorite'] === true,
+  ): void {
     if (this.targetBusy()) return;
-    const favorite = this.targetFlags()['favorite'] === true;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     nxsToggleFavorite(this.detailService, doc.uid, favorite)
       .pipe(
+        tap(() => this.documentChanges.updated(doc.uid)),
         tap((nowFavorite) =>
           this.toast.show(
             this.translate.instant(
@@ -3350,7 +3403,10 @@ export class BrowseComponent {
             },
           })),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3360,15 +3416,16 @@ export class BrowseComponent {
   }
 
   /** Lock or Unlock, by the target's state. */
-  toggleTargetLock(doc: NuxeoDocument): void {
+  toggleTargetLock(doc: NuxeoDocument, wasLocked = this.targetFlags()['locked'] === true): void {
     if (this.targetBusy()) return;
-    const wasLocked = this.targetFlags()['locked'] === true;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     (wasLocked
       ? this.detailService.unlockDocument(doc.uid)
       : this.detailService.lockDocument(doc.uid)
     )
       .pipe(
+        tap(() => this.documentChanges.updated(doc.uid)),
         tap(() =>
           this.toast.show(
             this.translate.instant(
@@ -3384,7 +3441,10 @@ export class BrowseComponent {
               : { ...held, lockCreated: new Date().toISOString() },
           ),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3408,15 +3468,19 @@ export class BrowseComponent {
   }
 
   /** Notify Me: subscribes to the target's changes, or stops. */
-  toggleTargetSubscription(doc: NuxeoDocument): void {
+  toggleTargetSubscription(
+    doc: NuxeoDocument,
+    wasSubscribed = this.targetFlags()['subscribed'] === true,
+  ): void {
     if (this.targetBusy()) return;
-    const wasSubscribed = this.targetFlags()['subscribed'] === true;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     (wasSubscribed
       ? this.detailService.unsubscribe(doc.uid)
       : this.detailService.subscribe(doc.uid)
     )
       .pipe(
+        tap(() => this.documentChanges.updated(doc.uid)),
         tap(() =>
           this.toast.show(
             this.translate.instant(
@@ -3436,7 +3500,10 @@ export class BrowseComponent {
             },
           })),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({

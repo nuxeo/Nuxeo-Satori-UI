@@ -3911,6 +3911,7 @@ class NxsViewerComponent {
     readonly propertiesOpen: import("@angular/core").ModelSignal<boolean>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly sessionId: import("@angular/core").InputSignal<string | number | null>;
+    readonly fileKey: import("@angular/core").InputSignal<string | number | null>;
     readonly closed: import("@angular/core").OutputEmitterRef<string | number | null>;
     protected readonly titleBar: import("@angular/core").Signal<NxsViewerTitleBarDirective | undefined>;
     protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
@@ -3992,6 +3993,11 @@ class NxsViewerComponent {
     };
     "sessionId": {
     "alias": "sessionId";
+    "required": false;
+    "isSignal": true;
+    };
+    "fileKey": {
+    "alias": "fileKey";
     "required": false;
     "isSignal": true;
     };
@@ -4819,7 +4825,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-331 exported symbol(s).
+336 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5227,6 +5233,23 @@ class DocTypeLabelPipe implements PipeTransform {
     transform(type: string | null | undefined): string;
     static ɵfac: i0.ɵɵFactoryDeclaration<DocTypeLabelPipe, never>;
     static ɵpipe: i0.ɵɵPipeDeclaration<DocTypeLabelPipe, "docTypeLabel", true>;
+    }
+}
+interface DocumentChange {
+    readonly uid: string;
+    readonly kind: DocumentChangeKind;
+    }
+}
+type DocumentChangeKind = 'removed' | 'updated';
+class DocumentChanges {
+    readonly inFlight: Signal<ReadonlySet<string>>;
+    readonly changes: Observable<DocumentChange>;
+    updated(uid: string): void;
+    removed(uid: string): void;
+    begin(uid: string): void;
+    end(uid: string): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentChanges, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 class DocumentDetailService {
@@ -6261,6 +6284,7 @@ class WorkflowService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+function addClipboardDocs(docs: readonly ClipboardDoc[]): number | null;
 const administrationAccessGuard: CanActivateFn;
 const administrationLandingGuard: CanActivateFn;
 function auditActivityLabel(entry: AuditEntry, eventTypeLabels?: Map<string, string> | Record<string, string>): string;
@@ -6283,6 +6307,7 @@ function canShowWriteDocumentAction(doc: NuxeoDocument | null | undefined): bool
 function canTagDocument(doc: NuxeoDocument | null | undefined): boolean;
 function canViewDocumentAuditLog(doc: NuxeoDocument | null | undefined): boolean;
 function canWriteDocument(doc: NuxeoDocument | null | undefined): boolean;
+function clipboardAddedMessageKey(added: number | null): string;
 function createExpiresErrorStateMatcher(isInvalid: () => boolean): {
     isErrorState: () => boolean;
 };
@@ -6420,7 +6445,7 @@ function userWorkspaceRootFromPath(nuxeoPath: string): string | null;
 function vocabularyParentRequired(directoryName: string, metadata?: DirectoryMetadata): boolean;
 function vocabularySupportsParent(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly Pick<ManagedDirectoryEntry, 'parent' | 'propertyKeys'>[]): boolean;
 function vocabularyTableColumns(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly ManagedDirectoryEntry[]): string[];
-function writeClipboardDocs(docs: ClipboardDoc[]): void;
+function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 ```
 
 ## @nuxeo/satori-platform/ui
@@ -7332,10 +7357,12 @@ class ViewerFileStageComponent {
 class ViewerHostComponent {
     protected readonly overflowWhenNarrow: readonly string[];
     protected readonly session: import("@angular/core").Signal<HostSession | null>;
+    protected readonly files: import("@angular/core").Signal<readonly NuxeoDocument[]>;
     protected readonly index: import("@angular/core").WritableSignal<number>;
     protected readonly propertiesOpen: import("@angular/core").WritableSignal<boolean>;
     protected readonly file: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly document: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly current: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly layout: import("@angular/core").WritableSignal<ViewerFileLayout | null>;
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;
@@ -7345,6 +7372,7 @@ class ViewerHostComponent {
     constructor();
     protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
     protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
+    protected print(doc: NuxeoDocument, bar: ViewerNote): void;
     protected copyLink(bar: ViewerNote): void;
     protected download(doc: NuxeoDocument, bar: ViewerNote): void;
     protected close(sessionId: number | string | null): void;

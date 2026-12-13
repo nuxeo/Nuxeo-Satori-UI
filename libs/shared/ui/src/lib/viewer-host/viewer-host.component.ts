@@ -9,8 +9,19 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { catchError, map, merge, of, scan, startWith, switchMap } from 'rxjs';
+import {
+  type Subscription,
+  catchError,
+  filter,
+  map,
+  merge,
+  of,
+  scan,
+  startWith,
+  switchMap,
+} from 'rxjs';
 
 import {
   NxsPropertiesPanelComponent,
@@ -22,13 +33,26 @@ import {
   NxsViewerStageDirective,
   NxsViewerTitleBarComponent,
   NxsViewerTitleBarDirective,
+  nxsHeaderActionEntries,
+  nxsHeaderActionPressed,
   nxsVersionLabel,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
 } from '@nuxeo/satori-platform/components';
 import {
+  AppExtensionsService,
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionRuleContextService,
+  descriptorLabel,
+  type ExtensionActionDescriptor,
+  type ExtensionRuleContext,
+} from '@nuxeo/satori-platform/extensions';
+import {
+  DocumentChanges,
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
+  addClipboardDocs,
   isPermissionDeniedError,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -40,6 +64,7 @@ import {
   type ViewerFileLayout,
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-thumbnail.component';
+import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
 /** The open session, its files narrowed to documents. */
@@ -49,10 +74,33 @@ interface HostSession {
   readonly index: number;
 }
 
-/** The document the stage and the Properties panel show for a file: `null` while it is read. */
+/**
+ * What is known of the file on screen: `doc`, what the stage shows (`null` while it is read), and
+ * `full`, the document read in full with its permissions and its favourite, subscription and lock
+ * state (`null` until that read arrives, and when the first one fails). `doc` is the stage's for as
+ * long as the file is on screen; `full` is read again after an action changes the document, and
+ * the last answer stands meanwhile for the name and location.
+ *
+ * - `pending`: a read is under way, so the toggles' state may be about to change.
+ * - `failed`: the last read failed, so the toggles' state is not known — even when an earlier
+ *   `full` is held, as it is from before the action that asked for the read.
+ */
 interface ShownFile {
   readonly file: NuxeoDocument;
   readonly doc: NuxeoDocument | null;
+  readonly full: NuxeoDocument | null;
+  readonly pending?: boolean;
+  readonly failed?: boolean;
+}
+
+/** The More actions menu as resolved for the file on screen. */
+interface ViewerMenu {
+  /** The context its rules were evaluated, and its handlers are run, against. */
+  readonly context: ExtensionRuleContext;
+  /** The descriptors offered, in the menu's order. */
+  readonly descriptors: readonly ExtensionActionDescriptor[];
+  /** The menu's entries, as the title bar draws them. */
+  readonly entries: readonly NxsToolbarAction[];
 }
 
 /** Where a result is said: the viewer's note, from the title bar's `let-bar` or the viewer itself. */
@@ -63,6 +111,7 @@ export const VIEWER_HOST_ACTION_IDS = {
   fullscreen: 'viewer.fullscreen',
   copyLink: 'viewer.copyLink',
   download: 'viewer.download',
+  print: 'viewer.print',
   properties: 'viewer.properties',
 } as const;
 
@@ -70,7 +119,88 @@ export const VIEWER_HOST_ACTION_IDS = {
 const OVERFLOW_WHEN_NARROW: readonly string[] = [
   VIEWER_HOST_ACTION_IDS.fullscreen,
   VIEWER_HOST_ACTION_IDS.copyLink,
+  VIEWER_HOST_ACTION_IDS.print,
 ];
+
+/**
+ * The header actions the viewer's More actions menu leaves out (NXSAT-872: "the header menu
+ * without Download"), each because the viewer has it already or it has no meaning here:
+ *
+ * - Download and Download zip: the title bar's own Download.
+ * - Copy link: the title bar's own Copy link.
+ * - Preview: the file is in the viewer.
+ * - Add to collection: left out by NXSAT-872.
+ * - Show details: a toggle of Browse's details panel, behind the viewer; the viewer's Properties
+ *   toggle is the same thing, in its own row.
+ *
+ * Information stays, and opens the viewer's own Properties panel ({@link VIEWER_PROPERTIES_ACTIONS}).
+ *
+ * Review AI suggestions, which NXSAT-872 also leaves out, is not a header action at all (NXSAT-868
+ * did not add it), so there is nothing to remove for it.
+ */
+export const VIEWER_MENU_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
+  'app.headerActions.download',
+  'app.headerActions.downloadZip',
+  'app.headerActions.copyLink',
+  'app.headerActions.preview',
+  'app.headerActions.addToCollection',
+  'app.headerActions.showDetails',
+]);
+
+/**
+ * The header actions that open the viewer's own Properties panel, its details panel, instead of
+ * running their handler: Browse's opens Browse's details panel, which is behind the viewer. Each
+ * keeps the header's place, group and rule. It opens the panel when it is closed and leaves it
+ * open when it is open: Information is a command, not a toggle, so it never hides what it names.
+ */
+export const VIEWER_PROPERTIES_ACTIONS: ReadonlySet<string> = new Set([
+  'app.headerActions.information',
+]);
+
+/**
+ * The header's toggles whose state only the full read gives: the favourite and subscription
+ * enrichers, and the lock (a listing asks for neither, so its document carries no lock fields).
+ * While that read has failed the menu leaves them out — showing Lock on a file someone else has
+ * locked, or Favourite unpressed on a favourite, would be a guess. A customer toggle whose state
+ * comes from elsewhere is not affected.
+ */
+const VIEWER_READ_STATE_ACTIONS: ReadonlySet<string> = new Set([
+  'app.headerActions.favorite',
+  'app.headerActions.subscribe',
+  'app.headerActions.lock',
+  'app.headerActions.unlock',
+]);
+
+/**
+ * The handlers the selection bar registers act on `SelectionService.targets()` — the page's checked
+ * or active rows — and not on the context's document, so run from the viewer they would act on the
+ * row that opened it rather than on the file on screen. An entry that names one through `action`
+ * is not offered in the viewer (Compare, Download zip and Add to collection are left out already),
+ * unless the viewer does that handler's work itself on the file on screen:
+ * {@link VIEWER_DOCUMENT_HANDLERS}.
+ */
+const SELECTION_HANDLER_PREFIX = 'app.bulkActions.';
+
+/**
+ * The selection handlers the viewer does the work of itself, on the file on screen, and says the
+ * result of in its note — the header entry stays where the header puts it and is hidden where the
+ * header hides it, because it is resolved with the header's rules. The selection bar and Browse's
+ * header still run the registered handler.
+ *
+ * - Add to Clipboard (`app.bulkActions.addToClipboard`): `addClipboardDocs`, the selection bar's
+ *   own implementation, with the same messages (NXSAT-868).
+ */
+export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
+  'app.bulkActions.addToClipboard',
+]);
+
+/** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
+const MENU_GROUP_PREFIX = 'header.';
+
+/** The path of a router URL, without its query or fragment. */
+function urlPath(url: string): string {
+  return url.split(/[?#]/, 1)[0];
+}
 
 /**
  * The full-screen viewer for Nuxeo documents, hosted once at the application shell: it renders
@@ -78,8 +208,28 @@ const OVERFLOW_WHEN_NARROW: readonly string[] = [
  * way, with `launcher.open()`.
  *
  * - **Title bar**: `nxs-viewer-title-bar`, with the file's location, name and type, Previous and
- *   Next file, Full screen, Copy link, Download, the Properties toggle and Close preview. Print and
- *   the More actions menu of document actions are not offered yet.
+ *   Next file, Full screen, Copy link, Download, Print, the Properties toggle, More actions and
+ *   Close preview. At 720px or narrower Full screen, Copy link and Print move into More actions.
+ * - **Print** (`ViewerPrint`): the PDF's pages (an Office file's `pdf` rendition) or the picture,
+ *   alone, never the application around it. Disabled, as Download is without a file, for a video, a
+ *   file the stage cannot show, and while the file loads. A print still being prepared is cancelled
+ *   when the user steps to another file, closes the viewer or presses Print again; once the browser
+ *   has been asked to print, it is left to finish.
+ * - **More actions**: the page header's `headerActions` for the file on screen, resolved against
+ *   it with the same rules, labels, groups and toggle states as Browse's header (`nxsHeaderActionEntries`),
+ *   less {@link VIEWER_MENU_EXCLUDED_ACTIONS} and the selection bar's handlers. Each entry runs
+ *   through `ExtensionActionRegistry` with the file as the context's document, except Add to
+ *   Clipboard, whose handler acts on the selection: the viewer adds the file on screen itself
+ *   ({@link VIEWER_DOCUMENT_HANDLERS}) and names it in its note; and Information, which opens the
+ *   viewer's Properties panel ({@link VIEWER_PROPERTIES_ACTIONS}). The registry is
+ *   application-wide, and Browse registers the packaged handlers while it is mounted: any other
+ *   entry is offered only while a handler for it is registered, so a page that registers none gets
+ *   only Information, and the rest go the moment the page withdraws them.
+ * - **After an action**: the viewer listens to `DocumentChanges`. A changed document is read again,
+ *   so a new name, lock or favourite shows at once and the menu's toggles follow; a removed one
+ *   (moved to the trash) is dropped from the files the viewer steps through, and the viewer shows
+ *   the next file, else the previous, else closes. A navigation to another page (Start Process,
+ *   Manage Versions and a document's Permissions open the document page) closes the viewer.
  * - **File**: `lib-viewer-file-stage`. Its `layoutChange` gives the viewer `paged` and `pageCount`
  *   and the Pages column its thumbnails, and marks a shown picture `zoomable`; all go back to a
  *   single unpaged page each time the file changes, so a page count never outlives its file.
@@ -117,6 +267,12 @@ export class ViewerHostComponent {
   private readonly clipboard = inject(Clipboard);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly ruleContext = inject(ExtensionRuleContextService);
+  private readonly actionRegistry = inject(ExtensionActionRegistry);
+  private readonly changes = inject(DocumentChanges);
+  private readonly printer = inject(ViewerPrint);
+  private readonly router = inject(Router);
 
   protected readonly overflowWhenNarrow = OVERFLOW_WHEN_NARROW;
 
@@ -133,6 +289,19 @@ export class ViewerHostComponent {
     return index < 0 ? null : { id: session.id, files, index };
   });
 
+  /** The session's files that were removed while it was open (moved to the trash, say). */
+  private readonly removed = linkedSignal<HostSession | null, ReadonlySet<string>>({
+    source: this.session,
+    computation: () => new Set<string>(),
+  });
+
+  /** The files the viewer steps through: the session's, less those removed since it opened. */
+  protected readonly files = computed<readonly NuxeoDocument[]>(() => {
+    const session = this.session();
+    const removed = this.removed();
+    return session ? session.files.filter((file) => !removed.has(file.uid)) : [];
+  });
+
   /** The file on screen; back to the session's own each time a session opens. */
   protected readonly index = linkedSignal(() => this.session()?.index ?? 0);
 
@@ -143,12 +312,13 @@ export class ViewerHostComponent {
   });
 
   /** The file at `index`, as the page listed it. */
-  protected readonly file = computed<NuxeoDocument | null>(() => {
-    const session = this.session();
-    return session?.files[this.index()] ?? null;
-  });
+  protected readonly file = computed<NuxeoDocument | null>(
+    () => this.files()[this.index()] ?? null,
+  );
 
   private readonly shown = signal<ShownFile | null>(null);
+  /** Bumped when an action changed the file on screen, so it is read again. */
+  private readonly reread = signal(0);
 
   /**
    * The document the stage and the Properties panel show: the listed file when it carries what the
@@ -159,6 +329,39 @@ export class ViewerHostComponent {
     const shown = this.shown();
     const file = this.file();
     return shown && file && shown.file === file ? shown.doc : null;
+  });
+
+  /**
+   * The file on screen as it stands now: read in full when that has arrived (again after an action
+   * changed it), else as listed. The title bar's name and location and the Properties panel follow
+   * it, so a rename or a move shows at once; the stage keeps `document`, so it is not reloaded.
+   */
+  protected readonly current = computed<NuxeoDocument | null>(() => {
+    const shown = this.shown();
+    const file = this.file();
+    if (!file) return null;
+    return (shown && shown.file === file ? (shown.full ?? shown.doc) : null) ?? file;
+  });
+
+  /**
+   * Whether the file on screen is being read in full: the first read, and a read again after an
+   * action, whose answer may change the toggles' state. Not once the read has answered or failed.
+   */
+  private readonly reading = computed(() => {
+    const shown = this.shown();
+    return !shown || shown.file !== this.file() || !!shown.pending;
+  });
+
+  /**
+   * The last full read of the file on screen failed — the first, or a read again after an action —
+   * so the state the toggles show is not known: an earlier read's is from before the action. The
+   * menu leaves {@link VIEWER_READ_STATE_ACTIONS} out rather than show a state it does not know.
+   * The read is tried again when an action changes the file, and each time the user steps back
+   * onto it.
+   */
+  private readonly stateUnknown = computed(() => {
+    const shown = this.shown();
+    return !!shown && shown.file === this.file() && !!shown.failed;
   });
 
   /** The stage's last `layoutChange` for the document on screen: `null` again on each new one. */
@@ -186,12 +389,12 @@ export class ViewerHostComponent {
   });
 
   protected readonly location = computed(() => {
-    const file = this.file();
-    return file ? viewerLocation(file) : [];
+    const doc = this.current();
+    return doc ? viewerLocation(doc) : [];
   });
 
   protected readonly versionLabel = computed(() => {
-    const doc = this.document();
+    const doc = this.current();
     return doc ? nxsVersionLabel(doc) : '';
   });
 
@@ -212,6 +415,7 @@ export class ViewerHostComponent {
       exitFullscreen: t('exit-full-screen'),
       copyLink: t('copy-link'),
       download: t('download'),
+      print: t('print'),
       properties: t('properties'),
     };
   });
@@ -222,13 +426,87 @@ export class ViewerHostComponent {
     return doc !== null && viewerMainFile(doc) !== null;
   });
 
+  /** Whether the file on screen can be printed now: see `viewerCanPrint`. */
+  private readonly canPrint = computed(() => viewerCanPrint(this.document(), this.layout()));
+
   /**
-   * The bar's actions for each full-screen and Properties state, made once per labels and file, so
-   * the toolbar is handed the same list from one change detection to the next.
+   * The rule context the More actions menu is resolved and run against: the shell's, with the file
+   * on screen as the one focused document, read in full when that has arrived. Its flags are the
+   * ones Browse's header publishes for its target — favourite, subscribed, locked, and
+   * `busy.target` until the full read is in, so the toggles are not offered half-known, and while a
+   * favourite, lock or subscription change is in flight (`DocumentChanges.inFlight`): Browse's
+   * handlers refuse a second one until the first has finished.
+   */
+  private readonly menuContext = computed<ExtensionRuleContext | null>(() => {
+    const doc = this.current();
+    if (!doc) return null;
+    const subscriptions = doc.contextParameters?.['subscribedNotifications'];
+    return {
+      ...this.ruleContext.context(),
+      document: doc,
+      selection: [],
+      selectionCount: 1,
+      flags: {
+        favorite: doc.contextParameters?.favorites?.isFavorite === true,
+        subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
+        locked: !!(doc.lockOwner || doc.lockCreated),
+        'busy.target': this.reading() || this.changes.inFlight().size > 0,
+      },
+    };
+  });
+
+  /**
+   * The More actions menu: the `headerActions` slot resolved for the file on screen and mapped as
+   * Browse's header maps it, so a manifest change applies to both, then narrowed to what the viewer
+   * offers (`offered`). Every entry goes in the menu, whatever its `overflow`: the viewer's row is
+   * its own. The groups keep their dividers, under a prefix that keeps them apart from the row's.
+   */
+  private readonly menu = computed<ViewerMenu | null>(() => {
+    this.strings();
+    const context = this.menuContext();
+    if (!context) return null;
+    const resolved = this.extensions.resolve<ExtensionActionDescriptor>(
+      EXTENSION_SLOTS.headerActions,
+      context,
+    );
+    const mapped = nxsHeaderActionEntries(resolved, (action) => {
+      const pressed = this.extensions.evaluatePressed(
+        action,
+        context,
+        nxsHeaderActionPressed(action.id, context, false),
+      );
+      return {
+        label: descriptorLabel(action, (key) => this.translate.instant(key) as string),
+        disabled: !this.extensions.evaluateRule(action.enabledRule, context),
+        ...(pressed === undefined ? {} : { pressed }),
+      };
+    });
+    const descriptors: ExtensionActionDescriptor[] = [];
+    const entries: NxsToolbarAction[] = [];
+    const stateUnknown = this.stateUnknown();
+    resolved.forEach((descriptor, at) => {
+      if (!this.offered(descriptor)) return;
+      const { group, ...entry } = mapped[at];
+      if (stateUnknown && VIEWER_READ_STATE_ACTIONS.has(descriptor.id)) return;
+      descriptors.push(descriptor);
+      entries.push({
+        ...entry,
+        overflow: true,
+        ...(group ? { group: `${MENU_GROUP_PREFIX}${group}` } : {}),
+      });
+    });
+    return { context, descriptors, entries };
+  });
+
+  /**
+   * The bar's actions for each full-screen and Properties state, made once per labels, file and
+   * menu, so the toolbar is handed the same list from one change detection to the next.
    */
   private readonly actionSets = computed(() => {
     const labels = this.labels();
     const canDownload = this.canDownload();
+    const canPrint = this.canPrint();
+    const menu = this.menu()?.entries ?? [];
     const make = (fullscreen: boolean, propertiesOpen: boolean): readonly NxsToolbarAction[] => [
       {
         id: VIEWER_HOST_ACTION_IDS.fullscreen,
@@ -246,6 +524,13 @@ export class ViewerHostComponent {
         disabled: !canDownload,
       },
       {
+        id: VIEWER_HOST_ACTION_IDS.print,
+        label: labels.print,
+        icon: 'printer',
+        group: 'file',
+        disabled: !canPrint,
+      },
+      {
         id: VIEWER_HOST_ACTION_IDS.properties,
         label: labels.properties,
         icon: 'thumbnails',
@@ -253,6 +538,7 @@ export class ViewerHostComponent {
         group: 'panel',
         pressed: propertiesOpen,
       },
+      ...menu,
     ];
     return new Map<string, readonly NxsToolbarAction[]>([
       ['00', make(false, false)],
@@ -262,22 +548,119 @@ export class ViewerHostComponent {
     ]);
   });
 
+  /** Which file of which session a print is for; a print is cancelled when it changes. */
+  private readonly printKey = computed(() => {
+    const file = this.file();
+    return `${this.session()?.id ?? ''}\u0000${file?.uid ?? ''}`;
+  });
+
+  /** The print being prepared, until the browser has been asked to print. */
+  private printing: Subscription | null = null;
+
+  /** What is read: the file on screen, again each time an action changed it. */
+  private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
+
   constructor() {
-    toObservable(this.file)
+    toObservable(this.readKey)
       .pipe(
-        switchMap((file) => {
+        switchMap(({ file }) => {
           if (!file) return of(null);
-          if (!viewerNeedsFullDocument(file)) return of<ShownFile>({ file, doc: file });
+          // Read again for the same file: the stage keeps what it shows, and the last full read
+          // stands until the new one arrives.
+          const held = this.shown();
+          const before = held && held.file === file ? held : null;
+          // Kept only when it is what the stage needs: a full read, or a listing with the stage's
+          // schemas. A listing without them, shown because the first read failed, is replaced by
+          // the read that succeeds, or the stage would say "No preview" of it for good.
+          const kept =
+            before?.doc && (before.doc === before.full || !viewerNeedsFullDocument(before.doc))
+              ? before.doc
+              : null;
+          const stageDoc = kept ?? (viewerNeedsFullDocument(file) ? null : file);
           return this.detail.getFullDocument(file.uid).pipe(
-            map((doc): ShownFile => ({ file, doc })),
+            map((full): ShownFile => ({ file, doc: stageDoc ?? full, full })),
             // Read as listed: the stage then offers what it can, or its no-preview message.
-            catchError(() => of<ShownFile>({ file, doc: file })),
-            startWith<ShownFile>({ file, doc: null }),
+            catchError(() =>
+              of<ShownFile>({
+                file,
+                doc: stageDoc ?? file,
+                full: before?.full ?? null,
+                failed: true,
+              }),
+            ),
+            startWith<ShownFile>({
+              file,
+              doc: stageDoc,
+              full: before?.full ?? null,
+              pending: true,
+            }),
           );
         }),
         takeUntilDestroyed(),
       )
       .subscribe((shown) => this.shown.set(shown));
+
+    // A print still being prepared is for the file on screen in this session: stepping, closing
+    // the viewer or a new session cancels it, before the browser is asked to print anything.
+    toObservable(this.printKey)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.cancelPrint());
+
+    this.changes.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
+      if (change.kind === 'removed') this.drop(change.uid);
+      else if (change.uid === this.file()?.uid) this.reread.update((count) => count + 1);
+    });
+
+    // Start Process, Manage Versions and a document's Permissions take the user to its page; the
+    // viewer does not stay open over it, nor over any other page a menu entry leads to.
+    let path = urlPath(this.router.url);
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => {
+        const next = urlPath(event.urlAfterRedirects);
+        const session = this.session();
+        if (next !== path && session) this.launcher.close(session.id);
+        path = next;
+      });
+  }
+
+  /**
+   * Whether the viewer offers a header action: not one it leaves out, not one that runs a selection
+   * handler, and only while a handler is registered for it — so a page that registers none (or has
+   * withdrawn them) gets no entry that would do nothing.
+   */
+  private offered(descriptor: ExtensionActionDescriptor): boolean {
+    if (VIEWER_MENU_EXCLUDED_ACTIONS.has(descriptor.id)) return false;
+    // The viewer does this itself, whatever the page registers.
+    if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) return true;
+    const handler = descriptor.action ?? descriptor.id;
+    if (handler.startsWith(SELECTION_HANDLER_PREFIX) && !VIEWER_DOCUMENT_HANDLERS.has(handler)) {
+      return false;
+    }
+    return this.actionRegistry.has(handler);
+  }
+
+  /**
+   * A file of the session was removed: the viewer no longer steps onto it and, when it was on
+   * screen, shows the next file (else the previous), or closes when it was the only one left.
+   */
+  private drop(uid: string): void {
+    const session = this.session();
+    const files = this.files();
+    const at = files.findIndex((file) => file.uid === uid);
+    if (!session || at < 0) return;
+    if (files.length === 1) {
+      this.launcher.close(session.id);
+      return;
+    }
+    const index = this.index();
+    this.removed.update((removed) => new Set([...removed, uid]));
+    // The files after it move up one: the one on screen keeps its place unless it was after it, and
+    // the last file's removal shows the one before.
+    if (at < index || (at === index && index === files.length - 1)) this.index.set(index - 1);
   }
 
   /** The bar's actions as the viewer's state stands. */
@@ -298,10 +681,84 @@ export class ViewerHostComponent {
         if (doc) this.download(doc, bar);
         break;
       }
+      case VIEWER_HOST_ACTION_IDS.print: {
+        const doc = this.document();
+        if (doc) this.print(doc, bar);
+        break;
+      }
       case VIEWER_HOST_ACTION_IDS.properties:
         bar.toggleProperties();
         break;
+      default:
+        this.runMenuEntry(action, bar);
     }
+  }
+
+  /** A More actions entry: its descriptor's handler, run on the file on screen. */
+  private runMenuEntry(action: NxsToolbarAction, bar: NxsViewerTitleBar): void {
+    const menu = this.menu();
+    const descriptor = menu?.descriptors.find((candidate) => candidate.id === action.id);
+    if (!menu || !descriptor) return;
+    if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) {
+      if (!bar.propertiesOpen) bar.toggleProperties();
+      return;
+    }
+    const handler = descriptor.action ?? descriptor.id;
+    if (VIEWER_DOCUMENT_HANDLERS.has(handler)) {
+      if (menu.context.document) this.addToClipboard(menu.context.document, bar);
+      return;
+    }
+    if (!this.actionRegistry.execute(descriptor, menu.context)) {
+      bar.note(this.translate.instant('shared-ui.viewer-host.action-unavailable') as string);
+    }
+  }
+
+  /**
+   * Add to Clipboard for the file on screen, not the page's selection: what the selection bar's
+   * handler does with its targets, said in the viewer's note as Copy link is.
+   */
+  private addToClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
+    const added = addClipboardDocs([
+      { uid: doc.uid, title: doc.title, ...(doc.type ? { type: doc.type } : {}) },
+    ]);
+    // NXSAT-868's single-file wording, the file named through a translation parameter: the note
+    // shows it as text, never as markup. Storage refusing it is said too, not claimed as added.
+    const key =
+      added === null
+        ? 'shared-ui.viewer-host.not-added-to-clipboard'
+        : added > 0
+          ? 'shared-ui.viewer-host.added-to-clipboard'
+          : 'shared-ui.viewer-host.already-on-clipboard';
+    bar.note(this.translate.instant(key, { name: doc.title }) as string);
+  }
+
+  /** Prints the file on screen alone; a failure is said in the viewer's note. */
+  protected print(doc: NuxeoDocument, bar: ViewerNote): void {
+    const layout = this.layout();
+    if (!layout) return;
+    this.cancelPrint();
+    // Asked again, synchronously, just before the browser is asked to print: the cancellation on a
+    // step or a close (below) runs at the next change detection, which a fast print can outrun.
+    const key = this.printKey();
+    this.printing = this.printer
+      .print(doc, layout, () => this.printKey() === key)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        complete: () => (this.printing = null),
+        error: () => {
+          this.printing = null;
+          bar.note(this.translate.instant('shared-ui.viewer-host.print-failed') as string);
+        },
+      });
+  }
+
+  /**
+   * Cancels the print being prepared, if any. Once the browser has been asked to print, the print
+   * has completed and is no longer held here, so the sheets its dialog uses are not taken away.
+   */
+  private cancelPrint(): void {
+    this.printing?.unsubscribe();
+    this.printing = null;
   }
 
   /** The file on screen's address on the clipboard, said in the viewer's note. */
