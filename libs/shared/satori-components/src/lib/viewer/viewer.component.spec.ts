@@ -5,6 +5,7 @@ import {
   signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 
 import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
@@ -31,11 +32,13 @@ import {
         [count]="count()"
         [(index)]="index"
         [paged]="paged()"
+        [zoomable]="zoomable()"
         [pageCount]="pageCount()"
         [editing]="editing()"
         [(propertiesOpen)]="propertiesOpen"
         [label]="label()"
-        (closed)="closes = closes + 1"
+        [sessionId]="sessionId()"
+        (closed)="closes = closes + 1; lastClosed = $event"
       >
         <ng-template nxsViewerTitleBar let-bar>
           <div class="bar">
@@ -69,9 +72,11 @@ import {
             }
           </div>
         </ng-template>
-        <ng-template nxsViewerProperties let-file>
-          <p class="props-body">Properties of file {{ file }}</p>
-        </ng-template>
+        @if (withProperties()) {
+          <ng-template nxsViewerProperties let-file>
+            <p class="props-body">Properties of file {{ file }}</p>
+          </ng-template>
+        }
         @if (withThumbnail()) {
           <ng-template nxsViewerPageThumbnail let-page>
             <span class="thumb-image">p{{ page }}</span>
@@ -86,15 +91,21 @@ class HostComponent {
   readonly count = signal(3);
   readonly index = signal(0);
   readonly paged = signal(true);
+  readonly zoomable = signal(false);
   readonly pageCount = signal(4);
   readonly editing = signal(false);
   readonly propertiesOpen = signal(false);
   readonly label = signal('');
   readonly withThumbnail = signal(false);
+  readonly withProperties = signal(true);
+  readonly sessionId = signal<number | null>(null);
+  /** The pages the stage has drawn; all of them when `null`. */
+  readonly drawn = signal<number[] | null>(null);
   closes = 0;
+  lastClosed: number | string | null | undefined;
 
   pageNumbers(): number[] {
-    return Array.from({ length: this.pageCount() }, (_, at) => at + 1);
+    return this.drawn() ?? Array.from({ length: this.pageCount() }, (_, at) => at + 1);
   }
 }
 
@@ -119,6 +130,15 @@ describe('NxsViewerComponent', () => {
   };
   const controlsButton = (name: string): HTMLButtonElement =>
     q(`nxs-viewer-controls button[aria-label="${name}"]`) as HTMLButtonElement;
+  /**
+   * Runs each animation frame as a microtask: before the spec's next `await`, but never inside a
+   * signal's notification, where Angular's zoneless scheduler asks for a frame of its own.
+   */
+  const framesAtOnce = () =>
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      queueMicrotask(() => run(0));
+      return 1;
+    });
 
   async function render(): Promise<void> {
     fixture.detectChanges();
@@ -173,13 +193,17 @@ describe('NxsViewerComponent', () => {
       host.open.set(true);
       await render();
       expect(behind.getAttribute('aria-hidden')).toBe('true');
+      // Inert too, so nothing behind can take focus, not even from script.
+      expect(behind.hasAttribute('inert')).toBe(true);
       expect(overlays.hasAttribute('aria-hidden')).toBe(false);
+      expect(overlays.hasAttribute('inert')).toBe(false);
       expect(announcer.hasAttribute('aria-hidden')).toBe(false);
       // The viewer's own path to <body> stays in the tree.
       expect(el().closest('[aria-hidden="true"]')).toBeNull();
       host.open.set(false);
       await render();
       expect(behind.hasAttribute('aria-hidden')).toBe(false);
+      expect(behind.hasAttribute('inert')).toBe(false);
       // What was hidden before the viewer opened stays hidden.
       expect(hiddenBefore.getAttribute('aria-hidden')).toBe('true');
     } finally {
@@ -423,12 +447,57 @@ describe('NxsViewerComponent', () => {
     }
   });
 
-  it('shows the controls bar for paged documents only', async () => {
+  const doc = (): HTMLElement => q('.nxs-viewer__doc') as HTMLElement;
+  const stageBlockEnd = (): string => doc().style.getPropertyValue('--nxs-viewer-stage-block-end');
+
+  it('shows the controls bar for a paged document, with room under the file for it', async () => {
     expect(q('nxs-viewer-controls')).not.toBeNull();
+    expect(doc().classList.contains('nxs-viewer__doc--controls')).toBe(true);
+    expect(stageBlockEnd()).toBe('112px');
+  });
+
+  it('shows no controls bar for a file without pages that is not zoomable (a video)', async () => {
     host.paged.set(false);
     await render();
     expect(q('nxs-viewer-controls')).toBeNull();
-    expect(q('.nxs-viewer__doc--paged')).toBeNull();
+    expect(doc().classList.contains('nxs-viewer__doc--controls')).toBe(false);
+    expect(stageBlockEnd()).toBe('24px');
+  });
+
+  it('shows zoom and rotate, without paging, for a zoomable file without pages (a picture)', async () => {
+    host.paged.set(false);
+    host.zoomable.set(true);
+    await render();
+    expect(q('nxs-viewer-controls')).not.toBeNull();
+    expect(controlsButton('Zoom in')).not.toBeNull();
+    expect(controlsButton('Rotate this page')).not.toBeNull();
+    expect(controlsButton('Full screen')).not.toBeNull();
+    expect(controlsButton('Page thumbnails')).toBeNull();
+    expect(controlsButton('Next page')).toBeNull();
+    expect(q('nxs-viewer-controls input[aria-label^="Page number"]')).toBeNull();
+    expect(q('nxs-viewer-pages')).toBeNull();
+    expect(stageBlockEnd()).toBe('112px');
+    // A paged file shows the bar whatever zoomable says.
+    host.paged.set(true);
+    host.zoomable.set(false);
+    await render();
+    expect(controlsButton('Page thumbnails')).not.toBeNull();
+  });
+
+  it('zooms and turns a picture as page 1, and starts again on the next file', async () => {
+    host.paged.set(false);
+    host.zoomable.set(true);
+    await render();
+    controlsButton('Zoom in').click();
+    controlsButton('Rotate this page').click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('125');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('90');
+    expect(q('[data-nxs-viewer-page="2"]')?.getAttribute('data-rotation')).toBe('0');
+    q('.next')?.click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('100');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
   });
 
   it('zooms and turns pages through the stage', async () => {
@@ -490,6 +559,42 @@ describe('NxsViewerComponent', () => {
     expect(q('nxs-viewer-pages')).toBeNull();
   });
 
+  it('opens with the Properties panel open when the host does not say', async () => {
+    const own = TestBed.createComponent(NxsViewerComponent);
+    own.componentRef.setInput('count', 1);
+    own.detectChanges();
+    await own.whenStable();
+    expect(own.componentInstance.propertiesOpen()).toBe(true);
+    own.destroy();
+  });
+
+  it('shows no panel without a Properties template, and measures again when one comes', async () => {
+    // A 360px phone: the panel, when it shows, lies over all of the file area.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const [left, right] = this.matches('.nxs-viewer__properties, .nxs-viewer__canvas')
+        ? [0, 360]
+        : [0, 0];
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    const canvas = (): HTMLElement => q('.nxs-viewer__canvas') as HTMLElement;
+    host.withProperties.set(false);
+    host.propertiesOpen.set(true);
+    await render();
+    expect(q('aside[aria-label="Properties"]')).toBeNull();
+    expect(canvas().hasAttribute('inert')).toBe(false);
+    // The toggle keeps its state.
+    expect(q('.props')?.getAttribute('aria-pressed')).toBe('true');
+    host.withProperties.set(true);
+    await render();
+    expect(q('aside[aria-label="Properties"]')).not.toBeNull();
+    expect(canvas().hasAttribute('inert')).toBe(true);
+    host.withProperties.set(false);
+    await render();
+    expect(canvas().hasAttribute('inert')).toBe(false);
+  });
+
   it('keeps the Properties panel open or closed between files', async () => {
     expect(q('aside[aria-label="Properties"]')).toBeNull();
     q('.props')?.click();
@@ -528,12 +633,9 @@ describe('NxsViewerComponent', () => {
   });
 
   it('follows the page on screen as the stage scrolls', async () => {
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
-      run(0);
-      return 1;
-    });
-    const canvas = q('.nxs-viewer__canvas') as HTMLElement;
-    Object.defineProperty(canvas, 'clientHeight', { configurable: true, value: 1000 });
+    framesAtOnce();
+    // Scrolled down the file: not where opening it left the stage, which keeps page 1.
+    const canvas = stubCanvas({ scrollTop: 950 });
     const tops = [-900, -50, 400, 1200];
     for (const [at, top] of tops.entries()) {
       const page = q(`[data-nxs-viewer-page="${at + 1}"]`) as HTMLElement;
@@ -567,10 +669,7 @@ describe('NxsViewerComponent', () => {
   }
 
   it('keeps the page it scrolled to, until the user scrolls; the end of the file is the last page', async () => {
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
-      run(0);
-      return 1;
-    });
+    framesAtOnce();
     const canvas = stubCanvas({});
     // At a low zoom page 3's top is past the reading line too once page 2 is at the top.
     const tops = [-900, 0, 300, 600];
@@ -658,5 +757,692 @@ describe('NxsViewerComponent', () => {
     expect(exit).toHaveBeenCalledTimes(1);
     Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
     Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false });
+  });
+
+  /**
+   * Where Tab goes from `from`: jsdom has no Tab, and user-event's ignores `inert`, so this is the
+   * browser's rule, in document order, wrapping as the viewer's focus trap does.
+   */
+  function tabFrom(from: HTMLElement): HTMLElement | undefined {
+    const reachable = [
+      ...screen().querySelectorAll<HTMLElement>(
+        'button, input, select, textarea, a[href], [tabindex]',
+      ),
+    ].filter(
+      (element) =>
+        element.tabIndex >= 0 &&
+        !(element as HTMLButtonElement).disabled &&
+        !element.closest('[inert]'),
+    );
+    const at = reachable.indexOf(from);
+    return reachable[(at + 1) % reachable.length];
+  }
+
+  it('makes inert a part whose every control the panel hides, though a strip of it shows', async () => {
+    // 375px: the 368px panel starts at 7px, leaving 7px of the 112px Pages column showing, but
+    // every thumbnail button (12px to 100px) under the panel.
+    let edges: Record<string, [number, number]> = {
+      '.nxs-viewer__properties': [7, 375],
+      '.nxs-viewer__canvas': [112, 375],
+      '.nxs-viewer__pages': [0, 112],
+      'nxs-viewer-pages button': [12, 100],
+    };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const found = Object.entries(edges).find(([selector]) => this.matches(selector));
+      const [left, right] = found ? found[1] : [0, 0];
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    controlsButton('Page thumbnails').click();
+    host.propertiesOpen.set(true);
+    await render();
+    expect(q('nxs-viewer-pages')?.hasAttribute('inert')).toBe(true);
+    // Tab from the title bar's last control passes over the thumbnails and the file area.
+    const next = tabFrom(q('.close') as HTMLElement);
+    expect(next?.closest('nxs-viewer-pages')).toBeNull();
+    expect(next?.closest('.nxs-viewer__canvas')).toBeNull();
+    expect(next?.closest('nxs-viewer-controls')).not.toBeNull();
+
+    // Wider, the panel sits over the page but not all of the file area: the fields on the page
+    // (500px to 700px) are under it, so the file area is inert too.
+    edges = {
+      '.nxs-viewer__properties': [432, 800],
+      '.nxs-viewer__canvas': [112, 800],
+      '.nxs-viewer__pages': [0, 112],
+      'nxs-viewer-pages button': [12, 100],
+      '.field': [500, 700],
+    };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(true);
+    expect(q('nxs-viewer-pages')?.hasAttribute('inert')).toBe(false);
+    expect(tabFrom(q('.close') as HTMLElement)?.closest('nxs-viewer-pages')).not.toBeNull();
+
+    // A field that shows keeps the file area reachable.
+    edges = { ...edges, '.field': [200, 400] };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('shows no full-screen refusal that arrives after the file changed or the viewer closed', async () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
+    let refuse = (): void => undefined;
+    screen().requestFullscreen = () =>
+      new Promise<void>((_resolve, reject) => {
+        refuse = () => reject(new Error('denied'));
+      });
+    try {
+      q('.fullscreen')?.click();
+      host.index.set(1);
+      await render();
+      refuse();
+      await render();
+      expect(q('[role="status"]')?.textContent?.trim()).toBe('');
+      // After teardown: no note, and no timer started.
+      screen().requestFullscreen = () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = () => reject(new Error('denied'));
+        });
+      q('.fullscreen')?.click();
+      host.open.set(false);
+      await render();
+      const timers = vi.spyOn(window, 'setTimeout');
+      refuse();
+      await render();
+      expect(timers.mock.calls.some(([, delay]) => delay === NXS_VIEWER_NOTE_MS)).toBe(false);
+    } finally {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false });
+    }
+  });
+
+  it('takes each control the panel hides out of the Tab order, and keeps the ones that show', async () => {
+    // 800px: the panel covers 432px to 800px. Page 1's field shows (200px to 400px); the other
+    // pages' fields lie under the panel (500px to 700px).
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      let edges: [number, number] = [0, 0];
+      if (this.matches('.nxs-viewer__properties')) edges = [432, 800];
+      else if (this.matches('.nxs-viewer__canvas')) edges = [0, 800];
+      else if (this.matches('.field'))
+        edges = this.closest('[data-nxs-viewer-page="1"]') ? [200, 400] : [500, 700];
+      const [left, right] = edges;
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    const fields = (): HTMLElement[] => [...el().querySelectorAll<HTMLElement>('.field')];
+    const covered = fields()[2];
+    covered.setAttribute('inert', '');
+    fields()[1].focus();
+    host.propertiesOpen.set(true);
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(false);
+    expect(fields().map((field) => field.hasAttribute('inert'))).toEqual([false, true, true, true]);
+    // Focus was on a field the panel now covers: it moves to the panel.
+    expect(document.activeElement).toBe(q('.nxs-viewer__properties'));
+    // Tab from the canvas reaches page 1's field and passes over the covered ones.
+    const canvas = q('.nxs-viewer__canvas') as HTMLElement;
+    expect(tabFrom(canvas)).toBe(fields()[0]);
+    expect(tabFrom(fields()[0])?.classList.contains('field')).toBe(false);
+    // The panel closes: each field gets back the inert it had.
+    host.propertiesOpen.set(false);
+    await render();
+    expect(fields().map((field) => field.hasAttribute('inert'))).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it('closes from its own full screen once the browser has left it, asking to leave once', async () => {
+    const own = screen();
+    let inFullscreen = true;
+    let leave = (): void => undefined;
+    const exit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          leave = () => {
+            inFullscreen = false;
+            resolve();
+          };
+        }),
+    );
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => (inFullscreen ? own : null),
+    });
+    document.exitFullscreen = exit;
+    try {
+      q('.close')?.click();
+      expect(exit).toHaveBeenCalledTimes(1);
+      // Still in full screen: the host must not remove the viewer yet.
+      expect(host.closes).toBe(0);
+      // The toggle and a second close join the exit under way.
+      q('.fullscreen')?.click();
+      q('.close')?.click();
+      expect(exit).toHaveBeenCalledTimes(1);
+      leave();
+      await render();
+      expect(host.closes).toBe(1);
+
+      // The host removes the viewer while its exit is still pending: teardown asks for no other.
+      inFullscreen = true;
+      q('.close')?.click();
+      expect(exit).toHaveBeenCalledTimes(2);
+      host.open.set(false);
+      await render();
+      expect(exit).toHaveBeenCalledTimes(2);
+      leave();
+      await render();
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    }
+  });
+
+  it('does not close a session opened while the last one’s full-screen exit was pending', async () => {
+    const own = screen();
+    let inFullscreen = true;
+    let leave = (): void => undefined;
+    document.exitFullscreen = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          leave = () => {
+            inFullscreen = false;
+            resolve();
+          };
+        }),
+    );
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => (inFullscreen ? own : null),
+    });
+    try {
+      host.sessionId.set(1);
+      await render();
+      q('.close')?.click();
+      // Session 2 opens over the viewer before the browser has left full screen.
+      host.sessionId.set(2);
+      await render();
+      leave();
+      await render();
+      expect(host.closes).toBe(0);
+      expect(screen()).not.toBeNull();
+      // Session 2 closes as any other does.
+      q('.close')?.click();
+      expect(host.closes).toBe(1);
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    }
+  });
+
+  it('says which session a close was asked in, even when the exit ends before the new one binds', async () => {
+    const own = screen();
+    let inFullscreen = true;
+    let leave = (): void => undefined;
+    document.exitFullscreen = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          leave = () => {
+            inFullscreen = false;
+            resolve();
+          };
+        }),
+    );
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => (inFullscreen ? own : null),
+    });
+    try {
+      host.sessionId.set(1);
+      await render();
+      const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+        .componentInstance as NxsViewerComponent;
+      const emitted = new Promise<number | string | null>((resolve) => {
+        const subscription = viewer.closed.subscribe((session) => {
+          subscription.unsubscribe();
+          resolve(session);
+        });
+      });
+      q('.close')?.click();
+      expect(host.closes).toBe(0);
+      // Session 2 is set on the host, but the host is detached: it cannot bind to the viewer
+      // before the exit ends.
+      fixture.changeDetectorRef.detach();
+      host.sessionId.set(2);
+      leave();
+      await expect(emitted).resolves.toBe(1);
+      expect(host.closes).toBe(1);
+      expect(host.lastClosed).toBe(1);
+      fixture.changeDetectorRef.reattach();
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    }
+  });
+
+  it('closes with its session id, null when it has none', async () => {
+    q('.close')?.click();
+    expect(host.lastClosed).toBeNull();
+    host.sessionId.set(7);
+    await render();
+    press('Escape');
+    expect(host.lastClosed).toBe(7);
+  });
+
+  it('leaves keys to an input method that is composing text', () => {
+    const escape = press('Escape', q('.field') as HTMLElement, { isComposing: true });
+    press('ArrowRight', screen(), { isComposing: true });
+    expect(escape.defaultPrevented).toBe(false);
+    expect(host.closes).toBe(0);
+    expect(host.index()).toBe(0);
+  });
+
+  it('measures what the panel hides again when the stage’s content changes', async () => {
+    // 800px: the panel lies over the right of the file area. The first file's only control is
+    // under it; the next file's shows.
+    let field: [number, number] = [500, 700];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const edges: Record<string, [number, number]> = {
+        '.nxs-viewer__properties': [432, 800],
+        '.nxs-viewer__canvas': [0, 800],
+        '.field': field,
+      };
+      const found = Object.entries(edges).find(([selector]) => this.matches(selector));
+      const [left, right] = found ? found[1] : [0, 0];
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    host.drawn.set([1]);
+    host.propertiesOpen.set(true);
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(true);
+    // The next file's page draws late, with its control in view: no toggle, no resize.
+    field = [100, 300];
+    host.drawn.set([1, 2]);
+    await render();
+    await Promise.resolve();
+    await render();
+    expect(q('.nxs-viewer__canvas')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('starts the file again when a new session opens at the same index', async () => {
+    host.sessionId.set(1);
+    await render();
+    controlsButton('Page thumbnails').click();
+    controlsButton('Zoom in').click();
+    controlsButton('Rotate this page').click();
+    controlsButton('Next page').click();
+    await render();
+    expect(stage().dataset['zoom']).toBe('125');
+    host.sessionId.set(2);
+    await render();
+    expect(host.index()).toBe(0);
+    expect(stage().dataset['zoom']).toBe('100');
+    expect(stage().dataset['page']).toBe('1');
+    expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('0');
+    expect(q('nxs-viewer-pages')).toBeNull();
+  });
+
+  it('keeps page 1 after a new file, until the user scrolls', async () => {
+    const canvas = stubCanvas({ scrollTop: 700 });
+    host.index.set(1);
+    await render();
+    expect(canvas.scrollTop).toBe(0);
+    framesAtOnce();
+    // The new file's pages are short: page 2's top is already above the reading line (350px).
+    const tops = [0, 100, 1200, 2400];
+    for (const [at, top] of tops.entries()) {
+      const page = q(`[data-nxs-viewer-page="${at + 1}"]`) as HTMLElement;
+      page.getBoundingClientRect = () => ({ top }) as DOMRect;
+    }
+    // The scroll event the reset queued.
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('1');
+    canvas.scrollTop = 40;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+  });
+
+  it('leaves focus in an overlay outside the viewer when the file changes', async () => {
+    const overlays = document.createElement('div');
+    overlays.className = 'cdk-overlay-container';
+    const option = document.createElement('button');
+    overlays.append(option);
+    document.body.append(overlays);
+    try {
+      option.focus();
+      host.index.set(1);
+      await render();
+      expect(document.activeElement).toBe(option);
+    } finally {
+      overlays.remove();
+    }
+  });
+
+  it('goes to a page by its number when the stage has drawn only some', async () => {
+    host.drawn.set([1, 3]);
+    await render();
+    controlsButton('Next page').click();
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+    // Page 3 is not page 2.
+    expect(scrolled).not.toContain(q('[data-nxs-viewer-page="3"]'));
+  });
+
+  it('scrolls to a page however late the stage draws it', async () => {
+    host.drawn.set([1]);
+    await render();
+    controlsButton('Next page').click();
+    await render();
+    await render();
+    expect(scrolled).toEqual([]);
+    // The page arrives renders later, after its fetch.
+    host.drawn.set([1, 2]);
+    await render();
+    expect(scrolled).toContain(q('[data-nxs-viewer-page="2"]'));
+  });
+
+  it('scrolls to a waited-for page once an element already drawn gets its marker', async () => {
+    const two = q('[data-nxs-viewer-page="2"]') as HTMLElement;
+    two.removeAttribute('data-nxs-viewer-page');
+    controlsButton('Next page').click();
+    await render();
+    expect(scrolled).not.toContain(two);
+    // The stage marks it without Angular rendering anything.
+    two.setAttribute('data-nxs-viewer-page', '2');
+    await Promise.resolve();
+    expect(scrolled).toContain(two);
+  });
+
+  it('keeps the page, the selection and a waiting jump within a page count that shrinks', async () => {
+    host.drawn.set([1, 2, 3]);
+    await render();
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(4);
+    await render();
+    expect(stage().dataset['page']).toBe('4');
+    host.pageCount.set(2);
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+    controlsButton('Page thumbnails').click();
+    await render();
+    const pressed = [...el().querySelectorAll('nxs-viewer-pages button[aria-pressed="true"]')];
+    expect(pressed.map((button) => button.getAttribute('aria-label'))).toEqual(['Go to page 2']);
+    // The jump to page 4 is gone: scrolling follows the reading line again.
+    framesAtOnce();
+    const canvas = stubCanvas({ scrollTop: 400 });
+    const tops: Record<string, number> = { '1': -50, '2': 900, '3': 1800 };
+    for (const [page, top] of Object.entries(tops)) {
+      (q(`[data-nxs-viewer-page="${page}"]`) as HTMLElement).getBoundingClientRect = () =>
+        ({ top }) as DOMRect;
+    }
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('1');
+  });
+
+  it('gives up a waiting jump when the user scrolls, but not when the layout does', async () => {
+    host.drawn.set([1, 2]);
+    await render();
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(3);
+    await render();
+    framesAtOnce();
+    const canvas = stubCanvas({ scrollTop: 300 });
+    const tops: Record<string, number> = { '1': -900, '2': -50 };
+    for (const [page, top] of Object.entries(tops)) {
+      (q(`[data-nxs-viewer-page="${page}"]`) as HTMLElement).getBoundingClientRect = () =>
+        ({ top }) as DOMRect;
+    }
+    // A scroll the layout caused: page 3 is still the page asked for.
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    // A scroll key the stage handled itself scrolled nothing: page 3 is still asked for.
+    const page = q('[data-nxs-viewer-page="1"]') as HTMLElement;
+    page.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+    page.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    // The user turns the wheel: page 3 never loaded, the page on screen is page 2.
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+    canvas.scrollTop = 320;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+    // Page 3 arriving later does not pull the user back.
+    vi.mocked(window.requestAnimationFrame).mockRestore();
+    host.drawn.set([1, 2, 3]);
+    await render();
+    expect(scrolled).not.toContain(q('[data-nxs-viewer-page="3"]'));
+  });
+
+  it('waits for page 1 in a paged stage that has drawn no page yet', async () => {
+    host.drawn.set([]);
+    await render();
+    const canvas = stubCanvas({ scrollTop: 500 });
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(1);
+    await render();
+    expect(canvas.scrollTop).toBe(500);
+    host.drawn.set([1, 2]);
+    await render();
+    expect(scrolled).toContain(q('[data-nxs-viewer-page="1"]'));
+  });
+
+  it('counts a page with no layout box as not drawn, for jumps and for the page on screen', async () => {
+    const two = q('[data-nxs-viewer-page="2"]') as HTMLElement;
+    two.hidden = true;
+    controlsButton('Next page').click();
+    await render();
+    expect(scrolled).not.toContain(two);
+    // Shown later: the jump waiting for it scrolls there.
+    two.hidden = false;
+    await Promise.resolve();
+    expect(scrolled).toContain(two);
+    // Hidden, its top past the reading line does not make it the page on screen.
+    two.hidden = true;
+    framesAtOnce();
+    const canvas = stubCanvas({ scrollTop: 400 });
+    const tops: Record<string, number> = { '1': -900, '2': -50, '3': 900, '4': 1800 };
+    for (const [page, top] of Object.entries(tops)) {
+      (q(`[data-nxs-viewer-page="${page}"]`) as HTMLElement).getBoundingClientRect = () =>
+        ({ top }) as DOMRect;
+    }
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('1');
+  });
+
+  it('waits for page 1 to be drawn rather than scrolling to the top', async () => {
+    host.drawn.set([2, 3]);
+    await render();
+    const canvas = stubCanvas({ scrollTop: 500 });
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(2);
+    await render();
+    viewer.goToPage(1);
+    await render();
+    expect(canvas.scrollTop).toBe(500);
+    // Page 1 loads on demand: the viewer scrolls to its marker.
+    host.drawn.set([1, 2, 3]);
+    await render();
+    expect(scrolled.at(-1)).toBe(q('[data-nxs-viewer-page="1"]'));
+  });
+
+  it('forgets a page it waited for when the file changes', async () => {
+    host.drawn.set([1]);
+    await render();
+    controlsButton('Next page').click();
+    await render();
+    host.index.set(1);
+    await render();
+    // The next file draws its page 2: nothing asked for it.
+    host.drawn.set([1, 2]);
+    await render();
+    expect(scrolled).not.toContain(q('[data-nxs-viewer-page="2"]'));
+  });
+
+  it('lets a newer page jump win over an older zoom keeping its page', async () => {
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    controlsButton('Zoom in').click();
+    viewer.goToPage(3);
+    await render();
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    expect(scrolled.at(-1)).toBe(q('[data-nxs-viewer-page="3"]'));
+    expect(scrolled).not.toContain(q('[data-nxs-viewer-page="1"]'));
+  });
+
+  it('scrolls to a page the stage draws only after it is asked for it', async () => {
+    host.drawn.set([1]);
+    await render();
+    controlsButton('Next page').click();
+    host.drawn.set([1, 2]);
+    await render();
+    expect(scrolled).toContain(q('[data-nxs-viewer-page="2"]'));
+  });
+
+  it('reads the page on screen by its number when the stage has drawn only some', async () => {
+    host.drawn.set([1, 3]);
+    await render();
+    framesAtOnce();
+    const canvas = stubCanvas({});
+    let tops: Record<string, number> = { '1': -900, '3': -50 };
+    for (const page of ['1', '3']) {
+      (q(`[data-nxs-viewer-page="${page}"]`) as HTMLElement).getBoundingClientRect = () =>
+        ({ top: tops[page] }) as DOMRect;
+    }
+    canvas.scrollTop = 900;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    tops = { '1': -50, '3': 2000 };
+    canvas.scrollTop = 1000;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('1');
+    // Scrolled to the end of what is drawn: the last page drawn, not the document's last page.
+    canvas.scrollTop = 3000;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+  });
+
+  it('shows no full-screen refusal from an earlier visit to the same file', async () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
+    let refuse = (): void => undefined;
+    screen().requestFullscreen = () =>
+      new Promise<void>((_resolve, reject) => {
+        refuse = () => reject(new Error('denied'));
+      });
+    try {
+      // Asked on file 1, which the user leaves and comes back to before the browser answers.
+      q('.fullscreen')?.click();
+      host.index.set(1);
+      await render();
+      host.index.set(0);
+      await render();
+      refuse();
+      await render();
+      expect(q('[role="status"]')?.textContent?.trim()).toBe('');
+    } finally {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false });
+    }
+  });
+
+  it('measures what the panel hides again when a zoomed one-page file pans sideways', async () => {
+    host.pageCount.set(1);
+    await render();
+    const canvas = stubCanvas({ scrollWidth: 1600 });
+    // The panel covers 432px to 800px. The page's field starts at 500px, under the panel, and moves
+    // left with the stage.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      let edges: [number, number] = [0, 0];
+      if (this.matches('.nxs-viewer__properties')) edges = [432, 800];
+      else if (this.matches('.nxs-viewer__canvas')) edges = [0, 800];
+      else if (this.matches('.field')) edges = [500 - canvas.scrollLeft, 700 - canvas.scrollLeft];
+      const [left, right] = edges;
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    const field = q('.field') as HTMLElement;
+    // Inert itself, or with the whole file area when it is the area's only control.
+    host.propertiesOpen.set(true);
+    await render();
+    expect(!!field.closest('[inert]')).toBe(true);
+    framesAtOnce();
+    // Panned 300px: the field shows, at 200px to 400px. Only the horizontal scroll changed.
+    canvas.scrollLeft = 300;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(!!field.closest('[inert]')).toBe(false);
+    // Panned back: under the panel again.
+    canvas.scrollLeft = 0;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(!!field.closest('[inert]')).toBe(true);
+  });
+
+  it('shows the page on screen again when the user gives up a jump without scrolling', async () => {
+    host.drawn.set([1, 2]);
+    await render();
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(3);
+    await render();
+    expect(stage().dataset['page']).toBe('3');
+    framesAtOnce();
+    stubCanvas({ scrollTop: 300 });
+    const tops: Record<string, number> = { '1': -900, '2': -50 };
+    for (const [page, top] of Object.entries(tops)) {
+      (q(`[data-nxs-viewer-page="${page}"]`) as HTMLElement).getBoundingClientRect = () =>
+        ({ top }) as DOMRect;
+    }
+    // The wheel turns at the end of what is drawn: nothing scrolls, so no scroll event follows.
+    q('.nxs-viewer__canvas')?.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+  });
+
+  it('ignores page markers past the file’s page count, on the reading line and at the end', async () => {
+    // The stage still shows pages 5 and 6 of a longer file after pages 1 and 2 of this one.
+    host.drawn.set([1, 2, 5, 6]);
+    await render();
+    framesAtOnce();
+    const canvas = stubCanvas({});
+    const tops: Record<string, number> = { '1': -900, '2': -500, '5': -50, '6': 900 };
+    for (const [page, top] of Object.entries(tops)) {
+      (q(`[data-nxs-viewer-page="${page}"]`) as HTMLElement).getBoundingClientRect = () =>
+        ({ top }) as DOMRect;
+    }
+    canvas.scrollTop = 900;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('2');
+    // Scrolled to the end: the last of this file's pages drawn, page 2, not page 6 clamped to 4.
+    host.drawn.set([1, 5, 6]);
+    await render();
+    canvas.scrollTop = 1000;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('1');
+    canvas.scrollTop = 3000;
+    canvas.dispatchEvent(new Event('scroll'));
+    await render();
+    expect(stage().dataset['page']).toBe('1');
   });
 });

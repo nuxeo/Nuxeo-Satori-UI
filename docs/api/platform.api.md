@@ -3905,11 +3905,13 @@ class NxsViewerComponent {
     readonly count: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly index: import("@angular/core").ModelSignal<number>;
     readonly paged: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly zoomable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly editing: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly propertiesOpen: import("@angular/core").ModelSignal<boolean>;
     readonly label: import("@angular/core").InputSignal<string>;
-    readonly closed: import("@angular/core").OutputEmitterRef<void>;
+    readonly sessionId: import("@angular/core").InputSignal<string | number | null>;
+    readonly closed: import("@angular/core").OutputEmitterRef<string | number | null>;
     protected readonly titleBar: import("@angular/core").Signal<NxsViewerTitleBarDirective | undefined>;
     protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
     protected readonly properties: import("@angular/core").Signal<NxsViewerPropertiesDirective | undefined>;
@@ -3925,6 +3927,9 @@ class NxsViewerComponent {
     protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pages: import("@angular/core").Signal<number>;
     protected readonly showThumbnails: import("@angular/core").Signal<boolean>;
+    protected readonly showControls: import("@angular/core").Signal<boolean>;
+    protected readonly stageBlockEnd: import("@angular/core").Signal<"112px" | "24px">;
+    protected readonly showProperties: import("@angular/core").Signal<boolean>;
     protected readonly screenLabel: import("@angular/core").Signal<string>;
     protected readonly titleBarContext: import("@angular/core").Signal<NxsViewerTitleBarContext>;
     protected readonly stageContext: import("@angular/core").Signal<NxsViewerStageContext>;
@@ -3941,6 +3946,7 @@ class NxsViewerComponent {
     protected syncFullscreen(): void;
     protected onKeydown(event: KeyboardEvent): void;
     protected onDocumentKeydown(event: KeyboardEvent): void;
+    protected onStageScroll(): void;
     protected trackPage(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerComponent, "nxs-viewer", never, {
@@ -3956,6 +3962,11 @@ class NxsViewerComponent {
     };
     "paged": {
     "alias": "paged";
+    "required": false;
+    "isSignal": true;
+    };
+    "zoomable": {
+    "alias": "zoomable";
     "required": false;
     "isSignal": true;
     };
@@ -3976,6 +3987,11 @@ class NxsViewerComponent {
     };
     "label": {
     "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    "sessionId": {
+    "alias": "sessionId";
     "required": false;
     "isSignal": true;
     };
@@ -4078,7 +4094,7 @@ class NxsViewerLauncher {
     readonly session: import("@angular/core").Signal<NxsViewerSession<unknown> | null>;
     readonly isOpen: import("@angular/core").Signal<boolean>;
     open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T>;
-    close(): void;
+    close(sessionId?: number | string | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerLauncher, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
@@ -4168,6 +4184,7 @@ type NxsViewerRotation = 0 | 90 | 180 | 270;
 type NxsViewerRotations = ReadonlyMap<number, NxsViewerRotation>;
 type NxsViewerSelectionMode = 'range' | 'single' | 'toggle';
 interface NxsViewerSession<T> {
+    readonly id: number;
     readonly files: readonly T[];
     readonly index: number;
     }
