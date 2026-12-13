@@ -66,8 +66,12 @@ takes: in the prototype's order Full screen, then Copy link, Download and Print,
 `overflow: true` — the document header's menu without Download. `selected` emits the entry as it
 was given; Copy link, Download and Print are the host's to run. In the application the host is
 `lib-viewer-host`: its More actions entries are Browse's `headerActions` for the file on screen
-(less Download, Copy link, Preview, Add to collection, Show details and Information), each run
-through the handler registered for it, and its Print prints the PDF's pages or the picture alone. The bar's own words are translated
+(less Download, Copy link, Preview, Add to collection and Show details), and its Print prints the
+PDF's pages or the picture alone. Each entry runs through the handler registered for it, except
+two the viewer does itself: Information opens the viewer's own Properties panel, and Add to
+Clipboard adds the file on screen (not the page's selection) and says so in the viewer's note.
+Overriding the handler of either changes Browse's header, not the viewer. See
+`docs/extension-reference.md`, "In the full-screen viewer". The bar's own words are translated
 with ngx-translate under `satori-components.viewer-title-bar.*`, and
 `providePlatformEnglishFallback()` supplies the English names when your catalogue does not.
 

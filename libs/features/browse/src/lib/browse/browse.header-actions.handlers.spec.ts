@@ -720,6 +720,21 @@ describe('BrowseComponent — header action handlers', () => {
       expect(trash).toHaveBeenCalledWith(file2);
     });
 
+    it('offers every folder but the one the document is in now, wherever Browse is', async () => {
+      await target();
+      // The viewer's file was moved to B earlier: its read path says so, Browse is still in A.
+      const movedPath = '/default-domain/workspaces/B/second';
+      const moved: ExtensionRuleContext = { ...context(), document: { ...file2, path: movedPath } };
+      TestBed.inject(ExtensionActionRegistry).execute(
+        { id: 'app.headerActions.move', label: 'move' },
+        moved,
+      );
+      const data = dialogOpen.mock.calls.at(-1)?.[1]?.data as { currentParentPath?: string };
+      // Load-bearing: B is "already here", not Browse's folder A.
+      expect(data.currentParentPath).toBe('/default-domain/workspaces/B');
+      expect(component.currentDoc()?.path).not.toBe('/default-domain/workspaces/B');
+    });
+
     it('flips the state the context carries, and reports the change', async () => {
       await target({ contextParameters: { permissions: WRITE, favorites: { isFavorite: true } } });
       const changes: DocumentChange[] = [];

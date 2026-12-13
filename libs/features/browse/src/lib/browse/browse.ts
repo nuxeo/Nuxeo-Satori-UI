@@ -281,6 +281,14 @@ const SELECT_ALL_PAGES_MAX = 20;
 /** How many requests a bulk delete keeps in flight at once. */
 const BULK_CONCURRENCY = 6;
 
+/** The path of the folder a document at `path` is in; `undefined` without a path or a parent. */
+function parentPathOf(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const trimmed = path.replace(/\/+$/, '');
+  const at = trimmed.lastIndexOf('/');
+  return at > 0 ? trimmed.slice(0, at) : undefined;
+}
+
 @Component({
   selector: 'lib-browse',
   standalone: true,
@@ -1989,7 +1997,10 @@ export class BrowseComponent {
       ),
       initialPath: here,
       excludePath: this.isFolderish(doc) ? doc.path : undefined,
-      currentParentPath: operation === 'move' ? here : undefined,
+      // The folder the document is in now, from its own path: the viewer passes a document moved
+      // since (read again), which is no longer in the folder Browse shows. Browse's folder only
+      // when the document carries no path.
+      currentParentPath: operation === 'move' ? (parentPathOf(doc.path) ?? here) : undefined,
     };
     this.dialog
       .open<NxsFolderPickerDialogComponent, NxsFolderPickerDialogData, NxsFolderPickerDialogResult>(

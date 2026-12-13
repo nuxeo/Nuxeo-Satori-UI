@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of } from 'rxjs';
+import { Observable, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
@@ -240,6 +240,43 @@ describe('ViewerPrint', () => {
     expect(window.print).not.toHaveBeenCalled();
     expect(sheetsLeft()).toBe(0);
     expect(revoked).toEqual(created);
+  });
+
+  it('aborts the picture’s request when the print is cancelled', () => {
+    let aborted = false;
+    detail.fetchBlobByXpath.mockReturnValue(
+      new Observable<Blob>(() => () => {
+        aborted = true;
+      }),
+    );
+    const subscription = printer.print(picture, pictureLayout).subscribe();
+    expect(aborted).toBe(false);
+    subscription.unsubscribe();
+    // Load-bearing: the request is unsubscribed, which aborts it.
+    expect(aborted).toBe(true);
+  });
+
+  it('cancels the page being drawn when the print is cancelled, and encodes nothing after', async () => {
+    let finish: (canvas: HTMLCanvasElement) => void = () => undefined;
+    const cancel = vi.fn();
+    const { pdf, draw } = openedPdf(2);
+    draw.mockImplementationOnce(() => ({
+      done: new Promise<HTMLCanvasElement>((resolve) => (finish = resolve)),
+      cancel,
+    }));
+    const encode = vi.mocked(HTMLCanvasElement.prototype.toBlob);
+    const encoded = encode.mock.calls.length;
+    const subscription = printer.print(doc(), pdfLayout(pdf)).subscribe();
+    await Promise.resolve();
+    subscription.unsubscribe();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    // The drawing finishes anyway: its canvas is not encoded, and no next page is drawn.
+    finish(document.createElement('canvas'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(encode.mock.calls.length).toBe(encoded);
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(window.print).not.toHaveBeenCalled();
+    expect(sheetsLeft()).toBe(0);
   });
 
   it('says what is printable: a PDF or Office file with its pages open, a shown picture', () => {

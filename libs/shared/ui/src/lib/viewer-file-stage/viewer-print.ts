@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject } from '@angular/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, take } from 'rxjs';
 
 import {
   DocumentDetailService,
@@ -74,8 +74,23 @@ function printStyles(pageRule: string): string {
 /** One print: the object URLs it made and the sheets it put in the page, all let go by `dispose`. */
 class ViewerPrintJob {
   private readonly urls: string[] = [];
+  private readonly teardowns = new Set<() => void>();
   private root: HTMLElement | null = null;
   disposed = false;
+
+  /**
+   * Runs `teardown` when the job is disposed — at once if it is already — so cancelling a print
+   * also stops the request or drawing under way for it. Returns a function that forgets it, for
+   * when that work has finished on its own.
+   */
+  onDispose(teardown: () => void): () => void {
+    if (this.disposed) {
+      teardown();
+      return () => undefined;
+    }
+    this.teardowns.add(teardown);
+    return () => this.teardowns.delete(teardown);
+  }
 
   constructor(
     private readonly document: Document,
@@ -133,10 +148,35 @@ class ViewerPrintJob {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const teardown of [...this.teardowns]) teardown();
+    this.teardowns.clear();
     this.root?.remove();
     this.root = null;
     for (const url of this.urls.splice(0)) URL.revokeObjectURL(url);
   }
+}
+
+/**
+ * The first value of `source`, as `firstValueFrom` gives it, but with the subscription the job's:
+ * disposing the job (cancelling the print) unsubscribes, which aborts the request. The promise is
+ * then left unsettled, as nothing waits on a disposed job.
+ */
+function firstOf<T>(job: ViewerPrintJob, source: Observable<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let received = false;
+    const subscription = source.pipe(take(1)).subscribe({
+      next: (value) => {
+        received = true;
+        resolve(value);
+      },
+      error: (error: unknown) => reject(error),
+      complete: () => {
+        if (!received) reject(new Error('The request completed without a value.'));
+      },
+    });
+    // Forgotten once the request is over, so a later dispose has nothing left to stop.
+    if (!subscription.closed) subscription.add(job.onDispose(() => subscription.unsubscribe()));
+  });
 }
 
 /** Settles once the image has decoded; rejects when it cannot be. */
@@ -244,9 +284,11 @@ export class ViewerPrint {
       return;
     }
     const xpath = viewerPictureXpath(doc);
-    const blob = await firstValueFrom(
+    const blob = await firstOf(
+      job,
       xpath ? this.detail.fetchBlobByXpath(doc.uid, xpath) : this.detail.fetchBlob(doc.uid),
     );
+    if (job.abandoned()) return;
     if (!mediaTypeEssence(blob.type).startsWith('image/')) {
       throw new Error('The picture was not served as an image.');
     }
@@ -262,7 +304,12 @@ export class ViewerPrint {
     const urls: string[] = [];
     for (let page = 1; page <= pdf.pageCount; page += 1) {
       if (job.abandoned()) return;
-      const canvas = await pdf.draw(page, PRINT_ZOOM, 0, 1, 'print').done;
+      // Cancelling the print cancels the page being drawn, and nothing drawn after it is encoded.
+      const drawing = pdf.draw(page, PRINT_ZOOM, 0, 1, 'print');
+      const forget = job.onDispose(() => drawing.cancel());
+      const canvas = await drawing.done;
+      forget();
+      if (job.abandoned()) return;
       if (!canvas) throw new Error(`Page ${page} could not be drawn.`);
       const png = await pngOf(canvas);
       // The bitmap is in the PNG now; give its memory back before drawing the next page.
