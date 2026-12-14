@@ -6450,7 +6450,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-81 exported symbol(s).
+85 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -7329,6 +7329,21 @@ interface VideoSource {
     label?: string;
     }
 }
+class ViewerARender {
+    configured(): boolean;
+    frame(doc: NuxeoDocument): Observable<ViewerARenderFrame>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerARender, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+type ViewerARenderFrame = {
+    readonly state: 'loading';
+    } | {
+    readonly state: 'ready';
+    readonly url: SafeResourceUrl;
+    } | {
+    readonly state: 'unavailable';
+};
 interface ViewerFileLayout {
     readonly state: 'fallback' | 'loading' | 'ready';
     readonly paged: boolean;
@@ -7386,6 +7401,10 @@ class ViewerHostComponent {
     protected readonly document: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly current: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly layout: import("@angular/core").WritableSignal<ViewerFileLayout | null>;
+    protected readonly arenderWanted: import("@angular/core").Signal<boolean>;
+    protected readonly arender: import("@angular/core").Signal<"loading" | "off" | "ready" | "unavailable">;
+    protected readonly arenderUrl: import("@angular/core").Signal<import("@angular/platform-browser").SafeResourceUrl | null>;
+    protected readonly arenderRetryAction: import("@angular/core").Signal<readonly NxsBannerAction[]>;
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;
     protected readonly zoomable: import("@angular/core").Signal<boolean>;
@@ -7464,12 +7483,14 @@ class WidgetGridComponent {
     }, {}, never, ["*"], true, never>;
     }
 }
+function arenderBlobXPath(doc: NuxeoDocument): string | null;
 function bindPageHeader(slots: PageHeaderSlots): void;
 function canFormatDatesIn(localeId: string): boolean;
 function dateMaskFor(localeId: string, translatedMask: string): string;
 function observeMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 function observeStripRedundantMatInputAriaRequired(input: HTMLInputElement | null | undefined): MutationObserver | null;
 function openDocumentCompareDialog(dialog: MatDialog, items: DocumentCompareDialogData['items']): void;
+function preferARenderFor(extensions: AppExtensionsService, context: ExtensionRuleContext, doc: NuxeoDocument | null): boolean;
 function providePlatformEnglishFallback(): Provider;
 function provideSatoriDateAdapter(): Provider[];
 function provideTranslatedDatepickerIntl(): Provider;

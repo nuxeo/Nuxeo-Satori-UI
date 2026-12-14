@@ -115,6 +115,7 @@ export const APP_SESSION_SOURCES = /** @type {const} */ ([
  * @property {string} path
  * @property {string | null} redirectedFrom the path of the request that started the redirect chain
  *   this one belongs to, or null when it was not a redirect
+ * @property {string | null} requestedWith its `X-Requested-With` header, read when it was sent
  * @property {boolean} finished headers successfully read and stored
  * @property {boolean} networkComplete requestfinished event fired (network done, headers may still be reading)
  * @property {boolean} failed the page will never receive a response: aborted, or a network error.
@@ -697,16 +698,42 @@ class NuxeoApiTraffic extends Set {
  * headerless GET whose redirect chain started at `/nuxeo/login.jsp` is exempt too. A headerless
  * request to the same destination that was not reached through login.jsp is still refused.
  *
+ * The last is the cookie-session check `AuthService.ensureBrowserSession` makes before an
+ * iframe that signs in on its own (ARender, NXSAT-909) is framed: `GET /nuxeo/api/v1/me` with
+ * `Authorization` stripped on purpose (`NUXEO_COOKIE_SESSION_ONLY`) and
+ * `X-Requested-With: XMLHttpRequest`, so a missing cookie answers 401 rather than a login page.
+ * It asks which user the *cookie* belongs to, and the app compares that answer with the signed-in
+ * user and frames nothing when they differ, so its result is never shown as the user's data. The
+ * exemption is exactly that request: the `/me` path whole, GET, no `Authorization`, that header,
+ * and not reached by a redirect. A headerless `/me` without it, or any other headerless request
+ * carrying it, is still refused.
+ *
  * @param {SentRequest} r
  */
 function anonymousByDesign(r) {
   if (r.method !== 'GET') return false;
   if (r.path.startsWith('/nuxeo/agentic-ui-config/')) return true;
   if (r.authorization !== null) return false;
-  return r.path === LOGIN_PATH || r.redirectedFrom === LOGIN_PATH;
+  if (r.path === LOGIN_PATH || r.redirectedFrom === LOGIN_PATH) return true;
+  return r.path === ME_PATH && r.requestedWith === 'XMLHttpRequest' && r.redirectedFrom === null;
 }
 
 const LOGIN_PATH = '/nuxeo/login.jsp';
+
+/**
+ * The `X-Requested-With` header a request was sent with, or null. Not a credential, so Playwright
+ * reports it in `headers()` when the request is made, before any response.
+ *
+ * @param {import('@playwright/test').Request} request
+ * @returns {string | null}
+ */
+function requestedWithOf(request) {
+  try {
+    return request.headers()['x-requested-with'] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The path of the first request in `request`'s redirect chain, or null when it was not redirected.
@@ -773,6 +800,7 @@ export function watchNuxeoApiOrigins(page, appOrigin) {
       method: request.method(),
       path: url.pathname,
       redirectedFrom: redirectChainStart(request),
+      requestedWith: requestedWithOf(request),
       finished: false,
       networkComplete: false,
       failed: false,

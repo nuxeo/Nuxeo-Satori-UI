@@ -18,3 +18,12 @@
   display: block;
   padding: 16px;
 }
+
+// When ARender was wanted and did not answer: above the built-in stage, as wide as a page and
+// centred over it. The banner keeps its own flex row; `border-box` so its padding is inside the width.
+.lib-viewer-host__arender-note {
+  box-sizing: border-box;
+  inline-size: min(100%, 816px);
+  margin-block: 0 16px;
+  margin-inline: auto;
+}

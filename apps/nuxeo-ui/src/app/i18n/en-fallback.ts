@@ -564,6 +564,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'settings.themes.title': 'Themes',
   'shared-ui.document-compare-dialog.loading': 'Loading',
   'shared-ui.document-viewer.annotations-frame': 'Annotations for {{ name }}',
+  'shared-ui.document-viewer.connecting-enhanced-viewer': 'Connecting to the enhanced viewer…',
   'shared-ui.document-viewer.download': 'Download',
   'shared-ui.document-viewer.download-named': 'Download {{ name }}',
   'shared-ui.document-viewer.loading': 'Loading',

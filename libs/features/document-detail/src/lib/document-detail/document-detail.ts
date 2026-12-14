@@ -152,6 +152,8 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
   DocumentOpener,
+  arenderBlobXPath,
+  preferARenderFor,
 } from '@nuxeo/satori-platform/ui';
 import {
   AddToCollectionDialogComponent,
@@ -461,22 +463,10 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   );
 
   /** A manifest rule on the packaged View tab selects NEV without replacing its fallback. */
-  readonly preferARender = computed(() => {
-    const rule = this.detailTabs().find((tab) => tab.id === 'app.tabs.view')?.preferARender;
-    // Manifest overrides are untyped JSON. Missing or malformed opt-ins keep the default.
-    if (
-      !rule ||
-      (typeof rule !== 'string' &&
-        (typeof rule !== 'object' || Array.isArray(rule) || typeof rule.type !== 'string'))
-    ) {
-      return false;
-    }
-    return this.extensions.evaluateOptInRule(
-      rule,
-      { ...this.extensionRuleContext.context(), document: this.doc() },
-      'app.tabs.view.preferARender',
-    );
-  });
+  // The full-screen viewer asks the same rule, through the same helper.
+  readonly preferARender = computed(() =>
+    preferARenderFor(this.extensions, this.extensionRuleContext.context(), this.doc()),
+  );
 
   /** The tab strip for `nxs-tabs`: labels translated, so a language change relabels it. */
   readonly detailTabEntries = computed<readonly NxsTab[]>(() => {
@@ -3439,7 +3429,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private loadARenderUrl(doc: NuxeoDocument): void {
     const requestId = ++this.arenderRequestId;
     this.arenderLoading.set(false);
-    const xpath = this.blobXPathForARender(doc);
+    const xpath = arenderBlobXPath(doc);
     if (!xpath) {
       this.arenderUrl.set(null);
       return;
@@ -3489,21 +3479,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.arenderUrl.set(null);
         },
       });
-  }
-
-  /**
-   * Blob xpath for Document.ARenderGetPreviewerUrl so annotations align with the main blob (file:content).
-   */
-  private blobXPathForARender(doc: NuxeoDocument): string | null {
-    if (doc.properties['note:note'] !== undefined && doc.properties['note:note'] !== null) {
-      return null;
-    }
-    const fc = doc.properties['file:content'] as Record<string, unknown> | null;
-    if (!fc || !(fc['digest'] ?? fc['data'])) {
-      const pics = doc.properties['picture:views'] as unknown[] | undefined;
-      if (!pics?.length) return null;
-    }
-    return 'file:content';
   }
 
   // ── Panel Sub-Tab Switching ──

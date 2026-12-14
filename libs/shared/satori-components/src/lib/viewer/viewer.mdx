@@ -35,6 +35,9 @@ and pictures, the controls bar floating at the bottom. It steps through the file
   a size container, so a stage fits a picture to what the bar leaves with
   `block-size: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end))` (24px is the room above).
 - **Keyboard.** Escape closes it, Left and Right step through the files, and Tab stays inside.
+  A stage that frames another origin (the app's ARender stage) keeps the keys pressed inside its
+  frame: there, Escape and the arrows reach the framed page, not the viewer. The title bar's Close
+  preview and Previous / Next file stay reachable with Tab and the mouse.
 - **One open API.** Every entry point opens it through `NxsViewerLauncher`, which also puts focus
   back on close.
 - **Above the shell.** The screen's `z-index` is `--nxs-z-screen`. The app sets it to 1280: above

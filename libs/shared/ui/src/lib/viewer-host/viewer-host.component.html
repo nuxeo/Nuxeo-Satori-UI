@@ -30,12 +30,43 @@
 
     <ng-template nxsViewerStage let-stage>
       @if (document(); as doc) {
-        <lib-viewer-file-stage
-          [document]="doc"
-          [stage]="stage"
-          (layoutChange)="layout.set($event)"
-          (download)="download($event, viewer)"
-        />
+        @switch (arender()) {
+          @case ('loading') {
+            <div class="lib-viewer-host__loading">
+              <nxs-spinner
+                diameter="36"
+                [label]="'shared-ui.document-viewer.connecting-enhanced-viewer' | translate"
+              />
+            </div>
+          }
+          @case ('ready') {
+            @if (arenderUrl(); as url) {
+              <lib-viewer-arender-stage
+                [url]="url"
+                [fileKey]="doc.uid"
+                [name]="doc.title"
+                (layoutChange)="layout.set($event)"
+              />
+            }
+          }
+          @default {
+            @if (arender() === 'unavailable') {
+              <nxs-banner
+                class="lib-viewer-host__arender-note"
+                tone="warning"
+                announce="status"
+                [message]="'shared-ui.document-viewer.enhanced-viewer-unavailable' | translate"
+                [actions]="arenderRetryAction()"
+              />
+            }
+            <lib-viewer-file-stage
+              [document]="doc"
+              [stage]="stage"
+              (layoutChange)="layout.set($event)"
+              (download)="download($event, viewer)"
+            />
+          }
+        }
       } @else {
         <div class="lib-viewer-host__loading">
           <nxs-spinner diameter="36" [label]="'shared-ui.viewer-file-stage.loading' | translate" />

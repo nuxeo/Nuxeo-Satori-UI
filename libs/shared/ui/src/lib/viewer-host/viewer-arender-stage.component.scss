@@ -1,0 +1,14 @@
+// Fills nxs-viewer's file column: ARender lays out its own pages, toolbar and scrolling inside.
+:host {
+  display: block;
+  inline-size: 100%;
+}
+
+// The viewer's 64px title bar and the column's 24px padding above and below.
+.lib-viewer-arender-stage__frame {
+  display: block;
+  inline-size: 100%;
+  block-size: calc(100dvh - 64px - 48px);
+  border: 0;
+  background: var(--mat-sys-surface-container-lowest);
+}

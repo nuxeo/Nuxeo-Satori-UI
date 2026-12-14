@@ -348,6 +348,36 @@ the built-in viewer by default. A deployment can select NEV using the `preferARe
 for the manifest and MIME rules. Null previewer URLs fall back to built-in content; Notes keep
 their editor. This does not require a registered NEV `documentView` component.
 
+### NEV in the full-screen viewer (NXSAT-909)
+
+The same `preferARender` rule decides what the full-screen viewer shows. That is the viewer a
+file opens in from Browse, Search, a collection, the Dashboard and the navigation drawer. For a
+file the rule opts in, the viewer's document area shows NEV in a frame. The title bar stays the
+viewer's: file name, Previous and Next file, Copy link, Download, Properties, More actions and
+Close preview all work as usual.
+
+NEV has its own page, zoom, rotate and print tools. So while NEV shows, the viewer hides its own
+controls bar and Pages column, and its **Print** is disabled. The rule is evaluated again for
+each file, so Next file can go from a PDF in NEV to a picture in the built-in stage. There is no
+setting of its own: one rule governs both the View tab and the full-screen viewer.
+
+While the viewer asks for the previewer URL it shows _Connecting to the enhanced viewer…_. It
+asks the same way the View tab does:
+
+- `isAvailable()`, then `Document.ARenderGetPreviewerUrl`;
+- a 15-second timeout;
+- the URL accepted only on `viewerOrigin`.
+
+When the server answers no URL (the addon is absent, ARender is unreachable, or the request fails
+or times out), the viewer shows its built-in stage. A note above it reads _We couldn't open the
+enhanced viewer._, with **Try again**, which asks for a fresh URL. As on the View tab, an error
+NEV draws inside its own frame cannot be detected.
+
+**Known limit: keys inside the frame stay in NEV.** NEV is cross-origin, so while focus is inside
+its frame, Escape and the Left and Right arrows go to NEV, not to the viewer. Close preview and
+Previous / Next file stay reachable with Tab and the mouse. Escape closes the viewer again once
+focus leaves the frame.
+
 ### Recovering when the enhanced viewer does not open
 
 The View tab (when opted into NEV) and Annotations tab expose recovery controls outside the

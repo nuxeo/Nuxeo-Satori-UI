@@ -1,0 +1,8 @@
+@for (key of [fileKey()]; track key) {
+  <iframe
+    class="lib-viewer-arender-stage__frame"
+    [src]="url()"
+    [title]="'shared-ui.document-viewer.annotations-frame' | translate: { name: name() }"
+    allow="fullscreen"
+  ></iframe>
+}

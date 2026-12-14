@@ -422,7 +422,7 @@ function fakePage({
      * cookie value at request time (for testing cookie sessions, Gap 1).
      *
      * @param {string} url
-     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string, redirectedFrom?: string | null }} [options]
+     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string, redirectedFrom?: string | null, requestedWith?: string | null }} [options]
      */
     send: (
       url,
@@ -433,10 +433,12 @@ function fakePage({
         cookie = null,
         method = 'GET',
         redirectedFrom = null,
+        requestedWith = null,
       } = {},
     ) => {
       const allHeaders = {};
       if (authorization) allHeaders['authorization'] = authorization;
+      if (requestedWith) allHeaders['x-requested-with'] = requestedWith;
       if (cookie) allHeaders['cookie'] = `JSESSIONID=${cookie}`;
       const request = {
         url: () => url,
@@ -448,7 +450,10 @@ function fakePage({
         resourceType: () => (navigation ? 'document' : type),
         isNavigationRequest: () => navigation,
         frame: () => mainFrame,
-        headers: () => (authorization ? { authorization } : {}),
+        headers: () => ({
+          ...(authorization ? { authorization } : {}),
+          ...(requestedWith ? { 'x-requested-with': requestedWith } : {}),
+        }),
         allHeaders: async () => allHeaders,
       };
       for (const fn of state.listeners['request'] ?? []) fn(request);
@@ -1026,6 +1031,75 @@ for (const [label, path, options, expected] of [
   control(
     'negative',
     `the login.jsp exemption does not cover ${label}`,
+    !r.ok && /without the header/.test(r.problem ?? '') && expected.test(r.problem ?? ''),
+    r,
+  );
+}
+// The cookie-session check before ARender is framed (NXSAT-909): a headerless
+// GET /nuxeo/api/v1/me sent with X-Requested-With is exempt, and nothing wider than that is.
+{
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: null, requestedWith: 'XMLHttpRequest' });
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'positive',
+    'the headerless GET /nuxeo/api/v1/me the app sends to check its cookie session before framing ARender is outside the identity verdict',
+    r.ok,
+    r,
+  );
+}
+for (const [label, path, options, expected] of [
+  [
+    'a headerless /me without X-Requested-With',
+    '/nuxeo/api/v1/me',
+    { authorization: null },
+    /GET \/nuxeo\/api\/v1\/me with no Authorization/,
+  ],
+  [
+    'a headerless POST to /me',
+    '/nuxeo/api/v1/me',
+    { authorization: null, method: 'POST', requestedWith: 'XMLHttpRequest' },
+    /POST \/nuxeo\/api\/v1\/me with no Authorization/,
+  ],
+  [
+    '/me carrying another user’s Authorization',
+    '/nuxeo/api/v1/me',
+    { authorization: 'Basic b3RoZXI6dXNlcg==', requestedWith: 'XMLHttpRequest' },
+    /\/nuxeo\/api\/v1\/me with another Authorization/,
+  ],
+  [
+    'a headerless /me reached by a redirect',
+    '/nuxeo/api/v1/me',
+    { authorization: null, requestedWith: 'XMLHttpRequest', redirectedFrom: '/nuxeo/api/v1/x' },
+    /\/nuxeo\/api\/v1\/me with no Authorization/,
+  ],
+  [
+    'a headerless data read sent with X-Requested-With',
+    '/nuxeo/api/v1/path/default-domain',
+    { authorization: null, requestedWith: 'XMLHttpRequest' },
+    /\/nuxeo\/api\/v1\/path\/default-domain with no Authorization/,
+  ],
+  [
+    'a headerless path that only starts with /me',
+    '/nuxeo/api/v1/me/favorites',
+    { authorization: null, requestedWith: 'XMLHttpRequest' },
+    /\/nuxeo\/api\/v1\/me\/favorites with no Authorization/,
+  ],
+]) {
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${APP}${path}`, options);
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'negative',
+    `the cookie-session /me exemption does not cover ${label}`,
     !r.ok && /without the header/.test(r.problem ?? '') && expected.test(r.problem ?? ''),
     r,
   );

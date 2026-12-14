@@ -34,6 +34,12 @@ export {
   type DocumentOpenOptions,
   type OpenableDocument,
 } from './lib/viewer-host/document-opener.service';
+export {
+  ViewerARender,
+  type ViewerARenderFrame,
+  arenderBlobXPath,
+  preferARenderFor,
+} from './lib/viewer-host/viewer-arender';
 export { DocumentFileActions } from './lib/document-file-actions/document-file-actions.service';
 export {
   ExportDialogComponent,

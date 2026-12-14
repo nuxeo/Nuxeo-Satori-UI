@@ -24,6 +24,7 @@ import {
 } from 'rxjs';
 
 import {
+  NxsBannerComponent,
   NxsPropertiesPanelComponent,
   NxsSpinnerComponent,
   NxsViewerComponent,
@@ -36,6 +37,7 @@ import {
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
   nxsVersionLabel,
+  type NxsBannerAction,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
 } from '@nuxeo/satori-platform/components';
@@ -64,6 +66,13 @@ import {
   type ViewerFileLayout,
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-thumbnail.component';
+import { ViewerARenderStageComponent } from './viewer-arender-stage.component';
+import {
+  ViewerARender,
+  type ViewerARenderFrame,
+  arenderBlobXPath,
+  preferARenderFor,
+} from './viewer-arender';
 import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
@@ -243,6 +252,7 @@ function urlPath(url: string): string {
   selector: 'lib-viewer-host',
   standalone: true,
   imports: [
+    NxsBannerComponent,
     NxsPropertiesPanelComponent,
     NxsSpinnerComponent,
     NxsViewerComponent,
@@ -252,6 +262,7 @@ function urlPath(url: string): string {
     NxsViewerTitleBarComponent,
     NxsViewerTitleBarDirective,
     TranslatePipe,
+    ViewerARenderStageComponent,
     ViewerFileStageComponent,
     ViewerPageThumbnailComponent,
   ],
@@ -273,6 +284,7 @@ export class ViewerHostComponent {
   private readonly changes = inject(DocumentChanges);
   private readonly printer = inject(ViewerPrint);
   private readonly router = inject(Router);
+  private readonly arenderViewer = inject(ViewerARender);
 
   protected readonly overflowWhenNarrow = OVERFLOW_WHEN_NARROW;
 
@@ -369,6 +381,74 @@ export class ViewerHostComponent {
     source: this.document,
     computation: () => null,
   });
+  /**
+   * Whether the file on screen goes to ARender (NEV): ARender configured, a file it can show, and
+   * the View tab's `preferARender` rule opting it in. The document page asks the same rule, so one
+   * manifest switch covers both. Decided again for each file.
+   */
+  protected readonly arenderWanted = computed(() => {
+    const doc = this.document();
+    return (
+      doc !== null &&
+      this.arenderViewer.configured() &&
+      arenderBlobXPath(doc) !== null &&
+      preferARenderFor(this.extensions, this.ruleContext.context(), doc)
+    );
+  });
+
+  /** Bumped by Try again, so ARender is asked again for the file on screen. */
+  private readonly arenderRetry = signal(0);
+
+  /**
+   * ARender's answer for the file on screen, with the file it is for: an answer that arrives for
+   * another file is never shown (`switchMap` also drops it).
+   */
+  private readonly arenderAnswer = toSignal(
+    toObservable(
+      computed(() => ({
+        doc: this.arenderWanted() ? this.document() : null,
+        retry: this.arenderRetry(),
+      })),
+    ).pipe(
+      switchMap(({ doc }) =>
+        doc
+          ? this.arenderViewer.frame(doc).pipe(map((frame) => ({ uid: doc.uid, frame })))
+          : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  /**
+   * What the stage shows: `off` (the built-in stage), `loading` (asking ARender), `ready` (ARender),
+   * or `unavailable` (the built-in stage, with a note and Try again).
+   */
+  protected readonly arender = computed<'off' | ViewerARenderFrame['state']>(() => {
+    if (!this.arenderWanted()) return 'off';
+    const answer = this.arenderAnswer();
+    if (!answer || answer.uid !== this.document()?.uid) return 'loading';
+    return answer.frame.state;
+  });
+
+  /** The previewer URL to frame, while ARender shows the file on screen. */
+  protected readonly arenderUrl = computed(() => {
+    const answer = this.arenderAnswer();
+    return this.arender() === 'ready' && answer?.frame.state === 'ready' ? answer.frame.url : null;
+  });
+
+  /** The note over the built-in stage when ARender was wanted and did not answer. */
+  protected readonly arenderRetryAction = computed<readonly NxsBannerAction[]>(() => {
+    this.strings();
+    return [
+      {
+        label: this.translate.instant('shared-ui.document-viewer.retry-enhanced-viewer') as string,
+        emphasis: 'text',
+        cssClass: 'lib-viewer-host__arender-retry',
+        press: () => this.arenderRetry.update((n) => n + 1),
+      },
+    ];
+  });
+
   protected readonly paged = computed(() => this.layout()?.paged ?? false);
   protected readonly pageCount = computed(() => this.layout()?.pageCount ?? 1);
   /**
@@ -384,6 +464,7 @@ export class ViewerHostComponent {
       doc !== null &&
       layout.state === 'ready' &&
       !layout.paged &&
+      this.arender() !== 'ready' &&
       viewerFileKind(doc) === 'picture'
     );
   });
@@ -427,7 +508,10 @@ export class ViewerHostComponent {
   });
 
   /** Whether the file on screen can be printed now: see `viewerCanPrint`. */
-  private readonly canPrint = computed(() => viewerCanPrint(this.document(), this.layout()));
+  /** Not while ARender shows the file: it prints with its own tools. */
+  private readonly canPrint = computed(
+    () => this.arender() !== 'ready' && viewerCanPrint(this.document(), this.layout()),
+  );
 
   /**
    * The rule context the More actions menu is resolved and run against: the shell's, with the file

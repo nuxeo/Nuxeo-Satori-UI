@@ -1490,6 +1490,10 @@ manifest fragment:
 }
 ```
 
+The same rule also decides what the full-screen viewer shows for each file a list opens (NXSAT-909).
+An opted-in file shows NEV in the viewer's document area; otherwise, or when NEV does not answer, it
+shows the built-in stage. See [the ARender guide](arender-setup.md#nev-in-the-full-screen-viewer-nxsat-909).
+
 Use `"preferARender": { "type": "core.true" }` for all documents, or
 `"preferARender": { "type": "core.false" }` to disable it. These object forms also override
 an earlier layer's MIME rule. A bare string does not replace an existing object-valued rule
