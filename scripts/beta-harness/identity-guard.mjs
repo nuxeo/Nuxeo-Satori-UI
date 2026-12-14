@@ -742,6 +742,18 @@ function requestedWithOf(request) {
  * @returns {string | null}
  */
 function redirectChainStart(request) {
+  const first = redirectChainStartUrl(request);
+  return first ? first.pathname : null;
+}
+
+/**
+ * The URL of the first request in `request`'s redirect chain — what the page actually addressed —
+ * or null when it was not redirected.
+ *
+ * @param {import('@playwright/test').Request} request
+ * @returns {URL | null}
+ */
+function redirectChainStartUrl(request) {
   try {
     let first = request.redirectedFrom();
     if (!first) return null;
@@ -750,7 +762,7 @@ function redirectChainStart(request) {
       if (!earlier) break;
       first = earlier;
     }
-    return new URL(first.url()).pathname;
+    return new URL(first.url());
   } catch {
     return null;
   }
@@ -789,7 +801,19 @@ export function watchNuxeoApiOrigins(page, appOrigin) {
       return;
     }
     if (!url.pathname.startsWith('/nuxeo/')) return;
+    // A child frame's requests are its own page's, not the app's: an embedded viewer (ARender,
+    // NXSAT-909) signs in through Nuxeo's OAuth2 on Nuxeo's own origin. Requests on the app origin
+    // are already judged only from the main frame (below); this applies the same rule to other
+    // origins. A request with no frame at all (a service worker) is still counted, since it may
+    // carry the app's own traffic.
+    if (fromChildFrame(page, request)) return;
     if (url.origin !== origin) {
+      // Judged by what the page addressed. A request the app sent to something that is not Nuxeo
+      // and that the server redirected into Nuxeo is not the app calling another Nuxeo: the
+      // ARender availability probe fetches `viewerOrigin`, and NEV redirects it to Nuxeo's OAuth2
+      // sign-in. A redirect chain that started at `/nuxeo/` anywhere is still counted.
+      const addressed = redirectChainStartUrl(request);
+      if (addressed && !addressed.pathname.startsWith('/nuxeo/')) return;
       traffic.add(url.origin);
       return;
     }
@@ -1513,6 +1537,23 @@ function redirected(status, location) {
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').Request} request
  */
+/**
+ * Whether a request was sent by a frame other than the page's main frame: an iframe's document or
+ * its own scripts. False for the main frame and for a request with no frame (a service worker).
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').Request} request
+ */
+function fromChildFrame(page, request) {
+  let frame;
+  try {
+    frame = request.frame();
+  } catch {
+    return false;
+  }
+  return !!frame && frame !== page.mainFrame();
+}
+
 function fromMainFrame(page, request) {
   try {
     return request.frame() === page.mainFrame();

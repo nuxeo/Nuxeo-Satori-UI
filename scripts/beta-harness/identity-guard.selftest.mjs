@@ -311,6 +311,8 @@ function fakePage({
     listeners: {},
   };
   const mainFrame = {};
+  /** An iframe in the page: an embedded viewer's document (NXSAT-909). */
+  const childFrame = {};
   const ELSEWHERE = 'https://elsewhere.test/identity';
   const page = {
     state,
@@ -422,7 +424,7 @@ function fakePage({
      * cookie value at request time (for testing cookie sessions, Gap 1).
      *
      * @param {string} url
-     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string, redirectedFrom?: string | null, requestedWith?: string | null }} [options]
+     * @param {{ authorization?: string | null, type?: string, navigation?: boolean, cookie?: string | null, method?: string, redirectedFrom?: string | null, requestedWith?: string | null, frame?: 'main' | 'child' | 'none' }} [options]
      */
     send: (
       url,
@@ -434,6 +436,7 @@ function fakePage({
         method = 'GET',
         redirectedFrom = null,
         requestedWith = null,
+        frame = 'main',
       } = {},
     ) => {
       const allHeaders = {};
@@ -446,10 +449,20 @@ function fakePage({
         redirectedFrom: () =>
           redirectedFrom === null
             ? null
-            : { url: () => new URL(url).origin + redirectedFrom, redirectedFrom: () => null },
+            : {
+                // A path is on the request's own origin; a full URL is where the chain began.
+                url: () =>
+                  /^https?:/.test(redirectedFrom)
+                    ? redirectedFrom
+                    : new URL(url).origin + redirectedFrom,
+                redirectedFrom: () => null,
+              },
         resourceType: () => (navigation ? 'document' : type),
         isNavigationRequest: () => navigation,
-        frame: () => mainFrame,
+        frame: () => {
+          if (frame === 'none') throw new Error('a service worker request has no frame');
+          return frame === 'child' ? childFrame : mainFrame;
+        },
         headers: () => ({
           ...(authorization ? { authorization } : {}),
           ...(requestedWith ? { 'x-requested-with': requestedWith } : {}),
@@ -1032,6 +1045,72 @@ for (const [label, path, options, expected] of [
     'negative',
     `the login.jsp exemption does not cover ${label}`,
     !r.ok && /without the header/.test(r.problem ?? '') && expected.test(r.problem ?? ''),
+    r,
+  );
+}
+// An embedded viewer's frame signing in on Nuxeo's own origin (NXSAT-909): a child frame's
+// requests are not the app's, on any origin. The app's main frame, and a request with no frame,
+// calling another Nuxeo origin are still refused.
+const NUXEO_ELSEWHERE = 'http://localhost:8080';
+for (const [label, options] of [
+  ['an iframe navigating to Nuxeo’s OAuth2 sign-in', { frame: 'child', navigation: true }],
+  ['an iframe’s own request to Nuxeo', { frame: 'child' }],
+]) {
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${NUXEO_ELSEWHERE}/nuxeo/oauth2/authorize?client_id=arender`, options);
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control('positive', `${label} on another origin is not the app's API traffic`, r.ok, r);
+}
+// The ARender availability probe: the app fetches viewerOrigin, which NEV redirects into Nuxeo's
+// OAuth2 sign-in. The app addressed the viewer, not another Nuxeo.
+{
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${NUXEO_ELSEWHERE}/nuxeo/oauth2/authorize?client_id=arender`, {
+    type: 'fetch',
+    redirectedFrom: 'http://localhost:8181/',
+  });
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'positive',
+    'the app’s fetch of a viewer that redirects into another origin’s Nuxeo sign-in is not a call to that Nuxeo',
+    r.ok,
+    r,
+  );
+}
+for (const [label, options] of [
+  ['the app’s own request', { frame: 'main' }],
+  ['a request with no frame (a service worker)', { frame: 'none' }],
+  [
+    'a redirect that started at that Nuxeo',
+    { frame: 'main', redirectedFrom: `${NUXEO_ELSEWHERE}/nuxeo/api/v1/id/x` },
+  ],
+  [
+    'a redirect from the app’s own Nuxeo',
+    { frame: 'main', redirectedFrom: '/nuxeo/api/v1/path/default-domain' },
+  ],
+]) {
+  const { page, traffic } = watchedPage();
+  page.send(`${APP}/nuxeo/api/v1/me`, { authorization: H });
+  page.send(`${NUXEO_ELSEWHERE}/nuxeo/api/v1/path/default-domain`, {
+    authorization: H,
+    ...options,
+  });
+  const r = await checkPageIdentity(page, 'Administrator', APP, {
+    fetchImpl: page.fetch,
+    foreignApiOrigins: traffic,
+  });
+  control(
+    'negative',
+    `${label} to another Nuxeo origin is still refused`,
+    !r.ok && /sent Nuxeo API requests to http:\/\/localhost:8080/.test(r.problem ?? ''),
     r,
   );
 }
