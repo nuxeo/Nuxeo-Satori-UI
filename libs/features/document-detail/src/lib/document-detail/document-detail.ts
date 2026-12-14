@@ -3071,17 +3071,30 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     const d = this.doc();
     if (!d) return;
 
-    if (this.isInClipboard()) {
-      const updated = current.filter((c) => c.uid !== this.docUid);
-      this.clipboardDocs.set(updated);
-      writeClipboardDocs(updated);
-      this.toast.show(this.translate.instant('collections.message.removed-from-clipboard'));
-    } else {
-      const updated = [...current, { uid: d.uid, title: d.title, type: d.type }];
-      this.clipboardDocs.set(updated);
-      writeClipboardDocs(updated);
-      this.toast.show(this.translate.instant('collections.message.added-to-clipboard'));
+    const removing = this.isInClipboard();
+    const updated = removing
+      ? current.filter((c) => c.uid !== this.docUid)
+      : [...current, { uid: d.uid, title: d.title, type: d.type }];
+    // Storage can refuse the write (full, or blocked by privacy settings): the clipboard then stays
+    // as it was, so say so, and tell no view of a change.
+    if (!writeClipboardDocs(updated)) {
+      this.toast.error(
+        this.translate.instant(
+          removing
+            ? 'app.message.failed-to-remove-clipboard-items'
+            : 'app.message.failed-to-add-clipboard-items',
+        ),
+      );
+      return;
     }
+    this.clipboardDocs.set(updated);
+    this.toast.show(
+      this.translate.instant(
+        removing
+          ? 'collections.message.removed-from-clipboard'
+          : 'collections.message.added-to-clipboard',
+      ),
+    );
     window.dispatchEvent(new Event('clipboard-changed'));
   }
 
