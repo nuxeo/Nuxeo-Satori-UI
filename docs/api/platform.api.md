@@ -4729,7 +4729,10 @@ class CollectionService {
     recordRemoval(uid: string): void;
     getById(uid: string): Observable<NuxeoDocument>;
     getAll(pageSize?: number): Observable<NuxeoDocumentList>;
-    getFavorites(userId: string, pageSize?: number): Observable<NuxeoDocumentList>;
+    getFavorites(userId: string, pageSize?: number, page?: {
+    readonly pageIndex?: number;
+    readonly withFile?: boolean;
+    }): Observable<NuxeoDocumentList>;
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest, options?: {
     readonly withLocation?: boolean;
     }): Observable<NuxeoDocumentList>;
@@ -5067,7 +5070,11 @@ class DocumentImportService {
 }
 class DocumentService {
     getRecentlyEdited(pageSize?: number): Observable<NuxeoDocumentList>;
-    getRecentlyViewed(userId: string, pageSize?: number): Observable<NuxeoDocumentList>;
+    getRecentlyViewed(userId: string, pageSize?: number, page?: {
+    readonly pageIndex?: number;
+    readonly withFile?: boolean;
+    }): Observable<NuxeoDocumentList>;
+    getByIds(ids: readonly string[]): Observable<NuxeoDocument[]>;
     getExpiredDocuments(pageSize?: number): Observable<NuxeoDocumentList>;
     getById(docId: string): Observable<NuxeoDocument>;
     static ɵfac: i0.ɵɵFactoryDeclaration<DocumentService, never>;

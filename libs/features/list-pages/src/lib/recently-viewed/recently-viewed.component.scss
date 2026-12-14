@@ -1,0 +1,39 @@
+:host {
+  display: block;
+  height: 100%;
+  background: var(--mat-sys-surface);
+}
+
+// The page fills its space: the intro row at the top, then the list, which takes what is left and
+// scrolls its rows inside itself with the pager under it, as in the prototype.
+.list-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--mat-sys-surface);
+}
+
+// The list starts flush under the intro row with 32px at the sides and 24px under it.
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 32px 24px;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+}
+
+// The guide's divider between the page's title row and the icon actions: 1x32px with 4px at either
+// side of it (the header's own 8px gap and 4px of margin), in the outline-variant colour.
+.header-divider {
+  flex: none;
+  width: 1px;
+  height: 32px;
+  margin-inline: 4px;
+  background: var(--mat-sys-outline-variant);
+}

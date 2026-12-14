@@ -145,7 +145,8 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     path: '/recently-viewed',
     icon: 'clock',
     order: 70,
-    hasDrawer: true,
+    // The page is the whole list, as the design draws it: no side panel beside it.
+    hasDrawer: false,
   },
   {
     id: 'app.navbar.favorites',
@@ -154,7 +155,8 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     path: '/favorites',
     icon: 'star',
     order: 80,
-    hasDrawer: true,
+    // The page is the whole list, as the design draws it: no side panel beside it.
+    hasDrawer: false,
     // Preserve main's visibility restriction for external share recipients.
     rule: { type: 'core.not', parameters: ['app.rules.isExternalUser'] },
   },

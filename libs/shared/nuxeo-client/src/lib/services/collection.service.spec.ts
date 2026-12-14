@@ -26,6 +26,46 @@ describe('CollectionService', () => {
 
   afterEach(() => httpMock.verify());
 
+  describe('getFavorites', () => {
+    const FAVORITES_URL = '/nuxeo/api/v1/search/lang/NXQL/execute';
+    const MEMBERS_URL = '/nuxeo/api/v1/search/pp/default_content_collection/execute';
+
+    it('is empty when the user has no favourites collection', async () => {
+      const pending = firstValueFrom(service.getFavorites('jdoe'));
+      httpMock.expectOne((req) => req.url === FAVORITES_URL).flush({ entries: [] });
+
+      expect(await pending).toMatchObject({ entries: [], totalSize: 0 });
+    });
+
+    it('reads the first page of the collection, without each file’s size, by default', async () => {
+      const pending = firstValueFrom(service.getFavorites('jdoe', 20));
+      httpMock.expectOne((req) => req.url === FAVORITES_URL).flush({ entries: [{ uid: 'fav-1' }] });
+
+      const members = httpMock.expectOne((req) => req.url === MEMBERS_URL);
+      expect(members.request.params.get('queryParams')).toBe('fav-1');
+      expect(members.request.params.get('pageSize')).toBe('20');
+      expect(members.request.params.get('currentPageIndex')).toBe('0');
+      expect(members.request.headers.get('properties')).toBe('dublincore');
+      members.flush({ entries: [{ uid: 'a' }], totalSize: 1 });
+
+      expect(await pending).toMatchObject({ totalSize: 1 });
+    });
+
+    it('reads another page, with each file’s size, when told to', async () => {
+      const pending = firstValueFrom(
+        service.getFavorites('jdoe', 50, { pageIndex: 2, withFile: true }),
+      );
+      httpMock.expectOne((req) => req.url === FAVORITES_URL).flush({ entries: [{ uid: 'fav-1' }] });
+
+      const members = httpMock.expectOne((req) => req.url === MEMBERS_URL);
+      expect(members.request.params.get('currentPageIndex')).toBe('2');
+      expect(members.request.headers.get('properties')).toBe('dublincore,file');
+      members.flush({ entries: [], totalSize: 120 });
+
+      expect(await pending).toMatchObject({ totalSize: 120 });
+    });
+  });
+
   describe('getById', () => {
     it('asks for the lock and the permissions, so the collection-detail fallback still knows a locked collection and who may unlock it', async () => {
       const pending = firstValueFrom(service.getById('col-1'));

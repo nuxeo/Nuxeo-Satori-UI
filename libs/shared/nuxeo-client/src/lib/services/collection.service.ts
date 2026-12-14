@@ -105,7 +105,12 @@ export class CollectionService {
     return this.api.nxqlSearch(query, pageSize);
   }
 
-  getFavorites(userId: string, pageSize = 10): Observable<NuxeoDocumentList> {
+  /** The user's favourites. `page` asks for another page, and for each file's size. */
+  getFavorites(
+    userId: string,
+    pageSize = 10,
+    page?: { readonly pageIndex?: number; readonly withFile?: boolean },
+  ): Observable<NuxeoDocumentList> {
     const collectionQuery = FAVORITES_COLLECTION_QUERY.replace(/\{user\}/g, userId);
 
     return this.api.nxqlSearch(collectionQuery, 1).pipe(
@@ -120,7 +125,12 @@ export class CollectionService {
             numberOfPages: 0,
           } satisfies NuxeoDocumentList);
         }
-        return this.getCollectionMembers(favCollection.uid, pageSize);
+        return this.getCollectionMembers(
+          favCollection.uid,
+          pageSize,
+          { currentPageIndex: page?.pageIndex ?? 0 },
+          { withLocation: page?.withFile ?? false },
+        );
       }),
     );
   }

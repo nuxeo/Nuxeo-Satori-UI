@@ -220,6 +220,27 @@ describe('APP_NAV_ITEMS — Administration gating', () => {
 });
 
 /**
+ * Recently viewed and Favorites are whole list pages, as the design draws them, so neither opens a
+ * side panel beside the page. The others that keep a panel are named here so one cannot lose its
+ * panel, or gain one, by accident.
+ */
+describe('PACKAGED_NAV_ITEMS — which entries open a side panel', () => {
+  const drawerOf = (id: string): boolean | undefined =>
+    PACKAGED_NAV_ITEMS.find((item) => item.id === id)?.hasDrawer;
+
+  it('opens none for Recently viewed or Favorites, which are the whole list', () => {
+    expect(drawerOf('app.navbar.recentlyViewed')).toBe(false);
+    expect(drawerOf('app.navbar.favorites')).toBe(false);
+  });
+
+  it('still opens one for the Clipboard, Tasks and Expired queue', () => {
+    expect(drawerOf('app.navbar.clipboard')).toBe(true);
+    expect(drawerOf('app.navbar.tasks')).toBe(true);
+    expect(drawerOf('app.navbar.expiredQueue')).toBe(true);
+  });
+});
+
+/**
  * The rail for an external share recipient (NXSAT-211). They can open none of Browse, Favorites,
  * Collections or Trash, so those four entries are hidden for a `transient/` principal, and nothing
  * else goes with them. Presentation only: the server still refuses those paths.

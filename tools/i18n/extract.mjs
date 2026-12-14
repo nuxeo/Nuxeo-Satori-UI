@@ -68,6 +68,7 @@ const NAMESPACE = {
   'libs/features/collections': 'collections',
   'libs/features/document-detail': 'document-detail',
   'libs/features/knowledge-discovery': 'kd',
+  'libs/features/list-pages': 'list-pages',
   'libs/features/search': 'search',
   'libs/features/tasks': 'tasks',
   'libs/features/trash': 'trash',

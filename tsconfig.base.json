@@ -28,6 +28,7 @@
         "libs/features/search/src/lib/search-filters-drawer/search-filters-drawer.component.ts"
       ],
       "@agentic-ui/feature-tasks": ["libs/features/tasks/src/index.ts"],
+      "@agentic-ui/feature-list-pages": ["libs/features/list-pages/src/index.ts"],
       "@agentic-ui/feature-trash": ["libs/features/trash/src/index.ts"],
       "@agentic-ui/shared-permission-dialogs": ["libs/shared/permission-dialogs/src/index.ts"],
       "@agentic-ui/shared/ai-client": ["libs/shared/ai-client/src/index.ts"],

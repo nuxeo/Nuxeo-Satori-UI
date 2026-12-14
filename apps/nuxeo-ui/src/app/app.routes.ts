@@ -40,7 +40,8 @@ export const routes: Routes = [
       },
       {
         path: 'recently-viewed',
-        loadComponent: placeholder,
+        loadChildren: () =>
+          import('@agentic-ui/feature-list-pages').then((m) => m.recentlyViewedRoutes),
       },
       {
         path: 'configurable-view',
@@ -91,7 +92,7 @@ export const routes: Routes = [
       },
       {
         path: 'favorites',
-        loadComponent: placeholder,
+        loadChildren: () => import('@agentic-ui/feature-list-pages').then((m) => m.favoritesRoutes),
       },
       {
         path: 'collections',
@@ -107,7 +108,7 @@ export const routes: Routes = [
       },
       {
         path: 'clipboard',
-        loadComponent: placeholder,
+        loadChildren: () => import('@agentic-ui/feature-list-pages').then((m) => m.clipboardRoutes),
       },
       {
         path: 'trash',

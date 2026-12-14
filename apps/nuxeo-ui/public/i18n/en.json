@@ -1824,6 +1824,32 @@
     "submitted": "Submitted",
     "unknown": "Unknown"
   },
+  "list-pages": {
+    "actions": "Selected item actions",
+    "clipboard": {
+      "empty": "The Clipboard is empty.",
+      "label": "Clipboard",
+      "remove": "Remove from clipboard",
+      "removed-many": "{{ count }} items removed from the clipboard.",
+      "removed-one": "Removed “{{ name }}” from the clipboard.",
+      "subtitle": "Documents queued to copy or move together."
+    },
+    "column-modified": "Modified",
+    "column-name": "Name",
+    "column-size": "Size",
+    "empty": "There is nothing here yet.",
+    "failed-to-load": "The list could not be loaded.",
+    "favorites": {
+      "label": "Favorites",
+      "subtitle": "Content you have starred."
+    },
+    "more-actions": "More actions",
+    "recently-viewed": {
+      "label": "Recently Viewed",
+      "subtitle": "Content you opened most recently."
+    },
+    "undo": "Undo"
+  },
   "login": {
     "panel-label": "Log in",
     "skip-link": "Skip to sign in",
@@ -2187,6 +2213,7 @@
       "selected-n-other": "{{ count }} items selected.",
       "selected-page-one": "1 item selected on this page (Page {{ page }} of {{ pages }}).",
       "selected-page-other": "{{ count }} items selected on this page (Page {{ page }} of {{ pages }}).",
+      "selecting-all": "Selecting all items…",
       "selection": "Selection",
       "selection-scope": "Selection scope",
       "skip-to-pagination": "Skip to pagination",

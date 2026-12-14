@@ -53,6 +53,15 @@ describe('SelectionClearComponent', () => {
     );
   });
 
+  it('says what the list is doing while nothing is selected yet, and offers no Clear button', async () => {
+    const { fixture, el } = await render();
+    TestBed.inject(SelectionMessageService).message.set('Selecting all items…');
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="status"]')?.textContent).toBe('Selecting all items…');
+    expect(el.querySelector('button')).toBeNull();
+  });
+
   it('says what the list published about a selection across pages, when it is given no message', async () => {
     const { fixture, el, selection } = await render();
     selection.toggle('a', 'Duck');
