@@ -11,7 +11,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
-import { CLIPBOARD_STORAGE_KEY, type ClipboardDoc } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  BrowseService,
+  CLIPBOARD_STORAGE_KEY,
+  ClipboardTargetService,
+  type ClipboardDoc,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import { of } from 'rxjs';
 
 import { testTranslateModule } from '../../i18n/translate-testing';
 import { NavDrawerComponent } from './nav-drawer.component';
@@ -99,5 +106,45 @@ describe('NavDrawer clipboard when storage refuses the write (NXSAT-872)', () =>
     expect(JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]')).toEqual([DOCS[1]]);
     expect(snackBar.open).not.toHaveBeenCalled();
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  describe('after Copy pastes the clipboard', () => {
+    const folder = {
+      uid: 'folder-1',
+      title: 'Reports',
+      type: 'Folder',
+      facets: ['Folderish'],
+    } as NuxeoDocument;
+
+    beforeEach(() => {
+      TestBed.inject(ClipboardTargetService).setTarget(folder);
+      spyOn(TestBed.inject(BrowseService), 'copyDocuments').and.returnValue(
+        of(DOCS.map((doc) => ({ ...doc, uid: `${doc.uid}-copy` }) as NuxeoDocument)),
+      );
+    });
+
+    it('says both that it copied and that the clipboard could not be cleared, in one note', () => {
+      refuse();
+
+      drawer.copyClipboard();
+
+      // Load-bearing: one note, so the clear's failure is not replaced by the copy's success.
+      expect(snackBar.open).toHaveBeenCalledTimes(1);
+      expect(snackBar.open.calls.mostRecent().args[0]).toBe(
+        'Copied 2 items to Reports. app.message.clipboard-not-cleared-after-paste',
+      );
+      expect(drawer.clipboardDocs()).toEqual(DOCS);
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it('says only that it copied, and empties the clipboard, when storage keeps the clear', () => {
+      // Negative control for the one above.
+      drawer.copyClipboard();
+
+      expect(snackBar.open).toHaveBeenCalledTimes(1);
+      expect(snackBar.open.calls.mostRecent().args[0]).toBe('Copied 2 items to Reports.');
+      expect(drawer.clipboardDocs()).toEqual([]);
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
   });
 });

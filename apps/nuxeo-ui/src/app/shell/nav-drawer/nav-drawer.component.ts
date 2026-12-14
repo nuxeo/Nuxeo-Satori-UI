@@ -912,26 +912,31 @@ export class NavDrawerComponent {
     this.storeClipboard(this.clipboardDocs().filter((d) => d.uid !== doc.uid));
   }
 
-  clearClipboard(): void {
-    this.storeClipboard([]);
+  /** Empties the clipboard; `false`, and a note saying so, when storage refused it. */
+  clearClipboard(): boolean {
+    return this.storeClipboard([]);
   }
 
   /**
    * Stores the clipboard, then shows it and tells its other views. Storage can refuse the write
    * (full, or blocked by privacy settings): the clipboard then stays as it was, on screen too, and
-   * the drawer says so instead.
+   * the drawer says so instead, unless `quiet`, for a caller that says it in its own note.
+   * Returns whether storage kept it.
    */
-  private storeClipboard(updated: ClipboardDoc[]): void {
+  private storeClipboard(updated: ClipboardDoc[], quiet = false): boolean {
     if (!writeClipboardDocs(updated)) {
-      this.snackBar.open(
-        this.translate.instant('app.message.failed-to-remove-clipboard-items'),
-        this.translate.instant('common.dismiss'),
-        { duration: 4000 },
-      );
-      return;
+      if (!quiet) {
+        this.snackBar.open(
+          this.translate.instant('app.message.failed-to-remove-clipboard-items'),
+          this.translate.instant('common.dismiss'),
+          { duration: 4000 },
+        );
+      }
+      return false;
     }
     this.clipboardDocs.set(updated);
     window.dispatchEvent(new Event('clipboard-changed'));
+    return true;
   }
 
   copyClipboard(): void {
@@ -978,7 +983,8 @@ export class NavDrawerComponent {
             return;
           }
           const count = results.length;
-          this.clearClipboard();
+          // Quiet: a snackbar replaces the one before it, so the paste's note says both.
+          const cleared = this.storeClipboard([], true);
           this.browseContext.notifyClipboardPasteComplete({
             targetUid: target.uid,
             documents: results,
@@ -986,10 +992,13 @@ export class NavDrawerComponent {
           });
           this.browseContext.requestTreeRefresh();
           const verb = action === 'copy' ? 'Copied' : 'Moved';
+          const done = `${verb} ${count} item${count === 1 ? '' : 's'} to ${target.title ?? 'folder'}.`;
           this.snackBar.open(
-            `${verb} ${count} item${count === 1 ? '' : 's'} to ${target.title ?? 'folder'}.`,
+            cleared
+              ? done
+              : `${done} ${this.translate.instant('app.message.clipboard-not-cleared-after-paste')}`,
             this.translate.instant('common.dismiss'),
-            { duration: 4000 },
+            { duration: cleared ? 4000 : 8000 },
           );
         },
         error: () => {

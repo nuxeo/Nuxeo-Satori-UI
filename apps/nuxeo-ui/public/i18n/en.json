@@ -487,6 +487,7 @@
       "failed-to-change-password-please-check-your": "Failed to change password. Please check your current password and try again.",
       "failed-to-copy-clipboard-items": "Failed to copy clipboard items.",
       "failed-to-delete-selected-documents": "Failed to delete selected documents. Please try again.",
+      "clipboard-not-cleared-after-paste": "They are still on the clipboard, which could not be cleared.",
       "failed-to-download-selected-documents-as-zip": "Failed to download selected documents as ZIP.",
       "failed-to-load-expired-documents": "Failed to load expired documents.",
       "failed-to-load-favorite-items": "Failed to load favorite items.",
