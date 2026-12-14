@@ -18,6 +18,7 @@ import {
   BrowseService,
   DocumentChanges,
   DocumentDetailService,
+  SelectionService,
   type DocumentChange,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -227,6 +228,25 @@ describe('ViewerDocumentActions', () => {
       expect(toast.show).toHaveBeenCalled();
     });
 
+    it('takes only the deleted document out of the selection, before reporting it removed', () => {
+      const selection = TestBed.inject(SelectionService);
+      selection.selectAll(['a', 'b']);
+      let selectedWhenReported: string[] = [];
+      changes.changes.subscribe(() => (selectedWhenReported = [...selection.selectedIds()]));
+      dialogResult = of(true);
+      run('app.headerActions.delete', context(file('a')));
+      expect([...selection.selectedIds()]).toEqual(['b']);
+      expect(selectedWhenReported).toEqual(['b']);
+    });
+
+    it('leaves a selection without the document as it is', () => {
+      const selection = TestBed.inject(SelectionService);
+      selection.selectAll(['b']);
+      dialogResult = of(true);
+      run('app.headerActions.delete', context(file('a')));
+      expect([...selection.selectedIds()]).toEqual(['b']);
+    });
+
     it('does nothing when the confirmation is declined', () => {
       dialogResult = of(false);
       run('app.headerActions.delete', context(file('a')));
@@ -255,11 +275,12 @@ describe('ViewerDocumentActions', () => {
       expect(seen).toEqual([{ uid: 'a', kind: 'updated' }]);
     });
 
-    it('copies without reporting the document on screen changed: the copy is another document', () => {
+    it('reports the copy created, not the document on screen changed: the copy is another document', () => {
       dialogResult = of({ uid: 'folder', title: 'Archive', path: '/default-domain/Archive' });
+      browse['copyDocuments'].mockReturnValue(of([file('a-copy')]));
       run('app.headerActions.copy', context(file('a')));
       expect(browse['copyDocuments']).toHaveBeenCalledWith(['a'], 'folder');
-      expect(seen).toEqual([]);
+      expect(seen).toEqual([{ uid: 'a-copy', kind: 'created' }]);
       expect(toast.show).toHaveBeenCalled();
     });
   });

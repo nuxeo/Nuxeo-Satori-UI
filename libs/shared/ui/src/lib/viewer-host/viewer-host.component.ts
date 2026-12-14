@@ -666,7 +666,9 @@ export class ViewerHostComponent {
 
     this.changes.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
       if (change.kind === 'removed') this.drop(change.uid);
-      else if (change.uid === this.file()?.uid) this.reread.update((count) => count + 1);
+      else if (change.kind === 'updated' && change.uid === this.file()?.uid) {
+        this.reread.update((count) => count + 1);
+      }
     });
 
     // Start Process, Manage Versions and a document's Permissions take the user to its page; the

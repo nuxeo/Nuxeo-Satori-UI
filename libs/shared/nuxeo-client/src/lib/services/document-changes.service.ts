@@ -7,8 +7,10 @@ import { type Observable, Subject } from 'rxjs';
  * - `updated`: it still exists, and something about it changed — its title, its properties, its
  *   lock, its favourite or subscription state, or its folder after a move.
  * - `removed`: it is gone from where it was shown — moved to the trash or deleted.
+ * - `created`: it is new — a copy, for one. The document the action ran on has not changed, so a
+ *   surface showing that one keeps it as it is; a list that may now hold the new one reads again.
  */
-export type DocumentChangeKind = 'updated' | 'removed';
+export type DocumentChangeKind = 'updated' | 'removed' | 'created';
 
 /** One change to one document. */
 export interface DocumentChange {
@@ -56,6 +58,11 @@ export class DocumentChanges {
   /** The document still exists and something about it changed. */
   updated(uid: string): void {
     this.events.next({ uid, kind: 'updated' });
+  }
+
+  /** The document is new: `uid` is the new document's, a copy's, not the one it was made from. */
+  created(uid: string): void {
+    this.events.next({ uid, kind: 'created' });
   }
 
   /** The document was moved to the trash or deleted. */

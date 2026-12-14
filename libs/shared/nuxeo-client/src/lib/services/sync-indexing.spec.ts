@@ -91,4 +91,15 @@ describe('single-document writes wait for the search index', () => {
     req.flush({});
     await answered;
   });
+
+  it('leaves a bulk trash to the asynchronous index', async () => {
+    const answered = firstValueFrom(detail.trashDocuments(['doc-1', 'doc-2']));
+    const requests = http.match('/nuxeo/api/v1/automation/Document.Trash');
+    expect(requests).toHaveLength(2);
+    for (const req of requests) {
+      expect(req.request.headers.has('nx-es-sync')).toBe(false);
+      req.flush({ uid: 'doc-1', 'entity-type': 'document' });
+    }
+    await answered;
+  });
 });

@@ -27,6 +27,7 @@ import {
   DocumentChanges,
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
+  SelectionService,
   canRemoveDocument,
   canWriteDocument,
   isCollectionDocument,
@@ -95,6 +96,7 @@ export class ViewerDocumentActions {
   private readonly browse = inject(BrowseService);
   private readonly detail = inject(DocumentDetailService);
   private readonly changes = inject(DocumentChanges);
+  private readonly selection = inject(SelectionService);
   private readonly fileActions = inject(DocumentFileActions);
   private readonly exports = inject(ExportService);
   private readonly components = inject(ExtensionComponentRegistry);
@@ -265,21 +267,22 @@ export class ViewerDocumentActions {
           (operation === 'copy'
             ? this.browse.copyDocuments([doc.uid], target.uid)
             : this.browse.moveDocuments([doc.uid], target.uid)
-          ).pipe(map(() => target)),
+          ).pipe(map((documents) => ({ target, documents }))),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (target) => {
+        next: ({ target, documents }) => {
           this.toast.show(
             this.translate.instant(
               operation === 'copy' ? 'browse.message.copied-to' : 'browse.message.moved-to',
               { name: doc.title, folder: target.title },
             ),
           );
-          // Moved, it is the same document in another folder. A copy is another document, and the
-          // one on screen has not changed.
+          // Moved, it is the same document in another folder. A copy is another document: the one
+          // on screen has not changed, and the lists that may now hold the copy read again.
           if (operation === 'move') this.changes.updated(doc.uid);
+          else for (const copy of documents) this.changes.created(copy.uid);
         },
         error: (err: unknown) =>
           this.failed(
@@ -325,11 +328,20 @@ export class ViewerDocumentActions {
       )
       .subscribe({
         next: () => {
-          this.changes.removed(doc.uid);
+          this.trashed(doc.uid);
           this.toast.show(this.translate.instant('browse.message.moved-to-trash'));
         },
         error: (err: unknown) => this.failed(err, 'browse.message.failed-to-delete'),
       });
+  }
+
+  /**
+   * A document went to the trash: it leaves the selection, as Browse's Delete takes it out (only
+   * it, the rest stays ticked), before the removal is reported to the viewer and the lists.
+   */
+  private trashed(uid: string): void {
+    if (this.selection.isSelected(uid)) this.selection.toggle(uid);
+    this.changes.removed(uid);
   }
 
   /** A collection's Delete, after reading it for its rights, as Browse does. */
@@ -360,7 +372,7 @@ export class ViewerDocumentActions {
       )
       .subscribe({
         next: () => {
-          this.changes.removed(doc.uid);
+          this.trashed(doc.uid);
           this.toast.show(this.translate.instant('browse.message.collection-moved-to-trash'));
         },
         error: (err: unknown) => this.failed(err, 'browse.message.failed-to-delete-collection'),

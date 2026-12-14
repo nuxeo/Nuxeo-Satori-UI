@@ -10,7 +10,12 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
-import { DocumentChanges } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  DocumentChanges,
+  type NuxeoDocument,
+  type NuxeoDocumentList,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import { Subject } from 'rxjs';
 
 import { testTranslateModule } from '../../i18n/translate-testing';
 import type { AppNavItem } from '../../platform-nav-items';
@@ -66,5 +71,31 @@ describe('NavDrawer after a document changed elsewhere (NXSAT-867)', () => {
     changes.removed('a');
     expect(recentlyViewed).toHaveBeenCalledTimes(1);
     expect(expired).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an answer a later read of the same panel overtook', () => {
+    const first = new Subject<NuxeoDocumentList>();
+    const second = new Subject<NuxeoDocumentList>();
+    const docs = drawer['docService'];
+    spyOn(docs, 'getRecentlyViewed').and.returnValues(first, second);
+    spyOn(docs, 'getExpiredDocuments').and.returnValues(new Subject(), new Subject());
+    recentlyViewed.and.callThrough();
+    expired.and.callThrough();
+    drawer['recentlyViewedLoaded'] = true;
+    drawer['expiredLoaded'] = true;
+    const changes = TestBed.inject(DocumentChanges);
+    const list = (title: string) =>
+      ({
+        entries: [{ uid: 'a', title, type: 'Folder' } as NuxeoDocument],
+        totalSize: 1,
+      }) as unknown as NuxeoDocumentList;
+
+    changes.updated('a');
+    changes.updated('a');
+    second.next(list('Second'));
+    first.next(list('First'));
+
+    expect(drawer.recentlyViewed().map((doc) => doc.title)).toEqual(['Second']);
+    expect(first.observed).toBeFalse();
   });
 });

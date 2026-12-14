@@ -1105,6 +1105,30 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(rows()[0].textContent).toContain('Logo.png');
     });
 
+    it('reads again for a member seen on another page, and forgets one gone to the trash', async () => {
+      await render();
+      // Another page: the members first read are no longer on screen, but are still known (the
+      // selection reaches across pages).
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));
+      component.onMemberPageChange();
+      await settle();
+      expect(component.members().map((m) => m.uid)).toEqual(['m-9']);
+      const known = component['memberCache']();
+      expect(known.has('m-1')).toBe(true);
+      collections.getCollectionMembers.mockClear();
+      const changes = TestBed.inject(DocumentChanges);
+
+      changes.updated('m-1');
+      await settle();
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(1);
+
+      changes.removed('m-1');
+      await settle();
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(2);
+      // Load-bearing: Remove and Undo no longer act on a copy of a member that is in the trash.
+      expect(component['memberCache']().has('m-1')).toBe(false);
+    });
+
     it('exports the file the viewer has on screen, not the files ticked', async () => {
       await render();
       const open = vi

@@ -20,7 +20,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, type Observable, type Subscription } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
 
 import {
@@ -203,6 +203,34 @@ export class NavDrawerComponent {
   readonly expiredLoading = signal(false);
   readonly expiredError = signal<string | null>(null);
   private expiredLoaded = false;
+
+  /**
+   * The read in flight for each server-read panel. A panel read again (a document changed
+   * elsewhere, a Refresh) drops the read before it, so an older answer arriving last cannot
+   * overwrite a newer one.
+   */
+  private readonly reads = new Map<'favorites' | 'recentlyViewed' | 'expired', Subscription>();
+
+  /** Reads one panel, the latest read winning. */
+  private readPanel<T>(
+    panel: 'favorites' | 'recentlyViewed' | 'expired',
+    request: Observable<T>,
+    handlers: { next: (value: T) => void; error: () => void },
+  ): void {
+    this.reads.get(panel)?.unsubscribe();
+    this.reads.set(
+      panel,
+      request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: handlers.next,
+        error: handlers.error,
+      }),
+    );
+  }
+
+  private cancelPanelReads(): void {
+    for (const read of this.reads.values()) read.unsubscribe();
+    this.reads.clear();
+  }
 
   private readonly destroyRef = inject(DestroyRef);
   /** Tracks which user the drawer caches belong to — cleared on sign-out or user switch. */
@@ -410,7 +438,7 @@ export class NavDrawerComponent {
     this.expiredLoading.set(true);
     this.expiredError.set(null);
 
-    this.docService.getExpiredDocuments(20).subscribe({
+    this.readPanel('expired', this.docService.getExpiredDocuments(20), {
       next: (res) => {
         this.expiredDocs.set(res.entries);
         this.expiredLoading.set(false);
@@ -464,7 +492,7 @@ export class NavDrawerComponent {
     this.recentlyViewedError.set(null);
 
     const userId = this.authService.username() ?? 'Administrator';
-    this.docService.getRecentlyViewed(userId, 20).subscribe({
+    this.readPanel('recentlyViewed', this.docService.getRecentlyViewed(userId, 20), {
       next: (res) => {
         this.recentlyViewed.set(res.entries);
         this.recentlyViewedLoading.set(false);
@@ -582,6 +610,7 @@ export class NavDrawerComponent {
   }
 
   private clearUserScopedDrawerCaches(): void {
+    this.cancelPanelReads();
     this.browseTree()?.reload();
     this.collectionsLoaded = false;
     this.collections.set([]);
@@ -1030,7 +1059,7 @@ export class NavDrawerComponent {
     const user = this.authService.username();
     if (!user) return;
     this.favoritesLoading.set(true);
-    this.collectionService.getFavorites(user, 50).subscribe({
+    this.readPanel('favorites', this.collectionService.getFavorites(user, 50), {
       next: (res) => {
         this.favorites.set(res.entries);
         this.favoritesLoading.set(false);

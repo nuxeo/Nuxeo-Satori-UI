@@ -205,11 +205,20 @@ export class DocumentDetailService {
   }
 
   trashDocument(uid: string): Observable<NuxeoDocument> {
+    return this.trash(uid, SYNC_INDEXING_HEADERS);
+  }
+
+  /**
+   * `Document.Trash` for one document. A single trash waits for the index, so the lists read again
+   * right after no longer show it; a bulk one does not, as a synchronous index for each of
+   * thousands of documents would hold the server for the length of the selection.
+   */
+  private trash(uid: string, headers?: Record<string, string>): Observable<NuxeoDocument> {
     const input = uid.startsWith('doc:') ? uid : `doc:${uid}`;
     return this.api.post<NuxeoDocument>(
       '/nuxeo/api/v1/automation/Document.Trash',
       { params: {}, context: {}, input },
-      SYNC_INDEXING_HEADERS,
+      headers,
     );
   }
 
@@ -217,7 +226,7 @@ export class DocumentDetailService {
     if (uids.length === 0) return of([]);
     // A bounded number at once: a selection across pages can be thousands of documents.
     return from(uids).pipe(
-      mergeMap((uid) => this.trashDocument(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
+      mergeMap((uid) => this.trash(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
       toArray(),
       map((results) => results.filter((r): r is NuxeoDocument => r !== null)),
     );

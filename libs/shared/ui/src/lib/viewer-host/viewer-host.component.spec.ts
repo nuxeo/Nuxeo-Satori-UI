@@ -420,6 +420,17 @@ describe('ViewerHostComponent', () => {
     expect(stage()?.document()).toBe(read);
   });
 
+  it('neither reads the file again nor steps past it when a document is created from it', async () => {
+    const changes = TestBed.inject(DocumentChanges);
+    const listed = file('a');
+    await open([listed], listed);
+    const reads = detail.getFullDocument.mock.calls.length;
+    changes.created('a');
+    await settle();
+    expect(detail.getFullDocument.mock.calls.length).toBe(reads);
+    expect(stage()?.document()?.uid).toBe('a');
+  });
+
   it('keeps a listing that has the stage’s schemas on the stage when a read again succeeds after a failed one', async () => {
     const changes = TestBed.inject(DocumentChanges);
     detail.getFullDocument.mockReturnValue(throwError(() => new Error('500')));

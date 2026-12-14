@@ -345,8 +345,19 @@ export class CollectionDetailComponent {
   constructor() {
     // A member changed by an action elsewhere — the full-screen viewer opened from this list, most
     // often: the members are read again, so a new name, or a member gone to the trash, shows here.
+    // Any member seen, not only this page's: the selection reaches across pages, and what Remove
+    // and Undo act on is the retained copy, which must not keep a trashed member or an old name.
     this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
-      if (this.members().some((member) => member.uid === change.uid)) this.loadMembers();
+      const cache = this.memberCache();
+      if (!cache.has(change.uid) && !this.members().some((m) => m.uid === change.uid)) return;
+      if (change.kind === 'removed') {
+        this.memberCache.update((members) => {
+          const next = new Map(members);
+          next.delete(change.uid);
+          return next;
+        });
+      }
+      this.loadMembers();
     });
     // The app's selection bar acts on the members ticked here (Delete, for one), and tells the app
     // it has by asking for a refresh. Members deleted that way, and the count, are read again. A
