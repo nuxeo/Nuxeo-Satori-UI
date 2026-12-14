@@ -53,6 +53,19 @@ describe('SelectionClearComponent', () => {
     );
   });
 
+  it('does not keep a given summary once the selection is cleared', async () => {
+    const { fixture, el, selection } = await render('All 124 items selected across 3 pages.');
+    selection.toggle('a');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="status"]')).not.toBeNull();
+
+    selection.clear();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="status"]')).toBeNull();
+    expect(el.querySelector('button')).toBeNull();
+  });
+
   it('says what the list is doing while nothing is selected yet, and offers no Clear button', async () => {
     const { fixture, el } = await render();
     TestBed.inject(SelectionMessageService).message.set('Selecting all items…');
