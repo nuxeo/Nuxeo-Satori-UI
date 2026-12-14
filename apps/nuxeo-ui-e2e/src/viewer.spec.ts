@@ -21,6 +21,8 @@ let api: APIRequestContext;
 let folder: { uid: string; path: string; title: string };
 /** A second folder for More actions, whose files a test renames and trashes (NXSAT-872). */
 let actionsFolder: { uid: string; path: string; title: string };
+/** A third folder for HTML, text and audio files, so the first folder's stepping order stays. */
+let textFolder: { uid: string; path: string; title: string };
 const made: string[] = [];
 
 const PDF_TITLE = 'A three-page report.pdf';
@@ -32,6 +34,46 @@ const RENAME_TITLE = 'R rename me.pdf';
 const RENAMED_TITLE = 'R renamed in the viewer.pdf';
 const TRASH_TITLE = 'S trash me.pdf';
 const AFTER_TITLE = 'T after the trashed one.pdf';
+const HTML_TITLE = 'H release notes.html';
+const TEXT_TITLE = 'I plain notes.txt';
+const AUDIO_TITLE = 'J one second tone.wav';
+
+/**
+ * The HTML file: a heading and a paragraph to find in the frame, and two ways a script could run if
+ * the frame or the sanitiser let it, each of which would mark the app's own page.
+ */
+const HTML_BODY = [
+  '<!doctype html><html><head><title>Notes</title></head><body>',
+  '<h1>Release notes</h1><p>Static HTML shown in the viewer.</p>',
+  '<script>parent.document.body.dataset.viewerScript = "ran"</script>',
+  '<img src="missing.png" onerror="parent.document.body.dataset.viewerScript = \'ran\'">',
+  '</body></html>',
+].join('\n');
+const TEXT_BODY = 'First line of the notes.\n<b>Angle brackets stay text.</b>\nLast line.';
+
+/** One second of a 440 Hz tone as 8 kHz, 16-bit mono PCM WAV, which every browser decodes. */
+function wav(): Buffer {
+  const rate = 8000;
+  const samples = rate;
+  const data = Buffer.alloc(samples * 2);
+  for (let at = 0; at < samples; at += 1) {
+    data.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * at) / rate) * 8000), at * 2);
+  }
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write('WAVEfmt ', 8, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
 
 /** Where the evidence screenshots go: outside the repository, never committed. */
 const EVIDENCE = `${process.env['HOME'] ?? '.'}/Desktop/agentic-ui-evidence/NXSAT-867/print-more`;
@@ -148,6 +190,12 @@ test.beforeAll(async ({ browser }) => {
   for (const title of [RENAME_TITLE, TRASH_TITLE, AFTER_TITLE]) {
     await createFile('File', title, 'application/pdf', pdf(1), actionsFolder.path);
   }
+
+  const textTitle = uniqueTitle('NXSAT-867 viewer text');
+  textFolder = { ...(await create(workspace, 'Folder', textTitle)), title: textTitle };
+  await createFile('File', HTML_TITLE, 'text/html', Buffer.from(HTML_BODY), textFolder.path);
+  await createFile('File', TEXT_TITLE, 'text/plain', Buffer.from(TEXT_BODY), textFolder.path);
+  await createFile('File', AUDIO_TITLE, 'audio/wav', wav(), textFolder.path);
 });
 
 test.afterAll(async () => {
@@ -358,6 +406,83 @@ test.describe('full-screen viewer from Browse', () => {
     expect((await bar.locator('h2').boundingBox())?.width ?? 0).toBeGreaterThan(60);
     await expect(bar.getByRole('button', { name: 'Close preview' })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('05-title-bar-375.png') });
+  });
+});
+
+test.describe('HTML, text and audio in the viewer (NXSAT-867)', () => {
+  async function openTextFolder(page: Page): Promise<void> {
+    await page.goto(`/#/browse${textFolder.path}`, { waitUntil: 'networkidle' });
+    await expect(
+      page.locator('lib-browse tbody tr').filter({ hasText: AUDIO_TITLE }),
+    ).toBeVisible();
+  }
+
+  test('an HTML file opens in the viewer, shown in a frame that runs none of its script', async ({
+    signedIn: page,
+  }, testInfo) => {
+    await openTextFolder(page);
+    await nameOf(page, HTML_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(HTML_TITLE);
+
+    const frame = page.locator('nxs-viewer iframe.lib-viewer-file-stage__html');
+    // Load-bearing: the file's own markup is on screen, inside the frame.
+    const inside = page.frameLocator('nxs-viewer iframe.lib-viewer-file-stage__html');
+    await expect(inside.locator('h1')).toHaveText('Release notes');
+    // By text: Angular's srcdoc sanitiser keeps no `id`, as on the document page.
+    await expect(inside.getByText('Static HTML shown in the viewer.')).toBeVisible();
+    // The frame takes the column's width, not the browser's 300px default for a frame.
+    expect((await frame.boundingBox())?.width ?? 0).toBeGreaterThan(500);
+    await expect(viewer(page)).not.toContainText('No preview for this file type.');
+    // Negative: sandboxed with no permission, and neither the script nor the handler ran.
+    await expect(frame).toHaveAttribute('sandbox', '');
+    await expect(inside.locator('script, [onerror]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.body.dataset['viewerScript'] ?? null)).toBeNull();
+    // Not paged and not zoomable: no controls bar.
+    await expect(controls(page)).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('06-html.png') });
+  });
+
+  test('a text file opens in the viewer as written, its angle brackets as text', async ({
+    signedIn: page,
+  }, testInfo) => {
+    await openTextFolder(page);
+    await nameOf(page, TEXT_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(TEXT_TITLE);
+
+    const text = page.locator('nxs-viewer pre.lib-viewer-file-stage__text');
+    // Load-bearing: the whole file, as written; `<b>` is shown, not obeyed.
+    await expect(text).toHaveText(TEXT_BODY);
+    await expect(text.locator('b')).toHaveCount(0);
+    expect((await text.boundingBox())?.width ?? 0).toBeGreaterThan(500);
+    await expect(controls(page)).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('07-text.png') });
+  });
+
+  test('an audio file opens in the viewer in the browser’s player, and decodes', async ({
+    signedIn: page,
+  }, testInfo) => {
+    await openTextFolder(page);
+    await nameOf(page, AUDIO_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(AUDIO_TITLE);
+
+    const audio = page.locator('nxs-viewer audio.lib-viewer-file-stage__audio');
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveAttribute('controls', '');
+    await expect(audio).toHaveAttribute('src', /^blob:/);
+    // Load-bearing: the browser read the file's length from the fetched bytes (one second).
+    await expect
+      .poll(() => audio.evaluate((node) => Math.round((node as HTMLAudioElement).duration)), {
+        timeout: 10_000,
+      })
+      .toBe(1);
+    await expect(controls(page)).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('08-audio.png') });
+
+    // Stepping back to the text file lets go of the audio's object URL.
+    const url = (await audio.getAttribute('src')) as string;
+    await titleBar(page).getByRole('button', { name: 'Previous file' }).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(TEXT_TITLE);
+    expect(await blobAlive(page, url), 'the audio’s blob URL should be revoked').toBe(false);
   });
 });
 

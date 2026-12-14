@@ -50,6 +50,29 @@
       [attr.aria-label]="document().title"
       (error)="failed()"
     ></video>
+  } @else if (current.kind === 'audio') {
+    <audio
+      class="lib-viewer-file-stage__audio"
+      controls
+      [src]="current.url"
+      [attr.aria-label]="document().title"
+      (error)="failed()"
+    ></audio>
+  } @else if (current.kind === 'text') {
+    <pre
+      class="lib-viewer-file-stage__text"
+      [class.lib-viewer-file-stage__text--data]="current.format === 'data'"
+      >{{ current.text }}</pre>
+  } @else if (current.kind === 'markdown') {
+    <div class="lib-viewer-file-stage__markdown" [innerHTML]="current.html"></div>
+  } @else if (current.kind === 'html') {
+    <!-- No sandbox permission: no script, form, popup or navigation, and an opaque origin. -->
+    <iframe
+      class="lib-viewer-file-stage__html"
+      sandbox=""
+      [srcdoc]="current.markup"
+      [title]="document().title"
+    ></iframe>
   } @else {
     <nxs-empty-state
       class="lib-viewer-file-stage__fallback"
