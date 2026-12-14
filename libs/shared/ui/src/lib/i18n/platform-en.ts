@@ -426,6 +426,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.document-list.selected-n-other": "{{ count }} items selected.",
   "satori-components.document-list.selected-page-one": "1 item selected on this page (Page {{ page }} of {{ pages }}).",
   "satori-components.document-list.selected-page-other": "{{ count }} items selected on this page (Page {{ page }} of {{ pages }}).",
+  "satori-components.document-list.selecting-all": "Selecting all items…",
   "satori-components.document-list.selection": "Selection",
   "satori-components.document-list.selection-scope": "Selection scope",
   "satori-components.document-list.skip-to-pagination": "Skip to pagination",

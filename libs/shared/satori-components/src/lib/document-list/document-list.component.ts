@@ -410,6 +410,11 @@ export class NxsDocumentListComponent {
   });
   /** The words beside a list of several pages: what is selected, and where. */
   protected readonly selectionMessage = computed(() => {
+    // "Select all items" reads every page, which can take a while: say so, or it looks as if the
+    // menu did nothing.
+    if (this.selectingAll()) {
+      return { key: 'satori-components.document-list.selecting-all', params: {} };
+    }
     const count = this.selectedCount();
     if (!this.hasScopeMenu() || count === 0) return null;
     const pages = this.pageCount();
