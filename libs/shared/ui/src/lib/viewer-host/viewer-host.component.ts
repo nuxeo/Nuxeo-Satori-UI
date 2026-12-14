@@ -3,10 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   computed,
   inject,
   linkedSignal,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
@@ -53,6 +55,8 @@ import {
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
   addClipboardDocs,
+  CLIPBOARD_STORAGE_KEY,
+  readClipboardDocs,
   removeClipboardDoc,
   isPermissionDeniedError,
   type NuxeoDocument,
@@ -114,6 +118,7 @@ export const VIEWER_HOST_ACTION_IDS = {
   download: 'viewer.download',
   print: 'viewer.print',
   properties: 'viewer.properties',
+  removeFromClipboard: 'viewer.removeFromClipboard',
 } as const;
 
 /** What moves into More actions at 720px or narrower, as the title bar's stories list it. */
@@ -189,7 +194,9 @@ const SELECTION_HANDLER_PREFIX = 'app.bulkActions.';
  * header still run the registered handler.
  *
  * - Add to Clipboard (`app.bulkActions.addToClipboard`): `addClipboardDocs`, the selection bar's
- *   own implementation, with the same messages (NXSAT-868).
+ *   own implementation, with the same messages (NXSAT-868). While the file on screen is on the
+ *   clipboard the entry is Remove from Clipboard instead (`viewer.removeFromClipboard`), in the same
+ *   place, as the document page's toolbar swaps the two (NXSAT-908).
  */
 export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
   'app.bulkActions.addToClipboard',
@@ -197,6 +204,11 @@ export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
 
 /** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
 const MENU_GROUP_PREFIX = 'header.';
+
+/** The uids the clipboard holds now. */
+function clipboardUidSet(): ReadonlySet<string> {
+  return new Set(readClipboardDocs().map((doc) => doc.uid));
+}
 
 /** The path of a router URL, without its query or fragment. */
 function urlPath(url: string): string {
@@ -273,6 +285,13 @@ export class ViewerHostComponent {
   private readonly actionRegistry = inject(ExtensionActionRegistry);
   private readonly changes = inject(DocumentChanges);
   private readonly printer = inject(ViewerPrint);
+
+  /**
+   * The uids on the clipboard, read again whenever it changes here (`clipboard-changed`: the
+   * viewer, the selection bar, the Clipboard drawer) or in another tab (`storage`), so the menu
+   * offers Add or Remove for what the clipboard holds now.
+   */
+  private readonly clipboardUids = signal<ReadonlySet<string>>(clipboardUidSet());
   private readonly router = inject(Router);
 
   protected readonly overflowWhenNarrow = OVERFLOW_WHEN_NARROW;
@@ -485,13 +504,24 @@ export class ViewerHostComponent {
     const descriptors: ExtensionActionDescriptor[] = [];
     const entries: NxsToolbarAction[] = [];
     const stateUnknown = this.stateUnknown();
+    const onClipboard = context.document ? this.clipboardUids().has(context.document.uid) : false;
     resolved.forEach((descriptor, at) => {
       if (!this.offered(descriptor)) return;
       const { group, ...entry } = mapped[at];
       if (stateUnknown && VIEWER_READ_STATE_ACTIONS.has(descriptor.id)) return;
       descriptors.push(descriptor);
+      // Add to Clipboard's place, group and rule; Remove from Clipboard while the file is on it.
+      const removes =
+        onClipboard && VIEWER_DOCUMENT_HANDLERS.has(descriptor.action ?? descriptor.id);
       entries.push({
         ...entry,
+        ...(removes
+          ? {
+              id: VIEWER_HOST_ACTION_IDS.removeFromClipboard,
+              label: this.translate.instant('action.toolbar-remove-from-clipboard') as string,
+              icon: 'content_paste_off',
+            }
+          : {}),
         overflow: true,
         ...(group ? { group: `${MENU_GROUP_PREFIX}${group}` } : {}),
       });
@@ -562,6 +592,27 @@ export class ViewerHostComponent {
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
   constructor() {
+    const reread = (event: Event) => {
+      if (
+        event instanceof StorageEvent &&
+        event.key !== null &&
+        event.key !== CLIPBOARD_STORAGE_KEY
+      ) {
+        return;
+      }
+      this.clipboardUids.set(clipboardUidSet());
+    };
+    // Read again for each session too, so a write that told no one is not missed.
+    effect(() => {
+      if (this.session()?.id === undefined) return;
+      untracked(() => this.clipboardUids.set(clipboardUidSet()));
+    });
+    window.addEventListener('clipboard-changed', reread);
+    window.addEventListener('storage', reread);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('clipboard-changed', reread);
+      window.removeEventListener('storage', reread);
+    });
     toObservable(this.readKey)
       .pipe(
         switchMap(({ file }) => {
@@ -690,6 +741,11 @@ export class ViewerHostComponent {
       case VIEWER_HOST_ACTION_IDS.properties:
         bar.toggleProperties();
         break;
+      case VIEWER_HOST_ACTION_IDS.removeFromClipboard: {
+        const doc = this.menu()?.context.document;
+        if (doc) this.removeFromClipboard(doc, bar);
+        break;
+      }
       default:
         this.runMenuEntry(action, bar);
     }
@@ -717,7 +773,8 @@ export class ViewerHostComponent {
   /**
    * Add to Clipboard for the file on screen, not the page's selection: what the selection bar's
    * handler does with its targets, said in the viewer's note as Copy link is. When the file was
-   * added, the note offers Undo (NXSAT-868, NXSAT-908); not when it was already there, since Undo
+   * added, the note offers Undo (NXSAT-868, NXSAT-908); not when it was there already (added
+   * elsewhere after the menu opened: a file on the clipboard is offered Remove instead), since Undo
    * would then take away what the user had put there before.
    */
   private addToClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
@@ -747,8 +804,15 @@ export class ViewerHostComponent {
 
   /** Undo after Add to Clipboard: takes that file off the clipboard again and says so. */
   private undoAddToClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
+    this.removeFromClipboard(doc, bar);
+  }
+
+  /**
+   * Remove from Clipboard, from More actions or Undo: takes the file on screen off the clipboard and
+   * says so. A file someone took off meanwhile (the Clipboard drawer) is off all the same.
+   */
+  private removeFromClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
     const removed = removeClipboardDoc(doc.uid);
-    // Removed elsewhere meanwhile (the Clipboard drawer): it is off the clipboard all the same.
     const key =
       removed === null
         ? 'shared-ui.viewer-host.not-removed-from-clipboard'

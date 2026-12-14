@@ -910,20 +910,6 @@ describe('ViewerHostComponent', () => {
           );
         });
 
-        it('offers no Undo when the file was on the clipboard already', async () => {
-          register();
-          localStorage.setItem(
-            CLIPBOARD_STORAGE_KEY,
-            JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
-          );
-          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
-          await open([file('a')]);
-          await choose('app.headerActions.addToClipboard');
-          expect(note()).toBe('“a.pdf” is already on the clipboard.');
-          // Negative: Undo here would take away what the user had put there before.
-          expect(undo()).toBeNull();
-        });
-
         it('offers no Undo when storage refused the add', async () => {
           register();
           detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
@@ -958,18 +944,113 @@ describe('ViewerHostComponent', () => {
         });
       });
 
-      it('says the file is in the clipboard already, and adds it no second time', async () => {
-        register();
-        localStorage.setItem(
-          CLIPBOARD_STORAGE_KEY,
-          JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
-        );
-        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
-        await open([file('a')]);
+      describe('Remove from Clipboard', () => {
+        const entry = (id: string) => menu().find((candidate) => candidate.id === id);
 
-        await choose('app.headerActions.addToClipboard');
-        expect(stored()).toEqual([{ uid: 'a', title: 'a.pdf', type: 'File' }]);
-        expect(note()).toBe('“a.pdf” is already on the clipboard.');
+        it('takes Add’s place while the file is on the clipboard, and removes only that file', async () => {
+          register();
+          localStorage.setItem(
+            CLIPBOARD_STORAGE_KEY,
+            JSON.stringify([
+              { uid: 'x', title: 'x.pdf', type: 'File' },
+              { uid: 'a', title: 'a.pdf', type: 'File' },
+            ]),
+          );
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          const ids = menuIds();
+          // Load-bearing: Remove where Add is (before Move), and no Add beside it.
+          expect(ids).not.toContain('app.headerActions.addToClipboard');
+          expect(ids.indexOf('viewer.removeFromClipboard')).toBe(
+            ids.indexOf('app.headerActions.move') - 1,
+          );
+          expect(entry('viewer.removeFromClipboard')).toMatchObject({
+            label: 'Remove from Clipboard',
+            icon: 'content_paste_off',
+            group: entry('app.headerActions.move')?.group,
+          });
+
+          const changed = vi.fn();
+          window.addEventListener('clipboard-changed', changed);
+          try {
+            await choose('viewer.removeFromClipboard');
+          } finally {
+            window.removeEventListener('clipboard-changed', changed);
+          }
+          expect(stored()).toEqual([{ uid: 'x', title: 'x.pdf', type: 'File' }]);
+          expect(changed).toHaveBeenCalledTimes(1);
+          expect(note()).toBe('Removed “a.pdf” from the clipboard.');
+          // The menu follows the clipboard: Add again.
+          expect(menuIds()).toContain('app.headerActions.addToClipboard');
+          expect(menuIds()).not.toContain('viewer.removeFromClipboard');
+          // Negative: the selection bar's handler is not run.
+          expect(runs.map((run) => run.id)).toEqual([]);
+        });
+
+        it('becomes Remove once the file is added, and follows a change made elsewhere', async () => {
+          register();
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          await choose('app.headerActions.addToClipboard');
+          expect(menuIds()).toContain('viewer.removeFromClipboard');
+          expect(menuIds()).not.toContain('app.headerActions.addToClipboard');
+
+          // The Clipboard drawer empties it: this view is told, and offers Add again.
+          localStorage.setItem(CLIPBOARD_STORAGE_KEY, '[]');
+          window.dispatchEvent(new Event('clipboard-changed'));
+          await settle();
+          expect(menuIds()).toContain('app.headerActions.addToClipboard');
+
+          // Another tab adds it: the browser's storage event.
+          localStorage.setItem(
+            CLIPBOARD_STORAGE_KEY,
+            JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
+          );
+          window.dispatchEvent(new StorageEvent('storage', { key: CLIPBOARD_STORAGE_KEY }));
+          await settle();
+          expect(menuIds()).toContain('viewer.removeFromClipboard');
+
+          // Negative: another key's change reads nothing.
+          localStorage.setItem(CLIPBOARD_STORAGE_KEY, '[]');
+          window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }));
+          await settle();
+          expect(menuIds()).toContain('viewer.removeFromClipboard');
+        });
+
+        it('says so when storage refuses the removal, and keeps Remove', async () => {
+          register();
+          localStorage.setItem(
+            CLIPBOARD_STORAGE_KEY,
+            JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
+          );
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          });
+          try {
+            await choose('viewer.removeFromClipboard');
+          } finally {
+            vi.mocked(Storage.prototype.setItem).mockRestore();
+          }
+          expect(note()).toBe('“a.pdf” could not be removed from the clipboard.');
+          expect(stored()).toEqual([{ uid: 'a', title: 'a.pdf', type: 'File' }]);
+          expect(menuIds()).toContain('viewer.removeFromClipboard');
+        });
+
+        it('is hidden for a trashed file on the clipboard, as Add is', async () => {
+          register();
+          localStorage.setItem(
+            CLIPBOARD_STORAGE_KEY,
+            JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
+          );
+          detail.getFullDocument.mockImplementation((uid: string) =>
+            of(full(uid, { isTrashed: true })),
+          );
+          await open([file('a', { isTrashed: true })]);
+          expect(menuIds()).not.toContain('viewer.removeFromClipboard');
+          expect(menuIds()).not.toContain('app.headerActions.addToClipboard');
+        });
       });
 
       it('says the file could not be added when storage refuses it, and claims no addition', async () => {

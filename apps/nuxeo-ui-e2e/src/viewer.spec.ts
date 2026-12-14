@@ -715,17 +715,17 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
     await page.screenshot({ path: `${EVIDENCE}/${browserName}-09-add-to-clipboard.png` });
 
-    // A second time: nothing is added, and the note says it is there already.
-    await more(page).click();
-    await page
-      .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.addToClipboard"]')
-      .click();
-    await expect(note).toHaveText(`“${PICTURE_TITLE}” is already on the clipboard.`);
-    expect(await clipboard()).toHaveLength(1);
+    // Now on the clipboard: the menu offers Remove from Clipboard in Add's place (NXSAT-908).
+    const now = await menuIds(page);
+    expect(now).not.toContain('app.headerActions.addToClipboard');
+    expect(now.indexOf('viewer.removeFromClipboard')).toBe(
+      now.indexOf('app.headerActions.move') - 1,
+    );
+    await page.keyboard.press('Escape');
     await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
   });
 
-  test('Undo after Add to Clipboard takes off only that file, by keyboard, and the drawer follows', async ({
+  test('Undo after Add to Clipboard takes off only that file, by keyboard, and the drawer follows; Remove takes Add’s place', async ({
     signedIn: page,
     browserName,
   }) => {
@@ -834,18 +834,34 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     await expect(page.locator('.clipboard-card-title')).toHaveText([PDF_TITLE]);
     await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-04-clipboard-drawer.png` });
 
-    // Negative: a file already on the clipboard gets no Undo.
+    // The report is on the clipboard: its menu offers Remove from Clipboard, not Add, in Add's
+    // place; choosing it takes off the report alone, and the menu offers Add again.
     await page.keyboard.press('Escape');
     await nameOf(page, PDF_TITLE).click();
     await expect(titleBar(page).locator('h2')).toHaveText(PDF_TITLE);
-    await menuIds(page);
-    await page
-      .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.addToClipboard"]')
-      .click();
-    await expect(note).toHaveText(`“${PDF_TITLE}” is already on the clipboard.`);
+    const ids = await menuIds(page);
+    expect(ids).not.toContain('app.headerActions.addToClipboard');
+    expect(ids.indexOf('viewer.removeFromClipboard')).toBe(
+      ids.indexOf('app.headerActions.move') - 1,
+    );
+    const remove = page.locator(
+      '.mat-mdc-menu-panel [data-action-id="viewer.removeFromClipboard"]',
+    );
+    await expect(remove).toHaveText(/Remove from Clipboard/);
+    await expect(remove.locator('mat-icon')).toHaveAttribute(
+      'data-mat-icon-name',
+      'content_paste_off',
+    );
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-05-remove-offered.png` });
+    await remove.click();
+    expect(await clipboard()).toEqual([]);
+    await expect(note).toHaveText(`Removed “${PDF_TITLE}” from the clipboard.`);
     await expect(viewer(page).locator('.nxs-viewer__note-action')).toHaveCount(0);
-    expect(await clipboard()).toEqual([kept]);
-    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-05-already-no-undo.png` });
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-06-removed.png` });
+    const after = await menuIds(page);
+    expect(after).toContain('app.headerActions.addToClipboard');
+    expect(after).not.toContain('viewer.removeFromClipboard');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
   });
 
