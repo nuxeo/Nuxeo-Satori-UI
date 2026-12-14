@@ -4,8 +4,7 @@ import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   DocumentDetailService,
-  isCollectionDocument,
-  isFolderishDocument,
+  documentNavigationUrl,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { map, type Observable } from 'rxjs';
@@ -28,12 +27,8 @@ export class DocumentActionsService {
    * collection in Collections, anything else on its document page.
    */
   documentLink(doc: NuxeoDocument): string {
-    const commands = isCollectionDocument(doc)
-      ? ['/collections', doc.uid]
-      : isFolderishDocument(doc)
-        ? ['/browse', ...doc.path.split('/').filter(Boolean)]
-        : ['/doc', doc.uid];
-    const internal = this.router.serializeUrl(this.router.createUrlTree(commands));
+    // The rule every list uses to open a document, so Favorites and the rest keep theirs.
+    const internal = this.router.serializeUrl(this.router.parseUrl(documentNavigationUrl(doc)));
     return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
   }
 

@@ -57,6 +57,14 @@ describe('DocumentActionsService', () => {
     );
   });
 
+  it('links a Favorites document to Browse, as every list opens it', () => {
+    expect(
+      service.documentLink(
+        doc({ type: 'Favorites', path: '/default-domain/UserWorkspaces/me/Favorites' }),
+      ),
+    ).toMatch(/\/app\/browse\/default-domain\/UserWorkspaces\/me\/Favorites$/);
+  });
+
   it('puts the link on the clipboard, and says whether it got there', () => {
     expect(service.copyLink(doc({}))).toBe(true);
     expect(copy).toHaveBeenCalledWith(expect.stringMatching(/\/doc\/u-1$/));
