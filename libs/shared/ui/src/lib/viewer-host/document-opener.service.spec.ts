@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationStart, Router, type Event as RouterEvent } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
@@ -22,14 +22,19 @@ describe('DocumentOpener', () => {
   let navigateByUrl: ReturnType<typeof vi.fn>;
   let routerEvents: Subject<RouterEvent>;
   let getFullDocument: ReturnType<typeof vi.fn>;
-  let launcher: { open: ReturnType<typeof vi.fn> } | null;
+  let launcher: {
+    open: ReturnType<typeof vi.fn>;
+    session: ReturnType<typeof signal<{ id: number } | null>>;
+  } | null;
   let opener: DocumentOpener;
 
   function setup(withLauncher = true): void {
     navigateByUrl = vi.fn(() => Promise.resolve(true));
     routerEvents = new Subject<RouterEvent>();
     getFullDocument = vi.fn();
-    launcher = withLauncher ? { open: vi.fn() } : null;
+    launcher = withLauncher
+      ? { open: vi.fn(), session: signal<{ id: number } | null>(null) }
+      : null;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -176,6 +181,35 @@ describe('DocumentOpener', () => {
     opener.open(pdf('c'));
     slowX.error(new Error('403'));
     expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('drops a read when the viewer is opened by something else before it answers', () => {
+    // Browse opens the viewer through the launcher directly, not through the opener.
+    const slowA = new Subject<NuxeoDocument>();
+    const slowX = new Subject<NuxeoDocument>();
+    getFullDocument.mockReturnValueOnce(slowA).mockReturnValueOnce(slowX);
+
+    opener.open({ uid: 'a' });
+    launcher?.session.set({ id: 7 });
+    slowA.next(pdf('a'));
+
+    opener.open({ uid: 'x' });
+    launcher?.session.set({ id: 8 });
+    slowX.error(new Error('403'));
+
+    expect(launcher?.open).not.toHaveBeenCalled();
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('still opens a read that answers while the same viewer stays on screen', () => {
+    const slow = new Subject<NuxeoDocument>();
+    getFullDocument.mockReturnValue(slow);
+    launcher?.session.set({ id: 3 });
+
+    opener.open({ uid: 'a' });
+    slow.next(pdf('a'));
+
+    expect(opened().file).toBe('a');
   });
 
   it('drops a read when the application goes to another page before it answers', () => {

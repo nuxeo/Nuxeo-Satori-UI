@@ -59,8 +59,9 @@ export interface DocumentOpenOptions {
  * type stays in, in the list's order.
  *
  * Only the latest `open()` counts, and only while the page it was made on is still the page: a read
- * still running when another document is opened, or when the application goes to another page, is
- * dropped. So it can neither open its document over a newer one or a new page nor navigate away.
+ * still running when another document is opened (here, or by anything that opens the viewer
+ * itself, as Browse does), or when the application goes to another page, is dropped. So it can
+ * neither open its document over a newer one or a new page nor navigate away.
  */
 @Injectable({ providedIn: 'root' })
 export class DocumentOpener {
@@ -84,7 +85,10 @@ export class DocumentOpener {
   open(doc: OpenableDocument, options: DocumentOpenOptions = {}): void {
     const navigate = options.navigate ?? ((url: string) => void this.router.navigateByUrl(url));
     const ticket = ++this.opening;
-    const current = () => ticket === this.opening;
+    // The viewer as it is now: anything that opens it meanwhile (Browse, the header's Preview, a
+    // citation) calls the launcher directly, so the ticket alone would not see it.
+    const shown = this.viewerSessionId();
+    const current = () => ticket === this.opening && shown === this.viewerSessionId();
     if (!doc.uid) return;
     if (needsReading(doc)) {
       this.detail.getFullDocument(doc.uid).subscribe({
@@ -127,6 +131,11 @@ export class DocumentOpener {
         options,
       );
     });
+  }
+
+  /** The viewer's current opening, `null` when it is closed; new on every launcher `open()`. */
+  private viewerSessionId(): number | null {
+    return this.launcher?.session()?.id ?? null;
   }
 
   private launch(
