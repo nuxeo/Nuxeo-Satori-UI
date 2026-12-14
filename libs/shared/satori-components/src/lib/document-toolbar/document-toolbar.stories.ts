@@ -568,13 +568,13 @@ const ONE_TARGET_MENU = [
   'addToClipboard',
   'move',
   'copy',
+  'export',
   'delete',
   DIVIDER,
   'information',
   'manageVersions',
   'permissions',
   'share',
-  'export',
   'subscribe',
 ];
 
@@ -743,6 +743,7 @@ export const PageHeaderSeveralChecked: Story = {
       'addToClipboard',
       'move',
       'copy',
+      'export',
       'delete',
       'compare',
     ]);

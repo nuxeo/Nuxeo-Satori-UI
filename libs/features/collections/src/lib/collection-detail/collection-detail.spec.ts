@@ -18,7 +18,7 @@ import {
   Router,
   withDisabledInitialNavigation,
 } from '@angular/router';
-import { Subject, of, throwError, type Observable } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 
@@ -1114,22 +1114,29 @@ describe('CollectionDetailComponent', () => {
       expect(mockDialog.open).toHaveBeenCalled();
     });
 
+    it('says what is being exported once the dialog closes with formats', () => {
+      component.collection.set(mockCollection);
+      mockDialog.open.mockReturnValue({ afterClosed: () => of({ formats: ['zip'] }) });
+
+      component.exportCollection();
+
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('as ZIP'));
+    });
+
     /**
      * The `exportFn` passed into the dialog is a closure the dialog calls later, so opening the
-     * dialog does not execute any of its four branches. Pulling it out of the dialog config and
-     * invoking it directly is the only way to cover them — and the only way to notice that a
-     * type routes to the wrong service call, which a "dialog opened" assertion cannot see.
+     * dialog does not execute any of its branches. Pulling it out of the dialog config and invoking
+     * it is the only way to notice that a format routes to the wrong service call, which a "dialog
+     * opened" assertion cannot see.
      */
-    it('should route each export type to the right service call', () => {
+    it('should give the dialog the collection, with no renditions, and route each format', async () => {
       component.collection.set(mockCollection);
       component['collectionUid'] = 'collection-1';
 
-      // Typed to the dialog's data contract so a change to `ExportType` breaks this test
-      // rather than silently skipping a branch.
       type ExportCapture = {
-        documentUid: string;
-        documentTitle: string;
-        exportFn: (type: 'thumbnail' | 'pdf' | 'zip' | 'xml', uid: string) => Observable<Blob>;
+        targets: { uid: string; title: string }[];
+        renditions: boolean;
+        exportFn: (type: 'thumbnail' | 'pdf' | 'zip' | 'xml') => Observable<{ filename: string }[]>;
       };
       let captured: ExportCapture | undefined;
       mockDialog.open.mockImplementation((...args: unknown[]) => {
@@ -1139,26 +1146,24 @@ describe('CollectionDetailComponent', () => {
 
       component.exportCollection();
       if (!captured) throw new Error('the dialog was given no data');
-      const { exportFn } = captured;
+      const { exportFn, targets, renditions } = captured;
 
-      mockDetailService.fetchThumbnail.mockReturnValue(of(new Blob()));
-      mockDetailService.fetchPdfRendition.mockReturnValue(of(new Blob()));
+      expect(targets).toEqual([{ uid: 'collection-1', title: 'Test Collection' }]);
+      // A collection has no thumbnail or PDF of its own.
+      expect(renditions).toBe(false);
+
       mockCollectionService.bulkDownload.mockReturnValue(of(new Blob()));
       mockDetailService.exportXml.mockReturnValue(of(new Blob()));
 
-      exportFn('thumbnail', 'collection-1');
-      expect(mockDetailService.fetchThumbnail).toHaveBeenCalledWith('collection-1');
-
-      exportFn('pdf', 'collection-1');
-      expect(mockDetailService.fetchPdfRendition).toHaveBeenCalledWith('collection-1');
-
-      exportFn('zip', 'collection-1');
+      // Its ZIP holds the files it refers to, not the collection document's own export.
+      const zip = await firstValueFrom(exportFn('zip'));
       expect(mockCollectionService.bulkDownload).toHaveBeenCalledWith(
         'collection-1',
         'Test Collection.zip',
       );
+      expect(zip.map((file) => file.filename)).toEqual(['Test Collection.zip']);
 
-      exportFn('xml', 'collection-1');
+      await firstValueFrom(exportFn('xml'));
       expect(mockDetailService.exportXml).toHaveBeenCalledWith('collection-1');
 
       mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));

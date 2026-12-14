@@ -479,6 +479,8 @@ export const PACKAGED_COLLECTION_ACTIONS: readonly ExtensionActionDescriptor[] =
     id: COLLECTION_ACTIONS.openLocation,
     labelKey: 'collections.collection-detail.open-location',
     label: 'Open original location',
+    // The guide's Satori folder, as the design draws the entry in the file menu.
+    icon: 'folder',
     order: 90,
     overflow: true,
   },
@@ -576,9 +578,10 @@ const REMOVABLE_TARGET: ExtensionRuleRef = some(
  * then Show details after a divider.
  * The rest are in the More actions menu, in the guide's order and groups (Components, "Menu (More
  * actions, Satori Menu/Basic)") — Download | Start Process, Favourite | Add to Clipboard, Move, Copy,
- * Delete | Information, Manage Versions, Permissions — with the existing Nuxeo actions placed as
+ * Export, Delete | Information, Manage Versions, Permissions — with the existing Nuxeo actions placed as
  * NXSAT-868 decided on 9 Dec: Edit, Rename and Lock/Unlock with Start Process, Compare with the
- * clipboard group, and Share, Publish, Export and Notify Me with Information. Download becomes
+ * clipboard group, Export between Copy and Delete as the guide has it, and Share, Publish and Notify Me
+ * with Information. Download becomes
  * Download zip for several targets. Not here, as NXSAT-868 decided: Review AI suggestions, Edit
  * Offline, Edit Aspects, Manage Rules, Security Marks, Manage Holds. Upload New Version, which the
  * guide lists, needs an upload dialog nobody has designed yet, so it is not offered.
@@ -865,13 +868,15 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     rule: every('app.rules.isNotTrashed', 'app.rules.canPublish'),
   },
   {
+    // Between Copy and Delete, as the guide has it (Behaviours, "Export"), and for several targets as
+    // well as one: the dialog says "Export N items" and offers the formats that fit.
     id: 'app.headerActions.export',
     labelKey: 'action.header-actions-export',
     label: 'Export',
     icon: 'file_export',
-    order: 460,
+    order: 335,
     overflow: true,
-    rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
   },
   {
     // A toggle: Browse sets `pressed` from the target's subscription, so the menu shows a check.
@@ -915,7 +920,7 @@ export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
   'app.headerActions.permissions': 'manage',
   'app.headerActions.share': 'manage',
   'app.headerActions.publish': 'manage',
-  'app.headerActions.export': 'manage',
+  'app.headerActions.export': 'organise',
   'app.headerActions.subscribe': 'manage',
 };
 

@@ -158,6 +158,8 @@ export class NxsPermissionsPanelComponent {
    * edge to edge, as the design's Permissions screen has them.
    */
   readonly variant = input<'embedded' | 'screen'>('embedded');
+  /** Replaces the sentence about blocking inheritance, for a host that names what it is (a collection). */
+  readonly inheritanceNote = input('');
   /**
    * A counter the host raises to ask for the editor to open on a new permission, as its own header's
    * "Add permission" does. Zero asks for nothing, so an unchanged host opens nothing.

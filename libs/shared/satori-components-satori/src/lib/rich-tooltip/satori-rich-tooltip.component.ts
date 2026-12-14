@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import {
@@ -14,6 +14,7 @@ import type { NxsRichTooltipInputs } from '@nuxeo/satori-platform/components';
   selector: 'nxs-satori-rich-tooltip',
   standalone: true,
   templateUrl: './satori-rich-tooltip.component.html',
+  styleUrl: './satori-rich-tooltip.component.scss',
   imports: [
     MatButtonModule,
     MatIconModule,
@@ -28,6 +29,8 @@ import type { NxsRichTooltipInputs } from '@nuxeo/satori-platform/components';
 export class NxsSatoriRichTooltipComponent implements NxsRichTooltipInputs {
   readonly heading = input.required<string>();
   readonly content = input.required<string>();
+  /** The content a line at a time, each a paragraph with a gap between, as the design draws it. */
+  protected readonly paragraphs = computed(() => this.content().split('\n'));
   readonly triggerLabel = input.required<string>();
   readonly icon = input('info');
 }

@@ -21,7 +21,9 @@
       [style.translate.px]="shift() || null"
     >
       <p class="nxs-rich-tooltip__heading">{{ heading() }}</p>
-      <p class="nxs-rich-tooltip__content">{{ content() }}</p>
+      @for (paragraph of paragraphs(); track $index) {
+        <p class="nxs-rich-tooltip__content">{{ paragraph }}</p>
+      }
     </div>
   }
 </div>

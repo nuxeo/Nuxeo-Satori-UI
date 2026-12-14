@@ -67,32 +67,29 @@
           {{ 'collections.collection-detail.add-items' | translate }}
         </button>
       }
-      @if (selectedMembers().length > 0) {
-        <!-- The ticked files' actions, the registry's: the same as the selection bar offers, here. -->
-        <lib-selection-actions
-          [extraEntries]="selectionExtras()"
-          (extraSelected)="runToolbarEntry($event)"
+      <!-- The guide's divider between the primary action and the icon actions. -->
+      @if (toolbarEntries().length > 0) {
+        <span class="header-divider" aria-hidden="true"></span>
+      }
+      <!-- By ID, so whatever is registered as the action bar renders here: Satori's in our app. With
+           nothing ticked the bar holds the collection's own actions; with files ticked, theirs. -->
+      <lib-extension-outlet
+        #actionBarOutlet
+        [componentId]="actionBarId"
+        [componentInputs]="{
+          actions: toolbarEntries(),
+          label: ('collections.collection-detail.actions' | translate),
+          moreLabel: ('collections.collection-detail.more-actions' | translate),
+          actionHandler: toolbarActionHandler,
+        }"
+      />
+      @if (actionBarOutlet.unresolved()) {
+        <nxs-document-toolbar
+          [actions]="toolbarEntries()"
+          [label]="'collections.collection-detail.actions' | translate"
+          [moreLabel]="'collections.collection-detail.more-actions' | translate"
+          (selected)="runToolbarEntry($event)"
         />
-      } @else {
-        <!-- By ID, so whatever is registered as the action bar renders here: Satori's in our app. -->
-        <lib-extension-outlet
-          #actionBarOutlet
-          [componentId]="actionBarId"
-          [componentInputs]="{
-            actions: toolbarEntries(),
-            label: ('collections.collection-detail.actions' | translate),
-            moreLabel: ('collections.collection-detail.more-actions' | translate),
-            actionHandler: toolbarActionHandler,
-          }"
-        />
-        @if (actionBarOutlet.unresolved()) {
-          <nxs-document-toolbar
-            [actions]="toolbarEntries()"
-            [label]="'collections.collection-detail.actions' | translate"
-            [moreLabel]="'collections.collection-detail.more-actions' | translate"
-            (selected)="runToolbarEntry($event)"
-          />
-        }
       }
     </ng-template>
 
@@ -112,10 +109,10 @@
       <div class="body">
         <div class="main">
           @if (isEmpty()) {
-            <!-- The guide's empty state (Satori Empty state/Small): the medium illustration and a headline,
-                 no body copy and no button. Add items is in the header. -->
+            <!-- The design's empty collection: the bookmark icon, a heading and a line saying how to add
+                 files, no illustration and no button. Add items is in the header. -->
             <div class="empty">
-              <!-- By ID, so the product shows Satori's illustration and a host without it the icon. -->
+              <!-- By ID, so the product shows Satori's empty state and a host without it the built-in one. -->
               <lib-extension-outlet
                 #emptyOutlet
                 [componentId]="emptyStateId"
@@ -124,8 +121,8 @@
               @if (emptyOutlet.unresolved()) {
                 <nxs-empty-state
                   icon="bookmark"
-                  illustration="add-bookmark"
                   [heading]="emptyInputs().heading"
+                  [message]="emptyInputs().message"
                 />
               }
             </div>
@@ -184,7 +181,7 @@
             class="details"
             [document]="collection()"
             [name]="collection()?.title ?? ''"
-            [itemsLabel]="itemsLabel()"
+            [itemsLabel]="itemsCount()"
             [sharedWith]="sharedWithText()"
             [locked]="isLocked()"
             [lockedBy]="lockOwner() ?? ''"

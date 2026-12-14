@@ -56,7 +56,7 @@ describe('providePlatformEnglishFallback', () => {
     expect(translate.instant('shared-ui.share-dialog.copy-link')).toBe(
       PLATFORM_EN_TRANSLATIONS['shared-ui.share-dialog.copy-link'],
     );
-    expect(translate.instant('rendition.pdf')).toBe('PDF');
+    expect(translate.instant('shared-ui.export-dialog.format-pdf')).toBe('PDF');
   });
 
   it('interpolates parameters into the English, as a catalogue value would be', () => {
@@ -79,6 +79,6 @@ describe('providePlatformEnglishFallback', () => {
   it("hands keys it has no English for to the host's own handler", () => {
     const translate = host([{ provide: PLATFORM_MISSING_TRANSLATION_NEXT, useClass: HostHandler }]);
     expect(translate.instant('host.only.key')).toBe('host:host.only.key');
-    expect(translate.instant('rendition.pdf')).toBe('PDF');
+    expect(translate.instant('shared-ui.export-dialog.format-pdf')).toBe('PDF');
   });
 });

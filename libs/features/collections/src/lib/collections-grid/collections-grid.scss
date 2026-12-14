@@ -28,6 +28,8 @@
   --mat-button-filled-container-height: 40px;
   --mat-button-filled-label-text-size: 14px;
   --mat-button-filled-label-text-weight: 500;
+  // The guide's filled button: 0 20px.
+  --mat-button-filled-horizontal-padding: 20px;
 
   flex-shrink: 0;
   white-space: nowrap;
