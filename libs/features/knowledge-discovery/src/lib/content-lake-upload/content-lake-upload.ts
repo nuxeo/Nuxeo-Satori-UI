@@ -35,6 +35,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { KdClientService } from '@agentic-ui/shared/kd-client';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 
 type UploadPhase = 'idle' | 'uploading' | 'ingesting' | 'complete' | 'error';
 
@@ -113,6 +114,7 @@ export class ContentLakeUploadComponent {
   private readonly kdClient = inject(KdClientService);
   private readonly browseService = inject(BrowseService);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly snackBar = inject(MatSnackBar);
 
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
@@ -308,7 +310,8 @@ export class ContentLakeUploadComponent {
 
   openDocument(uid: string): void {
     this.dialogRef.close();
-    void this.router.navigateByUrl(`/doc/${uid}`);
+    // Read first, as only the id is known here: a file opens in the full-screen viewer.
+    this.opener.open({ uid });
   }
 
   isBusy(): boolean {

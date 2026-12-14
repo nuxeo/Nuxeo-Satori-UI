@@ -1,0 +1,169 @@
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
+import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+
+import { DocumentOpener } from './document-opener.service';
+
+function doc(uid: string, type: string, properties: Record<string, unknown>, path = `/ws/${uid}`) {
+  return { uid, type, title: uid, path, lastModified: '', properties } as NuxeoDocument;
+}
+
+const pdf = (uid: string) =>
+  doc(uid, 'File', { 'file:content': { name: `${uid}.pdf`, 'mime-type': 'application/pdf' } });
+const note = (uid: string) => doc(uid, 'Note', { 'file:content': null, 'note:note': 'text' });
+const folder = (uid: string) => doc(uid, 'Folder', {});
+
+describe('DocumentOpener', () => {
+  let navigateByUrl: ReturnType<typeof vi.fn>;
+  let getFullDocument: ReturnType<typeof vi.fn>;
+  let launcher: { open: ReturnType<typeof vi.fn> } | null;
+  let opener: DocumentOpener;
+
+  function setup(withLauncher = true): void {
+    navigateByUrl = vi.fn(() => Promise.resolve(true));
+    getFullDocument = vi.fn();
+    launcher = withLauncher ? { open: vi.fn() } : null;
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: Router, useValue: { navigateByUrl } },
+        { provide: DocumentDetailService, useValue: { getFullDocument } },
+        ...(launcher ? [{ provide: NxsViewerLauncher, useValue: launcher }] : []),
+      ],
+    });
+    opener = TestBed.inject(DocumentOpener);
+  }
+
+  /** What the viewer was opened with: its files' ids and the first file's. */
+  function opened(): { files: string[]; file: string } {
+    const request = launcher?.open.mock.calls[0]?.[0] as {
+      visibleFiles: NuxeoDocument[];
+      file: NuxeoDocument;
+    };
+    return { files: request.visibleFiles.map((f) => f.uid), file: request.file.uid };
+  }
+
+  beforeEach(() => setup());
+
+  it('opens a file in the full-screen viewer among the list, leaving out folders and notes', () => {
+    const list = [folder('f'), pdf('a'), note('n'), pdf('b')];
+
+    opener.open(list[3], { among: list });
+
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(opened()).toEqual({ files: ['a', 'b'], file: 'b' });
+    // The file opened is the list's own entry, so the viewer finds it among the files.
+    const request = launcher?.open.mock.calls[0][0];
+    expect(request.visibleFiles).toContain(request.file);
+    expect(request.sameFile(pdf('b'), pdf('b'))).toBe(true);
+  });
+
+  it('opens a file alone when there is no list', () => {
+    opener.open(pdf('a'));
+
+    expect(opened()).toEqual({ files: [], file: 'a' });
+  });
+
+  it('passes on where focus goes back when the viewer closes', () => {
+    const button = document.createElement('button');
+
+    opener.open(pdf('a'), { returnFocus: [button] });
+
+    expect(launcher?.open.mock.calls[0][0].returnFocus).toEqual([button]);
+  });
+
+  it('opens a collection in Collections and a folder in Browse', () => {
+    opener.open(doc('c', 'Collection', {}));
+    opener.open(folder('f'));
+    opener.open({ uid: 'g', type: 'Workspace', path: '/ws/g' });
+
+    expect(navigateByUrl.mock.calls).toEqual([
+      ['/collections/c'],
+      ['/browse/ws/f'],
+      ['/browse/ws/g'],
+    ]);
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('opens a document with nothing to view on its page', () => {
+    opener.open(note('n'));
+    opener.open(doc('e', 'File', { 'file:content': null }));
+
+    expect(navigateByUrl.mock.calls).toEqual([['/doc/n'], ['/doc/e']]);
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('opens a document in the trash on its page', () => {
+    opener.open({ ...pdf('a'), isTrashed: true });
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/doc/a');
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('opens a search result (no file read) in the viewer, which reads it in full', () => {
+    const results = [
+      { uid: 'a', type: 'File', title: 'Report', path: '/ws/a' },
+      { uid: 'n', type: 'Note', title: 'Notes', path: '/ws/n' },
+      { uid: 'p', type: 'Picture', title: 'Photo', path: '/ws/p' },
+    ];
+
+    opener.open(results[2], { among: results });
+
+    expect(opened()).toEqual({ files: ['a', 'p'], file: 'p' });
+    const file = launcher?.open.mock.calls[0][0].file as NuxeoDocument;
+    expect(file).toMatchObject({ uid: 'p', type: 'Picture', title: 'Photo', path: '/ws/p' });
+    // No `file:content`: the viewer reads the document in full before showing it.
+    expect('file:content' in file.properties).toBe(false);
+  });
+
+  it('opens a search result whose type has no file on its page', () => {
+    opener.open({ uid: 'n', type: 'Note', title: 'Notes' });
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/doc/n');
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('reads an entry known by its id alone, then opens it by what it is', () => {
+    getFullDocument.mockReturnValueOnce(of(pdf('a'))).mockReturnValueOnce(of(folder('f')));
+
+    opener.open({ uid: 'a' });
+    opener.open({ uid: 'f' });
+
+    expect(getFullDocument.mock.calls).toEqual([['a'], ['f']]);
+    expect(opened().file).toBe('a');
+    expect(navigateByUrl).toHaveBeenCalledWith('/browse/ws/f');
+  });
+
+  it('opens the document page when an entry known by its id alone cannot be read', () => {
+    getFullDocument.mockReturnValue(throwError(() => new Error('403')));
+
+    opener.open({ uid: 'x' });
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/doc/x');
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('goes to a page the way the caller says, when it says', () => {
+    const navigate = vi.fn();
+
+    opener.open(folder('f'), { navigate });
+    opener.open(note('n'), { navigate });
+
+    expect(navigate.mock.calls).toEqual([['/browse/ws/f'], ['/doc/n']]);
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens a file on its page where no page hosts the viewer', () => {
+    setup(false);
+
+    opener.open(pdf('a'));
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/doc/a');
+  });
+});

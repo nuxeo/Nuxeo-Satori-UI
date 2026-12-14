@@ -49,6 +49,7 @@ import {
   SavedSearchDialogComponent,
   ShareSavedSearchDialogComponent,
   type ConfirmDialogData,
+  DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
@@ -337,6 +338,7 @@ export class AssetSearchResultsComponent {
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly destroyRef = inject(DestroyRef);
   private readonly assetService = inject(AssetService);
   private readonly aggregationService = inject(AssetAggregationService);
@@ -453,7 +455,7 @@ export class AssetSearchResultsComponent {
 
   /** Open the document a grid card stands for. Bound by the fallback element's `assetOpen`. */
   protected openCardFromGrid(card: NxsAssetCard): void {
-    void this.router.navigate(['/doc', card.id]);
+    this.openAssetById(card.id);
   }
 
   private readonly openCard = (card: NxsAssetCard): void => this.openCardFromGrid(card);
@@ -463,7 +465,17 @@ export class AssetSearchResultsComponent {
   };
 
   openAsset(asset: AssetResult): void {
-    void this.router.navigate(['/doc', asset.id]);
+    this.openAssetById(asset.id);
+  }
+
+  /** An asset in the full-screen viewer among the results shown; anything else on its page. */
+  private openAssetById(id: string): void {
+    const among = this.assets().map((asset) => ({
+      uid: asset.id,
+      type: asset.type,
+      title: asset.name,
+    }));
+    this.opener.open(among.find((asset) => asset.uid === id) ?? { uid: id }, { among });
   }
 
   getCellValue(asset: AssetResult, key: string): string {

@@ -44,7 +44,6 @@ import {
   nuxeoPathSegments,
   toBrowseRouterUrl,
   documentNavigationUrl,
-  isCollectionDocument,
   type AssetAggregations,
   canPasteClipboard,
   readClipboardDocs,
@@ -75,6 +74,7 @@ import { ThemingFeatureFlagService } from '../../theme/theming-feature-flag.serv
 import { drawerDueKey } from './nav-drawer-due';
 import { drawerExpiredLabel } from './nav-drawer-expired';
 import { NxsDocumentTreeComponent } from '@nuxeo/satori-platform/components';
+import { DocumentOpener, type OpenableDocument } from '@nuxeo/satori-platform/ui';
 
 export interface FolderNode {
   doc: NuxeoDocument;
@@ -121,6 +121,7 @@ export class NavDrawerComponent {
   private readonly docService = inject(DocumentService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly extensions = inject(AppExtensionsService);
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly ruleContext = inject(ExtensionRuleContextService);
@@ -420,7 +421,16 @@ export class NavDrawerComponent {
   }
 
   openExpiredDoc(doc: NuxeoDocument): void {
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.expiredDocs());
+  }
+
+  /**
+   * Opens a document from one of the drawer's lists as Browse opens a row: a file in the
+   * full-screen viewer among the list's entries, a folder or a collection by going there with the
+   * drawer kept open, anything else on its document page.
+   */
+  private openFromDrawer(doc: OpenableDocument, among: readonly OpenableDocument[]): void {
+    this.opener.open(doc, { among, navigate: (url) => this.navigateKeepDrawer.emit(url) });
   }
 
   expiredDate(doc: NuxeoDocument): string {
@@ -465,17 +475,7 @@ export class NavDrawerComponent {
   }
 
   openRecentlyViewedDoc(doc: NuxeoDocument): void {
-    if (isCollectionDocument(doc)) {
-      this.navigateKeepDrawer.emit(documentNavigationUrl(doc));
-      return;
-    }
-
-    if (isFolderishDocument(doc)) {
-      this.navigateKeepDrawer.emit(`/browse${doc.path}`);
-      return;
-    }
-
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.recentlyViewed());
   }
 
   docIcon(doc: NuxeoDocument): string {
@@ -905,7 +905,7 @@ export class NavDrawerComponent {
   }
 
   openClipboardDoc(doc: ClipboardDoc): void {
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.clipboardDocs());
   }
 
   removeFromClipboard(doc: ClipboardDoc): void {
@@ -1068,7 +1068,7 @@ export class NavDrawerComponent {
   }
 
   openFavoriteDoc(doc: NuxeoDocument): void {
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.favorites());
   }
 
   removeFromFavorites(doc: NuxeoDocument): void {

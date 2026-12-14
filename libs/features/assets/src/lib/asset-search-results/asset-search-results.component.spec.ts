@@ -22,6 +22,7 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { testTranslateProviders } from '@agentic-ui/testing/i18n';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 
 import { AssetSearchResultsComponent } from './asset-search-results.component';
 
@@ -73,6 +74,7 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
   let selection: SelectionService;
   let registry: ExtensionComponentRegistry;
   const navigate = vi.fn();
+  const opener = { open: vi.fn() };
   const searchAssets = vi.fn();
   const queryParamMap = new BehaviorSubject(convertToParamMap({}));
 
@@ -111,6 +113,7 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
         testTranslateProviders(),
         { provide: ActivatedRoute, useValue: { queryParamMap: queryParamMap.asObservable() } },
         { provide: Router, useValue: { navigate, events: of(), url: '/documents' } },
+        { provide: DocumentOpener, useValue: opener },
         { provide: MatDialog, useValue: { open: vi.fn(() => ({ afterClosed: () => of(null) })) } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
         { provide: AssetService, useValue: { searchAssets } },
@@ -227,7 +230,12 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
     const first = el().querySelector<HTMLButtonElement>('.nxs-asset-grid__name');
     first?.click();
     await render();
-    expect(navigate).toHaveBeenCalledWith(['/doc', '1']);
+    // In the full-screen viewer, among the results shown.
+    expect(opener.open).toHaveBeenCalledWith(
+      { uid: '1', type: 'Picture', title: 'Beach.png' },
+      { among: [expect.objectContaining({ uid: '1' }), expect.objectContaining({ uid: '2' })] },
+    );
+    expect(navigate).not.toHaveBeenCalledWith(['/doc', '1']);
   });
 
   it('moves the selection when a card checkbox is ticked', async () => {
@@ -271,7 +279,10 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
       icon: 'image',
       thumbnailUrl: null,
     });
-    expect(navigate).toHaveBeenCalledWith(['/doc', '2']);
+    expect(opener.open).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: '2', type: 'Picture' }),
+      expect.anything(),
+    );
   });
 
   describe('Export CSV', () => {

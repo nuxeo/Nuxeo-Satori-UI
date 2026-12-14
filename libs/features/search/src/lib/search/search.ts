@@ -48,8 +48,10 @@ import { MatMenuModule, type MatMenuTrigger } from '@angular/material/menu';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import {
   ConfirmDialogComponent,
+  DocumentOpener,
   ShareSavedSearchDialogComponent,
   type ConfirmDialogData,
+  type OpenableDocument,
 } from '@nuxeo/satori-platform/ui';
 import {
   SelectionService,
@@ -228,6 +230,11 @@ export function formatResultPath(path: string | undefined): string {
   return readable.length > 56 ? '…' + readable.slice(readable.length - 54) : readable;
 }
 
+/** A result as the document opener takes it: what the search read of the document. */
+function searchResultDocument(item: SearchResultItem): OpenableDocument {
+  return { uid: item.id, type: item.type, path: item.path, title: item.title };
+}
+
 function mapToView(item: SearchResultItem): SearchResultViewModel {
   return {
     id: item.id,
@@ -329,6 +336,7 @@ export class SearchComponent {
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly toast = inject(NxsToastService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -966,16 +974,10 @@ export class SearchComponent {
 
   openDocument(uid: string): void {
     if (!uid) return;
-    const item = this.results().find((r) => r.id === uid);
-    if (item?.type === 'Collection') {
-      void this.router.navigateByUrl(`/collections/${uid}`);
-      return;
-    }
-    if (item && FOLDERISH_TYPES.has(item.type) && item.path) {
-      void this.router.navigateByUrl(`/browse${item.path}`);
-      return;
-    }
-    void this.router.navigateByUrl(`/doc/${uid}`);
+    // A collection in Collections, a folder in Browse, a file in the full-screen viewer among
+    // these results, anything else on its document page.
+    const results = this.results().map(searchResultDocument);
+    this.opener.open(results.find((r) => r.uid === uid) ?? { uid }, { among: results });
   }
 
   isSelected(id: string): boolean {

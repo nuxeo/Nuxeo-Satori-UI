@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -499,10 +500,20 @@ describe('SearchComponent', () => {
       ] as ReturnType<typeof component.results>);
     });
 
-    it('should navigate to /doc/:uid for regular documents', async () => {
+    it('opens a file in the full-screen viewer among the results, not on its page', () => {
       const navigateSpy = vi.spyOn(component['router'], 'navigateByUrl');
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
       component.openDocument('doc1');
-      expect(navigateSpy).toHaveBeenCalledWith('/doc/doc1');
+      expect(open).toHaveBeenCalledWith(expect.objectContaining({ uid: 'doc1' }), {
+        among: [
+          expect.objectContaining({ uid: 'doc1' }),
+          expect.objectContaining({ uid: 'coll1', type: 'Collection' }),
+          expect.objectContaining({ uid: 'fold1', type: 'Workspace' }),
+        ],
+      });
+      expect(navigateSpy).not.toHaveBeenCalledWith('/doc/doc1');
     });
 
     it('should navigate to /collections/:uid for Collections', async () => {

@@ -151,6 +151,7 @@ import {
   type VideoSource,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
+  DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import {
   AddToCollectionDialogComponent,
@@ -329,6 +330,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly browseService = inject(BrowseService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly collectionService = inject(CollectionService);
@@ -1294,8 +1296,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** A similar document: a file in the full-screen viewer, anything else on its page. */
   navigateToDoc(uid: string): void {
-    void this.router.navigateByUrl(`/doc/${uid}`);
+    this.opener.open({ uid });
   }
 
   openAiAssistant(): void {

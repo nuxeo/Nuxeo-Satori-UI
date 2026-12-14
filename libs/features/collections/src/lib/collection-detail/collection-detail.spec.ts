@@ -7,6 +7,7 @@ import {
   provideSatoriExtensions,
 } from '@nuxeo/satori-platform/extensions';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -336,13 +337,19 @@ describe('CollectionDetailComponent', () => {
   });
 
   describe('onRowClick', () => {
-    it('should navigate to document detail', () => {
+    it("opens a member in the full-screen viewer among the page's members, not on its page", () => {
       const navigateSpy = vi.spyOn(router, 'navigateByUrl');
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
       const doc = docWith({ uid: 'doc-123', type: 'File' });
+      const other = docWith({ uid: 'doc-456', type: 'File' });
+      component.members.set([doc, other]);
 
       component.onRowClick(doc);
 
-      expect(navigateSpy).toHaveBeenCalledWith('/doc/doc-123');
+      expect(open).toHaveBeenCalledWith(doc, { among: [doc, other] });
+      expect(navigateSpy).not.toHaveBeenCalledWith('/doc/doc-123');
     });
   });
 

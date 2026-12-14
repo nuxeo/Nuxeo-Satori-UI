@@ -13,6 +13,7 @@ import {
 import { MatDialog } from '@angular/material/dialog';
 import { Observable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 
 import {
   ARenderService,
@@ -1393,10 +1394,15 @@ describe('DocumentDetailComponent — tab surfaces', () => {
     it('navigates to a similar document', async () => {
       await build();
       const spy = vi.spyOn(Router.prototype, 'navigateByUrl');
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
 
       component.navigateToDoc('other-uid');
 
-      expect(spy).toHaveBeenCalledWith('/doc/other-uid');
+      // As a list opens it: a file in the full-screen viewer, not the document page.
+      expect(open).toHaveBeenCalledWith({ uid: 'other-uid' });
+      expect(spy).not.toHaveBeenCalledWith('/doc/other-uid');
       spy.mockRestore();
     });
 
