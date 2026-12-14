@@ -14,7 +14,7 @@
         <mat-checkbox
           [checked]="chosen().has(option.type)"
           [disabled]="option.disabled || exporting()"
-          [attr.aria-describedby]="'export-hint-' + option.type"
+          [aria-describedby]="'export-hint-' + option.type"
           (change)="toggle(option.type, $event.checked)"
         >
           {{ option.label }}

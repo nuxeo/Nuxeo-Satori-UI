@@ -86,6 +86,17 @@ describe('ExportDialogComponent', () => {
     expect(boxes().every((box) => !box.checked)).toBe(true);
   });
 
+  it('describes each box by its hint, on the input a screen reader reaches', async () => {
+    await open();
+
+    expect(boxes().map((box) => box.getAttribute('aria-describedby'))).toEqual([
+      'export-hint-thumbnail',
+      'export-hint-pdf',
+      'export-hint-zip',
+      'export-hint-xml',
+    ]);
+  });
+
   it('counts the items in the title when there are several', async () => {
     await open({
       targets: [
@@ -169,8 +180,10 @@ describe('ExportDialogComponent', () => {
 
     button('Export').click();
     await settle();
+    await new Promise((resolve) => setTimeout(resolve, 700));
 
-    expect(created).toEqual(['a.xml', 'b.xml']);
+    // Downloads from an earlier test may still be on their timers, so look at this test's files.
+    expect(created.filter((name) => ['a.xml', 'b.xml'].includes(name))).toEqual(['a.xml', 'b.xml']);
     click.mockRestore();
   });
 

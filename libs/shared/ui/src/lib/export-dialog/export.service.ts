@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { DocumentDetailService } from '@nuxeo/satori-platform/nuxeo-client';
 import { TranslateService } from '@ngx-translate/core';
-import { forkJoin, map, type Observable } from 'rxjs';
+import { from, map, mergeMap, toArray, type Observable } from 'rxjs';
 
 import {
   ExportDialogComponent,
@@ -12,6 +12,9 @@ import {
   type ExportTarget,
   type ExportType,
 } from './export-dialog.component';
+
+/** How many XML exports are requested at once. */
+const XML_CONCURRENCY = 4;
 
 /** What to export, and how a page's own kinds of document differ. */
 export interface ExportRequest {
@@ -72,12 +75,16 @@ export class ExportService {
           ? one(this.details.exportZip(first.uid, `${first.title}.zip`), `${first.title}.zip`)
           : one(this.details.bulkDownload(targets.map((t) => t.uid)), 'export.zip');
       case 'xml':
-        return forkJoin(
-          targets.map((target) =>
-            this.details
-              .exportXml(target.uid)
-              .pipe(map((blob): ExportFile => ({ blob, filename: `${target.title}.xml` }))),
+        // A few requests at a time: a selection reaches across pages and may hold thousands.
+        return from(targets).pipe(
+          mergeMap(
+            (target) =>
+              this.details
+                .exportXml(target.uid)
+                .pipe(map((blob): ExportFile => ({ blob, filename: `${target.title}.xml` }))),
+            XML_CONCURRENCY,
           ),
+          toArray(),
         );
     }
   }

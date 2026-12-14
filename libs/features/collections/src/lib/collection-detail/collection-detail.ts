@@ -594,7 +594,13 @@ export class CollectionDetailComponent {
     const uid = this.collectionUid;
     const fetchPage = (pageIndex: number) =>
       this.collectionService
-        .getCollectionMembers(uid, SELECT_ALL_LIMIT, { currentPageIndex: pageIndex })
+        .getCollectionMembers(
+          uid,
+          SELECT_ALL_LIMIT,
+          { currentPageIndex: pageIndex },
+          // As a page load asks, so the cache keeps `file:content` for Download and the location.
+          { withLocation: true },
+        )
         .pipe(map((list) => ({ list, pageIndex })));
     return fetchPage(0).pipe(
       expand(({ list, pageIndex }) => {
@@ -1102,6 +1108,7 @@ export class CollectionDetailComponent {
     const files = nxsHeaderActionEntries(this.headerFileActions(), (action) => ({
       label: descriptorLabel(action, (key) => this.translate.instant(key)),
       disabled: !this.extensions.evaluateRule(action.enabledRule, context),
+      pressed: this.pressedOf(action, context),
     }));
     const own = this.selectionExtras();
     const row = files.filter((entry) => !entry.overflow);
@@ -1140,6 +1147,7 @@ export class CollectionDetailComponent {
         (busy && BUSY_GATED.has(descriptor.action ?? descriptor.id)) ||
         !this.extensions.evaluateRule(descriptor.enabledRule, this.ruleContext.context()),
       group: COLLECTION_ACTION_GROUPS[descriptor.id] ?? 'manage',
+      pressed: this.pressedOf(descriptor, this.ruleContext.context()),
     };
     switch (descriptor.action ?? descriptor.id) {
       case COLLECTION_ACTIONS.edit:
@@ -1189,6 +1197,16 @@ export class CollectionDetailComponent {
         : [];
     });
   });
+
+  /** A customer's `pressedRule` as the entry's pressed state; undefined for an action that is no toggle. */
+  private pressedOf(
+    action: ExtensionActionDescriptor,
+    context: ExtensionRuleContext,
+  ): boolean | undefined {
+    return action.pressedRule === undefined
+      ? undefined
+      : this.extensions.evaluatePressed(action, context, false);
+  }
 
   private bareEntry(descriptor: ExtensionActionDescriptor): NxsToolbarAction {
     return {

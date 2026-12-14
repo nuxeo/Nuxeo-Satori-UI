@@ -16,6 +16,9 @@ import { concat, toArray, type Observable } from 'rxjs';
 
 import { FieldErrorComponent } from '../field-error/field-error.component';
 
+/** The pause between one downloaded file and the next, in milliseconds. */
+const DOWNLOAD_GAP_MS = 300;
+
 /** The formats the Export dialog offers (UX guide, Behaviours, "Export"). */
 export type ExportType = 'thumbnail' | 'pdf' | 'zip' | 'xml';
 
@@ -143,7 +146,13 @@ export class ExportDialogComponent {
       .pipe(toArray(), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (batches) => {
-          for (const file of batches.flat()) this.download(file);
+          // Spaced out: a browser takes a burst of downloads from one click as a nuisance and may
+          // keep only the first. It still asks once to allow several, which is the browser's to ask.
+          batches
+            .flat()
+            .forEach((file, index) =>
+              setTimeout(() => this.download(file), index * DOWNLOAD_GAP_MS),
+            );
           this.exporting.set(false);
           this.dialogRef.close({ formats });
         },
