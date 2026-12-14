@@ -7,6 +7,15 @@ import { FAVORITES_COLLECTION_QUERY } from '../queries/nxql-queries';
 import { NuxeoApiBase } from './nuxeo-api-base';
 import { type BrowsePageRequest, withSort } from './browse.service';
 
+/**
+ * How many hits the Favorites-collection lookup asks for. A user has one Favorites collection,
+ * but the NXQL endpoint answers from the search index and loads each hit afterwards: a hit for a
+ * document that no longer exists still takes a slot in the page and is then dropped
+ * (`Fail to load 1 documents out of 2`). With a page of one, a single stale hit empties the page
+ * and the user's favorites read as "No favorites yet". A wider page leaves room for the real one.
+ */
+const FAVORITES_COLLECTION_LOOKUP_PAGE_SIZE = 10;
+
 @Injectable({ providedIn: 'root' })
 export class CollectionService {
   private readonly api = inject(NuxeoApiBase);
@@ -30,7 +39,7 @@ export class CollectionService {
   getFavorites(userId: string, pageSize = 10): Observable<NuxeoDocumentList> {
     const collectionQuery = FAVORITES_COLLECTION_QUERY.replace(/\{user\}/g, userId);
 
-    return this.api.nxqlSearch(collectionQuery, 1).pipe(
+    return this.api.nxqlSearch(collectionQuery, FAVORITES_COLLECTION_LOOKUP_PAGE_SIZE).pipe(
       switchMap((res) => {
         const favCollection = res.entries[0];
         if (!favCollection) {

@@ -51,4 +51,58 @@ describe('CollectionService', () => {
       await expect(pending).rejects.toMatchObject({ status: 404 });
     });
   });
+
+  describe('getFavorites', () => {
+    const NXQL = '/nuxeo/api/v1/search/lang/NXQL/execute';
+    const MEMBERS = '/nuxeo/api/v1/search/pp/default_content_collection/execute';
+
+    /**
+     * Answers the lookup the way Nuxeo does when the search index still holds a hit for a deleted
+     * Favorites document: the stale hit is counted and takes its slot in the page, then fails to
+     * load and is left out of `entries`. Seen on a local Nuxeo for Administrator.
+     */
+    function answerFromStaleIndex(): void {
+      const req = httpMock.expectOne((r) => r.url === NXQL);
+      const pageSize = Number(req.request.params.get('pageSize'));
+      const hits = [
+        { uid: 'stale-favorites', loads: false },
+        { uid: 'fav-1', loads: true },
+      ];
+      const entries = hits
+        .slice(0, pageSize)
+        .filter((h) => h.loads)
+        .map(
+          (h) =>
+            ({
+              uid: h.uid,
+              type: 'Favorites',
+              path: '/default-domain/UserWorkspaces/Administrator/Favorites',
+            }) as NuxeoDocument,
+        );
+      req.flush({
+        entries,
+        totalSize: hits.length,
+        currentPageSize: entries.length,
+        currentPageIndex: 0,
+        numberOfPages: Math.ceil(hits.length / pageSize),
+      });
+    }
+
+    it("still finds the user's Favorites collection when a stale index hit comes before it", async () => {
+      const pending = firstValueFrom(service.getFavorites('Administrator', 50));
+      answerFromStaleIndex();
+
+      const members = httpMock.expectOne((r) => r.url === MEMBERS);
+      expect(members.request.params.get('queryParams')).toBe('fav-1');
+      members.flush({
+        entries: [{ uid: 'doc-1', type: 'File' } as NuxeoDocument],
+        totalSize: 1,
+        currentPageSize: 1,
+        currentPageIndex: 0,
+        numberOfPages: 1,
+      });
+
+      expect((await pending).entries.map((d) => d.uid)).toEqual(['doc-1']);
+    });
+  });
 });
