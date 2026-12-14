@@ -96,7 +96,12 @@ describe('NxsDeletePermissionDialogComponent', () => {
     expect(overlay().querySelector('table')).toBeNull();
     const text = (selector: string) =>
       [...overlay().querySelectorAll(selector)].map((el) => el.textContent?.trim() ?? '');
-    expect(text('dl > div > dt')).toEqual(['User / Group', 'Right', 'Time frame', 'Granted by']);
+    expect(text('dl > div > dt')).toEqual([
+      'User / Group',
+      'Permission',
+      'Time frame',
+      'Granted by',
+    ]);
     expect(text('dl > div > dd')).toEqual([
       'ext@example.com',
       'Edit',

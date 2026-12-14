@@ -64,6 +64,19 @@ describe('SelectionTopbarComponent — bulk-actions slot', () => {
 
   beforeEach(() => manifest.set({ extensionLayers: [] }));
 
+  it.each([
+    { count: 1, expected: '1 item selected' },
+    { count: 3, expected: '3 items selected' },
+  ])(
+    'describes $count selected items without claiming all results are selected',
+    ({ count, expected }) => {
+      const fixture = render(count);
+      const summary = fixture.nativeElement.querySelector('.selected-label') as HTMLElement;
+
+      expect(summary.textContent?.trim()).toBe(expected);
+    },
+  );
+
   it('renders the packaged six in the order the fixed markup had', () => {
     const buttons = renderedButtons(render());
     expect(buttons.map((button) => button.getAttribute('data-action-id'))).toEqual(MARKUP_ORDER);

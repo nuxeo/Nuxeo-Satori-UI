@@ -676,7 +676,7 @@ describe('DocumentDetailComponent — versions (NXSAT-332)', () => {
         expect(asked()).toEqual({
           title: 'Republish',
           message:
-            'Are you sure you want to erase this publication with the most recent version of the document?',
+            'Are you sure you want to replace this publication with the latest version of the document?',
           confirmLabel: 'Republish',
         });
         expect(mockDetailService.publishDocument).not.toHaveBeenCalled();
