@@ -18,6 +18,7 @@
         action.pressed === true ? 'true' : action.pressed === false ? 'false' : null
       "
       [attr.data-action-id]="action.id"
+      nxsTooltipEdge
       [matTooltip]="view.tooltipOf(action)"
       [disabled]="!!action.disabled"
       disabledInteractive
@@ -54,6 +55,7 @@
       type="button"
       class="nxs-document-toolbar__more"
       [matMenuTriggerFor]="moreMenu"
+      nxsTooltipEdge
       [matTooltip]="
         view.ownMoreLabel() || ('satori-components.document-toolbar.more-actions' | translate)
       "

@@ -431,4 +431,55 @@ describe('NxsSatoriActionBarComponent', () => {
       expect(document.querySelectorAll('.mat-mdc-menu-content .mat-divider')).toHaveLength(0);
     });
   });
+
+  describe('tooltips at the edge of the window', () => {
+    const tooltipOf = (node: Element) =>
+      fixture.debugElement
+        .queryAll(By.directive(MatTooltip))
+        .find((debug) => debug.nativeElement === node)!
+        .injector.get(MatTooltip);
+    /** Puts `node` at `left`..`left + 40` in a window `width` wide, and points at it. */
+    const pointAt = (node: Element, left: number, width = 1280) => {
+      Object.defineProperty(document.documentElement, 'clientWidth', {
+        configurable: true,
+        value: width,
+      });
+      node.getBoundingClientRect = () =>
+        ({ left, right: left + 40, top: 0, bottom: 40, width: 40, height: 40 }) as DOMRect;
+      node.dispatchEvent(new Event('mouseenter'));
+    };
+
+    afterEach(() => {
+      delete (document.documentElement as { clientWidth?: number }).clientWidth;
+    });
+
+    it('opens More actions’ tooltip to its left when it would run off the right edge', async () => {
+      await render();
+      const button = more()!;
+      pointAt(button, 1280 - 48);
+      expect(tooltipOf(button).position).toBe('left');
+    });
+
+    it('keeps the tooltip below a button with room on both sides', async () => {
+      await render();
+      const button = more()!;
+      pointAt(button, 600);
+      expect(tooltipOf(button).position).toBe('below');
+    });
+
+    it('opens a tooltip to the right of a button against the left edge', async () => {
+      await render();
+      const edit = button('app.toolbar.edit')!;
+      pointAt(edit, 4);
+      expect(tooltipOf(edit).position).toBe('right');
+    });
+
+    it('goes back below once the button has room again', async () => {
+      await render();
+      const button = more()!;
+      pointAt(button, 1280 - 48);
+      pointAt(button, 600);
+      expect(tooltipOf(button).position).toBe('below');
+    });
+  });
 });

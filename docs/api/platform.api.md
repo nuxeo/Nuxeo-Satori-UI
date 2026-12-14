@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-222 exported symbol(s).
+223 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -3501,6 +3501,12 @@ interface NxsToolbarAction {
     readonly group?: string;
     readonly pressed?: boolean;
     readonly destructive?: boolean;
+    }
+}
+class NxsTooltipEdgeDirective {
+    protected place(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsTooltipEdgeDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTooltipEdgeDirective, "[matTooltip][nxsTooltipEdge]", never, {}, {}, never, never, true, never>;
     }
 }
 type NxsTranslateFn = (key: string, params: Readonly<Record<string, string>>) => string;
