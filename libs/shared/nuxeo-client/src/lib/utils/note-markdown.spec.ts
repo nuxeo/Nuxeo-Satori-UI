@@ -62,6 +62,20 @@ describe('note-markdown', () => {
     });
   }
 
+  it('renderNoteMarkdown links a target written with spaces around it, as it did', () => {
+    const html = renderNoteMarkdown('[manual]( https://example.com/manual )');
+    expect(html).toContain(
+      '<a href="https://example.com/manual" target="_blank" rel="noopener noreferrer">manual</a>',
+    );
+  });
+
+  it('renderNoteMarkdown stays linear on links padded with spaces', () => {
+    const started = performance.now();
+    renderNoteMarkdown('[a]( '.repeat(100_000));
+    renderNoteMarkdown(`[a](${' '.repeat(400_000)}`);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('renderNoteMarkdown still links several links on one line', () => {
     const html = renderNoteMarkdown('[one](https://a.test/x) and [two](https://b.test/y?q=1)');
     expect(html).toContain(

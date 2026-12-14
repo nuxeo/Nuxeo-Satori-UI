@@ -29,8 +29,9 @@ export function renderNoteMarkdown(text: string): string {
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       // Linear: a label cannot hold `[`, and a target cannot hold `(` or white space, so each scan
-      // stops where the next attempt starts. `[^\]]+` rescanned the line from every `[`.
-      .replace(/\[([^[\]\n]+)\]\(([^()\s]+)\)/g, (match, label: string, href: string) => {
+      // stops where the next attempt starts. `[^\]]+` rescanned the line from every `[`. White space
+      // around the target is allowed, as before, outside the capture and disjoint from it.
+      .replace(/\[([^[\]\n]+)\]\(\s*([^()\s]+)\s*\)/g, (match, label: string, href: string) => {
         if (!isSafeHttpUrl(href)) return match;
         return `<a href="${escapeHtml(href.trim())}" target="_blank" rel="noopener noreferrer">${label}</a>`;
       })
