@@ -12,8 +12,22 @@ export interface ClipboardDoc {
 }
 
 export function readClipboardDocs(): ClipboardDoc[] {
+  return readStoredClipboard() ?? [];
+}
+
+/**
+ * The clipboard as stored, or `null` when storage could not be read (blocked in a restricted
+ * browser context): an empty clipboard and an unreadable one are not the same answer.
+ */
+function readStoredClipboard(): ClipboardDoc[] | null {
+  let raw: string | null;
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]');
+    raw = localStorage.getItem(CLIPBOARD_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw ?? '[]');
     return Array.isArray(parsed)
       ? parsed.filter(
           (item): item is ClipboardDoc =>
@@ -70,10 +84,12 @@ export function addClipboardDocs(docs: readonly ClipboardDoc[]): number | null {
  * Removes one document from the clipboard, as Undo after Add to Clipboard does, and tells the
  * clipboard's views (`clipboard-changed`). Only that entry goes; the rest stay in their order.
  * Returns `true` when it was removed, `false` when it was not on the clipboard (removed elsewhere
- * since), and `null` when storage refused the write: the clipboard then stays as it was.
+ * since), and `null` when storage could not be read or refused the write: the clipboard then stays
+ * as it was, and nothing may claim the file is off it.
  */
 export function removeClipboardDoc(uid: string): boolean | null {
-  const current = readClipboardDocs();
+  const current = readStoredClipboard();
+  if (current === null) return null;
   const kept = current.filter((item) => item.uid !== uid);
   if (kept.length === current.length) return false;
   if (!writeClipboardDocs(kept)) return null;

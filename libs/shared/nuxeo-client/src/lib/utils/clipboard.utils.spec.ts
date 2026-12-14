@@ -202,6 +202,29 @@ describe('removeClipboardDoc', () => {
     expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
   });
 
+  it('says it could not remove the entry when storage cannot be read, and writes nothing', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      // Load-bearing: null, not the `false` (not on the clipboard) an empty read would give, so
+      // no caller says "Removed" for an entry that may still be there.
+      expect(removeClipboardDoc('a')).toBeNull();
+      expect(write).not.toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalled();
+      // Readers that only list still see an unreadable clipboard as empty.
+      expect(readClipboardDocs()).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
+  });
+
   it('says it could not remove the entry, and tells no view, when storage refuses the write', () => {
     localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
     const changed = vi.fn();

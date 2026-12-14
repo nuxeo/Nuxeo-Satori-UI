@@ -98,6 +98,7 @@
 
   <!-- The text is the live region; the button sits beside it, so it is not read twice. -->
   <div
+    #note
     class="nxs-viewer__note"
     [class.nxs-viewer__note--shown]="!!noteText()"
     (mouseenter)="holdNote('pointer')"

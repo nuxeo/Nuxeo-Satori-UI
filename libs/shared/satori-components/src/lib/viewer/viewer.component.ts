@@ -224,6 +224,7 @@ export class NxsViewerComponent {
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
   private readonly doc = viewChild.required<ElementRef<HTMLElement>>('doc');
+  private readonly noteBox = viewChild.required<ElementRef<HTMLElement>>('note');
   private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
   private readonly pagesColumn = viewChild('pagesColumn', { read: ElementRef });
 
@@ -268,7 +269,7 @@ export class NxsViewerComponent {
   /** The note's button, if it has one. */
   protected readonly noteAction = signal<NxsViewerNoteAction | null>(null);
   /** Whether the pointer is on the note or focus is in it: it stays until both have left. */
-  private noteHeld = { pointer: false, focus: false };
+  private notePointer = false;
   /**
    * What last took focus, in the viewer or in an overlay over it (a menu, a dialog), so a render can
    * tell focus lost from focus moving.
@@ -516,13 +517,13 @@ export class NxsViewerComponent {
 
   /** The pointer or focus came onto the note (`pointer`) or into it: it stays meanwhile. */
   protected holdNote(by: 'pointer' | 'focus'): void {
-    this.noteHeld = { ...this.noteHeld, [by]: true };
+    if (by === 'pointer') this.notePointer = true;
     clearTimeout(this.noteTimer);
   }
 
   /** The pointer or focus left the note: it goes after its time, from now. */
   protected releaseNote(by: 'pointer' | 'focus'): void {
-    this.noteHeld = { ...this.noteHeld, [by]: false };
+    if (by === 'pointer') this.notePointer = false;
     if (this.noteText()) this.scheduleNoteEnd();
   }
 
@@ -536,19 +537,29 @@ export class NxsViewerComponent {
     action.run();
   }
 
+  /**
+   * Starts the note's time. Held by the pointer or focus when it is up, any note waits (WCAG 2.2.1),
+   * and its full time starts again when they leave. Whether focus holds it is read then, not kept:
+   * a button removed with focus in it (another note replacing this one) fires no `focusout`, and a
+   * kept flag would hold every note after it. The pointer's hold is kept, changed only by
+   * `mouseenter` and `mouseleave`: a note replaced under a still pointer gets neither.
+   */
   private scheduleNoteEnd(): void {
     clearTimeout(this.noteTimer);
-    // Held by the pointer or focus, any note waits (WCAG 2.2.1): its time starts again on release.
-    if (this.noteHeld.pointer || this.noteHeld.focus) return;
     const ms = this.noteAction() ? NXS_VIEWER_NOTE_ACTION_MS : NXS_VIEWER_NOTE_MS;
-    this.noteTimer = setTimeout(() => this.clearNote(), ms);
+    this.noteTimer = setTimeout(() => {
+      if (!this.noteHeld()) this.clearNote();
+    }, ms);
+  }
+
+  private noteHeld(): boolean {
+    return this.notePointer || this.noteBox().nativeElement.contains(this.document.activeElement);
   }
 
   private clearNote(): void {
     clearTimeout(this.noteTimer);
     this.noteText.set('');
     this.noteAction.set(null);
-    this.noteHeld = { pointer: false, focus: false };
   }
 
   /**

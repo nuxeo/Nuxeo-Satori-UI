@@ -63,7 +63,10 @@ import {
             </button>
             <button class="fullscreen" (click)="bar.toggleFullscreen()">Full screen</button>
             <button class="note" (click)="bar.note('Link copied')">Copy link</button>
-            <button class="note-undo" (click)="bar.note('Added “a.pdf” to the clipboard.', undo)">
+            <button
+              class="note-undo"
+              (click)="bar.note('Added “a.pdf” to the clipboard.', undoFor(bar))"
+            >
               Add to Clipboard
             </button>
             <button class="close" (click)="bar.close()">Close preview</button>
@@ -114,11 +117,17 @@ class HostComponent {
   readonly drawn = signal<number[] | null>(null);
   /** What a note's Undo runs: here, only counted, and where focus was when it ran. */
   readonly undoRuns: (Element | null)[] = [];
-  readonly undo: NxsViewerNoteAction = {
-    label: 'Undo',
-    accessibleName: 'Undo adding “a.pdf” to the clipboard',
-    run: () => this.undoRuns.push(document.activeElement),
-  };
+  /** The note's Undo: counted, and followed by a note of its own, as the viewer host's is. */
+  undoFor(bar: { note: (text: string) => void }): NxsViewerNoteAction {
+    return {
+      label: 'Undo',
+      accessibleName: 'Undo adding “a.pdf” to the clipboard',
+      run: () => {
+        this.undoRuns.push(document.activeElement);
+        bar.note('Removed “a.pdf” from the clipboard.');
+      },
+    };
+  }
   closes = 0;
   lastClosed: number | string | null | undefined;
 
@@ -732,8 +741,50 @@ describe('NxsViewerComponent', () => {
       await render();
       expect(host.undoRuns).toEqual([screen()]);
       expect(undoButton()).toBeNull();
-      expect(noteText()).toBe('');
+      // The action's own note, in the same place: no button.
+      expect(noteText()).toBe('Removed “a.pdf” from the clipboard.');
       expect(document.activeElement).toBe(screen());
+    });
+
+    it('closes a note that replaced a focused Undo on time, though no focusout came', async () => {
+      // Another note (a failed download, say) replaces the note while Undo has focus: the button
+      // goes with focus in it, and a browser fires no focusout for a removed element.
+      vi.useFakeTimers();
+      q('.note-undo')?.click();
+      await render();
+      undoButton()?.focus();
+      q('.note')?.click(); // a click from script: focus stays where it is
+      await render();
+      expect(undoButton()).toBeNull();
+      // Load-bearing: the hold went with the button, so the replacing note keeps its 3.2 seconds.
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
+      await render();
+      expect(noteText()).toBe('');
+      // And the next note is not held either.
+      q('.note')?.click();
+      await render();
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
+      await render();
+      expect(noteText()).toBe('');
+    });
+
+    it('keeps the pointer’s hold for the note Undo leads to, until the pointer leaves', async () => {
+      vi.useFakeTimers();
+      q('.note-undo')?.click();
+      await render();
+      const box = q('.nxs-viewer__note') as HTMLElement;
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      undoButton()?.click();
+      await render();
+      expect(noteText()).toBe('Removed “a.pdf” from the clipboard.');
+      // Load-bearing: the pointer has not left, and no new mouseenter comes for the same box.
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS * 3);
+      await render();
+      expect(noteText()).toBe('Removed “a.pdf” from the clipboard.');
+      box.dispatchEvent(new MouseEvent('mouseleave'));
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
+      await render();
+      expect(noteText()).toBe('');
     });
 
     it('a plain note after it drops the action and keeps 3.2 seconds', async () => {

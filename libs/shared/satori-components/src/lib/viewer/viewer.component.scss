@@ -167,6 +167,10 @@
 // and which lifted the text 5px off the button's centre line.
 .nxs-viewer__note .nxs-viewer__note-text {
   margin: 0;
+  // A long file name without spaces: the text may shrink below its longest word and break it, so
+  // the Undo button, which does not shrink, stays inside the viewer on a phone.
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 // The snackbar's action colour, as Material's `matSnackBarAction` takes it for `nxs-toast`:

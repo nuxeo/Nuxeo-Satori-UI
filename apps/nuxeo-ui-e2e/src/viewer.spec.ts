@@ -793,6 +793,37 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
       button: 40,
       offCentre: 0,
     });
+    // At 375px a long file name without spaces wraps, and Undo stays inside the viewer. The note's
+    // text gets such a name here, in a span beside Angular's own text node (replacing that node
+    // would stop the note updating): the layout, not the wording, is what is checked.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await viewer(page)
+      .locator('.nxs-viewer__note p')
+      .evaluate((text) => {
+        const long = document.createElement('span');
+        long.className = 'e2e-long-name';
+        long.textContent = ' “Quarterly_financial_report_FY2026_final_reviewed_v12.pdf”';
+        text.append(long);
+      });
+    const narrow = await viewer(page)
+      .locator('.nxs-viewer__note')
+      .evaluate((box) => {
+        const button = box.querySelector('button')?.getBoundingClientRect();
+        const text = box.querySelector('p')?.getBoundingClientRect();
+        return {
+          right: button?.right ?? Infinity,
+          textRight: text?.right ?? Infinity,
+          width: innerWidth,
+        };
+      });
+    // Load-bearing: before the fix Undo was drawn at 460–524px, off a 375px screen.
+    expect(narrow.right).toBeLessThanOrEqual(narrow.width);
+    expect(narrow.textRight).toBeLessThanOrEqual(narrow.right);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-01b-undo-375-long-name.png` });
+    await viewer(page)
+      .locator('.nxs-viewer__note p')
+      .evaluate((text) => text.querySelector('.e2e-long-name')?.remove());
+    await page.setViewportSize({ width: 1280, height: 720 });
     // The live region carries the text only; the button is not read into it.
     await expect(note.getByRole('button')).toHaveCount(0);
     await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-01-undo-offered.png` });
