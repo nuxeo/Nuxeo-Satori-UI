@@ -1196,6 +1196,19 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(await collect('xml')).toBe('<xml/>');
     });
 
+    it('says what is being exported once the dialog closes with formats', async () => {
+      await build(doc({ title: 'Quarterly report' }));
+      mockDialog.open.mockImplementation(() => ({
+        afterClosed: () => of({ formats: ['pdf'] }),
+      }));
+
+      component.exportDocument();
+
+      expect(toast.show).toHaveBeenCalledWith(
+        expect.stringContaining('Exporting “Quarterly report” as PDF'),
+      );
+    });
+
     it('names the zip after the document title', async () => {
       await build(doc({ title: 'Quarterly report' }));
       component.exportDocument();

@@ -1114,6 +1114,15 @@ describe('CollectionDetailComponent', () => {
       expect(mockDialog.open).toHaveBeenCalled();
     });
 
+    it('says what is being exported once the dialog closes with formats', () => {
+      component.collection.set(mockCollection);
+      mockDialog.open.mockReturnValue({ afterClosed: () => of({ formats: ['zip'] }) });
+
+      component.exportCollection();
+
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('as ZIP'));
+    });
+
     /**
      * The `exportFn` passed into the dialog is a closure the dialog calls later, so opening the
      * dialog does not execute any of its branches. Pulling it out of the dialog config and invoking

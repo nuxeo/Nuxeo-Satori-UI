@@ -36,7 +36,11 @@ import {
   DocumentDetailService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import { BulkActionsService, PageHeaderService } from '@nuxeo/satori-platform/ui';
+import {
+  BulkActionsService,
+  DocumentActionsService,
+  PageHeaderService,
+} from '@nuxeo/satori-platform/ui';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
 import { CollectionDetailComponent } from './collection-detail';
@@ -727,6 +731,57 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       (one('[data-action-id="app.headerActions.preview"]') as HTMLButtonElement).click();
 
       expect(navigate).toHaveBeenCalledWith('/doc/m-1');
+    });
+
+    it('says the copy failed when the clipboard refuses', async () => {
+      await render();
+      tick(0);
+      await settle();
+      vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(false);
+
+      (one('[data-action-id="app.headerActions.copyLink"]') as HTMLButtonElement).click();
+
+      expect(toast.error).toHaveBeenCalled();
+    });
+
+    it('downloads the one file ticked, and says so when it is refused', async () => {
+      await render();
+      tick(0);
+      await settle();
+      const actions = TestBed.inject(DocumentActionsService);
+      const download = vi.spyOn(actions, 'download').mockReturnValue(of(undefined));
+      const run = async (): Promise<void> => {
+        (await moreEntries())
+          .find((e) => e.getAttribute('data-action-id') === 'app.headerActions.download')
+          ?.click();
+        await settle();
+      };
+
+      await run();
+      expect(download).toHaveBeenCalledWith(expect.objectContaining({ uid: 'm-1' }));
+      expect(toast.error).not.toHaveBeenCalled();
+
+      download.mockReturnValue(throwError(() => ({ status: 403 })));
+      await run();
+      expect(toast.error).toHaveBeenCalled();
+      download.mockReturnValue(throwError(() => ({ status: 500 })));
+      await run();
+      expect(toast.error).toHaveBeenCalledTimes(2);
+    });
+
+    it('says what is being exported once the dialog closes with formats', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+      dialogResult = { formats: ['zip'] };
+
+      (await moreEntries())
+        .find((e) => e.getAttribute('data-action-id') === 'app.headerActions.export')
+        ?.click();
+      await settle();
+
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('Exporting 2 items as ZIP'));
     });
 
     it('opens the Export dialog for the one file, with its renditions, on Export', async () => {

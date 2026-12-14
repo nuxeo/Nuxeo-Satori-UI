@@ -86,6 +86,20 @@ describe('ExportDialogComponent', () => {
     expect(boxes().every((box) => !box.checked)).toBe(true);
   });
 
+  it('takes a format off the list when its box is unticked', async () => {
+    await open();
+    boxes()[2].click();
+    boxes()[3].click();
+    await settle();
+    boxes()[2].click();
+    await settle();
+
+    button('Export').click();
+    await settle();
+
+    expect(exportFn.mock.calls.map(([type]) => type)).toEqual(['xml']);
+  });
+
   it('describes each box by its hint, on the input a screen reader reaches', async () => {
     await open();
 

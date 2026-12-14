@@ -22,6 +22,7 @@ import {
   DocumentDetailService,
   DocumentImportService,
   PERMISSION_DENIED_KEY,
+  SelectionService,
   type AuditEntry,
   type DirectoryEntry,
   type NuxeoDocument,
@@ -359,6 +360,25 @@ describe('BrowseComponent — actions', () => {
     component.openExportDialog();
 
     expect(dialogData<ExportDialogData>().renditions).toBe(false);
+  });
+
+  it('exports several selected rows as a set, and says what is being exported', () => {
+    const selection = TestBed.inject(SelectionService);
+    selection.selectAll(['a', 'b'], { a: 'A', b: 'B' });
+    dialogOpen.mockReturnValue({ afterClosed: () => of({ formats: ['zip'] }) });
+
+    (component as unknown as { exportTargets(): void }).exportTargets();
+
+    const data = dialogData<ExportDialogData>();
+    expect(data.targets.map((t) => t.uid)).toEqual(['a', 'b']);
+    expect(data.renditions).toBe(false);
+    expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('Exporting 2 items as ZIP'));
+  });
+
+  it('exports nothing when no row is selected and nothing is browsed', () => {
+    (component as unknown as { exportTargets(): void }).exportTargets();
+
+    expect(dialogOpen).not.toHaveBeenCalled();
   });
 
   it('openExportDialog does nothing without a browsed document', () => {

@@ -49,6 +49,15 @@ describe('ExportService', () => {
     service = TestBed.inject(ExportService);
   });
 
+  it('hands the dialog an export function that reads each format for the request', async () => {
+    service.open(one, vi.fn());
+    const data = open.mock.calls[0][1].data as ExportDialogData;
+
+    const files = await firstValueFrom(data.exportFn('pdf'));
+
+    expect(files.map((file) => file.filename)).toEqual(['Report.pdf']);
+  });
+
   it('reads each format of one document from its own service call, named after its title', async () => {
     expect(await names('thumbnail', one)).toEqual(['Report.png']);
     expect(details.fetchThumbnail).toHaveBeenCalledWith('d-1');
