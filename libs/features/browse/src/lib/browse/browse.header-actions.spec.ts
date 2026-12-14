@@ -210,12 +210,12 @@ describe('BrowseComponent — header actions', () => {
       'addToClipboard',
       'move',
       'copy',
+      'export',
       'delete',
       'information',
       'manageVersions',
       'permissions',
       'share',
-      'export',
       'subscribe',
     ]);
     // One divider between each pair of neighbouring groups: Download | work | organise | manage.
@@ -240,14 +240,16 @@ describe('BrowseComponent — header actions', () => {
       'showDetails',
       'download',
       'information',
-      'export',
       'edit',
       'rename',
       'publish',
     ]) {
       expect(more).not.toContain(single);
     }
-    expect(more).toEqual(expect.arrayContaining(['addToClipboard', 'move', 'copy', 'delete']));
+    // Export is for several as well, between Copy and Delete: the dialog says "Export N items".
+    expect(more).toEqual(
+      expect.arrayContaining(['addToClipboard', 'move', 'copy', 'export', 'delete']),
+    );
   });
 
   it('offers Add to collection for folders, which Nuxeo lets a collection hold', async () => {

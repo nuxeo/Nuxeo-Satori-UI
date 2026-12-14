@@ -196,13 +196,13 @@ describe('PACKAGED_HEADER_ACTIONS on trashed and live targets', () => {
       'addToClipboard',
       'move',
       'copy',
+      'export',
       'delete',
       'information',
       'manageVersions',
       'permissions',
       'share',
       'publish',
-      'export',
       'subscribe',
     ]);
   });
@@ -214,6 +214,7 @@ describe('PACKAGED_HEADER_ACTIONS on trashed and live targets', () => {
       'addToClipboard',
       'move',
       'copy',
+      'export',
       'delete',
       'compare',
     ]);

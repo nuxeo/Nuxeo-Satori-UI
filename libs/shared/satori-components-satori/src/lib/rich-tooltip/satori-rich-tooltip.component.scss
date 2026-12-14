@@ -1,0 +1,7 @@
+.nxs-satori-rich-tooltip__paragraph {
+  margin: 0;
+
+  & + & {
+    margin-block-start: 12px;
+  }
+}

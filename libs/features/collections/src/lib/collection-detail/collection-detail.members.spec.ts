@@ -2,6 +2,7 @@ import {
   EXTENSION_SLOTS,
   PACKAGED_COLLECTION_ACTIONS,
   PACKAGED_COLLECTION_CARD_ACTIONS,
+  PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
 } from '@nuxeo/satori-platform/extensions';
 import { NgTemplateOutlet } from '@angular/common';
@@ -132,6 +133,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   let fixture: ComponentFixture<HostComponent>;
   let component: CollectionDetailComponent;
   let navigate: ReturnType<typeof vi.fn>;
+  const bulkRun = vi.fn();
   let toast: { show: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let dialogResult: unknown;
   let dialogCalls: { component: unknown; config: { data?: unknown } }[];
@@ -225,6 +227,15 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
           slots: {
             [EXTENSION_SLOTS['collection-actions']]: PACKAGED_COLLECTION_ACTIONS,
             [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
+            // The actions Browse offers its rows, which the page offers for the files ticked.
+            [EXTENSION_SLOTS.headerActions]: PACKAGED_HEADER_ACTIONS,
+          },
+          // The bulk handlers the shell registers, which four of those actions run.
+          actions: {
+            'app.bulkActions.addToCollection': { execute: bulkRun },
+            'app.bulkActions.downloadZip': { execute: bulkRun },
+            'app.bulkActions.addToClipboard': { execute: bulkRun },
+            'app.bulkActions.compare': { execute: bulkRun },
           },
         })),
         provideRouter([], withDisabledInitialNavigation()),
@@ -435,13 +446,15 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   });
 
   describe('an empty collection', () => {
-    it('says so with the Satori illustration and a headline, and draws no list, no text and no button', async () => {
+    it('says so with the design’s icon, a heading and how to add files, and draws no list and no button', async () => {
       await render(collectionDoc([]), [], 0);
 
       const empty = one('nxs-empty-state') as HTMLElement;
       expect(one('nxs-empty-state h2')?.textContent?.trim()).toBe('This collection is empty');
-      // The guide's Empty state: an illustration and a headline, nothing else.
-      expect(empty.querySelector('p')).toBeNull();
+      // The design's empty collection: the icon, a heading and a line on how files get in.
+      expect(empty.querySelector('p')?.textContent).toContain(
+        'Add files from the repository, or select files in any list',
+      );
       expect(empty.querySelector('button')).toBeNull();
       expect(one('nxs-document-list')).toBeNull();
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
@@ -449,11 +462,11 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       );
     });
 
-    it('asks for the Satori illustration by name, with the icon as the fallback', async () => {
+    it('asks for the icon and the line, with no illustration', async () => {
       await render(collectionDoc([]), [], 0);
 
       const empty = fixture.debugElement.query((el) => el.name === 'nxs-empty-state');
-      expect(empty.componentInstance.illustration()).toBe('add-bookmark');
+      expect(empty.componentInstance.illustration()).toBe('');
       expect(empty.componentInstance.icon()).toBe('bookmark');
     });
 
@@ -600,15 +613,132 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await settle();
 
       expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual([
+        'app.headerActions.copyLink',
+        'app.headerActions.addToCollection',
+        'app.headerActions.preview',
         'app.collectionActions.details',
       ]);
-      expect(one('.nxs-document-toolbar__more')).toBeNull();
+      // The file menu is behind More: Download zip, Add to Clipboard and Export.
+      expect(one('.nxs-document-toolbar__more')).not.toBeNull();
     });
 
     it('is a plain Add items in an empty collection, with no files to act on', async () => {
       await render(collectionDoc([]), [], 0);
 
       expect(toolTexts()).toEqual(['Add items']);
+    });
+  });
+
+  describe('the files’ own actions, the ones Browse offers its rows', () => {
+    const barIds = (): (string | null)[] =>
+      all('.header-actions [data-action-id]').map((b) => b.getAttribute('data-action-id'));
+
+    it('offers Copy link, Add to collection and Preview, then Show details, for one file ticked', async () => {
+      await render();
+      tick(0);
+      await settle();
+
+      expect(barIds()).toEqual([
+        'app.headerActions.copyLink',
+        'app.headerActions.addToCollection',
+        'app.headerActions.preview',
+        'app.collectionActions.details',
+      ]);
+    });
+
+    it('draws the guide’s divider between Add items and the icons, and before Show details', async () => {
+      await render();
+      tick(0);
+      await settle();
+
+      expect(all('.header-actions .header-divider').length).toBe(1);
+      expect(all('.header-actions .nxs-document-toolbar__divider').length).toBeGreaterThan(0);
+    });
+
+    it('puts the file menu behind More, with Export between Copy and Delete, and Open original location among the clipboard group', async () => {
+      await render();
+      tick(0);
+      await settle();
+
+      const ids = (await moreEntries()).map((e) => e.getAttribute('data-action-id'));
+      expect(ids).toEqual([
+        'app.headerActions.download',
+        'app.collectionActions.openLocation',
+        'app.headerActions.addToClipboard',
+        'app.headerActions.export',
+      ]);
+    });
+
+    it('offers Copy link, Add to collection and Preview for several files, and Download zip, not Download, nor Compare', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+
+      expect(barIds()).toEqual([
+        'app.headerActions.copyLink',
+        'app.headerActions.addToCollection',
+        'app.headerActions.preview',
+        'app.collectionActions.details',
+      ]);
+      const ids = (await moreEntries()).map((e) => e.getAttribute('data-action-id'));
+      // Compare is not in the design's file menu.
+      expect(ids).toEqual([
+        'app.headerActions.downloadZip',
+        'app.headerActions.addToClipboard',
+        'app.headerActions.export',
+      ]);
+    });
+
+    it('runs the bulk handler for Add to collection, on the files ticked', async () => {
+      await render();
+      tick(0);
+      await settle();
+      bulkRun.mockClear();
+
+      (one('[data-action-id="app.headerActions.addToCollection"]') as HTMLButtonElement).click();
+
+      expect(bulkRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the Export dialog for the one file, with its renditions, on Export', async () => {
+      await render();
+      tick(0);
+      await settle();
+      dialogCalls.length = 0;
+
+      (await moreEntries())
+        .find((e) => e.getAttribute('data-action-id') === 'app.headerActions.export')
+        ?.click();
+      await settle();
+
+      expect(dialogCalls.length).toBe(1);
+      const data = dialogCalls[0].config.data as {
+        targets: { uid: string }[];
+        renditions: boolean;
+      };
+      expect(data.targets.map((t) => t.uid)).toEqual(['m-1']);
+      expect(data.renditions).toBe(true);
+    });
+
+    it('opens the Export dialog for several as a set, without renditions', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+      dialogCalls.length = 0;
+
+      (await moreEntries())
+        .find((e) => e.getAttribute('data-action-id') === 'app.headerActions.export')
+        ?.click();
+      await settle();
+
+      const data = dialogCalls[0].config.data as {
+        targets: { uid: string }[];
+        renditions: boolean;
+      };
+      expect(data.targets.map((t) => t.uid).sort()).toEqual(['m-1', 'm-2']);
+      expect(data.renditions).toBe(false);
     });
   });
 
@@ -625,7 +755,12 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
 
       expect(toolTexts()).toEqual(['Remove 1 from collection', 'Add items']);
       const entries = await moreEntries();
-      expect(entries.map((e) => e.textContent?.trim())).toEqual(['Open original location']);
+      expect(entries.map((e) => e.textContent?.trim())).toEqual([
+        'Download',
+        'Open original location',
+        'Add to Clipboard',
+        'Export',
+      ]);
     });
 
     it('offers only Remove, with the count, for several', async () => {
@@ -641,7 +776,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
       tick(1);
       await settle();
-      (await moreEntries())[0].click();
+      (await moreEntries())
+        .find((e) => e.textContent?.trim() === 'Open original location')
+        ?.click();
 
       expect(navigate).toHaveBeenCalledWith(
         '/browse/default-domain/workspaces/Marketing/Campaigns',

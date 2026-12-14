@@ -9,5 +9,9 @@
 </button>
 <sat-rich-tooltip #tooltip="satRichTooltip">
   <sat-rich-tooltip-title>{{ heading() }}</sat-rich-tooltip-title>
-  <sat-rich-tooltip-content>{{ content() }}</sat-rich-tooltip-content>
+  <sat-rich-tooltip-content>
+    @for (paragraph of paragraphs(); track $index) {
+      <p class="nxs-satori-rich-tooltip__paragraph">{{ paragraph }}</p>
+    }
+  </sat-rich-tooltip-content>
 </sat-rich-tooltip>

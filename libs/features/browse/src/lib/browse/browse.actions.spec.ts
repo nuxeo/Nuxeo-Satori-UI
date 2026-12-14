@@ -4,7 +4,7 @@ import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
-import { EMPTY, Subject, of, throwError } from 'rxjs';
+import { EMPTY, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -118,6 +118,7 @@ const detail = {
   trashDocument: vi.fn((): DetailReturn<'trashDocument'> => EMPTY),
   exportZip: vi.fn((): DetailReturn<'exportZip'> => EMPTY),
   exportXml: vi.fn((): DetailReturn<'exportXml'> => EMPTY),
+  fetchPdfRendition: vi.fn((): DetailReturn<'fetchPdfRendition'> => EMPTY),
   subscribe: vi.fn((): DetailReturn<'subscribe'> => EMPTY),
   unsubscribe: vi.fn((): DetailReturn<'unsubscribe'> => EMPTY),
 };
@@ -330,25 +331,34 @@ describe('BrowseComponent — actions', () => {
     expect(dialogOpen).not.toHaveBeenCalled();
   });
 
-  it('openExportDialog routes each export type to its own service call', () => {
+  it('openExportDialog gives the dialog the document, and each format reads from its own service call', async () => {
     component.currentDoc.set(doc({ uid: 'ws-1', title: 'Contracts' }));
-    const zip = of(new Blob(['zip']));
-    const xml = of(new Blob(['<xml/>']));
-    const thumb = of(new Blob(['png']));
-    detail.exportZip.mockReturnValue(zip);
-    detail.exportXml.mockReturnValue(xml);
-    detail.fetchThumbnail.mockReturnValue(thumb);
+    detail.exportZip.mockReturnValue(of(new Blob(['zip'])));
+    detail.exportXml.mockReturnValue(of(new Blob(['<xml/>'])));
+    detail.fetchThumbnail.mockReturnValue(of(new Blob(['png'])));
+    detail.fetchPdfRendition.mockReturnValue(of(new Blob(['pdf'])));
 
     component.openExportDialog();
     const data = dialogData<ExportDialogData>();
 
-    expect(data.documentUid).toBe('ws-1');
-    expect(data.documentTitle).toBe('Contracts');
-    expect(data.exportFn('zip', 'ws-1')).toBe(zip);
-    expect(data.exportFn('xml', 'ws-1')).toBe(xml);
-    expect(data.exportFn('thumbnail', 'ws-1')).toBe(thumb);
-    expect(data.exportFn('pdf', 'ws-1')).toBe(thumb);
-    expect(detail.exportZip).toHaveBeenCalledWith('ws-1');
+    expect(data.targets).toEqual([{ uid: 'ws-1', title: 'Contracts' }]);
+    expect(data.renditions).toBe(true);
+    const names = async (type: 'zip' | 'xml' | 'thumbnail' | 'pdf'): Promise<string[]> =>
+      (await firstValueFrom(data.exportFn(type))).map((file) => file.filename);
+    expect(await names('zip')).toEqual(['Contracts.zip']);
+    expect(await names('xml')).toEqual(['Contracts.xml']);
+    expect(await names('thumbnail')).toEqual(['Contracts.png']);
+    expect(await names('pdf')).toEqual(['Contracts.pdf']);
+    expect(detail.exportZip).toHaveBeenCalledWith('ws-1', 'Contracts.zip');
+    expect(detail.fetchPdfRendition).toHaveBeenCalledWith('ws-1');
+  });
+
+  it('openExportDialog offers no renditions for a folder', () => {
+    component.currentDoc.set(doc({ uid: 'ws-1', title: 'Contracts', type: 'Folder' }));
+
+    component.openExportDialog();
+
+    expect(dialogData<ExportDialogData>().renditions).toBe(false);
   });
 
   it('openExportDialog does nothing without a browsed document', () => {

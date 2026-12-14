@@ -581,12 +581,16 @@
       </p>
     }
     <p class="nxs-permissions-panel__note">
-      {{
-        (current.inheritanceBlocked
-          ? 'satori-components.permissions-panel.inherited.blocked'
-          : 'satori-components.permissions-panel.inherited.note'
-        ) | translate
-      }}
+      @if (!current.inheritanceBlocked && inheritanceNote()) {
+        {{ inheritanceNote() }}
+      } @else {
+        {{
+          (current.inheritanceBlocked
+            ? 'satori-components.permissions-panel.inherited.blocked'
+            : 'satori-components.permissions-panel.inherited.note'
+          ) | translate
+        }}
+      }
     </p>
     @if (current.inheritanceBlocked) {
       <!-- Only the permissions defined locally apply: nothing is listed from above. -->

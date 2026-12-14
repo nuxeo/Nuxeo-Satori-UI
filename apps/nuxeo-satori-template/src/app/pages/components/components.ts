@@ -81,17 +81,20 @@ export class ComponentsShowcaseComponent {
 
   protected openExportDialog(): void {
     const data: ExportDialogData = {
-      documentUid: 'report-q3-2025',
-      documentTitle: 'Report_Q3_2025.pdf',
-      exportFn: (type, uid) => {
-        console.log(`[template] Export ${uid} as ${type}`);
-        return of(new Blob(['Mock export'], { type: 'application/octet-stream' }));
-      },
+      targets: [{ uid: 'report-q3-2025', title: 'Report_Q3_2025.pdf' }],
+      renditions: true,
+      exportFn: (type) =>
+        of([
+          {
+            blob: new Blob(['Mock export'], { type: 'application/octet-stream' }),
+            filename: `Report_Q3_2025.${type}`,
+          },
+        ]),
     };
 
     this.dialog.open(ExportDialogComponent, {
       data,
-      width: '400px',
+      width: '480px',
     });
   }
 
