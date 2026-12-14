@@ -61,6 +61,15 @@
   outline: none;
 }
 
+// Disabled: the UX guide's disabled colour, on-surface at 38%, as the pressed-and-disabled rule
+// below. The rule above is as specific as Material's own disabled colour, so whichever stylesheet
+// loads later wins, and in the app the grey did: a disabled action looked exactly like an enabled
+// one. Stated here, it no longer depends on the order. `DisabledLooksDisabled` checks it.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-document-toolbar__action.mat-mdc-button-disabled {
+  color: color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent);
+}
+
 // Never on a disabled control, so the highlight does not read as "you can press this".
 // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 .nxs-document-toolbar__action--active:not(.mat-mdc-button-disabled) {

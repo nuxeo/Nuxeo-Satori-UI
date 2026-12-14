@@ -1,5 +1,11 @@
 import { signal } from '@angular/core';
-import type { Meta, StoryObj } from '@storybook/angular';
+import { MatIconButton } from '@angular/material/button';
+import {
+  componentWrapperDecorator,
+  moduleMetadata,
+  type Meta,
+  type StoryObj,
+} from '@storybook/angular';
 import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import {
@@ -118,6 +124,42 @@ export const ReadOnlyUser: Story = {
         ? { ...action, disabled: true, active: false }
         : action,
     ),
+  },
+};
+
+/**
+ * A disabled action is drawn in the UX guide's disabled colour, on-surface at 38%, not the icon grey
+ * of the enabled ones beside it. The toolbar's colour rule and Material's disabled rule are equally
+ * specific, so the later stylesheet wins. In the app the header's icon buttons put Material's first
+ * and the toolbar's grey won, so every disabled action looked enabled. The hidden icon button here
+ * gives the story the app's order; without it the story passed while the app was wrong.
+ */
+export const DisabledLooksDisabled: Story = {
+  args: ReadOnlyUser.args,
+  decorators: [
+    moduleMetadata({ imports: [MatIconButton] }),
+    componentWrapperDecorator(
+      (story) =>
+        `<button mat-icon-button type="button" hidden aria-hidden="true"></button>${story}`,
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const edit = canvas.getByRole('button', { name: 'Edit' });
+    const share = canvas.getByRole('button', { name: 'Share' });
+    await expect(edit).toHaveAttribute('aria-disabled', 'true');
+    await expect(share).not.toHaveAttribute('aria-disabled');
+    // The guide's disabled colour, resolved by this browser in this theme.
+    const probe = canvasElement.ownerDocument.createElement('span');
+    probe.style.color = 'color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent)';
+    canvasElement.append(probe);
+    const disabledColour = getComputedStyle(probe).color;
+    probe.remove();
+    // A theme without the token would leave the probe inheriting, and the comparison meaningless.
+    await expect(disabledColour).toMatch(/\b0?\.38\b/);
+    const colourOf = (button: HTMLElement): string => getComputedStyle(button).color;
+    await expect(colourOf(edit)).not.toBe(colourOf(share));
+    await expect(colourOf(edit)).toBe(disabledColour);
   },
 };
 
