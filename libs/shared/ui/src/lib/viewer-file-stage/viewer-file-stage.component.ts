@@ -112,8 +112,10 @@ function release(view: StageView): void {
  *   keep their lines and scroll sideways. **Markdown**: rendered, then sanitised by DOMPurify
  *   (`renderTrustedHtml`). **HTML**: in an `iframe` given the markup as `srcdoc`, which Angular
  *   sanitises, under `sandbox` with no permission at all: no script runs, no form submits, nothing
- *   navigates the app, and the frame has an opaque origin, so it is never same-origin with the app
- *   and requests it makes do not carry the app's cookies. The document page used `allow-same-origin`;
+ *   navigates the app, and the frame has an opaque origin, so its document cannot reach the app's
+ *   DOM, storage or cookies from script. That does not make its requests credentialless: an image
+ *   or media URL the sanitised markup still names is fetched by the browser, with whatever cookies
+ *   that URL's site allows. The document page used `allow-same-origin`;
  *   static HTML shows the same without it. Text over 5 MB is not read. None is paged or zoomable,
  *   so the viewer shows no controls bar for them.
  * - **Anything else**, and any of those that cannot be shown (no file, a type it does not
@@ -209,6 +211,27 @@ export class ViewerFileStageComponent {
     const height = sideways ? size.width : size.height;
     return { width: `${width}px`, ratio: width / height, sideways };
   });
+
+  /**
+   * The audio file's object URL, as a plain string. `audio[src]` is `SecurityContext.NONE`, so the
+   * sanitizer audit needs a binding whose type it can resolve: a narrowed union member is not one.
+   */
+  protected readonly audioUrl = computed<string>(() => {
+    const view = this.view();
+    return view.kind === 'audio' ? view.url : '';
+  });
+
+  /**
+   * Left and Right in a sheet wider than it is (a long XML or JSON line) scroll the sheet: they stop
+   * here, before the viewer reads them as Previous and Next file. The viewer only checks its own
+   * canvas, which a sheet's overflow does not widen. Nothing is prevented, so the browser scrolls.
+   */
+  protected keepSidewaysArrows(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const sheet = event.currentTarget as HTMLElement;
+    if (sheet.scrollWidth > sheet.clientWidth) event.stopPropagation();
+  }
 
   constructor() {
     toObservable(this.document)

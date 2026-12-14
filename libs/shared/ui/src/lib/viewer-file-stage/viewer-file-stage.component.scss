@@ -127,9 +127,23 @@ $picture-height: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end, 24px));
 
 .lib-viewer-file-stage__text,
 .lib-viewer-file-stage__markdown {
+  // Its width is the column's, never its content's: without containment one long XML or JSON line
+  // is the sheet's min-content, the column grows to it, and the sheet is centred thousands of
+  // pixels off screen. The line scrolls inside the sheet instead.
+  contain: inline-size;
   max-block-size: $stage-height;
   overflow: auto;
   padding: 24px;
+}
+
+// The sheets are tab stops (they scroll): a visible ring, as the viewer's own. Both selectors, as
+// on the document page: IBM Equal Access reads `:focus` only.
+.lib-viewer-file-stage__text:focus,
+.lib-viewer-file-stage__text:focus-visible,
+.lib-viewer-file-stage__markdown:focus,
+.lib-viewer-file-stage__markdown:focus-visible {
+  outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+  outline-offset: -2px;
 }
 
 .lib-viewer-file-stage__text {

@@ -790,6 +790,55 @@ describe('ViewerFileStageComponent', () => {
       expect(viewerFileKind(doc('', {}, { name: 'feed.xml' }))).toBe('data');
     });
 
+    it('makes the text and Markdown sheets named tab stops, so a keyboard can scroll them', async () => {
+      detail.fetchBlob.mockReturnValue(textBlob('plain'));
+      await render(doc('text/plain'));
+      expect(textOf()?.getAttribute('tabindex')).toBe('0');
+      expect(textOf()?.getAttribute('role')).toBe('region');
+      expect(textOf()?.getAttribute('aria-label')).toBe(doc('text/plain').title);
+
+      detail.fetchBlob.mockReturnValue(textBlob('# Title'));
+      await render(doc('text/markdown'));
+      const sheet = element.querySelector('.lib-viewer-file-stage__markdown');
+      expect(sheet?.getAttribute('tabindex')).toBe('0');
+      expect(sheet?.getAttribute('role')).toBe('region');
+      expect(sheet?.getAttribute('aria-label')).toBe(doc('text/markdown').title);
+    });
+
+    it('keeps Left and Right in a sheet that scrolls sideways, and lets them out of one that does not', async () => {
+      detail.fetchBlob.mockReturnValue(textBlob('{"a": 1}', 'application/json'));
+      await render(doc('application/json'));
+      const sheet = textOf() as HTMLElement;
+      const reached: string[] = [];
+      element.addEventListener('keydown', (event) => reached.push(event.key));
+      const press = (key: string, init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        sheet.dispatchEvent(event);
+        return event;
+      };
+
+      // jsdom lays nothing out: the sheet's widths are what a long line would give it.
+      Object.defineProperty(sheet, 'scrollWidth', { configurable: true, value: 2400 });
+      Object.defineProperty(sheet, 'clientWidth', { configurable: true, value: 960 });
+      const left = press('ArrowLeft');
+      press('ArrowRight');
+      // The browser still scrolls the sheet: nothing is prevented.
+      expect(left.defaultPrevented).toBe(false);
+      // Up and Down, and an arrow with a modifier, are not the sheet's to keep.
+      press('ArrowDown');
+      press('ArrowRight', { altKey: true });
+      expect(reached).toEqual(['ArrowDown', 'ArrowRight']);
+
+      Object.defineProperty(sheet, 'scrollWidth', { configurable: true, value: 960 });
+      press('ArrowRight');
+      expect(reached).toEqual(['ArrowDown', 'ArrowRight', 'ArrowRight']);
+    });
+
     it('renders Markdown as sanitised HTML, without its scripts or handlers', async () => {
       detail.fetchBlob.mockReturnValue(
         textBlob('# Title\n\n**bold** <script>alert(1)</script> <img src=x onerror=alert(1)>'),

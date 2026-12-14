@@ -37,6 +37,9 @@ const AFTER_TITLE = 'T after the trashed one.pdf';
 const HTML_TITLE = 'H release notes.html';
 const TEXT_TITLE = 'I plain notes.txt';
 const AUDIO_TITLE = 'J one second tone.wav';
+const DATA_TITLE = 'K one long line.json';
+/** JSON on one line far wider than the sheet: it scrolls sideways rather than wrapping. */
+const DATA_BODY = JSON.stringify({ rows: Array.from({ length: 200 }, (_, n) => `value-${n}`) });
 
 /**
  * The HTML file: a heading and a paragraph to find in the frame, and two ways a script could run if
@@ -196,6 +199,7 @@ test.beforeAll(async ({ browser }) => {
   await createFile('File', HTML_TITLE, 'text/html', Buffer.from(HTML_BODY), textFolder.path);
   await createFile('File', TEXT_TITLE, 'text/plain', Buffer.from(TEXT_BODY), textFolder.path);
   await createFile('File', AUDIO_TITLE, 'audio/wav', wav(), textFolder.path);
+  await createFile('File', DATA_TITLE, 'application/json', Buffer.from(DATA_BODY), textFolder.path);
 });
 
 test.afterAll(async () => {
@@ -456,6 +460,41 @@ test.describe('HTML, text and audio in the viewer (NXSAT-867)', () => {
     expect((await text.boundingBox())?.width ?? 0).toBeGreaterThan(500);
     await expect(controls(page)).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('07-text.png') });
+  });
+
+  test('a long JSON line stays on screen and scrolls: Left and Right move it, not the file', async ({
+    signedIn: page,
+  }, testInfo) => {
+    await openTextFolder(page);
+    await nameOf(page, DATA_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(DATA_TITLE);
+    const sheet = page.locator('nxs-viewer pre.lib-viewer-file-stage__text');
+    await expect(sheet).toHaveText(DATA_BODY);
+    // Load-bearing: the sheet keeps the column's width. Its 20,000px line once widened the column
+    // and centred the sheet about 9,800px off screen, leaving the file area empty.
+    await expect(sheet).toBeInViewport();
+    const box = await sheet.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect(box?.width ?? 0).toBeLessThanOrEqual(960);
+
+    // A named tab stop with a visible ring, as Safari does not focus a scroller on its own.
+    await expect(sheet).toHaveAttribute('tabindex', '0');
+    await expect(sheet).toHaveAttribute('role', 'region');
+    await expect(sheet).toHaveAttribute('aria-label', DATA_TITLE);
+    await sheet.focus();
+    expect(await sheet.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
+
+    // Load-bearing: the line is wider than the sheet, and ArrowRight scrolls it, on the same file.
+    expect(await sheet.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => sheet.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(titleBar(page).locator('h2')).toHaveText(DATA_TITLE);
+    await page.screenshot({ path: testInfo.outputPath('08-json-long-line.png') });
+    // Negative: from the title bar, ArrowLeft still steps to the previous file.
+    await titleBar(page).getByRole('button', { name: 'Close preview' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(titleBar(page).locator('h2')).toHaveText(AUDIO_TITLE);
   });
 
   test('an audio file opens in the viewer in the browser’s player, and decodes', async ({

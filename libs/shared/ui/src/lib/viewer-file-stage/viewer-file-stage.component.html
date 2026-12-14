@@ -54,17 +54,29 @@
     <audio
       class="lib-viewer-file-stage__audio"
       controls
-      [src]="current.url"
+      [src]="audioUrl()"
       [attr.aria-label]="document().title"
       (error)="failed()"
     ></audio>
   } @else if (current.kind === 'text') {
+    <!-- The sheet scrolls, so it is a named tab stop: Safari does not focus a scroller itself. -->
     <pre
       class="lib-viewer-file-stage__text"
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="document().title"
       [class.lib-viewer-file-stage__text--data]="current.format === 'data'"
+      (keydown)="keepSidewaysArrows($event)"
       >{{ current.text }}</pre>
   } @else if (current.kind === 'markdown') {
-    <div class="lib-viewer-file-stage__markdown" [innerHTML]="current.html"></div>
+    <div
+      class="lib-viewer-file-stage__markdown"
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="document().title"
+      [innerHTML]="current.html"
+      (keydown)="keepSidewaysArrows($event)"
+    ></div>
   } @else if (current.kind === 'html') {
     <!-- No sandbox permission: no script, form, popup or navigation, and an opaque origin. -->
     <iframe
