@@ -26,10 +26,14 @@ import {
   type DirectoryEntry,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import type { ExportDialogData } from '@nuxeo/satori-platform/ui';
+import { DocumentOpener, type ExportDialogData } from '@nuxeo/satori-platform/ui';
 
 import { BrowseComponent } from './browse';
-import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
+import {
+  NxsToastService,
+  NxsViewerLauncher,
+  provideNxsViewerLauncher,
+} from '@nuxeo/satori-platform/components';
 
 /** A complete `NuxeoDocument`, so a fixture states only the fields its test is about. */
 function doc(overrides: Partial<NuxeoDocument> & Pick<NuxeoDocument, 'uid'>): NuxeoDocument {
@@ -506,16 +510,106 @@ describe('BrowseComponent — actions', () => {
     expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/new-folder');
   });
 
-  it('openCreateImportDialog opens a created document by uid', () => {
-    component.currentDoc.set(folder);
-    dialogOpen.mockReturnValue({ afterClosed: () => of({ navigateToUid: 'new-2' }) });
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+  describe('after an upload', () => {
+    const uploaded = doc({
+      uid: 'new-2',
+      title: 'report.pdf',
+      type: 'File',
+      path: `${folder.path}/report.pdf`,
+      properties: { 'file:content': { name: 'report.pdf', 'mime-type': 'application/pdf' } },
+    });
+    const sibling = doc({
+      uid: 'old-1',
+      title: 'notes.pdf',
+      type: 'File',
+      path: `${folder.path}/notes.pdf`,
+      properties: { 'file:content': { name: 'notes.pdf', 'mime-type': 'application/pdf' } },
+    });
 
-    component.openCreateImportDialog();
+    /** The folder as it reads once the upload is in it. */
+    function listed(...entries: NuxeoDocument[]): void {
+      component.currentDoc.set(folder);
+      browse.getFolderContext.mockReturnValue(of(folder));
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries, totalSize: entries.length }),
+      );
+    }
 
-    expect(navigate).toHaveBeenCalledWith(['/doc', 'new-2'], {
-      queryParams: { fresh: '1' },
-      state: { freshBlobDocument: true, freshNote: false },
+    it('opens an imported file in the full-screen viewer, among the folder it went into', () => {
+      listed(sibling, uploaded);
+      dialogOpen.mockReturnValue({
+        afterClosed: () => of({ refreshed: true, navigateToUid: 'new-2' }),
+      });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+      const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+      component.openCreateImportDialog();
+
+      const session = TestBed.inject(NxsViewerLauncher).session();
+      expect(session?.files.map((f) => (f as NuxeoDocument).uid)).toEqual(['old-1', 'new-2']);
+      expect(session?.index).toBe(1);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('opens a file created with New in the viewer too', () => {
+      listed(uploaded);
+      dialogOpen.mockReturnValue({
+        afterClosed: () =>
+          of({ refreshed: true, navigateToUrl: '/doc/new-2', navigateToUid: 'new-2' }),
+      });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+
+      component.openCreateImportDialog();
+
+      expect(TestBed.inject(NxsViewerLauncher).session()?.files).toHaveLength(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens a created document with nothing to view on its page, as a fresh one', () => {
+      const empty = doc({
+        uid: 'new-3',
+        title: 'Empty',
+        type: 'File',
+        path: `${folder.path}/empty`,
+        properties: { 'file:content': null },
+      });
+      listed(empty);
+      dialogOpen.mockReturnValue({ afterClosed: () => of({ navigateToUid: 'new-3' }) });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+
+      component.openCreateImportDialog();
+
+      expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
+      expect(navigate).toHaveBeenCalledWith(['/doc', 'new-3'], {
+        queryParams: { fresh: '1' },
+        state: { freshBlobDocument: true, freshNote: false },
+      });
+    });
+
+    it('goes to the document page when the folder could not be read again', () => {
+      component.currentDoc.set(folder);
+      browse.getFolderContext.mockReturnValue(of(folder));
+      browse.getBrowseFolderContents.mockReturnValue(throwError(() => ({ status: 500 })));
+      dialogOpen.mockReturnValue({ afterClosed: () => of({ navigateToUid: 'new-2' }) });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+
+      component.openCreateImportDialog();
+
+      expect(navigate).toHaveBeenCalledWith(['/doc', 'new-2'], {
+        queryParams: { fresh: '1' },
+        state: { freshBlobDocument: true, freshNote: false },
+      });
+    });
+
+    it('opens a file the listing does not show (another page, a filter) through the opener', () => {
+      listed(sibling);
+      const open = vi.spyOn(TestBed.inject(DocumentOpener), 'open');
+      dialogOpen.mockReturnValue({ afterClosed: () => of({ navigateToUid: 'new-2' }) });
+
+      component.openCreateImportDialog();
+
+      expect(open).toHaveBeenCalledWith({ uid: 'new-2' }, expect.objectContaining({}));
     });
   });
 
