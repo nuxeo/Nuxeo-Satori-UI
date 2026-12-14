@@ -18,11 +18,7 @@ import {
   NxsSpinnerComponent,
   type NxsViewerStage,
 } from '@nuxeo/satori-platform/components';
-import {
-  DocumentDetailService,
-  mediaTypeEssence,
-  type NuxeoDocument,
-} from '@nuxeo/satori-platform/nuxeo-client';
+import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
 import {
   type ViewerFileKind,
@@ -30,6 +26,7 @@ import {
   viewerFileKind,
   viewerMainFile,
   viewerPictureXpath,
+  viewerServedAs,
   viewerVideoXpath,
 } from './viewer-file-kind';
 import { VIEWER_PDF_ASSETS_URL, ViewerPdf, type ViewerFilePdf } from './viewer-pdf';
@@ -294,9 +291,6 @@ function layoutOf(view: StageView): ViewerFileLayout {
   }
 }
 
-/** What a server sends for bytes it gives no type: they say nothing against the file's kind. */
-const UNTYPED_MEDIA = new Set(['', 'application/octet-stream', 'binary/octet-stream']);
-
 /**
  * A picture or video, shown only when the server served that kind of file, or served it with no
  * type: the `img` and the player decode by the bytes, and a file already known as a picture or
@@ -305,8 +299,6 @@ const UNTYPED_MEDIA = new Set(['', 'application/octet-stream', 'binary/octet-str
  * end in `failed()`.
  */
 function media(blob: Blob, kind: 'picture' | 'video'): StageView {
-  const type = mediaTypeEssence(blob.type);
-  const expected = kind === 'picture' ? 'image/' : 'video/';
-  if (!type.startsWith(expected) && !UNTYPED_MEDIA.has(type)) return FALLBACK;
+  if (!viewerServedAs(blob.type, kind)) return FALLBACK;
   return { kind, url: URL.createObjectURL(blob) };
 }

@@ -2,13 +2,9 @@ import { DOCUMENT } from '@angular/common';
 import { Injectable, inject } from '@angular/core';
 import { Observable, take } from 'rxjs';
 
-import {
-  DocumentDetailService,
-  mediaTypeEssence,
-  type NuxeoDocument,
-} from '@nuxeo/satori-platform/nuxeo-client';
+import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { viewerFileKind, viewerPictureXpath } from './viewer-file-kind';
+import { viewerFileKind, viewerPictureXpath, viewerServedAs } from './viewer-file-kind';
 import type { ViewerFileLayout } from './viewer-file-stage.component';
 import { VIEWER_PDF_CSS_SCALE, type ViewerPdf, viewerPdfOf } from './viewer-pdf';
 
@@ -289,8 +285,11 @@ export class ViewerPrint {
       );
       return () => {
         if (!printing) job.dispose();
+        // A cancelled fetch never settles `prepare`, so its callbacks cannot forget the job: this
+        // does, or the service would keep the job, and the viewer its `stillWanted` captures.
         if (this.preparing === job) this.preparing = null;
       };
+    });
   }
 
   private async prepare(
@@ -310,11 +309,8 @@ export class ViewerPrint {
       xpath ? this.detail.fetchBlobByXpath(doc.uid, xpath) : this.detail.fetchBlob(doc.uid),
     );
     if (job.abandoned()) return;
-    const type = mediaTypeEssence(blob.type);
-    if (
-      !type.startsWith('image/') &&
-      !['', 'application/octet-stream', 'binary/octet-stream'].includes(type)
-    ) {
+    // As the stage shows it: served as an image, or with no type; the sheet's decode checks the bytes.
+    if (!viewerServedAs(blob.type, 'picture')) {
       throw new Error('The picture was not served as an image.');
     }
     if (job.abandoned()) return;
