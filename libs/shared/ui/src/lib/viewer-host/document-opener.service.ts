@@ -4,12 +4,13 @@ import { Router } from '@angular/router';
 import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import {
   DocumentDetailService,
-  FOLDERISH_TYPES,
   type NuxeoDocument,
   isCollectionDocument,
+  isFolderishDocument,
+  toBrowseRouterUrl,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { isViewerDocument, viewerShowsFile } from './viewer-document';
+import { isViewerDocument, viewerNeedsFullDocument, viewerShowsFile } from './viewer-document';
 
 /**
  * A document as a list entry knows it. A listing read with every schema is a full
@@ -43,25 +44,38 @@ export interface DocumentOpenOptions {
 /**
  * Opens a document from any list in the application, as Browse opens a row: a collection in
  * Collections, a folder in Browse, a file in the full-screen viewer, and a document with nothing to
- * view (a Note, say) or in the trash on its document page.
+ * view (a Note, say) or a file in the trash on its document page. A collection or folder goes where
+ * the document page sends it whether or not it is in the trash, so it goes there directly.
  *
- * An entry that does not say what it is (an id alone) is read first. One that names its type but
+ * An entry that does not say what it is is read first: an id alone, or a type this list cannot
+ * place without the document's facets (a custom folder type, say). One that names a known type but
  * not its file (a search result) goes to the viewer unless its type has no file; the viewer reads
  * it in full and says "No preview for this file type." when there is nothing to show.
+ *
+ * Only the last `open()` counts: a read still running when another document is opened is
+ * dropped, so it can neither open its document over the newer one nor navigate away from it.
  */
 @Injectable({ providedIn: 'root' })
 export class DocumentOpener {
   private readonly router = inject(Router);
   private readonly detail = inject(DocumentDetailService);
   private readonly launcher = inject(NxsViewerLauncher, { optional: true });
+  /** Counts `open()` calls, so a read for an earlier one knows it was overtaken. */
+  private opening = 0;
 
   open(doc: OpenableDocument, options: DocumentOpenOptions = {}): void {
     const navigate = options.navigate ?? ((url: string) => void this.router.navigateByUrl(url));
+    const ticket = ++this.opening;
     if (!doc.uid) return;
-    if (!doc.type) {
+    if (needsReading(doc)) {
+      const current = () => ticket === this.opening;
       this.detail.getFullDocument(doc.uid).subscribe({
-        next: (full) => this.open(full, options),
-        error: () => navigate(`/doc/${doc.uid}`),
+        next: (full) => {
+          if (current()) this.open(full, options);
+        },
+        error: () => {
+          if (current()) navigate(`/doc/${doc.uid}`);
+        },
       });
       return;
     }
@@ -88,30 +102,45 @@ export class DocumentOpener {
 /** Types with no file of their own: a list opens them on their document page. */
 const PAGE_ONLY_TYPES = new Set(['Note']);
 
+/** The packaged types that hold a file, which a list can place by type alone. */
+const FILE_TYPES = new Set(['File', 'Picture', 'Video', 'Audio']);
+
 function isFolder(doc: OpenableDocument): boolean {
-  return (
-    doc.facets?.includes('Folderish') === true ||
-    (!!doc.type && (FOLDERISH_TYPES.has(doc.type) || doc.type === 'Favorites'))
-  );
+  const entry = { type: doc.type ?? '', facets: doc.facets as string[] | undefined };
+  return isFolderishDocument(entry) || doc.type === 'Favorites';
 }
 
-/** Where a collection or a folder opens; `null` for anything else. */
+/**
+ * Whether an entry must be read before it can be placed: it names no type, or, read without its
+ * facets, a type that is neither a packaged file type nor a known container. A custom folder type
+ * is folderish only by its facet, which the document page used to read before sending it to Browse.
+ */
+function needsReading(doc: OpenableDocument): boolean {
+  if (!doc.type) return true;
+  if (doc.facets || isViewerDocument(doc)) return false;
+  if (FILE_TYPES.has(doc.type) || PAGE_ONLY_TYPES.has(doc.type)) return false;
+  return !documentPageUrl(doc);
+}
+
+/** Where a collection or a folder opens, as the document page sends one; `null` for anything else. */
 function documentPageUrl(doc: OpenableDocument): string | null {
   if (isCollectionDocument({ type: doc.type ?? '', facets: doc.facets as string[] | undefined })) {
     return `/collections/${doc.uid}`;
   }
-  if (isFolder(doc)) return doc.path ? `/browse${doc.path}` : `/doc/${doc.uid}`;
+  if (isFolder(doc)) return doc.path ? toBrowseRouterUrl(doc.path) : `/doc/${doc.uid}`;
   return null;
 }
 
 /**
- * Whether an entry opens in the viewer: a file, not in the trash. With its file read, whether the
- * viewer has something to show; without, whether its type can have a file at all.
+ * Whether an entry opens in the viewer: a file, not in the trash. Read with everything the stage
+ * decides by (`viewerNeedsFullDocument`), whether the viewer has something to show; read with less
+ * (a collection's members lack a Picture's views), whether its type can have a file at all, and the
+ * viewer reads the rest.
  */
 export function opensInViewer(doc: OpenableDocument): boolean {
   if (!doc.uid || !doc.type || doc.isTrashed) return false;
   if (documentPageUrl(doc)) return false;
-  if (isViewerDocument(doc) && 'file:content' in doc.properties) return viewerShowsFile(doc);
+  if (isViewerDocument(doc) && !viewerNeedsFullDocument(doc)) return viewerShowsFile(doc);
   return !PAGE_ONLY_TYPES.has(doc.type);
 }
 

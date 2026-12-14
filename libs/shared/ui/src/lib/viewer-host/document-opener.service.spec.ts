@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
@@ -157,6 +157,76 @@ describe('DocumentOpener', () => {
 
     expect(navigate.mock.calls).toEqual([['/browse/ws/f'], ['/doc/n']]);
     expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('drops a read that another open overtook: it neither opens over nor navigates away', () => {
+    const slowA = new Subject<NuxeoDocument>();
+    const slowX = new Subject<NuxeoDocument>();
+    getFullDocument.mockReturnValueOnce(slowA).mockReturnValueOnce(slowX);
+
+    opener.open({ uid: 'a' });
+    opener.open(pdf('b'));
+    slowA.next(pdf('a'));
+    expect(launcher?.open).toHaveBeenCalledTimes(1);
+    expect(opened().file).toBe('b');
+
+    opener.open({ uid: 'x' });
+    opener.open(pdf('c'));
+    slowX.error(new Error('403'));
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens the Collections container and a Collection-faceted folder as the document page does', () => {
+    opener.open({ uid: 'cs', type: 'Collections', path: '/ws/cs' });
+    opener.open({ uid: 'cf', type: 'Folder', path: '/ws/cf', facets: ['Collection'] });
+
+    expect(navigateByUrl.mock.calls).toEqual([['/browse/ws/cs'], ['/collections/cf']]);
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('leaves the Collections container out of the viewer’s files', () => {
+    const list = [pdf('a'), { uid: 'cs', type: 'Collections', path: '/ws/cs' }];
+
+    opener.open(list[0], { among: list });
+
+    expect(opened().files).toEqual(['a']);
+  });
+
+  it('encodes each folder name in the Browse address', () => {
+    opener.open(folder('f'));
+    opener.open({ uid: 'g', type: 'Folder', path: '/ws/Q&A #1?; draft' });
+
+    expect(navigateByUrl.mock.calls[1]).toEqual(['/browse/ws/Q%26A%20%231%3F%3B%20draft']);
+  });
+
+  it('reads a search result of a custom type first, so a custom folder opens in Browse', () => {
+    getFullDocument.mockReturnValue(
+      of({ ...doc('k', 'ContractFolder', {}, '/ws/k'), facets: ['Folderish'] }),
+    );
+
+    opener.open({ uid: 'k', type: 'ContractFolder', path: '/ws/k', title: 'Contracts' });
+
+    expect(getFullDocument).toHaveBeenCalledWith('k');
+    expect(navigateByUrl).toHaveBeenCalledWith('/browse/ws/k');
+    expect(launcher?.open).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing for a packaged file type or a listing that carries its facets', () => {
+    opener.open({ uid: 'a', type: 'File', path: '/ws/a' });
+    opener.open({ uid: 'k', type: 'ContractFile', path: '/ws/k', facets: ['Downloadable'] });
+
+    expect(getFullDocument).not.toHaveBeenCalled();
+    expect(launcher?.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens a Picture read without its views in the viewer, which reads them', () => {
+    // A collection's members are read with `dublincore,file`: no `picture:views`.
+    const picture = doc('p', 'Picture', { 'file:content': null });
+
+    opener.open(picture, { among: [picture, pdf('a')] });
+
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(opened()).toEqual({ files: ['p', 'a'], file: 'p' });
   });
 
   it('opens a file on its page where no page hosts the viewer', () => {

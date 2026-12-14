@@ -238,6 +238,33 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
     expect(navigate).not.toHaveBeenCalledWith(['/doc', '1']);
   });
 
+  it('steps through the cards in the order the grid shows them', async () => {
+    component.gridGroupBy.set('name');
+    component.gridSortOrder.set('desc');
+    await render();
+    expect(cardNames()).toEqual(['Mountain.png', 'Beach.png']);
+
+    el().querySelector<HTMLButtonElement>('.nxs-asset-grid__name')?.click();
+    await render();
+
+    expect(opener.open).toHaveBeenCalledWith(expect.objectContaining({ uid: '2' }), {
+      among: [expect.objectContaining({ uid: '2' }), expect.objectContaining({ uid: '1' })],
+    });
+  });
+
+  it('steps through the rows in the order the table shows them', async () => {
+    component.viewMode.set('list');
+    component.sortColumn.set('name');
+    component.sortDirection.set('desc');
+    await render();
+
+    component.openAsset(component.sortedAssets()[1]);
+
+    expect(opener.open).toHaveBeenCalledWith(expect.objectContaining({ uid: '1' }), {
+      among: [expect.objectContaining({ uid: '2' }), expect.objectContaining({ uid: '1' })],
+    });
+  });
+
   it('moves the selection when a card checkbox is ticked', async () => {
     const checkbox = el().querySelector<HTMLInputElement>(
       '.nxs-asset-grid__select input[type="checkbox"]',

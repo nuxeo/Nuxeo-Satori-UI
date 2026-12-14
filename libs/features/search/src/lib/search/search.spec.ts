@@ -516,6 +516,44 @@ describe('SearchComponent', () => {
       expect(navigateSpy).not.toHaveBeenCalledWith('/doc/doc1');
     });
 
+    it('steps through the rows in the order the table shows them', () => {
+      vi.spyOn(component, 'results').mockReturnValue([
+        resultItem({ id: 'b', title: 'Beta', path: '/ws/b' }),
+        resultItem({ id: 'a', title: 'Alpha', path: '/ws/a' }),
+      ] as ReturnType<typeof component.results>);
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
+      component.setViewMode('table');
+      component.sortColumn.set('name');
+      component.sortDirection.set('asc');
+
+      component.openDocument('b');
+
+      expect(open.mock.calls[0][1]?.among?.map((entry) => entry.uid)).toEqual(['a', 'b']);
+    });
+
+    it('opens an AI search result among the AI search’s rows', () => {
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
+      component.aiSearchMode.set(true);
+      component.aiSearchExecuted.set(true);
+      component.aiResults.set([
+        resultItem({ id: 'ai1', title: 'First', path: '/ws/ai1' }),
+        resultItem({ id: 'ai2', title: 'Second', path: '/ws/ai2' }),
+      ]);
+
+      component.openDocument('ai2');
+
+      expect(open).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: 'ai2', type: 'File', title: 'Second' }),
+        {
+          among: [expect.objectContaining({ uid: 'ai1' }), expect.objectContaining({ uid: 'ai2' })],
+        },
+      );
+    });
+
     it('should navigate to /collections/:uid for Collections', async () => {
       const navigateSpy = vi.spyOn(component['router'], 'navigateByUrl');
       component.openDocument('coll1');

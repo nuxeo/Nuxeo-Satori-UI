@@ -468,9 +468,13 @@ export class AssetSearchResultsComponent {
     this.openAssetById(asset.id);
   }
 
-  /** An asset in the full-screen viewer among the results shown; anything else on its page. */
+  /**
+   * An asset in the full-screen viewer among the assets on screen, in their order (the grid's or
+   * the table's sort, after the filters); anything else on its page.
+   */
   private openAssetById(id: string): void {
-    const among = this.assets().map((asset) => ({
+    const shown = this.viewMode() === 'grid' ? this.gridAssets() : this.sortedAssets();
+    const among = shown.map((asset) => ({
       uid: asset.id,
       type: asset.type,
       title: asset.name,

@@ -231,8 +231,8 @@ export function formatResultPath(path: string | undefined): string {
 }
 
 /** A result as the document opener takes it: what the search read of the document. */
-function searchResultDocument(item: SearchResultItem): OpenableDocument {
-  return { uid: item.id, type: item.type, path: item.path, title: item.title };
+function shownResultDocument(row: SearchResultViewModel): OpenableDocument {
+  return { uid: row.id, type: row.type, path: row.path, title: row.name };
 }
 
 function mapToView(item: SearchResultItem): SearchResultViewModel {
@@ -975,9 +975,11 @@ export class SearchComponent {
   openDocument(uid: string): void {
     if (!uid) return;
     // A collection in Collections, a folder in Browse, a file in the full-screen viewer among
-    // these results, anything else on its document page.
-    const results = this.results().map(searchResultDocument);
-    this.opener.open(results.find((r) => r.uid === uid) ?? { uid }, { among: results });
+    // the rows on screen, in their order (the table's sort; an AI search's rows), anything else
+    // on its document page.
+    const rows = this.viewMode() === 'table' ? this.sortedResults() : this.displayResults();
+    const among = rows.map(shownResultDocument);
+    this.opener.open(among.find((r) => r.uid === uid) ?? { uid }, { among });
   }
 
   isSelected(id: string): boolean {
