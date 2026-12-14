@@ -72,6 +72,7 @@ import {
   SelectionActionsComponent,
   SelectionClearComponent,
   bindPageHeader,
+  DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import {
   AppExtensionsService,
@@ -157,6 +158,7 @@ export class CollectionDetailComponent {
   private readonly locale = inject(LOCALE_ID);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly toast = inject(NxsToastService);
@@ -631,8 +633,9 @@ export class CollectionDetailComponent {
     this.loadMembers();
   }
 
+  /** A file opens in the full-screen viewer among this page's members; anything else on its page. */
   onRowClick(doc: NuxeoDocument): void {
-    void this.router.navigateByUrl(`/doc/${doc.uid}`);
+    this.opener.open(doc, { among: this.members() });
   }
 
   // --- The page as the prototype draws it: title, subtitle, toolbar and members ---

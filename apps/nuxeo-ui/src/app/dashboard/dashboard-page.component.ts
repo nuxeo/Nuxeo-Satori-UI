@@ -9,7 +9,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { CdkAriaLive } from '@angular/cdk/a11y';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
-import { WidgetContainerComponent, WidgetGridComponent } from '@nuxeo/satori-platform/ui';
+import {
+  DocumentOpener,
+  WidgetContainerComponent,
+  WidgetGridComponent,
+} from '@nuxeo/satori-platform/ui';
 import type { CreateImportDialogResult } from '@agentic-ui/feature-browse';
 
 import {
@@ -25,7 +29,6 @@ import {
   docTypeIcon,
   docTypeLabel,
   fileExtensionIcon,
-  FOLDERISH_TYPES,
   avatarColor,
   formatRelativeTime,
   type AvatarColor,
@@ -85,6 +88,7 @@ export class DashboardPageComponent {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly dialog = inject(MatDialog);
   private readonly docService = inject(DocumentService);
   private readonly taskService = inject(TaskService);
@@ -195,18 +199,12 @@ export class DashboardPageComponent {
     });
   }
 
-  navigateToDoc(doc: NuxeoDocument): void {
-    if (doc.type === 'Collection') {
-      void this.router.navigate(['/collections', doc.uid]);
-      return;
-    }
-
-    if (FOLDERISH_TYPES.has(doc.type)) {
-      void this.router.navigate(['/browse' + doc.path]);
-      return;
-    }
-
-    void this.router.navigate(['/doc', doc.uid]);
+  /**
+   * A collection in Collections, a folder in Browse, a file in the full-screen viewer among the
+   * widget's rows (`among`), anything else on its document page.
+   */
+  navigateToDoc(doc: NuxeoDocument, among: readonly NuxeoDocument[] = []): void {
+    this.opener.open(doc, { among });
   }
 
   openCreateImport(): void {

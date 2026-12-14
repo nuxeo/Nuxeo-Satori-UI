@@ -49,6 +49,7 @@ import {
   PageHeaderService,
   SelectionTopbarComponent,
   ViewerHostComponent,
+  DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import { AiChatService, AiFeatureFlagService } from '@agentic-ui/shared/ai-client';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -123,6 +124,7 @@ export class AppShellComponent implements OnDestroy {
   };
 
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   /** The title a page puts in the header in place of the section name, if it does. */
   protected readonly pageHeader = inject(PageHeaderService);
   private readonly platformNavState = inject(SatPlatformNavState);
@@ -787,13 +789,8 @@ export class AppShellComponent implements OnDestroy {
 
   openAiSource(uid: string, type?: string, path?: string): void {
     this.aiChatOpen.set(false);
-    if (type === 'Collection') {
-      void this.router.navigate(['/collections', uid]);
-    } else if ((type === 'Folder' || type === 'OrderedFolder' || type === 'Workspace') && path) {
-      void this.router.navigateByUrl(`/browse${path}`);
-    } else {
-      void this.router.navigate(['/doc', uid]);
-    }
+    // A collection, a folder, a file in the full-screen viewer, or the document's page.
+    this.opener.open({ uid, type, path });
   }
 
   docTypeIcon(type: string): string {

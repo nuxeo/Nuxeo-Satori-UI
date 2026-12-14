@@ -4099,6 +4099,7 @@ interface NxsViewerFileList<T> {
 class NxsViewerLauncher {
     readonly session: import("@angular/core").Signal<NxsViewerSession<unknown> | null>;
     readonly isOpen: import("@angular/core").Signal<boolean>;
+    get openings(): number;
     open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T>;
     close(sessionId?: number | string | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerLauncher, never>;
@@ -6450,7 +6451,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-78 exported symbol(s).
+81 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6632,6 +6633,18 @@ class DocumentFileActions {
     link(doc: NuxeoDocument): string;
     download(doc: NuxeoDocument): Observable<void>;
     static ɵfac: i0.ɵɵFactoryDeclaration<DocumentFileActions, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface DocumentOpenOptions {
+    readonly among?: readonly OpenableDocument[];
+    readonly returnFocus?: readonly (HTMLElement | null | undefined)[];
+    readonly navigate?: (url: string) => void;
+    }
+}
+class DocumentOpener {
+    open(doc: OpenableDocument, options?: DocumentOpenOptions): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentOpener, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
@@ -6981,6 +6994,16 @@ class MatTabListKeydownDirective {
     }
 }
 const NEW_COLLECTION_NAME_MAX_LENGTH = 80;
+interface OpenableDocument {
+    readonly uid: string;
+    readonly type?: string;
+    readonly path?: string;
+    readonly title?: string;
+    readonly facets?: readonly string[];
+    readonly properties?: Record<string, unknown>;
+    readonly isTrashed?: boolean;
+    }
+}
 const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>>;
 const PLATFORM_MISSING_TRANSLATION_NEXT: InjectionToken<MissingTranslationHandler>;
 class PageHeaderService {

@@ -184,6 +184,7 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
   DocumentFileActions,
+  DocumentOpener,
   viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
 
@@ -362,6 +363,7 @@ export class BrowseComponent {
   private readonly clipboard = inject(Clipboard);
   private readonly fileActions = inject(DocumentFileActions);
   private readonly viewer = inject(NxsViewerLauncher);
+  private readonly opener = inject(DocumentOpener);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
@@ -403,6 +405,13 @@ export class BrowseComponent {
   /** The server-side order, or `null` for the source's own. Kept across folders, like Web UI. */
   readonly listSort = signal<NxsDocumentListSort | null>(null);
   private currentNuxeoPath = '/';
+  /** A document the New / Import dialog just created, to open once its folder lists it. */
+  private createdToOpen: {
+    readonly uid: string;
+    readonly path: string;
+    /** The launcher's openings then: any later opening drops this one. */
+    readonly openings: number;
+  } | null = null;
   /** Skips the initial contentRefreshTick effect run to avoid duplicate folder loads. */
   private lastSeenContentRefreshTick = -1;
   /** Skips the initial clipboardPasteTick effect run. */
@@ -1398,6 +1407,9 @@ export class BrowseComponent {
         if (payload.nuxeoPath !== this.currentNuxeoPath) return;
         if (payload.pageIndex !== this.pageIndex()) return;
         if ('error' in payload) {
+          // A document just created still opens, on its page, when its folder cannot be read.
+          const created = this.takeCreatedToOpen(payload.nuxeoPath);
+          if (created) this.goToFreshDocument(created.uid, false);
           this.errorStatus.set(payload.error);
           this.error.set(this.translate.instant('browse.message.failed-to-load-folder-contents'));
           this.loading.set(false);
@@ -1449,6 +1461,7 @@ export class BrowseComponent {
         this.totalSize.set(totalSize === entries.length ? totalSize + pendingCount : totalSize);
         this.loading.set(false);
         this.filtering.set(false);
+        this.openCreatedDocument(payload.nuxeoPath);
         this.syncClipboardTarget(folder, payload.nuxeoPath);
         // The panel's document, which is a target rather than the folder when there is one: a
         // reload after copying it would otherwise put the folder's activity under its heading.
@@ -2542,13 +2555,12 @@ export class BrowseComponent {
         if (result?.navigateToUrl) {
           if (result.navigateToUrl.startsWith('/doc/')) {
             const uid = result.navigateToUrl.slice('/doc/'.length);
-            void this.router.navigate(['/doc', uid], {
-              queryParams: { fresh: '1' },
-              state: {
-                freshBlobDocument: true,
-                freshNote: result.freshNote === true,
-              },
-            });
+            if (result.freshNote === true) {
+              // A new Note opens its page, where the editor takes focus.
+              this.goToFreshDocument(uid, true);
+            } else {
+              this.openWhenListed(uid, result.path);
+            }
           } else {
             void this.router.navigateByUrl(result.navigateToUrl);
           }
@@ -2560,17 +2572,68 @@ export class BrowseComponent {
           return;
         }
         if (result?.navigateToUid) {
-          void this.router.navigate(['/doc', result.navigateToUid], {
-            queryParams: { fresh: '1' },
-            state: {
-              freshBlobDocument: true,
-              freshNote: result.freshNote === true,
-            },
-          });
+          if (result.freshNote === true) this.goToFreshDocument(result.navigateToUid, true);
+          else this.openWhenListed(result.navigateToUid, result.path);
           return;
         }
         if (result?.refreshed) this.reloadAfterContentChange();
       });
+  }
+
+  /**
+   * A document just created, opened as its row opens once its folder lists it: a file in the
+   * full-screen viewer among the folder's files, anything else on its page. The page used to open
+   * every upload, the files the viewer shows included. One created in another folder (the dialog's
+   * Location) is read and opened on its own: this folder's files are not its neighbours.
+   *
+   * @param destination where the dialog created it; the folder on screen when it does not say
+   */
+  private openWhenListed(uid: string, destination?: string | null): void {
+    if (
+      destination &&
+      trimTrailingSlashes(destination) !== trimTrailingSlashes(this.currentNuxeoPath)
+    ) {
+      this.createdToOpen = null;
+      this.opener.open({ uid });
+      return;
+    }
+    this.createdToOpen = { uid, path: this.currentNuxeoPath, openings: this.viewer.openings };
+    this.reloadAfterContentChange();
+  }
+
+  /**
+   * What the dialog created, while it still waits for this listing: `null` once taken, and when
+   * the viewer opened meanwhile (from the Clipboard, say), even if it has closed again since, so a
+   * slow listing never replaces what the user opened after the upload.
+   */
+  private takeCreatedToOpen(nuxeoPath: string): { readonly uid: string } | null {
+    const created = this.createdToOpen;
+    this.createdToOpen = null;
+    if (!created || created.path !== nuxeoPath) return null;
+    if (created.openings !== this.viewer.openings) return null;
+    return created;
+  }
+
+  /** The listing arrived: open what was just created in it, if nothing else opened meanwhile. */
+  private openCreatedDocument(nuxeoPath: string): void {
+    const created = this.takeCreatedToOpen(nuxeoPath);
+    if (!created) return;
+    const doc = this.filteredEntries().find((entry) => entry.uid === created.uid);
+    if (!doc) {
+      // Not on this page, or filtered out: read and opened on its own.
+      this.opener.open({ uid: created.uid }, { among: this.filteredEntries() });
+      return;
+    }
+    if (viewerShowsFile(doc)) this.openInViewer(doc, this.rowFocusTargets(doc));
+    else this.goToFreshDocument(doc.uid, false);
+  }
+
+  /** The document page of one just created, which waits for its file to be readable. */
+  private goToFreshDocument(uid: string, freshNote: boolean): void {
+    void this.router.navigate(['/doc', uid], {
+      queryParams: { fresh: '1' },
+      state: { freshBlobDocument: true, freshNote },
+    });
   }
 
   /** Reload browse content and nav tree after metadata changes (title rename, etc.). */
@@ -3819,4 +3882,9 @@ function nuxeoPathIsSameOrInside(path: string, container: string): boolean {
     outer.length <= inner.length &&
     outer.every((segment, i) => segment === inner[i])
   );
+}
+
+/** A Nuxeo path without the slash a folder's path may end with, for comparing two of them. */
+function trimTrailingSlashes(path: string): string {
+  return path.replace(/\/+$/, '') || '/';
 }

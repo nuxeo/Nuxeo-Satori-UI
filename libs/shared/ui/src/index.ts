@@ -29,6 +29,11 @@ export { ViewerPageThumbnailComponent } from './lib/viewer-file-stage/viewer-pag
 export { VIEWER_PDF_ASSETS_URL, type ViewerFilePdf } from './lib/viewer-file-stage/viewer-pdf';
 export { ViewerHostComponent } from './lib/viewer-host/viewer-host.component';
 export { viewerShowsFile } from './lib/viewer-host/viewer-document';
+export {
+  DocumentOpener,
+  type DocumentOpenOptions,
+  type OpenableDocument,
+} from './lib/viewer-host/document-opener.service';
 export { DocumentFileActions } from './lib/document-file-actions/document-file-actions.service';
 export {
   ExportDialogComponent,

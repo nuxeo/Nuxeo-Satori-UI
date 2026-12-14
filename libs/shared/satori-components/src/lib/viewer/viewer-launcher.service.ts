@@ -92,6 +92,15 @@ export class NxsViewerLauncher {
   /** Whether the viewer is open. */
   readonly isOpen = computed(() => this.state() !== null);
 
+  /**
+   * How many times the viewer has been opened, by any entry point. It grows on every `open()` and
+   * a close leaves it as it is, so work begun before an opening can tell one happened even after
+   * that viewer has closed again, when `session()` is `null` as it was before.
+   */
+  get openings(): number {
+    return this.lastId;
+  }
+
   /** Opens the viewer on `request.file`, stepping through the page's visible files. */
   open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T> {
     const { files, index } = nxsViewerFileList(request.visibleFiles, request.file, request);
