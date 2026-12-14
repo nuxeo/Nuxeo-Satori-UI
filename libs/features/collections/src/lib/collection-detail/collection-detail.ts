@@ -40,6 +40,7 @@ import { MatDialog } from '@angular/material/dialog';
 import {
   NuxeoDocument,
   CollectionService,
+  DocumentChanges,
   DocumentDetailService,
   avatarColor,
   canWriteDocument,
@@ -165,6 +166,7 @@ export class CollectionDetailComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly opener = inject(DocumentOpener);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly toast = inject(NxsToastService);
@@ -341,6 +343,11 @@ export class CollectionDetailComponent {
   private lastTreeRefresh = this.browseContext.treeRefreshTick();
 
   constructor() {
+    // A member changed by an action elsewhere — the full-screen viewer opened from this list, most
+    // often: the members are read again, so a new name, or a member gone to the trash, shows here.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
+      if (this.members().some((member) => member.uid === change.uid)) this.loadMembers();
+    });
     // The app's selection bar acts on the members ticked here (Delete, for one), and tells the app
     // it has by asking for a refresh. Members deleted that way, and the count, are read again. A
     // refresh that comes with leaving the page (the collection was trashed) is not.
@@ -1278,7 +1285,12 @@ export class CollectionDetailComponent {
       'app.headerActions.download': {
         execute: () => this.withOneMember((doc) => this.downloadMember(doc)),
       },
-      'app.headerActions.export': { execute: () => this.exportSelected() },
+      // The document in focus when there is one, as the full-screen viewer runs it on the file on
+      // screen; the page's own header has one exactly when one file is ticked, the same file.
+      'app.headerActions.export': {
+        execute: (context) =>
+          context.document ? this.exportMember(context.document) : this.exportSelected(),
+      },
     });
     this.destroyRef.onDestroy(() => registration.unregister());
   }
@@ -1612,6 +1624,17 @@ export class CollectionDetailComponent {
   }
 
   /** Export on the ticked files: the one file's own dialog, or the several as a set. */
+  /** Export of one file: Thumbnail and PDF are renditions of a file, not of a folder. */
+  private exportMember(doc: NuxeoDocument): void {
+    this.exports.open(
+      {
+        targets: [{ uid: doc.uid, title: doc.title }],
+        renditions: !isFolderishDocument(doc),
+      },
+      (message) => this.toast.show(message),
+    );
+  }
+
   private exportSelected(): void {
     const targets = this.selection
       .targets()

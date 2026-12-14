@@ -6471,7 +6471,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-87 exported symbol(s).
+89 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6920,6 +6920,32 @@ class EditCollectionDialogComponent {
 }
 interface EditCollectionDialogData {
     document: NuxeoDocument;
+    }
+}
+class EditMetadataDialogComponent {
+    protected form?: NgForm;
+    readonly saving: import("@angular/core").WritableSignal<boolean>;
+    title: string;
+    description: string;
+    nature: string | null;
+    subjects: string[];
+    coverage: string | null;
+    expires: Date | null;
+    constructor();
+    isExpiresValid(): boolean;
+    save(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<EditMetadataDialogComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<EditMetadataDialogComponent, "lib-edit-metadata-dialog", never, {}, {}, never, never, true, never>;
+    }
+}
+interface EditMetadataDialogData {
+    uid: string;
+    title: string;
+    description: string;
+    nature: string;
+    subjects: string[];
+    coverage: string;
+    expires: string | null;
     }
 }
 interface ExifData {

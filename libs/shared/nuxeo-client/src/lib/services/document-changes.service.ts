@@ -20,12 +20,13 @@ export interface DocumentChange {
  * Says, across the application, that an action changed or removed a document, so a surface that
  * shows it and did not run the action can catch up.
  *
- * The full-screen viewer is the case it exists for (NXSAT-872): it lives at the shell, offers the
- * header's actions in its More actions menu and runs them through the handlers Browse registers,
- * so the rename, lock or trash happens in Browse's code. Browse reports each one here once it has
- * succeeded; the viewer reads the document again on `updated`, and steps past it (or closes) on
- * `removed`, so it never keeps showing a name that changed or a file that is gone.
- *
+ * The full-screen viewer is the case it exists for (NXSAT-872): it lives at the shell and offers
+ * the header's actions in its More actions menu. It runs them through the handlers Browse registers
+ * while it is mounted, and through its own (`ViewerDocumentActions`) on any other page. Each reports
+ * the change here once it has succeeded. The viewer reads the document again on `updated`, and
+ * steps past it (or closes) on `removed`, so it never keeps showing a name that changed or a file
+ * that is gone. The list behind it listens too, and reads its page again.
+
  * A customer's handler for a header action should report what it did the same way, or the viewer
  * goes on showing the document as it was until the user steps away from it.
  *

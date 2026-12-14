@@ -45,6 +45,7 @@ import {
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
+import { ViewerDocumentActions } from './viewer-document-actions.service';
 import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
@@ -801,22 +802,113 @@ describe('ViewerHostComponent', () => {
       }
     });
 
-    it('offers only what has a handler: on a page that registers none, only Information', async () => {
+    /** The viewer's own document actions, with what each run is given recorded instead. */
+    function ownActions(): { id: string; context: ExtensionRuleContext }[] {
+      const own = fixture.debugElement.injector.get(ViewerDocumentActions);
+      const ran: { id: string; context: ExtensionRuleContext }[] = [];
+      const real = own.handler.bind(own);
+      vi.spyOn(own, 'handler').mockImplementation((id) =>
+        real(id) ? { execute: (context) => ran.push({ id, context }) } : undefined,
+      );
+      return ran;
+    }
+
+    /** Browse's More actions for a file the user may change: what every page offers now. */
+    const BROWSE_MENU = [
+      'app.headerActions.startProcess',
+      'app.headerActions.favorite',
+      'app.headerActions.edit',
+      'app.headerActions.rename',
+      'app.headerActions.lock',
+      'app.headerActions.addToClipboard',
+      'app.headerActions.move',
+      'app.headerActions.copy',
+      'app.headerActions.export',
+      'app.headerActions.delete',
+      'app.headerActions.information',
+      'app.headerActions.manageVersions',
+      'app.headerActions.permissions',
+      'app.headerActions.share',
+      'app.headerActions.subscribe',
+    ];
+
+    it('is Browse’s menu on a page that registers no handler: the dashboard, Search, a drawer', async () => {
       detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
       await open([file('a')]);
-      // Information is the viewer's own (its Properties panel), so it needs no page handler.
-      expect(menuIds()).toEqual(['app.headerActions.information']);
+      expect(menuIds()).toEqual(BROWSE_MENU);
 
-      register(HEADER_IDS.filter((id) => id !== 'app.headerActions.rename'));
+      // The same entries while Browse's handlers are registered, and after they are withdrawn.
+      register();
       await settle();
-      expect(menuIds()).toContain('app.headerActions.edit');
-      expect(menuIds()).not.toContain('app.headerActions.rename');
-
-      // The page withdraws its handlers (Browse destroyed): the menu empties with them.
+      expect(menuIds()).toEqual(BROWSE_MENU);
       registration?.unregister();
       registration = null;
       await settle();
-      expect(menuIds()).toEqual(['app.headerActions.information']);
+      expect(menuIds()).toEqual(BROWSE_MENU);
+    });
+
+    it('still hides what the user may not do on such a page, by the header’s rules', async () => {
+      detail.getFullDocument.mockImplementation((uid: string) =>
+        of(full(uid, { contextParameters: { permissions: ['Read'] } })),
+      );
+      await open([file('a')]);
+      for (const id of [
+        'app.headerActions.edit',
+        'app.headerActions.rename',
+        'app.headerActions.lock',
+        'app.headerActions.move',
+        'app.headerActions.delete',
+      ]) {
+        expect(menuIds(), `${id} needs a right the user lacks`).not.toContain(id);
+      }
+      expect(menuIds()).toContain('app.headerActions.favorite');
+    });
+
+    it('runs its own action on the file on screen when no handler is registered', async () => {
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      const files = [file('a'), file('b')];
+      await open(files, files[0]);
+      const ran = ownActions();
+      button('Next file').click();
+      await settle();
+
+      await choose('app.headerActions.rename');
+      expect(ran).toHaveLength(1);
+      expect(ran[0].id).toBe('app.headerActions.rename');
+      expect(ran[0].context.document?.uid).toBe('b');
+      expect(ran[0].context.selectionCount).toBe(1);
+    });
+
+    it('runs a registered handler first — the page’s or a customer’s — and not its own', async () => {
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      await open([file('a')]);
+      const ran = ownActions();
+      register(['app.headerActions.rename']);
+      await settle();
+
+      await choose('app.headerActions.rename');
+      expect(runs.map((run) => run.id)).toEqual(['app.headerActions.rename']);
+      expect(ran).toEqual([]);
+
+      // Withdrawn (the page destroyed): its own answers again.
+      registration?.unregister();
+      registration = null;
+      await settle();
+      await choose('app.headerActions.rename');
+      expect(ran.map((run) => run.id)).toEqual(['app.headerActions.rename']);
+    });
+
+    it('offers a customer entry only while a handler for it is registered', async () => {
+      TestBed.inject(ExtensionSlotRegistry).register(EXTENSION_SLOTS.headerActions, [
+        { id: 'acme.headerActions.stamp', label: 'Stamp', icon: 'pin', order: 455, overflow: true },
+      ]);
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      await open([file('a')]);
+      expect(menuIds()).not.toContain('acme.headerActions.stamp');
+
+      register(['acme.headerActions.stamp']);
+      await settle();
+      expect(menuIds()).toContain('acme.headerActions.stamp');
     });
 
     it('runs the chosen entry’s handler on the file on screen, with its state', async () => {

@@ -51,6 +51,7 @@ import {
   type ClipboardDoc,
   formatRelativeTime,
   DocTypeLabelPipe,
+  DocumentChanges,
   taskDueDistance,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
@@ -122,6 +123,7 @@ export class NavDrawerComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly opener = inject(DocumentOpener);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly extensions = inject(AppExtensionsService);
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly ruleContext = inject(ExtensionRuleContextService);
@@ -267,6 +269,15 @@ export class NavDrawerComponent {
 
     const onFavoritesChanged = () => this.loadFavorites();
     window.addEventListener('favorites-changed', onFavoritesChanged);
+
+    // A document changed by an action elsewhere — the full-screen viewer opened from a panel, most
+    // often: the panels read from the server that have been read are read again, so a new name, or
+    // a document gone to the trash, shows at once. The Clipboard is the browser's own list.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.activeItem()?.id === 'app.navbar.favorites') this.loadFavorites();
+      if (this.recentlyViewedLoaded) this.refreshRecentlyViewed();
+      if (this.expiredLoaded) this.refreshExpired();
+    });
 
     this.destroyRef.onDestroy(() => {
       window.removeEventListener('clipboard-changed', onClipboardChanged);

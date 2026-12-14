@@ -16,6 +16,7 @@ import { catchError } from 'rxjs/operators';
 
 import { NuxeoDocument, NuxeoDocumentList } from '../models/document.model';
 import { NuxeoApiBase } from './nuxeo-api-base';
+import { SYNC_INDEXING_HEADERS } from './sync-indexing';
 import { resolveCreatableSubtypes } from '../utils/creatable-subtypes';
 import { isUserWorkspacePath } from '../utils/browse-path.utils';
 import { escapeNxqlLiteral } from '../utils/nxql.utils';
@@ -941,6 +942,7 @@ export class BrowseService {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       properties: '*',
+      ...SYNC_INDEXING_HEADERS,
     };
     if (options?.enrichPermissions) {
       headers['enrichers.document'] = 'permissions';
@@ -973,11 +975,11 @@ export class BrowseService {
 
     if (uids.length === 1) {
       return this.api
-        .post<NuxeoDocument | NuxeoDocumentList>(`/nuxeo/api/v1/automation/${operation}`, {
-          params: { target: targetUid },
-          context: {},
-          input: `doc:${uids[0]}`,
-        })
+        .post<NuxeoDocument | NuxeoDocumentList>(
+          `/nuxeo/api/v1/automation/${operation}`,
+          { params: { target: targetUid }, context: {}, input: `doc:${uids[0]}` },
+          SYNC_INDEXING_HEADERS,
+        )
         .pipe(map((res) => this.normalizeClipboardOpResult(res)));
     }
 

@@ -174,6 +174,8 @@ import {
   ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
+  EditMetadataDialogComponent,
+  type EditMetadataDialogData,
   ExportService,
   ShareDialogComponent,
   ShareDialogData,
@@ -210,10 +212,6 @@ import {
   loadColumnVisibility,
   saveColumnSettings,
 } from '../column-settings-dialog/column-settings-dialog';
-import {
-  EditMetadataDialogComponent,
-  EditMetadataDialogData,
-} from '../edit-metadata-dialog/edit-metadata-dialog';
 import { CreateImportDialogComponent } from '../create-import/create-import-dialog.component';
 import {
   NO_CONTENT_MODEL,
@@ -1326,7 +1324,12 @@ export class BrowseComponent {
       'app.headerActions.publish': {
         execute: (context) => this.withRow(context, (doc) => this.openPublishDialog(doc)),
       },
-      'app.headerActions.export': { execute: () => this.exportTargets() },
+      // The document in focus when there is one: the viewer's is the file on screen, which need not
+      // be Browse's target.
+      'app.headerActions.export': {
+        execute: (context) =>
+          context.document ? this.openExportDialog(context.document) : this.exportTargets(),
+      },
       'app.headerActions.subscribe': {
         execute: (context) =>
           this.withRow(context, (doc) =>

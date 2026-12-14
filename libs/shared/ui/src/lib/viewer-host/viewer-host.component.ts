@@ -38,6 +38,7 @@ import {
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
   nxsVersionLabel,
+  provideNxsToast,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
 } from '@nuxeo/satori-platform/components';
@@ -70,6 +71,7 @@ import {
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-thumbnail.component';
 import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
+import { ViewerDocumentActions } from './viewer-document-actions.service';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
 /** The open session, its files narrowed to documents. */
@@ -234,10 +236,12 @@ function urlPath(url: string): string {
  *   through `ExtensionActionRegistry` with the file as the context's document, except Add to
  *   Clipboard, whose handler acts on the selection: the viewer adds the file on screen itself
  *   ({@link VIEWER_DOCUMENT_HANDLERS}) and names it in its note; and Information, which opens the
- *   viewer's Properties panel ({@link VIEWER_PROPERTIES_ACTIONS}). The registry is
- *   application-wide, and Browse registers the packaged handlers while it is mounted: any other
- *   entry is offered only while a handler for it is registered, so a page that registers none gets
- *   only Information, and the rest go the moment the page withdraws them.
+ *   viewer's Properties panel ({@link VIEWER_PROPERTIES_ACTIONS}). A handler registered for
+ *   an entry answers first — a customer's, or the page's own, as Browse registers the packaged
+ *   handlers while it is mounted. Without one the viewer runs its own (`ViewerDocumentActions`):
+ *   the header's document actions on the file on screen, so the menu is Browse's from every page
+ *   that opens the viewer (the dashboard, Search, Favorites, Recently viewed, the Clipboard,
+ *   Collections). An entry that nothing would run is not offered.
  * - **After an action**: the viewer listens to `DocumentChanges`. A changed document is read again,
  *   so a new name, lock or favourite shows at once and the menu's toggles follow; a removed one
  *   (moved to the trash) is dropped from the files the viewer steps through, and the viewer shows
@@ -272,6 +276,7 @@ function urlPath(url: string): string {
   styleUrl: './viewer-host.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'lib-viewer-host' },
+  providers: [provideNxsToast(), ViewerDocumentActions],
 })
 export class ViewerHostComponent {
   private readonly launcher = inject(NxsViewerLauncher);
@@ -285,6 +290,7 @@ export class ViewerHostComponent {
   private readonly actionRegistry = inject(ExtensionActionRegistry);
   private readonly changes = inject(DocumentChanges);
   private readonly printer = inject(ViewerPrint);
+  private readonly documentActions = inject(ViewerDocumentActions);
 
   /**
    * The uids on the clipboard, read again whenever it changes here (`clipboard-changed`: the
@@ -681,18 +687,20 @@ export class ViewerHostComponent {
 
   /**
    * Whether the viewer offers a header action: not one it leaves out, not one that runs a selection
-   * handler, and only while a handler is registered for it — so a page that registers none (or has
-   * withdrawn them) gets no entry that would do nothing.
+   * handler, and only while something would run it — a handler registered for it (a customer's, or
+   * the page's own, as Browse's), or the viewer's own document actions (`ViewerDocumentActions`),
+   * which do the header's document actions on the file on screen from any page. An entry that
+   * neither answers (a customer's descriptor whose handler is not loaded) is not offered.
    */
   private offered(descriptor: ExtensionActionDescriptor): boolean {
     if (VIEWER_MENU_EXCLUDED_ACTIONS.has(descriptor.id)) return false;
     // The viewer does this itself, whatever the page registers.
     if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) return true;
     const handler = descriptor.action ?? descriptor.id;
-    if (handler.startsWith(SELECTION_HANDLER_PREFIX) && !VIEWER_DOCUMENT_HANDLERS.has(handler)) {
-      return false;
-    }
-    return this.actionRegistry.has(handler);
+    // Add to Clipboard: the viewer does that work itself too.
+    if (VIEWER_DOCUMENT_HANDLERS.has(handler)) return true;
+    if (handler.startsWith(SELECTION_HANDLER_PREFIX)) return false;
+    return this.actionRegistry.has(handler) || this.documentActions.handles(handler);
   }
 
   /**
@@ -765,9 +773,15 @@ export class ViewerHostComponent {
       if (menu.context.document) this.addToClipboard(menu.context.document, bar);
       return;
     }
-    if (!this.actionRegistry.execute(descriptor, menu.context)) {
-      bar.note(this.translate.instant('shared-ui.viewer-host.action-unavailable') as string);
+    // A registered handler answers first, so a customer's (or the page's own) still wins; else the
+    // viewer's own, which acts on the file on screen whatever page is behind it.
+    if (this.actionRegistry.execute(descriptor, menu.context)) return;
+    const own = this.documentActions.handler(handler);
+    if (own) {
+      own.execute(menu.context);
+      return;
     }
+    bar.note(this.translate.instant('shared-ui.viewer-host.action-unavailable') as string);
   }
 
   /**

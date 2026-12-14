@@ -4,7 +4,9 @@ import {
   PACKAGED_COLLECTION_ACTIONS,
   PACKAGED_COLLECTION_CARD_ACTIONS,
   PACKAGED_HEADER_ACTIONS,
+  ExtensionActionRegistry,
   provideSatoriExtensions,
+  type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -33,12 +35,14 @@ import {
   CURRENT_USERNAME,
   CollectionService,
   DirectoryService,
+  DocumentChanges,
   DocumentDetailService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   BulkActionsService,
   DocumentActionsService,
+  ExportService,
   PageHeaderService,
 } from '@nuxeo/satori-platform/ui';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -1079,6 +1083,57 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
 
       expect(toast.error).toHaveBeenCalledWith('“Brand assets” could not be renamed.');
       expect(component.collection()?.title).toBe('Brand assets');
+    });
+  });
+
+  // NXSAT-867: a file of this collection opened in the full-screen viewer, changed from its menu.
+  describe('the full-screen viewer over the page', () => {
+    it('reads the members again after a change to one of them, and not for another document', async () => {
+      await render();
+      collections.getCollectionMembers.mockClear();
+      const changes = TestBed.inject(DocumentChanges);
+
+      changes.updated('not-a-member');
+      await settle();
+      expect(collections.getCollectionMembers).not.toHaveBeenCalled();
+
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [LOGO], totalSize: 1 }));
+      changes.removed('m-1');
+      await settle();
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(1);
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].textContent).toContain('Logo.png');
+    });
+
+    it('exports the file the viewer has on screen, not the files ticked', async () => {
+      await render();
+      const open = vi
+        .spyOn(TestBed.inject(ExportService), 'open')
+        .mockImplementation(() => undefined);
+      tick(0);
+      await settle();
+      const run = (document: NuxeoDocument | null) =>
+        TestBed.inject(ExtensionActionRegistry).execute(
+          { id: 'app.headerActions.export', label: 'Export' },
+          {
+            document,
+            selection: [],
+            selectionCount: 1,
+            flags: {},
+          } as unknown as ExtensionRuleContext,
+        );
+
+      run(LOGO);
+      expect(open).toHaveBeenLastCalledWith(
+        { targets: [{ uid: 'm-2', title: 'Logo.png' }], renditions: true },
+        expect.any(Function),
+      );
+      // With no document in focus, the page's own header: the files ticked.
+      run(null);
+      expect(open).toHaveBeenLastCalledWith(
+        { targets: [{ uid: 'm-1', title: 'Guidelines.pdf' }], renditions: true },
+        expect.any(Function),
+      );
     });
   });
 });
