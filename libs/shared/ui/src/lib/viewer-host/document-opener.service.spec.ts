@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { NavigationStart, Router, type Event as RouterEvent } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,19 +20,21 @@ const folder = (uid: string) => doc(uid, 'Folder', {});
 
 describe('DocumentOpener', () => {
   let navigateByUrl: ReturnType<typeof vi.fn>;
+  let routerEvents: Subject<RouterEvent>;
   let getFullDocument: ReturnType<typeof vi.fn>;
   let launcher: { open: ReturnType<typeof vi.fn> } | null;
   let opener: DocumentOpener;
 
   function setup(withLauncher = true): void {
     navigateByUrl = vi.fn(() => Promise.resolve(true));
+    routerEvents = new Subject<RouterEvent>();
     getFullDocument = vi.fn();
     launcher = withLauncher ? { open: vi.fn() } : null;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        { provide: Router, useValue: { navigateByUrl } },
+        { provide: Router, useValue: { navigateByUrl, events: routerEvents } },
         { provide: DocumentDetailService, useValue: { getFullDocument } },
         ...(launcher ? [{ provide: NxsViewerLauncher, useValue: launcher }] : []),
       ],
@@ -174,6 +176,73 @@ describe('DocumentOpener', () => {
     opener.open(pdf('c'));
     slowX.error(new Error('403'));
     expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('drops a read when the application goes to another page before it answers', () => {
+    const slowA = new Subject<NuxeoDocument>();
+    const slowX = new Subject<NuxeoDocument>();
+    getFullDocument.mockReturnValueOnce(slowA).mockReturnValueOnce(slowX);
+
+    opener.open({ uid: 'a' });
+    routerEvents.next(new NavigationStart(1, '/tasks'));
+    slowA.next(pdf('a'));
+
+    opener.open({ uid: 'x' });
+    routerEvents.next(new NavigationStart(2, '/dashboard'));
+    slowX.error(new Error('403'));
+
+    expect(launcher?.open).not.toHaveBeenCalled();
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('reads list entries of a custom type first: a custom folder is left out, a custom file kept', () => {
+    getFullDocument.mockImplementation((uid: string) =>
+      of(
+        uid === 'kf'
+          ? { ...doc('kf', 'ContractFolder', {}, '/ws/kf'), facets: ['Folderish'] }
+          : {
+              ...doc('kd', 'Contract', {
+                'file:content': { name: 'c.pdf', 'mime-type': 'application/pdf' },
+              }),
+              facets: [],
+            },
+      ),
+    );
+    const results = [
+      { uid: 'a', type: 'File', path: '/ws/a', title: 'A' },
+      { uid: 'kf', type: 'ContractFolder', path: '/ws/kf', title: 'Contracts' },
+      { uid: 'kd', type: 'Contract', path: '/ws/kd', title: 'Contract' },
+      { uid: 'b', type: 'File', path: '/ws/b', title: 'B' },
+    ];
+
+    opener.open(results[0], { among: results });
+
+    expect(getFullDocument.mock.calls).toEqual([['kf'], ['kd']]);
+    expect(opened()).toEqual({ files: ['a', 'kd', 'b'], file: 'a' });
+  });
+
+  it('keeps a list entry it could not read, as the list has it', () => {
+    getFullDocument.mockReturnValue(throwError(() => new Error('403')));
+    const results = [
+      { uid: 'a', type: 'File', path: '/ws/a' },
+      { uid: 'kd', type: 'Contract', path: '/ws/kd' },
+    ];
+
+    opener.open(results[0], { among: results });
+
+    expect(opened()).toEqual({ files: ['a', 'kd'], file: 'a' });
+  });
+
+  it('does not open over a page the application went to while list entries were read', () => {
+    const slow = new Subject<NuxeoDocument>();
+    getFullDocument.mockReturnValue(slow);
+
+    opener.open(pdf('a'), { among: [pdf('a'), { uid: 'kd', type: 'Contract', path: '/ws/kd' }] });
+    routerEvents.next(new NavigationStart(1, '/tasks'));
+    slow.next({ ...doc('kd', 'Contract', { 'file:content': null }), facets: [] });
+    slow.complete();
+
+    expect(launcher?.open).not.toHaveBeenCalled();
   });
 
   it('opens the Collections container and a Collection-faceted folder as the document page does', () => {

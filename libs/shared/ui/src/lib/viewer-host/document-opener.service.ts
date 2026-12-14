@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { catchError, filter, forkJoin, of } from 'rxjs';
 
 import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import {
@@ -52,23 +54,39 @@ export interface DocumentOpenOptions {
  * not its file (a search result) goes to the viewer unless its type has no file; the viewer reads
  * it in full and says "No preview for this file type." when there is nothing to show.
  *
- * Only the last `open()` counts: a read still running when another document is opened is
- * dropped, so it can neither open its document over the newer one nor navigate away from it.
+ * Entries beside it that cannot be placed without their facets are read too, before the viewer
+ * opens, so a custom folder type is left out of Previous file and Next file while a custom file
+ * type stays in, in the list's order.
+ *
+ * Only the latest `open()` counts, and only while the page it was made on is still the page: a read
+ * still running when another document is opened, or when the application goes to another page, is
+ * dropped. So it can neither open its document over a newer one or a new page nor navigate away.
  */
 @Injectable({ providedIn: 'root' })
 export class DocumentOpener {
   private readonly router = inject(Router);
   private readonly detail = inject(DocumentDetailService);
   private readonly launcher = inject(NxsViewerLauncher, { optional: true });
-  /** Counts `open()` calls, so a read for an earlier one knows it was overtaken. */
+  /**
+   * Counts `open()` calls and navigations, so a read for an earlier one knows it was overtaken,
+   * whether by another document or by another page.
+   */
   private opening = 0;
+
+  /** A navigation overtakes any read too: its document is no longer the page's. */
+  private readonly navigations = this.router.events
+    .pipe(
+      filter((event) => event instanceof NavigationStart),
+      takeUntilDestroyed(),
+    )
+    .subscribe(() => (this.opening += 1));
 
   open(doc: OpenableDocument, options: DocumentOpenOptions = {}): void {
     const navigate = options.navigate ?? ((url: string) => void this.router.navigateByUrl(url));
     const ticket = ++this.opening;
+    const current = () => ticket === this.opening;
     if (!doc.uid) return;
     if (needsReading(doc)) {
-      const current = () => ticket === this.opening;
       this.detail.getFullDocument(doc.uid).subscribe({
         next: (full) => {
           if (current()) this.open(full, options);
@@ -88,7 +106,36 @@ export class DocumentOpener {
       navigate(`/doc/${doc.uid}`);
       return;
     }
-    const files = (options.among ?? []).filter(opensInViewer).map(asViewerDocument);
+    const among = options.among ?? [];
+    const unplaced = among.filter((entry) => entry.uid !== doc.uid && needsReading(entry));
+    if (unplaced.length === 0) {
+      this.launch(doc, among, options);
+      return;
+    }
+    // One read each, together. An entry that cannot be read stays as the list has it: the viewer
+    // reads it again when it is reached.
+    forkJoin(
+      unplaced.map((entry) =>
+        this.detail.getFullDocument(entry.uid).pipe(catchError(() => of(entry))),
+      ),
+    ).subscribe((read) => {
+      if (!current()) return;
+      const byUid = new Map<string, OpenableDocument>(read.map((entry) => [entry.uid, entry]));
+      this.launch(
+        doc,
+        among.map((entry) => byUid.get(entry.uid) ?? entry),
+        options,
+      );
+    });
+  }
+
+  private launch(
+    doc: OpenableDocument,
+    among: readonly OpenableDocument[],
+    options: DocumentOpenOptions,
+  ): void {
+    if (!this.launcher) return;
+    const files = among.filter(opensInViewer).map(asViewerDocument);
     const file = files.find((entry) => entry.uid === doc.uid) ?? asViewerDocument(doc);
     this.launcher.open({
       visibleFiles: files,
