@@ -1069,6 +1069,7 @@
       "there-are-no-local-permissions": "There are no local permissions.",
       "this-collection-does-not-exist-or": "This collection does not exist, or it has been deleted. The link may be out of date.",
       "this-collection-is-empty": "This collection is empty",
+      "this-collection-is-empty-body": "Add files from the repository, or select files in any list and choose Add to collection. The files stay where they are.",
       "time-frame": "Time Frame",
       "title": "Title",
       "to": "To",
@@ -1166,6 +1167,7 @@
       "external-empty": "The collection is not shared with any external user.",
       "external-note": "Sharing with external users does not create new user accounts. External users are given a link to open this collection.",
       "history": "History",
+      "inheritance-note": "To control access to this collection explicitly you can block the inheritance of permissions. Changes made to a parent folder then no longer affect the access to this collection. You and the administrators are added to its local permissions.",
       "loading": "Loading",
       "permissions": "Permissions"
     }
@@ -3301,7 +3303,23 @@
     },
     "export-dialog": {
       "cancel": "Cancel",
-      "export": "Export"
+      "choose-formats": "Choose the formats to export.",
+      "choose-one": "Choose at least one format to export.",
+      "export": "Export",
+      "exporting-many": "Exporting {{ count }} items as {{ formats }}. The download starts shortly.",
+      "exporting-one": "Exporting “{{ name }}” as {{ formats }}. The download starts shortly.",
+      "failed": "Nothing was exported. Try again.",
+      "format-pdf": "PDF",
+      "format-thumbnail": "Thumbnail",
+      "format-xml": "XML export",
+      "format-zip": "ZIP export",
+      "hint-pdf": "A PDF rendition of the file.",
+      "hint-thumbnail": "A small image preview of the file.",
+      "hint-xml": "The metadata as an XML file.",
+      "hint-zip": "The files and folder structure in a ZIP archive.",
+      "one-file-only": "Available when one file is selected.",
+      "title-many": "Export {{ count }} items",
+      "title-one": "Export “{{ name }}”"
     },
     "message": {
       "failed-to-copy-link": "Failed to copy link",

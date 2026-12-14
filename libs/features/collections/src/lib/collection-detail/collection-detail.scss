@@ -93,6 +93,8 @@
   --mat-button-filled-container-height: 40px;
   --mat-button-filled-label-text-size: 14px;
   --mat-button-filled-label-text-weight: 500;
+  // The guide's filled button: 0 20px.
+  --mat-button-filled-horizontal-padding: 20px;
 
   flex-shrink: 0;
   white-space: nowrap;
@@ -238,4 +240,14 @@
     display: block;
     margin: 0;
   }
+}
+
+// The 1px by 32px divider the guide draws between the primary action and the icon actions, 12px from
+// each (the header's own 8px gap and 4px of margin), in the outline-variant colour.
+.header-divider {
+  flex: none;
+  width: 1px;
+  height: 32px;
+  margin-inline: 4px;
+  background: var(--mat-sys-outline-variant);
 }

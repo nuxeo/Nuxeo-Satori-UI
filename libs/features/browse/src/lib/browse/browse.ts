@@ -174,9 +174,7 @@ import {
   ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
-  ExportDialogComponent,
-  ExportDialogData,
-  ExportType,
+  ExportService,
   ShareDialogComponent,
   ShareDialogData,
   trashDocumentConfirmData,
@@ -367,6 +365,7 @@ export class BrowseComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
+  private readonly exports = inject(ExportService);
   private readonly importService = inject(DocumentImportService);
   private readonly contentModel = inject(ContentModelService);
   /** Files dropped on the list: each one's progress and outcome, through the import's own queue. */
@@ -1327,9 +1326,7 @@ export class BrowseComponent {
       'app.headerActions.publish': {
         execute: (context) => this.withRow(context, (doc) => this.openPublishDialog(doc)),
       },
-      'app.headerActions.export': {
-        execute: (context) => this.withRow(context, (doc) => this.openExportDialog(doc)),
-      },
+      'app.headerActions.export': { execute: () => this.exportTargets() },
       'app.headerActions.subscribe': {
         execute: (context) =>
           this.withRow(context, (doc) =>
@@ -3091,24 +3088,31 @@ export class BrowseComponent {
   openExportDialog(target?: NuxeoDocument): void {
     const doc = target ?? this.currentDoc();
     if (!doc) return;
-    this.dialog.open(ExportDialogComponent, {
-      data: {
-        documentUid: doc.uid,
-        documentTitle: doc.title,
-        exportFn: (type: ExportType, uid: string) => {
-          switch (type) {
-            case 'thumbnail':
-              return this.detailService.fetchThumbnail(uid);
-            case 'zip':
-              return this.detailService.exportZip(uid);
-            case 'xml':
-              return this.detailService.exportXml(uid);
-            default:
-              return this.detailService.fetchThumbnail(uid);
-          }
-        },
-      } as ExportDialogData,
-    });
+    this.exports.open(
+      {
+        targets: [{ uid: doc.uid, title: doc.title }],
+        // Thumbnail and PDF are renditions of one file, not of a folder or a collection.
+        renditions: !isFolderishDocument(doc) && doc.type !== 'Collection',
+      },
+      (message) => this.toast.show(message),
+    );
+  }
+
+  /**
+   * The header's Export on its targets: the one target's own dialog, or the several checked rows,
+   * which are exported as a set.
+   */
+  private exportTargets(): void {
+    const targets = this.selectionService.targets();
+    if (targets.length > 1) {
+      this.exports.open(
+        { targets: targets.map((t) => ({ uid: t.id, title: t.name })), renditions: false },
+        (message) => this.toast.show(message),
+      );
+      return;
+    }
+    const doc = this.singleTarget();
+    if (doc) this.openExportDialog(doc);
   }
 
   // ── Header actions (NXSAT-882) ──

@@ -1215,21 +1215,22 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       });
     });
 
-    it('exports each requested rendition through the matching service call', async () => {
+    it('exports each requested format through the matching service call', async () => {
       await build();
       component.exportDocument();
       const data = lastDialogData() as {
-        documentUid: string;
-        exportFn: (type: string, uid: string) => Observable<Blob>;
+        targets: { uid: string }[];
+        renditions: boolean;
+        exportFn: (type: string) => Observable<{ blob: Blob; filename: string }[]>;
       };
 
-      expect(data.documentUid).toBe('doc-1');
+      expect(data.targets.map((target) => target.uid)).toEqual(['doc-1']);
 
       const collect = async (type: string): Promise<string> => {
-        const blob = await new Promise<Blob>((resolve) =>
-          data.exportFn(type, 'doc-1').subscribe(resolve),
+        const [file] = await new Promise<{ blob: Blob; filename: string }[]>((resolve) =>
+          data.exportFn(type).subscribe(resolve),
         );
-        return blob.text();
+        return file.blob.text();
       };
 
       expect(await collect('thumbnail')).toBe('thumb');
@@ -1238,14 +1239,27 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(await collect('xml')).toBe('<xml/>');
     });
 
+    it('says what is being exported once the dialog closes with formats', async () => {
+      await build(doc({ title: 'Quarterly report' }));
+      mockDialog.open.mockImplementation(() => ({
+        afterClosed: () => of({ formats: ['pdf'] }),
+      }));
+
+      component.exportDocument();
+
+      expect(toast.show).toHaveBeenCalledWith(
+        expect.stringContaining('Exporting “Quarterly report” as PDF'),
+      );
+    });
+
     it('names the zip after the document title', async () => {
       await build(doc({ title: 'Quarterly report' }));
       component.exportDocument();
       const data = lastDialogData() as {
-        exportFn: (type: string, uid: string) => Observable<Blob>;
+        exportFn: (type: string) => Observable<{ filename: string }[]>;
       };
 
-      data.exportFn('zip', 'doc-1').subscribe();
+      data.exportFn('zip').subscribe();
 
       expect(mockDetailService.exportZip).toHaveBeenCalledWith('doc-1', 'Quarterly report.zip');
     });

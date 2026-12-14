@@ -753,12 +753,12 @@ describe('ViewerHostComponent', () => {
         'app.headerActions.addToClipboard',
         'app.headerActions.move',
         'app.headerActions.copy',
+        'app.headerActions.export',
         'app.headerActions.delete',
         'app.headerActions.information',
         'app.headerActions.manageVersions',
         'app.headerActions.permissions',
         'app.headerActions.share',
-        'app.headerActions.export',
         'app.headerActions.subscribe',
       ]);
       // Load-bearing negative: each exclusion is absent.
@@ -769,6 +769,8 @@ describe('ViewerHostComponent', () => {
       const groupOf = (id: string) => menu().find((entry) => entry.id === id)?.group;
       expect(groupOf('app.headerActions.addToClipboard')).toBe('header.organise');
       expect(groupOf('app.headerActions.move')).toBe('header.organise');
+      // Export moved to the organise group with the header (#857).
+      expect(groupOf('app.headerActions.export')).toBe('header.organise');
       // Information is the first of the manage group, as in the header.
       expect(groupOf('app.headerActions.information')).toBe('header.manage');
       // The header's groups draw the dividers: work | organise | manage.

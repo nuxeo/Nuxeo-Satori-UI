@@ -224,7 +224,7 @@ describe('a manifest setting and clearing group and pressedRule (NXSAT-880)', ()
     expect(dividersAfter(menuIds(moved), sectionGroups(moved).menu)).toEqual([
       'app.headerActions.download',
       'app.headerActions.lock',
-      'app.headerActions.copy',
+      'app.headerActions.export',
     ]);
   });
 
@@ -239,7 +239,7 @@ describe('a manifest setting and clearing group and pressedRule (NXSAT-880)', ()
     const packagedSeveral = menuOf(resolved([], several));
     expect(packagedOne.dividersAfter).toEqual(['download', 'lock', 'delete']);
     expect(packagedSeveral).toEqual({
-      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'delete', 'compare'],
+      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'export', 'delete', 'compare'],
       dividersAfter: ['downloadZip'],
     });
 
@@ -253,14 +253,14 @@ describe('a manifest setting and clearing group and pressedRule (NXSAT-880)', ()
       },
     ];
     const one = menuOf(resolved(example));
-    expect(one.ids.slice(one.ids.indexOf('copy'), one.ids.indexOf('copy') + 3)).toEqual([
-      'copy',
+    expect(one.ids.slice(one.ids.indexOf('export'), one.ids.indexOf('export') + 3)).toEqual([
+      'export',
       'delete',
       'information',
     ]);
-    expect(one.dividersAfter).toEqual(['lock', 'copy']);
+    expect(one.dividersAfter).toEqual(['lock', 'export']);
     expect(menuOf(resolved(example, several))).toEqual({
-      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'compare', 'delete'],
+      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'export', 'compare', 'delete'],
       dividersAfter: ['compare'],
     });
   });
@@ -268,11 +268,11 @@ describe('a manifest setting and clearing group and pressedRule (NXSAT-880)', ()
   it('leaves Delete where it was when only its group changes, so several targets get two dividers', () => {
     const groupOnly = [{ overrides: { 'app.headerActions.delete': { group: 'manage' } } }];
     // One target: Information follows Delete, so the divider simply moves up one.
-    expect(menuOf(resolved(groupOnly)).dividersAfter).toEqual(['download', 'lock', 'copy']);
+    expect(menuOf(resolved(groupOnly)).dividersAfter).toEqual(['download', 'lock', 'export']);
     // Several: Compare still follows Delete, so Delete is fenced off on both sides.
     expect(menuOf(resolved(groupOnly, several))).toEqual({
-      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'delete', 'compare'],
-      dividersAfter: ['downloadZip', 'copy', 'delete'],
+      ids: ['downloadZip', 'addToClipboard', 'move', 'copy', 'export', 'delete', 'compare'],
+      dividersAfter: ['downloadZip', 'export', 'delete'],
     });
     // And `"group": null` on Download does nothing to Download zip, which keeps its divider.
     const download = [{ overrides: { 'app.headerActions.download': { group: null } } }];

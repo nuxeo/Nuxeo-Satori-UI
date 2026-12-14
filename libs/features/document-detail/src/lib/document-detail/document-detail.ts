@@ -137,9 +137,7 @@ import {
   ConfirmDialogComponent,
   ConfirmDialogData,
   DocumentViewerComponent,
-  ExportDialogComponent,
-  ExportDialogData,
-  ExportType,
+  ExportService,
   ShareDialogComponent,
   ShareDialogData,
   type ExifData,
@@ -338,6 +336,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly directoryService = inject(DirectoryService);
   private readonly http = inject(HttpClient);
   private readonly toast = inject(NxsToastService);
+  private readonly exports = inject(ExportService);
   private readonly dialog = inject(MatDialog);
   private readonly appConfig = inject(AppConfigService);
   private readonly nuxeoApi = inject(NuxeoApiBase);
@@ -3102,25 +3101,15 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   }
 
   exportDocument(): void {
-    this.dialog.open(ExportDialogComponent, {
-      data: {
-        documentUid: this.docUid,
-        documentTitle: this.doc()?.title ?? 'document',
-        exportFn: (type: ExportType, uid: string): Observable<Blob> => {
-          switch (type) {
-            case 'thumbnail':
-              return this.detailService.fetchThumbnail(uid);
-            case 'pdf':
-              return this.detailService.fetchPdfRendition(uid);
-            case 'zip':
-              return this.detailService.exportZip(uid, `${this.doc()?.title ?? 'export'}.zip`);
-            case 'xml':
-              return this.detailService.exportXml(uid);
-          }
-        },
-      } satisfies ExportDialogData,
-      width: '440px',
-    });
+    const doc = this.doc();
+    this.exports.open(
+      {
+        targets: [{ uid: this.docUid, title: doc?.title ?? 'document' }],
+        // Thumbnail and PDF are renditions of one file, not of a folder.
+        renditions: !!doc && !isFolderishDocument(doc),
+      },
+      (message) => this.toast.show(message),
+    );
   }
 
   /** The Collections section of the Properties panel: a collection's name opens it. */

@@ -257,11 +257,14 @@ export class CaseFileComponent {
     const doc = this.doc();
     if (!doc) return;
     const data: ExportDialogData = {
-      documentUid: doc.uid,
-      documentTitle: doc.title,
+      targets: [{ uid: doc.uid, title: doc.title }],
+      renditions: true,
       // The dialog owns the interaction; the host owns how bytes are fetched, because the platform's
       // services never build an auth header themselves.
-      exportFn: (_type: ExportType, uid: string) => this.documents.fetchBlob(uid),
+      exportFn: (type: ExportType) =>
+        this.documents
+          .fetchBlob(doc.uid)
+          .pipe(map((blob) => [{ blob, filename: `${doc.title}.${type}` }])),
     };
     this.dialog.open(ExportDialogComponent, { data, width: '520px' });
   }

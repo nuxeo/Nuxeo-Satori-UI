@@ -43,11 +43,13 @@
             permissionsChanged: reload,
             variant: 'screen',
             addRequest: addRequests(),
+            inheritanceNote: ('collections.collection-screen.inheritance-note' | translate),
           }"
         />
         @if (permissionsOutlet.unresolved()) {
           <nxs-permissions-panel
             variant="screen"
+            [inheritanceNote]="'collections.collection-screen.inheritance-note' | translate"
             [addRequest]="addRequests()"
             [documentId]="current.uid"
             [permissionsChanged]="reload"

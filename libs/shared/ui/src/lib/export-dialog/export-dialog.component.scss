@@ -1,0 +1,46 @@
+:host {
+  display: block;
+}
+
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+// A format and, under its box, what it is, aligned with the box's label.
+.export-option {
+  display: flex;
+  flex-direction: column;
+}
+
+.export-hint {
+  // 40px box column plus the label gap, so the hint lines up with the label above it.
+  margin-inline-start: 44px;
+  margin-block-start: -6px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.export-option--disabled .export-hint {
+  opacity: 0.6;
+}
+
+.export-intro {
+  margin: 0 0 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+// The guide's measures: 20px labels, 16px hints and 20px either side of a filled button's text.
+.export-options {
+  --mat-checkbox-label-text-line-height: 20px;
+}
+
+.export-hint {
+  line-height: 16px;
+}
+
+:host {
+  --mat-button-filled-horizontal-padding: 20px;
+}

@@ -79,18 +79,26 @@ export class ContractsPageComponent {
 
   openExportDialog() {
     const data: ExportDialogData = {
-      documentUid: 'contract-abc-123',
-      documentTitle: 'Contract ABC-123.pdf',
-      exportFn: (type, uid) => {
-        // Mock export function - returns a fake blob
-        console.log(`Exporting ${uid} as ${type}`);
-        return of(new Blob(['Mock export data'], { type: 'application/octet-stream' }));
-      },
+      targets: [
+        {
+          uid: 'contract-abc-123',
+          title: this.translate.instant('contracts.sample-document-title'),
+        },
+      ],
+      renditions: true,
+      // Mock export function - returns a fake file
+      exportFn: (type) =>
+        of([
+          {
+            blob: new Blob([`Mock ${type} export data`], { type: 'application/octet-stream' }),
+            filename: `Contract ABC-123.${type}`,
+          },
+        ]),
     };
 
     this.dialog.open(ExportDialogComponent, {
       data,
-      width: '400px',
+      width: '480px',
     });
   }
 

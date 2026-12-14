@@ -2417,6 +2417,7 @@ class NxsPermissionsPanelComponent {
     readonly permissionsChanged: import("@angular/core").InputSignal<(() => void) | null>;
     readonly offer: import("@angular/core").InputSignal<"all" | "type">;
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
+    readonly inheritanceNote: import("@angular/core").InputSignal<string>;
     readonly addRequest: import("@angular/core").InputSignal<number>;
     protected readonly sectionLevel: import("@angular/core").Signal<2 | 3>;
     protected readonly idPrefix: string;
@@ -2497,6 +2498,11 @@ class NxsPermissionsPanelComponent {
     };
     "variant": {
     "alias": "variant";
+    "required": false;
+    "isSignal": true;
+    };
+    "inheritanceNote": {
+    "alias": "inheritanceNote";
     "required": false;
     "isSignal": true;
     };
@@ -2794,6 +2800,7 @@ interface NxsRenameDialogData {
 class NxsRichTooltipComponent implements NxsRichTooltipInputs {
     readonly heading: import("@angular/core").InputSignal<string>;
     readonly content: import("@angular/core").InputSignal<string>;
+    protected readonly paragraphs: import("@angular/core").Signal<string[]>;
     readonly triggerLabel: import("@angular/core").InputSignal<string>;
     readonly icon: import("@angular/core").InputSignal<string>;
     protected readonly open: import("@angular/core").WritableSignal<boolean>;
@@ -6451,7 +6458,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-81 exported symbol(s).
+87 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6603,6 +6610,16 @@ class DateMaskPipe implements PipeTransform {
     transform(translatedMask: string | null | undefined): string;
     static ɵfac: i0.ɵɵFactoryDeclaration<DateMaskPipe, never>;
     static ɵpipe: i0.ɵɵPipeDeclaration<DateMaskPipe, "dateMask", true>;
+    }
+}
+class DocumentActionsService {
+    documentLink(doc: NuxeoDocument): string;
+    copyLink(doc: NuxeoDocument): boolean;
+    copyText(text: string): boolean;
+    preview(doc: NuxeoDocument): void;
+    download(doc: NuxeoDocument): Observable<void>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentActionsService, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 class DocumentCompareDialogComponent {
@@ -6903,17 +6920,48 @@ interface ExifData {
     }
 }
 class ExportDialogComponent {
-    readonly exporting: import("@angular/core").WritableSignal<ExportType | null>;
-    readonly options: ExportOption[];
-    onExport(type: ExportType): void;
+    protected readonly chosen: import("@angular/core").WritableSignal<ReadonlySet<ExportType>>;
+    protected readonly exporting: import("@angular/core").WritableSignal<boolean>;
+    protected readonly error: import("@angular/core").WritableSignal<string>;
+    protected readonly title: import("@angular/core").Signal<any>;
+    protected readonly options: import("@angular/core").Signal<readonly ExportOption[]>;
+    protected toggle(type: ExportType, checked: boolean): void;
+    protected onExport(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<ExportDialogComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<ExportDialogComponent, "lib-export-dialog", never, {}, {}, never, never, true, never>;
     }
 }
 interface ExportDialogData {
-    documentUid: string;
-    documentTitle: string;
-    exportFn: (type: ExportType, uid: string) => import('rxjs').Observable<Blob>;
+    readonly targets: readonly ExportTarget[];
+    readonly renditions: boolean;
+    readonly exportFn: (type: ExportType) => Observable<readonly ExportFile[]>;
+    }
+}
+interface ExportDialogResult {
+    readonly formats: readonly ExportType[];
+    }
+}
+interface ExportFile {
+    readonly blob: Blob;
+    readonly filename: string;
+    }
+}
+interface ExportRequest {
+    readonly targets: readonly ExportTarget[];
+    readonly renditions: boolean;
+    readonly zip?: () => Observable<Blob>;
+    }
+}
+class ExportService {
+    open(request: ExportRequest, notify: (message: string) => void): void;
+    files(type: ExportType, request: ExportRequest): Observable<readonly ExportFile[]>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ExportService, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface ExportTarget {
+    readonly uid: string;
+    readonly title: string;
     }
 }
 type ExportType = 'pdf' | 'thumbnail' | 'xml' | 'zip';

@@ -13,6 +13,7 @@ import {
   type NxsDocumentListSort,
   type NxsErrorStatus,
   type NxsToolbarAction,
+  nxsHeaderActionEntries,
 } from '@nuxeo/satori-platform/components';
 
 import {
@@ -58,18 +59,17 @@ import {
   decodeNuxeoPathSegment,
   PageSizeService,
   SelectionService,
+  isFolderishDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   ShareDialogComponent,
   ShareDialogData,
-  ExportDialogComponent,
-  ExportDialogData,
-  ExportType,
+  DocumentActionsService,
+  ExportService,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
   CollectionDetailsComponent,
   PageIntroComponent,
-  SelectionActionsComponent,
   SelectionClearComponent,
   bindPageHeader,
   DocumentOpener,
@@ -83,6 +83,7 @@ import {
   ExtensionRuleContextService,
   descriptorLabel,
   type ExtensionActionDescriptor,
+  type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
@@ -109,6 +110,12 @@ const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   title: 'dc:title',
   modified: 'dc:modified',
 };
+
+/** The file actions the design keeps in the bar when several files are ticked. */
+const SEVERAL_FILES_ACTIONS: ReadonlySet<string> = new Set([
+  'app.headerActions.copyLink',
+  'app.headerActions.preview',
+]);
 
 /** The actions that change the collection, which wait while another is in flight. */
 const BUSY_GATED: ReadonlySet<string> = new Set([
@@ -143,7 +150,6 @@ const COLLECTION_ACTION_GROUPS: Readonly<Record<string, string>> = {
     NxsEmptyStateComponent,
     NxsRichTooltipComponent,
     PageIntroComponent,
-    SelectionActionsComponent,
     SelectionClearComponent,
     TranslatePipe,
     MatIconModule,
@@ -162,6 +168,8 @@ export class CollectionDetailComponent {
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly toast = inject(NxsToastService);
+  private readonly exports = inject(ExportService);
+  private readonly documentActions = inject(DocumentActionsService);
   private readonly selection = inject(SelectionService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -266,8 +274,10 @@ export class CollectionDetailComponent {
     this.currentLang();
     return {
       heading: this.translate.instant('collections.collection-detail.this-collection-is-empty'),
+      message: this.translate.instant(
+        'collections.collection-detail.this-collection-is-empty-body',
+      ),
       icon: 'bookmark',
-      illustration: 'add-bookmark',
     };
   });
 
@@ -586,7 +596,13 @@ export class CollectionDetailComponent {
     const uid = this.collectionUid;
     const fetchPage = (pageIndex: number) =>
       this.collectionService
-        .getCollectionMembers(uid, SELECT_ALL_LIMIT, { currentPageIndex: pageIndex })
+        .getCollectionMembers(
+          uid,
+          SELECT_ALL_LIMIT,
+          { currentPageIndex: pageIndex },
+          // As a page load asks, so the cache keeps `file:content` for Download and the location.
+          { withLocation: true },
+        )
         .pipe(map((list) => ({ list, pageIndex })));
     return fetchPage(0).pipe(
       expand(({ list, pageIndex }) => {
@@ -677,10 +693,8 @@ export class CollectionDetailComponent {
     const doc = this.collection();
     return doc ? sharedWith(doc, this.currentUsername()).join(', ') : '';
   });
-  readonly itemsLabel = computed(() => {
-    this.currentLang();
-    return itemsText(this.translate, this.visibleCount());
-  });
+  /** The count alone, for the details panel's "Items" row. */
+  readonly itemsCount = computed(() => String(this.visibleCount()));
 
   /** Whether a removal, or the Undo of one, is on its way. */
   readonly removing = signal(false);
@@ -1027,13 +1041,85 @@ export class CollectionDetailComponent {
   readonly toolbarEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     if (this.loadState() !== 'loaded') return [];
-    // With members ticked the row's slots belong to the files: `lib-selection-actions` shows them.
-    if (this.selectedMembers().length > 0) return [];
+    // With members ticked the row's slots belong to the files (the guide: Copy link, Add to
+    // collection and Preview, with the file menu behind More).
+    if (this.selectedMembers().length > 0) return this.selectionEntries();
     const busy = this.actionInProgress() !== null;
     return this.collectionActions().flatMap((descriptor) => {
       const entry = this.entryFor(descriptor, busy);
       return entry ? [entry] : [];
     });
+  });
+
+  /**
+   * The rule context the ticked files' actions are resolved and run against: the file as the focused
+   * document when there is one, and `selectionCount` counting the ticked files, as Browse does.
+   */
+  private readonly headerContext = computed<ExtensionRuleContext>(() => {
+    const members = this.selectedMembers();
+    return {
+      ...this.ruleContext.context(),
+      document: members.length === 1 ? members[0] : null,
+      selection: members,
+      selectionCount: this.selection.selectedCount(),
+    };
+  });
+
+  /**
+   * The `headerActions` slot, resolved for the ticked files: the same actions Browse offers its
+   * rows. Only what this page can run is offered, so no entry is a button that does nothing.
+   */
+  private readonly headerFileActions = computed<readonly ExtensionActionDescriptor[]>(() => {
+    const members = this.selectedMembers();
+    if (members.length === 0) return [];
+    const offered = (descriptor: ExtensionActionDescriptor): boolean =>
+      this.actionRegistry.has(descriptor.action ?? descriptor.id);
+    const resolved = this.extensions
+      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS.headerActions, this.headerContext())
+      .filter(offered)
+      // Compare is not in the design's file menu.
+      .filter((descriptor) => descriptor.id !== 'app.headerActions.compare');
+    if (members.length < 2) return resolved;
+    // The design keeps Copy link and Preview for several files, which the shared rules offer for one
+    // target only: resolved as for the first file, so the rules still decide what they are for.
+    const first = {
+      ...this.headerContext(),
+      document: members[0],
+      selection: [members[0]],
+      selectionCount: 1,
+    };
+    const have = new Set(resolved.map((descriptor) => descriptor.id));
+    const several = this.extensions
+      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS.headerActions, first)
+      .filter(
+        (descriptor) =>
+          SEVERAL_FILES_ACTIONS.has(descriptor.id) &&
+          !have.has(descriptor.id) &&
+          offered(descriptor),
+      );
+    return [...resolved, ...several].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  });
+
+  /**
+   * The bar with files ticked: Copy link, Add to collection and Preview, then the collection's Show
+   * details, with the file menu behind More and Open original location, for one file, among the
+   * clipboard group, where the guide has it.
+   */
+  private readonly selectionEntries = computed<readonly NxsToolbarAction[]>(() => {
+    this.currentLang();
+    const context = this.headerContext();
+    const files = nxsHeaderActionEntries(this.headerFileActions(), (action) => ({
+      label: descriptorLabel(action, (key) => this.translate.instant(key)),
+      disabled: !this.extensions.evaluateRule(action.enabledRule, context),
+      pressed: this.pressedOf(action, context),
+    }));
+    const own = this.selectionExtras();
+    const row = files.filter((entry) => !entry.overflow);
+    const menu = files.filter((entry) => entry.overflow);
+    const location = own.filter((entry) => entry.overflow);
+    const clipboard = menu.findIndex((entry) => entry.id === 'app.headerActions.addToClipboard');
+    menu.splice(clipboard < 0 ? menu.length : clipboard, 0, ...location);
+    return [...row, ...own.filter((entry) => !entry.overflow), ...menu];
   });
 
   /** The page's actions, as the `collection-actions` slot resolves them: a manifest changes these. */
@@ -1064,6 +1150,7 @@ export class CollectionDetailComponent {
         (busy && BUSY_GATED.has(descriptor.action ?? descriptor.id)) ||
         !this.extensions.evaluateRule(descriptor.enabledRule, this.ruleContext.context()),
       group: COLLECTION_ACTION_GROUPS[descriptor.id] ?? 'manage',
+      pressed: this.pressedOf(descriptor, this.ruleContext.context()),
     };
     switch (descriptor.action ?? descriptor.id) {
       case COLLECTION_ACTIONS.edit:
@@ -1108,9 +1195,21 @@ export class CollectionDetailComponent {
       if (id === COLLECTION_ACTIONS.details) {
         return [this.detailsEntry(this.entryFor(descriptor, false) ?? this.bareEntry(descriptor))];
       }
-      return id === COLLECTION_ACTIONS.openLocation && one ? [this.bareEntry(descriptor)] : [];
+      return id === COLLECTION_ACTIONS.openLocation && one
+        ? [{ ...this.bareEntry(descriptor), group: 'organise' }]
+        : [];
     });
   });
+
+  /** A customer's `pressedRule` as the entry's pressed state; undefined for an action that is no toggle. */
+  private pressedOf(
+    action: ExtensionActionDescriptor,
+    context: ExtensionRuleContext,
+  ): boolean | undefined {
+    return action.pressedRule === undefined
+      ? undefined
+      : this.extensions.evaluatePressed(action, context, false);
+  }
 
   private bareEntry(descriptor: ExtensionActionDescriptor): NxsToolbarAction {
     return {
@@ -1143,8 +1242,13 @@ export class CollectionDetailComponent {
    * for the action's id answers ahead of this page's own. Never called for a disabled entry.
    */
   runToolbarEntry(entry: NxsToolbarAction): void {
-    const descriptor = this.collectionActions().find((item) => item.id === entry.id);
-    if (descriptor) this.actionRegistry.execute(descriptor, this.ruleContext.context());
+    const own = this.collectionActions().find((item) => item.id === entry.id);
+    if (own) {
+      this.actionRegistry.execute(own, this.ruleContext.context());
+      return;
+    }
+    const file = this.headerFileActions().find((item) => item.id === entry.id);
+    if (file) this.actionRegistry.execute(file, this.headerContext());
   }
 
   /** What this page does for each of its own actions; a customer's handler for an id outranks it. */
@@ -1159,6 +1263,22 @@ export class CollectionDetailComponent {
       [COLLECTION_ACTIONS.export]: { execute: () => this.exportCollection() },
       [COLLECTION_ACTIONS.delete]: { execute: () => this.deleteCollection() },
       [COLLECTION_ACTIONS.openLocation]: { execute: () => this.openSelectedLocation() },
+      // The ticked files' own actions, from the `headerActions` slot Browse offers its rows. Add to
+      // collection, Download zip, Add to Clipboard and Compare name the bulk handlers through
+      // `action`, so they are not here.
+      // With several files ticked Copy link copies every file's address, one to a line, and Preview
+      // opens the first.
+      'app.headerActions.copyLink': { execute: () => this.copyLinks() },
+      'app.headerActions.preview': {
+        execute: () => {
+          const [first] = this.selectedMembers();
+          if (first) this.documentActions.preview(first);
+        },
+      },
+      'app.headerActions.download': {
+        execute: () => this.withOneMember((doc) => this.downloadMember(doc)),
+      },
+      'app.headerActions.export': { execute: () => this.exportSelected() },
     });
     this.destroyRef.onDestroy(() => registration.unregister());
   }
@@ -1460,27 +1580,67 @@ export class CollectionDetailComponent {
     window.dispatchEvent(new Event('clipboard-changed'));
   }
 
+  /** Runs `action` on the ticked file, when exactly one is ticked. */
+  private withOneMember(action: (doc: NuxeoDocument) => void): void {
+    const [only] = this.selectedMembers();
+    if (this.selectedMembers().length === 1 && only) action(only);
+  }
+
+  private copyLinks(): void {
+    const links = this.selectedMembers().map((doc) => this.documentActions.documentLink(doc));
+    if (links.length > 0 && this.documentActions.copyText(links.join('\n'))) {
+      this.toast.show(this.translate.instant('browse.header-actions.link-copied'));
+    } else {
+      this.toast.error(this.translate.instant('browse.header-actions.link-copy-failed'));
+    }
+  }
+
+  private downloadMember(doc: NuxeoDocument): void {
+    this.documentActions
+      .download(doc)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (err: unknown) =>
+          this.toast.error(
+            this.translate.instant(
+              isPermissionDeniedError(err)
+                ? PERMISSION_DENIED_KEY
+                : 'browse.message.download-failed',
+            ),
+          ),
+      });
+  }
+
+  /** Export on the ticked files: the one file's own dialog, or the several as a set. */
+  private exportSelected(): void {
+    const targets = this.selection
+      .targets()
+      .map((target) => ({ uid: target.id, title: target.name }));
+    if (targets.length === 0) return;
+    const [only] = this.selectedMembers();
+    this.exports.open(
+      {
+        targets,
+        // Thumbnail and PDF are renditions of one file, not of a folder or of several.
+        renditions: targets.length === 1 && !!only && !isFolderishDocument(only),
+      },
+      (message) => this.toast.show(message),
+    );
+  }
+
   exportCollection(): void {
     const title = this.collection()?.title ?? 'collection';
-    this.dialog.open(ExportDialogComponent, {
-      data: {
-        documentUid: this.collectionUid,
-        documentTitle: title,
-        exportFn: (type: ExportType, uid: string): Observable<Blob> => {
-          switch (type) {
-            case 'thumbnail':
-              return this.detailService.fetchThumbnail(uid);
-            case 'pdf':
-              return this.detailService.fetchPdfRendition(uid);
-            case 'zip':
-              return this.collectionService.bulkDownload(uid, `${title}.zip`);
-            case 'xml':
-              return this.detailService.exportXml(uid);
-          }
-        },
-      } satisfies ExportDialogData,
-      width: '440px',
-    });
+    const uid = this.collectionUid;
+    this.exports.open(
+      {
+        targets: [{ uid, title }],
+        // A collection has no thumbnail or PDF of its own, as a folder has none.
+        renditions: false,
+        // Its ZIP holds the files it refers to.
+        zip: () => this.collectionService.bulkDownload(uid, `${title}.zip`),
+      },
+      (message) => this.toast.show(message),
+    );
   }
 
   shareCollection(): void {

@@ -219,12 +219,12 @@ describe('BrowseComponent — header actions from a manifest', () => {
     { id: 'addToClipboard', overflow: true, group: 'organise', pressed: undefined },
     { id: 'move', overflow: true, group: 'organise', pressed: undefined },
     { id: 'copy', overflow: true, group: 'organise', pressed: undefined },
+    { id: 'export', overflow: true, group: 'organise', pressed: undefined },
     { id: 'delete', overflow: true, group: 'organise', pressed: undefined },
     { id: 'information', overflow: true, group: 'manage', pressed: undefined },
     { id: 'manageVersions', overflow: true, group: 'manage', pressed: undefined },
     { id: 'permissions', overflow: true, group: 'manage', pressed: undefined },
     { id: 'share', overflow: true, group: 'manage', pressed: undefined },
-    { id: 'export', overflow: true, group: 'manage', pressed: undefined },
     { id: 'subscribe', overflow: true, group: 'manage', pressed: false },
   ];
 
@@ -273,7 +273,7 @@ describe('BrowseComponent — header actions from a manifest', () => {
   it('moves the menu’s divider when a manifest puts Delete in the manage group', async () => {
     await render([{ overrides: { 'app.headerActions.delete': { group: 'manage' } } }]);
     expect(entry('delete')?.group).toBe('manage');
-    expect(dividersAfter(true)).toEqual(['download', 'lock', 'copy']);
+    expect(dividersAfter(true)).toEqual(['download', 'lock', 'export']);
   });
 
   it('drops the row’s divider when a slots entry puts Show details in the target group', async () => {

@@ -1,19 +1,37 @@
-<h2 mat-dialog-title>{{ 'shared-ui.export-dialog.export' | translate }}</h2>
+<h2 mat-dialog-title>{{ title() }}</h2>
 
 <mat-dialog-content>
-  @for (option of options; track option.type) {
-    <button class="export-option" [disabled]="exporting()" (click)="onExport(option.type)">
-      <mat-icon class="export-option-icon" [svgIcon]="option.icon" />
-      <span class="export-option-label">{{ option | descriptorLabel }}</span>
-      @if (exporting() === option.type) {
-        <mat-spinner diameter="18" class="export-spinner" />
-      }
-    </button>
-  }
+  <!-- The guide's supporting text: 14px, the secondary colour, above the formats. -->
+  <p class="export-intro">{{ 'shared-ui.export-dialog.choose-formats' | translate }}</p>
+  <div
+    class="export-options"
+    role="group"
+    [attr.aria-label]="title()"
+    [attr.aria-busy]="exporting()"
+  >
+    @for (option of options(); track option.type) {
+      <div class="export-option" [class.export-option--disabled]="option.disabled">
+        <mat-checkbox
+          [checked]="chosen().has(option.type)"
+          [disabled]="option.disabled || exporting()"
+          [aria-describedby]="'export-hint-' + option.type"
+          (change)="toggle(option.type, $event.checked)"
+        >
+          {{ option.label }}
+        </mat-checkbox>
+        <span class="export-hint" [id]="'export-hint-' + option.type">{{ option.hint }}</span>
+      </div>
+    }
+  </div>
+  <lib-field-error [message]="error()" />
 </mat-dialog-content>
 
-<mat-dialog-actions>
-  <button mat-stroked-button mat-dialog-close [disabled]="!!exporting()">
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close [disabled]="exporting()">
     {{ 'shared-ui.export-dialog.cancel' | translate }}
+  </button>
+  <!-- Never disabled, so a person is told what is missing rather than left to guess (the guide). -->
+  <button mat-flat-button type="button" [attr.aria-busy]="exporting()" (click)="onExport()">
+    {{ 'shared-ui.export-dialog.export' | translate }}
   </button>
 </mat-dialog-actions>
