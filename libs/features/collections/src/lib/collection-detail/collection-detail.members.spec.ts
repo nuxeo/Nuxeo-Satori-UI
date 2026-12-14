@@ -1,3 +1,4 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import {
   EXTENSION_SLOTS,
   PACKAGED_COLLECTION_ACTIONS,
@@ -699,6 +700,33 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       (one('[data-action-id="app.headerActions.addToCollection"]') as HTMLButtonElement).click();
 
       expect(bulkRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('copies every ticked file’s link, one to a line, on Copy link with several ticked', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+
+      (one('[data-action-id="app.headerActions.copyLink"]') as HTMLButtonElement).click();
+
+      const text = copy.mock.calls[0][0];
+      expect(text.split('\n')).toHaveLength(2);
+      expect(text).toContain('/doc/m-1');
+      expect(text).toContain('/doc/m-2');
+    });
+
+    it('previews the first ticked file on Preview with several ticked', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
+      navigate.mockClear();
+
+      (one('[data-action-id="app.headerActions.preview"]') as HTMLButtonElement).click();
+
+      expect(navigate).toHaveBeenCalledWith('/doc/m-1');
     });
 
     it('opens the Export dialog for the one file, with its renditions, on Export', async () => {
