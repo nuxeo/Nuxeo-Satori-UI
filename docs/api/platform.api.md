@@ -1351,6 +1351,13 @@ class NxsDocumentListComponent {
     protected readonly selectionMessage: import("@angular/core").Signal<{
     key: string;
     params: {
+    count?: undefined;
+    pages?: undefined;
+    page?: undefined;
+    };
+    } | {
+    key: string;
+    params: {
     count: number;
     pages: number;
     page?: undefined;

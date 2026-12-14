@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { NuxeoDocument, NuxeoDocumentList } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { SELECT_ALL_PAGES_MAX, allIdsOf } from './all-ids';
+import { SELECT_ALL_PAGES_MAX, allDocumentsOf } from './all-documents';
 
 const page = (ids: string[], next: boolean): NuxeoDocumentList =>
   ({
@@ -15,11 +15,13 @@ const page = (ids: string[], next: boolean): NuxeoDocumentList =>
     isNextPageAvailable: next,
   }) as NuxeoDocumentList;
 
-describe('allIdsOf', () => {
-  it('gives the ids of a list that fits one page', async () => {
+const uids = (docs: readonly NuxeoDocument[]): string[] => docs.map((doc) => doc.uid);
+
+describe('allDocumentsOf', () => {
+  it('gives the documents of a list that fits one page', async () => {
     const fetchPage = vi.fn((): Observable<NuxeoDocumentList> => of(page(['a', 'b'], false)));
 
-    expect(await firstValueFrom(allIdsOf(fetchPage))).toEqual(['a', 'b']);
+    expect(uids(await firstValueFrom(allDocumentsOf(fetchPage)))).toEqual(['a', 'b']);
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(fetchPage).toHaveBeenCalledWith(1000, 0);
   });
@@ -29,7 +31,7 @@ describe('allIdsOf', () => {
       of(page([`p${index}-1`, `p${index}-2`], index < 2)),
     );
 
-    expect(await firstValueFrom(allIdsOf(fetchPage))).toEqual([
+    expect(uids(await firstValueFrom(allDocumentsOf(fetchPage)))).toEqual([
       'p0-1',
       'p0-2',
       'p1-1',
@@ -43,7 +45,7 @@ describe('allIdsOf', () => {
   it('fails rather than select only part of a list longer than the limit', async () => {
     const fetchPage = vi.fn(() => of(page(['x'], true)));
 
-    await expect(firstValueFrom(allIdsOf(fetchPage))).rejects.toMatchObject({
+    await expect(firstValueFrom(allDocumentsOf(fetchPage))).rejects.toMatchObject({
       name: 'SelectAllLimitError',
     });
     expect(fetchPage).toHaveBeenCalledTimes(SELECT_ALL_PAGES_MAX);

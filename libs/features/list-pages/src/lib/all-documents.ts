@@ -8,23 +8,14 @@ export const SELECT_ALL_LIMIT = 1000;
 export const SELECT_ALL_PAGES_MAX = 20;
 
 /**
- * The ids of every item of a list that is read a page at a time, for "Select all items". A list
- * longer than `SELECT_ALL_PAGES_MAX` pages fails the request rather than select only a part of it.
- *
- * `remember` gets the documents of each page as it is read, so a page that acts on the selection
- * knows every document it holds, not only the ones on screen.
+ * Every document of a list that is read a page at a time, for "Select all items". A list longer than
+ * `SELECT_ALL_PAGES_MAX` pages fails the request rather than select only a part of it.
  */
-export function allIdsOf(
+export function allDocumentsOf(
   fetchPage: (pageSize: number, pageIndex: number) => Observable<NuxeoDocumentList>,
-  remember?: (documents: readonly NuxeoDocument[]) => void,
-): Observable<readonly string[]> {
+): Observable<readonly NuxeoDocument[]> {
   const read = (pageIndex: number) =>
-    fetchPage(SELECT_ALL_LIMIT, pageIndex).pipe(
-      map((list) => {
-        remember?.(list.entries);
-        return { list, pageIndex };
-      }),
-    );
+    fetchPage(SELECT_ALL_LIMIT, pageIndex).pipe(map((list) => ({ list, pageIndex })));
   return read(0).pipe(
     expand(({ list, pageIndex }) => {
       if (list.isNextPageAvailable !== true) return EMPTY;
@@ -37,6 +28,6 @@ export function allIdsOf(
       }
       return read(pageIndex + 1);
     }),
-    reduce((ids, { list }) => [...ids, ...list.entries.map((doc) => doc.uid)], [] as string[]),
+    reduce((documents, { list }) => [...documents, ...list.entries], [] as NuxeoDocument[]),
   );
 }

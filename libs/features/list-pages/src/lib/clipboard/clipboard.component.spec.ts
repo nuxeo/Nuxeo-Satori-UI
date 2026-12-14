@@ -1,4 +1,3 @@
-import { Clipboard } from '@angular/cdk/clipboard';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -8,9 +7,10 @@ import {
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
-import { firstValueFrom, of, throwError, type Observable } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -29,8 +29,9 @@ import {
   type ClipboardDoc,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import { PageHeaderService } from '@nuxeo/satori-platform/ui';
+import { DocumentActionsService, PageHeaderService } from '@nuxeo/satori-platform/ui';
 
+import { ListPageComponent } from '../list-page/list-page.component';
 import { ClipboardComponent } from './clipboard.component';
 
 /**
@@ -124,6 +125,9 @@ describe('ClipboardComponent', () => {
   }
 
   const page = (): ClipboardComponent => fixture.componentInstance.page;
+  const host = (): ListPageComponent =>
+    fixture.debugElement.query(By.directive(ListPageComponent))
+      .componentInstance as ListPageComponent;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -149,7 +153,7 @@ describe('ClipboardComponent', () => {
         { provide: MatDialog, useValue: { open: (...args: unknown[]) => dialogOpen(...args) } },
       ],
     })
-      .overrideComponent(ClipboardComponent, {
+      .overrideComponent(ListPageComponent, {
         add: { providers: [{ provide: NxsToastService, useValue: toast }] },
       })
       .compileComponents();
@@ -162,7 +166,7 @@ describe('ClipboardComponent', () => {
       await render([entry('a', 'Alpha.pdf'), entry('b', 'Beta.pdf')]);
 
       expect(getByIds).toHaveBeenCalledWith(['a', 'b']);
-      expect(rows().length).toBe(2);
+      expect(rows()).toHaveLength(2);
       expect(one('nxs-pager')?.textContent).toContain('Showing 1–2 of 2');
       expect(one('lib-page-intro')?.textContent).toContain(
         'Documents queued to copy or move together.',
@@ -172,62 +176,73 @@ describe('ClipboardComponent', () => {
     it('says the clipboard is empty when it holds nothing', async () => {
       await render([]);
 
-      expect(rows().length).toBe(0);
+      expect(rows()).toHaveLength(0);
       expect(one('nxs-document-list')?.textContent).toContain('The Clipboard is empty.');
     });
 
     it('says so when the documents could not be read, and reads them again on Retry', async () => {
       await render([entry('a', 'Alpha.pdf')]);
       getByIds.mockReturnValueOnce(throwError(() => ({ status: 500 })));
-      page().reload();
+      host().reload();
       await settle();
       expect(one('nxs-document-list')?.textContent).toContain('The list could not be loaded.');
 
       (one('nxs-document-list button.retry, nxs-error-state button') as HTMLButtonElement).click();
       await settle();
 
-      expect(rows().length).toBe(1);
+      expect(rows()).toHaveLength(1);
     });
 
-    it('reads a page at a time, and every id for "Select all items"', async () => {
+    it('reads a page at a time, and every document for "Select all items"', async () => {
       await render([entry('a', 'A'), entry('b', 'B'), entry('c', 'C')]);
-      const internals = page() as unknown as {
-        read(
-          size: number,
-          index: number,
-        ): Observable<{ totalSize: number; isNextPageAvailable: boolean }>;
-        allIds(): Observable<readonly string[]>;
-      };
+      const { source } = page().config;
 
-      const first = await firstValueFrom(internals.read(2, 0));
-      const second = await firstValueFrom(internals.read(2, 1));
+      const first = await firstValueFrom(source.load(2, 0));
+      const second = await firstValueFrom(source.load(2, 1));
 
       expect(getByIds).toHaveBeenCalledWith(['a', 'b']);
-      expect(first).toMatchObject({ totalSize: 3, isNextPageAvailable: true });
+      expect(first).toMatchObject({ totalSize: 3, hasNextPage: true });
       expect(getByIds).toHaveBeenCalledWith(['c']);
-      expect(second).toMatchObject({ totalSize: 3, isNextPageAvailable: false });
-      expect(await firstValueFrom(internals.allIds())).toEqual(['a', 'b', 'c']);
+      expect(second).toMatchObject({ totalSize: 3, hasNextPage: false });
+      const everyDocument = await firstValueFrom(source.allDocuments?.() ?? of([]));
+      expect(everyDocument.map((d) => d.uid)).toEqual(['a', 'b', 'c']);
     });
 
     it('opens a document on its own page', async () => {
       await render([entry('a', 'Alpha.pdf')]);
 
-      (page() as unknown as { onRowClick(d: NuxeoDocument): void }).onRowClick(
+      (host() as unknown as { onRowClick(d: NuxeoDocument): void }).onRowClick(
         doc('a', 'Alpha.pdf'),
       );
 
       expect(navigate).toHaveBeenCalledWith('/doc/a');
     });
 
+    it('stops offering actions on a document taken off the clipboard elsewhere', async () => {
+      await render([entry('a', 'Alpha.pdf'), entry('b', 'Beta.pdf')]);
+      tick(0);
+      await settle();
+      expect(barIds()).toContain('list-pages.removeFromClipboard');
+
+      // "a" is taken off from the drawer while it is ticked here.
+      store([entry('b', 'Beta.pdf')]);
+      window.dispatchEvent(new Event('clipboard-changed'));
+      await settle();
+
+      expect(TestBed.inject(SelectionService).selectedCount()).toBe(0);
+      expect(barIds()).toEqual([]);
+      expect(rows()).toHaveLength(1);
+    });
+
     it('reads the list again when the clipboard changes elsewhere', async () => {
       await render([entry('a', 'Alpha.pdf')]);
-      expect(rows().length).toBe(1);
+      expect(rows()).toHaveLength(1);
 
       store([entry('a', 'Alpha.pdf'), entry('b', 'Beta.pdf')]);
       window.dispatchEvent(new Event('clipboard-changed'));
       await settle();
 
-      expect(rows().length).toBe(2);
+      expect(rows()).toHaveLength(2);
     });
   });
 
@@ -242,7 +257,7 @@ describe('ClipboardComponent', () => {
         'app.headerActions.addToCollection',
         'app.headerActions.preview',
       ]);
-      expect(all('.header-actions .header-divider').length).toBe(1);
+      expect(all('.header-actions .header-divider')).toHaveLength(1);
     });
 
     it('does not offer Add to Clipboard, since they are on it already', async () => {
@@ -290,14 +305,9 @@ describe('ClipboardComponent', () => {
       tick(0);
       await settle();
       const download = vi.fn(() => throwError(() => ({ status: 403 })));
-      vi.spyOn(
-        (
-          page() as unknown as {
-            documentActions: { download: (doc: NuxeoDocument) => Observable<void> };
-          }
-        ).documentActions,
-        'download',
-      ).mockImplementation(download as never);
+      vi.spyOn(TestBed.inject(DocumentActionsService), 'download').mockImplementation(
+        download as never,
+      );
 
       expect(await moreEntries()).toContain('app.headerActions.download');
       (
@@ -308,22 +318,6 @@ describe('ClipboardComponent', () => {
       await settle();
 
       expect(download).toHaveBeenCalledWith(expect.objectContaining({ uid: 'a' }));
-      expect(toast.error).toHaveBeenCalled();
-    });
-
-    it('copies the links the page keeps when asked, one to a line', async () => {
-      await render([entry('a', 'Alpha.pdf'), entry('b', 'Beta.pdf')]);
-      tick(0);
-      tick(1);
-      await settle();
-      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
-
-      // Copy link is not on this page's bar: its handler is still the page's, for a customer's entry.
-      (page() as unknown as { copyLinks(): void }).copyLinks();
-      expect(copy.mock.calls[0][0].split('\n')).toHaveLength(2);
-
-      copy.mockReturnValue(false);
-      (page() as unknown as { copyLinks(): void }).copyLinks();
       expect(toast.error).toHaveBeenCalled();
     });
   });
@@ -338,7 +332,7 @@ describe('ClipboardComponent', () => {
       await settle();
 
       expect(stored()).toEqual(['a', 'c']);
-      expect(rows().length).toBe(2);
+      expect(rows()).toHaveLength(2);
       expect(TestBed.inject(SelectionService).selectedCount()).toBe(0);
       const [message, options] = toast.show.mock.calls[0];
       expect(message).toBe('Removed “Beta.pdf” from the clipboard.');
@@ -347,7 +341,7 @@ describe('ClipboardComponent', () => {
       await settle();
       // Back where it was.
       expect(stored()).toEqual(['a', 'b', 'c']);
-      expect(rows().length).toBe(3);
+      expect(rows()).toHaveLength(3);
     });
 
     it('counts the documents when several come off, and Undo skips any added again since', async () => {
@@ -368,15 +362,6 @@ describe('ClipboardComponent', () => {
       options.action.run();
       await settle();
       expect(stored()).toEqual(['a', 'b', 'c']);
-    });
-
-    it('does nothing when nothing is ticked', async () => {
-      await render([entry('a', 'Alpha.pdf')]);
-
-      (page() as unknown as { removeFromClipboard(): void }).removeFromClipboard();
-
-      expect(stored()).toEqual(['a']);
-      expect(toast.show).not.toHaveBeenCalled();
     });
   });
 

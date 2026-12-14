@@ -94,6 +94,14 @@
       "sTotal": 567,
       "sCovered": 363
     },
+    "list-pages": {
+      "lines": 96.68,
+      "statements": 96.68,
+      "branches": 77.23,
+      "functions": 97.73,
+      "sTotal": 271,
+      "sCovered": 262
+    },
     "nuxeo-client": {
       "lines": 87.48,
       "statements": 87.48,

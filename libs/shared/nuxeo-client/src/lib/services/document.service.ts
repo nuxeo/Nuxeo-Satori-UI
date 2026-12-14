@@ -41,7 +41,7 @@ export class DocumentService {
    */
   getByIds(ids: readonly string[]): Observable<NuxeoDocument[]> {
     if (ids.length === 0) return of([]);
-    const quoted = ids.map((id) => `'${id.replace(/'/g, "''")}'`).join(', ');
+    const quoted = ids.map((id) => `'${id.replaceAll("'", "''")}'`).join(', ');
     return this.api
       .nxqlSearch(`SELECT * FROM Document WHERE ecm:uuid IN (${quoted})`, ids.length, {
         properties: 'dublincore,file',
