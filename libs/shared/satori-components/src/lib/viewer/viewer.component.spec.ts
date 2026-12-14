@@ -1,4 +1,5 @@
 import {
+  ApplicationRef,
   ChangeDetectionStrategy,
   Component,
   provideZonelessChangeDetection,
@@ -9,11 +10,16 @@ import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 
 import { NxsViewerPageThumbnailDirective } from '../viewer-pages/viewer-page-thumbnail.directive';
-import { NXS_VIEWER_NOTE_MS, NxsViewerComponent } from './viewer.component';
+import {
+  NXS_VIEWER_NOTE_ACTION_MS,
+  NXS_VIEWER_NOTE_MS,
+  NxsViewerComponent,
+} from './viewer.component';
 import {
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,
+  type NxsViewerNoteAction,
 } from './viewer-slots.directive';
 
 @Component({
@@ -57,6 +63,9 @@ import {
             </button>
             <button class="fullscreen" (click)="bar.toggleFullscreen()">Full screen</button>
             <button class="note" (click)="bar.note('Link copied')">Copy link</button>
+            <button class="note-undo" (click)="bar.note('Added “a.pdf” to the clipboard.', undo)">
+              Add to Clipboard
+            </button>
             <button class="close" (click)="bar.close()">Close preview</button>
           </div>
         </ng-template>
@@ -103,6 +112,13 @@ class HostComponent {
   readonly fileKey = signal<string | null>(null);
   /** The pages the stage has drawn; all of them when `null`. */
   readonly drawn = signal<number[] | null>(null);
+  /** What a note's Undo runs: here, only counted, and where focus was when it ran. */
+  readonly undoRuns: (Element | null)[] = [];
+  readonly undo: NxsViewerNoteAction = {
+    label: 'Undo',
+    accessibleName: 'Undo adding “a.pdf” to the clipboard',
+    run: () => this.undoRuns.push(document.activeElement),
+  };
   closes = 0;
   lastClosed: number | string | null | undefined;
 
@@ -614,6 +630,144 @@ describe('NxsViewerComponent', () => {
     q('.note')?.click();
     await render();
     expect(q('[role="status"]')?.textContent?.trim()).toBe('Link copied');
+    vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
+    await render();
+    expect(q('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
+  it('lets focus move from control to control when a render runs while focus moves', async () => {
+    // With zone.js a control's blur listener (a tooltip's) runs change detection during the move,
+    // while the document's active element is momentarily <body>: that is not focus lost.
+    const appRef = TestBed.inject(ApplicationRef);
+    const previous = q<HTMLButtonElement>('.props') as HTMLButtonElement;
+    const next = q<HTMLButtonElement>('.fullscreen') as HTMLButtonElement;
+    previous.focus();
+    const focusSpy = vi.spyOn(screen(), 'focus');
+    const tick = () => appRef.tick();
+    previous.addEventListener('focusout', tick);
+    try {
+      next.focus();
+    } finally {
+      previous.removeEventListener('focusout', tick);
+    }
+    await render();
+    // Load-bearing: the viewer took no focus during the move. A browser's Tab stops where the
+    // viewer puts focus, so taking it there kept Tab on the screen and its first control (jsdom
+    // finishes the move whatever happens, so the final element alone would not show it).
+    expect(focusSpy).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(next);
+  });
+
+  it('brings focus back to the screen when an overlay over it closes with focus in it', async () => {
+    // A menu item or dialog in the overlay container, outside the viewer: once it is gone, focus
+    // falls to <body>, and the keys must reach the viewer again.
+    const item = document.createElement('button');
+    document.body.append(item);
+    item.focus();
+    item.remove();
+    await render();
+    expect(document.activeElement).toBe(screen());
+  });
+
+  describe('a note with an action', () => {
+    const undoButton = () => q<HTMLButtonElement>('.nxs-viewer__note-action');
+    const noteText = () => q('[role="status"]')?.textContent?.trim();
+
+    it('shows the action as a button named for what it undoes, outside the live region', async () => {
+      q('.note-undo')?.click();
+      await render();
+      expect(noteText()).toBe('Added “a.pdf” to the clipboard.');
+      expect(undoButton()?.textContent?.trim()).toBe('Undo');
+      expect(undoButton()?.getAttribute('aria-label')).toBe('Undo adding “a.pdf” to the clipboard');
+      expect(undoButton()?.type).toBe('button');
+      // The status region says the note once; the button is not read into it.
+      expect(q('[role="status"] button')).toBeNull();
+      expect(q('[role="status"]')?.getAttribute('aria-live')).toBeNull();
+      // Inside the dialog, so Tab reaches it while the focus trap holds.
+      expect(screen().contains(undoButton())).toBe(true);
+    });
+
+    it('stays up for the Undo snackbar’s 8 seconds, not 3.2', async () => {
+      vi.useFakeTimers();
+      q('.note-undo')?.click();
+      await render();
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
+      await render();
+      expect(undoButton()).not.toBeNull();
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_ACTION_MS - NXS_VIEWER_NOTE_MS);
+      await render();
+      expect(noteText()).toBe('');
+      expect(undoButton()).toBeNull();
+    });
+
+    it('stays up while it has focus or the pointer, then gets its full time again', async () => {
+      vi.useFakeTimers();
+      q('.note-undo')?.click();
+      await render();
+      const box = q('.nxs-viewer__note') as HTMLElement;
+      undoButton()?.focus();
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_ACTION_MS * 3);
+      await render();
+      expect(undoButton()).not.toBeNull();
+      box.dispatchEvent(new MouseEvent('mouseleave'));
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_ACTION_MS * 3);
+      await render();
+      // Focus still holds it after the pointer has left.
+      expect(undoButton()).not.toBeNull();
+      screen().focus();
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_ACTION_MS - 1);
+      await render();
+      expect(undoButton()).not.toBeNull();
+      vi.advanceTimersByTime(1);
+      await render();
+      expect(undoButton()).toBeNull();
+    });
+
+    it('closes the note, puts focus back in the viewer, then runs the action once', async () => {
+      q('.note-undo')?.click();
+      await render();
+      undoButton()?.focus();
+      undoButton()?.click();
+      await render();
+      expect(host.undoRuns).toEqual([screen()]);
+      expect(undoButton()).toBeNull();
+      expect(noteText()).toBe('');
+      expect(document.activeElement).toBe(screen());
+    });
+
+    it('a plain note after it drops the action and keeps 3.2 seconds', async () => {
+      vi.useFakeTimers();
+      q('.note-undo')?.click();
+      await render();
+      q('.note')?.click();
+      await render();
+      expect(undoButton()).toBeNull();
+      vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
+      await render();
+      expect(noteText()).toBe('');
+    });
+
+    it('is dropped with the note when the file changes', async () => {
+      q('.note-undo')?.click();
+      await render();
+      q('.next')?.click();
+      await render();
+      expect(undoButton()).toBeNull();
+      expect(host.undoRuns).toEqual([]);
+    });
+  });
+
+  it('keeps a plain note up under the pointer, then gives it its 3.2 seconds again', async () => {
+    vi.useFakeTimers();
+    q('.note')?.click();
+    await render();
+    const box = q('.nxs-viewer__note') as HTMLElement;
+    box.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS * 2);
+    await render();
+    expect(q('[role="status"]')?.textContent?.trim()).toBe('Link copied');
+    box.dispatchEvent(new MouseEvent('mouseleave'));
     vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
     await render();
     expect(q('[role="status"]')?.textContent?.trim()).toBe('');

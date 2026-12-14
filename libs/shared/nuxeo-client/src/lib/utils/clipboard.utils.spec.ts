@@ -7,6 +7,7 @@ import {
   clipboardAddedMessageKey,
   CLIPBOARD_STORAGE_KEY,
   readClipboardDocs,
+  removeClipboardDoc,
   writeClipboardDocs,
   type ClipboardDoc,
 } from './clipboard.utils';
@@ -155,5 +156,66 @@ describe('addClipboardDocs', () => {
     expect(clipboardAddedMessageKey(1)).toBe('common.count.added-to-clipboard-one');
     expect(clipboardAddedMessageKey(3)).toBe('common.count.added-to-clipboard-many');
     expect(clipboardAddedMessageKey(null)).toBe('app.message.failed-to-add-clipboard-items');
+  });
+});
+
+describe('removeClipboardDoc', () => {
+  afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+
+  it('removes exactly that entry, keeps the rest in order, and tells the clipboard views', () => {
+    localStorage.setItem(
+      CLIPBOARD_STORAGE_KEY,
+      JSON.stringify([
+        { uid: 'a', title: 'A' },
+        { uid: 'b', title: 'B', type: 'File' },
+        { uid: 'c', title: 'C' },
+      ]),
+    );
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    try {
+      expect(removeClipboardDoc('b')).toBe(true);
+    } finally {
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([
+      { uid: 'a', title: 'A' },
+      { uid: 'c', title: 'C' },
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes nothing, writes nothing and tells no view when the entry is not there', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    window.addEventListener('clipboard-changed', changed);
+    try {
+      expect(removeClipboardDoc('b')).toBe(false);
+      // Negative: no write and no change for an entry the clipboard does not hold.
+      expect(write).not.toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
+  });
+
+  it('says it could not remove the entry, and tells no view, when storage refuses the write', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'a', title: 'A' }]));
+    const changed = vi.fn();
+    window.addEventListener('clipboard-changed', changed);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    try {
+      expect(removeClipboardDoc('a')).toBeNull();
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      window.removeEventListener('clipboard-changed', changed);
+    }
+    expect(readClipboardDocs()).toEqual([{ uid: 'a', title: 'A' }]);
   });
 });

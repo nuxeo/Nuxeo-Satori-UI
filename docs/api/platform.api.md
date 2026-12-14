@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-248 exported symbol(s).
+250 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -231,6 +231,7 @@ const NXS_TASK_DETAIL_ID = "nxs.components.taskDetail";
 const NXS_TOAST_DURATION = 4000;
 const NXS_TRASH_LIST_ID = "nxs.components.trashList";
 const NXS_UNDO_TOAST_DURATION = 8000;
+const NXS_VIEWER_NOTE_ACTION_MS = 8000;
 const NXS_VIEWER_NOTE_MS = 3200;
 const NXS_VIEWER_READING_LINE = 0.35;
 const NXS_VIEWER_ZOOM_DEFAULT = 100;
@@ -3924,6 +3925,7 @@ class NxsViewerComponent {
     protected readonly thumbnailsOpen: import("@angular/core").WritableSignal<boolean>;
     protected readonly fullscreen: import("@angular/core").WritableSignal<boolean>;
     protected readonly noteText: import("@angular/core").WritableSignal<string>;
+    protected readonly noteAction: import("@angular/core").WritableSignal<NxsViewerNoteAction | null>;
     protected readonly canvasCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pages: import("@angular/core").Signal<number>;
@@ -3937,7 +3939,10 @@ class NxsViewerComponent {
     protected readonly propertiesContext: import("@angular/core").Signal<NxsViewerPropertiesContext>;
     constructor();
     goToPage(page: number): void;
-    note(text: string): void;
+    note(text: string, action?: NxsViewerNoteAction): void;
+    protected holdNote(by: 'focus' | 'pointer'): void;
+    protected releaseNote(by: 'focus' | 'pointer'): void;
+    protected runNoteAction(action: NxsViewerNoteAction): void;
     close(): void;
     protected measureCover(): void;
     protected setZoom(zoom: number): void;
@@ -3949,6 +3954,7 @@ class NxsViewerComponent {
     protected onDocumentKeydown(event: KeyboardEvent): void;
     protected onStageScroll(): void;
     protected trackPage(): void;
+    protected recordFocus(event: FocusEvent): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerComponent, "nxs-viewer", never, {
     "count": {
@@ -4105,6 +4111,12 @@ class NxsViewerLauncher {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+interface NxsViewerNoteAction {
+    readonly label: string;
+    readonly accessibleName?: string;
+    readonly run: () => void;
+    }
+}
 interface NxsViewerOpenRequest<T> {
     readonly visibleFiles: readonly T[];
     readonly file: T;
@@ -4225,7 +4237,7 @@ interface NxsViewerTitleBar {
     readonly toggleProperties: () => void;
     readonly toggleFullscreen: () => void;
     readonly close: () => void;
-    readonly note: (text: string) => void;
+    readonly note: (text: string, action?: NxsViewerNoteAction) => void;
     }
 }
 class NxsViewerTitleBarComponent {
@@ -4825,7 +4837,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-336 exported symbol(s).
+337 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -6416,6 +6428,7 @@ function readBlobDigest(doc: NuxeoDocument): string | null;
 function readClipboardDocs(): ClipboardDoc[];
 function readContentLakeIngestMarker(doc: NuxeoDocument): string | null;
 function readGroupsFromMe(me: unknown): string[];
+function removeClipboardDoc(uid: string): boolean | null;
 function renderNoteMarkdown(text: string): string;
 function renderTrustedHtml(sanitizer: DomSanitizer, html: string, config?: TrustedHtmlConfig): SafeHtml;
 function resolveAcePrincipal(value: unknown): string;

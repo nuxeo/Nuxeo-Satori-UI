@@ -871,6 +871,93 @@ describe('ViewerHostComponent', () => {
         expect(el().querySelector('[role="status"] i')).toBeNull();
       });
 
+      describe('Undo', () => {
+        const undo = () => el().querySelector<HTMLButtonElement>('.nxs-viewer__note-action');
+
+        it('offers Undo after an add, named for the file, and Undo takes off only that file', async () => {
+          register();
+          // Another file the user put on the clipboard earlier: Undo must leave it there.
+          localStorage.setItem(
+            CLIPBOARD_STORAGE_KEY,
+            JSON.stringify([{ uid: 'x', title: 'x.pdf', type: 'File' }]),
+          );
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          await choose('app.headerActions.addToClipboard');
+          expect(stored()).toEqual([
+            { uid: 'x', title: 'x.pdf', type: 'File' },
+            { uid: 'a', title: 'a.pdf', type: 'File' },
+          ]);
+          expect(undo()?.textContent?.trim()).toBe('Undo');
+          expect(undo()?.getAttribute('aria-label')).toBe('Undo adding “a.pdf” to the clipboard');
+
+          const changed = vi.fn();
+          window.addEventListener('clipboard-changed', changed);
+          try {
+            undo()?.click();
+            await settle();
+          } finally {
+            window.removeEventListener('clipboard-changed', changed);
+          }
+          // Load-bearing: only a is removed, x stays, and the Clipboard drawer is told.
+          expect(stored()).toEqual([{ uid: 'x', title: 'x.pdf', type: 'File' }]);
+          expect(changed).toHaveBeenCalledTimes(1);
+          expect(note()).toBe('Removed “a.pdf” from the clipboard.');
+          expect(undo()).toBeNull();
+          // Focus is back inside the viewer, not lost to the page behind.
+          expect(el().querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(
+            true,
+          );
+        });
+
+        it('offers no Undo when the file was on the clipboard already', async () => {
+          register();
+          localStorage.setItem(
+            CLIPBOARD_STORAGE_KEY,
+            JSON.stringify([{ uid: 'a', title: 'a.pdf', type: 'File' }]),
+          );
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          await choose('app.headerActions.addToClipboard');
+          expect(note()).toBe('“a.pdf” is already on the clipboard.');
+          // Negative: Undo here would take away what the user had put there before.
+          expect(undo()).toBeNull();
+        });
+
+        it('offers no Undo when storage refused the add', async () => {
+          register();
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          });
+          try {
+            await choose('app.headerActions.addToClipboard');
+          } finally {
+            vi.mocked(Storage.prototype.setItem).mockRestore();
+          }
+          expect(undo()).toBeNull();
+        });
+
+        it('says so when storage refuses the removal, and claims nothing removed', async () => {
+          register();
+          detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+          await open([file('a')]);
+          await choose('app.headerActions.addToClipboard');
+          vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          });
+          try {
+            undo()?.click();
+            await settle();
+          } finally {
+            vi.mocked(Storage.prototype.setItem).mockRestore();
+          }
+          expect(note()).toBe('“a.pdf” could not be removed from the clipboard.');
+          expect(stored()).toEqual([{ uid: 'a', title: 'a.pdf', type: 'File' }]);
+        });
+      });
+
       it('says the file is in the clipboard already, and adds it no second time', async () => {
         register();
         localStorage.setItem(

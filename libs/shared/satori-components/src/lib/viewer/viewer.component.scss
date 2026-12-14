@@ -128,6 +128,9 @@
   inset-block-end: 96px;
   inset-inline: 0;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   inline-size: fit-content;
   max-inline-size: calc(100% - 32px);
   box-sizing: border-box;
@@ -140,7 +143,7 @@
 
   // Empty, the live region stays in the accessibility tree, only out of sight, so that a screen
   // reader announces the first note. `display: none` would let it appear already filled.
-  &:empty {
+  &:not(.nxs-viewer__note--shown) {
     inline-size: 1px;
     block-size: 1px;
     padding: 0;
@@ -148,6 +151,30 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+
+  // With a button, the UX guide's snackbar (11fd426, Components, "Snackbar"), as `nxs-toast`'s
+  // plain form draws it: padding 6px 8px 6px 16px and an 8px gap, the text on the guide's 14px/20px
+  // body line, so the box is 6 + 40 (the Undo text button) + 6 = 52px tall.
+  &:has(.nxs-viewer__note-action) {
+    padding-block: 6px;
+    padding-inline-end: 8px;
+    line-height: 20px;
+  }
+}
+
+// Under the note's own class: the app's `html[data-app-theme] .mat-typography p` (0,2,2) gives a
+// paragraph a 0.75em bottom margin, which a lone class (0,2,0 with its scope attribute) loses to,
+// and which lifted the text 5px off the button's centre line.
+.nxs-viewer__note .nxs-viewer__note-text {
+  margin: 0;
+}
+
+// The snackbar's action colour, as Material's `matSnackBarAction` takes it for `nxs-toast`:
+// inverse primary, which reads on the inverse surface the note is drawn on.
+.nxs-viewer__note-action {
+  flex-shrink: 0;
+  --mat-button-text-label-text-color: var(--mat-sys-inverse-primary);
+  --mat-button-text-state-layer-color: var(--mat-sys-inverse-primary);
 }
 
 // Below 900px the Properties panel lies over the page instead of narrowing it.

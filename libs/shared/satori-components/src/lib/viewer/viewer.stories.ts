@@ -30,11 +30,26 @@ const titleBar = `
       <button type="button" [matMenuTriggerFor]="more">More actions</button>
       <mat-menu #more="matMenu">
         <button mat-menu-item type="button" (click)="bar.note('Link copied')">Copy link</button>
+        <button
+          mat-menu-item
+          type="button"
+          (click)="bar.note('Added “' + files[bar.index] + '” to the clipboard.', {
+            label: 'Undo',
+            accessibleName: 'Undo adding “' + files[bar.index] + '” to the clipboard',
+            run: undoAdd(bar, files[bar.index])
+          })"
+        >
+          Add to Clipboard
+        </button>
         <button mat-menu-item type="button">Download</button>
       </mat-menu>
       <button type="button" (click)="bar.close()">Close preview</button>
     </div>
   </ng-template>`;
+
+/** What the stories' Undo runs: the host's own removal, said in a note of its own. */
+const undoAdd = (bar: { note: (text: string) => void }, name: string) => () =>
+  bar.note(`Removed “${name}” from the clipboard.`);
 
 const pagedStage = `
   <ng-template nxsViewerStage let-stage>
@@ -88,6 +103,7 @@ const meta: Meta<NxsViewerComponent> = {
       ...args,
       files,
       pageNumbers: Array.from({ length: Number(args.pageCount ?? 1) }, (_, at) => at + 1),
+      undoAdd,
     },
     template: `
       <nxs-viewer
@@ -174,7 +190,7 @@ export const Document: Story = {
 export const Picture: Story = {
   args: { index: 1, paged: false, zoomable: true, pageCount: 1 },
   render: (args) => ({
-    props: { ...args, files },
+    props: { ...args, files, undoAdd },
     template: `
       <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [zoomable]="zoomable" [label]="files[index]" (closed)="closed()">
         ${titleBar}
@@ -229,7 +245,7 @@ export const Picture: Story = {
 export const Video: Story = {
   args: { index: 0, count: 1, paged: false, zoomable: false, pageCount: 1 },
   render: (args) => ({
-    props: { ...args, files: ['Site walkthrough.mp4'] },
+    props: { ...args, files: ['Site walkthrough.mp4'], undoAdd },
     template: `
       <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [zoomable]="zoomable" [label]="files[index]" (closed)="closed()">
         ${titleBar}
@@ -341,6 +357,7 @@ export const LongProperties: Story = {
       files,
       pageNumbers: Array.from({ length: Number(args.pageCount ?? 1) }, (_, at) => at + 1),
       fieldNumbers: Array.from({ length: 23 }, (_, at) => at + 1),
+      undoAdd,
     },
     template: `
       <nxs-viewer [count]="count" [(index)]="index" [paged]="paged" [pageCount]="pageCount" [label]="files[index]" (closed)="closed()">
@@ -405,7 +422,7 @@ export const WhileEditing: Story = {
  */
 export const MoreMenu: Story = {
   render: (args) => ({
-    props: { ...args, files, pageNumbers: [1, 2, 3, 4, 5], open: false },
+    props: { ...args, files, pageNumbers: [1, 2, 3, 4, 5], open: false, undoAdd },
     template: `
       <button type="button" [matMenuTriggerFor]="fileMenu">File actions</button>
       <mat-menu #fileMenu="matMenu">
@@ -440,6 +457,38 @@ export const MoreMenu: Story = {
     await ready(copyLink);
     await userEvent.click(copyLink);
     await expect(canvas.getByRole('status')).toHaveTextContent('Link copied');
+  },
+};
+
+/**
+ * A note with an action: Add to Clipboard says so and offers Undo, named for the file. The note
+ * stays 8 seconds, and as long as it has focus or the pointer; Undo closes it, puts focus back on
+ * the viewer, and the host says what it did in a note of its own. The live region carries only the
+ * note's text, so the button is not read into the announcement.
+ */
+export const NoteWithUndo: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const dialog = canvas.getByRole('dialog');
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    const add = await page.findByRole('menuitem', { name: 'Add to Clipboard' });
+    await waitFor(() => expect(getComputedStyle(add).pointerEvents).not.toBe('none'));
+    await userEvent.click(add);
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Added “Quarterly report.pdf” to the clipboard.',
+    );
+    const undo = canvas.getByRole('button', {
+      name: 'Undo adding “Quarterly report.pdf” to the clipboard',
+    });
+    await expect(undo).toHaveTextContent('Undo');
+    undo.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Removed “Quarterly report.pdf” from the clipboard.',
+    );
+    await expect(canvas.queryByRole('button', { name: /^Undo adding/ })).toBeNull();
+    await expect(dialog).toHaveFocus();
   },
 };
 

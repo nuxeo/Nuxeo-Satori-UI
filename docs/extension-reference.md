@@ -2231,6 +2231,18 @@ screen. Two entries are the viewer's own, and never run their handler:
   clipboard.” (`shared-ui.viewer-host.added-to-clipboard`, `.already-on-clipboard`, the title passed
   as the `name` parameter). The selection bar keeps its own count messages.
 
+  **Undo (NXSAT-908).** When the file was added, the note offers an **Undo** button, named for
+  what it undoes: “Undo adding “<name>” to the clipboard” (`shared-ui.viewer-host.undo`, its
+  visible text, and `.undo-add-to-clipboard`, its accessible name). Undo takes off exactly that
+  file, through `removeClipboardDoc(uid)` beside `addClipboardDocs`, which fires
+  `clipboard-changed` so an open Clipboard drawer follows, and says “Removed “<name>” from the
+  clipboard.” (`.removed-from-clipboard`), or ““<name>” could not be removed from the clipboard.”
+  (`.not-removed-from-clipboard`) when storage refuses the write. A file already on the clipboard
+  gets no Undo: it would take away what the user had put there before. Nor does an add storage
+  refused. A note with an action stays up 8 seconds, the UX guide's Undo snackbar, rather than 3.2, and any note stays while it
+  has the pointer or focus. Undo puts focus back on the viewer. Browse's selection-bar messages
+  have no Undo; that is out of NXSAT-908's scope.
+
 A customer handler registered for either ID therefore changes Browse's header (and, for Add to
 Clipboard, the selection bar), not the viewer. Every other entry runs through
 `ExtensionActionRegistry` with that context. **An entry is offered only while a handler is

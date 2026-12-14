@@ -164,7 +164,7 @@ readonly propertiesOpen = linkedSignal({
 
 - **`[nxsViewerTitleBar]`** gets `let-bar`: `index`, `count`, `canPrevious`, `canNext`,
   `propertiesOpen`, `fullscreen`, and `previous()`, `next()`, `toggleProperties()`,
-  `toggleFullscreen()`, `close()` and `note(text)`. The viewer gives it the bar, `--nxs-header-height` (64px) tall.
+  `toggleFullscreen()`, `close()` and `note(text, action?)`. The viewer gives it the bar, `--nxs-header-height` (64px) tall.
   `canPrevious` and `canNext` are false at either end (the viewer does not wrap) and while a
   property is edited.
 - **`[nxsViewerStage]`** gets `let-stage`: `index`, `page`, `zoom` and `rotations`. For a paged
@@ -187,6 +187,21 @@ readonly propertiesOpen = linkedSignal({
 - **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel. Without it there is no
   panel, whatever `propertiesOpen` says.
 - **`[nxsViewerPageThumbnail]`** is passed to the Pages column for each page's thumbnail.
+
+### A note with an action
+
+`bar.note(text, action)` adds a button to the note: the host's Undo after Add to Clipboard, for
+example. The action is ours and the platform's types only, `NxsViewerNoteAction`:
+
+export const usageNoteAction = `bar.note(this.translate.instant('…added-to-clipboard', { name }), {
+  label: this.translate.instant('…undo'),
+  accessibleName: this.translate.instant('…undo-add-to-clipboard', { name }),
+  run: () => this.undoAdd(doc, bar),
+});`;
+
+<Source language="typescript" dark code={usageNoteAction} />
+
+<Canvas of={ViewerStories.NoteWithUndo} />
 
 ## Where its data comes from
 
@@ -247,7 +262,9 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   sideways (a zoomed page wider than the screen), they pan it instead.
 - **Focus stays in the viewer.** When stepping removes what had focus (a thumbnail, as the Pages
   column closes), or a control disables itself under focus (Next page on the last page, Zoom out
-  at 25%), focus comes back to the screen, so Escape and the arrows still reach it. Focus in an
+  at 25%), focus comes back to the screen, so Escape and the arrows still reach it. So it does when
+  a menu or dialog over the viewer closes with focus in it. Focus merely on its way from one
+  control to the next (Tab, which passes through `<body>` between the two) is left alone. Focus in an
   overlay outside the viewer, such as the More menu or a select panel, is left where it is, the
   file changing under it included.
 - **Landmarks.** The file area is a region named "Document" and scrolls with the keyboard. The
@@ -274,6 +291,14 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   has left it. Close, the full screen toggle and the viewer's removal share one exit, so a second
   exit never leaves the host page's own full screen, which the viewer never ends. The close belongs
   to its session: a session opened over the viewer while the exit was pending stays open.
-- **Notes** ("Full screen is not available here.") are a `status` live region and clear after 3.2
-  seconds, or when the file changes. The empty region stays in the accessibility tree, out of
-  sight, so the first note is announced.
+- **Notes** ("Full screen is not available here.") are a `status` live region, which announces
+  politely, and clear after 3.2 seconds, or when the file changes. The empty region stays in the
+  accessibility tree, out of sight, so the first note is announced. A note waits while it has the
+  pointer or focus, and gets its full time again when they leave.
+- **A note with an action** (`NxsViewerNoteAction`) shows a button after the text, outside the live
+  region, so only the text is announced. Its visible text is `label`; `accessibleName`, when given,
+  is its name for a screen reader and should start with `label` (WCAG 2.5.3), as “Undo adding
+  “Report.pdf” to the clipboard” starts with “Undo”. Such a note stays 8 seconds, the UX guide's Undo snackbar
+  (`NXS_VIEWER_NOTE_ACTION_MS`), so the button can be reached with Tab before it goes. Pressing it
+  closes the note, puts focus back on the screen (the button is gone, and focus must stay in the
+  viewer), then calls `run()`, which may show a note of its own.

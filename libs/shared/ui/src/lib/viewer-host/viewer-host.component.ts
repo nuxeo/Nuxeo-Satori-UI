@@ -53,6 +53,7 @@ import {
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
   addClipboardDocs,
+  removeClipboardDoc,
   isPermissionDeniedError,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -715,7 +716,9 @@ export class ViewerHostComponent {
 
   /**
    * Add to Clipboard for the file on screen, not the page's selection: what the selection bar's
-   * handler does with its targets, said in the viewer's note as Copy link is.
+   * handler does with its targets, said in the viewer's note as Copy link is. When the file was
+   * added, the note offers Undo (NXSAT-868, NXSAT-908); not when it was already there, since Undo
+   * would then take away what the user had put there before.
    */
   private addToClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
     const added = addClipboardDocs([
@@ -723,12 +726,33 @@ export class ViewerHostComponent {
     ]);
     // NXSAT-868's single-file wording, the file named through a translation parameter: the note
     // shows it as text, never as markup. Storage refusing it is said too, not claimed as added.
-    const key =
-      added === null
-        ? 'shared-ui.viewer-host.not-added-to-clipboard'
-        : added > 0
-          ? 'shared-ui.viewer-host.added-to-clipboard'
+    const name = { name: doc.title };
+    if (added === null || added === 0) {
+      const key =
+        added === null
+          ? 'shared-ui.viewer-host.not-added-to-clipboard'
           : 'shared-ui.viewer-host.already-on-clipboard';
+      bar.note(this.translate.instant(key, name) as string);
+      return;
+    }
+    bar.note(this.translate.instant('shared-ui.viewer-host.added-to-clipboard', name) as string, {
+      label: this.translate.instant('shared-ui.viewer-host.undo') as string,
+      accessibleName: this.translate.instant(
+        'shared-ui.viewer-host.undo-add-to-clipboard',
+        name,
+      ) as string,
+      run: () => this.undoAddToClipboard(doc, bar),
+    });
+  }
+
+  /** Undo after Add to Clipboard: takes that file off the clipboard again and says so. */
+  private undoAddToClipboard(doc: NuxeoDocument, bar: ViewerNote): void {
+    const removed = removeClipboardDoc(doc.uid);
+    // Removed elsewhere meanwhile (the Clipboard drawer): it is off the clipboard all the same.
+    const key =
+      removed === null
+        ? 'shared-ui.viewer-host.not-removed-from-clipboard'
+        : 'shared-ui.viewer-host.removed-from-clipboard';
     bar.note(this.translate.instant(key, { name: doc.title }) as string);
   }
 

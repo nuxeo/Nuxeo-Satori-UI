@@ -3459,7 +3459,11 @@
       "action-unavailable": "This action is not available here.",
       "added-to-clipboard": "Added “{{ name }}” to the clipboard.",
       "already-on-clipboard": "“{{ name }}” is already on the clipboard.",
-      "not-added-to-clipboard": "“{{ name }}” could not be added to the clipboard."
+      "not-added-to-clipboard": "“{{ name }}” could not be added to the clipboard.",
+      "undo": "Undo",
+      "undo-add-to-clipboard": "Undo adding “{{ name }}” to the clipboard",
+      "removed-from-clipboard": "Removed “{{ name }}” from the clipboard.",
+      "not-removed-from-clipboard": "“{{ name }}” could not be removed from the clipboard."
     }
   },
   "shell": {

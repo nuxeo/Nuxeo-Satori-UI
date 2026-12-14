@@ -67,6 +67,21 @@ export function addClipboardDocs(docs: readonly ClipboardDoc[]): number | null {
 }
 
 /**
+ * Removes one document from the clipboard, as Undo after Add to Clipboard does, and tells the
+ * clipboard's views (`clipboard-changed`). Only that entry goes; the rest stay in their order.
+ * Returns `true` when it was removed, `false` when it was not on the clipboard (removed elsewhere
+ * since), and `null` when storage refused the write: the clipboard then stays as it was.
+ */
+export function removeClipboardDoc(uid: string): boolean | null {
+  const current = readClipboardDocs();
+  const kept = current.filter((item) => item.uid !== uid);
+  if (kept.length === current.length) return false;
+  if (!writeClipboardDocs(kept)) return null;
+  window.dispatchEvent(new Event('clipboard-changed'));
+  return true;
+}
+
+/**
  * The translation key that says what {@link addClipboardDocs} did, given its count (NXSAT-868):
  * "Added N items to clipboard.", "Selected items are already in clipboard." for none, or "Failed
  * to add items to clipboard." when storage refused them (`null`). The count is the key's `count`
