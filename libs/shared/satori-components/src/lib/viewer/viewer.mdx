@@ -239,7 +239,12 @@ Not `zoomable`: no controls bar, the video's own player has the controls.
   `preventDefault()`. The title bar's More menu closes itself first, because its panel lies
   outside the viewer. A property editor cancels its edit and calls `preventDefault()`. In browser
   full screen, Escape is left to the browser, which leaves full screen. While an input method is
-  composing text, Escape and the arrows belong to the composition.
+  composing text, Escape and the arrows belong to the composition. **Known limit:** keys pressed
+  while focus is inside a frame in the file area go to the frame's document, not to the viewer,
+  so Escape and the arrows do nothing there. The app's HTML preview is such a frame, sandboxed
+  with no script, and a frame that runs no script cannot pass a key on in every browser. Close
+  preview stays one click away, and Tab moves focus out of the frame, after which Escape closes
+  the viewer again.
 - **Left and Right** step through the files unless focus is in a field, a video or a slider, a
   modifier is held, or a property is being edited. A menu, a listbox, tabs, radio buttons, a tree
   or a grid keep their own arrows, and so does anything in an overlay: in browser full screen the

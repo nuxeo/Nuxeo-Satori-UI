@@ -446,6 +446,28 @@ test.describe('HTML, text and audio in the viewer (NXSAT-867)', () => {
     await page.screenshot({ path: testInfo.outputPath('06-html.png') });
   });
 
+  test('from inside the HTML frame, Tab leaves it and Escape then closes the viewer', async ({
+    signedIn: page,
+  }) => {
+    // Known limit: Escape pressed in the frame stays in the frame's document. The way out the
+    // docs give is Tab, which leaves a frame with nothing focusable in it.
+    await openTextFolder(page);
+    const name = nameOf(page, HTML_TITLE);
+    await name.click();
+    const inside = page.frameLocator('nxs-viewer iframe.lib-viewer-file-stage__html');
+    await inside.locator('h1').click();
+    await page.keyboard.press('Tab');
+    expect(
+      await page.evaluate(() =>
+        document.activeElement?.classList.contains('lib-viewer-file-stage__html'),
+      ),
+      'Tab should leave the frame',
+    ).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(viewer(page)).toHaveCount(0);
+    await expect(name).toBeFocused();
+  });
+
   test('a text file opens in the viewer as written, its angle brackets as text', async ({
     signedIn: page,
   }, testInfo) => {

@@ -116,7 +116,9 @@ function release(view: StageView): void {
  *   DOM, storage or cookies from script. That does not make its requests credentialless: an image
  *   or media URL the sanitised markup still names is fetched by the browser, with whatever cookies
  *   that URL's site allows. The document page used `allow-same-origin`;
- *   static HTML shows the same without it. Text over 5 MB is not read. None is paged or zoomable,
+ *   static HTML shows the same without it. Known limit: once focus is in the frame, Escape and
+ *   the arrows go to its document and never reach the viewer (WebKit runs no listener in a frame
+ *   without script, even the app's). Close preview, or Tab out of the frame, closes it. Text over 5 MB is not read. None is paged or zoomable,
  *   so the viewer shows no controls bar for them.
  * - **Anything else**, and any of those that cannot be shown (no file, a type it does not
  *   preview, a file over 100 MB, a request that fails, a conversion that fails, a password-
