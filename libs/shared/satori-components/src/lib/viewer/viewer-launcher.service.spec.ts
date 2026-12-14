@@ -121,6 +121,16 @@ describe('NxsViewerLauncher', () => {
     expect(launcher.session()?.id).toBe(second.id);
   });
 
+  it('counts every opening, and a close does not take one back', () => {
+    expect(launcher.openings).toBe(0);
+    launcher.open({ visibleFiles: [a], file: a });
+    launcher.open({ visibleFiles: [b], file: b });
+    expect(launcher.openings).toBe(2);
+    launcher.close();
+    expect(launcher.session()).toBeNull();
+    expect(launcher.openings).toBe(2);
+  });
+
   it('opened over an open viewer, still puts focus back on the first opener', () => {
     const opener = button();
     opener.focus();

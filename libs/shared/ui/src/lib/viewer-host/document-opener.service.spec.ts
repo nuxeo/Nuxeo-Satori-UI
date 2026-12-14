@@ -25,6 +25,7 @@ describe('DocumentOpener', () => {
   let launcher: {
     open: ReturnType<typeof vi.fn>;
     session: ReturnType<typeof signal<{ id: number } | null>>;
+    openings: number;
   } | null;
   let opener: DocumentOpener;
 
@@ -33,7 +34,7 @@ describe('DocumentOpener', () => {
     routerEvents = new Subject<RouterEvent>();
     getFullDocument = vi.fn();
     launcher = withLauncher
-      ? { open: vi.fn(), session: signal<{ id: number } | null>(null) }
+      ? { open: vi.fn(), session: signal<{ id: number } | null>(null), openings: 0 }
       : null;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -54,6 +55,13 @@ describe('DocumentOpener', () => {
       file: NuxeoDocument;
     };
     return { files: request.visibleFiles.map((f) => f.uid), file: request.file.uid };
+  }
+
+  /** The viewer opened by something that calls the launcher itself, as Browse does. */
+  function openElsewhere(id: number): void {
+    if (!launcher) return;
+    launcher.openings += 1;
+    launcher.session.set({ id });
   }
 
   beforeEach(() => setup());
@@ -190,11 +198,32 @@ describe('DocumentOpener', () => {
     getFullDocument.mockReturnValueOnce(slowA).mockReturnValueOnce(slowX);
 
     opener.open({ uid: 'a' });
-    launcher?.session.set({ id: 7 });
+    openElsewhere(7);
     slowA.next(pdf('a'));
 
     opener.open({ uid: 'x' });
-    launcher?.session.set({ id: 8 });
+    openElsewhere(8);
+    slowX.error(new Error('403'));
+
+    expect(launcher?.open).not.toHaveBeenCalled();
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('drops a read when the viewer is opened and closed again before it answers', () => {
+    // Closed when the read started and closed when it answers: only the opening in between says
+    // the user moved on.
+    const slowA = new Subject<NuxeoDocument>();
+    const slowX = new Subject<NuxeoDocument>();
+    getFullDocument.mockReturnValueOnce(slowA).mockReturnValueOnce(slowX);
+
+    opener.open({ uid: 'a' });
+    openElsewhere(7);
+    launcher?.session.set(null);
+    slowA.next(pdf('a'));
+
+    opener.open({ uid: 'x' });
+    openElsewhere(8);
+    launcher?.session.set(null);
     slowX.error(new Error('403'));
 
     expect(launcher?.open).not.toHaveBeenCalled();

@@ -4099,6 +4099,7 @@ interface NxsViewerFileList<T> {
 class NxsViewerLauncher {
     readonly session: import("@angular/core").Signal<NxsViewerSession<unknown> | null>;
     readonly isOpen: import("@angular/core").Signal<boolean>;
+    get openings(): number;
     open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T>;
     close(sessionId?: number | string | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerLauncher, never>;

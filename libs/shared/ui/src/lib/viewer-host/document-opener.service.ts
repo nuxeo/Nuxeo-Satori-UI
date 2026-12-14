@@ -85,10 +85,11 @@ export class DocumentOpener {
   open(doc: OpenableDocument, options: DocumentOpenOptions = {}): void {
     const navigate = options.navigate ?? ((url: string) => void this.router.navigateByUrl(url));
     const ticket = ++this.opening;
-    // The viewer as it is now: anything that opens it meanwhile (Browse, the header's Preview, a
-    // citation) calls the launcher directly, so the ticket alone would not see it.
-    const shown = this.viewerSessionId();
-    const current = () => ticket === this.opening && shown === this.viewerSessionId();
+    // How often the viewer has been opened so far: anything that opens it meanwhile (Browse, the
+    // header's Preview, a citation) calls the launcher directly, so the ticket alone would not see
+    // it. A count rather than the session, which is `null` again once that viewer has closed.
+    const openings = this.viewerOpenings();
+    const current = () => ticket === this.opening && openings === this.viewerOpenings();
     if (!doc.uid) return;
     if (needsReading(doc)) {
       this.detail.getFullDocument(doc.uid).subscribe({
@@ -133,9 +134,9 @@ export class DocumentOpener {
     });
   }
 
-  /** The viewer's current opening, `null` when it is closed; new on every launcher `open()`. */
-  private viewerSessionId(): number | null {
-    return this.launcher?.session()?.id ?? null;
+  /** How many times the viewer has been opened; a close does not take one back. */
+  private viewerOpenings(): number {
+    return this.launcher?.openings ?? 0;
   }
 
   private launch(
