@@ -19,7 +19,7 @@ import {
   withDisabledInitialNavigation,
 } from '@angular/router';
 import { Subject, of, throwError, type Observable } from 'rxjs';
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 
 import {
@@ -1098,13 +1098,13 @@ describe('CollectionDetailComponent', () => {
 
     describe('when storage refuses the write', () => {
       let setItem: { mockRestore(): void } | undefined;
-      let changed: ReturnType<typeof vi.fn>;
+      let changed: Mock<(event: Event) => void>;
       beforeEach(() => {
         component.collection.set(mockCollection);
         component['collectionUid'] = 'collection-1';
         toast.show.mockClear();
         toast.error.mockClear();
-        changed = vi.fn();
+        changed = vi.fn<(event: Event) => void>();
         window.addEventListener('clipboard-changed', changed);
         setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
           throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
