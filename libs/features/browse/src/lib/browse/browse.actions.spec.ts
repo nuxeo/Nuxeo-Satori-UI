@@ -602,6 +602,59 @@ describe('BrowseComponent — actions', () => {
       });
     });
 
+    it('drops the open when another file was opened while the folder was read again', () => {
+      component.currentDoc.set(folder);
+      browse.getFolderContext.mockReturnValue(of(folder));
+      const reload = new Subject<{
+        folder: NuxeoDocument;
+        entries: NuxeoDocument[];
+        totalSize: number;
+      }>();
+      browse.getBrowseFolderContents.mockReturnValue(reload);
+      dialogOpen.mockReturnValue({ afterClosed: () => of({ navigateToUid: 'new-2' }) });
+      const launcher = TestBed.inject(NxsViewerLauncher);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+
+      component.openCreateImportDialog();
+      // A clipboard file opened, and closed again, before the listing answered.
+      launcher.open({ visibleFiles: [sibling], file: sibling });
+      launcher.close();
+      reload.next({ folder, entries: [sibling, uploaded], totalSize: 2 });
+
+      expect(launcher.session()).toBeNull();
+      expect(launcher.openings).toBe(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('drops the page fallback too when another file was opened before the folder failed', () => {
+      component.currentDoc.set(folder);
+      browse.getFolderContext.mockReturnValue(of(folder));
+      const reload = new Subject<never>();
+      browse.getBrowseFolderContents.mockReturnValue(reload);
+      dialogOpen.mockReturnValue({ afterClosed: () => of({ navigateToUid: 'new-2' }) });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+
+      component.openCreateImportDialog();
+      TestBed.inject(NxsViewerLauncher).open({ visibleFiles: [sibling], file: sibling });
+      reload.error({ status: 500 });
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens a file imported into another folder on its own, not among this folder', () => {
+      listed(sibling);
+      const open = vi.spyOn(TestBed.inject(DocumentOpener), 'open');
+      dialogOpen.mockReturnValue({
+        afterClosed: () =>
+          of({ refreshed: true, path: '/default-domain/workspaces/other', navigateToUid: 'new-2' }),
+      });
+
+      component.openCreateImportDialog();
+
+      expect(open).toHaveBeenCalledWith({ uid: 'new-2' });
+      expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
+    });
+
     it('opens a file the listing does not show (another page, a filter) through the opener', () => {
       listed(sibling);
       const open = vi.spyOn(TestBed.inject(DocumentOpener), 'open');
