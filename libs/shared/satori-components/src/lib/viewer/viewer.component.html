@@ -96,5 +96,27 @@
     />
   }
 
-  <p class="nxs-viewer__note" role="status">{{ noteText() }}</p>
+  <!-- The text is the live region; the button sits beside it, so it is not read twice. -->
+  <div
+    #note
+    class="nxs-viewer__note"
+    [class.nxs-viewer__note--shown]="!!noteText()"
+    (mouseenter)="holdNote('pointer')"
+    (mouseleave)="releaseNote('pointer')"
+    (focusin)="holdNote('focus')"
+    (focusout)="releaseNote('focus')"
+  >
+    <p class="nxs-viewer__note-text" role="status">{{ noteText() }}</p>
+    @if (noteText() ? noteAction() : null; as action) {
+      <button
+        mat-button
+        type="button"
+        class="nxs-viewer__note-action"
+        [attr.aria-label]="action.accessibleName ?? null"
+        (click)="runNoteAction(action)"
+      >
+        {{ action.label }}
+      </button>
+    }
+  </div>
 </section>

@@ -2,6 +2,22 @@ import { Directive, inject, TemplateRef } from '@angular/core';
 
 import type { NxsViewerRotations } from '../viewer-controls/viewer-controls-math';
 
+/**
+ * A button the viewer's note can carry, such as Undo after Add to Clipboard. The note then stays up
+ * longer, and while the pointer is on it or focus is in it, so a keyboard user can reach it.
+ */
+export interface NxsViewerNoteAction {
+  /** The button's visible text ("Undo"), already translated. */
+  readonly label: string;
+  /**
+   * The button's accessible name, when its text alone does not say what it does ("Undo adding
+   * “Report.pdf” to the clipboard"). It must start with `label`, so speech input finds it by what it shows.
+   */
+  readonly accessibleName?: string;
+  /** Runs when the button is pressed. The note closes first and focus returns to the viewer. */
+  readonly run: () => void;
+}
+
 /** The file position and the viewer's actions, for the title bar. */
 export interface NxsViewerTitleBar {
   /** The file on screen, from 0. */
@@ -26,8 +42,11 @@ export interface NxsViewerTitleBar {
   readonly toggleFullscreen: () => void;
   /** Closes the viewer. */
   readonly close: () => void;
-  /** Shows a short message at the bottom of the viewer for 3.2 seconds ("Link copied"). */
-  readonly note: (text: string) => void;
+  /**
+   * Shows a short message at the bottom of the viewer for 3.2 seconds ("Link copied"), or, with
+   * an `action`, for 8 seconds and with that button in it.
+   */
+  readonly note: (text: string, action?: NxsViewerNoteAction) => void;
 }
 
 /** What a projected `[nxsViewerTitleBar]` template receives: `let-bar` is the title bar state. */

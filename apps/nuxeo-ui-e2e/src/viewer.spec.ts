@@ -35,6 +35,7 @@ const AFTER_TITLE = 'T after the trashed one.pdf';
 
 /** Where the evidence screenshots go: outside the repository, never committed. */
 const EVIDENCE = `${process.env['HOME'] ?? '.'}/Desktop/agentic-ui-evidence/NXSAT-867/print-more`;
+const UNDO_EVIDENCE = `${process.env['HOME'] ?? '.'}/Desktop/agentic-ui-evidence/NXSAT-908`;
 
 /** A text-only PDF of `pages` Letter pages, each saying its number. */
 function pdf(pages: number): Buffer {
@@ -714,13 +715,184 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
     await page.screenshot({ path: `${EVIDENCE}/${browserName}-09-add-to-clipboard.png` });
 
-    // A second time: nothing is added, and the note says it is there already.
-    await more(page).click();
+    // Now on the clipboard: the menu offers Remove from Clipboard in Add's place (NXSAT-908).
+    const now = await menuIds(page);
+    expect(now).not.toContain('app.headerActions.addToClipboard');
+    expect(now.indexOf('viewer.removeFromClipboard')).toBe(
+      now.indexOf('app.headerActions.move') - 1,
+    );
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
+  });
+
+  test('Undo after Add to Clipboard takes off only that file, by keyboard, and the drawer follows; Remove takes Add’s place', async ({
+    signedIn: page,
+    browserName,
+  }) => {
+    const children = (await (
+      await api.get(`/nuxeo/api/v1/path${encodeURI(folder.path)}/@children`)
+    ).json()) as { entries: { uid: string; title: string; type: string }[] };
+    const byTitle = (title: string) => children.entries.find((entry) => entry.title === title);
+    const picture = byTitle(PICTURE_TITLE);
+    const report = byTitle(PDF_TITLE);
+    expect(picture && report, 'the picture and the report should exist').toBeTruthy();
+    const clipboard = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('nuxeo_clipboard') ?? '[]') as unknown);
+    const kept = { uid: report?.uid, title: PDF_TITLE, type: report?.type };
+
+    await openFolder(page);
+    // The report was on the clipboard before: Undo must leave it there.
+    await page.evaluate((entry) => {
+      localStorage.setItem('nuxeo_clipboard', JSON.stringify([entry]));
+      window.dispatchEvent(new Event('clipboard-changed'));
+    }, kept);
+    await nameOf(page, PDF_TITLE).click();
+    await titleBar(page).getByRole('button', { name: 'Next file' }).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(PICTURE_TITLE);
+    await menuIds(page);
     await page
       .locator('.mat-mdc-menu-panel [data-action-id="app.headerActions.addToClipboard"]')
       .click();
-    await expect(note).toHaveText(`“${PICTURE_TITLE}” is already on the clipboard.`);
-    expect(await clipboard()).toHaveLength(1);
+    expect(await clipboard()).toEqual([
+      kept,
+      { uid: picture?.uid, title: PICTURE_TITLE, type: picture?.type },
+    ]);
+
+    const note = viewer(page).locator('[role="status"]');
+    const undo = viewer(page).getByRole('button', {
+      name: `Undo adding “${PICTURE_TITLE}” to the clipboard`,
+      exact: true,
+    });
+    await expect(note).toHaveText(`Added “${PICTURE_TITLE}” to the clipboard.`);
+    await expect(undo).toHaveText('Undo');
+    // UX guide (Components, "Snackbar"), measured: 6px 8px 6px 16px, an 8px gap, a 40px Undo text
+    // button and the 20px body line, so the box is 52px with the text on the button's centre line.
+    const metrics = await viewer(page)
+      .locator('.nxs-viewer__note')
+      .evaluate((box) => {
+        const text = box.querySelector('p')?.getBoundingClientRect();
+        const button = box.querySelector('button')?.getBoundingClientRect();
+        const style = getComputedStyle(box);
+        return {
+          height: box.getBoundingClientRect().height,
+          padding: style.padding,
+          gap: style.gap,
+          lineHeight: text?.height,
+          button: button?.height,
+          offCentre:
+            text && button
+              ? Math.abs((text.top + text.bottom - button.top - button.bottom) / 2)
+              : null,
+        };
+      });
+    expect(metrics).toEqual({
+      height: 52,
+      padding: '6px 8px 6px 16px',
+      gap: '8px',
+      lineHeight: 20,
+      button: 40,
+      offCentre: 0,
+    });
+    // At 375px a long file name without spaces wraps, and Undo stays inside the viewer. The note's
+    // text gets such a name here, in a span beside Angular's own text node (replacing that node
+    // would stop the note updating): the layout, not the wording, is what is checked.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await viewer(page)
+      .locator('.nxs-viewer__note p')
+      .evaluate((text) => {
+        const long = document.createElement('span');
+        long.className = 'e2e-long-name';
+        long.textContent = ' “Quarterly_financial_report_FY2026_final_reviewed_v12.pdf”';
+        text.append(long);
+      });
+    const narrow = await viewer(page)
+      .locator('.nxs-viewer__note')
+      .evaluate((box) => {
+        const button = box.querySelector('button')?.getBoundingClientRect();
+        const text = box.querySelector('p')?.getBoundingClientRect();
+        return {
+          right: button?.right ?? Infinity,
+          textRight: text?.right ?? Infinity,
+          width: innerWidth,
+        };
+      });
+    // Load-bearing: before the fix Undo was drawn at 460–524px, off a 375px screen.
+    expect(narrow.right).toBeLessThanOrEqual(narrow.width);
+    expect(narrow.textRight).toBeLessThanOrEqual(narrow.right);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-01b-undo-375-long-name.png` });
+    await viewer(page)
+      .locator('.nxs-viewer__note p')
+      .evaluate((text) => text.querySelector('.e2e-long-name')?.remove());
+    await page.setViewportSize({ width: 1280, height: 720 });
+    // The live region carries the text only; the button is not read into it.
+    await expect(note.getByRole('button')).toHaveCount(0);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-01-undo-offered.png` });
+
+    // Still there past a plain note's 3.2 seconds, so it can be reached.
+    await page.waitForTimeout(4000);
+    await expect(undo).toBeVisible();
+    // By keyboard: Tab reaches it inside the viewer (its focus trap), and Enter presses it. WebKit
+    // on macOS tabs only to fields unless Safari's "Press Tab to highlight each item" is on; Option
+    // Tab reaches every control, as it does for a Safari user with the default setting.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    let reached = false;
+    for (let presses = 0; presses < 40 && !reached; presses += 1) {
+      await page.keyboard.press(tab);
+      reached = await undo.evaluate((button) => button === document.activeElement);
+    }
+    expect(reached, 'Tab should reach Undo').toBe(true);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-02-undo-focused.png` });
+    // Held by focus: past its 8 seconds, it stays while Undo has focus.
+    await page.waitForTimeout(7000);
+    await expect(undo).toBeVisible();
+    await page.keyboard.press('Enter');
+
+    // Load-bearing: only the picture is taken off; the report the user had put there stays.
+    expect(await clipboard()).toEqual([kept]);
+    await expect(note).toHaveText(`Removed “${PICTURE_TITLE}” from the clipboard.`);
+    await expect(undo).toHaveCount(0);
+    // Focus is back inside the viewer, which stays open on the picture.
+    expect(await viewer(page).evaluate((dialog) => dialog.contains(document.activeElement))).toBe(
+      true,
+    );
+    await expect(titleBar(page).locator('h2')).toHaveText(PICTURE_TITLE);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-03-after-undo.png` });
+
+    // The Clipboard drawer follows: the report alone.
+    await titleBar(page).getByRole('button', { name: 'Close preview' }).click();
+    await expect(viewer(page)).toHaveCount(0);
+    await page.locator('[data-nav-id="app.navbar.clipboard"]').click();
+    await expect(page.locator('.clipboard-card-title')).toHaveText([PDF_TITLE]);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-04-clipboard-drawer.png` });
+
+    // The report is on the clipboard: its menu offers Remove from Clipboard, not Add, in Add's
+    // place; choosing it takes off the report alone, and the menu offers Add again.
+    await page.keyboard.press('Escape');
+    await nameOf(page, PDF_TITLE).click();
+    await expect(titleBar(page).locator('h2')).toHaveText(PDF_TITLE);
+    const ids = await menuIds(page);
+    expect(ids).not.toContain('app.headerActions.addToClipboard');
+    expect(ids.indexOf('viewer.removeFromClipboard')).toBe(
+      ids.indexOf('app.headerActions.move') - 1,
+    );
+    const remove = page.locator(
+      '.mat-mdc-menu-panel [data-action-id="viewer.removeFromClipboard"]',
+    );
+    await expect(remove).toHaveText(/Remove from Clipboard/);
+    await expect(remove.locator('mat-icon')).toHaveAttribute(
+      'data-mat-icon-name',
+      'content_paste_off',
+    );
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-05-remove-offered.png` });
+    await remove.click();
+    expect(await clipboard()).toEqual([]);
+    await expect(note).toHaveText(`Removed “${PDF_TITLE}” from the clipboard.`);
+    await expect(viewer(page).locator('.nxs-viewer__note-action')).toHaveCount(0);
+    await page.screenshot({ path: `${UNDO_EVIDENCE}/${browserName}-06-removed.png` });
+    const after = await menuIds(page);
+    expect(after).toContain('app.headerActions.addToClipboard');
+    expect(after).not.toContain('viewer.removeFromClipboard');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => localStorage.removeItem('nuxeo_clipboard'));
   });
 

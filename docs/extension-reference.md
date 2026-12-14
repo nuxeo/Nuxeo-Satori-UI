@@ -2227,9 +2227,32 @@ screen. Two entries are the viewer's own, and never run their handler:
 - **Add to Clipboard** (`app.bulkActions.addToClipboard`) is offered where the header puts it and
   hidden where the header's rule hides it (a trashed file). The viewer adds the file on screen
   itself, through `addClipboardDocs` — the selection bar's own implementation — and names it in its
-  note, as NXSAT-868 words it: “Added “<name>” to the clipboard.” or ““<name>” is already on the
-  clipboard.” (`shared-ui.viewer-host.added-to-clipboard`, `.already-on-clipboard`, the title passed
-  as the `name` parameter). The selection bar keeps its own count messages.
+  note, as NXSAT-868 words it: “Added “<name>” to the clipboard.” or, when it reached the clipboard
+  some other way between the menu opening and the click, ““<name>” is already on the clipboard.”
+  (`shared-ui.viewer-host.added-to-clipboard`, `.already-on-clipboard`, the title passed as the
+  `name` parameter). A file on the clipboard otherwise gets Remove from Clipboard, below. The selection bar keeps its own count messages.
+
+  **Undo (NXSAT-908).** When the file was added, the note offers an **Undo** button, named for
+  what it undoes: “Undo adding “<name>” to the clipboard” (`shared-ui.viewer-host.undo`, its
+  visible text, and `.undo-add-to-clipboard`, its accessible name). Undo takes off exactly that
+  file, through `removeClipboardDoc(uid)` beside `addClipboardDocs`, which fires
+  `clipboard-changed` so an open Clipboard drawer follows, and says “Removed “<name>” from the
+  clipboard.” (`.removed-from-clipboard`), or ““<name>” could not be removed from the clipboard.”
+  (`.not-removed-from-clipboard`) when storage refuses the write. A file found on the clipboard
+  already gets no Undo: it would take away what the user had put there before. Nor does an add storage
+  refused. A note with an action stays up 8 seconds, the UX guide's Undo snackbar, rather than 3.2, and any note stays while it
+  has the pointer or focus. Undo puts focus back on the viewer. Browse's selection-bar messages
+  have no Undo; that is out of NXSAT-908's scope.
+
+  **Remove from Clipboard (NXSAT-908).** While the file on screen is on the clipboard, the entry
+  is **Remove from Clipboard** instead (`viewer.removeFromClipboard`, `content_paste_off`,
+  `action.toolbar-remove-from-clipboard`), as the document page's toolbar swaps
+  `app.toolbar.addToClipboard` and `app.toolbar.removeFromClipboard`. It keeps Add to Clipboard's
+  place, group, rule and `enabledRule`, so it is hidden and disabled where Add would be, and it is
+  the viewer's own: it takes off the file through `removeClipboardDoc` and says “Removed “<name>”
+  from the clipboard.” or that it could not. The menu follows the clipboard as it changes, here
+  (`clipboard-changed`) or in another tab (`storage`). Hiding Add to Clipboard in a manifest hides
+  Remove too, since Remove stands in its place; there is no separate ID to override.
 
 A customer handler registered for either ID therefore changes Browse's header (and, for Add to
 Clipboard, the selection bar), not the viewer. Every other entry runs through

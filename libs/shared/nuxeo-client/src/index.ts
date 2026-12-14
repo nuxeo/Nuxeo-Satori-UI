@@ -323,6 +323,7 @@ export {
   canPasteClipboard,
   clipboardAddedMessageKey,
   readClipboardDocs,
+  removeClipboardDoc,
   writeClipboardDocs,
   type ClipboardDoc,
 } from './lib/utils/clipboard.utils';

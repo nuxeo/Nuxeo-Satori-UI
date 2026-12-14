@@ -23,6 +23,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { NxsViewerControlsComponent } from '../viewer-controls/viewer-controls.component';
@@ -40,6 +41,7 @@ import {
   nxsViewerPageAtReadingLine,
   nxsViewerSelectionForPage,
 } from '../viewer-pages/viewer-pages-math';
+import { NXS_UNDO_TOAST_DURATION } from '../toast/toast.service';
 import { nxsVisibleText } from '../visible-text';
 import {
   nxsViewerHideBackground,
@@ -49,6 +51,7 @@ import {
   nxsViewerStepFile,
 } from './viewer-math';
 import {
+  type NxsViewerNoteAction,
   type NxsViewerPropertiesContext,
   NxsViewerPropertiesDirective,
   type NxsViewerStageContext,
@@ -59,6 +62,12 @@ import {
 
 /** How long a note stays at the bottom of the viewer, as in the prototype. */
 export const NXS_VIEWER_NOTE_MS = 3200;
+/**
+ * How long a note with a button stays: the UX guide's Undo snackbar's 8 seconds, as the toast's
+ * `NXS_UNDO_TOAST_DURATION`. Unlike the prototype's snackbar, it also holds while the pointer is on
+ * it or focus is in it (NXSAT-908, WCAG 2.2.1), so a keyboard user who reaches Undo keeps it.
+ */
+export const NXS_VIEWER_NOTE_ACTION_MS = NXS_UNDO_TOAST_DURATION;
 
 /** The keys that scroll the file area up or down. */
 const NXS_VIEWER_SCROLL_KEYS = new Set([
@@ -137,6 +146,7 @@ const NXS_VIEWER_STAGE_BLOCK_END = { controls: '112px', bare: '24px' } as const;
   styleUrl: './viewer.component.scss',
   imports: [
     CdkTrapFocus,
+    MatButton,
     NgTemplateOutlet,
     NxsViewerControlsComponent,
     NxsViewerPageThumbnailDirective,
@@ -148,6 +158,7 @@ const NXS_VIEWER_STAGE_BLOCK_END = { controls: '112px', bare: '24px' } as const;
     class: 'nxs-viewer',
     '(document:fullscreenchange)': 'syncFullscreen()',
     '(document:keydown)': 'onDocumentKeydown($event)',
+    '(document:focusin)': 'recordFocus($event)',
     '(window:resize)': 'measureCover()',
   },
 })
@@ -213,6 +224,7 @@ export class NxsViewerComponent {
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
   private readonly doc = viewChild.required<ElementRef<HTMLElement>>('doc');
+  private readonly noteBox = viewChild.required<ElementRef<HTMLElement>>('note');
   private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
   private readonly pagesColumn = viewChild('pagesColumn', { read: ElementRef });
 
@@ -254,6 +266,15 @@ export class NxsViewerComponent {
 
   protected readonly fullscreen = signal(false);
   protected readonly noteText = signal('');
+  /** The note's button, if it has one. */
+  protected readonly noteAction = signal<NxsViewerNoteAction | null>(null);
+  /** Whether the pointer is on the note or focus is in it: it stays until both have left. */
+  private notePointer = false;
+  /**
+   * What last took focus, in the viewer or in an overlay over it (a menu, a dialog), so a render can
+   * tell focus lost from focus moving.
+   */
+  private focused: Element | null = null;
   /**
    * The Properties panel, lying over the page below 900px, hides all of the file area or all of the
    * Pages column. Each is measured on its own: at 400px with the column open the panel hides the
@@ -335,7 +356,7 @@ export class NxsViewerComponent {
       toggleProperties: () => this.propertiesOpen.update((open) => !open),
       toggleFullscreen: () => this.toggleFullscreen(),
       close: () => this.close(),
-      note: (text) => this.note(text),
+      note: (text, action) => this.note(text, action),
     },
   }));
 
@@ -484,11 +505,61 @@ export class NxsViewerComponent {
     this.requestScroll(target);
   }
 
-  /** Shows `text` at the bottom of the viewer for 3.2 seconds. */
-  note(text: string): void {
-    clearTimeout(this.noteTimer);
+  /**
+   * Shows `text` at the bottom of the viewer for 3.2 seconds, or with `action`'s button for 10
+   * seconds. A note with a button stays while the pointer is on it or focus is in it.
+   */
+  note(text: string, action?: NxsViewerNoteAction): void {
     this.noteText.set(text);
-    this.noteTimer = setTimeout(() => this.noteText.set(''), NXS_VIEWER_NOTE_MS);
+    this.noteAction.set(action ?? null);
+    this.scheduleNoteEnd();
+  }
+
+  /** The pointer or focus came onto the note (`pointer`) or into it: it stays meanwhile. */
+  protected holdNote(by: 'pointer' | 'focus'): void {
+    if (by === 'pointer') this.notePointer = true;
+    clearTimeout(this.noteTimer);
+  }
+
+  /** The pointer or focus left the note: it goes after its time, from now. */
+  protected releaseNote(by: 'pointer' | 'focus'): void {
+    if (by === 'pointer') this.notePointer = false;
+    if (this.noteText()) this.scheduleNoteEnd();
+  }
+
+  /**
+   * The note's button was pressed: the note closes, focus returns to the viewer (the button is
+   * gone), and the action runs, which may show a note of its own ("Removed …").
+   */
+  protected runNoteAction(action: NxsViewerNoteAction): void {
+    this.clearNote();
+    this.screen().nativeElement.focus({ preventScroll: true });
+    action.run();
+  }
+
+  /**
+   * Starts the note's time. Held by the pointer or focus when it is up, any note waits (WCAG 2.2.1),
+   * and its full time starts again when they leave. Whether focus holds it is read then, not kept:
+   * a button removed with focus in it (another note replacing this one) fires no `focusout`, and a
+   * kept flag would hold every note after it. The pointer's hold is kept, changed only by
+   * `mouseenter` and `mouseleave`: a note replaced under a still pointer gets neither.
+   */
+  private scheduleNoteEnd(): void {
+    clearTimeout(this.noteTimer);
+    const ms = this.noteAction() ? NXS_VIEWER_NOTE_ACTION_MS : NXS_VIEWER_NOTE_MS;
+    this.noteTimer = setTimeout(() => {
+      if (!this.noteHeld()) this.clearNote();
+    }, ms);
+  }
+
+  private noteHeld(): boolean {
+    return this.notePointer || this.noteBox().nativeElement.contains(this.document.activeElement);
+  }
+
+  private clearNote(): void {
+    clearTimeout(this.noteTimer);
+    this.noteText.set('');
+    this.noteAction.set(null);
   }
 
   /**
@@ -741,8 +812,7 @@ export class NxsViewerComponent {
    * overlay outside the viewer (an open menu or select panel) stays there.
    */
   private leaveFile(): void {
-    clearTimeout(this.noteTimer);
-    this.noteText.set('');
+    this.clearNote();
     cancelAnimationFrame(this.trackFrame);
     this.clearScroll();
     this.pinned = null;
@@ -759,13 +829,32 @@ export class NxsViewerComponent {
     );
   }
 
+  /** Records what took focus (`keepFocusInside`). */
+  protected recordFocus(event: FocusEvent): void {
+    this.focused = event.target instanceof Element ? event.target : null;
+  }
+
+  /**
+   * Puts focus back on the screen when what had it is gone: removed (a thumbnail, as the Pages
+   * column closes; a menu item or dialog over the viewer, once it closes), disabled under focus
+   * (Next page on the last page), made inert or no longer drawn. `<body>` alone is not enough: while the browser moves focus with Tab it is the active
+   * element between the old control's blur and the new one's focus, and a render then (with zone.js
+   * a tooltip's blur listener runs one) taking focus stopped Tab on the screen (NXSAT-908).
+   */
   private keepFocusInside(): void {
     const screen = this.screen().nativeElement;
     const active = this.document.activeElement;
+    const atBody = !active || active === this.document.body;
+    const last = this.focused;
+    const gone =
+      !last ||
+      !last.isConnected ||
+      (last as HTMLButtonElement).disabled === true ||
+      last.closest('[inert]') !== null ||
+      (typeof last.checkVisibility === 'function' && !last.checkVisibility());
     const lost =
-      !active ||
-      active === this.document.body ||
-      (screen.contains(active) && (active as HTMLButtonElement).disabled === true);
+      (atBody && gone) ||
+      (!!active && screen.contains(active) && (active as HTMLButtonElement).disabled === true);
     if (lost) screen.focus();
   }
 

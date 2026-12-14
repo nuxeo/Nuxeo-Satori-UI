@@ -146,11 +146,16 @@ export {
   nxsViewerSelectPages,
   type NxsViewerSelectionMode,
 } from './lib/viewer-pages/viewer-pages-math';
-export { NXS_VIEWER_NOTE_MS, NxsViewerComponent } from './lib/viewer/viewer.component';
+export {
+  NXS_VIEWER_NOTE_ACTION_MS,
+  NXS_VIEWER_NOTE_MS,
+  NxsViewerComponent,
+} from './lib/viewer/viewer.component';
 export {
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,
+  type NxsViewerNoteAction,
   type NxsViewerPropertiesContext,
   type NxsViewerStage,
   type NxsViewerStageContext,
