@@ -9,6 +9,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import type { NxsActionBarInputs } from '../primitives';
 import { nxsActionBarView } from './action-bar-view';
+import { NxsTooltipEdgeDirective } from '../tooltip-edge/tooltip-edge.directive';
 
 /** One control on a document toolbar, already resolved by the host. */
 export interface NxsToolbarAction {
@@ -88,6 +89,7 @@ export interface NxsToolbarAction {
     MatIconModule,
     MatMenuModule,
     MatTooltipModule,
+    NxsTooltipEdgeDirective,
     TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

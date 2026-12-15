@@ -553,4 +553,23 @@ describe('NxsDocumentToolbarComponent', () => {
       expect(document.querySelectorAll('.mat-mdc-menu-content .mat-divider')).toHaveLength(0);
     });
   });
+
+  it('opens More actions’ tooltip to its left at the right edge of the window, else below', async () => {
+    await render();
+    const button = more()!;
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      configurable: true,
+      value: 1280,
+    });
+    const at = (left: number) => {
+      button.getBoundingClientRect = () =>
+        ({ left, right: left + 40, top: 0, bottom: 40, width: 40, height: 40 }) as DOMRect;
+      button.dispatchEvent(new Event('mouseenter'));
+    };
+    at(1280 - 48);
+    expect(tooltipOf(button).position).toBe('left');
+    at(600);
+    expect(tooltipOf(button).position).toBe('below');
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
 });

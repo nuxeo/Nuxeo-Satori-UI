@@ -58,6 +58,7 @@ export {
   NxsDocumentToolbarComponent,
   type NxsToolbarAction,
 } from './lib/document-toolbar/document-toolbar.component';
+export { NxsTooltipEdgeDirective } from './lib/tooltip-edge/tooltip-edge.directive';
 export {
   nxsActionBarView,
   type NxsActionBarSource,

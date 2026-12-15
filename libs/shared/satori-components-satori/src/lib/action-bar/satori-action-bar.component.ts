@@ -6,6 +6,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { SatActionBarButton } from '@hylandsoftware/satori-ui/action-bar';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
+  NxsTooltipEdgeDirective,
   nxsActionBarView,
   type NxsActionBarInputs,
   type NxsToolbarAction,
@@ -30,6 +31,7 @@ import {
     MatIconModule,
     MatMenuModule,
     MatTooltipModule,
+    NxsTooltipEdgeDirective,
     SatActionBarButton,
     TranslatePipe,
   ],
