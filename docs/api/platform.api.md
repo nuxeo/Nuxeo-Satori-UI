@@ -3504,7 +3504,7 @@ interface NxsToolbarAction {
     }
 }
 class NxsTooltipEdgeDirective {
-    readonly matTooltipPosition: import("@angular/core").InputSignal<TooltipPosition | undefined>;
+    readonly matTooltipPosition: import("@angular/core").InputSignal<"above" | "after" | "before" | "below" | "left" | "right" | undefined>;
     protected place(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsTooltipEdgeDirective, never>;
     static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTooltipEdgeDirective, "[matTooltip][nxsTooltipEdge]", never, {

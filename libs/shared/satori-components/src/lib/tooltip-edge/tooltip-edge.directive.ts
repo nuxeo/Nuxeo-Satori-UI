@@ -173,7 +173,9 @@ export class NxsTooltipEdgeDirective {
    * The template's `matTooltipPosition`, which Angular gives this as well as Material: Material's own `position` is the
    * one this moves, so it cannot tell the template's choice from this directive's.
    */
-  readonly matTooltipPosition = input<TooltipPosition | undefined>(undefined);
+  readonly matTooltipPosition = input<
+    'above' | 'below' | 'left' | 'right' | 'before' | 'after' | undefined
+  >(undefined);
   /** Material's position before this first moved it, for a template that binds none. */
   private initial: TooltipPosition | null = null;
   /** The width the tooltip is held to: a number, `''` to let it go, `null` when nothing is due. */
