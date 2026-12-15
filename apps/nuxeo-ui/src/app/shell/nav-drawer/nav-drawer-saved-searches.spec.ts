@@ -30,6 +30,7 @@ const SAVED_SEARCHES: AppNavItem = {
 describe('NavDrawer — Saved searches (NXSAT-887)', () => {
   let fixture: ComponentFixture<NavDrawerComponent>;
   let list: { id: string; title: string; description?: string }[];
+  let writable: Set<string>;
 
   async function open(): Promise<HTMLElement> {
     await TestBed.configureTestingModule({
@@ -43,6 +44,9 @@ describe('NavDrawer — Saved searches (NXSAT-887)', () => {
         { provide: CURRENT_USERNAME, useValue: () => 'alice' },
       ],
     }).compileComponents();
+    spyOn(TestBed.inject(SearchService), 'canEditSavedSearch').and.callFake(
+      (id: string) => of(writable.has(id)) as never,
+    );
     spyOn(TestBed.inject(SearchService), 'fetchSavedSearches').and.callFake(
       () => of(list) as never,
     );
@@ -55,6 +59,7 @@ describe('NavDrawer — Saved searches (NXSAT-887)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  beforeEach(() => (writable = new Set(['a', 'b'])));
   afterEach(() => fixture?.nativeElement.remove());
 
   it('lists each saved search by name', async () => {
@@ -105,10 +110,27 @@ describe('NavDrawer — Saved searches (NXSAT-887)', () => {
     expect(document.querySelectorAll('.mat-mdc-tooltip').length).toBe(1);
   });
 
-  it('gives every search an actions menu named after it', async () => {
+  it('gives a search the user may change an actions menu named after it', async () => {
     list = [{ id: 'a', title: 'Mine' }];
     const el = await open();
     const trigger = el.querySelector('.saved-search-card-menu') as HTMLButtonElement;
     expect(trigger.getAttribute('aria-label')).toContain('Mine');
+  });
+
+  it('gives a read-only share no Rename or Delete menu, and still opens it', async () => {
+    writable = new Set(['a']);
+    list = [
+      { id: 'a', title: 'Mine' },
+      { id: 'b', title: 'Shared with me' },
+    ];
+    const el = await open();
+    const [mine, shared] = Array.from(el.querySelectorAll('.saved-search-card'));
+    expect(mine.querySelector('.saved-search-card-menu')).not.toBeNull();
+    expect(shared.querySelector('.saved-search-card-menu')).toBeNull();
+    (shared.querySelector('.saved-search-card-main') as HTMLButtonElement).click();
+    expect(TestBed.inject(SearchAggregationService).openSavedSearchRequest()).toEqual({
+      id: 'b',
+      title: 'Shared with me',
+    });
   });
 });

@@ -352,6 +352,28 @@ export class SearchService {
       );
   }
 
+  /**
+   * Whether the signed-in user may change this saved search (`WriteProperties`, the same test the
+   * saved-search actions on the search page apply to Rename and Delete). The saved-search list does not
+   * carry permissions, so they are asked of the document. `false` unless the server says so: a
+   * failed or malformed answer withholds the action rather than offering one that may be refused.
+   */
+  canEditSavedSearch(id: string): Observable<boolean> {
+    return this.api
+      .get<{ contextParameters?: { permissions?: unknown } }>(
+        `/nuxeo/api/v1/id/${encodeURIComponent(id)}`,
+        undefined,
+        { properties: 'dc:title', 'enrichers.document': 'permissions' },
+      )
+      .pipe(
+        map((doc) => {
+          const permissions = doc.contextParameters?.permissions;
+          return Array.isArray(permissions) && permissions.includes('WriteProperties');
+        }),
+        catchError(() => of(false)),
+      );
+  }
+
   getSavedSearchById(id: string): Observable<Record<string, string>> {
     const encodedId = encodeURIComponent(id);
 

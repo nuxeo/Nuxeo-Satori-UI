@@ -36,6 +36,7 @@ import {
   takeUntil,
   finalize,
   merge,
+  scan,
 } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -529,16 +530,36 @@ export class SearchComponent {
   readonly savedSearchDirty = this.session.dirty;
   readonly hasFilters = this.session.hasFilters;
   /**
-   * Whether Save Search is offered: once a search has run and its results are on screen (NXSAT-887).
+   * Whether results have been shown since the page last had none. A successful search turns it on;
+   * Clear (back to the empty start) and a failed search turn it off; a search that is still loading
+   * leaves it as it was, so a filter change over showing results keeps it and a first search, or a
+   * retry after a failure, does not have it.
+   */
+  private readonly resultsShown = toSignal(
+    this.session.results$.pipe(
+      scan(
+        (shown, state) =>
+          state.status === 'loaded' ? true : state.status === 'loading' ? shown : false,
+        false,
+      ),
+    ),
+    { initialValue: false },
+  );
+
+  /**
+   * Whether Save Search is offered: while a search's results are on screen (NXSAT-887).
    *
    * It is off on the empty start, before the user runs the search, and off again once Clear puts the
    * page back there. Changing or resetting a filter while results show does not turn it off — the
-   * search keeps running, so `loading` counts as showing. A failed search shows an error instead of
-   * results, so there is nothing to save.
+   * search keeps running, so `loading` counts as showing, but only once results have been shown: a
+   * first search, or a retry after a failure, has nothing to save until it succeeds. A failed search
+   * shows an error instead of results. AI mode has its own results and keeps the earlier rule.
    */
-  readonly canSaveSearch = computed(
-    () => !this.notSearched() && this.resultsState().status !== 'failed',
-  );
+  readonly canSaveSearch = computed(() => {
+    const status = this.resultsState().status;
+    if (this.aiSearchMode()) return status !== 'failed';
+    return status === 'loaded' || (status === 'loading' && this.resultsShown());
+  });
   readonly canReset = computed(
     () =>
       this.hasFilters() ||
@@ -1389,8 +1410,10 @@ export class SearchComponent {
    * in the Save this search dialog (NXSAT-887).
    */
   onSaveAs(): void {
+    // Not `getSavedSearches`, which turns a failed read into `[]`: the dialog would then check the
+    // new name against no names at all, and a duplicate would go through without a word.
     this.searchService
-      .getSavedSearches(SEARCH_PAGE_PROVIDER)
+      .fetchSavedSearches(SEARCH_PAGE_PROVIDER)
       .pipe(
         switchMap((existing) => {
           const summary = this.session.saveSummary();

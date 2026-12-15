@@ -299,18 +299,21 @@
               >
                 <span class="saved-search-card-title">{{ search.title }}</span>
               </button>
-              <button
-                type="button"
-                mat-icon-button
-                class="saved-search-card-menu"
-                [attr.aria-label]="
-                  'shell.saved-searches.actions' | translate: { name: search.title }
-                "
-                [matMenuTriggerFor]="savedSearchMenu"
-                [matMenuTriggerData]="{ search: search }"
-              >
-                <mat-icon svgIcon="more_vert" />
-              </button>
+              <!-- Rename and Delete are the menu's only entries, and a search shared read-only allows neither: no menu, rather than one that ends in a refusal. Open is the card itself. -->
+              @if (savedNav.canModify(search)) {
+                <button
+                  type="button"
+                  mat-icon-button
+                  class="saved-search-card-menu"
+                  [attr.aria-label]="
+                    'shell.saved-searches.actions' | translate: { name: search.title }
+                  "
+                  [matMenuTriggerFor]="savedSearchMenu"
+                  [matMenuTriggerData]="{ search: search }"
+                >
+                  <mat-icon svgIcon="more_vert" />
+                </button>
+              }
             </div>
           }
         </div>

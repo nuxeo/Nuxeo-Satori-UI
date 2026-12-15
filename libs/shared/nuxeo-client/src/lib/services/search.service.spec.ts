@@ -483,6 +483,30 @@ describe('SearchService', () => {
       await expect(result).rejects.toMatchObject({ status: 500 });
     });
 
+    it('canEditSavedSearch asks the document for its permissions and needs WriteProperties', async () => {
+      const result = firstValueFrom(service.canEditSavedSearch('ss 1'));
+      const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/id/ss%201');
+      expect(req.request.headers.get('enrichers.document')).toBe('permissions');
+      req.flush({ contextParameters: { permissions: ['Read', 'WriteProperties'] } });
+      expect(await result).toBe(true);
+    });
+
+    it.each([
+      ['read-only', { contextParameters: { permissions: ['Read', 'ReadProperties'] } }],
+      ['no permissions in the answer', {}],
+      ['a malformed answer', { contextParameters: { permissions: 'WriteProperties' } }],
+    ])('canEditSavedSearch is false for %s', async (_name, body) => {
+      const result = firstValueFrom(service.canEditSavedSearch('ss-1'));
+      http.expectOne('/nuxeo/api/v1/id/ss-1').flush(body);
+      expect(await result).toBe(false);
+    });
+
+    it('canEditSavedSearch is false, not an error, when the read fails', async () => {
+      const result = firstValueFrom(service.canEditSavedSearch('ss-1'));
+      http.expectOne('/nuxeo/api/v1/id/ss-1').flush('no', { status: 403, statusText: 'Forbidden' });
+      expect(await result).toBe(false);
+    });
+
     it('fetchSavedSearches answers the same list as getSavedSearches on success', async () => {
       const result = firstValueFrom(service.fetchSavedSearches('assets_search'));
       const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/search/saved');

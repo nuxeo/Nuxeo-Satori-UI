@@ -122,6 +122,7 @@ class ProbeBannerComponent implements NxsBannerInputs {
 
 const mockSearchService = {
   getSavedSearches: vi.fn(() => of([{ id: 'ss-1', title: 'My filters' }])),
+  fetchSavedSearches: vi.fn(() => of([{ id: 'ss-1', title: 'My filters' }])),
   setSavedSearchDescription: vi.fn(() => of({})),
   search: vi.fn((_request?: Record<string, unknown>): Observable<SearchResponseLike> =>
     of({ items: [], aggregations: {} }),
@@ -2288,6 +2289,61 @@ describe('SearchComponent', () => {
         expect(saveButton(element).disabled).toBe(false);
       });
 
+      it('is off while the first search is still loading, and on once its results arrive', async () => {
+        const element = await openBare();
+        const pending = new Subject<SearchResponseLike>();
+        mockSearchService.search.mockReturnValue(pending);
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.loading()).toBe(true);
+        expect(saveButton(element).disabled).toBe(true);
+
+        pending.next({ items: [], aggregations: {} });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.loading()).toBe(false);
+        expect(saveButton(element).disabled).toBe(false);
+      });
+
+      it('is off while a failed search is retried, until the retry succeeds', async () => {
+        const element = await openBare();
+        mockSearchService.search.mockReturnValue(throwError(() => new Error('boom')));
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(true);
+
+        const pending = new Subject<SearchResponseLike>();
+        mockSearchService.search.mockReturnValue(pending);
+        mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report', nature: 'x' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.loading()).toBe(true);
+        expect(saveButton(element).disabled).toBe(true);
+
+        pending.next({ items: [], aggregations: {} });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+      });
+
+      it('stays on while a filter change reloads results that were showing', async () => {
+        const element = await openBare();
+        mockSearchAggregationService.keywordRequest.set({ term: 'report' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+
+        const pending = new Subject<SearchResponseLike>();
+        mockSearchService.search.mockReturnValue(pending);
+        mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report', nature: 'x' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.loading()).toBe(true);
+        expect(saveButton(element).disabled).toBe(false);
+      });
+
       it('is off when the search failed, because there are no results to save', async () => {
         const element = await openBare();
         mockSearchService.search.mockReturnValue(throwError(() => new Error('boom')));
@@ -2936,6 +2992,18 @@ describe('SearchComponent', () => {
       };
       expect(config.data.existingNames).toEqual(['My filters']);
       expect(mockSearchService.setSavedSearchDescription).toHaveBeenCalledWith('ss-1', 'Quarterly');
+    });
+
+    it('reports a failed read of the existing names instead of saving with none to check against', () => {
+      mockSearchService.fetchSavedSearches.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      mockDialog.open.mockClear();
+
+      component.onSaveAs();
+
+      // Not `getSavedSearches`' `[]`: a dialog opened over an empty list would let a duplicate through.
+      expect(mockDialog.open).not.toHaveBeenCalled();
+      expect(mockSearchService.saveSavedSearch).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('Failed to save search.', { duration: 5000 });
     });
 
     it('says so when the search saved but its description did not', () => {

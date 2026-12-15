@@ -14,10 +14,13 @@ import {
   SavedSearchDialogComponent,
   type ConfirmDialogData,
 } from '@nuxeo/satori-platform/ui';
-import { Subject, catchError, filter, map, of, switchMap } from 'rxjs';
+import { Subject, catchError, filter, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 
 /** The most the collapsed rail's badge shows before it says "99+". */
 export const SAVED_SEARCHES_BADGE_MAX = 99;
+
+/** How many permission reads run at once, so a long list does not open a request per search. */
+const PERMISSION_READS_AT_ONCE = 4;
 
 /**
  * What the navigation's "Saved searches (N)" group shows and does (NXSAT-887).
@@ -53,6 +56,22 @@ export class SavedSearchesNav {
     const { owner, list } = this.cache();
     return owner === (this.username() ?? null) ? list : [];
   });
+  /**
+   * The searches the user may rename or delete, and who that was worked out for. The list endpoint
+   * carries no permissions, so each is asked of the server; until it answers, and when it cannot,
+   * a search is treated as read-only, so a read-only share is never offered an action it will refuse.
+   */
+  private readonly editable = signal<{ owner: string | null; ids: ReadonlySet<string> }>({
+    owner: null,
+    ids: new Set(),
+  });
+
+  /** Whether Rename and Delete are offered for this search: only once the server has said so. */
+  canModify(search: SavedSearchOption): boolean {
+    const { owner, ids } = this.editable();
+    return owner === (this.username() ?? null) && ids.has(search.id);
+  }
+
   /** True when the last read failed. The list is then what it was before, not an empty one. */
   readonly loadFailed = signal(false);
   readonly expanded = signal(true);
@@ -64,6 +83,11 @@ export class SavedSearchesNav {
 
   /** One read at a time: a newer read cancels an older one, so a slow GET cannot overwrite a newer list. */
   private readonly reads = new Subject<string>();
+  /** Likewise for permissions: a newer list's answers replace an older list's. */
+  private readonly permissionReads = new Subject<{
+    owner: string;
+    ids: readonly string[];
+  }>();
 
   constructor() {
     this.reads
@@ -84,9 +108,33 @@ export class SavedSearchesNav {
         // A response for an identity that has since changed is not this user's list.
         if (owner !== (this.username() ?? null)) return;
         this.loadFailed.set(list === null);
-        if (list !== null) this.cache.set({ owner, list });
+        if (list !== null) {
+          this.cache.set({ owner, list });
+          this.permissionReads.next({ owner, ids: list.map((s) => s.id) });
+        }
       });
   }
+
+  private readonly permissions = this.permissionReads
+    .pipe(
+      switchMap(({ owner, ids }) =>
+        from(ids).pipe(
+          mergeMap(
+            (id) => this.searchService.canEditSavedSearch(id).pipe(map((ok) => ({ id, ok }))),
+            PERMISSION_READS_AT_ONCE,
+          ),
+          toArray(),
+          map((answers) => ({
+            owner,
+            ids: new Set(answers.filter((a) => a.ok).map((a) => a.id)) as ReadonlySet<string>,
+          })),
+        ),
+      ),
+      takeUntilDestroyed(this.destroyRef),
+    )
+    .subscribe((editable) => {
+      if (editable.owner === (this.username() ?? null)) this.editable.set(editable);
+    });
 
   private readonly reload = effect(() => {
     this.shared.savedSearchVersion();

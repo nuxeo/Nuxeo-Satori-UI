@@ -24,10 +24,12 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
   function build(list = [mine, { id: 'b', title: 'Other' }]): void {
     searchService = jasmine.createSpyObj('SearchService', [
       'fetchSavedSearches',
+      'canEditSavedSearch',
       'renameSavedSearch',
       'deleteSavedSearch',
     ]);
     searchService.fetchSavedSearches.and.returnValue(of(list));
+    searchService.canEditSavedSearch.and.returnValue(of(true));
     user = signal<string | null>('alice');
     searchService.renameSavedSearch.and.returnValue(of({}));
     searchService.deleteSavedSearch.and.returnValue(of({}));
@@ -50,6 +52,36 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
   const closesWith = (value: unknown): void => {
     dialog.open.and.returnValue({ afterClosed: () => of(value) } as never);
   };
+
+  it('offers Rename and Delete only for searches the server says the user may change', () => {
+    build();
+    searchService.canEditSavedSearch.and.callFake((id) => of(id === 'a'));
+    nav.load();
+    expect(nav.canModify(mine)).toBe(true);
+    expect(nav.canModify({ id: 'b', title: 'Other' })).toBe(false);
+  });
+
+  it('withholds them for a search whose permission answer has not arrived', () => {
+    build();
+    const pending = new Subject<boolean>();
+    const added = { id: 'c', title: 'New' };
+    searchService.fetchSavedSearches.and.returnValue(of([mine, added]));
+    searchService.canEditSavedSearch.and.returnValue(pending);
+    nav.load();
+    expect(nav.canModify(added)).toBe(false);
+    pending.next(true);
+    pending.complete();
+    expect(nav.canModify(added)).toBe(true);
+  });
+
+  it('does not offer them to a different user for the same search ids', () => {
+    build();
+    expect(nav.canModify(mine)).toBe(true);
+    user.set('bob');
+    searchService.canEditSavedSearch.and.returnValue(of(false));
+    TestBed.tick();
+    expect(nav.canModify(mine)).toBe(false);
+  });
 
   it('lists the saved searches and counts them', () => {
     build();
