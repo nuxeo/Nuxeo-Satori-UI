@@ -150,7 +150,8 @@ export class ViewerPdf implements ViewerFilePdf {
    * Draws `page` on a new canvas, `scale` times its 100% size, turned `rotation` degrees clockwise
    * on top of the PDF's own turn, at `outputScale` device pixels per CSS pixel (lowered so the
    * canvas stays under {@link VIEWER_PDF_MAX_CANVAS_PIXELS}). `done` is the canvas, or `null` when
-   * cancelled, the page does not exist or the document is closed. `intent` is pdf.js's: `print`
+   * cancelled, the page does not exist or the document is closed; it rejects when pdf.js could not
+   * draw the page (a damaged page, say), so a caller can tell that from a cancel. `intent` is pdf.js's: `print`
    * draws what the PDF marks for printing (an annotation's print appearance, say), as pdf.js's own
    * viewer prints.
    */
@@ -181,7 +182,7 @@ export class ViewerPdf implements ViewerFilePdf {
     return {
       done: task.promise.then(
         () => canvas,
-        () => null,
+        (error: unknown) => (isRenderingCancelled(error) ? null : Promise.reject(error)),
       ),
       cancel: () => task.cancel(),
     };
@@ -252,4 +253,9 @@ function scaleLayer(
 /** The opened PDF behind a layout's `pdf`, or `null` for anything else. */
 export function viewerPdfOf(pdf: ViewerFilePdf | null | undefined): ViewerPdf | null {
   return pdf instanceof ViewerPdf ? pdf : null;
+}
+
+/** Whether pdf.js ended a drawing because it was cancelled, rather than because it failed. */
+function isRenderingCancelled(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'RenderingCancelledException';
 }

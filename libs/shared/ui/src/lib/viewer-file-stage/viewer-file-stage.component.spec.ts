@@ -40,6 +40,8 @@ const pdfjs = vi.hoisted(() => {
     pendingFail: null as null | ((error: Error) => void),
     fail: null as Error | null,
     hold: false,
+    /** What a page drawing rejects with, as pdf.js's render task does; `null` draws it. */
+    renderFail: null as Error | null,
     pendingOpen: null as null | ((doc: unknown) => void),
     drawings: [] as Drawing[],
     destroyedDocs: 0,
@@ -71,7 +73,11 @@ const pdfjs = vi.hoisted(() => {
       };
       state.drawings.push(drawing);
       return {
-        promise: state.hold ? new Promise<void>(() => undefined) : Promise.resolve(),
+        promise: state.renderFail
+          ? Promise.reject(state.renderFail)
+          : state.hold
+            ? new Promise<void>(() => undefined)
+            : Promise.resolve(),
         cancel: () => (drawing.cancelled = true),
       };
     },
@@ -224,6 +230,7 @@ describe('ViewerFileStageComponent', () => {
       pendingFail: null,
       fail: null,
       hold: false,
+      renderFail: null,
       pendingOpen: null,
       drawings: [],
       destroyedDocs: 0,
@@ -380,6 +387,26 @@ describe('ViewerFileStageComponent', () => {
 
       expect(held.cancelled).toBe(true);
       expect(drawingsOf(1).at(-1)!.width).toBe(1632);
+    });
+
+    it('shows No preview when a page of an opened PDF cannot be drawn', async () => {
+      pdfjs.state.renderFail = new Error('A damaged page.');
+      await render(doc('application/pdf'));
+      await settle();
+
+      expect(fallback()?.textContent).toContain('No preview for this file type.');
+      expect(lastLayout()).toMatchObject({ state: 'fallback', paged: false });
+    });
+
+    it('keeps the pages when a drawing is only cancelled', async () => {
+      const cancelled = new Error('Rendering cancelled, page 1');
+      cancelled.name = 'RenderingCancelledException';
+      pdfjs.state.renderFail = cancelled;
+      await render(doc('application/pdf'));
+      await settle();
+
+      expect(fallback()).toBeNull();
+      expect(lastLayout()).toMatchObject({ state: 'ready', paged: true });
     });
 
     it('keeps a page canvas under the pixel cap at 400% on a 3x screen', async () => {

@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -58,6 +59,11 @@ export class ViewerPdfCanvasComponent {
   readonly rotation = input(0);
   /** Whether to lay the page's text over it, for selection and screen readers. */
   readonly text = input(false, { transform: booleanAttribute });
+  /**
+   * The page on screen could not be drawn (pdf.js failed on it, not a cancel): the stage shows its
+   * fallback rather than a blank sheet, or an old drawing after a zoom.
+   */
+  readonly failed = output<void>();
 
   /** Whether the element is on or near the screen. Without IntersectionObserver, always. */
   private readonly near = signal(typeof IntersectionObserver === 'undefined');
@@ -97,13 +103,19 @@ export class ViewerPdfCanvasComponent {
       }
       const drawing = pdf.draw(page, scale, rotation, globalThis.devicePixelRatio || 1);
       this.drawing = drawing;
-      void drawing.done.then((canvas) => {
-        if (!canvas || this.drawing !== drawing) return;
-        canvas.className = 'lib-viewer-pdf-canvas__sheet';
-        if (this.canvas) this.canvas.replaceWith(canvas);
-        else this.host.prepend(canvas);
-        this.canvas = canvas;
-      });
+      void drawing.done.then(
+        (canvas) => {
+          if (!canvas || this.drawing !== drawing) return;
+          canvas.className = 'lib-viewer-pdf-canvas__sheet';
+          if (this.canvas) this.canvas.replaceWith(canvas);
+          else this.host.prepend(canvas);
+          this.canvas = canvas;
+        },
+        () => {
+          // Only the drawing still wanted: one replaced by a newer zoom or turn says nothing.
+          if (this.drawing === drawing) this.failed.emit();
+        },
+      );
     });
 
     // The text is laid out once per page while near; a zoom or turn only moves it.

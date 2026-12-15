@@ -21,6 +21,7 @@
           [scale]="stage().zoom / 100"
           [rotation]="box.rotation"
           text
+          (failed)="failed()"
         />
       </div>
     }
