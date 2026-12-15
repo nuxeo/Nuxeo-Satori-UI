@@ -1,11 +1,11 @@
-import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpEventType, HttpHeaders, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { CURRENT_USERNAME } from '../current-user.token';
 import { NUXEO_API_ORIGIN } from '../nuxeo-api.config';
-import { DocumentDetailService } from './document-detail.service';
+import { BlobTooLargeError, DocumentDetailService } from './document-detail.service';
 
 describe('DocumentDetailService permissions', () => {
   let service: DocumentDetailService;
@@ -420,3 +420,60 @@ function docWithLocalAce(aceId: string, username: string) {
     },
   };
 }
+
+describe('DocumentDetailService.fetchPdfRendition', () => {
+  let service: DocumentDetailService;
+  let httpMock: HttpTestingController;
+  const URL = '/nuxeo/api/v1/id/doc-1/@rendition/pdf';
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: NUXEO_API_ORIGIN, useValue: '' },
+        { provide: CURRENT_USERNAME, useValue: () => null },
+      ],
+    });
+    service = TestBed.inject(DocumentDetailService);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  it('stops a rendition that declares more than the limit, before its body', () => {
+    let failed: unknown;
+    service.fetchPdfRendition('doc-1', { maxBytes: 100 }).subscribe({ error: (e) => (failed = e) });
+    const req = httpMock.expectOne(URL);
+    req.event({
+      type: HttpEventType.ResponseHeader,
+      headers: new HttpHeaders({ 'Content-Length': '101' }),
+      status: 200,
+      statusText: 'OK',
+      url: URL,
+      ok: true,
+      clone: () => undefined as never,
+    } as never);
+    // Load-bearing: the request is aborted, so the rest of the body is never downloaded.
+    expect(failed).toBeInstanceOf(BlobTooLargeError);
+    expect(req.cancelled).toBe(true);
+  });
+
+  it('stops a rendition with no declared length once it has delivered more than the limit', () => {
+    let failed: unknown;
+    service.fetchPdfRendition('doc-1', { maxBytes: 100 }).subscribe({ error: (e) => (failed = e) });
+    const req = httpMock.expectOne(URL);
+    req.event({ type: HttpEventType.DownloadProgress, loaded: 50 });
+    expect(failed).toBeUndefined();
+    req.event({ type: HttpEventType.DownloadProgress, loaded: 101 });
+    expect(failed).toBeInstanceOf(BlobTooLargeError);
+    expect(req.cancelled).toBe(true);
+  });
+
+  it('delivers a rendition within the limit', async () => {
+    const body = new Blob(['%PDF'], { type: 'application/pdf' });
+    const result = firstValueFrom(service.fetchPdfRendition('doc-1', { maxBytes: 100 }));
+    httpMock.expectOne(URL).flush(body);
+    expect(await result).toBe(body);
+  });
+});

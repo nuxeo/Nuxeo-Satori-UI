@@ -211,6 +211,7 @@ export {
   type DocumentChangeKind,
 } from './lib/services/document-changes.service';
 export {
+  BlobTooLargeError,
   DocumentDetailService,
   type UserGroupSuggestion,
   type NuxeoComment,

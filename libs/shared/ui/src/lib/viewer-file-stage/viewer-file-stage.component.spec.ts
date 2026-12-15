@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NxsViewerStage, NxsViewerRotation } from '@nuxeo/satori-platform/components';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { VIEWER_MEDIA_MAX_BYTES, VIEWER_TEXT_MAX_BYTES, viewerFileKind } from './viewer-file-kind';
+import {
+  VIEWER_MEDIA_MAX_BYTES,
+  VIEWER_PDF_MAX_BYTES,
+  VIEWER_TEXT_MAX_BYTES,
+  viewerFileKind,
+} from './viewer-file-kind';
 import { type ViewerFileLayout, ViewerFileStageComponent } from './viewer-file-stage.component';
 import { VIEWER_PDF_MAX_CANVAS_PIXELS, VIEWER_PDF_MAX_PAGES } from './viewer-pdf';
 import { ViewerPageThumbnailComponent } from './viewer-page-thumbnail.component';
@@ -215,7 +220,7 @@ describe('ViewerFileStageComponent', () => {
   const priorRevoke = URL.revokeObjectURL;
   const priorRatio = globalThis.devicePixelRatio;
   const detail = {
-    fetchPdfRendition: vi.fn<(uid: string) => Observable<Blob>>(),
+    fetchPdfRendition: vi.fn<(uid: string, options?: { maxBytes?: number }) => Observable<Blob>>(),
     fetchBlob: vi.fn<(uid: string) => Observable<Blob>>(),
     fetchBlobByXpath: vi.fn<(uid: string, xpath: string) => Observable<Blob>>(),
   };
@@ -583,7 +588,10 @@ describe('ViewerFileStageComponent', () => {
       detail.fetchPdfRendition.mockReturnValue(pdfBlob());
       await render(doc(docx));
 
-      expect(detail.fetchPdfRendition).toHaveBeenCalledWith('doc-1');
+      // Load-bearing: the rendition's transfer is held to the PDF limit, not only checked once arrived.
+      expect(detail.fetchPdfRendition).toHaveBeenCalledWith('doc-1', {
+        maxBytes: VIEWER_PDF_MAX_BYTES,
+      });
       expect(detail.fetchBlob).not.toHaveBeenCalled();
       expect(pages()).toHaveLength(3);
       expect(lastLayout()).toMatchObject({ state: 'ready', paged: true, pageCount: 3 });

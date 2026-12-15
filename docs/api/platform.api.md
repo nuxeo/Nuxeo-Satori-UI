@@ -4866,7 +4866,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-338 exported symbol(s).
+339 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5013,6 +5013,11 @@ const BLOB_HOLDING_DOC_TYPES: ReadonlySet<string>;
 const BLOB_NOT_ATTACHED_ERROR = "File was not attached to the document";
 const BROWSE_TYPE_OPTION_LIMIT = 500;
 type BlobClientReason = 'download' | 'view';
+class BlobTooLargeError extends Error {
+    readonly maxBytes: number;
+    constructor(maxBytes: number);
+    }
+}
 class BrowseContextService {
     readonly contextPath: import("@angular/core").WritableSignal<string>;
     readonly treeRefreshTick: import("@angular/core").WritableSignal<number>;
@@ -5302,7 +5307,9 @@ class DocumentDetailService {
     getDocumentPermissions(uid: string): Observable<NuxeoDocument>;
     fetchBlob(uid: string, options?: FetchBlobOptions): Observable<Blob>;
     fetchBlobByXpath(uid: string, xpath: string, options?: FetchBlobOptions): Observable<Blob>;
-    fetchPdfRendition(uid: string): Observable<Blob>;
+    fetchPdfRendition(uid: string, options?: {
+    readonly maxBytes?: number;
+    }): Observable<Blob>;
     fetchThumbnail(uid: string): Observable<Blob>;
     getAuditLog(uid: string, pageSize?: number, currentPageIndex?: number, query?: AuditLogQuery): Observable<AuditLogList>;
     getPublishedVersions(uid: string): Observable<NuxeoDocumentList>;
