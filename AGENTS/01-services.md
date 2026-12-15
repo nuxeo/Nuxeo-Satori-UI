@@ -125,8 +125,9 @@ Path helpers: `libs/shared/nuxeo-client/src/lib/utils/browse-path.utils.ts`
 
 Says across the application that an action changed or removed a document, once the server took it
 (NXSAT-872). Browse's header handlers report rename, edit, move, lock, favourite, subscription
-(`updated`) and trash (`removed`); a copy reports the new document (`created`, with the copy's
-uid, not the source's: the source has not changed). The full-screen viewer reads the file again,
+(`updated`) and trash (`removed`). A copy Browse makes reports nothing: Browse reads its own
+listing again after it. A copy made in the full-screen viewer (`ViewerDocumentActions`) reports
+the new document (`created`, with the copy's uid, not the source's: the source has not changed). The full-screen viewer reads the file again,
 or steps past it; a list that may now hold the copy reads itself again. A customer handler for a
 header action should report the same way. An event stream: nothing is
 replayed. `inFlight` is state: Browse brackets a favourite, lock or subscription change with

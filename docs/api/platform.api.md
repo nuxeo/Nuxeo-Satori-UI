@@ -4866,7 +4866,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-337 exported symbol(s).
+338 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -6492,6 +6492,7 @@ function userWorkspaceRootFromPath(nuxeoPath: string): string | null;
 function vocabularyParentRequired(directoryName: string, metadata?: DirectoryMetadata): boolean;
 function vocabularySupportsParent(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly Pick<ManagedDirectoryEntry, 'parent' | 'propertyKeys'>[]): boolean;
 function vocabularyTableColumns(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly ManagedDirectoryEntry[]): string[];
+function watchClipboard(listener: () => void): () => void;
 function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 ```
 
@@ -7030,7 +7031,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<2 | 3 | 4>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;

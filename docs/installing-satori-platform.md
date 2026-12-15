@@ -55,6 +55,27 @@ import { ConfirmDialogComponent } from '@nuxeo/satori-platform/ui';
 The package's entry points are `.`, `/app-config`, `/components`, `/components-satori`,
 `/extensions`, `/nuxeo-client` and `/ui`. `/components-satori` needs the optional peer in step 3. The extension contract is described in the package README.
 
+## 5. Assets the full-screen viewer needs
+
+The viewer draws PDFs (and Office files, through their PDF rendition) with pdf.js, which the
+package installs as `pdfjs-dist`. pdf.js loads its worker, fonts, character maps, colour profiles
+and WebAssembly decoders at run time, from the application's own origin, never a CDN. Copy them
+into your build under `pdfjs/`, as this repository's `angular.json` does:
+
+```json
+"assets": [
+  { "glob": "pdf.worker.min.mjs", "input": "node_modules/pdfjs-dist/build", "output": "pdfjs" },
+  { "glob": "**/*", "input": "node_modules/pdfjs-dist/standard_fonts", "output": "pdfjs/standard_fonts" },
+  { "glob": "**/*", "input": "node_modules/pdfjs-dist/cmaps", "output": "pdfjs/cmaps" },
+  { "glob": "**/*", "input": "node_modules/pdfjs-dist/iccs", "output": "pdfjs/iccs" },
+  { "glob": "**/*", "input": "node_modules/pdfjs-dist/wasm", "output": "pdfjs/wasm" }
+]
+```
+
+Served from another path, provide `VIEWER_PDF_ASSETS_URL` (from `@nuxeo/satori-platform/ui`) with
+that path and a trailing slash. Without the assets, every PDF and Office file shows "No preview for
+this file type."
+
 ## Troubleshooting
 
 - **`404 Not Found` for `@nuxeo/satori-platform`**: step 1 is missing, or the `.npmrc` is not in

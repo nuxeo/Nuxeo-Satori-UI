@@ -2256,13 +2256,23 @@ screen. Two entries are the viewer's own, and never run their handler:
 
 A customer handler registered for either ID therefore changes Browse's header (and, for Add to
 Clipboard, the selection bar), not the viewer. Every other entry runs through
-`ExtensionActionRegistry` with that context. **An entry is offered only while a handler is
-registered for it** — `ExtensionActionRegistry.has()` is a signal read, so the menu follows
-registration — which means a page that registers no `app.headerActions.*` handlers gets only
-Information in the viewer; today the packaged handlers are Browse's, registered while Browse is
-mounted.
-With one document in focus, Move, Copy and Delete act on that document, and Favourite, Lock and
-Notify Me flip the state its context's flags carry, rather than Browse's target's. A handler should
+`ExtensionActionRegistry` with that context. **An entry is offered only while something can run
+it:** a handler registered for it (`ExtensionActionRegistry.has()` is a signal read, so the menu
+follows registration), or the viewer's own handler for that ID. The viewer has its own for every
+packaged header action (`ViewerDocumentActions`), run on the file on screen from any page, so a
+page that registers no `app.headerActions.*` handlers still gets them in the viewer. While Browse is
+mounted, its registered handlers run instead.
+
+**Changed in this release (PR #860): what Browse's header handlers act on.** With one document in
+focus (`context.document`), Move, Copy, Delete and Export act on **that document**, and Favourite,
+Lock and Notify Me flip the state its context's `flags` carry (`favorite`, `locked`, `subscribed`).
+Before, Move, Copy, Delete and Export always acted on Browse's targets (the ticked rows, else the
+active row), and the toggles read the target's state. With no document in focus they still act on
+the targets. Browse's header context has the document exactly when it has one target, so the
+header behaves as before. What changes is an entry **another slot** points at one of these IDs (a
+`rowActions` entry with `action: 'app.headerActions.delete'`): it now acts on its row, with the
+row's own favourite, lock and subscription state, where it used to act on the header's targets.
+Browse's context menu has no focused document, so an entry there still acts on the targets. A handler should
 report what it did through `DocumentChanges` (`updated` or `removed`), so the viewer reads the file
 again (a new name, lock or favourite shows at once) or drops it and shows the next file, the
 previous at the end, or closes on the last. The file that takes a removed file's place starts at

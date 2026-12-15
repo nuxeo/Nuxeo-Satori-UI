@@ -38,6 +38,7 @@ import {
   viewerServedAs,
   viewerVideoXpath,
 } from './viewer-file-kind';
+import { viewerHtmlWithoutRemoteReferences } from './viewer-html';
 import { VIEWER_PDF_ASSETS_URL, ViewerPdf, type ViewerFilePdf } from './viewer-pdf';
 import { ViewerPdfCanvasComponent } from './viewer-pdf-canvas.component';
 
@@ -114,15 +115,16 @@ function release(view: StageView): void {
  *   (`renderTrustedHtml`). **HTML**: in an `iframe` given the markup as `srcdoc`, which Angular
  *   sanitises, under `sandbox` with no permission at all: no script runs, no form submits, nothing
  *   navigates the app, and the frame has an opaque origin, so its document cannot reach the app's
- *   DOM, storage or cookies from script. That does not make its requests credentialless: an image
- *   or media URL the sanitised markup still names is fetched by the browser, with whatever cookies
- *   that URL's site allows. The document page used `allow-same-origin`;
+ *   DOM, storage or cookies from script. Before that, every remote `src`, `srcset` or `poster`
+ *   and every link that leaves the page is dropped (`viewerHtmlWithoutRemoteReferences`), so
+ *   opening the file fetches nothing and a click loads no other site into the frame; `data:`
+ *   images and links within the page stay. The document page used `allow-same-origin`;
  *   static HTML shows the same without it. Known limit: once focus is in the frame, Escape and
  *   the arrows go to its document and never reach the viewer (WebKit runs no listener in a frame
  *   without script, even the app's). Close preview, or Tab out of the frame, closes it. Text over 5 MB is not read. None is paged or zoomable,
  *   so the viewer shows no controls bar for them.
  * - **Anything else**, and any of those that cannot be shown (no file, a type it does not
- *   preview, a file over 100 MB, a request that fails, a conversion that fails, a password-
+ *   preview, a file over 100 MB, a PDF of more than 2,000 pages, a request that fails, a conversion that fails, a password-
  *   protected or damaged PDF, an image or video the browser cannot decode), shows "No preview for
  *   this file type." with Download. Product asked for one message for all of them.
  *
@@ -328,7 +330,7 @@ export class ViewerFileStageComponent {
               }),
             };
           case 'html':
-            return { kind: 'html', markup: text };
+            return { kind: 'html', markup: viewerHtmlWithoutRemoteReferences(text) };
           default:
             return { kind: 'text', format: kind, text };
         }

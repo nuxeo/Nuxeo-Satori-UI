@@ -286,6 +286,21 @@ function parentPathOf(path: string | undefined): string | undefined {
   return at > 0 ? trimmed.slice(0, at) : undefined;
 }
 
+/**
+ * A document's favourite, subscription and lock state, as the header's toggles read it from their
+ * `flags`: from the `favorites` and `subscribedNotifications` enrichers and the lock owner.
+ */
+function documentToggleFlags(
+  doc: NuxeoDocument | null,
+): Readonly<Record<'favorite' | 'subscribed' | 'locked', boolean>> {
+  const subscriptions = doc?.contextParameters?.['subscribedNotifications'];
+  return {
+    favorite: doc?.contextParameters?.favorites?.isFavorite === true,
+    subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
+    locked: !!(doc?.lockOwner || doc?.lockCreated),
+  };
+}
+
 @Component({
   selector: 'lib-browse',
   standalone: true,
@@ -568,11 +583,8 @@ export class BrowseComponent {
     const id = this.singleTargetId();
     const state = this.targetState();
     const doc = state && state.uid === id ? state.doc : null;
-    const subscriptions = doc?.contextParameters?.['subscribedNotifications'];
     return {
-      favorite: doc?.contextParameters?.favorites?.isFavorite === true,
-      subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
-      locked: !!(doc?.lockOwner || doc?.lockCreated),
+      ...documentToggleFlags(doc),
       // Until the target's state has arrived, which toggle half applies is unknown.
       'busy.target': this.targetLoading() || this.targetBusy() || (!!id && !doc),
     };
@@ -1786,7 +1798,15 @@ export class BrowseComponent {
     const descriptor = this.extensions
       .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS.rowActions, context)
       .find((candidate) => candidate.id === action.id);
-    if (descriptor) this.actionRegistry.execute(descriptor, context);
+    // Run with the row's own favourite, lock and subscription state: a row entry a manifest points
+    // at a header toggle (`app.headerActions.favorite`) acts on the row, so it must not read the
+    // open folder's `subscribed`, or no `favorite` at all, and always add.
+    if (descriptor) {
+      this.actionRegistry.execute(descriptor, {
+        ...context,
+        flags: { ...context.flags, ...documentToggleFlags(document) },
+      });
+    }
   }
 
   // ── Files dropped on the list ──
@@ -3243,17 +3263,28 @@ export class BrowseComponent {
   /**
    * Preview: the document in the full-screen viewer (NXSAT-871), which steps through the files of
    * this listing in the order shown, folders and collections left out. Closing it puts focus back
-   * on what opened it (the header's Preview button), else on the row's name, else on the row.
+   * on what opened it (the header's Preview button), else on the row's name, else on the row. A
+   * document the viewer has nothing to show for (a Note, a File with no content) opens on its page,
+   * as a row click does, never on "No preview".
    */
   previewEntry(doc: NuxeoDocument): void {
+    if (!viewerShowsFile(doc)) {
+      void this.router.navigateByUrl(`/doc/${doc.uid}`);
+      return;
+    }
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.openInViewer(doc, [trigger, ...this.rowFocusTargets(doc)]);
   }
 
-  /** Opens the full-screen viewer on `doc`, among this listing's files. */
+  /**
+   * Opens the full-screen viewer on `doc`, among this listing's files: only those it has something
+   * to show for, so Previous and Next file never stop on a Note or an empty File.
+   */
   private openInViewer(doc: NuxeoDocument, returnFocus: readonly (HTMLElement | null)[]): void {
     this.viewer.open({
-      visibleFiles: this.filteredEntries(),
+      visibleFiles: this.filteredEntries().filter(
+        (entry) => entry.uid === doc.uid || viewerShowsFile(entry),
+      ),
       file: doc,
       isFolder: (entry) => isCollectionDocument(entry) || this.isFolderish(entry),
       sameFile: (a, b) => a.uid === b.uid,

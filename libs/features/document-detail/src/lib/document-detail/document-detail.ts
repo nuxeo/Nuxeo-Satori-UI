@@ -95,8 +95,10 @@ import {
   renderNoteMarkdown,
   isMailSendError,
   mailSendFailureMessage,
+  addClipboardDocs,
   readClipboardDocs,
-  writeClipboardDocs,
+  removeClipboardDoc,
+  watchClipboard,
   renderTrustedHtml,
   toBrowseRouterUrl,
   trustObjectUrl,
@@ -1086,6 +1088,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    // The viewer, another page or another tab can change the clipboard: Add to clipboard shows,
+    // and writes, what is on it now.
+    this.destroyRef.onDestroy(watchClipboard(() => this.clipboardDocs.set(readClipboardDocs())));
     this.registerToolbarHandlers();
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const uid = params.get('uid');
@@ -3069,17 +3074,18 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   }
 
   toggleClipboard(): void {
-    const current = this.clipboardDocs();
     const d = this.doc();
     if (!d) return;
 
     const removing = this.isInClipboard();
-    const updated = removing
-      ? current.filter((c) => c.uid !== this.docUid)
-      : [...current, { uid: d.uid, title: d.title, type: d.type }];
+    // Read and written in one step from what is stored now, not from this page's copy: the viewer
+    // over the page may have added a file since, which a write from the copy would drop.
+    const result = removing
+      ? removeClipboardDoc(this.docUid)
+      : addClipboardDocs([{ uid: d.uid, title: d.title, type: d.type }]);
     // Storage can refuse the write (full, or blocked by privacy settings): the clipboard then stays
-    // as it was, so say so, and tell no view of a change.
-    if (!writeClipboardDocs(updated)) {
+    // as it was, so say so. Nothing was written, so no view is told of a change.
+    if (result === null) {
       this.toast.error(
         this.translate.instant(
           removing
@@ -3089,7 +3095,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       );
       return;
     }
-    this.clipboardDocs.set(updated);
+    this.clipboardDocs.set(readClipboardDocs());
     this.toast.show(
       this.translate.instant(
         removing
@@ -3097,7 +3103,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           : 'collections.message.added-to-clipboard',
       ),
     );
-    window.dispatchEvent(new Event('clipboard-changed'));
   }
 
   exportDocument(): void {

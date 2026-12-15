@@ -324,6 +324,7 @@ export {
   clipboardAddedMessageKey,
   readClipboardDocs,
   removeClipboardDoc,
+  watchClipboard,
   writeClipboardDocs,
   type ClipboardDoc,
 } from './lib/utils/clipboard.utils';

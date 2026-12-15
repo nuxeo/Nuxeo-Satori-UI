@@ -21,6 +21,7 @@ import {
   CollectionService,
   CURRENT_USERNAME,
   CLIPBOARD_STORAGE_KEY,
+  addClipboardDocs,
   DirectoryService,
   DocumentDetailService,
   NuxeoApiBase,
@@ -872,6 +873,22 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]')).toEqual([
         { uid: 'doc-1', title: 'Clip me', type: 'File' },
       ]);
+    });
+
+    it('keeps a file the viewer added meanwhile, and shows it', async () => {
+      await build(doc({ title: 'Clip me' }));
+      // The full-screen viewer, opened from this page, adds another file to the clipboard.
+      addClipboardDocs([{ uid: 'other-1', title: 'b.pdf', type: 'File' }]);
+      expect(component.clipboardDocs().map((entry) => entry.uid)).toEqual(['other-1']);
+
+      component.toggleClipboard();
+
+      // Load-bearing: the other file is still on the clipboard, not overwritten by the page's copy.
+      const stored = JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]') as {
+        uid: string;
+      }[];
+      expect(stored.map((entry) => entry.uid)).toEqual(['other-1', 'doc-1']);
+      expect(component.isInClipboard()).toBe(true);
     });
 
     it('removes the document again on a second toggle', async () => {

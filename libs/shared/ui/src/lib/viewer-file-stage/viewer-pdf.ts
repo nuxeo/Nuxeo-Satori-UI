@@ -55,6 +55,13 @@ export const VIEWER_PDF_CSS_SCALE = 96 / 72;
  */
 export const VIEWER_PDF_MAX_CANVAS_PIXELS = 2 ** 24;
 
+/**
+ * The most pages the viewer opens a PDF with. Each page is read for its size before any is drawn,
+ * and the stage and the Pages column hold a box for every one, so a file of a few kilobytes that
+ * declares a million pages would hang the tab: past this it shows No preview, with Download.
+ */
+export const VIEWER_PDF_MAX_PAGES = 2000;
+
 /** The pdf.js options that are not about where the data is: no XFA, no scripting, errors only. */
 function documentOptions(data: Uint8Array, assets: string) {
   return {
@@ -128,6 +135,11 @@ export class ViewerPdf implements ViewerFilePdf {
         throw error;
       }
       try {
+        if (proxy.numPages > VIEWER_PDF_MAX_PAGES) {
+          throw new RangeError(
+            `The PDF has ${proxy.numPages} pages; the viewer opens up to ${VIEWER_PDF_MAX_PAGES}.`,
+          );
+        }
         const pages = await Promise.all(
           Array.from({ length: proxy.numPages }, (_, at) => proxy.getPage(at + 1)),
         );

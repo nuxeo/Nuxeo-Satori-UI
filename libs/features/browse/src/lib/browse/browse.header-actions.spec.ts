@@ -488,10 +488,11 @@ describe('BrowseComponent — header actions', () => {
 
     name(file2.uid).focus();
     name(file2.uid).click();
+    // The Note is left out: Previous file from file2 goes to file, never to "No preview".
     expect(viewer.session()).toEqual({
       id: expect.any(Number),
-      files: [file, note, file2],
-      index: 2,
+      files: [file, file2],
+      index: 1,
     });
     expect(navigate).not.toHaveBeenCalled();
     viewer.close();
@@ -499,6 +500,12 @@ describe('BrowseComponent — header actions', () => {
     expect(document.activeElement).toBe(name(file2.uid));
 
     component.onRowClick(note);
+    expect(navigate).toHaveBeenCalledWith('/doc/note-1');
+    expect(viewer.session()).toBeNull();
+
+    // Preview on a Note opens its page too, as it did before the viewer.
+    navigate.mockClear();
+    component.previewEntry(note);
     expect(navigate).toHaveBeenCalledWith('/doc/note-1');
     expect(viewer.session()).toBeNull();
 

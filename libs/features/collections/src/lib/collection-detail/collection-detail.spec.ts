@@ -30,7 +30,9 @@ import {
   DirectoryService,
   SelectionService,
   BrowseContextService,
+  CLIPBOARD_STORAGE_KEY,
   NuxeoDocument,
+  addClipboardDocs,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { CollectionDetailComponent } from './collection-detail';
@@ -1082,6 +1084,27 @@ describe('CollectionDetailComponent', () => {
   });
 
   describe('toggleClipboard', () => {
+    afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+
+    it('keeps a file the viewer added meanwhile, and shows it', () => {
+      localStorage.removeItem(CLIPBOARD_STORAGE_KEY);
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.clipboardDocs.set([]);
+      // The full-screen viewer over the page adds a member to the clipboard.
+      addClipboardDocs([{ uid: 'member-1', title: 'a.pdf', type: 'File' }]);
+      expect(component.clipboardDocs().map((doc) => doc.uid)).toEqual(['member-1']);
+
+      component.toggleClipboard();
+
+      // Load-bearing: the member is still on the clipboard, not overwritten by the page's copy.
+      const stored = JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]') as {
+        uid: string;
+      }[];
+      expect(stored.map((doc) => doc.uid)).toEqual(['member-1', 'collection-1']);
+      expect(component.clipboardDocs().map((doc) => doc.uid)).toEqual(['member-1', 'collection-1']);
+    });
+
     it('should add to clipboard when not present', () => {
       component.collection.set(mockCollection);
       component['collectionUid'] = 'collection-1';
@@ -1135,6 +1158,15 @@ describe('CollectionDetailComponent', () => {
       });
 
       it('says the collection was not removed, and keeps it on the clipboard', () => {
+        // Stored for real, as the toggle reads what is stored: written past the refusing spy.
+        setItem?.mockRestore();
+        localStorage.setItem(
+          CLIPBOARD_STORAGE_KEY,
+          JSON.stringify([{ uid: 'collection-1', title: 'Test' }]),
+        );
+        setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
         component.clipboardDocs.set([{ uid: 'collection-1', title: 'Test' }]);
 
         component.toggleClipboard();

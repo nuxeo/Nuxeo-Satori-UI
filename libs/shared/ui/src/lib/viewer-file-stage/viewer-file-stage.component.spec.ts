@@ -9,7 +9,7 @@ import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platfor
 
 import { VIEWER_MEDIA_MAX_BYTES, VIEWER_TEXT_MAX_BYTES, viewerFileKind } from './viewer-file-kind';
 import { type ViewerFileLayout, ViewerFileStageComponent } from './viewer-file-stage.component';
-import { VIEWER_PDF_MAX_CANVAS_PIXELS } from './viewer-pdf';
+import { VIEWER_PDF_MAX_CANVAS_PIXELS, VIEWER_PDF_MAX_PAGES } from './viewer-pdf';
 import { ViewerPageThumbnailComponent } from './viewer-page-thumbnail.component';
 
 /**
@@ -387,6 +387,18 @@ describe('ViewerFileStageComponent', () => {
 
       expect(held.cancelled).toBe(true);
       expect(drawingsOf(1).at(-1)!.width).toBe(1632);
+    });
+
+    it('shows No preview for a PDF with more pages than the viewer opens, reading none', async () => {
+      pdfjs.state.pages = VIEWER_PDF_MAX_PAGES + 1;
+      await render(doc('application/pdf'));
+      await settle();
+
+      // Load-bearing: no page is read or laid out, and the opened document is let go.
+      expect(fallback()?.textContent).toContain('No preview for this file type.');
+      expect(lastLayout()).toMatchObject({ state: 'fallback', paged: false });
+      expect(pdfjs.state.destroyedDocs).toBeGreaterThan(0);
+      expect(element.querySelectorAll('[data-nxs-viewer-page]').length).toBe(0);
     });
 
     it('shows No preview when a page of an opened PDF cannot be drawn', async () => {
@@ -940,6 +952,33 @@ describe('ViewerFileStageComponent', () => {
       expect(lastLayout()).toMatchObject({ state: 'ready', paged: false });
 
       expect(viewerFileKind(doc('', {}, { name: 'page.htm' }))).toBe('html');
+    });
+
+    it('gives the frame no remote URL to fetch or follow, keeping data images and page links', async () => {
+      detail.fetchBlob.mockReturnValue(
+        textBlob(
+          '<p><img alt="beacon" src="https://tracker.example/open.png">' +
+            '<img alt="inline" src="data:image/png;base64,AAAA">' +
+            '<img alt="set" srcset="https://tracker.example/2x.png 2x">' +
+            '<a href="https://elsewhere.example/">away</a> <a href="#top">top</a></p>' +
+            '<div style="background: url(https://tracker.example/bg.png)">styled</div>' +
+            '<style>p { background: url(https://tracker.example/sheet.png) }</style>' +
+            '<link rel="stylesheet" href="https://tracker.example/s.css">',
+          'text/html',
+        ),
+      );
+      await render(doc('text/html'));
+
+      const frame = element.querySelector<HTMLIFrameElement>('iframe.lib-viewer-file-stage__html');
+      const srcdoc = frame!.getAttribute('srcdoc') ?? '';
+      // Load-bearing: opening the file fetches nothing, and no link leaves the page.
+      expect(srcdoc).not.toContain('tracker.example');
+      expect(srcdoc).not.toContain('elsewhere.example');
+      // Negative: what stays inside the markup is kept, and so is the text.
+      expect(srcdoc).toContain('data:image/png;base64,AAAA');
+      expect(srcdoc).toContain('href="#top"');
+      expect(srcdoc).toContain('away');
+      expect(frame!.getAttribute('referrerpolicy')).toBe('no-referrer');
     });
 
     it('falls back without a request for text over 5 MB, and for text that arrives over it', async () => {

@@ -62,8 +62,10 @@ import {
   hasDocumentPermissionsEnricher,
   PERMISSION_DENIED_KEY,
   isPermissionDeniedError,
+  addClipboardDocs,
   readClipboardDocs,
-  writeClipboardDocs,
+  removeClipboardDoc,
+  watchClipboard,
   type ClipboardDoc,
   CURRENT_USERNAME,
   ADMIN_ACCESS_CHECKS,
@@ -355,6 +357,9 @@ export class CollectionDetailComponent {
   private lastTreeRefresh = this.browseContext.treeRefreshTick();
 
   constructor() {
+    // The viewer over this page, another page or another tab can change the clipboard: Add to
+    // clipboard on the header shows, and writes, what is on it now.
+    this.destroyRef.onDestroy(watchClipboard(() => this.clipboardDocs.set(readClipboardDocs())));
     // A member changed by an action elsewhere — the full-screen viewer opened from this list, most
     // often: the members are read again, so a new name, or a member gone to the trash, shows here.
     // Any member seen, not only this page's: the selection reaches across pages, and what Remove
@@ -1621,17 +1626,18 @@ export class CollectionDetailComponent {
   }
 
   toggleClipboard(): void {
-    const current = this.clipboardDocs();
     const col = this.collection();
     if (!col) return;
 
     const removing = this.isInClipboard();
-    const updated = removing
-      ? current.filter((c) => c.uid !== this.collectionUid)
-      : [...current, { uid: col.uid, title: col.title, type: col.type }];
+    // Read and written in one step from what is stored now, not from this page's copy: the viewer
+    // over the page may have added a file since, which a write from the copy would drop.
+    const result = removing
+      ? removeClipboardDoc(this.collectionUid)
+      : addClipboardDocs([{ uid: col.uid, title: col.title, type: col.type }]);
     // Storage can refuse the write (full, or blocked by privacy settings): the clipboard then stays
-    // as it was, so say so, and tell no view of a change.
-    if (!writeClipboardDocs(updated)) {
+    // as it was, so say so. Nothing was written, so no view is told of a change.
+    if (result === null) {
       this.toast.error(
         this.translate.instant(
           removing
@@ -1641,7 +1647,7 @@ export class CollectionDetailComponent {
       );
       return;
     }
-    this.clipboardDocs.set(updated);
+    this.clipboardDocs.set(readClipboardDocs());
     this.toast.show(
       this.translate.instant(
         removing
@@ -1649,7 +1655,6 @@ export class CollectionDetailComponent {
           : 'collections.message.added-to-clipboard',
       ),
     );
-    window.dispatchEvent(new Event('clipboard-changed'));
   }
 
   /** Runs `action` on the ticked file, when exactly one is ticked. */

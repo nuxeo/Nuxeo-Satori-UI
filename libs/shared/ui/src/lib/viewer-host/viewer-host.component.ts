@@ -56,9 +56,9 @@ import {
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
   addClipboardDocs,
-  CLIPBOARD_STORAGE_KEY,
   readClipboardDocs,
   removeClipboardDoc,
+  watchClipboard,
   isPermissionDeniedError,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -598,27 +598,12 @@ export class ViewerHostComponent {
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
   constructor() {
-    const reread = (event: Event) => {
-      if (
-        event instanceof StorageEvent &&
-        event.key !== null &&
-        event.key !== CLIPBOARD_STORAGE_KEY
-      ) {
-        return;
-      }
-      this.clipboardUids.set(clipboardUidSet());
-    };
     // Read again for each session too, so a write that told no one is not missed.
     effect(() => {
       if (this.session()?.id === undefined) return;
       untracked(() => this.clipboardUids.set(clipboardUidSet()));
     });
-    window.addEventListener('clipboard-changed', reread);
-    window.addEventListener('storage', reread);
-    this.destroyRef.onDestroy(() => {
-      window.removeEventListener('clipboard-changed', reread);
-      window.removeEventListener('storage', reread);
-    });
+    this.destroyRef.onDestroy(watchClipboard(() => this.clipboardUids.set(clipboardUidSet())));
     toObservable(this.readKey)
       .pipe(
         switchMap(({ file }) => {

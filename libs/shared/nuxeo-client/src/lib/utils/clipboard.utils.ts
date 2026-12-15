@@ -98,6 +98,33 @@ export function removeClipboardDoc(uid: string): boolean | null {
 }
 
 /**
+ * Calls `listener` whenever the clipboard may have changed: a `clipboard-changed` from this tab, or
+ * a `storage` event for the clipboard's key from another tab (or one that cleared all storage).
+ * Returns the function that stops listening, for the caller's `DestroyRef`.
+ *
+ * A view that keeps its own copy of the clipboard rereads it here, so a later write never starts
+ * from a copy that misses what another view added meanwhile (the full-screen viewer over a page).
+ */
+export function watchClipboard(listener: () => void): () => void {
+  const onChange = (event: Event) => {
+    if (
+      event instanceof StorageEvent &&
+      event.key !== null &&
+      event.key !== CLIPBOARD_STORAGE_KEY
+    ) {
+      return;
+    }
+    listener();
+  };
+  window.addEventListener('clipboard-changed', onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener('clipboard-changed', onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
+/**
  * The translation key that says what {@link addClipboardDocs} did, given its count (NXSAT-868):
  * "Added N items to clipboard.", "Selected items are already in clipboard." for none, or "Failed
  * to add items to clipboard." when storage refused them (`null`). The count is the key's `count`

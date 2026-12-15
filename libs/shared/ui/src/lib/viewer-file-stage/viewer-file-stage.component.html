@@ -79,10 +79,12 @@
       (keydown)="keepSidewaysArrows($event)"
     ></div>
   } @else if (current.kind === 'html') {
-    <!-- No sandbox permission: no script, form, popup or navigation, and an opaque origin. -->
+    <!-- No sandbox permission: no script, form, popup or navigation, and an opaque origin. The
+         markup holds no remote URL (viewerHtmlWithoutRemoteReferences); no referrer either way. -->
     <iframe
       class="lib-viewer-file-stage__html"
       sandbox=""
+      referrerpolicy="no-referrer"
       [srcdoc]="current.markup"
       [title]="document().title"
     ></iframe>

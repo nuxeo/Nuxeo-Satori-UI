@@ -367,9 +367,12 @@ Satori theme, and the Satori adapter's Storybook), each after its play function,
 ## Viewer components — audited 2026-12-08 (NXSAT-876)
 
 The full-screen viewer's three components (`nxs-viewer-controls`, `nxs-viewer-pages`,
-`nxs-viewer`) render nowhere in the application yet: the pages that open the viewer are NXSAT-871.
-So no runtime-layer visit reaches them, and this audit is a Storybook observation like the ones
-above. It owns no verdict. It was taken in the Satori-themed Storybook
+`nxs-viewer`) rendered nowhere in the application when this was taken: the pages that open the
+viewer came with NXSAT-871 and NXSAT-867 (PR #860), which now open every file from every list in
+it. So no runtime-layer visit reached them, and this audit is a Storybook observation like the ones
+above. The title bar, the file stage (PDF pages, picture, video, audio, text, Markdown and the HTML
+frame), the print sheets and the viewer as the application opens it have **no axe or focus
+evidence yet**: a runtime-layer visit that opens a file is still to be added. It owns no verdict. It was taken in the Satori-themed Storybook
 (`nx run satori-components:build-storybook:satori`), because the default Storybook has no product
 colours to measure contrast against. It covers all 19 `Media/Viewer*` stories, each after its play
 function, in Chromium:
