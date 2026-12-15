@@ -1,3 +1,4 @@
+import { SYNC_INDEXING_HEADERS } from './sync-indexing';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import {
@@ -173,7 +174,7 @@ export class CollectionService {
       .put<NuxeoDocument>(
         `/nuxeo/api/v1/id/${uid}`,
         { 'entity-type': 'document', properties },
-        { 'Content-Type': 'application/json', properties: 'dublincore' },
+        { 'Content-Type': 'application/json', properties: 'dublincore', ...SYNC_INDEXING_HEADERS },
       )
       .pipe(tap(() => this.recordChange(uid)));
   }
