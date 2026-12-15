@@ -6498,7 +6498,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-88 exported symbol(s).
+89 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -7031,7 +7031,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<2 | 3 | 4>;
+    readonly headingLevel: import("@angular/core").InputSignal<ExternalSharesHeadingLevel>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
@@ -7072,6 +7072,7 @@ class ExternalSharesComponent {
     }, never, never, true, never>;
     }
 }
+type ExternalSharesHeadingLevel = 2 | 3 | 4;
 class FieldErrorComponent {
     readonly message: import("@angular/core").InputSignal<string>;
     static ɵfac: i0.ɵɵFactoryDeclaration<FieldErrorComponent, never>;

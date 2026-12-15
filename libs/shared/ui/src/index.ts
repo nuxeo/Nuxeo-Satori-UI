@@ -136,4 +136,5 @@ export { SelectionClearComponent } from './lib/selection-clear/selection-clear.c
 export {
   ExternalSharesComponent,
   type ExternalShare,
+  type ExternalSharesHeadingLevel,
 } from './lib/external-shares/external-shares.component';

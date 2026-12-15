@@ -53,6 +53,13 @@ export type ExternalShare = NuxeoAce & { aclName: string };
  *
  * The page provides `NxsToastService` (`provideNxsToast()`), which the card reports through.
  */
+/**
+ * The levels `lib-external-shares`' heading can take. Named so the published declaration prints
+ * this name rather than the bare union, whose member order TypeScript prints by the order it met
+ * each literal: that changed with unrelated edits and failed the API snapshot.
+ */
+export type ExternalSharesHeadingLevel = 2 | 3 | 4;
+
 @Component({
   selector: 'lib-external-shares',
   standalone: true,
@@ -80,7 +87,7 @@ export class ExternalSharesComponent {
   /** What is shown when nothing is shared, already translated. Blank, the library's own wording. */
   readonly emptyText = input('');
   /** The heading's level in the page outline: one below the page's own heading. */
-  readonly headingLevel = input<2 | 3 | 4>(3);
+  readonly headingLevel = input<ExternalSharesHeadingLevel>(3);
   /** A share was added, changed or removed: read the document again. */
   readonly changed = output<void>();
 
