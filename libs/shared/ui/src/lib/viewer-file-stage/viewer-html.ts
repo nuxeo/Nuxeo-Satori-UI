@@ -9,11 +9,13 @@ const URL_LISTS = ['srcset', 'imagesrcset'];
 /** Attributes that send the frame somewhere when they are followed or submitted. */
 const NAVIGATING = ['href', 'action', 'formaction'];
 
-/** Whether a URL stays inside the markup: a `data:` URL, or a link to a place in the page. */
+/**
+ * Whether a URL stays inside the markup. A resource may be a `data:` URL; a link only a place in
+ * the page: a `data:text/html` link would load new markup into the frame that this never read.
+ */
 function local(url: string, navigating: boolean): boolean {
   const value = url.trim().toLowerCase();
-  if (value.startsWith('data:')) return true;
-  return navigating && value.startsWith('#');
+  return navigating ? value.startsWith('#') : value.startsWith('data:');
 }
 
 /**

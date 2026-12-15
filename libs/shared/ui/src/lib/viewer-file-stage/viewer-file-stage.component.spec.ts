@@ -972,6 +972,8 @@ describe('ViewerFileStageComponent', () => {
             '<img alt="mixed" src="data:image/png;base64,BBBB" ' +
             'srcset="data:image/png;base64,BBBB 1x, https://tracker.example/mixed.png 2x">' +
             '<a href="https://elsewhere.example/">away</a> <a href="#top">top</a></p>' +
+            // A data: link would load markup this never filtered into the frame.
+            '<a href="data:text/html,&lt;img src=https://tracker.example/x.png&gt;">inner</a>' +
             '<div style="background: url(https://tracker.example/bg.png)">styled</div>' +
             '<style>p { background: url(https://tracker.example/sheet.png) }</style>' +
             '<link rel="stylesheet" href="https://tracker.example/s.css">',
@@ -988,6 +990,7 @@ describe('ViewerFileStageComponent', () => {
       // Negative: what stays inside the markup is kept, and so is the text.
       expect(srcdoc).toContain('data:image/png;base64,AAAA');
       expect(srcdoc).toContain('href="#top"');
+      expect(srcdoc).not.toContain('href="data:');
       expect(srcdoc).toContain('away');
       expect(frame!.getAttribute('referrerpolicy')).toBe('no-referrer');
     });
