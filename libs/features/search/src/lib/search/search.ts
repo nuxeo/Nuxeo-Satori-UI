@@ -58,6 +58,7 @@ import {
   SearchService,
   SearchAggregationService,
   type SavedSearchOption,
+  DocumentChanges,
   DocumentDetailService,
   FOLDERISH_TYPES,
   NuxeoApiBase,
@@ -341,6 +342,7 @@ export class SearchComponent {
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SearchSession);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly documentDetailService = inject(DocumentDetailService);
   private readonly nuxeoApi = inject(NuxeoApiBase);
   private readonly aiGateway = inject(AiGatewayService);
@@ -1459,6 +1461,13 @@ export class SearchComponent {
   }
 
   constructor() {
+    // A document changed by an action elsewhere — the full-screen viewer opened from this list,
+    // most often: the search runs again, keeping the rows shown until it answers, so a new name or
+    // a result gone to the trash shows here too. Whether or not it is a result on this page: a
+    // rename or a copy can bring a document into the query, and a change moves the facet counts.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.session.started()) this.session.refresh();
+    });
     let firstParams = true;
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.applyPageQuery(params);

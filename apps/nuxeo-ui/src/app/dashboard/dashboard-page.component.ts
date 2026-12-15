@@ -1,4 +1,11 @@
-import { Component, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+  type WritableSignal,
+} from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -8,7 +15,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CdkAriaLive } from '@angular/cdk/a11y';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, of } from 'rxjs';
+import { type Observable, type Subscription, catchError, of } from 'rxjs';
 import {
   DocumentOpener,
   WidgetContainerComponent,
@@ -20,6 +27,7 @@ import {
   NuxeoDocument,
   NuxeoTask,
   DocumentService,
+  DocumentChanges,
   DocumentDetailService,
   TaskService,
   CollectionService,
@@ -94,6 +102,7 @@ export class DashboardPageComponent {
   private readonly taskService = inject(TaskService);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly auth = inject(AuthService);
   private readonly aiGateway = inject(AiGatewayService);
   readonly featureFlags = inject(AiFeatureFlagService);
@@ -125,20 +134,7 @@ export class DashboardPageComponent {
 
     const userId = this.auth.username() ?? 'Administrator';
 
-    this.docService.getRecentlyEdited(10).subscribe({
-      next: (res) => {
-        this.recentlyEdited.set(res.entries);
-        this.recentlyEditedLoading.set(false);
-        this.loadThumbnails(res.entries);
-      },
-      error: () => {
-        this.recentlyEditedError.set(
-          this.translate.instant('app.message.failed-to-load-recently-edited-documents'),
-        );
-        this.recentlyEditedLoading.set(false);
-      },
-    });
-
+    this.loadRecentlyEdited();
     this.taskService.getUserTasks(userId, 10).subscribe({
       next: (entries) => {
         this.tasks.set(entries);
@@ -150,32 +146,15 @@ export class DashboardPageComponent {
       },
     });
 
-    this.docService.getRecentlyViewed(userId, 10).subscribe({
-      next: (res) => {
-        this.recentlyViewed.set(res.entries);
-        this.recentlyViewedLoading.set(false);
-        this.loadThumbnails(res.entries);
-      },
-      error: () => {
-        this.recentlyViewedError.set(
-          this.translate.instant('app.message.failed-to-load-recently-viewed-documents'),
-        );
-        this.recentlyViewedLoading.set(false);
-      },
-    });
+    this.loadRecentlyViewed(userId);
+    this.loadFavorites(userId);
 
-    this.collectionService.getFavorites(userId, 10).subscribe({
-      next: (res) => {
-        this.favorites.set(res.entries);
-        this.favoritesLoading.set(false);
-        this.loadThumbnails(res.entries);
-      },
-      error: () => {
-        this.favoritesError.set(
-          this.translate.instant('app.message.failed-to-load-favorite-items'),
-        );
-        this.favoritesLoading.set(false);
-      },
+    // A document changed by an action somewhere else — the full-screen viewer opened from a widget,
+    // most often: its new name, or its absence once in the trash, shows in the widgets at once.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.loadRecentlyEdited();
+      this.loadRecentlyViewed(userId);
+      this.loadFavorites(userId);
     });
 
     // The banner is already hidden by the same flag, but hiding it never stopped the request:
@@ -197,6 +176,70 @@ export class DashboardPageComponent {
         this.aiInsightsLoading.set(false);
       },
     });
+  }
+
+  /** Each widget's read under way, so a reload drops an answer it has overtaken. */
+  private readonly reads: Partial<Record<'edited' | 'viewed' | 'favorites', Subscription>> = {};
+
+  /**
+   * Reads a widget's rows, dropping any read of it still under way. On a reload the rows shown stay
+   * until the answer arrives, and an earlier error is cleared by a read that succeeds.
+   */
+  private loadWidget(
+    widget: 'edited' | 'viewed' | 'favorites',
+    request: Observable<{ entries: NuxeoDocument[] }>,
+    rows: WritableSignal<NuxeoDocument[]>,
+    loading: WritableSignal<boolean>,
+    error: WritableSignal<string | null>,
+    errorKey: string,
+  ): void {
+    this.reads[widget]?.unsubscribe();
+    this.reads[widget] = request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        rows.set(res.entries);
+        error.set(null);
+        loading.set(false);
+        this.pruneThumbnails();
+        this.loadThumbnails(res.entries);
+      },
+      error: () => {
+        error.set(this.translate.instant(errorKey));
+        loading.set(false);
+      },
+    });
+  }
+
+  private loadRecentlyEdited(): void {
+    this.loadWidget(
+      'edited',
+      this.docService.getRecentlyEdited(10),
+      this.recentlyEdited,
+      this.recentlyEditedLoading,
+      this.recentlyEditedError,
+      'app.message.failed-to-load-recently-edited-documents',
+    );
+  }
+
+  private loadRecentlyViewed(userId: string): void {
+    this.loadWidget(
+      'viewed',
+      this.docService.getRecentlyViewed(userId, 10),
+      this.recentlyViewed,
+      this.recentlyViewedLoading,
+      this.recentlyViewedError,
+      'app.message.failed-to-load-recently-viewed-documents',
+    );
+  }
+
+  private loadFavorites(userId: string): void {
+    this.loadWidget(
+      'favorites',
+      this.collectionService.getFavorites(userId, 10),
+      this.favorites,
+      this.favoritesLoading,
+      this.favoritesError,
+      'app.message.failed-to-load-favorite-items',
+    );
   }
 
   /**
@@ -362,7 +405,8 @@ export class DashboardPageComponent {
           takeUntilDestroyed(this.destroyRef),
         )
         .subscribe((blob) => {
-          if (!blob) return;
+          // A widget read again while this was on its way may no longer list the document.
+          if (!blob || !this.shownIds().has(doc.uid)) return;
           const url = URL.createObjectURL(blob);
           this.thumbnailMap.update((m) => {
             const previous = m[doc.uid];
@@ -374,6 +418,34 @@ export class DashboardPageComponent {
           });
         });
     }
+  }
+
+  /** The documents some widget lists now. */
+  private shownIds(): ReadonlySet<string> {
+    return new Set(
+      [...this.recentlyEdited(), ...this.recentlyViewed(), ...this.favorites()].map(
+        (doc) => doc.uid,
+      ),
+    );
+  }
+
+  /**
+   * Revokes the thumbnails of documents no widget lists any more. The widgets are read again after
+   * every document change, so without this a dashboard left open would keep one blob for every
+   * document it ever listed.
+   */
+  private pruneThumbnails(): void {
+    const shown = this.shownIds();
+    const map = this.thumbnailMap();
+    const gone = Object.keys(map).filter((uid) => !shown.has(uid));
+    if (gone.length === 0) return;
+    const next = { ...map };
+    for (const uid of gone) {
+      const url = next[uid];
+      if (url) URL.revokeObjectURL(url);
+      delete next[uid];
+    }
+    this.thumbnailMap.set(next);
   }
 
   /**

@@ -5093,6 +5093,7 @@ class CollectionService {
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest, options?: {
     readonly withLocation?: boolean;
     }): Observable<NuxeoDocumentList>;
+    getMemberWithLocation(uid: string): Observable<NuxeoDocument>;
     updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument>;
     getSummaries(pageSize?: number): Observable<CollectionSummary[]>;
     findFiles(query: string, exclude?: ReadonlySet<string>, pageSize?: number): Observable<NuxeoDocument[]>;
@@ -5260,11 +5261,12 @@ interface DocumentChange {
     readonly kind: DocumentChangeKind;
     }
 }
-type DocumentChangeKind = 'removed' | 'updated';
+type DocumentChangeKind = 'created' | 'removed' | 'updated';
 class DocumentChanges {
     readonly inFlight: Signal<ReadonlySet<string>>;
     readonly changes: Observable<DocumentChange>;
     updated(uid: string): void;
+    created(uid: string): void;
     removed(uid: string): void;
     begin(uid: string): void;
     end(uid: string): void;
@@ -6090,6 +6092,7 @@ class SelectionService {
     toggle(id: string, label?: string, preview?: SelectionPreview, type?: string, notCollectable?: boolean): void;
     selectAll(ids: string[], labels?: Record<string, string>, previews?: Record<string, SelectionPreview>, types?: Record<string, string>, notCollectable?: ReadonlySet<string>): void;
     forgetPreviews(): void;
+    relabel(id: string, label: string | undefined): void;
     isSelected(id: string): boolean;
     isAllSelected(ids: string[]): boolean;
     isIndeterminate(ids: string[]): boolean;
@@ -6471,7 +6474,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-87 exported symbol(s).
+89 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6922,6 +6925,32 @@ interface EditCollectionDialogData {
     document: NuxeoDocument;
     }
 }
+class EditMetadataDialogComponent {
+    protected form?: NgForm;
+    readonly saving: import("@angular/core").WritableSignal<boolean>;
+    title: string;
+    description: string;
+    nature: string | null;
+    subjects: string[];
+    coverage: string | null;
+    expires: Date | null;
+    constructor();
+    isExpiresValid(): boolean;
+    save(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<EditMetadataDialogComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<EditMetadataDialogComponent, "lib-edit-metadata-dialog", never, {}, {}, never, never, true, never>;
+    }
+}
+interface EditMetadataDialogData {
+    uid: string;
+    title: string;
+    description: string;
+    nature: string;
+    subjects: string[];
+    coverage: string;
+    expires: string | null;
+    }
+}
 interface ExifData {
     dateTimeOriginal?: string;
     orientation?: string;
@@ -6985,7 +7014,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<2 | 3 | 4>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;

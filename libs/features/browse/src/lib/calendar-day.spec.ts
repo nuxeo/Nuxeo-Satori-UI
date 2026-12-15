@@ -1,7 +1,7 @@
 import { calendarDayOf } from './calendar-day';
 
 /**
- * The day Browse's edit-metadata dialog (`edit-metadata-dialog`) opens `dc:expired` on: its UTC
+ * The day the edit-metadata dialog (`shared/ui`'s `edit-metadata-dialog`) opens `dc:expired` on: its UTC
  * day, whatever the value holds. Its constructor calls `calendarDayOf` on the stored value, and its own
  * spec's 20:00Z case covers that call. This file pins the conversion for the case documented in
  * `docs/extension-reference.md` ("`dc:expired` is read two ways").

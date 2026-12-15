@@ -64,6 +64,10 @@ export {
   type EditCollectionDialogData,
 } from './lib/edit-collection-dialog/edit-collection-dialog';
 export {
+  EditMetadataDialogComponent,
+  type EditMetadataDialogData,
+} from './lib/edit-metadata-dialog/edit-metadata-dialog';
+export {
   trashDocumentConfirmData,
   trashSelectedDocumentsConfirmData,
   // Both functions take this, so a consumer cannot call either without being able to name it.

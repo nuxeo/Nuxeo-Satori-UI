@@ -28,6 +28,7 @@ import { SearchComponent, formatResultPath, formatResultSize } from './search';
 import { SearchSession } from '../search-session/search-session';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
+  DocumentChanges,
   DocumentDetailService,
   DirectoryService,
   type SearchResultItem,
@@ -431,6 +432,34 @@ describe('SearchComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  // NXSAT-867: a result renamed, locked or moved to the trash from the full-screen viewer.
+  describe('after a document changed elsewhere', () => {
+    it('runs the search again for any change, a result shown or not', async () => {
+      mockSearchService.search.mockReturnValue(
+        of({ items: [resultItem({ id: 'a' })], aggregations: {} }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const calls = mockSearchService.search.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      const changes = TestBed.inject(DocumentChanges);
+
+      // Renamed into the query, or copied: not among the results yet.
+      changes.updated('elsewhere');
+      await fixture.whenStable();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(calls + 1);
+      changes.created('a-copy');
+      await fixture.whenStable();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(calls + 2);
+
+      changes.removed('a');
+      await fixture.whenStable();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(calls + 3);
+      // Load-bearing: the results stay on screen while the search runs again.
+      expect(component.loading()).toBe(false);
+    });
   });
 
   describe('thumbnails', () => {

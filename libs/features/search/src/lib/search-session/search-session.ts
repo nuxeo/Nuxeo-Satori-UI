@@ -4,6 +4,7 @@ import {
   type Observable,
   catchError,
   combineLatest,
+  identity,
   map,
   of,
   shareReplay,
@@ -113,7 +114,16 @@ export class SearchSession {
 
   private readonly pageQuery = signal<SearchPageQuery>(EMPTY_PAGE_QUERY, { equal: samePageQuery });
   private urlFilesOnly: boolean | undefined;
-  private readonly attempt = signal(0);
+  /**
+   * Bumped to run the query again. `quiet` for {@link refresh}: the results shown stay until the
+   * answer arrives, rather than giving way to the loading state.
+   */
+  private readonly attempt = signal<{ readonly count: number; readonly quiet: boolean }>({
+    count: 0,
+    quiet: false,
+  });
+  /** The last attempt the results were asked for, so a quiet one is quiet only for its own run. */
+  private seenAttempt = 0;
   private readonly pageIndexSignal = signal(0);
   /** The page size every list shares: a size chosen elsewhere is the size here. */
   private readonly pageSizes = inject(PageSizeService);
@@ -192,8 +202,10 @@ export class SearchSession {
     toObservable(this.query),
     toObservable(this.attempt),
   ]).pipe(
-    switchMap(([{ request, started }]) =>
-      !started
+    switchMap(([{ request, started }, attempt]) => {
+      const quiet = attempt.quiet && attempt.count !== this.seenAttempt;
+      this.seenAttempt = attempt.count;
+      return !started
         ? this.filterOptions(request)
         : this.searchService.search(request).pipe(
             map((response): SearchResultsState => ({
@@ -214,9 +226,9 @@ export class SearchSession {
                 error,
               }),
             ),
-            startWith(LOADING),
-          ),
-    ),
+            quiet ? identity : startWith(LOADING),
+          );
+    }),
     tap((state) => {
       if (state.status === 'loading') return;
       this.shared.searchRun.set(state.status !== 'idle');
@@ -277,7 +289,16 @@ export class SearchSession {
 
   /** Runs the current query again. */
   retry(): void {
-    this.attempt.update((attempt) => attempt + 1);
+    this.attempt.update((attempt) => ({ count: attempt.count + 1, quiet: false }));
+  }
+
+  /**
+   * Runs the current query again without clearing what is shown: a document listed changed
+   * elsewhere (renamed, locked, moved to the trash from the full-screen viewer), so the list catches
+   * up with it.
+   */
+  refresh(): void {
+    this.attempt.update((attempt) => ({ count: attempt.count + 1, quiet: true }));
   }
 
   /** Clears the filters and closes the open saved search. */

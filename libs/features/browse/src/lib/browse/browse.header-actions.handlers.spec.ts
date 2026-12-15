@@ -720,6 +720,13 @@ describe('BrowseComponent — header action handlers', () => {
       expect(trash).toHaveBeenCalledWith(file2);
     });
 
+    it('exports the context’s document, not the target', async () => {
+      await target();
+      const dialog = vi.spyOn(component, 'openExportDialog').mockImplementation(() => undefined);
+      execute('export');
+      expect(dialog).toHaveBeenCalledWith(file2);
+    });
+
     it('offers every folder but the one the document is in now, wherever Browse is', async () => {
       await target();
       // The viewer's file was moved to B earlier: its read path says so, Browse is still in A.

@@ -19,6 +19,7 @@ import { NuxeoWorkflowModel } from '../models/workflow.model';
 import type { AuditLogList, AuditLogQuery } from '../models/audit.model';
 import { CollectionService } from './collection.service';
 import { NuxeoApiBase } from './nuxeo-api-base';
+import { SYNC_INDEXING_HEADERS } from './sync-indexing';
 import { normalizeDocumentAcls } from '../utils/ace-principal';
 import { BLOB_CLIENT_REASON_PARAM, type FetchBlobOptions } from '../utils/blob-client-reason';
 
@@ -175,7 +176,7 @@ export class DocumentDetailService {
     return this.api.post<NuxeoDocument>(
       `/nuxeo/api/v1/id/${uid}/@op/Document.Lock`,
       { params: {}, context: {} },
-      { 'fetch-document': 'lock' },
+      { 'fetch-document': 'lock', ...SYNC_INDEXING_HEADERS },
     );
   }
 
@@ -183,40 +184,49 @@ export class DocumentDetailService {
     return this.api.post<NuxeoDocument>(
       `/nuxeo/api/v1/id/${uid}/@op/Document.Unlock`,
       { params: {}, context: {} },
-      { 'fetch-document': 'lock' },
+      { 'fetch-document': 'lock', ...SYNC_INDEXING_HEADERS },
     );
   }
 
   addToFavorites(uid: string): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Document.AddToFavorites', {
-      params: {},
-      context: {},
-      input: uid,
-    });
+    return this.api.post<NuxeoDocument>(
+      '/nuxeo/api/v1/automation/Document.AddToFavorites',
+      { params: {}, context: {}, input: uid },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   removeFromFavorites(uid: string): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Document.RemoveFromFavorites', {
-      params: {},
-      context: {},
-      input: uid,
-    });
+    return this.api.post<NuxeoDocument>(
+      '/nuxeo/api/v1/automation/Document.RemoveFromFavorites',
+      { params: {}, context: {}, input: uid },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   trashDocument(uid: string): Observable<NuxeoDocument> {
+    return this.trash(uid, SYNC_INDEXING_HEADERS);
+  }
+
+  /**
+   * `Document.Trash` for one document. A single trash waits for the index, so the lists read again
+   * right after no longer show it; a bulk one does not, as a synchronous index for each of
+   * thousands of documents would hold the server for the length of the selection.
+   */
+  private trash(uid: string, headers?: Record<string, string>): Observable<NuxeoDocument> {
     const input = uid.startsWith('doc:') ? uid : `doc:${uid}`;
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Document.Trash', {
-      params: {},
-      context: {},
-      input,
-    });
+    return this.api.post<NuxeoDocument>(
+      '/nuxeo/api/v1/automation/Document.Trash',
+      { params: {}, context: {}, input },
+      headers,
+    );
   }
 
   trashDocuments(uids: string[]): Observable<NuxeoDocument[]> {
     if (uids.length === 0) return of([]);
     // A bounded number at once: a selection across pages can be thousands of documents.
     return from(uids).pipe(
-      mergeMap((uid) => this.trashDocument(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
+      mergeMap((uid) => this.trash(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
       toArray(),
       map((results) => results.filter((r): r is NuxeoDocument => r !== null)),
     );
@@ -234,17 +244,19 @@ export class DocumentDetailService {
   }
 
   subscribe(uid: string, notifications = 'Creation,Modification'): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.Subscribe`, {
-      params: { notifications },
-      context: {},
-    });
+    return this.api.post<NuxeoDocument>(
+      `/nuxeo/api/v1/id/${uid}/@op/Document.Subscribe`,
+      { params: { notifications }, context: {} },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   unsubscribe(uid: string, notifications = 'Creation,Modification'): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.Unsubscribe`, {
-      params: { notifications },
-      context: {},
-    });
+    return this.api.post<NuxeoDocument>(
+      `/nuxeo/api/v1/id/${uid}/@op/Document.Unsubscribe`,
+      { params: { notifications }, context: {} },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   addToCollection(uid: string, collectionId: string): Observable<NuxeoDocument> {

@@ -23,7 +23,7 @@ import {
   type ConnectedPosition,
 } from '@angular/cdk/overlay';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
-import { switchMap, map, catchError, of, tap, finalize } from 'rxjs';
+import { Subject, switchMap, map, catchError, merge, of, tap, finalize } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -36,6 +36,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import {
   AssetService,
   AssetAggregationService,
+  DocumentChanges,
   SearchService,
   SelectionService,
   DocumentDetailService,
@@ -346,6 +347,7 @@ export class AssetSearchResultsComponent {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly searchService = inject(SearchService);
+  private readonly documentChanges = inject(DocumentChanges);
   readonly selectionService = inject(SelectionService);
 
   readonly thumbnailMap = signal<Record<string, string | null>>({});
@@ -358,15 +360,26 @@ export class AssetSearchResultsComponent {
   readonly selectedSavedSearchTitle = this.aggregationService.selectedSavedSearchTitle;
   readonly deletingSavedSearch = signal(false);
 
-  private readonly assets$ = this.route.queryParamMap.pipe(
-    tap(() => {
-      this.loading.set(true);
-      this.error.set(null);
+  /** A document changed elsewhere: the search runs again for the same query, the rows kept. */
+  private readonly refresh$ = new Subject<void>();
+
+  private readonly assets$ = merge(
+    this.route.queryParamMap.pipe(map((params) => ({ params, quiet: false }))),
+    this.refresh$.pipe(map(() => ({ params: this.queryParams(), quiet: true }))),
+  ).pipe(
+    tap(({ quiet }) => {
+      // A refresh keeps the rows on screen until it answers, as Search does, rather than flash
+      // the loading state over the list the full-screen viewer sits on.
+      if (!quiet) {
+        this.loading.set(true);
+        this.error.set(null);
+      }
       this.beginThumbnailBatch();
     }),
-    switchMap((params) =>
+    switchMap(({ params }) =>
       this.assetService.searchAssets(buildApiParams(params)).pipe(
         map((result) => {
+          this.error.set(null);
           const mapped = result.entries.map(mapToAssetResult);
           const aggs = mergeComputedAggregations(result.entries, mapped, result.aggregations);
           this.aggregationService.aggregations.set(aggs);
@@ -402,6 +415,11 @@ export class AssetSearchResultsComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearThumbnails());
+
+    // A document changed by an action elsewhere — the full-screen viewer opened from this list,
+    // most often: the search runs again, so a new name, or an asset gone to the trash, shows here.
+    // Whether or not it is listed: a rename or a copy can bring a document into the query.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe(() => this.refresh$.next());
 
     effect(() => {
       const params = this.queryParams();
