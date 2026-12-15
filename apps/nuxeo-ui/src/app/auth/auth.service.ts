@@ -460,7 +460,23 @@ export class AuthService {
 
       return readCookieUser().pipe(
         switchMap((username) => {
-          if (matchesSession(username)) return of(true);
+          if (matchesSession(username)) {
+            if (session.kind !== 'cookie') return of(true);
+            // The browser can add cached HTTP Basic credentials even when our interceptor
+            // omits Authorization. A successful /me response then does not prove that a
+            // JSESSIONID exists. Materialize it before authenticating the same user again,
+            // so the viewer's OAuth navigation can use the resulting browser session.
+            return this.http
+              .get(this.apiUrl('/nuxeo/login.jsp'), {
+                responseType: 'text',
+                withCredentials: true,
+                context: new HttpContext().set(NUXEO_COOKIE_SESSION_ONLY, true),
+              })
+              .pipe(
+                switchMap(() => (this.state() === session ? readCookieUser() : of(null))),
+                map(matchesSession),
+              );
+          }
           // Do not overwrite another user's cookie, repair SSO with invented credentials, or
           // continue an old request after sign-out/account switching.
           if (username || session.kind !== 'basic' || this.state() !== session) return of(false);

@@ -117,6 +117,50 @@ describe('AuthService browser session for NEV', () => {
     setup('cookie');
     auth.ensureBrowserSession().subscribe((value) => expect(value).toBeTrue());
     cookieProbe().flush({ id: 'member' });
+    http.expectOne('/nuxeo/login.jsp').flush('<html></html>');
+    cookieProbe().flush({ id: 'member' });
+  });
+
+  it('materializes a session for browser-managed HTTP authentication before allowing OAuth', () => {
+    setup('cookie');
+    let ready: boolean | undefined;
+    auth.ensureBrowserSession().subscribe((value) => (ready = value));
+    // The browser may have added cached Basic credentials to this nominal cookie probe.
+    cookieProbe().flush({ id: 'member' });
+    expect(ready).toBeUndefined();
+    const page = http.expectOne('/nuxeo/login.jsp');
+    expect(page.request.withCredentials).toBeTrue();
+    expect(page.request.context.get(NUXEO_COOKIE_SESSION_ONLY)).toBeTrue();
+    page.flush('<html></html>');
+    expect(ready).toBeUndefined();
+    cookieProbe().flush({ id: 'member' });
+    expect(ready).toBeTrue();
+  });
+
+  it('refuses browser-managed authentication when session creation fails', () => {
+    setup('cookie');
+    auth.ensureBrowserSession().subscribe((value) => expect(value).toBeFalse());
+    cookieProbe().flush({ id: 'member' });
+    http.expectOne('/nuxeo/login.jsp').flush('', { status: 500, statusText: 'Unavailable' });
+    http.expectNone('/nuxeo/api/v1/me');
+  });
+
+  it('rejects an identity change after materializing the browser-managed session', () => {
+    setup('cookie');
+    auth.ensureBrowserSession().subscribe((value) => expect(value).toBeFalse());
+    cookieProbe().flush({ id: 'member' });
+    http.expectOne('/nuxeo/login.jsp').flush('<html></html>');
+    cookieProbe().flush({ id: 'other-user' });
+  });
+
+  it('stops browser-managed session preparation after sign-out', () => {
+    setup('cookie');
+    auth.ensureBrowserSession().subscribe((value) => expect(value).toBeFalse());
+    cookieProbe().flush({ id: 'member' });
+    const page = http.expectOne('/nuxeo/login.jsp');
+    auth.logout();
+    page.flush('<html></html>');
+    http.expectNone('/nuxeo/api/v1/me');
   });
 
   it('does not authenticate an anonymous viewer', () => {
