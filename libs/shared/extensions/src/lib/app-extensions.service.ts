@@ -11,7 +11,7 @@ import {
   type ResolvedExtensionLayers,
 } from './extension-config';
 import { DOCUMENT_RULE_EVALUATORS } from './document-rules';
-import type { ExtensionRouteDescriptor } from './extension-actions';
+import type { ExtensionActionDescriptor, ExtensionRouteDescriptor } from './extension-actions';
 import {
   partitionExtensionRouteDescriptors,
   type RejectedExtensionRoute,
@@ -255,8 +255,50 @@ export class AppExtensionsService {
     context: ExtensionRuleContext,
     setting: string,
   ): boolean {
+    return this.evaluateStrict(rule, context, setting, 'opt-in disabled');
+  }
+
+  /**
+   * Whether an action entry is a toggle, and whether it is on, as `NxsToolbarAction.pressed` takes
+   * it: `undefined` for a plain button (NXSAT-880).
+   *
+   * The descriptor's own `pressedRule` wins over `hostState`, the pressed state a host keeps for a
+   * packaged id — Browse's Show details, Favourite and Notify Me. Absent, the host's state stands;
+   * `null`, the entry is a plain button; a rule decides otherwise.
+   *
+   * The rule is evaluated as an opt-in is, failing **closed**: a rule this build does not have, or a
+   * rule object it cannot run, reads as not pressed and is reported once, as
+   * `<id>.pressedRule: unknown rule "…"; shown not pressed`. Visibility rules fail open so a typo
+   * cannot strip a working action out of the UI; a pressed state has nothing to strip, and a typo
+   * announcing "on" to a screen reader would be a lie.
+   *
+   * A `pressedRule` of the wrong shape never reaches this: the manifest read refuses the key, so the
+   * descriptor arrives without one and `hostState` stands.
+   */
+  evaluatePressed(
+    action: Pick<ExtensionActionDescriptor, 'id' | 'pressedRule'>,
+    context: ExtensionRuleContext,
+    hostState?: boolean,
+  ): boolean | undefined {
+    if (action.pressedRule === undefined) return hostState;
+    if (action.pressedRule === null) return undefined;
+    return this.evaluateStrict(
+      action.pressedRule,
+      context,
+      `${action.id}.pressedRule`,
+      'shown not pressed',
+    );
+  }
+
+  /** A rule that must be known and valid, each refusal reported once with what it led to. */
+  private evaluateStrict(
+    rule: ExtensionRule | null | undefined,
+    context: ExtensionRuleContext,
+    setting: string,
+    outcome: string,
+  ): boolean {
     return this.rules.evaluateOptIn(rule, context, (reason) => {
-      const message = `${setting}: ${reason}; opt-in disabled`;
+      const message = `${setting}: ${reason}; ${outcome}`;
       if (this.notedOptInRefusals.has(message)) return;
       this.notedOptInRefusals.add(message);
       warn(message);

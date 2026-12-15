@@ -1,4 +1,4 @@
-import { nxsInitials, nxsVisibleText } from './visible-text';
+import { nxsDocumentName, nxsInitials, nxsVisibleText } from './visible-text';
 
 describe('nxsVisibleText', () => {
   it.each([
@@ -63,5 +63,18 @@ describe('nxsInitials', () => {
 
   it('never cuts an emoji in half', () => {
     expect(nxsInitials('\u{1F600}x', 1)).toBe('\u{1F600}');
+  });
+});
+
+describe('nxsDocumentName', () => {
+  it('is the title as a reader sees it', () => {
+    expect(nxsDocumentName({ title: '  Product imagery\u200B ', path: '/a/b', uid: 'u1' })).toBe(
+      'Product imagery',
+    );
+  });
+
+  it('falls back to the path when the title shows nothing, then to the UID', () => {
+    expect(nxsDocumentName({ title: '\u200B', path: '/ws/report', uid: 'u1' })).toBe('/ws/report');
+    expect(nxsDocumentName({ title: '', path: '', uid: 'u1' })).toBe('u1');
   });
 });

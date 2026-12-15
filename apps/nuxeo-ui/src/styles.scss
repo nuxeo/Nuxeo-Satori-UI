@@ -14,6 +14,9 @@
   // The guide's softer icon-button grey (decisions-and-gaps.md, "Deviations from Satori"). It lives here,
   // not in the component, because the published Storybook may not carry a raw Satori token.
   --nxs-icon-button-color: var(--sat-sys-on-neutral-container, var(--mat-sys-on-surface-variant));
+  // The prototype's Ask Agent gradient (border and sparkle), shared so a theme can retune it.
+  --nxs-ask-agent-gradient-start: #5a77ce;
+  --nxs-ask-agent-gradient-end: #d65bd3;
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
@@ -91,6 +94,21 @@ html[data-app-theme='light'] {
 html[data-app-theme],
 html:not([data-app-theme]) {
   --mat-sys-background: var(--mat-sys-surface);
+  // Sidebar item labels: the UX prototype sets regular weight, 500 for the current page. Satori defaults to
+  // 500 and 600, which reads heavier. Set here, at the theme selectors, so they apply to every theme and a
+  // Layer 0 override on <html> still wins; on `sat-platform-nav` itself they would beat any inherited value.
+  --sat-platform-nav-label-large-weight: 400;
+  --sat-platform-nav-label-large-weight-prominent: 500;
+  // Expanded sidebar width: the prototype's is 288px (its collapsed rail is 56px, as ours). Satori defaults to 308px.
+  --sat-platform-nav-expanded-width: 288px;
+  // The prototype's navigation is set in the system UI font, not Noto Sans (Satori's default), which
+  // renders larger at the same 14px. Only the navigation title and labels take it.
+  --sat-platform-nav-label-large-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sat-platform-nav-title-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  // Satori adds ~0.1px of tracking to labels and the title; the prototype sets none, so text rendered
+  // about 1% wider. Measured with the same font, size and weight on both sides.
+  --sat-platform-nav-label-large-tracking: normal;
+  --sat-platform-nav-title-letter-spacing: normal;
 }
 
 html,
@@ -295,7 +313,65 @@ sat-platform-nav #sat-platform-nav-title-icon:focus {
 sat-platform-nav #sat-platform-nav-title-icon svg.sat-platform-nav-title-icon {
   width: 24px;
   height: 24px;
+  // The toggle button carries 4px of left padding and the glyph sat at its left edge, 4px left of the
+  // nav icons' centre line. The prototype centres it in the same 48px column as the items below.
+  margin-inline-start: 4px;
 }
+
+/*
+ * The Hyland mark is the collapse/expand toggle. As in the prototype, three lines replace it on hover
+ * or keyboard focus so the control reads as a menu toggle. The lines are a mask painted in the mark's
+ * own colour, so no second icon element is needed inside the vendor button.
+ */
+/* stylelint-disable @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+sat-platform-nav #sat-platform-nav-title-icon {
+  svg.sat-platform-nav-title-icon {
+    transition:
+      opacity 180ms ease,
+      transform 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-start: 8px;
+    width: 24px;
+    height: 24px;
+    background-color: var(--sat-platform-nav-on-background, var(--mat-sys-on-primary));
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='4' y1='6' x2='20' y2='6'/%3E%3Cline x1='4' y1='12' x2='20' y2='12'/%3E%3Cline x1='4' y1='18' x2='20' y2='18'/%3E%3C/svg%3E")
+      center / 24px 24px no-repeat;
+    opacity: 0;
+    transform: scale(0.85);
+    transition:
+      opacity 180ms ease,
+      transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    pointer-events: none;
+  }
+
+  &:hover,
+  &:focus-visible {
+    svg.sat-platform-nav-title-icon {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+
+    &::after {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  sat-platform-nav #sat-platform-nav-title-icon {
+    svg.sat-platform-nav-title-icon,
+    &::after {
+      transition: none;
+    }
+  }
+}
+/* stylelint-enable @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
 
 /*
  * Sidebar user profile control — NXENG-889 (IBM 2877563335).
@@ -384,7 +460,10 @@ sat-app-header img.app-brand-logo {
 sat-app-header img.app-brand-logo {
   height: 40px;
   width: auto;
-  max-width: 200px;
+  // Up to 200px, but never into the centred Search group (Ask Agent + the pill: half of it 214px, with 8px of
+  // air). What is left of the right half is 50cqw - 222px, less the actions beside the logo (avatar, and the AI
+  // button when it is on: 96px) and the 8px between them and the logo, and the 24px header padding.
+  max-width: min(200px, max(0px, calc(50cqw - 350px)));
   object-fit: contain;
 }
 

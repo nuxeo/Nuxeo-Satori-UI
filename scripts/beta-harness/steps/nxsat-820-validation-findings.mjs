@@ -9,7 +9,7 @@
  * - 6  page background is the design's `surface`, in dark AND light (compared with probes that
  *      resolve the same tokens, and shown to differ from the old `surface-container-low`).
  * - 4  Configurable View draws the folder-with-person glyph, and Browse does not.
- * - 5  Ask Agent exists only while Search is open, sits left of the field, and is disabled.
+ * - 5  Ask Agent is always in the header (as in the prototype), sits left of the field, and is disabled.
  * - 7  opening Search grows the field through intermediate widths, and with reduced motion
  *      requested it does not (the negative control for the same measurement).
  * - 2  a disabled Save Search keeps a muted primary, not Material's neutral grey.
@@ -184,6 +184,111 @@ export default async function run(page, h) {
       JSON.stringify(key ? navIcons[key] : navIcons),
     );
   };
+  const railAlign = await page.evaluate(() => {
+    const mid = (e) => {
+      const r = e.getBoundingClientRect();
+      return r.x + r.width / 2;
+    };
+    const logo = document.querySelector('#sat-platform-nav-title-icon svg');
+    const icon = document.querySelector('sat-platform-nav a mat-icon');
+    return logo && icon ? { logo: mid(logo), icon: mid(icon) } : null;
+  });
+  h.check(
+    'the logo at the top of the rail shares a centre line with the nav icons (within 1px)',
+    !!railAlign && Math.abs(railAlign.logo - railAlign.icon) <= 1,
+    JSON.stringify(railAlign),
+  );
+  // The prototype swaps the Hyland mark for three lines on hover. Measured with real pointer
+  // movement; a toggle that only ever shows the mark leaves the burger at opacity 0.
+  const toggleOpacity = () =>
+    page.evaluate(() => {
+      const button = document.querySelector('#sat-platform-nav-title-icon');
+      const mark = button.querySelector('svg.sat-platform-nav-title-icon');
+      return {
+        mark: Number(getComputedStyle(mark).opacity),
+        lines: Number(getComputedStyle(button, '::after').opacity),
+      };
+    });
+  const toggleIdle = await toggleOpacity();
+  await page.locator('#sat-platform-nav-title-icon').hover();
+  await page.waitForTimeout(500);
+  const toggleHover = await toggleOpacity();
+  await page.mouse.move(700, 500);
+  await page.waitForTimeout(500);
+  const toggleAway = await toggleOpacity();
+  h.check(
+    'the rail logo shows the Hyland mark at rest',
+    toggleIdle.mark === 1 && toggleIdle.lines === 0,
+    JSON.stringify(toggleIdle),
+  );
+  h.check(
+    'hovering the rail logo swaps the mark for three lines, as in the prototype',
+    toggleHover.mark === 0 && toggleHover.lines === 1,
+    JSON.stringify(toggleHover),
+  );
+  h.check(
+    'moving away restores the Hyland mark',
+    toggleAway.mark === 1 && toggleAway.lines === 0,
+    JSON.stringify(toggleAway),
+  );
+  // Sidebar size matches the prototype: 24px icons, 56px collapsed rail, 288px expanded.
+  const railSize = async () =>
+    page.evaluate(() => {
+      const panel = document.querySelector('.sat-platform-nav-panel').getBoundingClientRect();
+      const svg = document.querySelector('sat-platform-nav a mat-icon svg').getBoundingClientRect();
+      return { panel: Math.round(panel.width), icon: Math.round(svg.width) };
+    });
+  const railCollapsed = await railSize();
+  await page.locator('#sat-platform-nav-title-icon').click();
+  await page.waitForTimeout(900);
+  const railExpanded = await railSize();
+  // Typography as the prototype sets it: system UI font, 14px labels, no tracking, and the product
+  // name from Layer 0 branding ("Hyland Nuxeo"), not the vendor's fixed "Content Innovation Cloud".
+  const navType = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('p.sat-platform-nav-item-label')].find(
+      (p) => (p.textContent ?? '').trim() === 'Browse',
+    );
+    const title = document.querySelector('h2.sat-platform-nav-title');
+    const l = label && getComputedStyle(label);
+    const t = title && getComputedStyle(title);
+    return {
+      labelFont: l?.fontFamily ?? null,
+      labelSize: l?.fontSize ?? null,
+      labelTracking: l?.letterSpacing ?? null,
+      title: title?.textContent?.trim() ?? null,
+      titleFont: t?.fontFamily ?? null,
+      titleTracking: t?.letterSpacing ?? null,
+    };
+  });
+  await page.locator('#sat-platform-nav-title-icon').click();
+  await page.waitForTimeout(900);
+  h.check(
+    'nav labels use the prototype’s system UI font at 14px with no added tracking',
+    !!navType.labelFont &&
+      navType.labelFont.startsWith('system-ui') &&
+      !navType.labelFont.includes('Noto') &&
+      navType.labelSize === '14px' &&
+      navType.labelTracking === 'normal',
+    JSON.stringify(navType),
+  );
+  h.check(
+    'the sidebar title is the configured product name in the system UI font, not the vendor literal',
+    navType.title === 'Hyland Nuxeo' &&
+      !!navType.titleFont &&
+      navType.titleFont.startsWith('system-ui') &&
+      navType.titleTracking === 'normal',
+    JSON.stringify(navType),
+  );
+  h.check(
+    'collapsed rail is 56px wide with 24px icons, as in the prototype',
+    railCollapsed.panel === 56 && railCollapsed.icon === 24,
+    JSON.stringify(railCollapsed),
+  );
+  h.check(
+    'expanded sidebar is 288px wide with 24px icons, as in the prototype',
+    railExpanded.panel === 288 && railExpanded.icon === 24,
+    JSON.stringify(railExpanded),
+  );
   expectIcon('Dashboard', 'home');
   expectIcon('Clipboard', 'content_paste');
   expectIcon('Personal Space', 'shapes');
@@ -197,46 +302,237 @@ export default async function run(page, h) {
     ),
     JSON.stringify(navIcons),
   );
+  // Label weight matches the prototype: regular (400) for items, 500 for the current page.
+  const navWeights = await page.evaluate(() => {
+    const w = (needle) => {
+      const a = [...document.querySelectorAll('sat-platform-nav a')].find((x) =>
+        (x.textContent ?? '').includes(needle),
+      );
+      const label = a?.querySelector('.sat-platform-nav-item-label');
+      return label ? getComputedStyle(label).fontWeight : null;
+    };
+    const current = document.querySelector(
+      'sat-platform-nav a.sat-platform-nav-item-active .sat-platform-nav-item-label',
+    );
+    return {
+      browse: w('Browse'),
+      tasks: w('Tasks'),
+      current: current ? getComputedStyle(current).fontWeight : null,
+    };
+  });
+  h.check(
+    'nav labels are regular weight (400), as in the prototype',
+    navWeights.browse === '400' && navWeights.tasks === '400',
+    JSON.stringify(navWeights),
+  );
+  h.check(
+    'negative: the current page label is heavier (500) than the others',
+    navWeights.current === '500',
+    JSON.stringify(navWeights),
+  );
   await page.locator('sat-platform-nav a', { hasText: 'Configurable View' }).first().hover();
   await h.screenshot('finding-4-configurable-view-icon-hovered', page.locator('sat-platform-nav'));
 
-  await h.step('Finding 5: Ask Agent appears with Search open, left of the field, disabled');
+  await h.step('Finding 5: Ask Agent is always in the header, left of the field, disabled');
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered', '#global-header-search-input');
+  await h.expectVisible('Ask Agent visible while Search is closed', '.header-ask-agent');
+  const measureAsk = () =>
+    page.evaluate(() => {
+      const pills = document.querySelectorAll('.header-ask-agent');
+      const pill = pills[0];
+      const input = document.querySelector('#global-header-search-input');
+      const r = pill.getBoundingClientRect();
+      return {
+        count: pills.length,
+        disabled: pill.getAttribute('aria-disabled') === 'true',
+        visible: r.width > 0 && r.height > 0 && getComputedStyle(pill).visibility === 'visible',
+        pillRight: Math.round(r.right),
+        pillLeft: Math.round(r.left),
+        inputLeft: Math.round(input.getBoundingClientRect().left),
+        viewport: innerWidth,
+        text: pill.textContent.trim(),
+      };
+    });
+  const askClosed = await measureAsk();
   h.check(
-    'negative: no Ask Agent while Search is closed',
-    (await page.locator('.header-ask-agent').count()) === 0,
+    'Ask Agent is announced as disabled while Search is closed',
+    askClosed.disabled,
+    JSON.stringify(askClosed),
   );
-  await page.locator('#global-header-search-input').click();
-  await h.expectVisible('Ask Agent visible once Search opens', '.header-ask-agent');
-  const ask = await page.evaluate(() => {
-    const pill = document.querySelector('.header-ask-agent');
-    const input = document.querySelector('#global-header-search-input');
+  h.check(
+    'Ask Agent sits left of the closed Search field, on screen',
+    askClosed.visible && askClosed.pillRight <= askClosed.inputLeft && askClosed.pillLeft >= 0,
+    JSON.stringify(askClosed),
+  );
+  const askStyle = await page.evaluate(() => {
+    const a = document.querySelector('.header-ask-agent');
+    const cs = getComputedStyle(a);
     return {
-      disabled: pill.getAttribute('aria-disabled') === 'true',
-      pillRight: Math.round(pill.getBoundingClientRect().right),
-      inputLeft: Math.round(input.getBoundingClientRect().left),
-      text: pill.textContent.trim(),
+      gradientBorder:
+        /linear-gradient/.test(cs.backgroundImage) && cs.backgroundClip.includes('border-box'),
+      border: cs.borderTopWidth,
+      sparkFill: getComputedStyle(a.querySelector('mat-icon path')).fill,
+      opacity: cs.opacity,
     };
   });
-  h.check('Ask Agent is announced as disabled', ask.disabled, JSON.stringify(ask));
   h.check(
-    'Ask Agent sits to the left of the Search field',
-    ask.pillRight <= ask.inputLeft,
-    JSON.stringify(ask),
+    'Ask Agent matches the prototype pill: 2px gradient border, gradient sparkle, dimmed while disabled',
+    askStyle.gradientBorder &&
+      askStyle.border === '2px' &&
+      /nxs-ask-agent-gradient/.test(askStyle.sparkFill) &&
+      askStyle.opacity === '0.38',
+    JSON.stringify(askStyle),
   );
-  h.check('Ask Agent has its label', /ask agent/i.test(ask.text), ask.text);
+  h.check('Ask Agent has its label', /ask agent/i.test(askClosed.text), askClosed.text);
+  await h.screenshot('finding-5-ask-agent-closed', page.locator('sat-app-header'));
+  await page.locator('#global-header-search-input').click();
+  await h.expectVisible('Ask Agent still visible once Search opens', '.header-ask-agent');
+  await page.waitForTimeout(600);
+  const askOpen = await measureAsk();
+  h.check(
+    'opening Search keeps the one Ask Agent button, disabled, left of the field',
+    askOpen.count === 1 &&
+      askOpen.disabled &&
+      askOpen.visible &&
+      askOpen.pillRight <= askOpen.inputLeft,
+    JSON.stringify(askOpen),
+  );
   await h.screenshot('finding-5-ask-agent-pill', page.locator('sat-app-header'));
+
+  // Docked navigation narrows the workspace without changing the viewport; the closed header group must still
+  // clear the avatar (centred group, 84px kept free each side) and Ask Agent must follow the workspace width.
+  await page.locator('#global-header-search-input').press('Escape');
+  await h.goTo('/#/dashboard');
+  await page.setViewportSize({ width: 800, height: 900 });
+  await h.expectVisible('header search rendered at 800px', '#global-header-search-input');
+  const navToggle = page
+    .getByRole('button', { name: /expand navigation|toggle navigation menu/i })
+    .first();
+  await navToggle.click();
+  await page.waitForTimeout(700);
+  const closedClear = await page.evaluate(() => {
+    const box = document.querySelector('.header-search').getBoundingClientRect();
+    const avatar = [...document.querySelectorAll('sat-app-header button')]
+      .find((e) => /profile/i.test(e.getAttribute('aria-label') ?? ''))
+      .getBoundingClientRect();
+    const ask = document.querySelector('.header-ask-agent');
+    const header = document.querySelector('sat-app-header').getBoundingClientRect();
+    return {
+      boxRight: Math.round(box.right),
+      avatarLeft: Math.round(avatar.left),
+      headerWidth: Math.round(header.width),
+      askShown: getComputedStyle(ask).display !== 'none',
+    };
+  });
+  h.check(
+    'docked navigation at 800px: the closed Search group does not overlap the avatar',
+    closedClear.boxRight <= closedClear.avatarLeft,
+    JSON.stringify(closedClear),
+  );
+  // Put the navigation back as it was so later steps measure the layout they expect.
+  await page
+    .getByRole('button', { name: /collapse navigation|toggle navigation menu/i })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // A configured customer logo (up to 200px wide) must not reach the closed Search group. A probe image stands
+  // in for it: the rule is global, so it needs no scoped attribute.
+  for (const width of [850, 950, 1050, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const logo = await page.evaluate(async () => {
+      const img = document.createElement('img');
+      img.className = 'app-brand-logo';
+      img.alt = '';
+      img.src =
+        'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><rect width="400" height="80" fill="gray"/></svg>';
+      const actions =
+        document.querySelector('[satAppHeaderActions]') ??
+        document.querySelector('.sat-app-header-actions');
+      actions.before(img);
+      // Measure only once the image has decoded: an image still loading has no width, so a
+      // "clear of Search" reading taken earlier would pass without testing the cap at all.
+      let loaded = true;
+      try {
+        await img.decode();
+      } catch {
+        loaded = false;
+      }
+      const box = img.getBoundingClientRect();
+      const visible = getComputedStyle(img).display !== 'none' && box.width > 0;
+      const clear = Math.round(
+        box.left - document.querySelector('.header-search').getBoundingClientRect().right,
+      );
+      img.remove();
+      return { loaded, visible, width: Math.round(box.width), clear };
+    });
+    // All four widths leave room for a capped logo, so a hidden or unloaded probe is a failed
+    // probe, not a pass: the rule has to be shown to hold on a logo that is actually drawn.
+    h.check(
+      `${width}px: a loaded, visible customer logo stays clear of the closed Search group`,
+      logo.loaded && logo.visible && logo.width > 0 && logo.clear >= 0,
+      JSON.stringify(logo),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // A long editable page title (a collection's name with rename and cancel controls) in the single-row header.
+  // A probe element stands in for it, carrying the shell's scoped attribute so the real rule applies.
+  for (const width of [1001, 1060, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const title = await page.evaluate(() => {
+      const h1 = document.querySelector('h1[satAppHeaderTitle]');
+      const probe = document.createElement('div');
+      for (const attr of h1.attributes)
+        if (attr.name.startsWith('_ngcontent')) probe.setAttribute(attr.name, '');
+      probe.className = 'app-shell-page-title';
+      probe.setAttribute('satAppHeaderTitle', '');
+      probe.innerHTML =
+        '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">A very long collection title that keeps going and going for a long way</span>';
+      h1.style.display = 'none';
+      h1.before(probe);
+      const clear = Math.round(
+        document.querySelector('.header-search').getBoundingClientRect().left -
+          probe.getBoundingClientRect().right,
+      );
+      probe.remove();
+      h1.style.display = '';
+      return { clear };
+    });
+    h.check(
+      `${width}px: a long page title stops short of the Search group (>= 0px clear)`,
+      title.clear >= 0,
+      JSON.stringify(title),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await h.step('Finding 7: Search grows through intermediate widths; reduced motion does not');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await h.goTo('/#/dashboard');
   await h.expectVisible('header search rendered', '#global-header-search-input');
+  const closedBox = await page.evaluate(() =>
+    Math.round(document.querySelector('.header-search').getBoundingClientRect().width),
+  );
   const { samples: animated, wrapSamples: animatedWrap } = await widthSamples(page, 700);
   const startW = animated[0];
   const endW = animated[animated.length - 1];
   const between = distinctBetween(animated);
-  h.check('starts at the closed width (280px)', Math.abs(startW - 280) <= 2, `start ${startW}`);
+  // The closed box now holds Ask Agent (always present, as in the prototype) beside the 280px Search pill.
+  h.check(
+    'starts at the closed width (Ask Agent + the 280px pill)',
+    Math.abs(startW - closedBox) <= 2 && closedBox >= 280,
+    `start ${startW}, closed ${closedBox}`,
+  );
+  h.check(
+    'the Search pill itself starts at 280px',
+    Math.abs(animatedWrap[0] - 280) <= 2,
+    `pill ${animatedWrap[0]}`,
+  );
   h.check('ends much wider than it started', endW > 1000, `end ${endW}`);
   h.check(
     'passes through at least 3 DISTINCT intermediate widths',
@@ -633,6 +929,34 @@ export default async function run(page, h) {
   await h.screenshot('search-typed-inline');
   const focusedBefore = await page.evaluate(
     () => document.activeElement?.id === 'global-header-search-input',
+  );
+  // Prototype keyline between the close button and the avatar while Search is open (1px by 32px).
+  await page.waitForTimeout(600); // let the open animation settle before measuring positions
+  const keyline = await page.evaluate(() => {
+    const d = document.querySelector('.header-search-divider');
+    const close = document.querySelector('.header-search-actions button:last-of-type');
+    const avatar = [...document.querySelectorAll('sat-app-header button')].find((e) =>
+      /profile/i.test(e.getAttribute('aria-label') ?? ''),
+    );
+    if (!d || !close || !avatar) return null;
+    const r = d.getBoundingClientRect();
+    return {
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      afterClose: r.left >= close.getBoundingClientRect().right,
+      beforeAvatar: r.right <= avatar.getBoundingClientRect().left,
+      bg: getComputedStyle(d).backgroundColor,
+    };
+  });
+  h.check(
+    'a 1px x 32px divider sits between the close button and the avatar',
+    !!keyline &&
+      keyline.w === 1 &&
+      keyline.h === 32 &&
+      keyline.afterClose &&
+      keyline.beforeAvatar &&
+      keyline.bg !== 'rgba(0, 0, 0, 0)',
+    JSON.stringify(keyline),
   );
   h.check(
     'negative control: the field is focused before Close is clicked',

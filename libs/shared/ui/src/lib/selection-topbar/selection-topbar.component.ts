@@ -16,15 +16,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import {
-  AppExtensionsService,
   DescriptorLabelPipe,
-  EXTENSION_SLOTS,
-  ExtensionActionRegistry,
-  ExtensionRuleContextService,
   type ExtensionActionDescriptor,
 } from '@nuxeo/satori-platform/extensions';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NxsThumbnailComponent, provideNxsThumbnailCache } from '@nuxeo/satori-platform/components';
+
+import { BulkActionsService } from '../selection/bulk-actions.service';
 
 /** How many selected items the "Display selection" popup draws at a time. */
 const POPUP_PAGE_SIZE = 100;
@@ -91,32 +89,24 @@ export class SelectionTopbarComponent {
     }
   });
 
-  private readonly extensions = inject(AppExtensionsService);
-  private readonly actions = inject(ExtensionActionRegistry);
-  private readonly ruleContext = inject(ExtensionRuleContextService);
+  private readonly bulk = inject(BulkActionsService);
 
   /**
-   * The bulk actions to offer, resolved from the registry.
+   * The bulk actions to offer, resolved from the registry by `BulkActionsService`, which the header's
+   * `lib-selection-actions` shares, so both show the same actions under the same rules.
    *
-   * There is no `@Output()` per action any more. Each of the six used to be a
-   * fixed button here, a named output, and a handler threaded through the app
-   * shell — three files across two projects to add one action. A registration
-   * now does it, and the shell owns the behaviour as an action service.
+   * There is no `@Output()` per action: a registration adds one, and the shell owns the behaviour as
+   * an action service.
    */
-  readonly bulkActions = computed(() =>
-    this.extensions.resolve<ExtensionActionDescriptor>(
-      EXTENSION_SLOTS['bulk-actions'],
-      this.ruleContext.context(),
-    ),
-  );
+  readonly bulkActions = this.bulk.actions;
 
   /** `enabledRule` renders the control disabled rather than hiding it. */
   isEnabled(action: ExtensionActionDescriptor): boolean {
-    return this.extensions.evaluateRule(action.enabledRule, this.ruleContext.context());
+    return this.bulk.isEnabled(action);
   }
 
   run(action: ExtensionActionDescriptor): void {
-    this.actions.execute(action, this.ruleContext.context());
+    this.bulk.run(action);
   }
 
   openSelectionPopup(): void {

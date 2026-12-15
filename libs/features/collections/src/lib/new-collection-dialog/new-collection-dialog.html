@@ -4,19 +4,21 @@
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="name-field">
       <mat-label>{{ 'collections.new-collection-dialog.name' | translate }}</mat-label>
       <input
+        #field
         matInput
         name="name"
         type="text"
         autocomplete="off"
         cdkFocusInitial
+        required
         [maxlength]="maxLength"
+        [errorStateMatcher]="matcher"
         [ngModel]="name()"
-        (ngModelChange)="name.set($event); error.set('')"
-        [attr.aria-invalid]="error() ? 'true' : null"
+        (ngModelChange)="onInput($event)"
         aria-describedby="new-collection-error"
       />
     </mat-form-field>
-    <p id="new-collection-error" class="error" role="alert">{{ error() }}</p>
+    <lib-field-error id="new-collection-error" [message]="error()" />
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button mat-button type="button" [mat-dialog-close]="cancelResult">

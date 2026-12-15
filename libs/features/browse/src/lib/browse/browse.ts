@@ -47,7 +47,9 @@ import {
   type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
   NxsToastService,
-  nxsVisibleText,
+  nxsDocumentName,
+  nxsHeaderActionEntries,
+  nxsHeaderActionPressed,
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
@@ -169,9 +171,7 @@ import {
   ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
-  ExportDialogComponent,
-  ExportDialogData,
-  ExportType,
+  ExportService,
   ShareDialogComponent,
   ShareDialogData,
   trashDocumentConfirmData,
@@ -191,7 +191,6 @@ import {
   descriptorLabel,
   ExtensionActionRegistry,
   ExtensionComponentRegistry,
-  headerActionGroups,
   ExtensionOutletComponent,
   ExtensionRuleContextService,
   type ExtensionActionDescriptor,
@@ -348,6 +347,7 @@ export class BrowseComponent {
   private readonly locationStrategy = inject(LocationStrategy);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
+  private readonly exports = inject(ExportService);
   private readonly importService = inject(DocumentImportService);
   private readonly contentModel = inject(ContentModelService);
   /** Files dropped on the list: each one's progress and outcome, through the import's own queue. */
@@ -529,6 +529,16 @@ export class BrowseComponent {
   });
   /** Whether the header shows its actions at all: only with a selection or an active row. */
   readonly hasHeaderTargets = computed(() => this.targetCount() > 0);
+  /**
+   * The active row's name, which the action bar adds to each header button's accessible name —
+   * `Copy link “Product imagery”` — so the button says what it acts on. Blank while any row is
+   * checked: the prototype names only the active row (NXSAT-879).
+   */
+  readonly headerTargetName = computed(() => {
+    if (this.selectionService.selectedCount() > 0) return '';
+    const active = this.activeEntry();
+    return active ? this.documentName(active) : '';
+  });
 
   /** The interface state the header's toggles read, published only to the header's own context. */
   private readonly targetFlags = computed<Readonly<Record<string, boolean>>>(() => {
@@ -579,36 +589,28 @@ export class BrowseComponent {
 
   /**
    * The header's actions as the action bar renders them: labels translated, enabled rules applied,
-   * groups for the dividers, and the toggles' state.
+   * groups for the dividers, and the toggles' state. The mapping is `nxsHeaderActionEntries`, shared
+   * with the Trash and the action bar's stories; this adds what only Browse knows.
    */
   readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerActionContext();
-    const actions = this.headerActions();
-    const inline = actions.filter((action) => !action.overflow);
-    const overflow = actions.filter((action) => action.overflow);
-    const groups = new Map<string, string | undefined>();
-    for (const section of [inline, overflow]) {
-      const assigned = headerActionGroups(section.map((action) => action.id));
-      section.forEach((action, index) => groups.set(action.id, assigned[index]));
-    }
-    return actions.map((action) => {
+    return nxsHeaderActionEntries(this.headerActions(), (action) => {
       const notCollectable =
         action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
-      const group = groups.get(action.id);
-      const pressed = this.headerActionPressed(action.id, context);
+      // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
+      const pressed = this.extensions.evaluatePressed(
+        action,
+        context,
+        nxsHeaderActionPressed(action.id, context, this.panelOpen()),
+      );
       return {
-        id: action.id,
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
-        icon: action.icon,
-        tooltip: notCollectable
-          ? this.translate.instant('browse.header-actions.not-collectable')
-          : (action.tooltip ?? null),
         disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
-        overflow: !!action.overflow,
-        ...(group ? { group } : {}),
+        ...(notCollectable
+          ? { tooltip: this.translate.instant('browse.header-actions.not-collectable') }
+          : {}),
         ...(pressed === undefined ? {} : { pressed }),
-        ...(action.id === 'app.headerActions.showDetails' ? { iconRotation: 270 as const } : {}),
       };
     });
   });
@@ -1186,20 +1188,6 @@ export class BrowseComponent {
     if (action) this.runContextMenuAction(action);
   }
 
-  /** A toggle's state, for the header entries that are toggles; `undefined` for the rest. */
-  private headerActionPressed(id: string, context: ExtensionRuleContext): boolean | undefined {
-    switch (id) {
-      case 'app.headerActions.showDetails':
-        return this.panelOpen();
-      case 'app.headerActions.favorite':
-        return context.flags['favorite'] === true;
-      case 'app.headerActions.subscribe':
-        return context.flags['subscribed'] === true;
-      default:
-        return undefined;
-    }
-  }
-
   /** The descriptor behind the header entry chosen, run against the targets. */
   runHeaderEntry(entry: NxsToolbarAction): void {
     const action = this.headerActions().find((candidate) => candidate.id === entry.id);
@@ -1285,9 +1273,7 @@ export class BrowseComponent {
       'app.headerActions.publish': {
         execute: (context) => this.withRow(context, (doc) => this.openPublishDialog(doc)),
       },
-      'app.headerActions.export': {
-        execute: (context) => this.withRow(context, (doc) => this.openExportDialog(doc)),
-      },
+      'app.headerActions.export': { execute: () => this.exportTargets() },
       'app.headerActions.subscribe': {
         execute: (context) => this.withRow(context, (doc) => this.toggleTargetSubscription(doc)),
       },
@@ -2994,24 +2980,31 @@ export class BrowseComponent {
   openExportDialog(target?: NuxeoDocument): void {
     const doc = target ?? this.currentDoc();
     if (!doc) return;
-    this.dialog.open(ExportDialogComponent, {
-      data: {
-        documentUid: doc.uid,
-        documentTitle: doc.title,
-        exportFn: (type: ExportType, uid: string) => {
-          switch (type) {
-            case 'thumbnail':
-              return this.detailService.fetchThumbnail(uid);
-            case 'zip':
-              return this.detailService.exportZip(uid);
-            case 'xml':
-              return this.detailService.exportXml(uid);
-            default:
-              return this.detailService.fetchThumbnail(uid);
-          }
-        },
-      } as ExportDialogData,
-    });
+    this.exports.open(
+      {
+        targets: [{ uid: doc.uid, title: doc.title }],
+        // Thumbnail and PDF are renditions of one file, not of a folder or a collection.
+        renditions: !isFolderishDocument(doc) && doc.type !== 'Collection',
+      },
+      (message) => this.toast.show(message),
+    );
+  }
+
+  /**
+   * The header's Export on its targets: the one target's own dialog, or the several checked rows,
+   * which are exported as a set.
+   */
+  private exportTargets(): void {
+    const targets = this.selectionService.targets();
+    if (targets.length > 1) {
+      this.exports.open(
+        { targets: targets.map((t) => ({ uid: t.id, title: t.name })), renditions: false },
+        (message) => this.toast.show(message),
+      );
+      return;
+    }
+    const doc = this.singleTarget();
+    if (doc) this.openExportDialog(doc);
   }
 
   // ── Header actions (NXSAT-882) ──
@@ -3521,7 +3514,7 @@ export class BrowseComponent {
    * UID — as the document list names a row — so a card's controls are never unnamed.
    */
   documentName(doc: NuxeoDocument): string {
-    return nxsVisibleText(doc.title) || doc.path || doc.uid;
+    return nxsDocumentName(doc);
   }
 
   /**

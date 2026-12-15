@@ -1,0 +1,19 @@
+<!-- By ID, so whatever is registered as the action bar renders here: Satori's in our app. -->
+<lib-extension-outlet
+  #actionBarOutlet
+  [componentId]="actionBarId"
+  [componentInputs]="{
+    actions: entries(),
+    label: ('shared-ui.selection-actions.label' | translate),
+    moreLabel: ('shared-ui.selection-actions.more' | translate),
+    actionHandler: handler,
+  }"
+/>
+@if (actionBarOutlet.unresolved()) {
+  <nxs-document-toolbar
+    [actions]="entries()"
+    [label]="'shared-ui.selection-actions.label' | translate"
+    [moreLabel]="'shared-ui.selection-actions.more' | translate"
+    (selected)="run($event)"
+  />
+}

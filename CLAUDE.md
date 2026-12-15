@@ -142,6 +142,11 @@ Two traps that have each cost a phase:
 - **Third-party component types must never appear in our public API** — public APIs expose
   `nxs-` components and platform types only
 - Anything a customer might want to change goes through Layer 0 or 1, not a hardcoded value
+- **The UX design guide is followed strictly**
+  ([`Hyland-Nuxeo-Product-UX-Design`](https://github.com/ShaneMaciakHyland/Hyland-Nuxeo-Product-UX-Design),
+  its latest commit, not a copy). It covers exact pixel values and Satori icons only. A Satori
+  component that renders differently is flagged to design, not overridden. UI evidence measures
+  every value the guide states. See `docs/ux-design-guide.md`
 - **Hiding an action in a manifest is not a security control** — server-side Nuxeo
   permissions still gate operations
 

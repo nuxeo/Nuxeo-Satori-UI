@@ -1,3 +1,5 @@
+import type { NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+
 /**
  * Format characters that take no space on screen: zero-width space, non-joiner and joiner, the
  * directional marks and embeddings, the word joiner and invisible operators, the byte-order mark,
@@ -58,4 +60,14 @@ export function nxsInitials(text: string | null | undefined, count: number): str
     .slice(0, count)
     .join('')
     .toUpperCase();
+}
+
+/**
+ * What a document is called on screen and to a screen reader: its title as a reader sees it
+ * ({@link nxsVisibleText}), else its path, else its UID, so a row, a card or a button that names it
+ * is never unnamed. The document list, the Trash list, Browse and the Trash all name a document
+ * this way, so the header says the same name the row shows.
+ */
+export function nxsDocumentName(doc: Pick<NuxeoDocument, 'title' | 'path' | 'uid'>): string {
+  return nxsVisibleText(doc.title) || doc.path || doc.uid;
 }

@@ -21,3 +21,12 @@
 .nxs-satori-empty-state__actions:empty {
   display: none;
 }
+
+// The headline at the guide's size: 24px, 36px under the illustration (components.md, "Empty state").
+// The attribute is repeated to outrank the app theme's `html[data-app-theme] .mat-typography h1`–`h6`,
+// which would otherwise draw it at display size (45px) over Satori's own type.
+:host [satEmptyStateHeadline][satEmptyStateHeadline][satEmptyStateHeadline] {
+  margin: 36px 0 0;
+  font: var(--mat-sys-headline-small);
+  letter-spacing: var(--mat-sys-headline-small-tracking);
+}

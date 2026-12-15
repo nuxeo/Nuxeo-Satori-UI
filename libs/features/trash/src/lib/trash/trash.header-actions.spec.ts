@@ -11,6 +11,7 @@ import {
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   EXTENSION_SLOTS,
+  ExtensionOutletComponent,
   ExtensionActionRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -191,6 +192,77 @@ describe('TrashComponent — header actions', () => {
     expect(el().querySelector('.nxs-trash-list__selection')).toBeNull();
   });
 
+  describe('the target’s name in the labels (NXSAT-879)', () => {
+    /** What the header passes the bar rendered by ID, as the registered implementation gets it. */
+    const outletInputs = (): Readonly<Record<string, unknown>> => {
+      const outlet = fixture.debugElement
+        .queryAll(By.directive(ExtensionOutletComponent))
+        .map((debug) => debug.componentInstance as ExtensionOutletComponent)
+        .find((candidate) => candidate.componentId() === 'nxs.primitives.actionBar');
+      if (!outlet) throw new Error('no action bar outlet');
+      return outlet.componentInputs() ?? {};
+    };
+
+    it('passes the active row’s name to the bar rendered by ID, and a blank one for a checked row', async () => {
+      await render();
+      rows()[1].click();
+      await settle();
+      expect(outletInputs()['targetName']).toBe('Report 2.pdf');
+      selection.toggle('x-1', 'Other', null, 'File', false);
+      await settle();
+      expect(outletInputs()['targetName']).toBe('');
+    });
+
+    /** A header button's accessible name: its aria-label, else its text minus what is hidden. */
+    const nameOf = (id: string): string => {
+      const button = el().querySelector(`.header-actions__bar button[data-action-id="${id}"]`);
+      if (!button) throw new Error(`no header button ${id}`);
+      const label = button.getAttribute('aria-label');
+      if (label) return label;
+      const copy = button.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+      return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+    };
+    const RESTORE = 'app.headerActions.restore';
+
+    it('names the active row in each header button', async () => {
+      await render();
+      rows()[1].click();
+      await settle();
+      expect(component.headerTargetName()).toBe('Report 2.pdf');
+      expect(nameOf(RESTORE)).toBe('Restore “Report 2.pdf”');
+    });
+
+    it('goes back to the plain names once a row is checked, even the active one', async () => {
+      await render();
+      rows()[1].click();
+      await settle();
+      await check(1);
+      expect(component.targetCount()).toBe(1);
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf(RESTORE)).toBe('Restore');
+    });
+
+    it('drops the name for a selection written elsewhere while a row stays active', async () => {
+      // The list ends its active row when a box is checked; a selection from elsewhere does not.
+      await render();
+      rows()[1].click();
+      await settle();
+      selection.toggle('uid-3', 'Report 3.pdf', null, 'File', false);
+      await settle();
+      expect(component.activeRowId()).toBe('uid-2');
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf(RESTORE)).toBe('Restore');
+    });
+
+    it('keeps the names plain with several rows checked', async () => {
+      await render();
+      await check(0, 2);
+      expect(component.headerTargetName()).toBe('');
+      expect(nameOf(RESTORE)).toBe('Restore');
+    });
+  });
+
   it('never offers a trashed target Copy link or Add to Clipboard', async () => {
     await render();
     rows()[0].click();
@@ -255,6 +327,23 @@ describe('TrashComponent — header actions', () => {
     expect(component.headerEntries().find((entry) => entry.id === ACME_ARCHIVE.id)?.tooltip).toBe(
       'Moves the selection to the archive',
     );
+  });
+
+  it('reads a descriptor’s own group and pressedRule (NXSAT-880)', async () => {
+    await render([
+      { ...ACME_ARCHIVE, group: 'records', pressedRule: 'app.rules.isTrashedSelection' },
+      { ...ACME_ARCHIVE, id: 'acme.headerActions.plain', order: 347, pressedRule: null },
+    ]);
+    await check(0);
+    const entry = (id: string) => component.headerEntries().find((e) => e.id === id);
+    // Its own group, after Delete permanently's organise group: a divider between the two.
+    expect(entry(ACME_ARCHIVE.id)).toMatchObject({ group: 'records', pressed: true });
+    // The next one names no group and joins the one before it; null makes a plain button.
+    expect(entry('acme.headerActions.plain')?.group).toBe('records');
+    expect(entry('acme.headerActions.plain')).not.toHaveProperty('pressed');
+    // Packaged entries are untouched: no toggle, the packaged groups.
+    expect(inline()[0]).not.toHaveProperty('pressed');
+    expect(entry('app.headerActions.deletePermanently')?.group).toBe('organise');
   });
 
   it('restores the targets through the list, with the guide’s plural snackbar and Undo', async () => {

@@ -25,7 +25,6 @@ import {
   ExtensionOutletComponent,
   ExtensionRuleContextService,
   descriptorLabel,
-  headerActionGroups,
   type ExtensionActionDescriptor,
   type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
@@ -34,6 +33,8 @@ import {
   NXS_TRASH_LIST_ID,
   NxsDocumentToolbarComponent,
   NxsTrashListComponent,
+  nxsDocumentName,
+  nxsHeaderActionEntries,
   type NxsToolbarAction,
   type NxsTrashListControl,
   type NxsTrashListResults,
@@ -169,6 +170,15 @@ export class TrashComponent {
   });
   /** Whether the header shows the selection's actions at all. */
   readonly hasHeaderTargets = computed(() => this.targetCount() > 0);
+  /**
+   * The active row's name, which the action bar adds to each header button's accessible name —
+   * `Restore “Product imagery”` — as Browse's. Blank while any row is checked (NXSAT-879).
+   */
+  readonly headerTargetName = computed(() => {
+    if (this.selectionService.selectedCount() > 0) return '';
+    const active = this.activeEntry();
+    return active ? nxsDocumentName(active) : '';
+  });
 
   /**
    * The rule context the header's actions are resolved and run against, as Browse's: one target is
@@ -197,31 +207,21 @@ export class TrashComponent {
     );
   });
 
-  /** The header's actions as the action bar renders them: labels, enabled rules and groups. */
+  /**
+   * The header's actions as the action bar renders them: labels, enabled rules and groups, through
+   * `nxsHeaderActionEntries`, shared with Browse and the action bar's stories — which also draws
+   * Delete permanently's label in the error colour.
+   */
   readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerActionContext();
-    const actions = this.headerActions();
-    const groups = new Map<string, string | undefined>();
-    for (const section of [
-      actions.filter((action) => !action.overflow),
-      actions.filter((action) => action.overflow),
-    ]) {
-      const assigned = headerActionGroups(section.map((action) => action.id));
-      section.forEach((action, index) => groups.set(action.id, assigned[index]));
-    }
-    return actions.map((action) => {
-      const group = groups.get(action.id);
+    return nxsHeaderActionEntries(this.headerActions(), (action) => {
+      // The Trash keeps no toggle of its own, so only a descriptor's `pressedRule` makes one.
+      const pressed = this.extensions.evaluatePressed(action, context);
       return {
-        id: action.id,
         label: descriptorLabel(action, (key) => this.translate.instant(key)),
-        icon: action.icon,
-        tooltip: action.tooltip ?? null,
         disabled: !this.extensions.evaluateRule(action.enabledRule, context),
-        overflow: !!action.overflow,
-        ...(group ? { group } : {}),
-        // UX guide, Components, "Expired Records": Delete permanently's label is in the error colour.
-        ...(action.id === DELETE_PERMANENTLY ? { destructive: true } : {}),
+        ...(pressed === undefined ? {} : { pressed }),
       };
     });
   });

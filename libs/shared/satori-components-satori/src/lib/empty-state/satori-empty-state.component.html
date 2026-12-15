@@ -1,6 +1,8 @@
 @let level = headingLevel();
 <sat-empty-state>
-  @if (icon()) {
+  @if (illustration()) {
+    <sat-illustration satEmptyStateIllustration size="medium" [illustration]="illustration()" />
+  } @else if (icon()) {
     <mat-icon satEmptyStateIllustration class="nxs-satori-empty-state__icon" [svgIcon]="icon()" />
   }
   @if (level === 1) {

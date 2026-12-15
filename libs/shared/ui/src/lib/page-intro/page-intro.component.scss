@@ -1,0 +1,33 @@
+// The intro row (design repo, layout.md "Workspace body"; prototype .workspace-intro): at least 64px
+// high with 12px 32px of padding, what the page is at the start and its controls at the end.
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: 12px 32px;
+}
+
+.page-intro__start {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+}
+
+.page-intro__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 16px;
+
+  &:empty {
+    display: none;
+  }
+}

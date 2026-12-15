@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  computed,
   afterRenderEffect,
   inject,
   input,
@@ -66,6 +67,8 @@ export class NxsRichTooltipComponent implements NxsRichTooltipInputs {
   readonly heading = input.required<string>();
   /** The explanation under the title, already translated. Plain text. */
   readonly content = input.required<string>();
+  /** The content a line at a time, each a paragraph with a gap between. */
+  protected readonly paragraphs = computed(() => this.content().split('\n'));
   /** The trigger button's accessible name, already translated. The button shows only an icon. */
   readonly triggerLabel = input.required<string>();
   /** The trigger's Material Icons ligature. */

@@ -6,6 +6,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { SatActionBarButton } from '@hylandsoftware/satori-ui/action-bar';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
+  NxsTooltipEdgeDirective,
   nxsActionBarView,
   type NxsActionBarInputs,
   type NxsToolbarAction,
@@ -30,6 +31,7 @@ import {
     MatIconModule,
     MatMenuModule,
     MatTooltipModule,
+    NxsTooltipEdgeDirective,
     SatActionBarButton,
     TranslatePipe,
   ],
@@ -44,6 +46,12 @@ export class NxsSatoriActionBarComponent implements NxsActionBarInputs {
   readonly moreLabel = input('');
   /** Called with the entry the user ran, as `selected` emits it. Never a disabled one. */
   readonly actionHandler = input<((action: NxsToolbarAction) => void) | null>(null);
+  /**
+   * The name of the one item the entries act on — the active row's title. Each inline entry's
+   * accessible name then ends with it, `Copy link “Product imagery”`; its visible text, tooltip,
+   * the More actions button and the menu items stay plain. Blank, every name is plain.
+   */
+  readonly targetName = input('');
 
   /** The entry the user ran. Never a disabled one. */
   readonly selected = output<NxsToolbarAction>();

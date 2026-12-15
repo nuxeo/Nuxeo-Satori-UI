@@ -1,6 +1,7 @@
 // The collection card (design prototype, .coll-card): the picture first, then the name and a line
-// about the collection, on the low surface with a 12px radius and no outline. The delete button sits
-// over the picture's top corner and shows on hover or focus, always on a touch screen.
+// about the collection, on the low surface with a 12px radius and no outline. The menu button sits
+// over the picture's top corner and shows on hover, on focus or while its menu is open, always on a
+// touch screen.
 //
 // `nxs-satori-card` is not ours, so it is dressed from outside. Its own rules sit at (0,3,0), and
 // naming the card twice below (`nxs-satori-card.nxs-satori-card`) outranks them whichever
@@ -108,7 +109,9 @@
 }
 
 :host(:hover) ::ng-deep nxs-satori-card.nxs-satori-card .sat-interactive-card-header-action,
-:host(:focus-within) ::ng-deep nxs-satori-card.nxs-satori-card .sat-interactive-card-header-action {
+:host(:focus-within) ::ng-deep nxs-satori-card.nxs-satori-card .sat-interactive-card-header-action,
+// Focus moves into the menu's overlay when it opens, so the button is kept shown by its own state.
+:host ::ng-deep nxs-satori-card.nxs-satori-card .sat-interactive-card-header-action:has([aria-expanded='true']) {
   opacity: 1;
 }
 

@@ -103,7 +103,10 @@ describe('CollectionDetailComponent — unresolved collection', () => {
         { provide: DirectoryService, useValue: mockDirectoryService },
         {
           provide: AppConfigService,
-          useValue: { featureToggle: (_id: string, fallback: boolean) => fallback },
+          useValue: {
+            featureToggle: (_id: string, fallback: boolean) => fallback,
+            manifest: () => ({ extensionLayers: [] }),
+          },
         },
         { provide: MatDialog, useValue: { open: vi.fn() } },
       ],

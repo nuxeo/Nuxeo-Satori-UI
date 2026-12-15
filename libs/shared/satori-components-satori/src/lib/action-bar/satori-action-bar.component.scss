@@ -20,6 +20,13 @@
   background-color: transparent;
 }
 
+// The icon grey of the guide's icon button, set once by the app (`--nxs-icon-button-color`); Satori's
+// own is Material's on-surface-variant, a shade darker.
+.nxs-satori-action-bar__action:not(.nxs-satori-action-bar__action--active),
+.nxs-satori-action-bar__more {
+  color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+}
+
 .nxs-satori-action-bar__action--active {
   color: var(--mat-sys-primary);
 }
@@ -56,6 +63,7 @@
 ::ng-deep .nxs-satori-action-bar__menu.nxs-satori-action-bar__menu {
   --mat-menu-container-color: var(--mat-sys-surface-container-lowest);
   --mat-menu-container-shape: 6px;
+  --mat-menu-item-icon-color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
   --mat-menu-container-elevation-shadow: 0 0 24px
     color-mix(in srgb, var(--mat-sys-shadow) 20%, transparent);
   --mat-menu-item-spacing: 16px;

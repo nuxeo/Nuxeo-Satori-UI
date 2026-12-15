@@ -228,6 +228,14 @@ export interface NxsActionBarInputs {
   readonly moreLabel: InputSignal<string>;
   /** Called with the entry the user ran. Never a disabled one. */
   readonly actionHandler: InputSignal<((action: NxsToolbarAction) => void) | null>;
+  /**
+   * The name of the one item the entries act on, such as the active row's title, appended to each
+   * inline entry's accessible name with `nxsToolbarActionTargetLabel` — `Copy link “Product
+   * imagery”`. Tooltips, the More actions button and the menu items stay plain. Blank or absent,
+   * every name is plain. Optional, so an implementation that predates it still conforms; the
+   * outlet ignores an input a component does not declare.
+   */
+  readonly targetName?: InputSignal<string>;
 }
 
 /**
@@ -277,6 +285,12 @@ export interface NxsEmptyStateInputs {
   readonly message: InputSignal<string>;
   /** An optional icon name. Decorative, so hidden from assistive technology. */
   readonly icon: InputSignal<string>;
+  /**
+   * An optional Satori illustration, by name (`add-bookmark`), drawn medium (120px) in place of the
+   * icon where the implementation has Satori's. An implementation without illustrations draws the
+   * icon instead, so give both.
+   */
+  readonly illustration?: InputSignal<string>;
   /** Rendered under the message: buttons such as "Create folder" or "Clear filters". */
   readonly actions: InputSignal<TemplateRef<unknown> | null>;
 }

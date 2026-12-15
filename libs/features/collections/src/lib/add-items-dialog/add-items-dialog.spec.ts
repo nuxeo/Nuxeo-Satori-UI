@@ -102,6 +102,15 @@ describe('AddItemsDialogComponent', () => {
     expect(names()).toEqual(['Contract.pdf', 'Invoice.docx', 'Loose note']);
   });
 
+  it('draws each file with its own kind of icon, not one for every file', () => {
+    const icons = rows().map((r) =>
+      r.querySelector('mat-icon.icon')?.getAttribute('data-mat-icon-name'),
+    );
+
+    // Contract.pdf, Invoice.docx, and a Note: a PDF, a Word and the note's own icon.
+    expect(icons).toEqual(['pdf', 'word', 'notepad']);
+  });
+
   it('shows each file’s folders under its name, and "Repository" for one in no folder', () => {
     expect(rows().map((r) => r.querySelector('.meta')?.textContent?.trim())).toEqual([
       'Workspaces / Legal',

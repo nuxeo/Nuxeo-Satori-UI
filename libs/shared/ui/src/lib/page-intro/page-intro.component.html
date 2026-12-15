@@ -1,0 +1,9 @@
+<div class="page-intro__start">
+  @if (subtitle()) {
+    <span class="page-intro__subtitle">{{ subtitle() }}</span>
+  }
+  <ng-content />
+</div>
+<div class="page-intro__tools">
+  <ng-content select="[pageIntroTools]" />
+</div>

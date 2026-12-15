@@ -118,11 +118,39 @@
   }
 }
 
+// The header's select cell holds the checkbox and, with more than one page, the Selection scope
+// button beside it. They sit on one line, centred, and the button may not be clipped: the cell is
+// no wider than the checkbox's 40px target, and the design's button starts at the box's edge.
+// The table's own cell rule is nested under the table class, so this names it to outrank it.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-document-list__table th.mat-mdc-header-cell.nxs-document-list__select {
+  display: flex;
+  align-items: center;
+  overflow: visible;
+}
+
 // The checkbox's box is 18px inside a 40px target; the design's box starts at the row's padding.
 .nxs-document-list__select {
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   .mat-mdc-checkbox {
     margin-inline-start: -11px;
+
+    // Material draws a circle behind the box: while the pointer is over it (hover, 8%) and on any
+    // focus, so a mouse click leaves one behind — the box keeps focus once pressed, and the pointer
+    // is still on it. The design's box has no circle; its focus is a ring for the keyboard. So the
+    // circles are off, and back for keyboard focus only.
+    --mat-checkbox-selected-hover-state-layer-opacity: 0;
+    --mat-checkbox-unselected-hover-state-layer-opacity: 0;
+    --mat-checkbox-selected-pressed-state-layer-opacity: 0;
+    --mat-checkbox-unselected-pressed-state-layer-opacity: 0;
+    --mat-checkbox-selected-focus-state-layer-opacity: 0;
+    --mat-checkbox-unselected-focus-state-layer-opacity: 0;
+
+    // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+    &:has(.mdc-checkbox__native-control:focus-visible) {
+      --mat-checkbox-selected-focus-state-layer-opacity: var(--mat-sys-focus-state-layer-opacity);
+      --mat-checkbox-unselected-focus-state-layer-opacity: var(--mat-sys-focus-state-layer-opacity);
+    }
   }
 }
 
@@ -187,7 +215,8 @@
   height: 20px;
   font-size: 20px;
   flex-shrink: 0;
-  color: var(--mat-sys-on-surface-variant);
+  // A file's kind is drawn in the primary colour (the design's lists).
+  color: var(--mat-sys-primary);
 }
 
 .nxs-document-list__icon--folder {
@@ -210,13 +239,20 @@
 
 // The sparkle for files with AI suggestions waiting for review.
 // The header's Selection scope button, beside the checkbox.
-// 20 by 24px with a 6px corner (design prototype, `.scope-toggle`).
+// 20 by 24px with a 6px corner (design prototype, `.scope-toggle`). It starts where the checkbox's
+// 18px box ends: the checkbox's 40px target is 11px wider than the box on that side, so the two
+// overlap there. The button is drawn above the target, or a click on the button's middle would
+// reach the checkbox's input and select the page instead of opening the menu.
 .nxs-document-list__scope {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 24px;
+  margin-inline-start: -11px;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -236,6 +272,16 @@
   &:focus-visible {
     outline: 2px solid var(--mat-sys-primary);
   }
+
+  // Satori's dropdown indicator is a small solid triangle that points up while its menu is open.
+  mat-icon {
+    width: 20px;
+    height: 24px;
+  }
+
+  &[aria-expanded='true'] mat-icon {
+    transform: rotate(180deg);
+  }
 }
 
 .nxs-document-list__scope-item {
@@ -248,11 +294,36 @@
   }
 }
 
+// The note under the items (prototype `.menu-note`): 12px, with 4px above and below and 12px at the sides.
 .nxs-document-list__scope-note {
-  margin: 0;
-  padding: 8px 16px 4px;
+  margin: 4px 12px;
+  padding: 0;
   color: var(--mat-sys-on-surface-variant);
   font-size: 12px;
+}
+
+// The menu is drawn in the overlay, outside this template, so only `::ng-deep` reaches its panel. It
+// is the design's menu card (prototype `.menu`): 260px wide at least, a 12px radius, 4px of padding,
+// the surface-container colour and a 0 2px 8px shadow at 24%; its items are 8px 12px with an 8px radius.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+::ng-deep .nxs-document-list__scope-menu.mat-mdc-menu-panel {
+  --mat-menu-container-shape: 12px;
+  --mat-menu-container-color: var(--mat-sys-surface-container);
+
+  min-width: 260px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--mat-sys-shadow) 24%, transparent);
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .mat-mdc-menu-content {
+    padding: 4px;
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  .mat-mdc-menu-item {
+    min-height: 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
 }
 
 // "N items selected on this page (Page X of Y)." and Clear selection, above the rows.

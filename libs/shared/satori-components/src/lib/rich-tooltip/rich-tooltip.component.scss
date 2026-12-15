@@ -29,4 +29,8 @@
 .nxs-rich-tooltip__content {
   margin: 0;
   font: var(--mat-sys-body-medium);
+
+  & + & {
+    margin-block-start: 12px;
+  }
 }

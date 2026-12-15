@@ -31,4 +31,15 @@ describe('validateCollectionName', () => {
   it('exposes the 120 character limit the inline rename enforces', () => {
     expect(COLLECTION_NAME_MAX_LENGTH).toBe(120);
   });
+
+  it('refuses a name over the limit it is given, counting without surrounding white space', () => {
+    expect(validateCollectionName('x'.repeat(81), [], 80)).toBe('too-long');
+    expect(validateCollectionName('  ' + 'x'.repeat(80) + '  ', [], 80)).toBeNull();
+    expect(validateCollectionName('x'.repeat(200), [])).toBeNull();
+  });
+
+  it('says a name is empty before it says it is too long, and too long before it is taken', () => {
+    expect(validateCollectionName('   ', [], 80)).toBe('empty');
+    expect(validateCollectionName('x'.repeat(81), ['x'.repeat(81)], 80)).toBe('too-long');
+  });
 });

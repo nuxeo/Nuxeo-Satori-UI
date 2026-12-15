@@ -12,7 +12,10 @@ import {
   ARENDER_PREPARE_SESSION,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { provideNxsComponents, provideNxsTagWrites } from '@nuxeo/satori-platform/components';
-import { provideNxsSatoriComponents } from '@nuxeo/satori-platform/components-satori';
+import {
+  provideNxsSatoriComponents,
+  provideNxsSatoriIllustrations,
+} from '@nuxeo/satori-platform/components-satori';
 import { nuxeoAuthInterceptor } from './auth/nuxeo-auth.interceptor';
 import { AuthService } from './auth/auth.service';
 import { provideAppConfig } from './config/provide-app-config';
@@ -44,6 +47,8 @@ export const appConfig: ApplicationConfig = {
     // build without GitHub Packages access lists only the first.
     provideNxsComponents(),
     provideNxsSatoriComponents(),
+    // So Satori's empty state can draw an illustration by name (`satori-svg/`, see `angular.json`).
+    provideNxsSatoriIllustrations(),
     // At the root, so a tag change outlives the Browse panel or document page that made it.
     provideNxsTagWrites(),
     // Layer 1: registers the application's slot, rule and component IDs. Must

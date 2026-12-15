@@ -1,6 +1,8 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { MatTooltip } from '@angular/material/tooltip';
+import { By } from '@angular/platform-browser';
 import type { NxsToolbarAction } from '@nuxeo/satori-platform/components';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 
@@ -48,7 +50,11 @@ describe('NxsSatoriActionBarComponent', () => {
     }).compileComponents();
     TestBed.inject(TranslateService).setTranslation('en', {
       'satori-components': {
-        'document-toolbar': { label: 'Document actions', 'more-actions': 'More actions' },
+        'document-toolbar': {
+          label: 'Document actions',
+          'more-actions': 'More actions',
+          'target-label': '{{ label }} “{{ name }}”',
+        },
       },
     });
     TestBed.inject(TranslateService).use('en');
@@ -116,6 +122,60 @@ describe('NxsSatoriActionBarComponent', () => {
     expect(archive?.querySelector('.cdk-visually-hidden')?.textContent?.trim()).toBe(
       '. Send to the archive',
     );
+  });
+
+  describe('target name (NXSAT-879)', () => {
+    const tooltipOf = (node: Element | null): string | undefined =>
+      fixture.debugElement
+        .queryAll(By.directive(MatTooltip))
+        .find((debug) => debug.nativeElement === node)
+        ?.injector.get(MatTooltip).message;
+
+    beforeEach(async () => {
+      fixture.componentRef.setInput('targetName', 'Product imagery');
+      await render();
+    });
+
+    it("adds the target to each icon button's accessible name, before what the tooltip adds", () => {
+      expect(button('app.toolbar.edit')?.getAttribute('aria-label')).toBe('Edit “Product imagery”');
+      expect(button('app.toolbar.unlock')?.getAttribute('aria-label')).toBe(
+        'Unlock “Product imagery”. Locked by Jane on 3 May',
+      );
+    });
+
+    it('keeps a text entry showing its plain label, and names it with the target after it', () => {
+      const archive = button('acme.toolbar.archive');
+      expect(archive?.getAttribute('aria-label')).toBe(
+        'Archive “Product imagery”. Send to the archive',
+      );
+      expect(archive?.textContent).toContain('Archive');
+      expect(archive?.textContent).not.toContain('Product imagery');
+    });
+
+    it('leaves the tooltips plain', () => {
+      expect(tooltipOf(button('app.toolbar.edit'))).toBe('Edit');
+      expect(tooltipOf(button('app.toolbar.unlock'))).toBe('Locked by Jane on 3 May');
+      expect(tooltipOf(more())).toBe('More actions');
+    });
+
+    it('leaves the More actions button and the menu items plain', async () => {
+      expect(more()?.getAttribute('aria-label')).toBe('More actions');
+      more()?.click();
+      await render();
+      expect(menuItem('app.toolbar.share')?.hasAttribute('aria-label')).toBe(false);
+      expect(menuItem('app.toolbar.share')?.textContent?.trim()).toBe('Share');
+      expect(menuItem('app.toolbar.export')?.textContent?.trim()).toBe('Export');
+    });
+
+    it('goes back to the plain names when the target is cleared', async () => {
+      fixture.componentRef.setInput('targetName', '');
+      await render();
+      expect(button('app.toolbar.edit')?.getAttribute('aria-label')).toBe('Edit');
+      expect(button('app.toolbar.unlock')?.getAttribute('aria-label')).toBe(
+        'Unlock. Locked by Jane on 3 May',
+      );
+      expect(button('acme.toolbar.archive')?.hasAttribute('aria-label')).toBe(false);
+    });
   });
 
   it('draws an active entry in its "on" colour, but never a disabled one', () => {
@@ -369,6 +429,57 @@ describe('NxsSatoriActionBarComponent', () => {
       await render();
       expect(el().querySelectorAll('.mat-divider')).toHaveLength(0);
       expect(document.querySelectorAll('.mat-mdc-menu-content .mat-divider')).toHaveLength(0);
+    });
+  });
+
+  describe('tooltips at the edge of the window', () => {
+    const tooltipOf = (node: Element) =>
+      fixture.debugElement
+        .queryAll(By.directive(MatTooltip))
+        .find((debug) => debug.nativeElement === node)!
+        .injector.get(MatTooltip);
+    /** Puts `node` at `left`..`left + 40` in a window `width` wide, and points at it. */
+    const pointAt = (node: Element, left: number, width = 1280) => {
+      Object.defineProperty(document.documentElement, 'clientWidth', {
+        configurable: true,
+        value: width,
+      });
+      node.getBoundingClientRect = () =>
+        ({ left, right: left + 40, top: 0, bottom: 40, width: 40, height: 40 }) as DOMRect;
+      node.dispatchEvent(new Event('mouseenter'));
+    };
+
+    afterEach(() => {
+      delete (document.documentElement as { clientWidth?: number }).clientWidth;
+    });
+
+    it('opens More actions’ tooltip to its left when it would run off the right edge', async () => {
+      await render();
+      const button = more()!;
+      pointAt(button, 1280 - 48);
+      expect(tooltipOf(button).position).toBe('left');
+    });
+
+    it('keeps the tooltip below a button with room on both sides', async () => {
+      await render();
+      const button = more()!;
+      pointAt(button, 600);
+      expect(tooltipOf(button).position).toBe('below');
+    });
+
+    it('opens a tooltip to the right of a button against the left edge', async () => {
+      await render();
+      const edit = button('app.toolbar.edit')!;
+      pointAt(edit, 4);
+      expect(tooltipOf(edit).position).toBe('right');
+    });
+
+    it('goes back below once the button has room again', async () => {
+      await render();
+      const button = more()!;
+      pointAt(button, 1280 - 48);
+      pointAt(button, 600);
+      expect(tooltipOf(button).position).toBe('below');
     });
   });
 });

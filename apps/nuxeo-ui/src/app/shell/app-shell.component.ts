@@ -5,6 +5,7 @@ import {
   ElementRef,
   OnDestroy,
   ViewChild,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -128,10 +129,15 @@ export class AppShellComponent implements OnDestroy {
   readonly selectionService = inject(SelectionService);
   /**
    * The shell's selection bar, for a page that offers no selection actions of its own. Browse
-   * offers them in its header (NXSAT-882), which replaces this bar there.
+   * offers them in its header (NXSAT-882), and a Collections page in its header and intro row
+   * (`bindPageHeader({ ownsSelection: true })`); either replaces this bar there.
    */
   readonly showSelectionTopbar = computed(
-    () => this.selectionService.selectedCount() > 0 && !this.selectionService.pageActions(),
+    () =>
+      this.selectionService.selectedCount() > 0 &&
+      !this.selectionService.pageActions() &&
+      // A page that shows the selection itself (Collections) turns this bar off as well.
+      !this.pageHeader.ownsSelection(),
   );
   /** What a list of several pages says about the selection, for the selection bar to show. */
   protected readonly selectionMessage = inject(SelectionMessageService);
@@ -405,6 +411,17 @@ export class AppShellComponent implements OnDestroy {
     // The subscription above only fires on subsequent navigations, so a deep link or a
     // reload needs the current route applied once here.
     this.syncDrawerToRoute(this.router.url.split('?')[0]);
+
+    // The vendor navigation draws its title as a fixed literal ("Content Innovation Cloud"). The
+    // product name is Layer 0 branding (`applicationTitle`, "Hyland Nuxeo" by default), so write it
+    // into that heading after each render. The heading has no binding of its own to overwrite it.
+    afterRenderEffect(() => {
+      const title = this.appConfig.bootstrap().branding.applicationTitle;
+      const heading = this.platformNavigation?.nativeElement.querySelector(
+        'h2.sat-platform-nav-title',
+      );
+      if (heading && heading.textContent !== title) heading.textContent = title;
+    });
 
     effect(() => {
       this.searchQueueDescriptor();

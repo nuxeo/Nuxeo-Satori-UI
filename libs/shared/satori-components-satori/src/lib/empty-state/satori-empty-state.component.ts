@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { SatEmptyState } from '@hylandsoftware/satori-ui/empty-state';
+import { SatIllustration } from '@hylandsoftware/satori-ui/illustration';
 import type { NxsEmptyStateInputs, NxsHeadingLevel } from '@nuxeo/satori-platform/components';
 
 /**
@@ -46,7 +47,7 @@ import type { NxsEmptyStateInputs, NxsHeadingLevel } from '@nuxeo/satori-platfor
   // error states' `SatErrorState*` markers, so the attributes in the template are all that is
   // needed. Importing names that do not exist put `undefined` in this array and failed at runtime
   // with NG0919 rather than at compile time.
-  imports: [NgTemplateOutlet, MatIconModule, SatEmptyState],
+  imports: [NgTemplateOutlet, MatIconModule, SatEmptyState, SatIllustration],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'nxs-satori-empty-state' },
 })
@@ -63,6 +64,8 @@ export class NxsSatoriEmptyStateComponent implements NxsEmptyStateInputs {
   readonly message = input('');
   /** An optional Material icon ligature or registered SVG name. Decorative. */
   readonly icon = input('');
+  /** A Satori illustration by name, drawn medium (120px) in place of the icon. */
+  readonly illustration = input('');
   /** Buttons rendered under the message, such as "Create folder". */
   readonly actions = input<TemplateRef<unknown> | null>(null);
 }

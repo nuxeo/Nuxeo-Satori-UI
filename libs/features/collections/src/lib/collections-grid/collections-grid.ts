@@ -6,25 +6,25 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
+  type TemplateRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
-  NxsConfirmDialogComponent,
   NxsErrorStateComponent,
   NxsSpinnerComponent,
   NxsToastService,
   nxsErrorStatus,
   provideNxsThumbnailCache,
   provideNxsToast,
-  type NxsConfirmDialogData,
+  type NxsMenuAction,
   type NxsErrorStatus,
 } from '@nuxeo/satori-platform/components';
 import {
@@ -34,8 +34,19 @@ import {
   DocumentDetailService,
   type CollectionSummary,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  AppExtensionsService,
+  COLLECTION_CARD_ACTIONS,
+  EXTENSION_SLOTS,
+  ExtensionActionRegistry,
+  ExtensionRuleContextService,
+  descriptorLabel,
+  type ExtensionActionDescriptor,
+} from '@nuxeo/satori-platform/extensions';
+import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
+import { confirmCollectionDelete } from '../collection-delete';
 import { itemsText, updatedText } from '../collection-format';
 import { isSharedCollection } from '../collection-shared';
 import {
@@ -46,6 +57,11 @@ import {
 /** The orders the Sort by select offers. */
 export type CollectionSort = 'recent' | 'name' | 'size';
 
+/** The card menu's groups, which a divider separates: reading entries, then the destructive one. */
+const CARD_MENU_GROUPS: Readonly<Record<string, string>> = {
+  [COLLECTION_CARD_ACTIONS.delete]: 'danger',
+};
+
 const SORTS: readonly CollectionSort[] = ['recent', 'name', 'size'];
 
 /** One card's worth of what the grid knows about a collection. */
@@ -53,8 +69,8 @@ interface CollectionRow {
   readonly summary: CollectionSummary;
   readonly meta: string;
   readonly deleting: boolean;
-  /** Whether the user holds Remove on the collection; without it the card has no delete button. */
-  readonly canDelete: boolean;
+  /** The card's 3-dot menu: Open, Permissions, History, and Delete for a user who holds Remove. */
+  readonly menu: readonly NxsMenuAction[];
 }
 
 /**
@@ -77,10 +93,10 @@ interface CollectionRow {
     CollectionCardComponent,
     MatButtonModule,
     MatFormFieldModule,
-    MatIconModule,
     MatSelectModule,
     NxsErrorStateComponent,
     NxsSpinnerComponent,
+    PageIntroComponent,
     TranslatePipe,
   ],
   providers: [provideNxsToast(), provideNxsThumbnailCache()],
@@ -89,6 +105,9 @@ interface CollectionRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionsGridComponent {
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly actionRegistry = inject(ExtensionActionRegistry);
+  private readonly ruleContext = inject(ExtensionRuleContextService);
   private readonly collections = inject(CollectionService);
   private readonly documents = inject(DocumentDetailService);
   private readonly dialog = inject(MatDialog);
@@ -98,6 +117,8 @@ export class CollectionsGridComponent {
   private readonly currentUser = inject(CURRENT_USERNAME);
   private readonly locale = inject(LOCALE_ID);
   private readonly destroyRef = inject(DestroyRef);
+  /** The page's actions, drawn in the app header while the page is on screen. */
+  private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
 
   protected readonly sorts = SORTS;
   protected readonly sort = signal<CollectionSort>('recent');
@@ -116,7 +137,8 @@ export class CollectionsGridComponent {
   /** The collections in the order asked for, as the cards read them. */
   protected readonly rows = computed<readonly CollectionRow[]>(() => {
     this.language();
-    const loaded = this.loaded();
+    const removed = this.collections.removed();
+    const loaded = this.loaded()?.filter((summary) => !removed.has(summary.uid)) ?? null;
     if (loaded === null) return [];
     // Only changes made after this list was asked for: the server's own timestamps already cover the
     // rest, and an older change would keep ranking its collection first and calling it "Just now".
@@ -141,12 +163,14 @@ export class CollectionsGridComponent {
     return ordered.map((summary) => ({
       summary,
       deleting: deleting.has(summary.uid),
-      canDelete: canShowRemoveDocumentAction(summary.doc),
+      menu: this.menuFor(summary),
       meta: this.metaLine(summary, changes.has(summary.uid), isSharedCollection(summary.doc, user)),
     }));
   });
 
   constructor() {
+    bindPageHeader({ actions: this.headerActions });
+    this.registerHandlers();
     this.load();
     this.translate.onLangChange
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -161,7 +185,10 @@ export class CollectionsGridComponent {
       .getSummaries()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (summaries) => this.loaded.set(summaries),
+        // Without what was just deleted: the index may still list it, and the note about it will
+        // lapse before this list is read again.
+        next: (summaries) =>
+          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid))),
         error: (error: unknown) => this.error.set(nxsErrorStatus(error)),
       });
   }
@@ -172,6 +199,58 @@ export class CollectionsGridComponent {
 
   protected openCollection(uid: string): void {
     void this.router.navigate(['/collections', uid]);
+  }
+
+  /** What a card's menu offers, as the `collection-card-menu` slot resolves it for that collection. */
+  private menuFor(summary: CollectionSummary): readonly NxsMenuAction[] {
+    const context = { ...this.ruleContext.context(), document: summary.doc };
+    return this.extensions
+      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS['collection-card-menu'], context)
+      .filter(
+        // Hiding Delete is not the control: the server decides, but a user without Remove is not offered it.
+        (descriptor) =>
+          (descriptor.action ?? descriptor.id) !== COLLECTION_CARD_ACTIONS.delete ||
+          canShowRemoveDocumentAction(summary.doc),
+      )
+      .map((descriptor) => ({
+        id: descriptor.id,
+        label: descriptorLabel(descriptor, (key) => this.translate.instant(key)),
+        icon: descriptor.icon,
+        disabled: !this.extensions.evaluateRule(descriptor.enabledRule, context),
+        group: CARD_MENU_GROUPS[descriptor.id] ?? 'view',
+      }));
+  }
+
+  /** Runs a menu entry through the registry, so a customer's handler for its id answers first. */
+  protected runCardAction(action: NxsMenuAction, summary: CollectionSummary): void {
+    const context = { ...this.ruleContext.context(), document: summary.doc };
+    const descriptor = this.extensions
+      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS['collection-card-menu'], context)
+      .find((item) => item.id === action.id);
+    if (descriptor) this.actionRegistry.execute(descriptor, context);
+  }
+
+  /** What the grid does for each card entry, for the collection the entry was chosen on. */
+  private registerHandlers(): void {
+    const onCard = (fn: (summary: CollectionSummary) => void) => ({
+      execute: (context: { readonly document: { readonly uid: string } | null }): void => {
+        const summary = this.loaded()?.find((item) => item.uid === context.document?.uid);
+        if (summary) fn(summary);
+      },
+    });
+    // `from=card` sends Back to this grid rather than to the collection.
+    const screen = (summary: CollectionSummary, name: 'permissions' | 'history'): void => {
+      void this.router.navigate(['/collections', summary.uid, name], {
+        queryParams: { from: 'card' },
+      });
+    };
+    const registration = this.actionRegistry.registerPackaged({
+      [COLLECTION_CARD_ACTIONS.open]: onCard((summary) => this.openCollection(summary.uid)),
+      [COLLECTION_CARD_ACTIONS.permissions]: onCard((summary) => screen(summary, 'permissions')),
+      [COLLECTION_CARD_ACTIONS.history]: onCard((summary) => screen(summary, 'history')),
+      [COLLECTION_CARD_ACTIONS.delete]: onCard((summary) => this.deleteCollection(summary)),
+    });
+    this.destroyRef.onDestroy(() => registration.unregister());
   }
 
   protected createCollection(): void {
@@ -210,21 +289,7 @@ export class CollectionsGridComponent {
   protected deleteCollection(summary: CollectionSummary): void {
     // Hiding the button is not the control: the server decides, but a user without Remove is not asked.
     if (!canShowRemoveDocumentAction(summary.doc)) return;
-    const items = this.itemsText(summary.itemCount);
-    const data: NxsConfirmDialogData = {
-      title: this.translate.instant('collections.collections-grid.delete-title'),
-      message: this.translate.instant('collections.collections-grid.delete-message', {
-        name: summary.title,
-        items,
-      }),
-      confirmLabel: this.translate.instant('collections.collections-grid.delete-confirm'),
-    };
-    this.dialog
-      .open<NxsConfirmDialogComponent, NxsConfirmDialogData, true>(NxsConfirmDialogComponent, {
-        data,
-        width: '480px',
-      })
-      .afterClosed()
+    confirmCollectionDelete(this.dialog, this.translate, summary.title, summary.itemCount)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (confirmed) this.trash(summary);
@@ -240,6 +305,7 @@ export class CollectionsGridComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          this.collections.recordRemoval(summary.uid);
           this.loaded.update((list) => list?.filter((item) => item.uid !== summary.uid) ?? list);
           this.stopDeleting(summary.uid);
           this.toast.show(this.translate.instant('collections.collections-grid.deleted', { name }));

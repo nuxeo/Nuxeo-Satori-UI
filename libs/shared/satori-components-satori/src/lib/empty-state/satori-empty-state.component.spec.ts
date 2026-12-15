@@ -55,6 +55,21 @@ describe('NxsSatoriEmptyStateComponent', () => {
     );
   });
 
+  it('draws the Satori illustration in place of the icon when one is named', () => {
+    render({ heading: 'Empty', icon: 'bookmark', illustration: 'add-bookmark' });
+
+    const illustration = host().querySelector('sat-illustration[satEmptyStateIllustration]');
+    expect(illustration).not.toBeNull();
+    expect(host().querySelector('mat-icon')).toBeNull();
+  });
+
+  it('draws the icon when no illustration is named', () => {
+    render({ heading: 'Empty', icon: 'bookmark' });
+
+    expect(host().querySelector('sat-illustration')).toBeNull();
+    expect(host().querySelector('mat-icon')).not.toBeNull();
+  });
+
   it('follows a changed heading, not the first one', () => {
     render({ heading: 'No results' });
     render({ heading: 'No matching documents' });

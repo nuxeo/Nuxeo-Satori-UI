@@ -1,0 +1,13 @@
+<span class="back-title">
+  <button
+    mat-icon-button
+    type="button"
+    class="back-title__back"
+    [attr.aria-label]="backLabel()"
+    [attr.title]="backLabel()"
+    (click)="back.emit()"
+  >
+    <mat-icon svgIcon="arrow_left" aria-hidden="true" />
+  </button>
+  <span class="back-title__text" role="heading" aria-level="1">{{ title() }}</span>
+</span>

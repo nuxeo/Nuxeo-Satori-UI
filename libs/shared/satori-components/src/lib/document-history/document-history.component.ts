@@ -129,7 +129,10 @@ function readable(entry: DirectoryEntry, fallback: (id: string) => string): stri
     NxsTagComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'nxs-document-history' },
+  host: {
+    class: 'nxs-document-history',
+    '[class.nxs-document-history--screen]': "variant() === 'screen'",
+  },
 })
 export class NxsDocumentHistoryComponent {
   private readonly documents = inject(DocumentDetailService);
@@ -141,6 +144,13 @@ export class NxsDocumentHistoryComponent {
   readonly pageSize = input(20);
   /** The heading level of the empty and error states, one below the section's own. */
   readonly headingLevel = input<NxsHeadingLevel>(3);
+  /**
+   * `embedded`, the default, is the history inside a page's own tab. `screen` is a full screen's
+   * content, as the design's History screen draws it: the filters in a card of their own over a table
+   * card that fills the window with a pinned header and the pager as its footer, a long date and the
+   * user and state as plain text.
+   */
+  readonly variant = input<'embedded' | 'screen'>('embedded');
 
   protected readonly columns = [
     'eventId',

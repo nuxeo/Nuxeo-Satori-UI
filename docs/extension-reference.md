@@ -342,25 +342,27 @@ that is not `true` or `false` is ignored, and a later fragment's value wins.
 
 ## 2. Slots
 
-A slot is a named, ordered list of descriptors. Fourteen exist for Beta, of which eight
+A slot is a named, ordered list of descriptors. Sixteen exist for Beta, of which ten
 carry packaged entries.
 
-| Slot               | What it addresses                                                    | Status in Beta                                     |
-| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------- |
-| `navbar`           | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
-| `bulk-actions`     | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
-| `sidebar`          | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
-| `routes`           | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
-| `toolbar`          | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
-| `contextMenu`      | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
-| `rowActions`       | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
-| `headerActions`    | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
-| `tabs`             | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
-| `documentList`     | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
-| `documentView`     | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
-| `documentMetadata` | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
-| `documentEdit`     | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
-| `documentCreate`   | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
+| Slot                   | What it addresses                                                    | Status in Beta                                     |
+| ---------------------- | -------------------------------------------------------------------- | -------------------------------------------------- |
+| `navbar`               | Primary platform navigation entries                                  | **Populated** — packaged entries in section 3      |
+| `bulk-actions`         | Actions over a multi-document selection                              | **Populated** — packaged entries in section 5      |
+| `collection-actions`   | The collection page's header actions                                 | **Populated** — 9 packaged actions, section 5a     |
+| `collection-card-menu` | The menu on each collection card                                     | **Populated** — 4 packaged actions, section 5a     |
+| `sidebar`              | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
+| `routes`               | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
+| `toolbar`              | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
+| `contextMenu`          | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
+| `rowActions`           | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
+| `headerActions`        | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
+| `tabs`                 | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
+| `documentList`         | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
+| `documentView`         | The View tab body on document detail                                 | Resolves; **no packaged entries** — see section 9a |
+| `documentMetadata`     | A type's layout in the document-detail Properties                    | Resolves; **no packaged entries** — see section 9c |
+| `documentEdit`         | The form of the document-detail Edit dialog                          | Resolves; **no packaged entries** — see section 9c |
+| `documentCreate`       | The form filling in a new document of a given type                   | Resolves; **no packaged entries** — see section 9c |
 
 Read the three states precisely, because they are different promises:
 
@@ -397,15 +399,17 @@ slot the library has never heard of and showing the existing ones unchanged.
 | `rule`     | A rule ID, or a nested rule reference — see section 4.                                                                                                                              |
 
 Action descriptors (`bulk-actions`, and the other action slots when they are
-populated) honour four more:
+populated) honour these as well:
 
-| Field         | Meaning                                                                       |
-| ------------- | ----------------------------------------------------------------------------- |
-| `label`       | Required. Menu text, and the accessible name of an icon-only control.         |
-| `icon`        | Icon name understood by the host's icon set.                                  |
-| `tooltip`     | Hover text. Falls back to `label`.                                            |
-| `enabledRule` | A rule ID. When it denies, the control renders **disabled** rather than gone. |
-| `action`      | Registered handler ID. Defaults to the descriptor `id`.                       |
+| Field         | Meaning                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `label`       | Required. Menu text, and the accessible name of an icon-only control.                             |
+| `icon`        | Icon name understood by the host's icon set.                                                      |
+| `tooltip`     | Hover text. Falls back to `label`.                                                                |
+| `enabledRule` | A rule ID. When it denies, the control renders **disabled** rather than gone.                     |
+| `action`      | Registered handler ID. Defaults to the descriptor `id`.                                           |
+| `group`       | `headerActions` only. The group, which decides where dividers fall. `null` is no group. See §10b. |
+| `pressedRule` | `headerActions` only. A rule ID; set, the entry is a toggle, pressed while it passes. See §10b.   |
 
 #### `icon` names removed in Satori 1.0.0
 
@@ -451,12 +455,14 @@ None of these names is used by the descriptors this product registers.
 `extensions.overrides` is keyed by **descriptor ID, never by slot**, so a slot invented after Beta
 ships is hideable, reorderable, relabellable and gateable with no schema change.
 
-| Key       | Effect                                                                                |
-| --------- | ------------------------------------------------------------------------------------- |
-| `visible` | `false` removes the entry.                                                            |
-| `order`   | Replaces the packaged order.                                                          |
-| `label`   | Replaces the packaged text with a **literal**, in every language. See the note below. |
-| `rule`    | Replaces the packaged rule. **`null` clears it**, ungating the entry.                 |
+| Key           | Effect                                                                                |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `visible`     | `false` removes the entry.                                                            |
+| `order`       | Replaces the packaged order.                                                          |
+| `label`       | Replaces the packaged text with a **literal**, in every language. See the note below. |
+| `rule`        | Replaces the packaged rule. **`null` clears it**, ungating the entry.                 |
+| `group`       | Replaces an action's group (`headerActions`, §10b). **`null`** puts it in no group.   |
+| `pressedRule` | Makes an action a toggle (`headerActions`, §10b). **`null`** makes it a plain button. |
 
 #### Relabelling: two mechanisms, and which one you want
 
@@ -516,22 +522,35 @@ what went wrong is the key itself.
 
 ### In `slots`
 
-| What you wrote                                   | What happens                  | Reported as                                       |
-| ------------------------------------------------ | ----------------------------- | ------------------------------------------------- |
-| `"documentView": { … }` instead of `[ … ]`       | the **whole slot** is dropped | `a slot must be a list of entries, not an object` |
-| a slot named `__proto__`                         | the **whole slot** is dropped | `a slot may not be named "__proto__"`             |
-| an entry that is not an object                   | that entry is dropped         | `entry 2 must be an object, not a string`         |
-| an entry with no `id`, or a non-string one       | that entry is dropped         | `entry 2 has no string "id"`                      |
-| an entry whose `id` is blank or whitespace       | that entry is dropped         | `entry 2 has a blank "id"`                        |
-| the same `id` twice **in one slot of one layer** | the two merge into one        | `entry 2 repeats the id "…"`                      |
+| What you wrote                                                     | What happens                             | Reported as                                                                      |
+| ------------------------------------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------- |
+| `"documentView": { … }` instead of `[ … ]`                         | the **whole slot** is dropped            | `a slot must be a list of entries, not an object`                                |
+| a slot named `__proto__`                                           | the **whole slot** is dropped            | `a slot may not be named "__proto__"`                                            |
+| an entry that is not an object                                     | that entry is dropped                    | `entry 2 must be an object, not a string`                                        |
+| an entry with no `id`, or a non-string one                         | that entry is dropped                    | `entry 2 has no string "id"`                                                     |
+| an entry whose `id` is blank or whitespace                         | that entry is dropped                    | `entry 2 has a blank "id"`                                                       |
+| the same `id` twice **in one slot of one layer**                   | the two merge into one                   | `entry 2 repeats the id "…"`                                                     |
+| a `group` that is not a non-blank string or `null`                 | that **key** is dropped; the entry stays | `entry 2 "group" must be a non-blank string, or null for no group, not a number` |
+| a `pressedRule` that is not a rule ID, a `{ "type": … }` or `null` | that **key** is dropped; the entry stays | `entry 2 "pressedRule" must be a rule id or an object with a rule "type", …`     |
 
 ### In `overrides`
 
-| What you wrote                                     | What happens       | Reported as                                    |
-| -------------------------------------------------- | ------------------ | ---------------------------------------------- |
-| `"app.navbar.trash": true` instead of `{ … }`      | that override goes | `an override must be an object, not a boolean` |
-| `"app.navbar.trash": [ … ]`, or `"x"`, `3`, `null` | that override goes | `an override must be an object, not a list`    |
-| an override keyed `__proto__`                      | that override goes | `an override may not be keyed "__proto__"`     |
+| What you wrote                                            | What happens                                        | Reported as                                                                                                 |
+| --------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `"app.navbar.trash": true` instead of `{ … }`             | that override goes                                  | `an override must be an object, not a boolean`                                                              |
+| `"app.navbar.trash": [ … ]`, or `"x"`, `3`, `null`        | that override goes                                  | `an override must be an object, not a list`                                                                 |
+| an override keyed `__proto__`                             | that override goes                                  | `an override may not be keyed "__proto__"`                                                                  |
+| `"group": 3`, `"group": ""`, `"group": [ … ]`             | that **key** goes; the rest of the override applies | `"group" must be a non-blank string, or null for no group, not a number`                                    |
+| `"pressedRule": 42`, `""`, `true`, `{ "parameters": [] }` | that **key** goes; the rest of the override applies | `"pressedRule" must be a rule id or an object with a rule "type", or null for a plain button, not a number` |
+
+Each message ends by saying what is left: `; the rest of the override applies`, or, when every key
+in the override was refused, `; nothing else is left in the override, so it changes nothing`.
+
+`group` and `pressedRule` are the only override keys whose **values** are checked, because a bad
+one does not merely do nothing: a numeric `group` is compared with its neighbours' and draws a
+divider nobody asked for. Only the shape is checked when the manifest is read. Whether a
+`pressedRule` names a rule this build has is known only once rules register, so an unknown one is
+reported when the entry renders instead — see §10b.
 
 The one most worth knowing is the first. `{ "overrides": { "app.navbar.trash": true } }` looks
 like it should hide the entry; it is not an override at all, and before this was reported it cost
@@ -971,6 +990,38 @@ registration order. Prefer it over this paragraph if the two ever disagree.
 
 ---
 
+## 5a. `collection-actions` and `collection-card-menu` — the Collections pages
+
+Registered by `PACKAGED_COLLECTION_ACTIONS` and `PACKAGED_COLLECTION_CARD_ACTIONS` in
+`libs/shared/extensions/src/lib/packaged-actions.ts`. The first is the action bar in the header of a
+collection page; the second is the 3-dot menu on each card of the Collections landing, resolved per
+collection with that collection as `document`.
+
+| ID                                   | Label                           | Icon          | Order | Placed          |
+| ------------------------------------ | ------------------------------- | ------------- | ----- | --------------- |
+| `app.collectionActions.edit`         | Edit collection                 | `pencil`      | 10    | row             |
+| `app.collectionActions.notify`       | Notify me about this collection | `bell`        | 20    | row             |
+| `app.collectionActions.details`      | Show details                    | `thumbnails`  | 30    | row             |
+| `app.collectionActions.permissions`  | Permissions                     | `users`       | 40    | behind More     |
+| `app.collectionActions.history`      | History                         | `restore`     | 50    | behind More     |
+| `app.collectionActions.lock`         | Lock                            | `lock`        | 60    | behind More     |
+| `app.collectionActions.export`       | Export                          | `file_export` | 70    | behind More     |
+| `app.collectionActions.delete`       | Delete collection               | `trash`       | 80    | behind More     |
+| `app.collectionActions.openLocation` | Open original location          | none          | 90    | one file ticked |
+| `app.collectionCardMenu.open`        | Open                            | `view`        | 10    | card menu       |
+| `app.collectionCardMenu.permissions` | Permissions                     | `users`       | 20    | card menu       |
+| `app.collectionCardMenu.history`     | History                         | `restore`     | 30    | card menu       |
+| `app.collectionCardMenu.delete`      | Delete collection               | `trash`       | 40    | card menu       |
+
+None carries a `rule`: whether the person may edit or delete a collection, and whether it can be
+locked, are read from the collection's own permissions by the page after the slot resolves, so an
+entry the person may not use is not offered. **Nuxeo decides whether the operation succeeds.**
+Notify me, Lock and Show details swap their text and icon with the collection's state, so a
+relabelling in a manifest reaches the default state only. A descriptor a manifest adds is offered
+and runs the handler registered for its id through `ExtensionActionRegistry`.
+
+---
+
 ## 6. `sidebar` — drawer components
 
 Two mechanisms share this name, and the distinction matters.
@@ -1056,7 +1107,7 @@ Packages access, leave it out and every ID still resolves, on Material.
 | `nxs.primitives.richTooltip` | `heading`, `content`, `triggerLabel`, `icon`                                                                                 | `NxsRichTooltipComponent`     | `sat-rich-tooltip`                                       |
 | `nxs.primitives.errorState`  | `status`, `heading`, `headingLevel`, `retryable`, `retryHandler`                                                             | `NxsErrorStateComponent`      | `sat-401-error-state` … `sat-500-error-state`            |
 | `nxs.primitives.tabs`        | `tabs`, `label`, `selectedIndex`, `body`, `selectHandler`                                                                    | `NxsTabsComponent`            | `sat-navigation-tabs`                                    |
-| `nxs.primitives.actionBar`   | `actions`, `label`, `moreLabel`, `actionHandler`                                                                             | `NxsDocumentToolbarComponent` | Satori's action-bar button, `button[satActionBarButton]` |
+| `nxs.primitives.actionBar`   | `actions`, `label`, `moreLabel`, `actionHandler`, `targetName`                                                               | `NxsDocumentToolbarComponent` | Satori's action-bar button, `button[satActionBarButton]` |
 | `nxs.primitives.card`        | `heading`, `subheading`, `selected`, `selectionLabel`, `selectionHandler`, `openHandler`, `media`, `headerAction`, `actions` | `NxsCardComponent`            | `sat-interactive-card`                                   |
 | `nxs.primitives.emptyState`  | `heading`, `headingLevel`, `message`, `icon`, `actions`                                                                      | `NxsEmptyStateComponent`      | `sat-empty-state`                                        |
 | `nxs.primitives.upload`      | `label`, `buttonLabel`, `multiple`, `accept`, `disabled`, `filesHandler`                                                     | `NxsDropzoneComponent`        | `sat-upload-field`                                       |
@@ -2069,7 +2120,8 @@ is left out of what is added, and when every target is one the entry is disabled
 "Can't be added to a collection". Folders and workspaces carry no such facet and are added. ² Until the full-screen viewer (NXSAT-871) exists, Preview opens
 the document page, whose View tab is today's viewer. ³ Disabled until the target's state has been
 read and while a change to it is in flight: `enabledRule: app.rules.isNotBusy('target')`. Favourite
-and Notify Me are single toggles whose `pressed` state Browse sets, rather than two descriptors.
+and Notify Me are single toggles whose `pressed` state Browse sets, rather than two descriptors; a
+`pressedRule` replaces that state (see Toggles below).
 ⁴ "Trashed" and "not trashed" read the targets: `core.some(app.rules.isTrashed,
 app.rules.isTrashedSelection)` and its `core.not`. With no document in focus and no selection
 documents, as in Browse with several targets, "not trashed" is true.
@@ -2089,6 +2141,27 @@ is gated on targets that are not trashed and drops out:
 | Delete                                                                                                                           | hidden       | the target is in the trash already; Delete permanently is the Trash's delete                                                       |
 | Download zip, Compare, Export                                                                                                    | hidden       | as Download, which was already "not trashed"                                                                                       |
 | Preview, Download, Start Process, Favourite, Edit, Rename, Lock, Unlock, Manage Versions, Permissions, Share, Publish, Notify Me | hidden       | already `app.rules.isNotTrashed` (NXSAT-882)                                                                                       |
+
+**The target's name in the labels** (NXSAT-879). With an active row and nothing checked, both pages
+pass the row's name (its title, else its path, else its UID, as the list names it —
+`nxsDocumentName`) as the bar's `targetName`, and each inline button's accessible name ends with
+it: `Copy link “Product imagery”`, `Restore “Report 2.pdf”`. With any row checked — one or several —
+`targetName` is blank and the names are plain. This follows the prototype, which appends the active
+row's name to the `aria-label` of the buttons in the header row and nowhere else. So the name is in
+the inline buttons' accessible names only: the visible text, the tooltips, the More actions button
+and the menu items stay plain. The bar words it, not the page, through one translation key,
+`satori-components.document-toolbar.target-label` (`{{ label }} “{{ name }}”`), with
+`nxsToolbarActionTargetLabel`; what an entry's tooltip adds follows it (an inline Unlock would read
+`Unlock “Q3”. Locked by Jane`). An action bar registered in place of ours receives `targetName`
+only if it declares the input — the outlet ignores one it does not — and `nxsActionBarView` builds
+the names for it.
+
+What this does **not** cover: in the packaged header the inline buttons are Copy link, Add to
+collection, Preview, Show details and, in the Trash, Restore. Move, Copy, Delete, Delete
+permanently, Rename and Lock are `overflow: true`, so they are More actions menu entries and are not
+named after the target — the actions where an ambiguous target costs most. Whether the menu entries
+should name it too is an **open design question**, left as the prototype has it until it is
+decided.
 
 Restore runs `Document.Untrash` and shows the UX guide's snackbar — `Restored “name” to its original
 location.` or `N items restored to their original locations.` — with Undo, which runs `Document.Trash`
@@ -2135,9 +2208,110 @@ the document page with `?open=startProcess`, `?open=permissions` or `?open=versi
 that dialog, tab or panel and drops the parameter. A folder's Permissions opens Browse's own
 Permissions tab. Show details and Information open the same details panel, on the target.
 
-**Groups.** Descriptors carry no group field yet (NXSAT-880 adds one). Browse groups the packaged
-entries from `PACKAGED_HEADER_ACTION_GROUPS`, and an entry you add joins the group of the entry
-before it in its section, so one at order 325 sits in the `organise` group rather than breaking it:
+**Groups and dividers (NXSAT-880).** The action bar draws a divider between two neighbouring
+entries of a section — the row, or the More actions menu — whose groups differ. There is no divider
+field: a divider is a change of group. **A group never moves an entry**: `order` decides where it
+sits, and its group only decides which of its neighbours a divider separates it from. Give an entry
+another group without another order and it stays where it was, now in a group of its own between
+two entries of its old one — so set `order` too when you mean to move it. Which neighbours it has
+also depends on the targets: several entries show only for one target or only for several, so check
+a change against both. An entry's group is, in order of precedence:
+
+1. its own `group` — from a `slots` entry, or `overrides[id].group`. A string is the group, read
+   with leading and trailing spaces dropped, so `" records"` and `"records"` are one group. **`null`
+   is no group**, and an added entry after it that names none is in no group either;
+2. for a packaged ID, its packaged group, in the table above (`PACKAGED_HEADER_ACTION_GROUPS`);
+3. for any other entry, the group of the entry before it in its section, so an action you add at
+   order 325 sits in the `organise` group rather than breaking it. First in its section, it has none.
+
+A divider is drawn only between two entries that **both** have a group, never at the start or end
+of a section, and hiding an entry keeps the divider between the groups that remain. An entry in no
+group is therefore neutral on both sides: placed where two groups meet, it removes their divider.
+That is the rule, not an accident — it is how `"group": null` on Download, first in the menu,
+takes away the divider after it — but it means an entry you add with `"group": null` between Delete and
+Information leaves nothing between the organise and manage groups. To keep a divider there, name a
+group for the entry instead: one of its neighbours', or its own. An override's `"group": null` does
+**not** restore the packaged group — leave `group` out for that.
+
+**Toggles.** `pressedRule` is a registered rule, written as `enabledRule` and `rule` are, because a
+manifest is JSON and cannot hold the state itself. Set, the entry is a toggle, pressed while the rule
+passes against the targets: inline it is announced as `aria-pressed` and drawn pressed; in the menu it
+is a checkbox item with a check mark. The bar never flips it — your handler changes what the rule
+reads (a document's state, a surface flag), and the next resolution shows it.
+
+| `pressedRule` | Result                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| absent        | Browse's own state for Show details, Favourite and Notify Me; a plain button for every other. |
+| a rule        | A toggle, pressed exactly while the rule passes. Outranks Browse's own state.                 |
+| `null`        | A plain button, even for Show details, Favourite and Notify Me.                               |
+
+Unlike `rule` and `enabledRule`, which fail **open**, `pressedRule` fails **closed** when it is
+evaluated: a rule ID this build does not have, or a rule object the evaluator cannot run, reads as
+**not pressed**, and is reported once on the console as
+`[agentic-ui-extensions] <id>.pressedRule: unknown rule "…"; shown not pressed`. A typo in a
+visibility rule must not strip a working action from the UI; a typo in a pressed state has nothing
+to strip, and announcing "on" to a screen reader would be a lie.
+
+A value of the wrong **shape** — a number, a list, an object without a `type` — never gets that far.
+The manifest read refuses that key and reports it (section 2a), so the entry reads as though it set
+no `pressedRule` at all: the first row of the table above, Browse's own state for Show details,
+Favourite and Notify Me, which may well be on. To be sure an entry is never drawn pressed, set
+`null`.
+
+The surface rules of section 4 are the ones a toggle usually wants — `app.rules.isFavorite`,
+`app.rules.isSubscribed`, `app.rules.isLocked` — and Browse publishes all three for one target. As
+everywhere, a pressed state is what the interface shows, not a permission.
+
+A string `pressedRule` laid over an object one from an earlier layer does **not** replace it: the
+merge spreads the string into the object (section 12), the object's `type` and `parameters` survive,
+and the toggle goes on following the earlier rule — with nothing reported, because each layer's
+value was well formed when it was read. `rule` and `enabledRule` behave the same way. Write
+`"pressedRule.$replace": "app.rules.isFavorite"` to replace an earlier object rule with an ID.
+
+An example: move Delete to the head of the manage group (`group` **and** `order` — the group alone
+would leave it where it was); take Download and Download zip out of every group, which removes the
+divider after whichever of the two is shown; and add a Pin toggle in a group of its own, pressed
+while the target is a favourite:
+
+```json
+{
+  "$name": "acme-header",
+  "overrides": {
+    "app.headerActions.delete": { "group": "manage", "order": 405 },
+    "app.headerActions.download": { "group": null },
+    "app.headerActions.downloadZip": { "group": null }
+  },
+  "slots": {
+    "headerActions": [
+      {
+        "id": "acme.headerActions.pin",
+        "label": "Pin",
+        "icon": "pin",
+        "order": 35,
+        "group": "pin",
+        "pressedRule": "app.rules.isFavorite",
+        "rule": "app.rules.hasSingleSelection"
+      }
+    ]
+  }
+}
+```
+
+What it does to the More actions menu, for a file that is not trashed and that the user can write:
+
+| Targets | Packaged menu, `\|` a divider                                                  | With the example                                                                        |
+| ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| one     | Download \| Start Process … Lock \| Add to Clipboard … Delete \| Information … | Download, Start Process … Lock \| Add to Clipboard, Move, Copy \| Delete, Information … |
+| several | Download zip \| Add to Clipboard, Move, Copy, Delete, Compare                  | Download zip, Add to Clipboard, Move, Copy, Compare \| Delete                           |
+
+Had a manifest set nothing but `{ "app.headerActions.delete": { "group": "manage" } }`, Delete would
+stay at 340: with one target the divider would move from after Delete to after Copy, but with
+several, Compare (organise, 350) still follows Delete, giving dividers after Download zip, Copy
+**and** Delete. And `"group": null` on Download alone
+leaves Download zip, which several targets show instead, with its divider.
+
+A manifest written before these fields existed omits both and renders exactly as before. An entry
+you add with no `group` still joins the group of the entry before it:
 
 ```json
 {

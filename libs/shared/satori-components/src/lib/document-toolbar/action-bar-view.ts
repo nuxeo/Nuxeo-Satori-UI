@@ -1,9 +1,12 @@
-import { computed, type OutputEmitterRef, type Signal } from '@angular/core';
+import { computed, inject, type OutputEmitterRef, type Signal } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 
+import { nxsVisibleText } from '../visible-text';
 import type { NxsToolbarAction } from './document-toolbar.component';
 import {
   nxsToolbarActionExtra,
   nxsToolbarActionName,
+  nxsToolbarActionTargetLabel,
   nxsToolbarActionTooltip,
 } from './toolbar-action-text';
 
@@ -14,6 +17,11 @@ export interface NxsActionBarSource {
   readonly moreLabel: Signal<string>;
   readonly actionHandler: Signal<((action: NxsToolbarAction) => void) | null>;
   readonly selected: OutputEmitterRef<NxsToolbarAction>;
+  /**
+   * The name of the one item the entries act on, such as the active row's title. Optional, so an
+   * implementation written before it existed still builds; absent or blank, labels are plain.
+   */
+  readonly targetName?: Signal<string>;
 }
 
 /** What an action bar's template reads, and the one thing it does: see {@link nxsActionBarView}. */
@@ -31,8 +39,16 @@ export interface NxsActionBarView {
    * {@link nxsActionBarDividers}.
    */
   readonly dividersAfter: Signal<ReadonlySet<string>>;
+  /** The target's name, as it would be read; blank when there is none. */
+  readonly ownTargetName: Signal<string>;
+  /** An entry's tooltip: its own, else its plain label. Never the target's name. */
   readonly tooltipOf: (action: NxsToolbarAction) => string;
   readonly extraOf: (action: NxsToolbarAction) => string;
+  /**
+   * An inline entry's accessible name: its label, with the target's name when there is one
+   * (`Copy link “Product imagery”`), then what its tooltip adds. Menu items and the More actions
+   * button are not named after the target.
+   */
   readonly nameOf: (action: NxsToolbarAction) => string;
   /** Runs an entry: emits `selected` and calls `actionHandler`. Never for a disabled one. */
   readonly run: (action: NxsToolbarAction) => void;
@@ -48,8 +64,26 @@ export interface NxsActionBarView {
  * tooltip can be read from the keyboard, and so a click on one still arrives.
  */
 export function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView {
+  const translate = inject(TranslateService);
   const inline = computed(() => bar.actions().filter((action) => !action.overflow));
   const overflow = computed(() => bar.actions().filter((action) => action.overflow));
+  const ownTargetName = computed(() => nxsVisibleText(bar.targetName?.()));
+  // ngx-translate's `instant` reads its language and catalogue as signals, so these names follow a
+  // change of language, and an OnPush template re-reads them.
+  const names = computed(() => {
+    const name = ownTargetName();
+    return new Map(
+      inline().map((action) => [
+        action.id,
+        nxsToolbarActionName(
+          action,
+          nxsToolbarActionTargetLabel(action.label, name, (key, params) =>
+            translate.instant(key, params),
+          ),
+        ),
+      ]),
+    );
+  });
   return {
     inline,
     overflow,
@@ -58,9 +92,10 @@ export function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView {
     ),
     ownLabel: computed(() => bar.label().trim()),
     ownMoreLabel: computed(() => bar.moreLabel().trim()),
+    ownTargetName,
     tooltipOf: nxsToolbarActionTooltip,
     extraOf: nxsToolbarActionExtra,
-    nameOf: nxsToolbarActionName,
+    nameOf: (action) => names().get(action.id) ?? nxsToolbarActionName(action),
     run: (action) => {
       if (action.disabled) return;
       bar.selected.emit(action);

@@ -390,6 +390,146 @@ export const PACKAGED_ROW_ACTIONS: readonly ExtensionActionDescriptor[] = [
   },
 ];
 
+/** The ids of the collection page's own actions, which the page binds a handler to each of. */
+export const COLLECTION_ACTIONS = {
+  edit: 'app.collectionActions.edit',
+  notify: 'app.collectionActions.notify',
+  details: 'app.collectionActions.details',
+  permissions: 'app.collectionActions.permissions',
+  history: 'app.collectionActions.history',
+  lock: 'app.collectionActions.lock',
+  export: 'app.collectionActions.export',
+  delete: 'app.collectionActions.delete',
+  openLocation: 'app.collectionActions.openLocation',
+} as const;
+
+/**
+ * The collection page's header actions, in the design's order: Edit, Notify me and Show details in
+ * the row, the rest behind More.
+ *
+ * What is **not** a rule here is state the page itself holds: whether the person may edit or delete
+ * this collection (read from its permissions), whether it can be locked, and how many files are
+ * ticked, which decides between these entries and the files' own actions. Those still gate an entry
+ * after the registry has resolved it. Notify me, Lock and Show details swap their text and icon
+ * with the collection's state, so a manifest's relabelling reaches the default state only.
+ */
+export const PACKAGED_COLLECTION_ACTIONS: readonly ExtensionActionDescriptor[] = [
+  {
+    id: COLLECTION_ACTIONS.edit,
+    labelKey: 'collections.collection-detail.edit-details',
+    label: 'Edit collection',
+    icon: 'pencil',
+    order: 10,
+  },
+  {
+    id: COLLECTION_ACTIONS.notify,
+    labelKey: 'collections.collection-detail.notify',
+    label: 'Notify me about this collection',
+    icon: 'bell',
+    order: 20,
+  },
+  {
+    id: COLLECTION_ACTIONS.details,
+    labelKey: 'collections.collection-detail.show-details',
+    label: 'Show details',
+    icon: 'thumbnails',
+    order: 30,
+  },
+  {
+    id: COLLECTION_ACTIONS.permissions,
+    labelKey: 'collections.collection-detail.permissions',
+    label: 'Permissions',
+    icon: 'users',
+    order: 40,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.history,
+    labelKey: 'collections.collection-detail.history',
+    label: 'History',
+    icon: 'restore',
+    order: 50,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.lock,
+    labelKey: 'collections.collection-detail.lock',
+    label: 'Lock',
+    icon: 'lock',
+    order: 60,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.export,
+    labelKey: 'collections.collection-detail.export',
+    label: 'Export',
+    icon: 'file_export',
+    order: 70,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.delete,
+    labelKey: 'collections.collection-detail.delete-collection',
+    label: 'Delete collection',
+    icon: 'trash',
+    order: 80,
+    overflow: true,
+  },
+  {
+    id: COLLECTION_ACTIONS.openLocation,
+    labelKey: 'collections.collection-detail.open-location',
+    label: 'Open original location',
+    // The guide's Satori folder, as the design draws the entry in the file menu.
+    icon: 'folder',
+    order: 90,
+    overflow: true,
+  },
+];
+
+/** The ids of the collection card's menu entries. */
+export const COLLECTION_CARD_ACTIONS = {
+  open: 'app.collectionCardMenu.open',
+  permissions: 'app.collectionCardMenu.permissions',
+  history: 'app.collectionCardMenu.history',
+  delete: 'app.collectionCardMenu.delete',
+} as const;
+
+/**
+ * The menu on each collection card. The icons are the design's: the eye Preview uses, two people,
+ * the history arrow Restore uses, and the trash. Whether the person may delete the collection is
+ * read by the grid from the collection's permissions, after the registry has resolved the entry.
+ */
+export const PACKAGED_COLLECTION_CARD_ACTIONS: readonly ExtensionActionDescriptor[] = [
+  {
+    id: COLLECTION_CARD_ACTIONS.open,
+    labelKey: 'collections.collections-grid.menu-open',
+    label: 'Open',
+    icon: 'view',
+    order: 10,
+  },
+  {
+    id: COLLECTION_CARD_ACTIONS.permissions,
+    labelKey: 'collections.collections-grid.menu-permissions',
+    label: 'Permissions',
+    icon: 'users',
+    order: 20,
+  },
+  {
+    id: COLLECTION_CARD_ACTIONS.history,
+    labelKey: 'collections.collections-grid.menu-history',
+    label: 'History',
+    icon: 'restore',
+    order: 30,
+  },
+  {
+    id: COLLECTION_CARD_ACTIONS.delete,
+    labelKey: 'collections.collections-grid.menu-delete',
+    label: 'Delete collection',
+    icon: 'trash',
+    order: 40,
+  },
+];
+
 /**
  * The header's targets are in the trash: the one target (`app.rules.isTrashed`), or every one of
  * several (`app.rules.isTrashedSelection`, which reads the documents the Trash page publishes as
@@ -438,15 +578,17 @@ const REMOVABLE_TARGET: ExtensionRuleRef = some(
  * then Show details after a divider.
  * The rest are in the More actions menu, in the guide's order and groups (Components, "Menu (More
  * actions, Satori Menu/Basic)") — Download | Start Process, Favourite | Add to Clipboard, Move, Copy,
- * Delete | Information, Manage Versions, Permissions — with the existing Nuxeo actions placed as
+ * Export, Delete | Information, Manage Versions, Permissions — with the existing Nuxeo actions placed as
  * NXSAT-868 decided on 9 Dec: Edit, Rename and Lock/Unlock with Start Process, Compare with the
- * clipboard group, and Share, Publish, Export and Notify Me with Information. Download becomes
+ * clipboard group, Export between Copy and Delete as the guide has it, and Share, Publish and Notify Me
+ * with Information. Download becomes
  * Download zip for several targets. Not here, as NXSAT-868 decided: Review AI suggestions, Edit
  * Offline, Edit Aspects, Manage Rules, Security Marks, Manage Holds. Upload New Version, which the
  * guide lists, needs an upload dialog nobody has designed yet, so it is not offered.
  *
- * The groups are in {@link PACKAGED_HEADER_ACTION_GROUPS}; an entry a manifest adds joins the group
- * of the entry before it ({@link headerActionGroups}).
+ * The groups are in {@link PACKAGED_HEADER_ACTION_GROUPS}; a descriptor's own `group` outranks it, and
+ * an entry a manifest adds without one joins the group of the entry before it
+ * ({@link headerActionGroups}).
  *
  * The Trash page resolves the same slot (NXSAT-883), with the target documents also published as
  * `selection`, so {@link TRASHED_TARGETS} can tell trashed targets apart however many there are.
@@ -726,13 +868,15 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     rule: every('app.rules.isNotTrashed', 'app.rules.canPublish'),
   },
   {
+    // Between Copy and Delete, as the guide has it (Behaviours, "Export"), and for several targets as
+    // well as one: the dialog says "Export N items" and offers the formats that fit.
     id: 'app.headerActions.export',
     labelKey: 'action.header-actions-export',
     label: 'Export',
     icon: 'file_export',
-    order: 460,
+    order: 335,
     overflow: true,
-    rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
+    rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
   },
   {
     // A toggle: Browse sets `pressed` from the target's subscription, so the menu shows a check.
@@ -776,22 +920,29 @@ export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
   'app.headerActions.permissions': 'manage',
   'app.headerActions.share': 'manage',
   'app.headerActions.publish': 'manage',
-  'app.headerActions.export': 'manage',
+  'app.headerActions.export': 'organise',
   'app.headerActions.subscribe': 'manage',
 };
 
 /**
- * The group of each entry of one section of the header — the row, or the menu — in display order:
- * a packaged entry's own group, and for any other the group of the entry before it, so an action a
- * manifest adds at order 325 sits inside the clipboard group rather than breaking it. An unknown
- * entry first in its section has no group.
+ * The group of each entry of one section of the header — the row, or the menu — in display order.
  *
- * Descriptors carry no group field yet; NXSAT-880 adds one, which will take precedence over this.
+ * An entry's own `group` comes first (NXSAT-880): a string is its group, and `null` is no group. An
+ * entry without one takes the packaged group for its id, and any other entry the group of the entry
+ * before it, so an action a manifest adds at order 325 sits inside the clipboard group rather than
+ * breaking it. An unknown entry first in its section, or after one in no group, has no group.
+ *
+ * Takes the descriptors, or their bare ids as it did before descriptors had a `group`; an id reads
+ * as a descriptor with no `group` of its own.
  */
-export function headerActionGroups(ids: readonly string[]): readonly (string | undefined)[] {
+export function headerActionGroups(
+  entries: readonly (string | Pick<ExtensionActionDescriptor, 'id' | 'group'>)[],
+): readonly (string | undefined)[] {
   let previous: string | undefined;
-  return ids.map((id) => {
-    previous = PACKAGED_HEADER_ACTION_GROUPS[id] ?? previous;
+  return entries.map((entry) => {
+    const { id, group } = typeof entry === 'string' ? { id: entry, group: undefined } : entry;
+    if (group !== undefined) previous = group ?? undefined;
+    else previous = PACKAGED_HEADER_ACTION_GROUPS[id] ?? previous;
     return previous;
   });
 }

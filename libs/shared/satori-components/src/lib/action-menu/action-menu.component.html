@@ -10,7 +10,7 @@
   >
     <mat-icon aria-hidden="true" [svgIcon]="icon()" />
   </button>
-  <mat-menu #menu="matMenu">
+  <mat-menu #menu="matMenu" class="nxs-action-menu__menu">
     @for (action of actions(); track action.id) {
       <button
         mat-menu-item
@@ -24,6 +24,9 @@
         }
         <span>{{ action.label }}</span>
       </button>
+      @if (dividersAfter().has(action.id)) {
+        <mat-divider class="nxs-action-menu__menu-divider" />
+      }
     }
   </mat-menu>
 }

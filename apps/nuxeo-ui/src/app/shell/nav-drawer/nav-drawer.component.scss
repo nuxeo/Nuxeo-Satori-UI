@@ -27,15 +27,15 @@
   }
 
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  /* No `position: fixed` here: under `::ng-deep` it reached every tooltip in the app, which then
+     measured 0px wide, so Material started each one at its anchor instead of centring it, and could
+     not see it run off the window (the header's More actions). Tooltips are in the overlay layer. */
   .mdc-tooltip {
     z-index: 10000 !important;
-    position: fixed !important;
   }
 
-  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  .mdc-tooltip__surface {
-    white-space: nowrap !important;
-  }
+  /* No `white-space: nowrap` either: it reached every tooltip too, so none could wrap, and one longer
+     than Material's 200px was cut off rather than wrapped. The drawer's own tooltips fit on a line. */
 }
 
 .drawer-header {

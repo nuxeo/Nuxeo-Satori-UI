@@ -1,0 +1,17 @@
+@use '../../styles/menu';
+
+// The menu is the UX guide's Menu (Satori Menu/Basic), the same as the toolbar's More actions: icons,
+// 48px items, 6px corners, flush dividers. The panel is drawn in the overlay, so the rule is global,
+// scoped by the panel class this component sets.
+::ng-deep .nxs-action-menu__menu.nxs-action-menu__menu {
+  @include menu.panel;
+}
+
+.nxs-action-menu__menu-divider {
+  @include menu.divider;
+}
+
+// The same icon grey as the header's icon buttons (the guide, "Icon button").
+.nxs-action-menu__trigger {
+  --mat-icon-button-icon-color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+}
