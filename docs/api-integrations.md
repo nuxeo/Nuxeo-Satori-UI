@@ -16,15 +16,20 @@ result, not a failure of the next password login. `/me` must return the requeste
 Satori accepts it. Same-origin XHR can still send cookies when `withCredentials` is false.
 
 **Browser-session preparation for NEV:** `AuthService.ensureBrowserSession()` verifies
-`GET /nuxeo/api/v1/me` using only cookies before every preview or comparison launch. If the response
+`GET /nuxeo/api/v1/me` without application-added authentication headers before every preview or comparison launch. If the response
 is 401 and the user has a Basic session, it first requests `GET /nuxeo/login.jsp` without Basic or a
 share-token header to allocate an HTTP session, then calls `/me` with Basic and cookies. Standard
 Nuxeo Basic authentication is stateless when no session exists. A final cookie-only `/me` must return
 the same username; a successful HTML response is not proof of authentication. This sequence is bounded
 to ten seconds. Network/server failures, another user's cookie, or an unverified session prevent NEV
-launch and allow the built-in preview fallback. SSO sessions are verified without attempting a
-password-based repair. The login page is also requested before the existing post-login/hydration
-session-establishment call so browser resource loads can authenticate.
+launch and allow the built-in preview fallback. For a hydrated cookie session, the browser may still
+attach HTTP Basic credentials cached from its native sign-in popup. An initial successful `/me`
+therefore does not prove that a session cookie exists: Satori requests `GET /nuxeo/login.jsp` and
+rechecks the same identity before launching NEV. This allocates and authenticates the HTTP session
+needed by the viewer's OAuth navigation without asking for another password. Existing SSO sessions
+follow the same identity checks without a password-based repair. The login page is also requested
+before the existing post-login/hydration session-establishment call so browser resource loads can
+authenticate.
 
 | Field           | Value                                                        |
 | --------------- | ------------------------------------------------------------ |
