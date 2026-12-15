@@ -7030,7 +7030,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<2 | 3 | 4>;
+    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
