@@ -11,6 +11,7 @@ import {
   NxsToastService,
 } from '@nuxeo/satori-platform/components';
 import {
+  ExtensionComponentRegistry,
   PACKAGED_HEADER_ACTIONS,
   type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
@@ -182,6 +183,18 @@ describe('ViewerDocumentActions', () => {
       expect(toast.show).toHaveBeenCalledWith('Renamed to "Renamed.pdf"');
     });
 
+    it('gives a ticked document its new name in the selection, and no other', () => {
+      const selection = TestBed.inject(SelectionService);
+      selection.selectAll(['a', 'b'], { a: 'a.pdf', b: 'b.pdf' });
+      dialogResult = of({ uid: 'a', title: 'Renamed.pdf' });
+      run('app.headerActions.rename', context(file('a')));
+      expect([...selection.selectedIds()]).toEqual(['a', 'b']);
+      expect(Object.fromEntries(selection.selectedLabels())).toEqual({
+        a: 'Renamed.pdf',
+        b: 'b.pdf',
+      });
+    });
+
     it('reports nothing when the dialog is cancelled', () => {
       run('app.headerActions.rename', context(file('a')));
       expect(seen).toEqual([]);
@@ -206,6 +219,17 @@ describe('ViewerDocumentActions', () => {
         description: 'Figures',
       });
       expect(seen).toEqual([{ uid: 'a', kind: 'updated' }]);
+    });
+
+    it('gives a ticked document its edited title in the selection', () => {
+      const selection = TestBed.inject(SelectionService);
+      selection.selectAll(['a', 'b'], { a: 'a.pdf', b: 'b.pdf' });
+      dialogResult = of({ uid: 'a', title: 'Edited.pdf' });
+      run('app.headerActions.edit', context(file('a')));
+      expect(Object.fromEntries(selection.selectedLabels())).toEqual({
+        a: 'Edited.pdf',
+        b: 'b.pdf',
+      });
     });
 
     it('refuses a document the user may not write', () => {
@@ -282,6 +306,36 @@ describe('ViewerDocumentActions', () => {
       expect(browse['copyDocuments']).toHaveBeenCalledWith(['a'], 'folder');
       expect(seen).toEqual([{ uid: 'a-copy', kind: 'created' }]);
       expect(toast.show).toHaveBeenCalled();
+    });
+  });
+
+  describe('Publish', () => {
+    /** The publish dialog resolves lazily (a customer's may replace it): held until released. */
+    function holdTheDialog(): () => Promise<void> {
+      let release: () => void = () => undefined;
+      vi.spyOn(TestBed.inject(ExtensionComponentRegistry), 'resolve').mockReturnValue(
+        new Promise((resolve) => (release = () => resolve(null))),
+      );
+      return async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+    }
+
+    it('opens the dialog once it has loaded, while the file is still on screen', async () => {
+      const loaded = holdTheDialog();
+      actions.handler('app.headerActions.publish', () => true)?.execute(context(file('a')));
+      await loaded();
+      expect(dialog.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens nothing when the viewer closed, or moved on, while the dialog was loading', async () => {
+      const loaded = holdTheDialog();
+      let onScreen = true;
+      actions.handler('app.headerActions.publish', () => onScreen)?.execute(context(file('a')));
+      onScreen = false;
+      await loaded();
+      expect(dialog.open).not.toHaveBeenCalled();
     });
   });
 

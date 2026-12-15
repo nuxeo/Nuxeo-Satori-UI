@@ -890,6 +890,38 @@ describe('ViewerHostComponent', () => {
       expect(ran[0].context.selectionCount).toBe(1);
     });
 
+    it('tells its own action whether the file it was asked for is still on screen', async () => {
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      const files = [file('a'), file('b')];
+      await open(files, files[0]);
+      const own = fixture.debugElement.injector.get(ViewerDocumentActions);
+      const asked: (() => boolean)[] = [];
+      vi.spyOn(own, 'handler').mockImplementation((_id, onScreen) => {
+        if (onScreen) asked.push(onScreen);
+        return { execute: () => undefined };
+      });
+
+      await choose('app.headerActions.rename');
+      expect(asked).toHaveLength(1);
+      const [stillOnScreen] = asked;
+      expect(stillOnScreen()).toBe(true);
+      // Stepped to another file: the host is the same, the file is not.
+      button('Next file').click();
+      await settle();
+      expect(stillOnScreen()).toBe(false);
+
+      // Asked for again, then the viewer closed: the host stays mounted in the shell.
+      await choose('app.headerActions.rename');
+      const onB = asked[1];
+      expect(onB()).toBe(true);
+      launcher.close();
+      await settle();
+      expect(onB()).toBe(false);
+      // Opened again on the same file: another session, not the one the action was asked in.
+      await open(files, files[1]);
+      expect(onB()).toBe(false);
+    });
+
     it('runs a registered handler first — the page’s or a customer’s — and not its own', async () => {
       detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
       await open([file('a')]);

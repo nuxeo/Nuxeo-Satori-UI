@@ -1149,6 +1149,22 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/Archive');
     });
 
+    it('follows a ticked member on the page renamed onto another page, for Export', async () => {
+      await render();
+      component.onSelectionChange(['m-1']);
+      const renamed = member('m-1', 'Zz Guidelines.pdf', ['Marketing'], 8_493_466);
+      collections.getMemberWithLocation.mockReturnValue(of(renamed));
+      // Sorted by name, it is on another page now: the page read no longer returns it.
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [LOGO], totalSize: 2 }));
+
+      TestBed.inject(DocumentChanges).updated('m-1');
+      await settle();
+
+      expect(component.members().map((m) => m.uid)).toEqual(['m-2']);
+      // Load-bearing: the copy held for the ticked member has the new name.
+      expect(component.selectedMembers().map((m) => m.title)).toEqual(['Zz Guidelines.pdf']);
+    });
+
     it('drops a member read that answers after the member went to the trash', async () => {
       await render();
       collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));

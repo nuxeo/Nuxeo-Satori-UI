@@ -369,9 +369,10 @@ export class CollectionDetailComponent {
           next.delete(change.uid);
           return next;
         });
-      } else if (!this.members().some((m) => m.uid === change.uid)) {
-        // Off the page on screen (a rename can sort it off), the page read below does not bring it
-        // back: it is read on its own, so Open original location follows a move.
+      } else if (cache.has(change.uid)) {
+        // Read on its own as well as with the page below: a rename can sort it off this page, and
+        // then the page read does not bring it back. Its held copy is what Export names the file
+        // after and where Open original location goes, so it must follow a rename or a move.
         this.rereadCachedMember(change.uid);
       }
       this.loadMembers();

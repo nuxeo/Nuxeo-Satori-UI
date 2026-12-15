@@ -6092,6 +6092,7 @@ class SelectionService {
     toggle(id: string, label?: string, preview?: SelectionPreview, type?: string, notCollectable?: boolean): void;
     selectAll(ids: string[], labels?: Record<string, string>, previews?: Record<string, SelectionPreview>, types?: Record<string, string>, notCollectable?: ReadonlySet<string>): void;
     forgetPreviews(): void;
+    relabel(id: string, label: string | undefined): void;
     isSelected(id: string): boolean;
     isAllSelected(ids: string[]): boolean;
     isIndeterminate(ids: string[]): boolean;
@@ -7013,7 +7014,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<2 | 4 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<2 | 3 | 4>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;

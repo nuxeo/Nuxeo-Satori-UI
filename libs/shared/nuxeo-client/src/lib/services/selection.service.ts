@@ -198,6 +198,17 @@ export class SelectionService {
     });
   }
 
+  /**
+   * A selected document's new name, after a rename or an edit of its title elsewhere (the
+   * full-screen viewer). Only that id's label changes: the selection, and every other label, stay.
+   * Nothing happens for an id not selected, or without a title.
+   */
+  relabel(id: string, label: string | undefined): void {
+    const name = label?.trim();
+    if (!name || !this.selectedIds().has(id) || this.selectedLabels().get(id) === name) return;
+    this.selectedLabels.update((current) => new Map(current).set(id, name));
+  }
+
   isSelected(id: string): boolean {
     return this.selectedIds().has(id);
   }

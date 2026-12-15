@@ -104,7 +104,10 @@ export class ViewerDocumentActions {
 
   /** The handlers, by the header action ID each answers; each acts on the context's document. */
   private readonly handlers: Readonly<
-    Record<string, (doc: NuxeoDocument, context: ExtensionRuleContext) => void>
+    Record<
+      string,
+      (doc: NuxeoDocument, context: ExtensionRuleContext, onScreen: () => boolean) => void
+    >
   > = {
     'app.headerActions.startProcess': (doc) => this.openOnDocumentPage(doc, 'startProcess'),
     'app.headerActions.favorite': (doc, context) =>
@@ -122,7 +125,7 @@ export class ViewerDocumentActions {
     'app.headerActions.manageVersions': (doc) => this.openOnDocumentPage(doc, 'versions'),
     'app.headerActions.permissions': (doc) => this.openOnDocumentPage(doc, 'permissions'),
     'app.headerActions.share': (doc) => this.share(doc),
-    'app.headerActions.publish': (doc) => this.publish(doc),
+    'app.headerActions.publish': (doc, _context, onScreen) => this.publish(doc, onScreen),
     'app.headerActions.subscribe': (doc, context) =>
       this.toggleSubscription(doc, context.flags['subscribed'] === true),
   };
@@ -132,13 +135,20 @@ export class ViewerDocumentActions {
     return Object.hasOwn(this.handlers, id);
   }
 
-  /** The handler for `id`, as `ExtensionActionRegistry` would run it; `undefined` without one. */
-  handler(id: string): ExtensionActionHandler | undefined {
+  /**
+   * The handler for `id`, as `ExtensionActionRegistry` would run it; `undefined` without one.
+   *
+   * `onScreen` says whether the document the action was asked for is still the one the viewer
+   * shows. The viewer host stays mounted in the shell when the viewer closes or the page changes,
+   * so its lifetime cannot say that: an action that opens something later (Publish, whose dialog
+   * may still be loading) asks this first.
+   */
+  handler(id: string, onScreen: () => boolean = () => true): ExtensionActionHandler | undefined {
     const run = this.handles(id) ? this.handlers[id] : undefined;
     return run
       ? {
           execute: (context) => {
-            if (context.document) run(context.document, context);
+            if (context.document) run(context.document, context, onScreen);
           },
         }
       : undefined;
@@ -176,6 +186,7 @@ export class ViewerDocumentActions {
         this.toast.show(
           this.translate.instant('browse.message.renamed', { name: updated.title ?? doc.title }),
         );
+        this.selection.relabel(doc.uid, updated.title);
         this.changes.updated(doc.uid);
       });
   }
@@ -204,8 +215,10 @@ export class ViewerDocumentActions {
       .open(EditMetadataDialogComponent, { data })
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((result) => {
-        if (result) this.changes.updated(doc.uid);
+      .subscribe((result: NuxeoDocument | undefined) => {
+        if (!result) return;
+        this.selection.relabel(doc.uid, result.title);
+        this.changes.updated(doc.uid);
       });
   }
 
@@ -229,8 +242,9 @@ export class ViewerDocumentActions {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (updated: unknown) => {
+        next: (updated: NuxeoDocument | undefined) => {
           if (!updated) return;
+          this.selection.relabel(doc.uid, updated.title);
           this.changes.updated(doc.uid);
           this.toast.show(this.translate.instant('browse.message.collection-updated'));
         },
@@ -398,7 +412,7 @@ export class ViewerDocumentActions {
   }
 
   /** Publish: through whatever `NXS_PUBLISH_DIALOG_ID` resolves to, as Browse's. */
-  private publish(doc: NuxeoDocument): void {
+  private publish(doc: NuxeoDocument, onScreen: () => boolean): void {
     const renditions = doc.contextParameters?.['renditions'] as { name: string }[] | undefined;
     const labels: Record<string, string> = {
       thumbnail: this.translate.instant('rendition.thumbnail'),
@@ -417,7 +431,8 @@ export class ViewerDocumentActions {
           ? renditions.map((r) => ({ name: r.name, label: labels[r.name] ?? r.name }))
           : Object.entries(labels).map(([name, label]) => ({ name, label })),
       },
-      { stillWanted: () => !this.destroyRef.destroyed },
+      // Not opened over another page, or for a file the user has left, once it has loaded.
+      { stillWanted: () => !this.destroyRef.destroyed && onScreen() },
     );
   }
 

@@ -778,7 +778,14 @@ export class ViewerHostComponent {
     // A registered handler answers first, so a customer's (or the page's own) still wins; else the
     // viewer's own, which acts on the file on screen whatever page is behind it.
     if (this.actionRegistry.execute(descriptor, menu.context)) return;
-    const own = this.documentActions.handler(handler);
+    // Still the session, and the file, the action was asked for: closing the viewer, stepping to
+    // another file or leaving the page ends the session or changes the file, while this host stays.
+    const sessionId = this.session()?.id;
+    const uid = menu.context.document?.uid;
+    const own = this.documentActions.handler(
+      handler,
+      () => this.session()?.id === sessionId && this.file()?.uid === uid,
+    );
     if (own) {
       own.execute(menu.context);
       return;
