@@ -37,22 +37,35 @@ describe('NxsTooltipEdgeDirective', () => {
   let fixture: ComponentFixture<HostComponent>;
   /** What the off-screen probe measures; 0 leaves the directive to its guess. */
   let probeWidth = 0;
-  // The probe as it was measured: its wrapper's classes, and whether it was styled inline.
-  let measured: { classes: string; inline: boolean } | null = null;
+  // The probe as it was measured: its wrapper's classes and transform, and its inline box style.
+  let measured: {
+    classes: string;
+    transform: string;
+    minWidth: string;
+    paddingLeft: string;
+  } | null = null;
+  /** Style sheets a test adds to the page, removed after it. */
+  const sheets: HTMLStyleElement[] = [];
+  const addSheet = (css: string) => {
+    const sheet = document.createElement('style');
+    sheet.textContent = css;
+    document.head.appendChild(sheet);
+    sheets.push(sheet);
+  };
   const original = HTMLElement.prototype.getBoundingClientRect;
 
   const button = () => fixture.nativeElement.querySelector('button') as HTMLButtonElement;
   const tooltip = () =>
     fixture.debugElement.query(By.directive(MatTooltip)).injector.get(MatTooltip);
   /** Puts the button at `left`..`left + 40` in a window `width` wide, and points at it. */
-  const pointAt = (left: number, width = 1280) => {
+  const pointAt = (left: number, width = 1280, event = 'mouseenter') => {
     Object.defineProperty(document.documentElement, 'clientWidth', {
       configurable: true,
       value: width,
     });
     button().getBoundingClientRect = () =>
       ({ left, right: left + 40, top: 0, bottom: 40, width: 40, height: 40 }) as DOMRect;
-    button().dispatchEvent(new Event('mouseenter'));
+    button().dispatchEvent(new Event(event));
   };
 
   beforeEach(async () => {
@@ -62,7 +75,9 @@ describe('NxsTooltipEdgeDirective', () => {
       if (this.classList.contains(TOOLTIP_EDGE_PROBE_CLASS)) {
         measured = {
           classes: this.parentElement?.className ?? '',
-          inline: this.style.getPropertyValue('max-width') !== '',
+          transform: this.parentElement?.style.transform ?? '',
+          minWidth: this.style.minWidth,
+          paddingLeft: this.style.paddingLeft,
         };
         return {
           left: 0,
@@ -87,25 +102,53 @@ describe('NxsTooltipEdgeDirective', () => {
     HTMLElement.prototype.getBoundingClientRect = original;
     delete (document.documentElement as { clientWidth?: number }).clientWidth;
     tooltip().hide(0);
+    sheets.splice(0).forEach((sheet) => sheet.remove());
   });
 
-  it("measures with the tooltip's own classes, in Material's stylesheet once it is in the page", () => {
+  it("measures with the tooltip's own classes, unscaled, in Material's surface style", () => {
     tooltip().tooltipClass = 'nxs-wide';
     pointAt(600);
     expect(measured?.classes).toBe('mdc-tooltip mat-mdc-tooltip nxs-wide');
-    // jsdom has no Material stylesheet, so the surface is styled inline.
-    expect(measured?.inline).toBe(true);
-    const computed = window.getComputedStyle;
-    const spy = vi
-      .spyOn(window, 'getComputedStyle')
-      .mockImplementation((element) =>
-        (element as HTMLElement).classList.contains(TOOLTIP_EDGE_PROBE_CLASS)
-          ? ({ minWidth: '40px' } as CSSStyleDeclaration)
-          : computed(element),
-      );
+    // Material's `.mat-mdc-tooltip` is `scale(0)` until it shows: the probe must not be.
+    expect(measured?.transform).toBe('none');
+    // No Material stylesheet in the page: the surface is given Material's box.
+    expect(measured).toMatchObject({ minWidth: '40px', paddingLeft: '8px' });
+  });
+
+  it("keeps what a tooltip class sets, without Material's stylesheet", () => {
+    addSheet('.nxs-wide .mdc-tooltip__surface { min-width: 160px; }');
+    tooltip().tooltipClass = 'nxs-wide';
     pointAt(600);
-    spy.mockRestore();
-    expect(measured?.inline).toBe(false);
+    // The class's 160px minimum stands; what it leaves unset still gets Material's value.
+    expect(measured).toMatchObject({ minWidth: '', paddingLeft: '8px' });
+  });
+
+  it("adds nothing once Material's stylesheet is in the page", () => {
+    addSheet('.mat-mdc-tooltip-surface { min-width: 40px; }');
+    tooltip().tooltipClass = 'nxs-wide';
+    pointAt(600);
+    expect(measured).toMatchObject({ minWidth: '', paddingLeft: '', transform: 'none' });
+  });
+
+  it("keeps the template's side position once the control is back in the middle", () => {
+    probeWidth = 100;
+    pointAt(1280 - 48);
+    expect(tooltip().position).toBe('left');
+    // The template now asks for `left` itself: the same value this set, but its own choice.
+    fixture.componentInstance.position.set('left');
+    fixture.detectChanges();
+    pointAt(600);
+    expect(tooltip().position).toBe('left');
+  });
+
+  it('holds the width of a tooltip that opens after a long press', () => {
+    probeWidth = 200;
+    pointAt(208, 320, 'touchstart');
+    expect(tooltip()._overlayRef).toBeNull();
+    // Material shows a touched tooltip after its long-press delay: the overlay is made then.
+    tooltip().show(0);
+    // Centred on 228, it can be 2 × (320 − 8 − 228) = 168px wide.
+    expect(tooltip()._overlayRef?.getConfig().maxWidth).toBe(168);
   });
 
   it('places by the tooltip as drawn, not by how many characters its message has', () => {
@@ -147,6 +190,18 @@ describe('NxsTooltipEdgeDirective', () => {
     pointAt(198, 320);
     await new Promise((resolve) => setTimeout(resolve));
     expect(tooltip()._overlayRef).toBeNull();
+  });
+
+  it('holds the width on an overlay Material makes again', () => {
+    probeWidth = 200;
+    pointAt(198, 320);
+    expect(tooltip()._overlayRef?.getConfig().maxWidth).toBe(188);
+    // Material drops its overlay when it changes how it anchors, and makes a new one on the next show.
+    tooltip().hide(0);
+    tooltip().positionAtOrigin = true;
+    expect(tooltip()._overlayRef).toBeNull();
+    pointAt(208, 320);
+    expect(tooltip()._overlayRef?.getConfig().maxWidth).toBe(168);
   });
 
   it('lets the width go once the tooltip has room again', async () => {

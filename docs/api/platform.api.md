@@ -3504,10 +3504,16 @@ interface NxsToolbarAction {
     }
 }
 class NxsTooltipEdgeDirective {
-    constructor();
+    readonly matTooltipPosition: import("@angular/core").InputSignal<TooltipPosition | undefined>;
     protected place(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsTooltipEdgeDirective, never>;
-    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTooltipEdgeDirective, "[matTooltip][nxsTooltipEdge]", never, {}, {}, never, never, true, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTooltipEdgeDirective, "[matTooltip][nxsTooltipEdge]", never, {
+    "matTooltipPosition": {
+    "alias": "matTooltipPosition";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
     }
 }
 type NxsTranslateFn = (key: string, params: Readonly<Record<string, string>>) => string;
