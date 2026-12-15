@@ -467,6 +467,30 @@ describe('SearchService', () => {
       expect(none).not.toHaveProperty('description');
     });
 
+    it('getSavedSearches answers [] when the read fails, as it always has', async () => {
+      const result = firstValueFrom(service.getSavedSearches());
+      http
+        .expectOne((r) => r.url === '/nuxeo/api/v1/search/saved')
+        .flush('no', { status: 500, statusText: 'Server Error' });
+      expect(await result).toEqual([]);
+    });
+
+    it('fetchSavedSearches errors when the read fails, so a failure is not an empty list', async () => {
+      const result = firstValueFrom(service.fetchSavedSearches());
+      http
+        .expectOne((r) => r.url === '/nuxeo/api/v1/search/saved')
+        .flush('no', { status: 500, statusText: 'Server Error' });
+      await expect(result).rejects.toMatchObject({ status: 500 });
+    });
+
+    it('fetchSavedSearches answers the same list as getSavedSearches on success', async () => {
+      const result = firstValueFrom(service.fetchSavedSearches('assets_search'));
+      const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/search/saved');
+      expect(req.request.params.get('pageProvider')).toBe('assets_search');
+      req.flush({ entries: [{ id: 'a', title: 'One' }] });
+      expect(await result).toEqual([{ id: 'a', title: 'One', query: undefined }]);
+    });
+
     it('passes a refused description update on, so the caller can report it', async () => {
       const result = firstValueFrom(service.setSavedSearchDescription('ss-1', 'x'));
       http.expectOne('/nuxeo/api/v1/id/ss-1').flush('no', { status: 403, statusText: 'Forbidden' });

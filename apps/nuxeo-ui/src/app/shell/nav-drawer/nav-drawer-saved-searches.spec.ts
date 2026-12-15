@@ -8,7 +8,11 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
-import { SearchAggregationService, SearchService } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  CURRENT_USERNAME,
+  SearchAggregationService,
+  SearchService,
+} from '@nuxeo/satori-platform/nuxeo-client';
 import { of } from 'rxjs';
 
 import { testTranslateModule } from '../../i18n/translate-testing';
@@ -36,9 +40,12 @@ describe('NavDrawer — Saved searches (NXSAT-887)', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: CURRENT_USERNAME, useValue: () => 'alice' },
       ],
     }).compileComponents();
-    spyOn(TestBed.inject(SearchService), 'getSavedSearches').and.callFake(() => of(list) as never);
+    spyOn(TestBed.inject(SearchService), 'fetchSavedSearches').and.callFake(
+      () => of(list) as never,
+    );
     fixture = TestBed.createComponent(NavDrawerComponent);
     document.body.appendChild(fixture.nativeElement);
     fixture.componentRef.setInput('activeItem', SAVED_SEARCHES);

@@ -170,7 +170,8 @@ search(params: SearchQueryParams): Observable<SearchResponse>
 suggest(searchTerm: string, pageSize?: number): Observable<GlobalSearchSuggestion[]>
 getUserCollections(): Observable<SearchCollectionOption[]>
 getTagSuggestions(term: string): Observable<string[]>          // TagService.suggestTags; [] when blank or on failure
-getSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>
+getSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>   // [] on failure
+fetchSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>  // errors on failure, so a caller can keep its list
 getSavedSearchById(id: string): Observable<Record<string, string>>   // lists as JSON; optional contentViewData retained
 saveSavedSearch(request: SaveSavedSearchParams): Observable<unknown>
 updateSavedSearch(id: string, request: SaveSavedSearchParams): Observable<unknown>

@@ -303,7 +303,19 @@ export class SearchService {
       .pipe(map((res) => this.normalizePicturePickerList(res, pageSize, pageIndex)));
   }
 
+  /** The saved searches, or `[]` when the read fails. See `fetchSavedSearches` to tell the two apart. */
   getSavedSearches(pageProvider = 'default_search'): Observable<SavedSearchOption[]> {
+    return this.fetchSavedSearches(pageProvider).pipe(
+      catchError(() => of<SavedSearchOption[]>([])),
+    );
+  }
+
+  /**
+   * The saved searches for a page provider. Unlike `getSavedSearches`, an HTTP failure errors the
+   * stream instead of becoming an empty list, so a caller that keeps a list can tell "the read
+   * failed" from "there are none" and keep what it had.
+   */
+  fetchSavedSearches(pageProvider = 'default_search'): Observable<SavedSearchOption[]> {
     const params = new HttpParams().set('pageProvider', pageProvider);
 
     return this.api
@@ -337,7 +349,6 @@ export class SearchService {
             })
             .filter((item) => item.id.length > 0),
         ),
-        catchError(() => of<SavedSearchOption[]>([])),
       );
   }
 

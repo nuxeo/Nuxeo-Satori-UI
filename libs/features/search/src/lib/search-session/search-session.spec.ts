@@ -253,6 +253,36 @@ describe('SearchSession', () => {
       expect(result.descriptionSaved).toBe(true);
     });
 
+    it('announces the list changed again once the description is stored, not only before', () => {
+      const write = new Subject<unknown>();
+      searchService.setSavedSearchDescription.mockReturnValueOnce(write);
+      let result: { descriptionSaved: boolean } | undefined;
+      session.saveAs('Q3', 'Quarterly').subscribe((r) => (result = r));
+
+      // The create has landed and the list refresh may start, but the description is not stored.
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(1);
+      expect(result).toBeUndefined();
+
+      write.next({});
+      write.complete();
+
+      // A read started by the second announcement finds the description.
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(2);
+      expect(result?.descriptionSaved).toBe(true);
+    });
+
+    it('announces once when there is no description, or when storing it fails', async () => {
+      await firstValueFrom(session.saveAs('Q3'));
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(1);
+
+      shared.markSavedSearchDirty.mockClear();
+      searchService.setSavedSearchDescription.mockReturnValueOnce(
+        throwError(() => new Error('403')),
+      );
+      await firstValueFrom(session.saveAs('Q3', 'Quarterly'));
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(1);
+    });
+
     it('makes no second call without a description', async () => {
       const result = await firstValueFrom(session.saveAs('Q3'));
       expect(searchService.setSavedSearchDescription).not.toHaveBeenCalled();

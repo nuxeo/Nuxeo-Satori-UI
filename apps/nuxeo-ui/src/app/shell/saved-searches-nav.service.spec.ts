@@ -1,9 +1,14 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideTranslateService } from '@ngx-translate/core';
-import { SearchAggregationService, SearchService } from '@nuxeo/satori-platform/nuxeo-client';
-import { of, throwError } from 'rxjs';
+import {
+  CURRENT_USERNAME,
+  SearchAggregationService,
+  SearchService,
+} from '@nuxeo/satori-platform/nuxeo-client';
+import { Subject, of, throwError } from 'rxjs';
 
 import { SAVED_SEARCHES_BADGE_MAX, SavedSearchesNav } from './saved-searches-nav.service';
 
@@ -14,14 +19,16 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
   let dialog: jasmine.SpyObj<MatDialog>;
   let snackBar: jasmine.SpyObj<MatSnackBar>;
   const mine = { id: 'a', title: 'Mine' };
+  let user: ReturnType<typeof signal<string | null>>;
 
   function build(list = [mine, { id: 'b', title: 'Other' }]): void {
     searchService = jasmine.createSpyObj('SearchService', [
-      'getSavedSearches',
+      'fetchSavedSearches',
       'renameSavedSearch',
       'deleteSavedSearch',
     ]);
-    searchService.getSavedSearches.and.returnValue(of(list));
+    searchService.fetchSavedSearches.and.returnValue(of(list));
+    user = signal<string | null>('alice');
     searchService.renameSavedSearch.and.returnValue(of({}));
     searchService.deleteSavedSearch.and.returnValue(of({}));
     dialog = jasmine.createSpyObj('MatDialog', ['open']);
@@ -29,6 +36,7 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService(),
+        { provide: CURRENT_USERNAME, useValue: () => user() },
         { provide: SearchService, useValue: searchService },
         { provide: MatDialog, useValue: dialog },
         { provide: MatSnackBar, useValue: snackBar },
@@ -62,17 +70,83 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
 
   it('reads the list again when a saved search is created or changed anywhere', () => {
     build();
-    searchService.getSavedSearches.calls.reset();
+    searchService.fetchSavedSearches.calls.reset();
     shared.markSavedSearchDirty();
     TestBed.tick();
-    expect(searchService.getSavedSearches).toHaveBeenCalledTimes(1);
+    expect(searchService.fetchSavedSearches).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the list when the read fails', () => {
+  it('keeps the list, and says the read failed, when the read fails', () => {
     build();
-    searchService.getSavedSearches.and.returnValue(throwError(() => new Error('down')));
+    searchService.fetchSavedSearches.and.returnValue(throwError(() => new Error('down')));
     nav.load();
     expect(nav.count()).toBe(2);
+    expect(nav.loadFailed()).toBe(true);
+
+    searchService.fetchSavedSearches.and.returnValue(of([mine]));
+    nav.load();
+    expect(nav.loadFailed()).toBe(false);
+    expect(nav.count()).toBe(1);
+  });
+
+  it('shows an empty list, not the failure, when the user really has none', () => {
+    build([]);
+    expect(nav.count()).toBe(0);
+    expect(nav.loadFailed()).toBe(false);
+  });
+
+  it('does not show the previous user their predecessor’s searches, and not while the next read runs', () => {
+    build();
+    expect(nav.count()).toBe(2);
+    const pending = new Subject<never[]>();
+    searchService.fetchSavedSearches.and.returnValue(pending);
+
+    user.set('bob');
+    // Synchronously, before any effect or response.
+    expect(nav.searches()).toEqual([]);
+    TestBed.tick();
+    expect(nav.searches()).toEqual([]);
+
+    pending.next([]);
+    expect(nav.searches()).toEqual([]);
+  });
+
+  it('ignores a response that arrives for an identity that has since changed', () => {
+    build();
+    const slow = new Subject<{ id: string; title: string }[]>();
+    searchService.fetchSavedSearches.and.returnValue(slow);
+    nav.load();
+
+    user.set(null);
+    TestBed.tick();
+    slow.next([{ id: 'x', title: 'Alice private' }]);
+    user.set('bob');
+    searchService.fetchSavedSearches.and.returnValue(of([]));
+    TestBed.tick();
+
+    expect(nav.searches()).toEqual([]);
+  });
+
+  it('makes no read while nobody is signed in', () => {
+    build();
+    searchService.fetchSavedSearches.calls.reset();
+    user.set(null);
+    TestBed.tick();
+    expect(searchService.fetchSavedSearches).not.toHaveBeenCalled();
+  });
+
+  it('lets a newer read win when an older one finishes last', () => {
+    build();
+    const older = new Subject<{ id: string; title: string }[]>();
+    const newer = new Subject<{ id: string; title: string }[]>();
+    searchService.fetchSavedSearches.and.returnValues(older, newer);
+    nav.load();
+    nav.load();
+
+    newer.next([{ id: 'b', title: 'Renamed' }]);
+    older.next([mine, { id: 'b', title: 'Other' }]);
+
+    expect(nav.searches()).toEqual([{ id: 'b', title: 'Renamed' }]);
   });
 
   it('asks the search page to open a search', () => {

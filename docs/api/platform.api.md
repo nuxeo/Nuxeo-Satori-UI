@@ -5593,6 +5593,7 @@ class SearchService {
     pageIndex?: number;
     }): Observable<NuxeoDocumentList>;
     getSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>;
+    fetchSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>;
     getSavedSearchById(id: string): Observable<Record<string, string>>;
     saveSavedSearch(request: SaveSavedSearchParams): Observable<unknown>;
     updateSavedSearch(id: string, request: SaveSavedSearchParams): Observable<unknown>;

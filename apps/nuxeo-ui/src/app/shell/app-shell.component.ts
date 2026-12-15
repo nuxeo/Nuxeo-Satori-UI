@@ -554,6 +554,9 @@ export class AppShellComponent implements OnDestroy {
       return;
     }
     if (currentPath === '/search') {
+      // Saved searches is a list to choose from, and choosing one lands here (or changes this
+      // page's query). The drawer stays so the next one can be chosen (NXSAT-887).
+      if (this.activeDrawerItem()?.id === 'app.navbar.savedSearches' && this.drawerOpen()) return;
       this.activeDrawerItem.set(null);
       this.drawerOpen.set(false);
       return;

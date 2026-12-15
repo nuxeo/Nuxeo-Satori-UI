@@ -399,7 +399,13 @@ export class SearchSession {
           if (!text) return of({ descriptionSaved: true });
           if (!id) return of({ descriptionSaved: false });
           return this.searchService.setSavedSearchDescription(id, text).pipe(
-            map(() => ({ descriptionSaved: true })),
+            map(() => {
+              // The refresh announced above may have read the list before this write landed, and
+              // cached the search without its description. Announce again now it is stored; the
+              // first announcement stays so the search is listed even if the caller is gone.
+              this.shared.markSavedSearchDirty();
+              return { descriptionSaved: true };
+            }),
             catchError(() => of({ descriptionSaved: false })),
           );
         }),
