@@ -3504,6 +3504,7 @@ interface NxsToolbarAction {
     }
 }
 class NxsTooltipEdgeDirective {
+    constructor();
     protected place(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsTooltipEdgeDirective, never>;
     static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTooltipEdgeDirective, "[matTooltip][nxsTooltipEdge]", never, {}, {}, never, never, true, never>;

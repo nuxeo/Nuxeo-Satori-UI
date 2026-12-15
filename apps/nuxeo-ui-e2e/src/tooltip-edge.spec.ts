@@ -80,3 +80,32 @@ test('More actions’ tooltip at the right edge of the header stays inside the w
   const centre = (r: { x: number; width: number }) => r.x + r.width / 2;
   expect(Math.abs(centre(belowBox) - centre(uploadBox)), 'centred on the button').toBeLessThan(2);
 });
+
+test('every header tooltip stays inside a 768px window', async ({ signedIn: page }, testInfo) => {
+  await page.setViewportSize({ width: 768, height: 720 });
+  await page.goto(`/#/browse${folder.path}`, { waitUntil: 'networkidle' });
+  const row = page.locator('lib-browse tbody tr').filter({ hasText: FILE });
+  await expect(row).toBeVisible();
+  await row.getByRole('checkbox').check();
+
+  const buttons = page.locator('.header-actions__bar button.mat-mdc-tooltip-trigger');
+  const count = await buttons.count();
+  expect(count, 'the header shows tooltip buttons').toBeGreaterThan(0);
+  let checked = 0;
+  for (let index = 0; index < count; index++) {
+    const button = buttons.nth(index);
+    if (!(await button.isVisible())) continue;
+    await page.mouse.move(0, 700);
+    await expect(page.locator('.mat-mdc-tooltip')).toHaveCount(0);
+    await button.hover();
+    const tooltip = page.locator('.mat-mdc-tooltip');
+    await expect(tooltip).toBeVisible();
+    const box = (await tooltip.boundingBox())!;
+    const label = (await button.getAttribute('aria-label')) ?? `button ${index}`;
+    expect(box.x, `${label}: starts inside the window`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${label}: ends inside the window`).toBeLessThanOrEqual(768);
+    checked++;
+  }
+  expect(checked, 'at least one visible header button was checked').toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath('narrow-window.png') });
+});
