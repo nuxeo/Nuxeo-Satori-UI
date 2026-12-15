@@ -32,7 +32,19 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { concatMap, EMPTY, expand, from, map, Observable, reduce, throwError, toArray } from 'rxjs';
+import {
+  concatMap,
+  EMPTY,
+  expand,
+  finalize,
+  from,
+  map,
+  Observable,
+  reduce,
+  type Subscription,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -351,11 +363,16 @@ export class CollectionDetailComponent {
       const cache = this.memberCache();
       if (!cache.has(change.uid) && !this.members().some((m) => m.uid === change.uid)) return;
       if (change.kind === 'removed') {
+        this.cachedMemberReads.get(change.uid)?.unsubscribe();
         this.memberCache.update((members) => {
           const next = new Map(members);
           next.delete(change.uid);
           return next;
         });
+      } else if (!this.members().some((m) => m.uid === change.uid)) {
+        // Off the page on screen (a rename can sort it off), the page read below does not bring it
+        // back: it is read on its own, so Open original location follows a move.
+        this.rereadCachedMember(change.uid);
       }
       this.loadMembers();
     });
@@ -596,6 +613,37 @@ export class CollectionDetailComponent {
    * page on screen.
    */
   private readonly memberCache = signal<ReadonlyMap<string, NuxeoDocument>>(new Map());
+
+  /** Each held member read again on its own and not answered yet, the latest read winning. */
+  private readonly cachedMemberReads = new Map<string, Subscription>();
+
+  /**
+   * Reads one held member again and replaces its copy: only while this collection is the one shown
+   * and the member is still held, so an answer arriving after the route moved on, or after the
+   * member left the cache, changes nothing.
+   */
+  private rereadCachedMember(uid: string): void {
+    const collection = this.collectionUid;
+    this.cachedMemberReads.get(uid)?.unsubscribe();
+    const read = this.collectionService
+      .getMemberWithLocation(uid)
+      .pipe(
+        finalize(() => {
+          if (this.cachedMemberReads.get(uid) === read) this.cachedMemberReads.delete(uid);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (doc) => {
+          if (collection !== this.collectionUid || !this.memberCache().has(uid)) return;
+          // `selectedMembers` reads the cache, so Open original location and Remove follow.
+          this.rememberMembers([doc]);
+        },
+        // The copy held stays; the page read that runs beside this one reports its own failure.
+        error: () => undefined,
+      });
+    this.cachedMemberReads.set(uid, read);
+  }
 
   private rememberMembers(docs: readonly NuxeoDocument[]): void {
     this.memberCache.update((cache) => {

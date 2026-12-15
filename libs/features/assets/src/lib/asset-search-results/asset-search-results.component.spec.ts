@@ -9,13 +9,14 @@ import { OverlayContainer } from '@angular/cdk/overlay';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExtensionComponentRegistry } from '@nuxeo/satori-platform/extensions';
 import { NXS_ASSET_GRID_ID, type NxsAssetCard } from '@nuxeo/satori-platform/components';
 import {
   AssetService,
+  DocumentChanges,
   DocumentDetailService,
   SearchService,
   SelectionService,
@@ -128,6 +129,28 @@ describe('AssetSearchResultsComponent — the grid it renders by ID', () => {
     component = fixture.componentInstance;
     component.viewMode.set('grid');
     await render();
+  });
+
+  // NXSAT-867: an asset renamed or moved to the trash from the full-screen viewer opened here.
+  describe('after a document changed elsewhere', () => {
+    it('runs the search again, keeping the cards shown until it answers', async () => {
+      expect(cardNames()).toEqual(['Beach.png', 'Mountain.png']);
+      const answer = new Subject<unknown>();
+      searchAssets.mockReturnValue(answer);
+      const calls = searchAssets.mock.calls.length;
+
+      TestBed.inject(DocumentChanges).removed('2');
+      await render();
+      expect(searchAssets).toHaveBeenCalledTimes(calls + 1);
+      // Load-bearing: no loading state over the list while it runs again.
+      expect(component.loading()).toBe(false);
+      expect(cardNames()).toEqual(['Beach.png', 'Mountain.png']);
+
+      answer.next({ entries: [doc('1', 'Beach renamed.png')], aggregations: {}, resultsCount: 1 });
+      answer.complete();
+      await render();
+      expect(cardNames()).toEqual(['Beach renamed.png']);
+    });
   });
 
   it('dismisses through the CDK backdrop without applying changes and restores focus', async () => {

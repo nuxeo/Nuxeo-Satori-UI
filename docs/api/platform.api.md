@@ -5093,6 +5093,7 @@ class CollectionService {
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest, options?: {
     readonly withLocation?: boolean;
     }): Observable<NuxeoDocumentList>;
+    getMemberWithLocation(uid: string): Observable<NuxeoDocument>;
     updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument>;
     getSummaries(pageSize?: number): Observable<CollectionSummary[]>;
     findFiles(query: string, exclude?: ReadonlySet<string>, pageSize?: number): Observable<NuxeoDocument[]>;
@@ -7012,7 +7013,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<2 | 3 | 4>;
+    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;

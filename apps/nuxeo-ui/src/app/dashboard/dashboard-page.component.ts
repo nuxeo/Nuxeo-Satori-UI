@@ -199,6 +199,7 @@ export class DashboardPageComponent {
         rows.set(res.entries);
         error.set(null);
         loading.set(false);
+        this.pruneThumbnails();
         this.loadThumbnails(res.entries);
       },
       error: () => {
@@ -404,7 +405,8 @@ export class DashboardPageComponent {
           takeUntilDestroyed(this.destroyRef),
         )
         .subscribe((blob) => {
-          if (!blob) return;
+          // A widget read again while this was on its way may no longer list the document.
+          if (!blob || !this.shownIds().has(doc.uid)) return;
           const url = URL.createObjectURL(blob);
           this.thumbnailMap.update((m) => {
             const previous = m[doc.uid];
@@ -416,6 +418,34 @@ export class DashboardPageComponent {
           });
         });
     }
+  }
+
+  /** The documents some widget lists now. */
+  private shownIds(): ReadonlySet<string> {
+    return new Set(
+      [...this.recentlyEdited(), ...this.recentlyViewed(), ...this.favorites()].map(
+        (doc) => doc.uid,
+      ),
+    );
+  }
+
+  /**
+   * Revokes the thumbnails of documents no widget lists any more. The widgets are read again after
+   * every document change, so without this a dashboard left open would keep one blob for every
+   * document it ever listed.
+   */
+  private pruneThumbnails(): void {
+    const shown = this.shownIds();
+    const map = this.thumbnailMap();
+    const gone = Object.keys(map).filter((uid) => !shown.has(uid));
+    if (gone.length === 0) return;
+    const next = { ...map };
+    for (const uid of gone) {
+      const url = next[uid];
+      if (url) URL.revokeObjectURL(url);
+      delete next[uid];
+    }
+    this.thumbnailMap.set(next);
   }
 
   /**

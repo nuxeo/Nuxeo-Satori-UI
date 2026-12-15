@@ -47,11 +47,13 @@ describe('DashboardPageComponent after a document changed elsewhere', () => {
   let edited: jasmine.Spy<() => Observable<NuxeoDocumentList>>;
   let viewed: jasmine.Spy<() => Observable<NuxeoDocumentList>>;
   let favorites: jasmine.Spy<() => Observable<NuxeoDocumentList>>;
+  let thumbnail: jasmine.Spy<() => Observable<Blob | null>>;
 
   beforeEach(async () => {
     edited = jasmine.createSpy('getRecentlyEdited').and.returnValue(of(list(doc('a', 'a.pdf'))));
     viewed = jasmine.createSpy('getRecentlyViewed').and.returnValue(of(list(doc('a', 'a.pdf'))));
     favorites = jasmine.createSpy('getFavorites').and.returnValue(of(list(doc('a', 'a.pdf'))));
+    thumbnail = jasmine.createSpy('fetchThumbnail').and.returnValue(of(null));
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), DashboardPageComponent],
       providers: [
@@ -64,7 +66,7 @@ describe('DashboardPageComponent after a document changed elsewhere', () => {
         },
         { provide: TaskService, useValue: { getUserTasks: () => of([]) } },
         { provide: CollectionService, useValue: { getFavorites: favorites } },
-        { provide: DocumentDetailService, useValue: { fetchThumbnail: () => of(null) } },
+        { provide: DocumentDetailService, useValue: { fetchThumbnail: thumbnail } },
         { provide: AiGatewayService, useValue: { getInsights: () => of({ insights: [] }) } },
         { provide: AiFeatureFlagService, useValue: { aiEnabled: signal(false) } },
         { provide: AuthService, useValue: { username: signal('Administrator') } },
@@ -112,5 +114,52 @@ describe('DashboardPageComponent after a document changed elsewhere', () => {
     second.next(list(doc('a', 'Second.pdf')));
     first.next(list(doc('a', 'First.pdf')));
     expect(page.recentlyEdited().map((row) => row.title)).toEqual(['Second.pdf']);
+  });
+
+  describe('thumbnails', () => {
+    let minted: number;
+    let revoke: jasmine.Spy;
+
+    beforeEach(() => {
+      minted = 0;
+      spyOn(URL, 'createObjectURL').and.callFake(() => `blob:${++minted}`);
+      revoke = spyOn(URL, 'revokeObjectURL');
+    });
+
+    const everyWidgetLists = (...entries: NuxeoDocument[]) => {
+      for (const spy of [edited, viewed, favorites]) spy.and.returnValue(of(list(...entries)));
+    };
+
+    it('revokes the thumbnail of a document no widget lists any more', () => {
+      const page = fixture.componentInstance;
+      const changes = TestBed.inject(DocumentChanges);
+      thumbnail.and.returnValue(of(new Blob(['t'])));
+      changes.updated('a');
+      const shown = page.thumbnailMap()['a'];
+      expect(shown).toMatch(/^blob:/);
+
+      everyWidgetLists(doc('b', 'b.pdf'));
+      changes.removed('a');
+
+      // Load-bearing: the map holds only what is listed, and the blob of the one gone is revoked.
+      expect(Object.keys(page.thumbnailMap())).toEqual(['b']);
+      expect(revoke).toHaveBeenCalledWith(shown as string);
+    });
+
+    it('ignores a thumbnail that arrives after its document left the widgets', () => {
+      const page = fixture.componentInstance;
+      const changes = TestBed.inject(DocumentChanges);
+      const late = new Subject<Blob | null>();
+      thumbnail.and.returnValue(late);
+      changes.updated('a');
+
+      everyWidgetLists();
+      thumbnail.and.returnValue(of(null));
+      changes.removed('a');
+      late.next(new Blob(['t']));
+
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(page.thumbnailMap()['a']).toBeUndefined();
+    });
   });
 });

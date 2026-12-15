@@ -150,6 +150,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   const collections = {
     getById: vi.fn((): Observable<NuxeoDocument | null> => of(null)),
     getCollectionMembers: vi.fn(),
+    getMemberWithLocation: vi.fn(),
     getSummaries: vi.fn(),
     removeMembers: vi.fn(),
     updateProperties: vi.fn(),
@@ -223,6 +224,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       ]),
     );
     collections.removeMembers.mockReturnValue(of(undefined));
+    collections.getMemberWithLocation.mockImplementation(() => of(GUIDELINES));
     collections.updateProperties.mockReturnValue(of({}));
     details.addToCollection.mockReturnValue(of({}));
     details.fetchThumbnail.mockReturnValue(of(null));
@@ -1126,6 +1128,41 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await settle();
       expect(collections.getCollectionMembers).toHaveBeenCalledTimes(2);
       // Load-bearing: Remove and Undo no longer act on a copy of a member that is in the trash.
+      expect(component['memberCache']().has('m-1')).toBe(false);
+    });
+
+    it('follows a ticked member renamed off the page and then moved, for Open original location', async () => {
+      await render();
+      component.onSelectionChange(['m-1']);
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));
+      component.onMemberPageChange();
+      await settle();
+      const moved = member('m-1', 'Guidelines 2026.pdf', ['Archive'], 8_493_466);
+      collections.getMemberWithLocation.mockReturnValue(of(moved));
+
+      TestBed.inject(DocumentChanges).updated('m-1');
+      await settle();
+
+      expect(collections.getMemberWithLocation).toHaveBeenCalledWith('m-1');
+      component.openSelectedLocation();
+      // Load-bearing: the folder it is in now, not the one it was read in.
+      expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/Archive');
+    });
+
+    it('drops a member read that answers after the member went to the trash', async () => {
+      await render();
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));
+      component.onMemberPageChange();
+      await settle();
+      const late = new Subject<NuxeoDocument>();
+      collections.getMemberWithLocation.mockReturnValue(late);
+      const changes = TestBed.inject(DocumentChanges);
+
+      changes.updated('m-1');
+      changes.removed('m-1');
+      expect(late.observed).toBe(false);
+      late.next(GUIDELINES);
+      await settle();
       expect(component['memberCache']().has('m-1')).toBe(false);
     });
 

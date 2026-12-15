@@ -156,6 +156,18 @@ export class CollectionService {
     );
   }
 
+  /**
+   * One member, read as {@link getCollectionMembers} reads it with `withLocation`: its size and the
+   * trail of folders it is in, so a copy held for a member off the page on screen can be replaced
+   * after a rename or a move.
+   */
+  getMemberWithLocation(uid: string): Observable<NuxeoDocument> {
+    return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
+      properties: 'dublincore,file',
+      'enrichers.document': 'breadcrumb',
+    });
+  }
+
   updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument> {
     return this.api
       .put<NuxeoDocument>(
