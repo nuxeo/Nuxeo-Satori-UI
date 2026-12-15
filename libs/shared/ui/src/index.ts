@@ -34,7 +34,6 @@ export {
   type DocumentOpenOptions,
   type OpenableDocument,
 } from './lib/viewer-host/document-opener.service';
-export { DocumentFileActions } from './lib/document-file-actions/document-file-actions.service';
 export {
   ExportDialogComponent,
   type ExportDialogData,

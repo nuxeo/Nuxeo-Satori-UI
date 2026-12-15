@@ -41,7 +41,7 @@ import {
   type ConfirmDialogData,
 } from '../confirm-dialog/confirm-dialog.component';
 import { trashDocumentConfirmData } from '../confirm-dialog/trash-confirm.utils';
-import { DocumentFileActions } from '../document-file-actions/document-file-actions.service';
+import { DocumentActionsService } from '../document-actions/document-actions.service';
 import {
   EditCollectionDialogComponent,
   type EditCollectionDialogData,
@@ -97,7 +97,7 @@ export class ViewerDocumentActions {
   private readonly detail = inject(DocumentDetailService);
   private readonly changes = inject(DocumentChanges);
   private readonly selection = inject(SelectionService);
-  private readonly fileActions = inject(DocumentFileActions);
+  private readonly fileActions = inject(DocumentActionsService);
   private readonly exports = inject(ExportService);
   private readonly components = inject(ExtensionComponentRegistry);
   private readonly destroyRef = inject(DestroyRef);
@@ -407,7 +407,7 @@ export class ViewerDocumentActions {
   /** Share: the document's own address. */
   private share(doc: NuxeoDocument): void {
     this.dialog.open(ShareDialogComponent, {
-      data: { title: doc.title, url: this.fileActions.link(doc) } satisfies ShareDialogData,
+      data: { title: doc.title, url: this.fileActions.documentLink(doc) } satisfies ShareDialogData,
     });
   }
 

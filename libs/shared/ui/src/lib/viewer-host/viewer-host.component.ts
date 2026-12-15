@@ -63,7 +63,7 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { DocumentFileActions } from '../document-file-actions/document-file-actions.service';
+import { DocumentActionsService } from '../document-actions/document-actions.service';
 import { viewerFileKind, viewerMainFile } from '../viewer-file-stage/viewer-file-kind';
 import {
   ViewerFileStageComponent,
@@ -281,7 +281,7 @@ function urlPath(url: string): string {
 export class ViewerHostComponent {
   private readonly launcher = inject(NxsViewerLauncher);
   private readonly detail = inject(DocumentDetailService);
-  private readonly fileActions = inject(DocumentFileActions);
+  private readonly fileActions = inject(DocumentActionsService);
   private readonly clipboard = inject(Clipboard);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
@@ -635,7 +635,9 @@ export class ViewerHostComponent {
               ? before.doc
               : null;
           const stageDoc = kept ?? (viewerNeedsFullDocument(file) ? null : file);
-          return this.detail.getFullDocument(file.uid).pipe(
+          // With its ancestors' titles, for the title bar's location: the full read replaces the
+          // listing, which may have carried them.
+          return this.detail.getFullDocument(file.uid, { breadcrumb: true }).pipe(
             map((full): ShownFile => ({ file, doc: stageDoc ?? full, full })),
             // Read as listed: the stage then offers what it can, or its no-preview message.
             catchError(() =>
@@ -876,7 +878,7 @@ export class ViewerHostComponent {
   protected copyLink(bar: ViewerNote): void {
     const file = this.file();
     if (!file) return;
-    const copied = this.clipboard.copy(this.fileActions.link(file));
+    const copied = this.clipboard.copy(this.fileActions.documentLink(file));
     bar.note(
       this.translate.instant(
         copied ? 'shared-ui.viewer-host.link-copied' : 'shared-ui.viewer-host.link-copy-failed',

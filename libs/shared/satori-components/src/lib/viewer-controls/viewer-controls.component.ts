@@ -103,13 +103,17 @@ export class NxsViewerControlsComponent {
   );
   /**
    * Which Rotate name fits what it turns: several pages, one selected page that is not the page on
-   * screen (so "Rotate this page" would name the wrong one), or the page on screen.
+   * screen (so "Rotate this page" would name the wrong one), the page on screen, or a file that has
+   * no pages (a picture), which "this page" would misname.
    */
-  protected readonly rotateKind = computed((): 'pages' | 'selected-page' | 'this-page' => {
-    const targets = this.rotateTargets();
-    if (targets.length > 1) return 'pages';
-    return this.paged() && targets[0] !== this.currentPage() ? 'selected-page' : 'this-page';
-  });
+  protected readonly rotateKind = computed(
+    (): 'pages' | 'selected-page' | 'this-page' | 'image' => {
+      if (!this.paged()) return 'image';
+      const targets = this.rotateTargets();
+      if (targets.length > 1) return 'pages';
+      return this.paged() && targets[0] !== this.currentPage() ? 'selected-page' : 'this-page';
+    },
+  );
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
 
   /** What the zoom field shows for the zoom in force. */

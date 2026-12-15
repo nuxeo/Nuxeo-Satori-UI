@@ -370,13 +370,14 @@ describe('ViewerHostComponent', () => {
     const bare = (uid: string) => file(uid, { properties: { 'dc:title': `${uid}.pdf` } });
     const listed = [bare('a'), bare('b')];
     await open(listed, listed[0]);
-    expect(detail.getFullDocument).toHaveBeenCalledWith('a');
+    // With the breadcrumb enricher: the title bar names the folders by their titles.
+    expect(detail.getFullDocument).toHaveBeenCalledWith('a', { breadcrumb: true });
     expect(stage()).toBeNull();
     expect(el().querySelector('nxs-spinner')).not.toBeNull();
 
     button('Next file').click();
     await settle();
-    expect(detail.getFullDocument).toHaveBeenCalledWith('b');
+    expect(detail.getFullDocument).toHaveBeenCalledWith('b', { breadcrumb: true });
 
     const full = file('b');
     answers.get('b')?.next(full);

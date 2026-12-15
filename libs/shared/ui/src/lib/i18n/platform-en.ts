@@ -979,6 +979,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.viewer-controls.page-number": "Page number, of {{ count }}",
   "satori-components.viewer-controls.previous-page": "Previous page",
   "satori-components.viewer-controls.rotate-page": "Rotate this page",
+  "satori-components.viewer-controls.rotate-image": "Rotate image",
   "satori-components.viewer-controls.rotate-pages": "Rotate {{ count }} selected pages",
   "satori-components.viewer-controls.rotate-selected-page": "Rotate the selected page",
   "satori-components.viewer-controls.showing": "Showing",

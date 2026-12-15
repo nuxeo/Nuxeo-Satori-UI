@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NxsViewerStage, NxsViewerRotation } from '@nuxeo/satori-platform/components';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { VIEWER_TEXT_MAX_BYTES, viewerFileKind } from './viewer-file-kind';
+import { VIEWER_MEDIA_MAX_BYTES, VIEWER_TEXT_MAX_BYTES, viewerFileKind } from './viewer-file-kind';
 import { type ViewerFileLayout, ViewerFileStageComponent } from './viewer-file-stage.component';
 import { VIEWER_PDF_MAX_CANVAS_PIXELS } from './viewer-pdf';
 import { ViewerPageThumbnailComponent } from './viewer-page-thumbnail.component';
@@ -628,6 +628,42 @@ describe('ViewerFileStageComponent', () => {
   });
 
   describe('pictures', () => {
+    it('falls back without a request for a picture, video or audio original over 100 MB', async () => {
+      const big = { length: VIEWER_MEDIA_MAX_BYTES + 1 };
+      await render(doc('video/mp4', {}, big));
+      expect(detail.fetchBlob).not.toHaveBeenCalled();
+      expect(fallback()).not.toBeNull();
+      expect(viewerFileKind(doc('audio/mpeg', {}, big))).toBe('none');
+      expect(viewerFileKind(doc('image/png', {}, big))).toBe('none');
+      expect(viewerFileKind(doc('image/tiff', { type: 'Picture' }, big))).toBe('none');
+      expect(viewerFileKind(doc('video/quicktime', { type: 'Video' }, big))).toBe('none');
+      // A view or a transcoding is fetched instead of the original: the original's size is moot.
+      const views = { 'picture:views': [{ title: 'FullHD', content: { data: 'y' } }] };
+      expect(viewerFileKind(doc('image/tiff', { type: 'Picture', properties: views }, big))).toBe(
+        'picture',
+      );
+      const transcoded = {
+        'vid:transcodedVideos': [{ content: { 'mime-type': 'video/mp4', data: 'v' } }],
+      };
+      expect(
+        viewerFileKind(doc('video/quicktime', { type: 'Video', properties: transcoded }, big)),
+      ).toBe('video');
+      expect(viewerFileKind(doc('video/mp4', {}, { length: VIEWER_MEDIA_MAX_BYTES }))).toBe(
+        'video',
+      );
+    });
+
+    it('falls back for an original that declared no size and arrives over 100 MB', async () => {
+      const big = new Blob(['x'], { type: 'video/mp4' });
+      Object.defineProperty(big, 'size', { value: VIEWER_MEDIA_MAX_BYTES + 1 });
+      detail.fetchBlob.mockReturnValue(of(big));
+      await render(doc('video/mp4', {}, { length: undefined }));
+      expect(detail.fetchBlob).toHaveBeenCalled();
+      expect(created).toEqual([]);
+      expect(element.querySelector('video')).toBeNull();
+      expect(fallback()).not.toBeNull();
+    });
+
     it('shows the FullHD view of a Picture, not paged', async () => {
       detail.fetchBlobByXpath.mockReturnValue(of(new Blob(['j'], { type: 'image/jpeg' })));
       await render(

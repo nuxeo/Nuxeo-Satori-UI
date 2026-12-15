@@ -497,7 +497,7 @@ describe('NxsViewerComponent', () => {
     await render();
     expect(q('nxs-viewer-controls')).not.toBeNull();
     expect(controlsButton('Zoom in')).not.toBeNull();
-    expect(controlsButton('Rotate this page')).not.toBeNull();
+    expect(controlsButton('Rotate image')).not.toBeNull();
     expect(controlsButton('Full screen')).not.toBeNull();
     expect(controlsButton('Page thumbnails')).toBeNull();
     expect(controlsButton('Next page')).toBeNull();
@@ -516,7 +516,7 @@ describe('NxsViewerComponent', () => {
     host.zoomable.set(true);
     await render();
     controlsButton('Zoom in').click();
-    controlsButton('Rotate this page').click();
+    controlsButton('Rotate image').click();
     await render();
     expect(stage().dataset['zoom']).toBe('125');
     expect(q('[data-nxs-viewer-page="1"]')?.getAttribute('data-rotation')).toBe('90');
@@ -642,6 +642,19 @@ describe('NxsViewerComponent', () => {
     vi.advanceTimersByTime(NXS_VIEWER_NOTE_MS);
     await render();
     expect(q('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
+  it('announces the same note again: it is a new node in the live region', async () => {
+    q('.note')?.click();
+    await render();
+    const first = q('[role="status"] span');
+    expect(first?.textContent?.trim()).toBe('Link copied');
+    q('.note')?.click();
+    await render();
+    const second = q('[role="status"] span');
+    expect(second?.textContent?.trim()).toBe('Link copied');
+    // A screen reader announces what is added to the region; the same text node is never re-added.
+    expect(second).not.toBe(first);
   });
 
   it('lets focus move from control to control when a render runs while focus moves', async () => {

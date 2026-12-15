@@ -216,7 +216,7 @@ export const Picture: Story = {
     const bar = canvas.getByRole('group', { name: 'Viewer controls' });
     await expect(bar).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Zoom in' })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Rotate this page' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Rotate image' })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Page thumbnails' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Next page' })).toBeNull();
     await expect(canvas.queryByRole('textbox', { name: /Page number/ })).toBeNull();
@@ -227,7 +227,7 @@ export const Picture: Story = {
       bar.getBoundingClientRect().top,
     );
     await user.click(canvas.getByRole('button', { name: 'Zoom in' }));
-    await user.click(canvas.getByRole('button', { name: 'Rotate this page' }));
+    await user.click(canvas.getByRole('button', { name: 'Rotate image' }));
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Zoom' })).toHaveValue('125%'));
     await waitFor(() => expect(picture.style.rotate).toBe('90deg'));
     await user.click(canvas.getByRole('button', { name: 'Next file' }));

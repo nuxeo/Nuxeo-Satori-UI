@@ -138,6 +138,20 @@ export const VIEWER_TEXT_MAX_BYTES = 5 * 1024 * 1024;
  */
 export const VIEWER_PDF_MAX_BYTES = 100 * 1024 * 1024;
 
+/**
+ * A picture, video or audio file larger than this is not previewed when its original is what would
+ * be fetched: 100 MB, as for a PDF. The original comes through the authenticated client as one
+ * blob, held whole in memory before it plays, so a 3 GB video with no transcoding, or a 400 MB
+ * picture with no smaller view, would exhaust the tab. A Picture's views and a Video's
+ * transcodings are fetched instead when they exist, and are not limited. The value is ours.
+ */
+export const VIEWER_MEDIA_MAX_BYTES = 100 * 1024 * 1024;
+
+/** Whether the main file declares more bytes than the stage previews of an original medium. */
+function originalTooLarge(file: Record<string, unknown> | null): boolean {
+  return Number(file?.['length'] ?? 0) > VIEWER_MEDIA_MAX_BYTES;
+}
+
 /** The main file's metadata, `file:content`, or `null` when the document has none. */
 export function viewerMainFile(doc: NuxeoDocument): Record<string, unknown> | null {
   const content = doc.properties?.['file:content'];
@@ -169,22 +183,28 @@ function hasEntries(value: unknown): boolean {
 /**
  * How the stage shows `doc`. A Picture is shown from its views even without a main file, and a
  * Video from its transcodings; otherwise the main file's type decides. A PDF or Office file over
- * {@link VIEWER_PDF_MAX_BYTES}, or a text file over {@link VIEWER_TEXT_MAX_BYTES}, is `none`. RTF
+ * {@link VIEWER_PDF_MAX_BYTES}, a text file over {@link VIEWER_TEXT_MAX_BYTES}, or a picture, video
+ * or audio original over {@link VIEWER_MEDIA_MAX_BYTES} that would be fetched itself, is `none`. RTF
  * is `text/*` but stays `office`: it converts to PDF, as it did before text was shown.
  */
 export function viewerFileKind(doc: NuxeoDocument): ViewerFileKind {
   const file = viewerMainFile(doc);
   if (doc.type === 'Picture' && (file || hasEntries(doc.properties?.['picture:views']))) {
-    return 'picture';
+    return viewerPictureXpath(doc) || !originalTooLarge(file) ? 'picture' : 'none';
   }
   if (doc.type === 'Video' && (file || hasEntries(doc.properties?.['vid:transcodedVideos']))) {
-    return 'video';
+    return viewerVideoXpath(doc) || !originalTooLarge(file) ? 'video' : 'none';
   }
   if (!file) return 'none';
   const type = viewerMainFileType(file);
-  if (type.startsWith('image/')) return 'picture';
-  if (type.startsWith('video/')) return 'video';
-  if (type.startsWith('audio/')) return 'audio';
+  const media = type.startsWith('image/')
+    ? 'picture'
+    : type.startsWith('video/')
+      ? 'video'
+      : type.startsWith('audio/')
+        ? 'audio'
+        : null;
+  if (media) return originalTooLarge(file) ? 'none' : media;
   const length = Number(file['length'] ?? 0);
   const tooLarge = length > VIEWER_PDF_MAX_BYTES;
   if (type === 'application/pdf') return tooLarge ? 'none' : 'pdf';

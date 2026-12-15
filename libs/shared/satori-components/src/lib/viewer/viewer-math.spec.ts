@@ -100,6 +100,14 @@ describe('nxsViewerKeyAction', () => {
     expect(nxsViewerKeyAction(key('ArrowRight'), { ...idle, pansSideways: false })).toBe('next');
   });
 
+  it('steps by the layout direction: Left is Next right to left', () => {
+    expect(nxsViewerKeyAction(key('ArrowRight'), idle)).toBe('next');
+    expect(nxsViewerKeyAction(key('ArrowLeft'), idle)).toBe('previous');
+    const rtl = { ...idle, rtl: true };
+    expect(nxsViewerKeyAction(key('ArrowLeft'), rtl)).toBe('next');
+    expect(nxsViewerKeyAction(key('ArrowRight'), rtl)).toBe('previous');
+  });
+
   it('leaves Escape to whatever handled it first (a property edit)', () => {
     expect(nxsViewerKeyAction(key('Escape', { defaultPrevented: true }), idle)).toBeNull();
   });

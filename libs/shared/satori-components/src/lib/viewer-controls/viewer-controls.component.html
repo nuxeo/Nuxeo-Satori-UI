@@ -10,7 +10,9 @@
       | translate: { count: rotateTargets().length })
     : rotateKind() === 'selected-page'
       ? ('satori-components.viewer-controls.rotate-selected-page' | translate)
-      : ('satori-components.viewer-controls.rotate-page' | translate);
+      : rotateKind() === 'image'
+        ? ('satori-components.viewer-controls.rotate-image' | translate)
+        : ('satori-components.viewer-controls.rotate-page' | translate);
 @let fullscreenLabel =
   fullscreen()
     ? ('satori-components.viewer-controls.exit-full-screen' | translate)

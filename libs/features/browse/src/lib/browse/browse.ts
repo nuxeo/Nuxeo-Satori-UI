@@ -183,7 +183,7 @@ import {
   trashSelectedDocumentsConfirmData,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
-  DocumentFileActions,
+  DocumentActionsService,
   DocumentOpener,
   viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
@@ -357,7 +357,7 @@ export class BrowseComponent {
   private readonly actionRegistry = inject(ExtensionActionRegistry);
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly clipboard = inject(Clipboard);
-  private readonly fileActions = inject(DocumentFileActions);
+  private readonly fileActions = inject(DocumentActionsService);
   private readonly viewer = inject(NxsViewerLauncher);
   private readonly opener = inject(DocumentOpener);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -3230,7 +3230,7 @@ export class BrowseComponent {
    * collection in Collections, anything else on its document page — where opening its row leads.
    */
   documentLink(doc: NuxeoDocument): string {
-    return this.fileActions.link(doc);
+    return this.fileActions.documentLink(doc);
   }
 
   /** Copy link: the document's address on the clipboard. */

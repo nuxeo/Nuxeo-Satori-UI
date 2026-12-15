@@ -33,7 +33,9 @@ export function renderNoteMarkdown(text: string): string {
       // around the target is allowed, as before, outside the capture and disjoint from it.
       .replace(/\[([^[\]\n]+)\]\(\s*([^()\s]+)\s*\)/g, (match, label: string, href: string) => {
         if (!isSafeHttpUrl(href)) return match;
-        return `<a href="${escapeHtml(href.trim())}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        // The whole text was escaped above, so the target already is: escaping it again would
+        // write `&amp;amp;`, and a link with `&` in its query would go to `&amp;`.
+        return `<a href="${href.trim()}" target="_blank" rel="noopener noreferrer">${label}</a>`;
       })
       .replace(/^[-*] (.+)$/gm, '<li>$1</li>')
       .replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')

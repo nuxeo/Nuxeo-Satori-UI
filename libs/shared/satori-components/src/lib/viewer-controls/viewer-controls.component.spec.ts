@@ -176,13 +176,8 @@ describe('NxsViewerControlsComponent', () => {
   it('keeps the prototype order for a picture: zoom, rotate, full screen', async () => {
     host.paged.set(false);
     await render();
-    expect(sequence()).toEqual([
-      '[100%]',
-      'Zoom in',
-      'Zoom out',
-      'Rotate this page',
-      'Full screen',
-    ]);
+    // A picture has no pages: Rotate names the image, not "this page".
+    expect(sequence()).toEqual(['[100%]', 'Zoom in', 'Zoom out', 'Rotate image', 'Full screen']);
   });
 
   it('uses the Satori icon whose glyph the prototype draws for each control', () => {
@@ -382,7 +377,7 @@ describe('NxsViewerControlsComponent', () => {
     expect(zoomField()).not.toBeNull();
     button('rotate')?.click();
     expect(host.rotations).toEqual([[1]]);
-    expect(button('rotate')?.getAttribute('aria-label')).toBe('Rotate this page');
+    expect(button('rotate')?.getAttribute('aria-label')).toBe('Rotate image');
   });
 
   it('treats a broken page count and page as one page', async () => {

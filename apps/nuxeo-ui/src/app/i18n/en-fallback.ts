@@ -443,6 +443,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.viewer-controls.zoom-in': 'Zoom in',
   'satori-components.viewer-controls.zoom-out': 'Zoom out',
   'satori-components.viewer-controls.rotate-page': 'Rotate this page',
+  'satori-components.viewer-controls.rotate-image': 'Rotate image',
   'satori-components.viewer-controls.rotate-pages': 'Rotate {{ count }} selected pages',
   'satori-components.viewer-controls.rotate-selected-page': 'Rotate the selected page',
   'satori-components.viewer-controls.full-screen': 'Full screen',

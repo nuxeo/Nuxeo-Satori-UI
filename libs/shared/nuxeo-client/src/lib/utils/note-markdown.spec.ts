@@ -85,4 +85,11 @@ describe('note-markdown', () => {
       '<a href="https://b.test/y?q=1" target="_blank" rel="noopener noreferrer">two</a>',
     );
   });
+
+  it('links to a URL with `&` in its query as written, escaped once', () => {
+    const html = renderNoteMarkdown('[report](https://example.test/a?b=1&c=2)');
+    const link = new DOMParser().parseFromString(html, 'text/html').querySelector('a');
+    expect(link?.getAttribute('href')).toBe('https://example.test/a?b=1&c=2');
+    expect(html).toContain('href="https://example.test/a?b=1&amp;c=2"');
+  });
 });

@@ -2962,6 +2962,7 @@
       "zoom-in": "Zoom in",
       "zoom-out": "Zoom out",
       "rotate-page": "Rotate this page",
+      "rotate-image": "Rotate image",
       "rotate-pages": "Rotate {{ count }} selected pages",
       "rotate-selected-page": "Rotate the selected page",
       "full-screen": "Full screen",

@@ -29,6 +29,7 @@ import {
 import {
   type ViewerFileKind,
   type ViewerTextKind,
+  VIEWER_MEDIA_MAX_BYTES,
   VIEWER_PDF_MAX_BYTES,
   VIEWER_TEXT_MAX_BYTES,
   viewerFileKind,
@@ -390,6 +391,8 @@ function layoutOf(view: StageView): ViewerFileLayout {
  * `failed()`.
  */
 function media(blob: Blob, kind: 'picture' | 'video' | 'audio'): StageView {
+  // The size declared is checked before the fetch; one that declared none is checked here.
+  if (blob.size > VIEWER_MEDIA_MAX_BYTES) return FALLBACK;
   if (!viewerServedAs(blob.type, kind)) return FALLBACK;
   return { kind, url: URL.createObjectURL(blob) };
 }

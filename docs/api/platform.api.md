@@ -3952,6 +3952,7 @@ class NxsViewerComponent {
     protected readonly thumbnailsOpen: import("@angular/core").WritableSignal<boolean>;
     protected readonly fullscreen: import("@angular/core").WritableSignal<boolean>;
     protected readonly noteText: import("@angular/core").WritableSignal<string>;
+    protected readonly noteSeq: import("@angular/core").WritableSignal<number>;
     protected readonly noteAction: import("@angular/core").WritableSignal<NxsViewerNoteAction | null>;
     protected readonly canvasCovered: import("@angular/core").WritableSignal<boolean>;
     protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
@@ -4060,7 +4061,7 @@ class NxsViewerControlsComponent {
     protected readonly currentZoom: import("@angular/core").Signal<number>;
     protected readonly available: import("@angular/core").Signal<NxsViewerControlsAvailability>;
     protected readonly rotateTargets: import("@angular/core").Signal<readonly number[]>;
-    protected readonly rotateKind: import("@angular/core").Signal<"pages" | "selected-page" | "this-page">;
+    protected readonly rotateKind: import("@angular/core").Signal<"image" | "pages" | "selected-page" | "this-page">;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     protected readonly zoomText: import("@angular/core").Signal<string>;
     previousPage(): void;
@@ -5295,7 +5296,9 @@ class DocumentChanges {
     }
 }
 class DocumentDetailService {
-    getFullDocument(uid: string): Observable<NuxeoDocument>;
+    getFullDocument(uid: string, options?: {
+    breadcrumb?: boolean;
+    }): Observable<NuxeoDocument>;
     getDocumentPermissions(uid: string): Observable<NuxeoDocument>;
     fetchBlob(uid: string, options?: FetchBlobOptions): Observable<Blob>;
     fetchBlobByXpath(uid: string, xpath: string, options?: FetchBlobOptions): Observable<Blob>;
@@ -6494,7 +6497,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-89 exported symbol(s).
+88 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6680,13 +6683,6 @@ interface DocumentCompareDialogData {
     id: string;
     name: string;
     }>;
-    }
-}
-class DocumentFileActions {
-    link(doc: NuxeoDocument): string;
-    download(doc: NuxeoDocument): Observable<void>;
-    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentFileActions, never>;
-    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 interface DocumentOpenOptions {

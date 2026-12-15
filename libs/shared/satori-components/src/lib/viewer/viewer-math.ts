@@ -73,7 +73,8 @@ export interface NxsViewerKey {
  * Escape never reaches here), and a property editor cancels its edit. In browser full screen
  * Escape belongs to the browser, which leaves full screen.
  *
- * Left and Right arrows step to the previous and next file, unless focus is in a field, a video
+ * Left and Right arrows step to the previous and next file (Right to the next one; in a right-to-left
+ * layout, `rtl`, Left to the next one, as the title bar's Previous and Next icons turn), unless focus is in a field, a video
  * or editable text, a modifier is held, or a property edit is open. Overlays and composite widgets
  * keep their own arrows too: in browser full screen the overlay container moves inside the viewer
  * (`provideNxsViewerFullscreenOverlays`), so Left or Right in the More menu or a select panel would
@@ -87,6 +88,8 @@ export function nxsViewerKeyAction(
     readonly editing: boolean;
     readonly fullscreen: boolean;
     readonly pansSideways?: boolean;
+    /** The viewer is laid out right to left: the files run leftwards, so Left is Next. */
+    readonly rtl?: boolean;
   },
 ): NxsViewerKeyAction | null {
   if (event.defaultPrevented) return null;
@@ -97,7 +100,8 @@ export function nxsViewerKeyAction(
   }
   if (state.pansSideways) return null;
   if (nxsViewerTakesArrows(event.target)) return null;
-  return event.key === 'ArrowLeft' ? 'previous' : 'next';
+  const forward = state.rtl ? 'ArrowLeft' : 'ArrowRight';
+  return event.key === forward ? 'next' : 'previous';
 }
 
 /**

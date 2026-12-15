@@ -30,11 +30,17 @@ export class DocumentDetailService {
   private readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly collections = inject(CollectionService);
 
-  getFullDocument(uid: string): Observable<NuxeoDocument> {
+  /**
+   * The document with every schema and the enrichers its pages use. `breadcrumb` adds the
+   * `breadcrumb` enricher, its ancestors' titles, for a surface that names where it is (the
+   * full-screen viewer's title bar); path segments are folder names, not titles.
+   */
+  getFullDocument(uid: string, options?: { breadcrumb?: boolean }): Observable<NuxeoDocument> {
+    const enrichers =
+      'acls,permissions,renditions,favorites,subscribedNotifications,collections,preview,thumbnail';
     return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
       properties: '*',
-      'enrichers.document':
-        'acls,permissions,renditions,favorites,subscribedNotifications,collections,preview,thumbnail',
+      'enrichers.document': options?.breadcrumb ? `${enrichers},breadcrumb` : enrichers,
       // Nuxeo omits `lockOwner` / `lockCreated` unless asked, so a locked document reads as unlocked.
       'fetch-document': 'lock',
     });

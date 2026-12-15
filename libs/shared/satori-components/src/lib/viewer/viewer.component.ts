@@ -266,6 +266,8 @@ export class NxsViewerComponent {
 
   protected readonly fullscreen = signal(false);
   protected readonly noteText = signal('');
+  /** Counts the notes shown, so a note repeating the last one's text still replaces its node. */
+  protected readonly noteSeq = signal(0);
   /** The note's button, if it has one. */
   protected readonly noteAction = signal<NxsViewerNoteAction | null>(null);
   /** Whether the pointer is on the note or focus is in it: it stays until both have left. */
@@ -506,10 +508,12 @@ export class NxsViewerComponent {
   }
 
   /**
-   * Shows `text` at the bottom of the viewer for 3.2 seconds, or with `action`'s button for 10
-   * seconds. A note with a button stays while the pointer is on it or focus is in it.
+   * Shows `text` at the bottom of the viewer for 3.2 seconds, or with `action`'s button for 8
+   * seconds, as the Undo toast stays. A note with a button stays while the pointer is on it or focus
+   * is in it. The same text again is announced again: each note is a new node in the live region.
    */
   note(text: string, action?: NxsViewerNoteAction): void {
+    this.noteSeq.update((seq) => seq + 1);
     this.noteText.set(text);
     this.noteAction.set(action ?? null);
     this.scheduleNoteEnd();
@@ -746,6 +750,8 @@ export class NxsViewerComponent {
         event.target instanceof Node &&
         canvas.contains(event.target) &&
         canvas.scrollWidth > canvas.clientWidth,
+      // Read as laid out now: the app turns the page's direction when its language changes.
+      rtl: this.document.defaultView?.getComputedStyle(canvas).direction === 'rtl',
     });
   }
 

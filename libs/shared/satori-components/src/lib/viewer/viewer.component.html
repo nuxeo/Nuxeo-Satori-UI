@@ -106,7 +106,11 @@
     (focusin)="holdNote('focus')"
     (focusout)="releaseNote('focus')"
   >
-    <p class="nxs-viewer__note-text" role="status">{{ noteText() }}</p>
+    <p class="nxs-viewer__note-text" role="status">
+      @for (seq of [noteSeq()]; track seq) {
+        <span>{{ noteText() }}</span>
+      }
+    </p>
     @if (noteText() ? noteAction() : null; as action) {
       <button
         mat-button
