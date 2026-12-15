@@ -5,10 +5,22 @@ import { mediaTypeEssence, type NuxeoDocument } from '@nuxeo/satori-platform/nux
  *
  * - `pdf`: drawn in the browser with pdf.js; paged.
  * - `office`: Nuxeo converts it to PDF (the `pdf` rendition), drawn the same way; paged.
- * - `picture`, `video`: the file itself, in an `img` or the browser's video player; not paged.
+ * - `picture`, `video`, `audio`: the file itself, in an `img` or the browser's video or audio
+ *   player; not paged.
+ * - `text`: plain text (any `text/*` not named below), as written in a block; not paged.
+ * - `data`: XML or JSON, as written in a block that keeps its lines; not paged.
+ * - `markdown`: Markdown, rendered and sanitised; not paged.
+ * - `html`: HTML, sanitised, in a frame that runs no script; not paged.
  * - `none`: nothing to show (no file, or a type the stage does not preview), so the fallback.
+ *
+ * The text kinds are the ones the document page showed from the file's text (`document-detail`
+ * reads `text/*` and `application/json` with `blob.text()`), decided by type in the same order.
  */
-export type ViewerFileKind = 'pdf' | 'office' | 'picture' | 'video' | 'none';
+export type ViewerFileKind =
+  'pdf' | 'office' | 'picture' | 'video' | 'audio' | 'text' | 'data' | 'markdown' | 'html' | 'none';
+
+/** The kinds the stage shows from the file's text rather than its bytes. */
+export type ViewerTextKind = Extract<ViewerFileKind, 'text' | 'data' | 'markdown' | 'html'>;
 
 /** What a server sends for bytes it gives no type: they say nothing against the file's kind. */
 const UNTYPED_MEDIA: ReadonlySet<string> = new Set([
@@ -22,9 +34,10 @@ const UNTYPED_MEDIA: ReadonlySet<string> = new Set([
  * already known as: served as that kind, or served with no type. The `img` and the player decode by
  * the bytes, so untyped bytes that are not one fail to decode; any other explicit type is refused.
  */
-export function viewerServedAs(type: string, kind: 'picture' | 'video'): boolean {
+export function viewerServedAs(type: string, kind: 'picture' | 'video' | 'audio'): boolean {
   const essence = mediaTypeEssence(type);
-  return essence.startsWith(kind === 'picture' ? 'image/' : 'video/') || UNTYPED_MEDIA.has(essence);
+  const prefix = kind === 'picture' ? 'image/' : `${kind}/`;
+  return essence.startsWith(prefix) || UNTYPED_MEDIA.has(essence);
 }
 
 /**
@@ -73,7 +86,48 @@ const MIME_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   ['webp', 'image/webp'],
   ['mp4', 'video/mp4'],
   ['webm', 'video/webm'],
+  ['mp3', 'audio/mpeg'],
+  ['wav', 'audio/wav'],
+  ['ogg', 'audio/ogg'],
+  ['m4a', 'audio/mp4'],
+  ['txt', 'text/plain'],
+  ['log', 'text/plain'],
+  ['csv', 'text/csv'],
+  ['md', 'text/markdown'],
+  ['markdown', 'text/markdown'],
+  ['html', 'text/html'],
+  ['htm', 'text/html'],
+  ['xml', 'text/xml'],
+  ['json', 'application/json'],
 ]);
+
+/** Markdown's types: the registered one, and the two Nuxeo's mime registry and others record. */
+const MARKDOWN_MIME_TYPES: ReadonlySet<string> = new Set([
+  'text/markdown',
+  'text/x-markdown',
+  'text/x-web-markdown',
+]);
+
+/** How a text type shows, or `null` when it is not one the stage reads as text. */
+function textKind(type: string): ViewerTextKind | null {
+  if (MARKDOWN_MIME_TYPES.has(type)) return 'markdown';
+  if (type === 'text/html') return 'html';
+  if (type === 'text/xml' || type === 'application/xml' || type === 'application/json') {
+    return 'data';
+  }
+  if (/^application\/[\w.+-]+\+(xml|json)$/.test(type)) return 'data';
+  if (type.startsWith('text/')) return 'text';
+  return null;
+}
+
+/**
+ * Text larger than this is not previewed: 5 MB. Text is read whole, decoded into one string and
+ * laid out in one block (or one sanitised frame), which the browser does on the main thread; past
+ * this the page stalls for seconds and a download is the better offer. Checked against the size
+ * the document declares before any fetch, and against what arrived before it is read. The value
+ * is ours, not product's.
+ */
+export const VIEWER_TEXT_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
  * Files larger than this are not previewed: 100 MB. pdf.js draws pages on demand, but the whole
@@ -115,7 +169,8 @@ function hasEntries(value: unknown): boolean {
 /**
  * How the stage shows `doc`. A Picture is shown from its views even without a main file, and a
  * Video from its transcodings; otherwise the main file's type decides. A PDF or Office file over
- * {@link VIEWER_PDF_MAX_BYTES} is `none`.
+ * {@link VIEWER_PDF_MAX_BYTES}, or a text file over {@link VIEWER_TEXT_MAX_BYTES}, is `none`. RTF
+ * is `text/*` but stays `office`: it converts to PDF, as it did before text was shown.
  */
 export function viewerFileKind(doc: NuxeoDocument): ViewerFileKind {
   const file = viewerMainFile(doc);
@@ -129,9 +184,13 @@ export function viewerFileKind(doc: NuxeoDocument): ViewerFileKind {
   const type = viewerMainFileType(file);
   if (type.startsWith('image/')) return 'picture';
   if (type.startsWith('video/')) return 'video';
-  const tooLarge = Number(file['length'] ?? 0) > VIEWER_PDF_MAX_BYTES;
+  if (type.startsWith('audio/')) return 'audio';
+  const length = Number(file['length'] ?? 0);
+  const tooLarge = length > VIEWER_PDF_MAX_BYTES;
   if (type === 'application/pdf') return tooLarge ? 'none' : 'pdf';
   if (OFFICE_MIME_TYPES.has(type)) return tooLarge ? 'none' : 'office';
+  const text = textKind(type);
+  if (text) return length > VIEWER_TEXT_MAX_BYTES ? 'none' : text;
   return 'none';
 }
 

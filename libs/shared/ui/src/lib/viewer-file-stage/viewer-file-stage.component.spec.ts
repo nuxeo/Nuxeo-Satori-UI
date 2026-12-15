@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NxsViewerStage, NxsViewerRotation } from '@nuxeo/satori-platform/components';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { viewerFileKind } from './viewer-file-kind';
+import { VIEWER_TEXT_MAX_BYTES, viewerFileKind } from './viewer-file-kind';
 import { type ViewerFileLayout, ViewerFileStageComponent } from './viewer-file-stage.component';
 import { VIEWER_PDF_MAX_CANVAS_PIXELS } from './viewer-pdf';
 import { ViewerPageThumbnailComponent } from './viewer-page-thumbnail.component';
@@ -745,6 +745,211 @@ describe('ViewerFileStageComponent', () => {
       await render(doc('video/webm'));
       expect(element.querySelector('video')).toBeNull();
       expect(fallback()).not.toBeNull();
+    });
+  });
+
+  describe('text', () => {
+    const textBlob = (text: string, type = 'text/plain') => of(new Blob([text], { type }));
+    const textOf = () => element.querySelector('.lib-viewer-file-stage__text');
+
+    it('shows plain text as written, escaped, in a block, not paged', async () => {
+      detail.fetchBlob.mockReturnValue(textBlob('Line one\n<b>not bold</b>'));
+      await render(doc('text/plain'));
+
+      expect(detail.fetchBlob).toHaveBeenCalledWith('doc-1');
+      const block = textOf();
+      expect(block?.tagName).toBe('PRE');
+      expect(block?.textContent).toBe('Line one\n<b>not bold</b>');
+      expect(block?.querySelector('b')).toBeNull();
+      expect(fallback()).toBeNull();
+      expect(created).toHaveLength(0);
+      expect(lastLayout()).toEqual({ state: 'ready', paged: false, pageCount: 1, pdf: null });
+    });
+
+    it('shows any other text/* type, and a .txt or .csv recorded with no type, as text', () => {
+      expect(viewerFileKind(doc('text/csv'))).toBe('text');
+      expect(viewerFileKind(doc('', {}, { name: 'notes.txt' }))).toBe('text');
+      expect(viewerFileKind(doc('application/octet-stream', {}, { name: 'rows.csv' }))).toBe(
+        'text',
+      );
+      // RTF is text/* but converts to PDF, as it did before.
+      expect(viewerFileKind(doc('text/rtf'))).toBe('office');
+    });
+
+    it('shows XML and JSON as written, in a block that keeps their lines', async () => {
+      detail.fetchBlob.mockReturnValue(textBlob('{"a": 1}', 'application/json'));
+      await render(doc('application/json'));
+      expect(textOf()?.textContent).toBe('{"a": 1}');
+      expect(textOf()?.classList).toContain('lib-viewer-file-stage__text--data');
+
+      expect(viewerFileKind(doc('text/xml'))).toBe('data');
+      expect(viewerFileKind(doc('application/xml'))).toBe('data');
+      expect(viewerFileKind(doc('application/atom+xml'))).toBe('data');
+      expect(viewerFileKind(doc('application/ld+json'))).toBe('data');
+      expect(viewerFileKind(doc('', {}, { name: 'config.json' }))).toBe('data');
+      expect(viewerFileKind(doc('', {}, { name: 'feed.xml' }))).toBe('data');
+    });
+
+    it('makes the text and Markdown sheets named tab stops, so a keyboard can scroll them', async () => {
+      detail.fetchBlob.mockReturnValue(textBlob('plain'));
+      await render(doc('text/plain'));
+      expect(textOf()?.getAttribute('tabindex')).toBe('0');
+      expect(textOf()?.getAttribute('role')).toBe('region');
+      expect(textOf()?.getAttribute('aria-label')).toBe(doc('text/plain').title);
+
+      detail.fetchBlob.mockReturnValue(textBlob('# Title'));
+      await render(doc('text/markdown'));
+      const sheet = element.querySelector('.lib-viewer-file-stage__markdown');
+      expect(sheet?.getAttribute('tabindex')).toBe('0');
+      expect(sheet?.getAttribute('role')).toBe('region');
+      expect(sheet?.getAttribute('aria-label')).toBe(doc('text/markdown').title);
+    });
+
+    it('keeps Left and Right in a sheet that scrolls sideways, and lets them out of one that does not', async () => {
+      detail.fetchBlob.mockReturnValue(textBlob('{"a": 1}', 'application/json'));
+      await render(doc('application/json'));
+      const sheet = textOf() as HTMLElement;
+      const reached: string[] = [];
+      element.addEventListener('keydown', (event) => reached.push(event.key));
+      const press = (key: string, init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        sheet.dispatchEvent(event);
+        return event;
+      };
+
+      // jsdom lays nothing out: the sheet's widths are what a long line would give it.
+      Object.defineProperty(sheet, 'scrollWidth', { configurable: true, value: 2400 });
+      Object.defineProperty(sheet, 'clientWidth', { configurable: true, value: 960 });
+      const left = press('ArrowLeft');
+      press('ArrowRight');
+      // The browser still scrolls the sheet: nothing is prevented.
+      expect(left.defaultPrevented).toBe(false);
+      // Up and Down, and an arrow with a modifier, are not the sheet's to keep.
+      press('ArrowDown');
+      press('ArrowRight', { altKey: true });
+      expect(reached).toEqual(['ArrowDown', 'ArrowRight']);
+
+      Object.defineProperty(sheet, 'scrollWidth', { configurable: true, value: 960 });
+      press('ArrowRight');
+      expect(reached).toEqual(['ArrowDown', 'ArrowRight', 'ArrowRight']);
+    });
+
+    it('renders Markdown as sanitised HTML, without its scripts or handlers', async () => {
+      detail.fetchBlob.mockReturnValue(
+        textBlob('# Title\n\n**bold** <script>alert(1)</script> <img src=x onerror=alert(1)>'),
+      );
+      await render(doc('text/markdown'));
+
+      const block = element.querySelector('.lib-viewer-file-stage__markdown');
+      expect(block?.querySelector('h1')?.textContent).toBe('Title');
+      expect(block?.querySelector('strong')?.textContent).toBe('bold');
+      expect(block?.querySelector('script, img, [onerror]')).toBeNull();
+      expect(lastLayout()).toMatchObject({ state: 'ready', paged: false });
+
+      expect(viewerFileKind(doc('text/x-web-markdown'))).toBe('markdown');
+      expect(viewerFileKind(doc('', {}, { name: 'README.md' }))).toBe('markdown');
+    });
+
+    it('shows HTML in a frame that runs no script, its markup sanitised', async () => {
+      detail.fetchBlob.mockReturnValue(
+        textBlob(
+          '<h1>Hello</h1><script>parent.alert(1)</script><p onclick="alert(1)">x</p>',
+          'text/html',
+        ),
+      );
+      await render(doc('text/html'));
+
+      const frame = element.querySelector<HTMLIFrameElement>('iframe.lib-viewer-file-stage__html');
+      expect(frame).not.toBeNull();
+      expect(frame!.hasAttribute('sandbox')).toBe(true);
+      expect(frame!.getAttribute('sandbox')).not.toContain('allow-scripts');
+      expect(frame!.getAttribute('title')).toBe('Quarterly report');
+      const srcdoc = frame!.getAttribute('srcdoc') ?? '';
+      expect(srcdoc).toContain('<h1>Hello</h1>');
+      expect(srcdoc).not.toContain('<script');
+      expect(srcdoc).not.toContain('onclick');
+      expect(frame!.hasAttribute('src')).toBe(false);
+      expect(lastLayout()).toMatchObject({ state: 'ready', paged: false });
+
+      expect(viewerFileKind(doc('', {}, { name: 'page.htm' }))).toBe('html');
+    });
+
+    it('falls back without a request for text over 5 MB, and for text that arrives over it', async () => {
+      await render(doc('text/plain', {}, { length: VIEWER_TEXT_MAX_BYTES + 1 }));
+      expect(detail.fetchBlob).not.toHaveBeenCalled();
+      expect(fallback()).not.toBeNull();
+
+      const big = new Blob(['x']);
+      Object.defineProperty(big, 'size', { value: VIEWER_TEXT_MAX_BYTES + 1 });
+      const text = vi.spyOn(big, 'text');
+      detail.fetchBlob.mockReturnValue(of(big));
+      await render(doc('text/html', {}, { length: 0 }));
+      expect(detail.fetchBlob).toHaveBeenCalled();
+      expect(text).not.toHaveBeenCalled();
+      expect(element.querySelector('iframe')).toBeNull();
+      expect(fallback()).not.toBeNull();
+    });
+
+    it('falls back when the text cannot be fetched', async () => {
+      detail.fetchBlob.mockReturnValue(serverError(403));
+      await render(doc('text/plain'));
+
+      expect(textOf()).toBeNull();
+      expect(fallback()).not.toBeNull();
+    });
+  });
+
+  describe('audio', () => {
+    it('plays an audio file in the browser player, not paged', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['a'], { type: 'audio/mpeg' })));
+      await render(doc('audio/mpeg'));
+
+      const audio = element.querySelector('audio');
+      expect(audio?.getAttribute('src')).toBe(created[0]);
+      expect(audio?.hasAttribute('controls')).toBe(true);
+      expect(audio?.getAttribute('aria-label')).toBe('Quarterly report');
+      expect(lastLayout()).toEqual({ state: 'ready', paged: false, pageCount: 1, pdf: null });
+    });
+
+    it('recognises .mp3 and .wav by extension, and plays one served with no type', async () => {
+      expect(viewerFileKind(doc('', {}, { name: 'take.mp3' }))).toBe('audio');
+      expect(viewerFileKind(doc('application/octet-stream', {}, { name: 'take.wav' }))).toBe(
+        'audio',
+      );
+      detail.fetchBlob.mockReturnValue(of(new Blob(['a'], { type: 'application/octet-stream' })));
+      await render(doc('', {}, { name: 'take.wav' }));
+      expect(element.querySelector('audio')).not.toBeNull();
+    });
+
+    it('falls back when the audio is served as something else, or cannot be decoded', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['<p>'], { type: 'text/html' })));
+      await render(doc('audio/mpeg'));
+      expect(element.querySelector('audio')).toBeNull();
+      expect(fallback()).not.toBeNull();
+      expect(created).toHaveLength(0);
+
+      detail.fetchBlob.mockReturnValue(of(new Blob(['a'], { type: 'audio/wav' })));
+      await render(doc('audio/wav'));
+      element.querySelector('audio')!.dispatchEvent(new Event('error'));
+      fixture.detectChanges();
+      expect(fallback()).not.toBeNull();
+      expect(revoked).toContain(created.at(-1));
+    });
+
+    it('revokes the audio’s object URL when the file changes', async () => {
+      detail.fetchBlob.mockReturnValue(of(new Blob(['a'], { type: 'audio/mpeg' })));
+      await render(doc('audio/mpeg'));
+      host.file.set(doc('application/zip', { uid: 'doc-2' }));
+      fixture.detectChanges();
+      await settle();
+
+      expect(created).toHaveLength(1);
+      expect(revoked).toEqual(created);
     });
   });
 
