@@ -327,6 +327,7 @@
                 (retryARenderClicked)="retryARender()"
                 [viewerDocUid]="doc()?.uid ?? ''"
                 [annotationsTab]="false"
+                [active]="activeTabId() === 'app.tabs.view'"
                 [preferARender]="preferARender()"
                 [showMainFileControls]="!!fileName() && canWriteDoc() && !isTrashed()"
                 [mainFileActionInProgress]="actionInProgress()"
@@ -368,6 +369,7 @@
             (retryARenderClicked)="retryARender()"
             [viewerDocUid]="doc()?.uid ?? ''"
             [annotationsTab]="true"
+            [active]="activeTabId() === 'app.tabs.annotations'"
             [showMainFileControls]="
               !isNoteDocument() && !!fileName() && canWriteDoc() && !isTrashed()
             "

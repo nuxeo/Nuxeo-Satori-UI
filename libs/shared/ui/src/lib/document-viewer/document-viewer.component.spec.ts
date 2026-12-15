@@ -64,6 +64,29 @@ describe('DocumentViewerComponent', () => {
     });
 
     it.each([false, true])(
+      'mounts no NEV frame while its tab is not the selected one, and one when it is (Annotations=%s)',
+      (annotations) => {
+        fixture.componentRef.setInput('annotationsTab', annotations);
+        fixture.componentRef.setInput('preferARender', !annotations);
+        fixture.componentRef.setInput(
+          'arenderUrl',
+          TestBed.inject(DomSanitizer).bypassSecurityTrustResourceUrl(
+            'https://nev.example/?documentId=doc-1',
+          ),
+        );
+        fixture.componentRef.setInput('active', false);
+        render();
+        expect(fixture.nativeElement.querySelector('.arender-frame')).toBeNull();
+        fixture.componentRef.setInput('active', true);
+        render();
+        expect(fixture.nativeElement.querySelectorAll('.arender-frame')).toHaveLength(1);
+        fixture.componentRef.setInput('active', false);
+        render();
+        expect(fixture.nativeElement.querySelector('.arender-frame')).toBeNull();
+      },
+    );
+
+    it.each([false, true])(
       'shows NEV without recovery UI when a URL is available (Annotations=%s)',
       (annotations) => {
         fixture.componentRef.setInput('annotationsTab', annotations);

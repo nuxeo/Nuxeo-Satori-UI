@@ -48,13 +48,17 @@
         }}</span>
       </div>
     } @else if (showARenderViewer()) {
-      @for (rid of [arenderReloadId()]; track rid) {
-        <iframe
-          [src]="arenderUrl()"
-          [title]="'shared-ui.document-viewer.annotations-frame' | translate: { name: fileName() }"
-          class="viewer-iframe arender-frame"
-          allow="fullscreen"
-        ></iframe>
+      @if (active()) {
+        @for (rid of [arenderReloadId()]; track rid) {
+          <iframe
+            [src]="arenderUrl()"
+            [title]="
+              'shared-ui.document-viewer.annotations-frame' | translate: { name: fileName() }
+            "
+            class="viewer-iframe arender-frame"
+            allow="fullscreen"
+          ></iframe>
+        }
       }
     } @else {
       @switch (contentType()) {
