@@ -211,7 +211,10 @@ export class ARenderService {
     if (!cfg) return of(false);
 
     return new Observable<boolean>((subscriber) => {
-      fetch(cfg.viewerOrigin, { mode: 'no-cors' })
+      const probeUrl = cfg.viewerOrigin.replace(/\/+$/, '') + '/arendergwt/arendergwt.nocache.js';
+      // NEV allows anonymous GET of its bootstrap. Its root and even HEAD of the
+      // bootstrap start OAuth, which races the document iframe's sign-in.
+      fetch(probeUrl, { mode: 'no-cors', credentials: 'omit', cache: 'no-store' })
         .then(() => {
           subscriber.next(true);
           subscriber.complete();

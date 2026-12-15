@@ -339,12 +339,13 @@ describe('ARenderService', () => {
   describe('isAvailable', () => {
     it('reports the viewer as reachable when the probe resolves', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
-      const service = setup(CONFIGURED);
+      const service = setup({ ...CONFIGURED, viewerOrigin: 'https://arender.example.com/viewer/' });
 
       await expect(firstValueFrom(service.isAvailable())).resolves.toBe(true);
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://arender.example.com', {
-        mode: 'no-cors',
-      });
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        'https://arender.example.com/viewer/arendergwt/arendergwt.nocache.js',
+        { mode: 'no-cors', credentials: 'omit', cache: 'no-store' },
+      );
     });
 
     it('reports the viewer as unreachable when the probe rejects', async () => {
