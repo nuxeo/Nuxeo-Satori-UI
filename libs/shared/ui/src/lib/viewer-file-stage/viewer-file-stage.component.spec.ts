@@ -960,6 +960,9 @@ describe('ViewerFileStageComponent', () => {
           '<p><img alt="beacon" src="https://tracker.example/open.png">' +
             '<img alt="inline" src="data:image/png;base64,AAAA">' +
             '<img alt="set" srcset="https://tracker.example/2x.png 2x">' +
+            // A list whose first candidate is local: the remote one after it is still a fetch.
+            '<img alt="mixed" src="data:image/png;base64,BBBB" ' +
+            'srcset="data:image/png;base64,BBBB 1x, https://tracker.example/mixed.png 2x">' +
             '<a href="https://elsewhere.example/">away</a> <a href="#top">top</a></p>' +
             '<div style="background: url(https://tracker.example/bg.png)">styled</div>' +
             '<style>p { background: url(https://tracker.example/sheet.png) }</style>' +
