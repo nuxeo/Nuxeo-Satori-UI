@@ -10,19 +10,27 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { TranslatePipe } from '@ngx-translate/core';
-import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
+import { Observable, catchError, from, map, of, startWith, switchMap } from 'rxjs';
 
 import {
   NxsEmptyStateComponent,
   NxsSpinnerComponent,
   type NxsViewerStage,
 } from '@nuxeo/satori-platform/components';
-import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  DocumentDetailService,
+  type NuxeoDocument,
+  renderNoteMarkdown,
+  renderTrustedHtml,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
 import {
   type ViewerFileKind,
+  type ViewerTextKind,
   VIEWER_PDF_MAX_BYTES,
+  VIEWER_TEXT_MAX_BYTES,
   viewerFileKind,
   viewerMainFile,
   viewerPictureXpath,
@@ -51,12 +59,20 @@ export interface ViewerFileLayout {
   readonly pdf: ViewerFilePdf | null;
 }
 
-/** What is on the stage. `picture` and `video` hold object URLs, `pages` an open PDF, this made. */
+/**
+ * What is on the stage. `picture`, `video` and `audio` hold object URLs, `pages` an open PDF, this
+ * made. `text` holds a text or data file's text as written; `markdown` the Markdown rendered and
+ * sanitised; `html` an HTML file's markup, for the sandboxed frame (Angular sanitises it there).
+ */
 type StageView =
   | { readonly kind: 'loading' }
   | { readonly kind: 'pages'; readonly pdf: ViewerPdf }
   | { readonly kind: 'picture'; readonly url: string }
   | { readonly kind: 'video'; readonly url: string }
+  | { readonly kind: 'audio'; readonly url: string }
+  | { readonly kind: 'text'; readonly format: 'text' | 'data'; readonly text: string }
+  | { readonly kind: 'markdown'; readonly html: SafeHtml }
+  | { readonly kind: 'html'; readonly markup: string }
   | { readonly kind: 'fallback' };
 
 const LOADING: StageView = { kind: 'loading' };
@@ -72,7 +88,9 @@ interface PageBox {
 
 /** Lets go of what a view holds: its object URL, or its PDF. */
 function release(view: StageView): void {
-  if (view.kind === 'picture' || view.kind === 'video') URL.revokeObjectURL(view.url);
+  if (view.kind === 'picture' || view.kind === 'video' || view.kind === 'audio') {
+    URL.revokeObjectURL(view.url);
+  }
   if (view.kind === 'pages') view.pdf.destroy();
 }
 
@@ -89,7 +107,19 @@ function release(view: StageView): void {
  * - **Picture**: its FullHD view (else Medium, else Small, else the file), at the stage's zoom and
  *   turned as its page 1. At 100% it fits the file area, no larger than its own size, as it showed
  *   before it could zoom. **Video**: its MP4 transcoding (else another, else the file), in the
- *   browser's player. Neither is paged.
+ *   browser's player. **Audio**: the file, in the browser's player. None is paged.
+ * - **Text** (plain text, CSV, XML, JSON): the file's text as written, in a block; XML and JSON
+ *   keep their lines and scroll sideways. **Markdown**: rendered, then sanitised by DOMPurify
+ *   (`renderTrustedHtml`). **HTML**: in an `iframe` given the markup as `srcdoc`, which Angular
+ *   sanitises, under `sandbox` with no permission at all: no script runs, no form submits, nothing
+ *   navigates the app, and the frame has an opaque origin, so its document cannot reach the app's
+ *   DOM, storage or cookies from script. That does not make its requests credentialless: an image
+ *   or media URL the sanitised markup still names is fetched by the browser, with whatever cookies
+ *   that URL's site allows. The document page used `allow-same-origin`;
+ *   static HTML shows the same without it. Known limit: once focus is in the frame, Escape and
+ *   the arrows go to its document and never reach the viewer (WebKit runs no listener in a frame
+ *   without script, even the app's). Close preview, or Tab out of the frame, closes it. Text over 5 MB is not read. None is paged or zoomable,
+ *   so the viewer shows no controls bar for them.
  * - **Anything else**, and any of those that cannot be shown (no file, a type it does not
  *   preview, a file over 100 MB, a request that fails, a conversion that fails, a password-
  *   protected or damaged PDF, an image or video the browser cannot decode), shows "No preview for
@@ -115,11 +145,15 @@ function release(view: StageView): void {
   host: {
     class: 'lib-viewer-file-stage',
     '[class.lib-viewer-file-stage--picture]': "view().kind === 'picture'",
+    // Text, Markdown, HTML and audio are sized from the column's width, so the host spans it.
+    '[class.lib-viewer-file-stage--wide]':
+      "view().kind === 'text' || view().kind === 'markdown' || view().kind === 'html' || view().kind === 'audio'",
   },
 })
 export class ViewerFileStageComponent {
   private readonly detail = inject(DocumentDetailService);
   private readonly assetsUrl = inject(VIEWER_PDF_ASSETS_URL);
+  private readonly sanitizer = inject(DomSanitizer);
 
   /** The file on screen. Its `file:content`, and `picture:views` or `vid:transcodedVideos`, decide how it shows. */
   readonly document = input.required<NuxeoDocument>();
@@ -180,6 +214,27 @@ export class ViewerFileStageComponent {
     return { width: `${width}px`, ratio: width / height, sideways };
   });
 
+  /**
+   * The audio file's object URL, as a plain string. `audio[src]` is `SecurityContext.NONE`, so the
+   * sanitizer audit needs a binding whose type it can resolve: a narrowed union member is not one.
+   */
+  protected readonly audioUrl = computed<string>(() => {
+    const view = this.view();
+    return view.kind === 'audio' ? view.url : '';
+  });
+
+  /**
+   * Left and Right in a sheet wider than it is (a long XML or JSON line) scroll the sheet: they stop
+   * here, before the viewer reads them as Previous and Next file. The viewer only checks its own
+   * canvas, which a sheet's overflow does not widen. Nothing is prevented, so the browser scrolls.
+   */
+  protected keepSidewaysArrows(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const sheet = event.currentTarget as HTMLElement;
+    if (sheet.scrollWidth > sheet.clientWidth) event.stopPropagation();
+  }
+
   constructor() {
     toObservable(this.document)
       .pipe(
@@ -238,10 +293,46 @@ export class ViewerFileStageComponent {
         ).pipe(map((blob) => media(blob, 'video')));
         break;
       }
+      case 'audio':
+        request = this.detail.fetchBlob(doc.uid).pipe(map((blob) => media(blob, 'audio')));
+        break;
+      case 'text':
+      case 'data':
+      case 'markdown':
+      case 'html':
+        request = this.detail
+          .fetchBlob(doc.uid)
+          .pipe(switchMap((blob) => this.readText(blob, kind)));
+        break;
       default:
         return of(FALLBACK);
     }
     return request.pipe(catchError(() => of(FALLBACK)));
+  }
+
+  /**
+   * Reads a text file and shapes it for its kind. The size the document declares is checked before
+   * the fetch; one that declares none is checked here, before its bytes are decoded.
+   */
+  private readText(blob: Blob, kind: ViewerTextKind): Observable<StageView> {
+    if (blob.size > VIEWER_TEXT_MAX_BYTES) return of(FALLBACK);
+    return from(blob.text()).pipe(
+      map((text): StageView => {
+        switch (kind) {
+          case 'markdown':
+            return {
+              kind: 'markdown',
+              html: renderTrustedHtml(this.sanitizer, renderNoteMarkdown(text), {
+                ADD_ATTR: ['target'],
+              }),
+            };
+          case 'html':
+            return { kind: 'html', markup: text };
+          default:
+            return { kind: 'text', format: kind, text };
+        }
+      }),
+    );
   }
 
   /**
@@ -292,13 +383,13 @@ function layoutOf(view: StageView): ViewerFileLayout {
 }
 
 /**
- * A picture or video, shown only when the server served that kind of file, or served it with no
- * type: the `img` and the player decode by the bytes, and a file already known as a picture or
- * video (by its recorded type or its extension) may come back untyped. A file recorded as a
- * picture and served as a different explicit type is not one to show. Bytes that do not decode
- * end in `failed()`.
+ * A picture, video or audio file, shown only when the server served that kind of file, or served
+ * it with no type: the `img` and the players decode by the bytes, and a file already known as one
+ * (by its recorded type or its extension) may come back untyped. A file recorded as a picture and
+ * served as a different explicit type is not one to show. Bytes that do not decode end in
+ * `failed()`.
  */
-function media(blob: Blob, kind: 'picture' | 'video'): StageView {
+function media(blob: Blob, kind: 'picture' | 'video' | 'audio'): StageView {
   if (!viewerServedAs(blob.type, kind)) return FALLBACK;
   return { kind, url: URL.createObjectURL(blob) };
 }

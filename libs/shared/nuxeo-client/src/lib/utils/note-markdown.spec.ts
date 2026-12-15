@@ -47,4 +47,42 @@ describe('note-markdown', () => {
     expect(html).toContain('[x](javascript:alert(1))');
     expect(html).not.toContain('href="javascript:');
   });
+
+  // The full-screen viewer renders Markdown files up to 5 MB on the main thread. Each pattern must
+  // be linear: one that rescans the rest of the line from every `[` takes minutes on such a file.
+  for (const [name, input] of [
+    ['opening brackets', '['.repeat(200_000)],
+    ['unclosed links', '[a]('.repeat(100_000)],
+    ['links without a target', '[a] '.repeat(100_000)],
+  ] as const) {
+    it(`renderNoteMarkdown stays linear on ${name}`, () => {
+      const started = performance.now();
+      renderNoteMarkdown(input);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+  }
+
+  it('renderNoteMarkdown links a target written with spaces around it, as it did', () => {
+    const html = renderNoteMarkdown('[manual]( https://example.com/manual )');
+    expect(html).toContain(
+      '<a href="https://example.com/manual" target="_blank" rel="noopener noreferrer">manual</a>',
+    );
+  });
+
+  it('renderNoteMarkdown stays linear on links padded with spaces', () => {
+    const started = performance.now();
+    renderNoteMarkdown('[a]( '.repeat(100_000));
+    renderNoteMarkdown(`[a](${' '.repeat(400_000)}`);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('renderNoteMarkdown still links several links on one line', () => {
+    const html = renderNoteMarkdown('[one](https://a.test/x) and [two](https://b.test/y?q=1)');
+    expect(html).toContain(
+      '<a href="https://a.test/x" target="_blank" rel="noopener noreferrer">one</a>',
+    );
+    expect(html).toContain(
+      '<a href="https://b.test/y?q=1" target="_blank" rel="noopener noreferrer">two</a>',
+    );
+  });
 });

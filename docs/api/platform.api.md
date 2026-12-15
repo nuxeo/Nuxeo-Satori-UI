@@ -7445,6 +7445,8 @@ class ViewerFileStageComponent {
     ratio: number;
     sideways: boolean;
     } | null>;
+    protected readonly audioUrl: import("@angular/core").Signal<string>;
+    protected keepSidewaysArrows(event: KeyboardEvent): void;
     constructor();
     protected failed(): void;
     protected measured(event: Event): void;
