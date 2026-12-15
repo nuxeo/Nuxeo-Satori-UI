@@ -213,6 +213,8 @@ docker logs dsb-service 2>&1 | grep -i "error\|forbidden"
 
 ### "Annotations are not available for this document"
 
+This is also what the Annotations tab shows when ARender is **not configured** (no `integrations.arender.viewerOrigin`, the default). Nothing was attempted, so there is no error and no **Try again**. When a viewer _is_ configured but cannot be reached, the tab instead says "We couldn't open the enhanced viewer" and offers **Try again** and **Open standard preview**.
+
 The Angular app couldn't construct a blob URL for this document type. ARender annotations are only available for documents with a `file:content` blob (PDFs, Office files, images, etc.). Note-type documents don't have blobs and won't show the ARender viewer.
 
 ### Platform mismatch warnings (arm64 / amd64)

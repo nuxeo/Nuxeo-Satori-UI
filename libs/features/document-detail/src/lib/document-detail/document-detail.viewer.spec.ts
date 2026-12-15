@@ -16,6 +16,7 @@ import { vi } from 'vitest';
 
 import {
   ARenderService,
+  ARENDER_CONFIG,
   BrowseService,
   CURRENT_USERNAME,
   DirectoryService,
@@ -779,6 +780,34 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
   });
 
   describe('ARender previewer', () => {
+    // NXSAT-886: an unconfigured deployment must not be told it had a connection failure.
+    describe('arenderConfigured', () => {
+      it('is false when the manifest supplies no viewerOrigin (the default)', async () => {
+        await build();
+        expect(component.arenderConfigured()).toBe(false);
+      });
+
+      it.each([
+        ['a blank viewerOrigin', { viewerOrigin: '   ', nuxeoInternalUrl: '' }],
+        [
+          'an origin that is not navigable',
+          { viewerOrigin: 'javascript:alert(1)', nuxeoInternalUrl: '' },
+        ],
+      ])('is false for %s', async (_label, cfg) => {
+        TestBed.overrideProvider(ARENDER_CONFIG, { useValue: cfg });
+        await build();
+        expect(component.arenderConfigured()).toBe(false);
+      });
+
+      it('is true when a viewerOrigin is configured', async () => {
+        TestBed.overrideProvider(ARENDER_CONFIG, {
+          useValue: { viewerOrigin: 'https://nev.example', nuxeoInternalUrl: '' },
+        });
+        await build();
+        expect(component.arenderConfigured()).toBe(true);
+      });
+    });
+
     it('retries a failed connection and obtains a fresh document URL', async () => {
       mockARender.isAvailable.mockReturnValue(of(false));
       await build(

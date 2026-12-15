@@ -863,6 +863,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "shared-ui.document-compare-dialog.unified-view": "Unified view",
   "shared-ui.document-compare-dialog.view-all-data": "View all data",
   "shared-ui.document-viewer.additional-formats": "Additional Formats",
+  "shared-ui.document-viewer.annotations-are-not-available-for-this": "Annotations are not available for this document.",
   "shared-ui.document-viewer.annotations-frame": "Annotations for {{ name }}",
   "shared-ui.document-viewer.audio-codec": "Audio Codec",
   "shared-ui.document-viewer.bit-depth-per-channel": "Bit Depth per Channel",

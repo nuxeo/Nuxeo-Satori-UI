@@ -65,8 +65,10 @@ import {
   CURRENT_USERNAME,
   avatarColor,
   ARenderService,
+  ARENDER_CONFIG,
   NUXEO_API_ORIGIN,
   navigableUrlOrNull,
+  isNavigableBaseUrl,
   insecureAllowedForHost,
   originOf,
   TagService,
@@ -336,6 +338,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly workflowService = inject(WorkflowService);
   private readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly arenderService = inject(ARenderService);
+  private readonly arenderConfig = inject(ARENDER_CONFIG);
   private readonly sanitizer = inject(DomSanitizer);
   /** `''` when the dev proxy is in use, in which case preview URLs arrive same-origin. */
   private readonly nuxeoApiOrigin = inject(NUXEO_API_ORIGIN);
@@ -537,6 +540,18 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   readonly exifData = signal<ExifData | null>(null);
   readonly iptcData = signal<IptcData | null>(null);
   readonly videoInfo = signal<VideoInfo | null>(null);
+  /**
+   * Whether this deployment has an enhanced viewer at all. Not having one is a state, not a
+   * failure: the viewer then says annotations are not available instead of offering Try again for
+   * a connection nobody attempted (NXSAT-886). It applies the same test `ARenderService` applies
+   * before it will probe or frame anything — a navigable `viewerOrigin`, https unless the host is
+   * itself insecure — so "not configured" here and "answers `false` without probing" there cannot
+   * disagree. `ARenderService` is not asked because a public `isConfigured()` would widen the
+   * platform API for a question the exported token and URL policy already answer.
+   */
+  readonly arenderConfigured = computed(() =>
+    isNavigableBaseUrl(this.arenderConfig?.viewerOrigin, insecureAllowedForHost(isDevMode())),
+  );
   readonly arenderUrl = signal<SafeResourceUrl | null>(null);
   readonly arenderLoading = signal(false);
   private arenderRequestId = 0;

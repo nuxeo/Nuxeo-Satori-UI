@@ -52,6 +52,7 @@ import {
 } from '@nuxeo/satori-platform/extensions';
 import {
   ARenderService,
+  ARENDER_CONFIG,
   BrowseService,
   CURRENT_USERNAME,
   DirectoryService,
@@ -344,6 +345,12 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
               nev.error ? throwError(() => new Error('preview failed')) : of(nev.url),
             ),
           },
+        },
+        // The mocked service answers regardless, but the template now asks whether a viewer is
+        // configured at all (NXSAT-886); without this these specs would render the unconfigured state.
+        {
+          provide: ARENDER_CONFIG,
+          useValue: { viewerOrigin: 'https://nev.example.test', nuxeoInternalUrl: '' },
         },
         { provide: TagService, useValue: { searchTags: vi.fn(() => of([])) } },
         {

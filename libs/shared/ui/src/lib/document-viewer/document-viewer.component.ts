@@ -210,10 +210,19 @@ export class DocumentViewerComponent {
   /** Prefer NEV in the View tab, falling back to built-in content when no URL is available. */
   readonly preferARender = input(false);
   readonly arenderLoading = input(false);
+  /**
+   * Whether an enhanced viewer is configured for this deployment at all. When false nothing was
+   * attempted, so there is no failure to recover from: the recovery bar and its Try again are not
+   * offered, and the Annotations tab says annotations are not available. Defaults to true so a
+   * consumer that does not know keeps today's recovery behaviour.
+   */
+  readonly arenderConfigured = input(true);
   readonly retryARenderClicked = output<void>();
   // A manual fallback belongs to this document, not the next one opened in the same component.
   readonly standardPreview = linkedSignal({ source: this.viewerDocUid, computation: () => false });
-  readonly enhancedViewerRequested = computed(() => this.annotationsTab() || this.preferARender());
+  readonly enhancedViewerRequested = computed(
+    () => (this.annotationsTab() || this.preferARender()) && this.arenderConfigured(),
+  );
 
   retryARender(): void {
     if (this.arenderLoading()) return;

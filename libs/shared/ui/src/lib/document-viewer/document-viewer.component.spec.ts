@@ -63,6 +63,35 @@ describe('DocumentViewerComponent', () => {
       expect(component.standardPreview()).toBe(false);
     });
 
+    // NXSAT-886: no `integrations.arender.viewerOrigin` is a state, not a failure. Nothing was
+    // attempted, so "We couldn't open the enhanced viewer" is wrong and Try again cannot help.
+    describe('when the enhanced viewer is not configured', () => {
+      beforeEach(() => {
+        fixture.componentRef.setInput('arenderConfigured', false);
+      });
+
+      it('says annotations are not available, without a failure message or recovery actions', () => {
+        render();
+        const placeholder: HTMLElement = fixture.nativeElement.querySelector('.viewer-placeholder');
+        expect(placeholder.textContent).toContain(
+          'Annotations are not available for this document.',
+        );
+        expect(placeholder.textContent).not.toContain('couldn’t open the enhanced viewer');
+        expect(placeholder.textContent).not.toContain('use the standard preview');
+        expect(fixture.nativeElement.querySelector('.viewer-recovery')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.retry-enhanced-viewer')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.open-standard-preview')).toBeNull();
+      });
+
+      it('shows no recovery bar in the View tab either, and keeps the built-in preview', () => {
+        fixture.componentRef.setInput('annotationsTab', false);
+        fixture.componentRef.setInput('preferARender', true);
+        render();
+        expect(fixture.nativeElement.querySelector('.viewer-recovery')).toBeNull();
+        expect(fixture.nativeElement.querySelector('iframe')?.getAttribute('src')).toBe('blob:pdf');
+      });
+    });
+
     it.each([false, true])(
       'shows NEV without recovery UI when a URL is available (Annotations=%s)',
       (annotations) => {
