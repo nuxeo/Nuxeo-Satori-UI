@@ -523,6 +523,16 @@ describe('DocumentDetailComponent — load chain', () => {
       expect(mockDetailService.fetchBlob).toHaveBeenCalledWith('doc-1');
     });
 
+    it.each(['application/xml', 'text/xml'])(
+      'loads %s text into noteContent so the xml viewer is not blank (NXSAT-910)',
+      async (mime) => {
+        const xml = '<root><item id="1">hello</item></root>';
+        mockDetailService.fetchBlob.mockReturnValue(of(new Blob([xml], { type: mime })));
+        await build(doc({ properties: { 'file:content': fileContent(mime, 'a.xml') } }));
+        await vi.waitFor(() => expect(component.noteContent()).toBe(xml));
+      },
+    );
+
     it('fetches the main blob for a Picture with no file:content', async () => {
       await build(doc({ type: 'Picture', properties: {} }));
       expect(mockDetailService.fetchBlob).toHaveBeenCalled();

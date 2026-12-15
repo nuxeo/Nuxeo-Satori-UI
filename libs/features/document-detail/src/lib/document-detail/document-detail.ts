@@ -1578,7 +1578,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (mime.startsWith('text/') || mime === 'application/json') {
+    // `application/xml` is text the viewer's 'xml' case prints from `noteContent`, so it must be fetched
+    // here too; otherwise `noteContent` stays null and the View panel is blank (NXSAT-910).
+    if (mime.startsWith('text/') || mime === 'application/json' || mime === 'application/xml') {
       this.detailService
         .fetchBlob(doc.uid)
         .pipe(takeUntilDestroyed(this.destroyRef))
