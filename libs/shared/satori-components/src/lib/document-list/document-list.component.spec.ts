@@ -237,6 +237,25 @@ describe('NxsDocumentListComponent', () => {
           expect(host.selected()).toEqual([]);
         });
 
+        it('says it is selecting while Select all items is still reading, then says what was selected', async () => {
+          const answer = new Subject<readonly string[]>();
+          host.selectAllItems.set(() => answer);
+          await render();
+          pageCheckbox().click();
+          await render();
+          menuItem(1).click();
+          await render();
+
+          expect(TestBed.inject(SelectionMessageService).message()).toBe('Selecting all items…');
+
+          answer.next(everyId);
+          await render();
+
+          expect(TestBed.inject(SelectionMessageService).message()).toBe(
+            'All 124 items selected across 3 pages.',
+          );
+        });
+
         it('does not check a row again that was unchecked while Select all items was loading', async () => {
           const answer = new Subject<readonly string[]>();
           host.selectAllItems.set(() => answer);
@@ -260,6 +279,17 @@ describe('NxsDocumentListComponent', () => {
         it('labels the header checkbox for the page, and offers the Selection scope menu', () => {
           expect(pageCheckbox().getAttribute('aria-label')).toBe('Select this page');
           expect(scopeButton()?.getAttribute('aria-label')).toBe('Selection scope');
+        });
+
+        it('draws the button as Satori’s dropdown triangle, which points up while the menu is open', async () => {
+          const icon = scopeButton()?.querySelector('mat-icon');
+          expect(icon?.getAttribute('data-mat-icon-name')).toBe('arrow_submenu_down');
+          expect(scopeButton()?.getAttribute('aria-expanded')).toBe('false');
+
+          scopeButton()?.click();
+          await render();
+
+          expect(scopeButton()?.getAttribute('aria-expanded')).toBe('true');
         });
 
         it('names the header checkbox for what pressing it does: clear, once anything is selected', async () => {

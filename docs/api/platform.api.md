@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-250 exported symbol(s).
+251 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -1360,6 +1360,13 @@ class NxsDocumentListComponent {
     protected readonly hasScopeMenu: import("@angular/core").Signal<boolean>;
     protected readonly selectedCount: import("@angular/core").Signal<number>;
     protected readonly selectionMessage: import("@angular/core").Signal<{
+    key: string;
+    params: {
+    count?: undefined;
+    pages?: undefined;
+    page?: undefined;
+    };
+    } | {
     key: string;
     params: {
     count: number;
@@ -3512,6 +3519,19 @@ interface NxsToolbarAction {
     readonly group?: string;
     readonly pressed?: boolean;
     readonly destructive?: boolean;
+    }
+}
+class NxsTooltipEdgeDirective {
+    readonly matTooltipPosition: import("@angular/core").InputSignal<"above" | "after" | "before" | "below" | "left" | "right" | undefined>;
+    protected place(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsTooltipEdgeDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTooltipEdgeDirective, "[matTooltip][nxsTooltipEdge]", never, {
+    "matTooltipPosition": {
+    "alias": "matTooltipPosition";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
     }
 }
 type NxsTranslateFn = (key: string, params: Readonly<Record<string, string>>) => string;

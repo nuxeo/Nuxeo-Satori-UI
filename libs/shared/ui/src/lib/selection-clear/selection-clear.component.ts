@@ -49,5 +49,13 @@ export class SelectionClearComponent {
    */
   readonly message = input('');
 
-  protected readonly shown = computed(() => this.message() || this.published.message() || '');
+  /**
+   * What is said beside the button. A summary of the selection, given or published, is said only
+   * while something is selected, so it never outlives Clear. What the list publishes with nothing
+   * selected is that it is still reading ("Selecting all items…"), which is said on its own.
+   */
+  protected readonly shown = computed(() => {
+    const published = this.published.message() || '';
+    return this.selection.selectedCount() > 0 ? this.message() || published : published;
+  });
 }
