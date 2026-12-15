@@ -22,6 +22,28 @@ const PRINT_ZOOM = 150 / 72 / VIEWER_PDF_CSS_SCALE;
  */
 export const VIEWER_PRINT_CLEANUP_MS = 60_000;
 
+/**
+ * The most pages a PDF can have to be printed from the viewer. Every page is drawn, encoded and
+ * decoded before `print()`, since the browser prints the page as it is then, so a longer one
+ * would hold more than a tab can: Print is not offered for it (Download is).
+ */
+export const VIEWER_PRINT_MAX_PAGES = 200;
+
+/**
+ * The most pixels a print draws across all its pages: about 75 Letter pages at 150 dpi. A longer
+ * PDF is printed at the resolution that keeps it under, so its memory is bounded as well as its
+ * page count.
+ */
+export const VIEWER_PRINT_MAX_PIXELS = 160_000_000;
+
+/** The zoom a PDF's pages are printed at: 150 dpi, lowered so all of them fit the pixel budget. */
+export function viewerPrintZoom(sizes: readonly { width: number; height: number }[]): number {
+  const pixels = sizes.reduce((sum, size) => sum + size.width * size.height, 0) * PRINT_ZOOM ** 2;
+  return pixels > VIEWER_PRINT_MAX_PIXELS
+    ? PRINT_ZOOM * Math.sqrt(VIEWER_PRINT_MAX_PIXELS / pixels)
+    : PRINT_ZOOM;
+}
+
 /** The class of the element holding the print sheets, the only thing a print shows. */
 export const VIEWER_PRINT_CLASS = 'lib-viewer-print';
 
@@ -39,7 +61,10 @@ export function viewerCanPrint(
 ): boolean {
   if (!doc || !layout || layout.state !== 'ready') return false;
   const kind = viewerFileKind(doc);
-  if (kind === 'pdf' || kind === 'office') return viewerPdfOf(layout.pdf) !== null;
+  if (kind === 'pdf' || kind === 'office') {
+    const pdf = viewerPdfOf(layout.pdf);
+    return pdf !== null && pdf.pageCount <= VIEWER_PRINT_MAX_PAGES;
+  }
   return kind === 'picture';
 }
 
@@ -323,10 +348,11 @@ export class ViewerPrint {
 
   private async preparePdf(job: ViewerPrintJob, pdf: ViewerPdf): Promise<void> {
     const urls: string[] = [];
+    const zoom = viewerPrintZoom(pdf.sizes);
     for (let page = 1; page <= pdf.pageCount; page += 1) {
       if (job.abandoned()) return;
       // Cancelling the print cancels the page being drawn, and nothing drawn after it is encoded.
-      const drawing = pdf.draw(page, PRINT_ZOOM, 0, 1, 'print');
+      const drawing = pdf.draw(page, zoom, 0, 1, 'print');
       const forget = job.onDispose(() => drawing.cancel());
       const canvas = await drawing.done;
       forget();

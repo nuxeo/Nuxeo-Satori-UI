@@ -9,9 +9,12 @@ import type { ViewerFileLayout } from './viewer-file-stage.component';
 import { ViewerPdf } from './viewer-pdf';
 import {
   VIEWER_PRINT_CLASS,
+  VIEWER_PRINT_MAX_PAGES,
+  VIEWER_PRINT_MAX_PIXELS,
   VIEWER_PRINT_CLEANUP_MS,
   ViewerPrint,
   viewerCanPrint,
+  viewerPrintZoom,
 } from './viewer-print';
 
 function doc(overrides: Partial<NuxeoDocument> = {}): NuxeoDocument {
@@ -348,6 +351,24 @@ describe('ViewerPrint', () => {
     expect(draw).toHaveBeenCalledTimes(1);
     expect(window.print).not.toHaveBeenCalled();
     expect(sheetsLeft()).toBe(0);
+  });
+
+  it('prints a long PDF at the resolution that keeps all its pages within the pixel budget', async () => {
+    // 100 Letter pages at 150 dpi are 1275 × 1650 px each, 210 megapixels in all.
+    const { pdf, draw } = openedPdf(100);
+    await firstValueFrom(printer.print(doc(), pdfLayout(pdf)));
+    const zoom = draw.mock.calls[0][1];
+    for (const call of draw.mock.calls) expect(call[1]).toBe(zoom);
+    const pixels = 100 * 816 * 1056 * zoom ** 2;
+    expect(pixels).toBeLessThanOrEqual(VIEWER_PRINT_MAX_PIXELS + 1);
+    expect(pixels).toBeGreaterThan(VIEWER_PRINT_MAX_PIXELS * 0.999);
+    expect(viewerPrintZoom(openedPdf(3).pdf.sizes)).toBeCloseTo(150 / 96, 9);
+  });
+
+  it('does not offer Print for a PDF longer than it can hold', () => {
+    const file = doc();
+    expect(viewerCanPrint(file, pdfLayout(openedPdf(VIEWER_PRINT_MAX_PAGES).pdf))).toBe(true);
+    expect(viewerCanPrint(file, pdfLayout(openedPdf(VIEWER_PRINT_MAX_PAGES + 1).pdf))).toBe(false);
   });
 
   it('says what is printable: a PDF or Office file with its pages open, a shown picture', () => {

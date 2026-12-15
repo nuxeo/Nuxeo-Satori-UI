@@ -1683,7 +1683,6 @@ export class CollectionDetailComponent {
       });
   }
 
-  /** Export on the ticked files: the one file's own dialog, or the several as a set. */
   /** Export of one file: Thumbnail and PDF are renditions of a file, not of a folder. */
   private exportMember(doc: NuxeoDocument): void {
     this.exports.open(
@@ -1695,6 +1694,7 @@ export class CollectionDetailComponent {
     );
   }
 
+  /** Export on the ticked files: the one file's own dialog, or the several as a set. */
   private exportSelected(): void {
     const targets = this.selection
       .targets()

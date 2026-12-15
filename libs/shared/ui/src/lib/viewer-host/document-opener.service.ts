@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
 import { catchError, filter, forkJoin, of } from 'rxjs';
@@ -68,6 +68,7 @@ export class DocumentOpener {
   private readonly router = inject(Router);
   private readonly detail = inject(DocumentDetailService);
   private readonly launcher = inject(NxsViewerLauncher, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
   /**
    * Counts `open()` calls and navigations, so a read for an earlier one knows it was overtaken,
    * whether by another document or by another page.
@@ -92,14 +93,17 @@ export class DocumentOpener {
     const current = () => ticket === this.opening && openings === this.viewerOpenings();
     if (!doc.uid) return;
     if (needsReading(doc)) {
-      this.detail.getFullDocument(doc.uid).subscribe({
-        next: (full) => {
-          if (current()) this.open(full, options);
-        },
-        error: () => {
-          if (current()) navigate(`/doc/${doc.uid}`);
-        },
-      });
+      this.detail
+        .getFullDocument(doc.uid)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (full) => {
+            if (current()) this.open(full, options);
+          },
+          error: () => {
+            if (current()) navigate(`/doc/${doc.uid}`);
+          },
+        });
       return;
     }
     const page = documentPageUrl(doc);
@@ -123,15 +127,17 @@ export class DocumentOpener {
       unplaced.map((entry) =>
         this.detail.getFullDocument(entry.uid).pipe(catchError(() => of(entry))),
       ),
-    ).subscribe((read) => {
-      if (!current()) return;
-      const byUid = new Map<string, OpenableDocument>(read.map((entry) => [entry.uid, entry]));
-      this.launch(
-        doc,
-        among.map((entry) => byUid.get(entry.uid) ?? entry),
-        options,
-      );
-    });
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((read) => {
+        if (!current()) return;
+        const byUid = new Map<string, OpenableDocument>(read.map((entry) => [entry.uid, entry]));
+        this.launch(
+          doc,
+          among.map((entry) => byUid.get(entry.uid) ?? entry),
+          options,
+        );
+      });
   }
 
   /** How many times the viewer has been opened; a close does not take one back. */
