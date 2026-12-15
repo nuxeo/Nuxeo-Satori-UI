@@ -398,6 +398,14 @@ export class AuthService {
     });
   }
 
+  private requestBrowserSessionPage(): Observable<string> {
+    return this.http.get(this.apiUrl('/nuxeo/login.jsp'), {
+      responseType: 'text',
+      withCredentials: true,
+      context: new HttpContext().set(NUXEO_COOKIE_SESSION_ONLY, true),
+    });
+  }
+
   /**
    * After password login or hydration, establish a same-origin Nuxeo browser session
    * (JSESSIONID) so embedded note `<img src="/nuxeo/nxfile/...">` loads without headers.
@@ -409,26 +417,20 @@ export class AuthService {
     }
     // BASIC_AUTH is stateless on standard Nuxeo deployments. It only caches the principal
     // when a session already exists. The login page creates that session without credentials.
-    return this.http
-      .get(this.apiUrl('/nuxeo/login.jsp'), {
-        responseType: 'text',
-        withCredentials: true,
-        context: new HttpContext().set(NUXEO_COOKIE_SESSION_ONLY, true),
-      })
-      .pipe(
-        switchMap(() =>
-          this.state() !== session
-            ? of(undefined)
-            : this.http.get(this.apiUrl('/nuxeo/api/v1/me'), {
-                headers: { Accept: 'application/json' },
-                withCredentials: true,
-                context: new HttpContext().set(NUXEO_ESTABLISH_BROWSER_SESSION, true),
-              }),
-        ),
-        timeout(10000),
-        map(() => undefined),
-        catchError(() => of(undefined)),
-      );
+    return this.requestBrowserSessionPage().pipe(
+      switchMap(() =>
+        this.state() !== session
+          ? of(undefined)
+          : this.http.get(this.apiUrl('/nuxeo/api/v1/me'), {
+              headers: { Accept: 'application/json' },
+              withCredentials: true,
+              context: new HttpContext().set(NUXEO_ESTABLISH_BROWSER_SESSION, true),
+            }),
+      ),
+      timeout(10000),
+      map(() => undefined),
+      catchError(() => of(undefined)),
+    );
   }
 
   /** Verify the same user's cookie session before an iframe starts its OAuth flow. */
@@ -466,16 +468,10 @@ export class AuthService {
             // omits Authorization. A successful /me response then does not prove that a
             // JSESSIONID exists. Materialize it before authenticating the same user again,
             // so the viewer's OAuth navigation can use the resulting browser session.
-            return this.http
-              .get(this.apiUrl('/nuxeo/login.jsp'), {
-                responseType: 'text',
-                withCredentials: true,
-                context: new HttpContext().set(NUXEO_COOKIE_SESSION_ONLY, true),
-              })
-              .pipe(
-                switchMap(() => (this.state() === session ? readCookieUser() : of(null))),
-                map(matchesSession),
-              );
+            return this.requestBrowserSessionPage().pipe(
+              switchMap(() => (this.state() === session ? readCookieUser() : of(null))),
+              map(matchesSession),
+            );
           }
           // Do not overwrite another user's cookie, repair SSO with invented credentials, or
           // continue an old request after sign-out/account switching.

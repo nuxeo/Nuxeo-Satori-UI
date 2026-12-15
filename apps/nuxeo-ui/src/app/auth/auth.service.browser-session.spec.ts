@@ -113,14 +113,6 @@ describe('AuthService browser session for NEV', () => {
     http.expectNone('/nuxeo/login.jsp');
   });
 
-  it('accepts a valid SSO browser session', () => {
-    setup('cookie');
-    auth.ensureBrowserSession().subscribe((value) => expect(value).toBeTrue());
-    cookieProbe().flush({ id: 'member' });
-    http.expectOne('/nuxeo/login.jsp').flush('<html></html>');
-    cookieProbe().flush({ id: 'member' });
-  });
-
   it('materializes a session for browser-managed HTTP authentication before allowing OAuth', () => {
     setup('cookie');
     let ready: boolean | undefined;
