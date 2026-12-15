@@ -361,6 +361,53 @@ describe('DocumentDetailComponent — tab surfaces', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
+  describe('Annotations tab visibility (NXSAT-885)', () => {
+    const tabIds = (): string[] => component.detailTabs().map((t) => t.id);
+
+    it('hides Annotations for a Note, which has no main file', async () => {
+      await build(
+        doc({
+          type: 'Note',
+          properties: { 'note:note': '<p>hi</p>', 'note:mime_type': 'text/html' },
+        }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.hasMainFile()).toBe(false);
+      expect(tabIds()).not.toContain('app.tabs.annotations');
+      expect(tabIds()).toContain('app.tabs.permissions');
+    });
+
+    it('hides Annotations for a File with no blob', async () => {
+      await build(doc({ properties: { 'file:content': null } }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(tabIds()).not.toContain('app.tabs.annotations');
+    });
+
+    it('shows Annotations for a document with a main file', async () => {
+      await build(
+        doc({
+          properties: {
+            'file:content': {
+              name: 'a.pdf',
+              digest: 'abc',
+              length: 10,
+              'mime-type': 'application/pdf',
+            },
+          },
+        }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.hasMainFile()).toBe(true);
+      expect(tabIds()).toContain('app.tabs.annotations');
+    });
+  });
+
   describe('tab switching', () => {
     it('lazy-loads the permissions tab on first show and not again', async () => {
       await build();

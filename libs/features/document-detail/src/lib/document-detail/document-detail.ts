@@ -380,6 +380,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       subscribed: this.isSubscribed(),
       inClipboard: this.isInClipboard(),
       hasVersion: this.hasVersion(),
+      hasMainFile: this.hasMainFile(),
       aiEnabled: this.featureFlags.aiEnabled(),
       ...(busy ? { [`busy.${busy}`]: true } : {}),
     });
@@ -712,6 +713,12 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     if (!path) return null;
     const slash = path.lastIndexOf('/');
     return slash > 0 ? path.slice(0, slash) : '/';
+  });
+
+  /** The document has a blob the enhanced viewer can open; a Note, for one, does not. */
+  readonly hasMainFile = computed(() => {
+    const d = this.doc();
+    return d ? this.blobXPathForARender(d) !== null : false;
   });
 
   readonly isImage = computed(() => this.mimeType().startsWith('image/'));
