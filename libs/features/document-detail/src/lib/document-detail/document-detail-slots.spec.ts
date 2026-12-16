@@ -1200,6 +1200,56 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       },
     );
 
+    // Satori's strip keeps every body it has shown mounted, hidden; Material's detaches them, so
+    // only the Satori strip can show the defect. Each tab's panel is read, not just the page total:
+    // a total of one would also pass with the frame in the wrong tab.
+    it('keeps one NEV frame mounted, in the selected tab, as the user moves between tabs (NXSAT-884)', async () => {
+      await render(
+        optIn(),
+        pdf(),
+        {},
+        [provideSatori(), provideNxsComponents(), provideNxsSatoriComponents()],
+        {
+          available: true,
+          url,
+        },
+      );
+      const page = fixture.componentInstance;
+      const frames = (): NodeListOf<Element> =>
+        fixture.nativeElement.querySelectorAll('iframe.arender-frame');
+      const panelFrames = (tabId: string): number =>
+        fixture.nativeElement
+          .querySelector(`a[data-tab-id="${tabId}"]`)
+          .getAttribute('aria-controls')
+          ? document
+              .getElementById(
+                fixture.nativeElement
+                  .querySelector(`a[data-tab-id="${tabId}"]`)
+                  .getAttribute('aria-controls'),
+              )!
+              .querySelectorAll('iframe.arender-frame').length
+          : 0;
+      const select = async (id: string): Promise<void> => {
+        page.onTabChange(page.detailTabs().findIndex((tab) => tab.id === id));
+        await settle();
+      };
+      expect(frames()).toHaveLength(1);
+      expect(panelFrames('app.tabs.view')).toBe(1);
+
+      await select('app.tabs.annotations');
+      expect(frames()).toHaveLength(1);
+      expect(panelFrames('app.tabs.annotations')).toBe(1);
+      expect(panelFrames('app.tabs.view')).toBe(0);
+
+      await select('app.tabs.view');
+      expect(frames()).toHaveLength(1);
+      expect(panelFrames('app.tabs.view')).toBe(1);
+      expect(panelFrames('app.tabs.annotations')).toBe(0);
+
+      await select('app.tabs.permissions');
+      expect(frames()).toHaveLength(0);
+    });
+
     it.each([
       { available: false, url: null },
       { available: true, url: null },

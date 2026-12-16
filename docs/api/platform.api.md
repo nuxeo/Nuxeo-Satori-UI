@@ -5509,6 +5509,7 @@ class DocumentViewerComponent {
     readonly annotationsTab: import("@angular/core").InputSignal<boolean>;
     readonly preferARender: import("@angular/core").InputSignal<boolean>;
     readonly arenderLoading: import("@angular/core").InputSignal<boolean>;
+    readonly active: import("@angular/core").InputSignal<boolean>;
     readonly retryARenderClicked: import("@angular/core").OutputEmitterRef<void>;
     readonly standardPreview: import("@angular/core").WritableSignal<boolean>;
     readonly enhancedViewerRequested: import("@angular/core").Signal<boolean>;
@@ -5680,6 +5681,11 @@ class DocumentViewerComponent {
     };
     "arenderLoading": {
     "alias": "arenderLoading";
+    "required": false;
+    "isSignal": true;
+    };
+    "active": {
+    "alias": "active";
     "required": false;
     "isSignal": true;
     };

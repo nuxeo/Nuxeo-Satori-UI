@@ -210,6 +210,12 @@ export class DocumentViewerComponent {
   /** Prefer NEV in the View tab, falling back to built-in content when no URL is available. */
   readonly preferARender = input(false);
   readonly arenderLoading = input(false);
+  /**
+   * Whether the tab hosting this viewer is the selected one. The tab strip keeps a body it has
+   * shown alive while another tab is selected, so without this a hidden tab's NEV iframe stays
+   * loaded with its own session and web socket. The frame is mounted only while active.
+   */
+  readonly active = input(true);
   readonly retryARenderClicked = output<void>();
   // A manual fallback belongs to this document, not the next one opened in the same component.
   readonly standardPreview = linkedSignal({ source: this.viewerDocUid, computation: () => false });
