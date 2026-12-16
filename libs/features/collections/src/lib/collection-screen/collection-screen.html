@@ -43,6 +43,9 @@
             permissionsChanged: reload,
             variant: 'screen',
             addRequest: addRequests(),
+            editorMode: 'dialog',
+            documentNoun: 'collection',
+            dialogRights: collectionRights,
             inheritanceNote: ('collections.collection-screen.inheritance-note' | translate),
           }"
         />
@@ -51,6 +54,9 @@
             variant="screen"
             [inheritanceNote]="'collections.collection-screen.inheritance-note' | translate"
             [addRequest]="addRequests()"
+            editorMode="dialog"
+            documentNoun="collection"
+            [dialogRights]="collectionRights"
             [documentId]="current.uid"
             [permissionsChanged]="reload"
           />

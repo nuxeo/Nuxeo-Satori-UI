@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-253 exported symbol(s).
+257 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -1619,6 +1619,8 @@ class NxsDocumentReferenceInputComponent implements ControlValueAccessor, Valida
     readonly documentTypes: import("@angular/core").InputSignal<readonly string[]>;
     readonly idProperty: import("@angular/core").InputSignal<"path" | "uid">;
     readonly hint: import("@angular/core").InputSignal<string>;
+    readonly placeholder: import("@angular/core").InputSignal<string>;
+    readonly error: import("@angular/core").InputSignal<string>;
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly value: import("@angular/core").ModelSignal<string | readonly string[] | null>;
@@ -1680,6 +1682,16 @@ class NxsDocumentReferenceInputComponent implements ControlValueAccessor, Valida
     };
     "hint": {
     "alias": "hint";
+    "required": false;
+    "isSignal": true;
+    };
+    "placeholder": {
+    "alias": "placeholder";
+    "required": false;
+    "isSignal": true;
+    };
+    "error": {
+    "alias": "error";
     "required": false;
     "isSignal": true;
     };
@@ -2425,6 +2437,68 @@ interface NxsPanelCollection {
     readonly title: string;
     }
 }
+class NxsPermissionDialogComponent {
+    protected readonly id: string;
+    protected readonly mode: "add" | "edit";
+    protected readonly editing: boolean;
+    protected readonly ace: NuxeoAce | undefined;
+    protected readonly noun: string;
+    protected readonly principalName: string;
+    protected readonly rights: readonly string[];
+    protected readonly exclude: readonly string[];
+    protected readonly principals: import("@angular/core").WritableSignal<readonly NxsPrincipal[]>;
+    protected readonly right: import("@angular/core").WritableSignal<string>;
+    protected readonly dated: import("@angular/core").WritableSignal<boolean>;
+    protected readonly begin: import("@angular/core").WritableSignal<Date | null>;
+    protected readonly end: import("@angular/core").WritableSignal<Date | null>;
+    protected readonly notify: import("@angular/core").WritableSignal<boolean>;
+    protected readonly comment: import("@angular/core").WritableSignal<string>;
+    protected readonly saving: import("@angular/core").WritableSignal<boolean>;
+    protected readonly failure: import("@angular/core").WritableSignal<string | null>;
+    protected readonly shown: import("@angular/core").Signal<readonly Problem[]>;
+    protected readonly banner: import("@angular/core").Signal<readonly Problem[]>;
+    protected readonly bannerTitle: import("@angular/core").Signal<any>;
+    protected readonly beginForm: FormControl<Date | null>;
+    protected readonly endForm: FormControl<Date | null>;
+    constructor();
+    protected errorOf(field: Field): string;
+    protected messageOf(problem: Problem): string;
+    protected label(permission: string): string;
+    protected setPrincipals(value: NxsPrincipal | readonly NxsPrincipal[] | null): void;
+    protected focusField(field: Field): void;
+    protected submit(): void;
+    protected cancel(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsPermissionDialogComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsPermissionDialogComponent, "nxs-permission-dialog", never, {}, {}, never, never, true, never>;
+    }
+}
+interface NxsPermissionDialogData {
+    readonly mode: 'add' | 'edit';
+    readonly documentUid: string;
+    readonly noun?: NxsPermissionDialogNoun;
+    readonly permissions?: readonly string[] | null;
+    readonly exclude?: readonly string[];
+    readonly ace?: NuxeoAce;
+    }
+}
+type NxsPermissionDialogNoun = 'collection' | 'file' | 'folder';
+interface NxsPermissionDialogResult {
+    readonly mode: 'add' | 'edit';
+    readonly principals: readonly {
+    readonly id: string;
+    readonly label: string;
+    }[];
+    readonly permission: string;
+    readonly begin: string | null;
+    readonly end: string | null;
+    readonly before?: NuxeoAce;
+    readonly mailFailureKey?: string;
+    readonly refused?: {
+    readonly label: string;
+    readonly error: unknown;
+    };
+    }
+}
 class NxsPermissionsPanelComponent {
     protected datesValid(): boolean;
     readonly documentId: import("@angular/core").InputSignal<string>;
@@ -2434,6 +2508,9 @@ class NxsPermissionsPanelComponent {
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
     readonly inheritanceNote: import("@angular/core").InputSignal<string>;
     readonly addRequest: import("@angular/core").InputSignal<number>;
+    readonly editorMode: import("@angular/core").InputSignal<"dialog" | "inline">;
+    readonly documentNoun: import("@angular/core").InputSignal<NxsPermissionDialogNoun>;
+    readonly dialogRights: import("@angular/core").InputSignal<readonly string[] | null>;
     protected readonly sectionLevel: import("@angular/core").Signal<2 | 3>;
     protected readonly idPrefix: string;
     protected readonly localColumns: string[];
@@ -2528,6 +2605,21 @@ class NxsPermissionsPanelComponent {
     };
     "addRequest": {
     "alias": "addRequest";
+    "required": false;
+    "isSignal": true;
+    };
+    "editorMode": {
+    "alias": "editorMode";
+    "required": false;
+    "isSignal": true;
+    };
+    "documentNoun": {
+    "alias": "documentNoun";
+    "required": false;
+    "isSignal": true;
+    };
+    "dialogRights": {
+    "alias": "dialogRights";
     "required": false;
     "isSignal": true;
     };
@@ -3862,6 +3954,9 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     readonly search: import("@angular/core").InputSignal<NxsPrincipalSearch>;
     readonly minChars: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hint: import("@angular/core").InputSignal<string>;
+    readonly placeholder: import("@angular/core").InputSignal<string>;
+    readonly error: import("@angular/core").InputSignal<string>;
+    readonly exclude: import("@angular/core").InputSignal<readonly string[]>;
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly value: import("@angular/core").ModelSignal<NxsPrincipal | readonly NxsPrincipal[] | null>;
@@ -3918,6 +4013,21 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     };
     "hint": {
     "alias": "hint";
+    "required": false;
+    "isSignal": true;
+    };
+    "placeholder": {
+    "alias": "placeholder";
+    "required": false;
+    "isSignal": true;
+    };
+    "error": {
+    "alias": "error";
+    "required": false;
+    "isSignal": true;
+    };
+    "exclude": {
+    "alias": "exclude";
     "required": false;
     "isSignal": true;
     };

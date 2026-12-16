@@ -51,6 +51,12 @@ export {
   type NxsUpdatePermissionDialogData,
 } from './lib/update-permission-dialog/update-permission-dialog.component';
 export {
+  NxsPermissionDialogComponent,
+  type NxsPermissionDialogData,
+  type NxsPermissionDialogNoun,
+  type NxsPermissionDialogResult,
+} from './lib/permission-dialog/permission-dialog.component';
+export {
   NxsDetailsPanelComponent,
   type NxsDetailsPanelTab,
 } from './lib/details-panel/details-panel.component';

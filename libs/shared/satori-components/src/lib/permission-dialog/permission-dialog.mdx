@@ -1,0 +1,115 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as PermissionDialogStories from './permission-dialog.stories';
+
+<Meta of={PermissionDialogStories} name="Overview" />
+
+# Permission dialog
+
+The permission dialog adds a permission, or changes one, on a collection, file or folder. It is the
+design's single Add permission and Edit permission dialog: Edit is the same dialog with the person
+locked and the entry's values filled in.
+
+## Key features
+
+- **Several people at once.** Add takes one or more users and groups as chips, each granted the same
+  right and time frame, one write each. Web UI's "Create and add another" is dropped.
+- **Saves itself.** The primary button writes to Nuxeo and closes the dialog with what it wrote, so
+  the page reads the ACL again and can offer Undo. A write that fails keeps the dialog open, with a
+  banner, and what was typed.
+- **Errors the Satori way.** Nothing is marked wrong until the primary button is pressed. Then every
+  problem shows at once, with a banner of links above the form for two or more, focus goes to the
+  first, and each error clears as it is fixed. The primary button is never disabled.
+- **A time frame.** Permanent, or Date-based with From (today by default) and To. A missing end date,
+  an end before the start, and an end that has already passed are refused.
+- **An optional email.** Off by default; when ticked a Message box appears. An email that could not
+  be sent is reported to the page, not as a failed permission.
+- **The host's rights.** It offers the rights it is given, and an entry's own right even when they do
+  not list it.
+
+## Demo showcase
+
+The preview shows the dialog inline, as it looks once open. The code shows how a page opens it.
+
+<Canvas of={PermissionDialogStories.Add} />
+
+## Usage
+
+export const usageTs = `import { inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import {
+  NxsPermissionDialogComponent,
+  type NxsPermissionDialogData,
+  type NxsPermissionDialogResult,
+} from '@nuxeo/satori-platform/components';
+
+private readonly dialog = inject(MatDialog);
+
+protected addPermission(): void {
+  this.dialog
+    .open<NxsPermissionDialogComponent, NxsPermissionDialogData, NxsPermissionDialogResult>(
+      NxsPermissionDialogComponent,
+      {
+        width: 'min(480px, calc(100vw - 32px))',
+        maxWidth: 'none',
+        data: { mode: 'add', documentUid: this.doc().uid, noun: 'collection' },
+      },
+    )
+    .afterClosed()
+    .subscribe((result) => result && this.reloadPermissions());
+}`;
+
+<Source language="typescript" dark code={usageTs} />
+
+It has no inputs or outputs. It needs `DocumentDetailService` and `UserService`, which an application
+using `@nuxeo/satori-platform/nuxeo-client` already has. Its labels are translated under
+`satori-components.permission-dialog.*`, with English from `providePlatformEnglishFallback()`. Most
+pages do not open it themselves: `nxs-permissions-panel` does, with `editorMode="dialog"`.
+
+Offer it only to a user with `WriteSecurity` on the document, as Web UI does. Hiding it is not a
+security control: Nuxeo checks every write.
+
+## Where its data comes from
+
+Add calls `addPermissionWithNotification` once for each person chosen, in order. Edit calls
+`replacePermissionWithNotification` with the entry's id. A day the user did not change is written
+back as the instant Nuxeo holds. **In these stories** the services are in-memory fakes; they never
+contact Nuxeo and close nothing, and every call is logged in the **Actions** tab.
+
+## Examples
+
+### Add to a folder
+
+<Canvas of={PermissionDialogStories.AddOnAFolder} />
+
+### Nothing chosen
+
+Press **Add permission**: the field turns red and says what to do.
+
+<Canvas of={PermissionDialogStories.NothingChosen} />
+
+### Edit
+
+<Canvas of={PermissionDialogStories.Edit} />
+
+### Edit a dated entry
+
+<Canvas of={PermissionDialogStories.EditDated} />
+
+### Refused
+
+Press **Save**: Nuxeo answers 403, and a banner says the change was refused.
+
+<Canvas of={PermissionDialogStories.Refused} />
+
+## Accessibility
+
+- **Title.** The dialog's title is its accessible name, and the sentence under it says what the
+  permission is on, or whose entry is changed.
+- **Errors are announced and reachable.** Each message is a `role="alert"`; the banner's links move
+  focus to the field they name, and focus goes to the first problem on submit.
+- **A named choice.** Permanent and Date-based are a radio group labelled by the visible "Time frame".
+- **Progress has a name.** The primary button shows a spinner named "Saving the permission" and the
+  dialog cannot be dismissed until Nuxeo answers.
+- **Keyboard.** Material's dialog keeps focus inside, closes on **Escape** and returns focus to the
+  button that opened it; the page then moves it to the row that changed.

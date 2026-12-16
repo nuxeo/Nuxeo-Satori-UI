@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   LOCALE_ID,
   computed,
   effect,
@@ -17,6 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -32,6 +34,7 @@ import {
   formatAceDateRange,
   isPermissionDeniedError,
   permissionRightLabel,
+  type NuxeoAce,
   type UserGroupSuggestion,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -47,6 +50,13 @@ import {
   type NxsPermissionsSnapshot,
 } from './permissions-model';
 import { nxsOfferedRights } from '../permission-dialog-support';
+import {
+  NxsPermissionDialogComponent,
+  type NxsPermissionDialogData,
+  type NxsPermissionDialogNoun,
+  type NxsPermissionDialogResult,
+} from '../permission-dialog/permission-dialog.component';
+import { NXS_UNDO_TOAST_DURATION, NxsToastService, provideNxsToast } from '../toast/toast.service';
 import { NxsPermissionsService, type NxsSaveOutcome } from './permissions-panel.service';
 
 /** The ID the panel is registered under, so a customer library can re-register a replacement. */
@@ -122,7 +132,7 @@ interface EditorState {
     MatTableModule,
     MatTooltipModule,
   ],
-  providers: [NxsPermissionsService, provideNxsDateAdapter()],
+  providers: [NxsPermissionsService, provideNxsDateAdapter(), provideNxsToast()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-permissions-panel',
@@ -172,6 +182,19 @@ export class NxsPermissionsPanelComponent {
    */
   readonly addRequest = input(0);
   /**
+   * How Add and Edit open. `inline`, the default, is a form in the section, its change staged until
+   * the panel's Save. `dialog` is the design's Add permission and Edit permission dialog: it saves
+   * to Nuxeo when its primary button is pressed, and the panel then offers Undo.
+   */
+  readonly editorMode = input<'inline' | 'dialog'>('inline');
+  /** What the document is, for the dialog's sentences. */
+  readonly documentNoun = input<NxsPermissionDialogNoun>('collection');
+  /**
+   * The rights the dialog offers, when they are not the document type's list: a collection offers
+   * Read, Edit and Manage everything. Only the dialog reads it.
+   */
+  readonly dialogRights = input<readonly string[] | null>(null);
+  /**
    * The level of the section headings in the page outline. One below the page's own heading: on a
    * full screen whose title is the page's level 1, they are level 2, not 3 (WCAG 1.3.1).
    */
@@ -181,6 +204,9 @@ export class NxsPermissionsPanelComponent {
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(NxsToastService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Starts every id the template sets, so two panels on one page never share one. */
   protected readonly idPrefix = `nxs-permissions-${nextId++}`;
 
@@ -524,6 +550,10 @@ export class NxsPermissionsPanelComponent {
 
   protected openAdd(): void {
     if (!this.editable()) return;
+    if (this.editorMode() === 'dialog') {
+      this.openDialog('add', null);
+      return;
+    }
     this.outcome.set(null);
     this.editor.set({ mode: 'add', item: null });
     this.editorPrincipal.set(null);
@@ -538,6 +568,10 @@ export class NxsPermissionsPanelComponent {
 
   protected openEdit(item: LocalItem): void {
     if (!this.editable()) return;
+    if (this.editorMode() === 'dialog' && item.row) {
+      this.openDialog('edit', item.row);
+      return;
+    }
     this.outcome.set(null);
     this.editor.set({ mode: 'edit', item });
     this.editorPermission.set(item.permission);
@@ -592,6 +626,171 @@ export class NxsPermissionsPanelComponent {
       this.updateAdd(editor.item.key, { permission, begin, end });
     }
     this.editor.set(null);
+  }
+
+  // ── Dialog ──────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Opens the Add or Edit permission dialog. It writes to Nuxeo itself and closes with what it
+   * wrote, so the panel only reads the ACL again, says what happened and offers Undo.
+   */
+  private openDialog(mode: 'add' | 'edit', row: NxsAceRow | null): void {
+    const snapshot = this.snapshot();
+    const known = new Set((snapshot?.local ?? []).map((entry) => entry.id));
+    const data: NxsPermissionDialogData = {
+      mode,
+      documentUid: this.documentId(),
+      noun: this.documentNoun(),
+      permissions: this.dialogRights() ?? this.snapshot()?.catalogue.suggested,
+      // People who already hold a local entry are not offered again; edit that entry instead.
+      exclude: (snapshot?.local ?? []).flatMap((entry) => [
+        `user:${entry.principal}`,
+        `group:${entry.principal}`,
+      ]),
+      ...(row ? { ace: aceOf(row) } : {}),
+    };
+    this.dialog
+      .open<NxsPermissionDialogComponent, NxsPermissionDialogData, NxsPermissionDialogResult>(
+        NxsPermissionDialogComponent,
+        {
+          data,
+          autoFocus: 'first-tabbable',
+          width: 'min(480px, calc(100vw - 32px))',
+          maxWidth: 'none',
+        },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (result) this.afterDialog(result, known);
+      });
+  }
+
+  private afterDialog(result: NxsPermissionDialogResult, known: ReadonlySet<string>): void {
+    const generation = this.generation;
+    this.outcome.set(null);
+    this.notifyChanged();
+    this.service
+      .load(this.documentId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (generation !== this.generation) return;
+          this.snapshot.set(fresh);
+          this.say(result, fresh, known);
+          this.focusEntry(result.principals[0]?.id);
+        },
+        // The write succeeded; only the re-read failed, so say so rather than show a stale list.
+        error: () => {
+          if (generation !== this.generation) return;
+          this.toast.error(
+            this.translate.instant('satori-components.permissions-panel.dialog.unread'),
+          );
+        },
+      });
+  }
+
+  /** The confirmation under the page, with Undo, as the design's snackbar has it. */
+  private say(
+    result: NxsPermissionDialogResult,
+    fresh: NxsPermissionsSnapshot,
+    known: ReadonlySet<string>,
+  ): void {
+    const right = this.permissionLabel(result.permission);
+    const key = 'satori-components.permissions-panel.dialog.';
+    if (result.refused) {
+      this.toast.error(
+        this.translate.instant(`${key}partial`, {
+          right,
+          done: result.principals.map((principal) => principal.label).join(', '),
+          name: result.refused.label,
+          reason: this.serverMessage(result.refused.error),
+        }),
+        { duration: 7000 },
+      );
+      return;
+    }
+    const added =
+      result.mode === 'add'
+        ? result.principals.length === 1
+          ? this.translate.instant(`${key}added-one`, { right, name: result.principals[0].label })
+          : this.translate.instant(`${key}added-many`, { right, count: result.principals.length })
+        : this.translate.instant(`${key}updated`, { name: result.principals[0]?.label });
+    const message = result.mailFailureKey
+      ? `${added} ${this.translate.instant(result.mailFailureKey)}`
+      : added;
+    this.toast.show(message, {
+      dismissible: false,
+      duration: NXS_UNDO_TOAST_DURATION,
+      action: {
+        label: this.translate.instant('satori-components.permissions-panel.undo'),
+        run: () => this.undo(result, fresh, known),
+      },
+    });
+  }
+
+  /** Puts the ACL back as it was before the dialog: removes what it added, or restores the entry. */
+  private undo(
+    result: NxsPermissionDialogResult,
+    fresh: NxsPermissionsSnapshot,
+    known: ReadonlySet<string>,
+  ): void {
+    const names = new Set(result.principals.map((principal) => principal.id));
+    const written = fresh.local.filter(
+      (entry) => names.has(entry.principal) && entry.permission === result.permission,
+    );
+    const changes: NxsPermissionChange[] = [];
+    if (result.mode === 'add') {
+      for (const target of written.filter((entry) => !known.has(entry.id))) {
+        changes.push({ kind: 'remove', target });
+      }
+    } else if (result.before) {
+      const before = result.before;
+      const target = written.find((entry) => !known.has(entry.id) || entry.id === before.id);
+      if (target) {
+        changes.push({
+          kind: 'replace',
+          target,
+          permission: before.permission,
+          begin: instantToDay(before.begin, 'begin'),
+          end: instantToDay(before.end, 'end'),
+        });
+      }
+    }
+    const failed = () =>
+      this.toast.error(
+        this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
+      );
+    if (changes.length === 0) {
+      failed();
+      return;
+    }
+    const generation = this.generation;
+    this.service
+      .save(this.documentId(), changes)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outcome) => {
+          if (generation !== this.generation) return;
+          if (outcome.kind === 'saved') {
+            this.snapshot.set(outcome.snapshot);
+            this.notifyChanged();
+          } else {
+            failed();
+          }
+        },
+        error: failed,
+      });
+  }
+
+  /** Moves focus to the Edit button of the person just added or changed, as the design does. */
+  private focusEntry(principal: string | undefined): void {
+    if (!principal) return;
+    setTimeout(() => {
+      const buttons =
+        this.host.nativeElement.querySelectorAll<HTMLElement>('[data-edit-principal]');
+      [...buttons].find((button) => button.dataset['editPrincipal'] === principal)?.focus();
+    });
   }
 
   // ── Writes ──────────────────────────────────────────────────────────────────────────────────
@@ -751,6 +950,22 @@ export class NxsPermissionsPanelComponent {
     next.set(key, { ...change, ...patch });
     this.staged.set(next);
   }
+}
+
+/** An entry as the `acls` enricher returns it, for the dialog that edits it. */
+function aceOf(row: NxsAceRow): NuxeoAce {
+  return {
+    id: row.id,
+    username: row.principal,
+    ...(row.principalLabel ? { usernameLabel: row.principalLabel } : {}),
+    externalUser: false,
+    permission: row.permission,
+    granted: row.granted,
+    creator: row.creator,
+    begin: row.begin,
+    end: row.end,
+    status: row.status ?? 'effective',
+  };
 }
 
 function dateOf(day: string | null): Date | null {

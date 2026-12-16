@@ -1,0 +1,93 @@
+// The UX guide's Dialog (Components, "Dialog" and "Banner, Important"): 24px padding, 12px gap,
+// text Cancel and a filled primary, the error banner above the form for two or more problems.
+:host {
+  display: block;
+  // The dialog's own width is the guide's, min(480px, viewport - 32px), set by whoever opens it;
+  // Material's 24px padding either side of the title, content and buttons makes the 432px column.
+  width: 100%;
+}
+
+.nxs-permission-dialog__form {
+  display: contents;
+}
+
+.nxs-permission-dialog__content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+// `:host p`, because the theme's `.mat-typography p` margin has more specificity than a class.
+:host p.nxs-permission-dialog__intro {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.nxs-permission-dialog__banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--sat-sys-important-container, var(--mat-sys-error-container));
+  color: var(--sat-sys-on-important-container, var(--mat-sys-on-error-container));
+  font: var(--mat-sys-body-medium);
+}
+
+.nxs-permission-dialog__banner-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  color: var(--sat-sys-important-icon, var(--mat-sys-error));
+}
+
+:host p.nxs-permission-dialog__banner-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+:host ul.nxs-permission-dialog__banner-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nxs-permission-dialog__banner-list a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+// Time frame: the label and the two choices on one line, as the design has them.
+.nxs-permission-dialog__time-frame {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+}
+
+.nxs-permission-dialog__label {
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-on-surface);
+}
+
+.nxs-permission-dialog__radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+// Side by side while both dates fit, one above the other when they do not (WCAG 1.4.10).
+.nxs-permission-dialog__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+
+  > div {
+    flex: 1 1 11rem;
+  }
+}
+
+:host {
+  --mat-button-filled-horizontal-padding: 20px;
+}

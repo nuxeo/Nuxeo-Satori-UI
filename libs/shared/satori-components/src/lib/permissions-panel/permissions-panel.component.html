@@ -467,6 +467,7 @@
                     'satori-components.permissions-panel.edit-entry'
                       | translate: { principal: item.principal }
                   "
+                  [attr.data-edit-principal]="item.principal"
                   [disabled]="!editable()"
                   (click)="openEdit(item)"
                 >

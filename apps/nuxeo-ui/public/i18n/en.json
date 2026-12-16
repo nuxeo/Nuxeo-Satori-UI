@@ -2345,6 +2345,47 @@
       },
       "user-group": "User / Group"
     },
+    "permission-dialog": {
+      "add": "Add permission",
+      "banner": "{{count}} things need your attention",
+      "cancel": "Cancel",
+      "date-based": "Date-based",
+      "error": {
+        "add": "The permission could not be added. Your entries are kept.",
+        "end-before-begin": "The end date cannot be before the start date.",
+        "end-passed": "The end date has passed. Choose today or later.",
+        "from": "Choose a start date.",
+        "principals": "Choose at least one user or group.",
+        "to": "Choose an end date, or switch to Permanent.",
+        "update": "The permission could not be changed. Your entries are kept."
+      },
+      "from": "From",
+      "intro": {
+        "add": "Choose who can open this {{noun}} and what they can do.",
+        "edit": "Change what {{principal}} can do."
+      },
+      "message": "Message",
+      "message-placeholder": "Hi! Could you comment on this {{noun}}?",
+      "notify": "Send an email to notify",
+      "noun": {
+        "collection": "collection",
+        "file": "file",
+        "folder": "folder"
+      },
+      "permanent": "Permanent",
+      "principal-fixed": "User or group",
+      "principals": "Users and groups",
+      "principals-placeholder": "Start typing a name or group",
+      "right": "Right",
+      "save": "Save",
+      "saving": "Saving the permission",
+      "time-frame": "Time frame",
+      "title": {
+        "add": "Add permission",
+        "edit": "Edit permission"
+      },
+      "to": "To"
+    },
     "folder-picker": {
       "already-here": "The document is already in this folder.",
       "cancel": "Cancel",
@@ -2495,6 +2536,14 @@
       },
       "unverified": {
         "heading": "The changes were sent, but reading the permissions back failed, so the panel cannot confirm them. Reload to see what the server holds."
+      },
+      "dialog": {
+        "added-many": "Added {{right}} for {{count}} users and groups.",
+        "added-one": "Added {{right}} for {{name}}.",
+        "partial": "Added {{right}} for {{done}}. {{name}} could not be added: {{reason}}",
+        "undo-failed": "The change could not be undone.",
+        "unread": "The permission was saved, but the list could not be refreshed. Reload to see it.",
+        "updated": "Updated the permission for {{name}}."
       }
     },
     "properties-panel": {

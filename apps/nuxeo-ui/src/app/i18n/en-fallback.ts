@@ -484,6 +484,13 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.permission-dialogs.delete.deleting': 'Deleting the permission',
   'satori-components.permission-dialogs.share.saving': 'Sharing the document',
   'satori-components.permission-dialogs.update.saving': 'Updating the permission',
+  'satori-components.permission-dialog.principals': 'Users and groups',
+  'satori-components.permission-dialog.principals-placeholder': 'Start typing a name or group',
+  'satori-components.permission-dialog.from': 'From',
+  'satori-components.permission-dialog.to': 'To',
+  'satori-components.permission-dialog.message-placeholder':
+    'Hi! Could you comment on this {{noun}}?',
+  'satori-components.permission-dialog.saving': 'Saving the permission',
   'satori-components.permission-dialogs.share.email-placeholder': 'name@company.com',
   'satori-components.permission-dialogs.comment-placeholder':
     'Hi! Could you comment on this document and...',
