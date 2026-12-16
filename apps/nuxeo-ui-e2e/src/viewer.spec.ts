@@ -225,6 +225,12 @@ const nameOf = (page: Page, title: string): Locator =>
     .filter({ hasText: title })
     .locator('.nxs-document-list__open');
 const viewer = (page: Page): Locator => page.locator('nxs-viewer [role="dialog"]');
+/**
+ * The viewer's note (Link copied, Added to the clipboard). Not any `status` in the viewer: the
+ * Properties panel inside it has live regions of its own since NXSAT-912.
+ */
+const viewerNote = (page: Page): Locator =>
+  viewer(page).locator('.nxs-viewer__note').getByRole('status');
 const titleBar = (page: Page): Locator => page.locator('nxs-viewer-title-bar');
 const controls = (page: Page): Locator => page.locator('nxs-viewer-controls');
 
@@ -259,7 +265,9 @@ test.describe('full-screen viewer from Browse', () => {
     const firstCanvas = page.locator('[data-nxs-viewer-page="1"] canvas').first();
     await expect.poll(() => canvasHasInk(firstCanvas), { timeout: 15_000 }).toBe(true);
     await expect(controls(page)).toContainText('of 3');
-    await expect(page.locator('nxs-viewer nxs-properties-panel')).toBeVisible();
+    await expect(
+      page.locator('nxs-viewer').getByRole('complementary', { name: /^Details of / }),
+    ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('01-pdf-open.png') });
 
     await titleBar(page).getByRole('button', { name: 'Next file' }).click();
@@ -339,7 +347,8 @@ test.describe('full-screen viewer from Browse', () => {
     await expect(viewer(page)).toBeVisible();
 
     await titleBar(page).locator('[data-action-id="viewer.copyLink"]').click();
-    await expect(viewer(page).getByRole('status')).toHaveText('Link copied');
+    // The viewer's own note, not the Properties panel's live regions ("Changes saved", loading).
+    await expect(viewerNote(page)).toHaveText('Link copied');
 
     const download = page.waitForEvent('download');
     await titleBar(page).locator('[data-action-id="viewer.download"]').click();
@@ -740,7 +749,7 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
   test('Information opens the viewer’s Properties panel', async ({ signedIn: page }) => {
     await openFolder(page);
     await nameOf(page, PDF_TITLE).click();
-    const panel = page.locator('nxs-viewer nxs-properties-panel');
+    const panel = page.locator('nxs-viewer').getByRole('complementary', { name: /^Details of / });
     await expect(panel).toBeVisible();
     // Closed by the user first, from the title bar's Properties toggle.
     await titleBar(page).locator('[data-action-id="viewer.properties"]').click();
@@ -896,7 +905,7 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
     expect(await clipboard()).toEqual([
       { uid: picture?.uid, title: PICTURE_TITLE, type: picture?.type },
     ]);
-    const note = viewer(page).locator('[role="status"]');
+    const note = viewerNote(page);
     await expect(note).toHaveText(`Added “${PICTURE_TITLE}” to the clipboard.`);
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
     await page.screenshot({ path: `${EVIDENCE}/${browserName}-09-add-to-clipboard.png` });
@@ -944,7 +953,7 @@ test.describe('More actions in the viewer (NXSAT-872)', () => {
       { uid: picture?.uid, title: PICTURE_TITLE, type: picture?.type },
     ]);
 
-    const note = viewer(page).locator('[role="status"]');
+    const note = viewerNote(page);
     const undo = viewer(page).getByRole('button', {
       name: `Undo adding “${PICTURE_TITLE}” to the clipboard`,
       exact: true,

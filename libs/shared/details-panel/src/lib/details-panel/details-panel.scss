@@ -1,0 +1,285 @@
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+:host {
+  // The UX guide's buttons (components.md, Buttons), for Edit, Save and the comments' Post: inset
+  // 20px where Material's default is 24px, and tonal is surface-container-high with on-surface text,
+  // not Material's secondary container.
+  --mat-button-filled-horizontal-padding: 20px;
+  --mat-button-tonal-horizontal-padding: 20px;
+  --mat-button-tonal-container-color: var(--mat-sys-surface-container-high);
+  --mat-button-tonal-label-text-color: var(--mat-sys-on-surface);
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  inline-size: var(--nxs-properties-panel-width);
+  max-inline-size: 100%;
+}
+
+// The UX guide's Properties panel (layout.md): a grey panel, the item's name at 20px/28px that wraps,
+// and white sections. The frame's own defaults stay compact for its other hosts. A host changes the
+// panel's surface with `--nxs-properties-panel-surface` and the sections' with
+// `--nxs-panel-section-surface`, set on any ancestor: the viewer's pane is white with grey sections.
+.lib-details-panel__frame {
+  --nxs-details-panel-surface: var(
+    --nxs-properties-panel-surface,
+    var(--mat-sys-surface-container-low)
+  );
+  --nxs-details-panel-title-size: 20px;
+  --nxs-details-panel-title-line-height: 28px;
+  --nxs-details-panel-title-weight: 400;
+  --nxs-details-panel-title-wrap: normal;
+  flex: 1;
+  letter-spacing: normal;
+  min-block-size: 0;
+}
+
+// The Properties tab's body starts 4px under the action row (prototype `.props-body[data-props-panel]`).
+.lib-details-panel__frame--properties {
+  --nxs-details-panel-body-padding-top: 4px;
+}
+
+.lib-details-panel__sections {
+  display: grid;
+  // One column no wider than the panel. The implicit column is `auto`, which grows to the widest
+  // content's min-content size, so a long attachment name or path pushed every section past the
+  // panel's edge and scrolled the body sideways (NXSAT-912 ST7, seen in all three hosts).
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+// `:host` so it outranks the app's `html[data-app-theme] .mat-typography p` margin, as in comments.
+:host .lib-details-panel__loading,
+:host .lib-details-panel__failed p {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.lib-details-panel__failed {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+// Section bodies, as the prototype draws them (`.props-list`, `.props-tags`, `.props-cats`).
+.lib-details-panel__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  // 20px under the section head, as the prototype's `.props-section-body .props-list`.
+  margin: 20px 0 0;
+
+  // 12px/16px over 14px/20px, as the prototype's `.props-list`. Satori's body-small and body-medium
+  // set 18px and 22px lines, which made every row 4px taller than the guide.
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-body-small);
+    line-height: 16px;
+    letter-spacing: normal;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font: var(--mat-sys-body-medium);
+    line-height: 20px;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.lib-details-panel__layout {
+  display: block;
+  margin-block-start: 16px;
+
+  // Empty, or holding an editor with nothing to edit (a File has no fields past Dublin Core), it
+  // takes no room, so its 16px margin does not hang under the last row.
+  &:empty,
+  &:not(:has(* *)) {
+    display: none;
+  }
+}
+
+.lib-details-panel__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-details-panel__list {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding-block: 12px;
+    font: var(--mat-sys-body-medium);
+    overflow-wrap: anywhere;
+  }
+}
+
+// `:host` so it outranks the app's `html[data-app-theme] .mat-typography p` margin, as in comments.
+:host .lib-details-panel__empty {
+  margin: 12px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+// A collection chip: its name opens it, the cross takes the item out of it.
+.lib-details-panel__collection {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 4px;
+  padding-inline: 12px 6px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--mat-sys-surface-container-lowest);
+  font: var(--mat-sys-body-medium);
+}
+
+.lib-details-panel__collection-open,
+.lib-details-panel__collection-remove {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+// The collection's name is a link in the primary colour (prototype `.coll-chip`).
+.lib-details-panel__collection-open {
+  padding: 0;
+  color: var(--mat-sys-primary);
+  text-align: start;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.lib-details-panel__collection-remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--mat-sys-on-surface-variant);
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.38;
+  }
+}
+
+// IBM Equal Access `style_focus_visible` reads `:focus` only, so each ring is a standalone `:focus` rule.
+.lib-details-panel__collection-open:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.lib-details-panel__collection-remove:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: 0;
+}
+
+.lib-details-panel__collection-add {
+  margin-block-start: 8px;
+}
+
+// The prototype's `.coll-add-link`: a text button whose label lines up with the chips above it.
+// Doubled so it outranks Material's own `padding` on `.mat-mdc-button`.
+.lib-details-panel__collection-add.lib-details-panel__collection-add {
+  padding-inline-start: 0;
+}
+
+// Edit sits at the end of the row; "Changes saved" takes the space before it (prototype `.props-saved`).
+.lib-details-panel__actions {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lib-details-panel__saved {
+  margin-inline-end: auto;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+// Edit mode: the fields stack, full width, above the read-only rows (ticket E2). 12px under the head
+// and 20px between fields, as the prototype's `.field` (room for each label on its border); errors
+// take room only when shown (`subscriptSizing="dynamic"`).
+.lib-details-panel__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-block-start: 12px;
+}
+
+// General info in edit mode (prototype `.field-area`): the Description box is 106px, three 24px
+// lines in 16px of padding, and the read-only rows start 23px under it.
+.lib-details-panel__fields--general textarea {
+  min-block-size: 74px;
+}
+
+.lib-details-panel__fields--general + .lib-details-panel__rows {
+  margin-block-start: 23px;
+}
+
+// The Tags and Categories editors: 12px under the section head, as the prototype's first field.
+.lib-details-panel__picker {
+  margin-block-start: 12px;
+}
+
+// Category rows sit 4px under the head, the list's own margin (prototype `.props-cats`), and the
+// Add a category field 20px under the last row; with no rows the field is the first, 12px down.
+.lib-details-panel__picker--rows:has(.nxs-picker__above) {
+  margin-block-start: 0;
+}
+
+// A read-only tag: the prototype's outlined chip (`.props-tags li`, `.props-tag`).
+.lib-details-panel__tag {
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  padding-block: 4px;
+  padding-inline: 12px;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+  line-height: 20px;
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-details-panel__field {
+  display: block;
+  inline-size: 100%;
+}
+
+// `:host` so it outranks the app's `html[data-app-theme] .mat-typography p` margin, as in comments.
+:host .lib-details-panel__save-error {
+  margin: 0 0 8px;
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-medium);
+}
+
+// Every field in the panel is filled white (the prototype's `.field-input`,
+// `--mat-sys-surface-container-lowest`). It shows where a field sits on grey: the Comments tab, and
+// the sections on the preview screen. Material's outlined field has no fill token, hence the wrapper.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+:host ::ng-deep .mdc-text-field--outlined:not(.mdc-text-field--disabled) {
+  border-radius: var(--mat-sys-corner-extra-small, 4px);
+  background: var(--mat-sys-surface-container-lowest);
+}

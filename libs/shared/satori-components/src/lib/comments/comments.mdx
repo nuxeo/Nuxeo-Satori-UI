@@ -23,8 +23,14 @@ to add, reply and edit. It is the counterpart of Web UI's `nuxeo-document-commen
 - **Anyone who can read may comment.** Nuxeo decides whether a comment is accepted, and a refusal
   reads as a refusal — "You do not have permission to comment on this document" — not as a failure.
   `readOnly` takes the box and the actions away.
-- **Ctrl+Enter submits.** Enter starts a new line. A comment longer than 256 characters is cut
-  short behind "Show all".
+- **Post when there is something to post.** The box is labelled "Add a comment", and its Post button
+  stays disabled until it holds more than spaces. Ctrl+Enter posts too; Enter starts a new line.
+- **An optional length limit.** `inputMaxLength` caps the comment, reply and edit boxes and counts
+  under each one, "12 / 250". Nuxeo sets no limit on `comment:text`, so there is none by default.
+  This is separate from `maxChars`: a comment longer than 256 characters is cut short behind "Show
+  all" when it is shown.
+- **Authors by name.** Each comment shows its author's name and initials ("Jane Doe", "JD"), read
+  once per author. A user with no name on file, or who cannot be read, shows by username.
 - **Room for more.** A projected `nxsCommentExtra` template renders under each comment and reply,
   and `threadChange` hands the host every loaded comment.
 
@@ -43,7 +49,8 @@ export const usageHtml = `<nxs-comments [documentUid]="doc().uid" (threadChange)
 <Source language="html" dark code={usageHtml} />
 
 `documentUid` is required. Import `NxsCommentExtraDirective` with the component to project a
-template. The component lists its own toast provider; it needs `DocumentDetailService`, and reads
+template. The component lists its own toast provider; it needs `DocumentDetailService` and
+`UserService`, and reads
 the signed-in user from `CURRENT_USERNAME` and `ADMIN_ACCESS_CHECKS`, which the app provides. Its
 labels are translated under `satori-components.comments.*`, with English from
 `providePlatformEnglishFallback()`.
@@ -76,6 +83,12 @@ check the facet itself.
       </td>
     </tr>
     <tr>
+      <td>Authors' names</td>
+      <td>
+        <code>UserService.getUser</code> — <code>GET /user/&lt;username&gt;</code>, once per author
+      </td>
+    </tr>
+    <tr>
       <td>Edit, delete</td>
       <td>
         <code>updateComment</code>, <code>deleteComment</code> — <code>PUT</code> and{' '}
@@ -94,6 +107,13 @@ edited, deleted or replied to.
 story's thread, and each call is logged in the Actions panel.
 
 ## Examples
+
+### With a character limit
+
+The Properties panel's setting: `[inputMaxLength]="250"`. Typing stops at 250, and Post stays
+disabled for a box that is empty, holds only spaces, or holds an older comment over the limit.
+
+<Canvas of={CommentsStories.WithLimit} />
 
 ### As an administrator
 
@@ -129,10 +149,13 @@ Every write fails with 403, as for a user Nuxeo does not let comment. The toast 
 
 - **A list.** The comments are a list named "Comments", so a screen reader says how many there are;
   replies are a nested list.
-- **Names that say whose.** Each menu button is named "Actions for the comment by jdoe", and each
-  Reply button "Reply to jdoe" — the visible word first, so voice control still finds it.
+- **Names that say whose.** Each menu button is named "Actions for the comment by Jane Doe", and
+  each Reply button "Reply to Jane Doe" — the visible word first, so voice control still finds it.
+  A reply box's Post is named "Post reply", so it is told apart from the comment box's Post.
+- **The count is described, not announced.** The "n / max" count is the field's hint, read with the
+  box when it is focused rather than at every keystroke.
 - **Labelled boxes.** The comment, reply and edit boxes have visible labels. They announce the
-  Ctrl+Enter shortcut through `aria-keyshortcuts`, and the submit button's tooltip names it.
+  Ctrl+Enter shortcut through `aria-keyshortcuts`, and the Post button's tooltip names it.
 - **Focus goes where the work is.** Reply moves the cursor into the reply box, Edit into the edit
   box. Escape leaves an edit. After a delete, focus returns to the list rather than to the page.
 - **A real confirmation.** Delete opens an alert dialog that traps focus and returns it on Cancel.

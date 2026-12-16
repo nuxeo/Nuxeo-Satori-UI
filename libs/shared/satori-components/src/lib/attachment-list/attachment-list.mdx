@@ -1,0 +1,85 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as AttachmentListStories from './attachment-list.stories';
+
+<Meta of={AttachmentListStories} name="Overview" />
+
+# Attachment list
+
+An attachment list shows the files attached to a document beside its main file, and takes more. It is
+the Attachments section of the Properties panel. Attachments share the document's permissions and
+metadata, so a row has only a name, a size, Download and Remove.
+
+## Key features
+
+- **Always ready for more.** The upload zone is always shown, with no Edit mode: pick files with it, or
+  drop them anywhere on the list.
+- **Reports, saves nothing.** It tells the page what was asked (`download`, `remove`, `filesAdded`); the
+  page checks the files, saves the change and passes back the new list.
+- **Says what went wrong.** A reason passed in `error` shows on the zone and is announced.
+- **Read-only for readers.** `readOnly` keeps Download and hides Remove and the zone.
+- **Confirms in place.** Attachments named in `fresh` tint for a moment, so a new file shows in the list itself.
+
+## Demo showcase
+
+<Canvas of={AttachmentListStories.Attached} />
+
+## Usage
+
+export const usageHtml = `<nxs-attachment-list
+  [items]="attachments()"
+  [readOnly]="!canWrite()"
+  [busy]="saving()"
+  [error]="attachError()"
+  (download)="download($event)"
+  (remove)="confirmRemove($event)"
+  (filesAdded)="attach($event)"
+/>`;
+
+<Source language="html" code={usageHtml} />
+
+## API
+
+<table>
+  <thead>
+    <tr><th>Name</th><th>Kind</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>items</code></td><td>input</td><td>The attachments, each <code>{'{ id, name, size }'}</code>, size in bytes or <code>null</code>.</td></tr>
+    <tr><td><code>readOnly</code></td><td>input</td><td>Hides the zone and every Remove.</td></tr>
+    <tr><td><code>busy</code></td><td>input</td><td>While a change is on its way: Remove and the zone wait, and drops are not taken.</td></tr>
+    <tr><td><code>error</code></td><td>input</td><td>Why the last files were not attached, already translated.</td></tr>
+    <tr><td><code>fresh</code></td><td>input</td><td>Ids of attachments just added, tinted for a moment.</td></tr>
+    <tr><td><code>download</code>, <code>remove</code></td><td>output</td><td>The attachment whose button was pressed.</td></tr>
+    <tr><td><code>filesAdded</code></td><td>output</td><td>The files chosen or dropped.</td></tr>
+    <tr><td><code>focusAfterRemoval(index)</code></td><td>method</td><td>After a removal: focuses the next Remove, else the last, else the zone.</td></tr>
+  </tbody>
+</table>
+
+## Examples
+
+### Nothing attached
+
+<Canvas of={AttachmentListStories.Empty} />
+
+### Read-only
+
+<Canvas of={AttachmentListStories.ReadOnly} />
+
+### A file not attached
+
+<Canvas of={AttachmentListStories.NotAttached} />
+
+### Just added
+
+<Canvas of={AttachmentListStories.JustAdded} />
+
+## Accessibility
+
+- The attachments are a native list. Each Download and Remove button is named after its file
+  ("Remove Signed copy.pdf"), so a screen reader user knows which row they are on.
+- The zone is a real button, the keyboard's way in, since dragging files has none. Its name is both
+  lines: "Upload attachment or drop files here".
+- An error is announced (`role="alert"`) and describes the zone, so it is read again on focus.
+- After a removal, `focusAfterRemoval` keeps focus in the list rather than dropping it to the page.
+- The tint on a new row does not animate when reduced motion is asked for: it holds still instead.

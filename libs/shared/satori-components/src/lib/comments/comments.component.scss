@@ -1,10 +1,14 @@
+@use '../../styles/menu';
+
 :host {
   --nxs-comments-text: var(--mat-sys-on-surface);
   --nxs-comments-muted: var(--mat-sys-on-surface-variant);
   --nxs-comments-link: var(--mat-sys-primary);
   --nxs-comments-divider: var(--mat-sys-outline-variant);
   display: block;
-  font-size: 13px;
+  // The UX guide's body text, 14/20 (the prototype's `.props-comments p`).
+  font-size: 14px;
+  line-height: 20px;
   color: var(--nxs-comments-text);
 }
 
@@ -28,11 +32,14 @@
 }
 
 :host .nxs-comments__empty {
-  margin: 12px 0;
+  margin: 12px 0 0;
   color: var(--nxs-comments-muted);
 }
 
 .nxs-comments__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -43,45 +50,63 @@
 }
 
 .nxs-comments__comment {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--nxs-comments-divider);
+  // The prototype's comment (`.props-comments li`): the avatar, 12px, then "Name · time" over the
+  // text, no keylines. Everything after the head (text, Reply, the replies) takes the text column.
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: start;
+
+  > * {
+    grid-column: 2 / -1;
+  }
 
   &--reply {
-    padding: 8px 0;
-    border-bottom: none;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
   }
 }
 
 .nxs-comments__header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
+  display: contents;
+
+  // 32px, the prototype's `.props-avatar`. Avatar sizes mirror Satori's own, which has no 32, so
+  // the 36 is drawn at 32 here rather than adding a size the Satori avatar cannot take.
+  nxs-avatar {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  nxs-avatar:not(.nxs-avatar--size-24) {
+    --nxs-avatar-size: 32px;
+    inline-size: 32px;
+    block-size: 32px;
+    font: var(--mat-sys-label-medium);
+  }
+}
+
+.nxs-comments__meta {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--nxs-comments-muted);
+  overflow-wrap: anywhere;
 }
 
 .nxs-comments__author {
   font-weight: 500;
-  overflow-wrap: anywhere;
+  color: var(--nxs-comments-text);
 }
 
-.nxs-comments__time {
-  font-size: 12px;
-  color: var(--nxs-comments-muted);
-}
-
+// The 40px button takes no more than the meta line's 20px, so the text stays right under the name.
 .nxs-comments__menu {
-  margin-inline-start: auto;
+  grid-column: 3;
+  grid-row: 1;
+  margin-block: -10px;
+  margin-inline-start: 4px;
 }
 
 :host .nxs-comments__text {
-  margin-block: 4px 0;
-  margin-inline: 36px 0;
+  margin: 0;
   overflow-wrap: anywhere;
-  line-height: 1.5;
-}
-
-:host .nxs-comments__comment--reply .nxs-comments__text {
-  margin-inline-start: 32px;
 }
 
 .nxs-comments__body {
@@ -90,7 +115,6 @@
 
 .nxs-comments__replies {
   margin-block: 8px 0;
-  margin-inline: 36px 0;
   padding-inline-start: 12px;
   border-inline-start: 2px solid var(--nxs-comments-divider);
 }
@@ -107,7 +131,7 @@
   border: none;
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-weight: 500;
   color: var(--nxs-comments-link);
   cursor: pointer;
 
@@ -138,8 +162,8 @@
 
 .nxs-comments__reply,
 .nxs-comments__summary {
+  justify-self: start;
   margin-block: 4px 0;
-  margin-inline: 36px 0;
 
   mat-icon {
     width: 16px;
@@ -166,10 +190,67 @@
 
   &--edit {
     margin-block: 4px 0;
-    margin-inline: 36px 0;
   }
 }
 
 .nxs-comments__replies .nxs-comments__composer {
   margin-top: 8px;
+}
+
+// The prototype's composer (`.props-compose`): the box across the width, Post under it at the start.
+.nxs-comments__composer--post {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+
+  mat-form-field {
+    align-self: stretch;
+  }
+}
+
+// The new-comment box is the prototype's three-line textarea (`.field-area`, 106px with its 16px
+// padding), growing to eight lines, rather than a one-line field. Set here, not with the autosize
+// directive's row counts: it derives a line height from a one-row clone, which measured 15px here
+// (so three rows came out 45px), and a CSS floor on the textarea leaks into that clone.
+.nxs-comments__composer--new {
+  // The prototype's `.props-compose`: 24px margin, 8px padding and the field's own 12px above the box.
+  margin-block-start: 44px;
+}
+
+.nxs-comments__composer--new textarea {
+  min-block-size: 74px;
+  max-block-size: 194px;
+}
+
+// A disabled Post is the button itself at 38% (UX guide, Buttons), as the prototype draws it, rather
+// than Material's grey disabled fill.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-comments__post:disabled {
+  --mat-button-filled-disabled-container-color: var(--mat-sys-primary);
+  --mat-button-filled-disabled-label-text-color: var(--mat-sys-on-primary);
+  --mat-button-tonal-disabled-container-color: var(
+    --mat-button-tonal-container-color,
+    var(--mat-sys-surface-container-high)
+  );
+  --mat-button-tonal-disabled-label-text-color: var(
+    --mat-button-tonal-label-text-color,
+    var(--mat-sys-on-surface)
+  );
+  opacity: var(--nxs-state-disabled-opacity);
+}
+
+.nxs-comments__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.nxs-comments__count--over {
+  color: var(--mat-sys-error);
+}
+
+// A comment's Edit and Delete menu is the UX guide's Menu (Satori Menu/Basic), as the toolbar's More
+// actions and the action menu: white, 6px corners, 48px items, 14px/20px labels. It was Material's
+// default grey panel with 16px labels. The panel is drawn in the overlay, so the rule is global,
+// scoped by the panel class this component sets (doubled to outrank Material's `min-width`).
+::ng-deep .nxs-comments__menu-panel.nxs-comments__menu-panel {
+  @include menu.panel;
 }

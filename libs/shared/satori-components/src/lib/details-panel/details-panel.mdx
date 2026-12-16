@@ -20,7 +20,16 @@ your page decides which views exist and projects what each one shows.
 - **Your content.** Whatever you project renders in the tab panel, so a view can be the
   Properties panel, the comments thread or your own component.
 - **Close is yours.** The close button emits `closed`; your page hides the panel and puts focus
-  somewhere sensible, such as the button that reopens it.
+  somewhere sensible, such as the button that reopens it. Set `closable` to `false` where the page
+  has its own toggle, as the full-screen viewer's title bar does.
+- **Pinned icon and actions.** Project the item's type icon with `nxsDetailsPanelIcon` and an
+  action row (Edit, or Cancel and Save) with `nxsDetailsPanelActions`. They stay put with the
+  header and tabs; only the tab panel scrolls. Each collapses when you project nothing.
+- **Locked while editing.** `tabsDisabled` disables every tab and keeps the selection, so an edit
+  can't be left by switching view.
+- **Header type is yours to set.** The `--nxs-details-panel-title-size`, `-title-line-height`,
+  `-title-weight` and `-title-wrap` custom properties, and `--nxs-details-panel-surface`, change the
+  header and surface without forking the component. The defaults keep the compact header.
 
 ## Demo showcase
 
@@ -60,6 +69,13 @@ The panel reads nothing. Your page supplies the heading, the views and the conte
 
 ## Examples
 
+### While editing
+
+The UX guide's Properties panel header: a 20px name that wraps, the type icon before it, Cancel and
+Save pinned under the tabs, the tabs disabled, and no close button.
+
+<Canvas of={DetailsPanelStories.WhileEditing} />
+
 ### A document that cannot be commented on
 
 No Comments view: the strip shows Properties and Activity.
@@ -79,6 +95,8 @@ runs only on its own story page, because it moves focus.
   labelled by the selected tab. Only the selected tab is in the Tab order. **Left** and **Right**
   move to the next view and select it, wrapping at the ends and reversed right to left; **Home**
   and **End** go to the first and last.
+- **Disabled tabs are real.** With `tabsDisabled` each tab is a disabled `button`, so it leaves the
+  Tab order and ignores the arrow keys; the selected view stays selected.
 - **Focusable panel.** The tab panel takes focus, so a view whose content has no control of its own
   can still be scrolled from the keyboard.
 - **Focus rings.** The close button, the tabs and the panel draw an inset 2 px ring in

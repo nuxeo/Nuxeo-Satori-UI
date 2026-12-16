@@ -906,45 +906,6 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
     });
   });
 
-  describe('vocabularies', () => {
-    it('labels the nature from the nature vocabulary for the properties panel', async () => {
-      mockDirectoryService.getEntries.mockReturnValue(of([directoryEntry('contract', 'Contract')]));
-      await build(doc({ properties: { 'dc:nature': 'contract' } }));
-
-      expect(component.vocabularyLabel()('nature', 'contract')).toBe('Contract');
-    });
-
-    it('keeps the nature ID when the nature vocabulary fails to load', async () => {
-      mockDirectoryService.getEntries.mockReturnValue(throwError(() => new Error('500')));
-      await build(doc({ properties: { 'dc:nature': 'contract' } }));
-
-      expect(component.natureVocabulary()).toEqual([]);
-      expect(component.vocabularyLabel()('nature', 'contract')).toBe('contract');
-    });
-
-    it('labels hierarchical coverage and subjects from their own vocabularies', async () => {
-      mockDirectoryService.getAllL10nEntries.mockReturnValue(
-        of([l10nEntry('europe', 'Europe'), l10nEntry('europe/france', 'France', 'europe')]),
-      );
-      await build(
-        doc({
-          properties: { 'dc:coverage': 'europe/france', 'dc:subjects': ['europe'] },
-        }),
-      );
-
-      expect(component.vocabularyLabel()('l10ncoverage', 'europe/france')).toContain('France');
-      expect(component.vocabularyLabel()('l10nsubjects', 'europe')).toContain('Europe');
-    });
-
-    it('empties both hierarchical vocabularies when the lookup fails', async () => {
-      mockDirectoryService.getAllL10nEntries.mockReturnValue(throwError(() => new Error('500')));
-      await build(doc({ properties: { 'dc:coverage': 'europe/france' } }));
-
-      expect(component.coverageVocabulary()).toEqual([]);
-      expect(component.subjectVocabulary()).toEqual([]);
-    });
-  });
-
   describe('workflow and publication loading failures', () => {
     it('stops the task spinner when the task lookup fails', async () => {
       mockTaskService.getDocumentTasks.mockReturnValue(throwError(() => new Error('500')));
@@ -965,7 +926,7 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
       mockDetailService.getPublishedVersions.mockReturnValue(throwError(() => new Error('500')));
       await build();
 
-      expect(component.publicationCount()).toBe(0);
+      expect(component.publishedDocs()).toEqual([]);
       expect(component.publishLoading()).toBe(false);
     });
 
@@ -1070,17 +1031,6 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
       component.downloadPictureFormat('');
       expect(open).not.toHaveBeenCalled();
       open.mockRestore();
-    });
-
-    it('labels a panel activity entry', async () => {
-      mockDirectoryService.getEventTypes.mockReturnValue(
-        of([directoryEntry('documentModified', 'Modified')]),
-      );
-      await build();
-      const index = component.detailTabs().findIndex((t) => t.id === 'app.tabs.history');
-      component.onTabChange(index);
-
-      expect(component.activityLabel(auditEntry())).toBeTruthy();
     });
   });
 });

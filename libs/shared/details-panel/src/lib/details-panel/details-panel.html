@@ -1,0 +1,408 @@
+@if (item(); as doc) {
+  @let f = form();
+  <nxs-details-panel
+    class="lib-details-panel__frame"
+    [class.lib-details-panel__frame--properties]="shownTab() === 'properties'"
+    [heading]="doc.title"
+    [label]="'details-panel.label' | translate: { name: doc.title }"
+    [tabs]="tabs()"
+    [selected]="shownTab()"
+    (selectedChange)="selectTab($event)"
+    [closable]="closable()"
+    [tabsDisabled]="editing()"
+    [closeLabel]="'details-panel.close' | translate"
+    (closed)="close()"
+  >
+    <nxs-doc-type-icon nxsDetailsPanelIcon [type]="doc.type" />
+
+    @if (shownTab() === 'properties' && canEdit()) {
+      <div nxsDetailsPanelActions class="lib-details-panel__actions">
+        <!-- Always in the page, so the message is announced when it appears. -->
+        <span class="lib-details-panel__saved" role="status">
+          @if (savedNotice()) {
+            {{ 'details-panel.editing.saved' | translate }}
+          }
+        </span>
+        @if (editing()) {
+          <button
+            mat-button
+            type="button"
+            class="lib-details-panel__cancel"
+            [disabled]="saving()"
+            (click)="cancelEdit()"
+          >
+            {{ 'details-panel.cancel' | translate }}
+          </button>
+          <button
+            type="button"
+            class="lib-details-panel__save"
+            [matButton]="actionAppearance()"
+            [disabled]="saving()"
+            (click)="saveEdit()"
+          >
+            {{ 'details-panel.save' | translate }}
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="lib-details-panel__edit"
+            [matButton]="actionAppearance()"
+            (click)="startEdit()"
+          >
+            {{ 'details-panel.edit' | translate }}
+          </button>
+        }
+      </div>
+    }
+
+    @if (shownTab() === 'properties') {
+      @if (loadFailed()) {
+        <div class="lib-details-panel__failed" role="alert">
+          <p>{{ 'details-panel.load-failed' | translate }}</p>
+          <button mat-button type="button" (click)="retry()">
+            {{ 'details-panel.retry' | translate }}
+          </button>
+        </div>
+      } @else if (!fullyLoaded()) {
+        <p class="lib-details-panel__loading" role="status">
+          {{ 'details-panel.loading' | translate }}
+        </p>
+      } @else {
+        @if (saveError()) {
+          <p class="lib-details-panel__save-error" role="alert">{{ saveError() }}</p>
+        }
+        <div class="lib-details-panel__sections">
+          @for (id of sections(); track id) {
+            <nxs-panel-section
+              [attr.data-section]="id"
+              [heading]="sectionHeading(id)"
+              [headingLevel]="headingLevel()"
+              [expanded]="sectionState.isOpen(id)"
+              (expandedChange)="sectionState.set(id, $event)"
+            >
+              @switch (id) {
+                @case ('general') {
+                  @if (general(); as info) {
+                    @if (f && ownsDublinCore()) {
+                      <div class="lib-details-panel__fields lib-details-panel__fields--general">
+                        <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                          <mat-label>{{ 'details-panel.field.title' | translate }}</mat-label>
+                          <input
+                            matInput
+                            data-field="title"
+                            required
+                            [formControl]="f.controls.title"
+                          />
+                          <mat-error>{{ fieldError('title') }}</mat-error>
+                        </mat-form-field>
+                        <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                          <mat-label>{{ 'details-panel.field.description' | translate }}</mat-label>
+                          <textarea
+                            matInput
+                            data-field="description"
+                            rows="3"
+                            [formControl]="f.controls.description"
+                          ></textarea>
+                          <mat-error>{{ fieldError('description') }}</mat-error>
+                        </mat-form-field>
+                      </div>
+                    }
+                    <dl class="lib-details-panel__rows">
+                      @if (!f || !ownsDublinCore()) {
+                        <div>
+                          <dt>{{ 'details-panel.field.title' | translate }}</dt>
+                          <dd>{{ info.title }}</dd>
+                        </div>
+                        <div>
+                          <dt>{{ 'details-panel.field.description' | translate }}</dt>
+                          <dd>{{ info.description || '—' }}</dd>
+                        </div>
+                      }
+                      <div>
+                        <dt>{{ 'details-panel.field.type' | translate }}</dt>
+                        <dd>{{ info.type | docTypeLabel }}</dd>
+                      </div>
+                      @if (info.folder) {
+                        <div data-row="contents">
+                          <dt>{{ 'details-panel.field.contents' | translate }}</dt>
+                          <dd>
+                            @switch (contentsCount()) {
+                              @case (null) {
+                                —
+                              }
+                              @case (0) {
+                                {{ 'details-panel.field.no-items' | translate }}
+                              }
+                              @case (1) {
+                                {{ 'details-panel.field.item-one' | translate }}
+                              }
+                              @default {
+                                {{
+                                  'details-panel.field.item-other'
+                                    | translate: { count: contentsCount() }
+                                }}
+                              }
+                            }
+                          </dd>
+                        </div>
+                      } @else {
+                        <div data-row="size">
+                          <dt>{{ 'details-panel.field.size' | translate }}</dt>
+                          <dd>{{ sizeText() || '—' }}</dd>
+                        </div>
+                      }
+                      <div>
+                        <dt>{{ 'details-panel.field.modified' | translate }}</dt>
+                        <dd>{{ info.modified ? (info.modified | date: 'longDate') : '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.created-by' | translate }}</dt>
+                        <dd>{{ info.createdBy || '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.location' | translate }}</dt>
+                        <dd>{{ info.location || '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.contributors' | translate }}</dt>
+                        <dd>{{ info.contributors.length ? info.contributors.join(', ') : '—' }}</dd>
+                      </div>
+                    </dl>
+                  }
+                  @if (f) {
+                    <!-- The rest of the type's edit layout, or the documentEdit slot (D3). -->
+                    <lib-document-layout-form
+                      class="lib-details-panel__layout"
+                      mode="edit"
+                      [document]="item()"
+                      [dublinCore]="false"
+                      [omitFields]="editedFields"
+                      [disabled]="saving()"
+                      [headingLevel]="headingLevel()"
+                    />
+                  } @else {
+                    <!-- The rest of the type's metadata: its "metadata" layout, or the documentMetadata slot. -->
+                    <lib-document-layout
+                      class="lib-details-panel__layout"
+                      [document]="item()"
+                      mode="metadata"
+                    />
+                  }
+                }
+                @case ('tags') {
+                  @if (f && canTag()) {
+                    <nxs-tag-input
+                      class="lib-details-panel__field lib-details-panel__picker"
+                      chipsAbove
+                      [label]="'details-panel.editing.add-tag' | translate"
+                      [placeholder]="'details-panel.editing.add-tag-hint' | translate"
+                      [formControl]="f.controls.tags"
+                    />
+                  } @else if (tagList().length) {
+                    <ul class="lib-details-panel__chips">
+                      @for (tag of tagList(); track tag) {
+                        <li class="lib-details-panel__tag" [attr.title]="tag">{{ tag }}</li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="lib-details-panel__empty">
+                      {{ 'details-panel.empty.tags' | translate }}
+                    </p>
+                  }
+                }
+                @case ('categories') {
+                  @if (f) {
+                    <nxs-vocabulary-select
+                      class="lib-details-panel__field lib-details-panel__picker lib-details-panel__picker--rows"
+                      directory="l10nsubjects"
+                      multiple
+                      chipsAbove
+                      pathSeparator=" / "
+                      [placeholder]="'details-panel.editing.choose-category' | translate"
+                      [label]="'details-panel.editing.add-category' | translate"
+                      [error]="fieldError('categories')"
+                      [formControl]="f.controls.categories"
+                    />
+                  } @else if (categories().length) {
+                    <ul class="lib-details-panel__list">
+                      @for (category of categories(); track $index) {
+                        <li>{{ category }}</li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="lib-details-panel__empty">
+                      {{ 'details-panel.empty.categories' | translate }}
+                    </p>
+                  }
+                }
+                @case ('collections') {
+                  @if (collections().length) {
+                    <ul class="lib-details-panel__chips">
+                      @for (collection of collections(); track collection.uid) {
+                        <li class="lib-details-panel__collection">
+                          <button
+                            type="button"
+                            class="lib-details-panel__collection-open"
+                            (click)="openCollection(collection)"
+                          >
+                            {{ collection.title }}
+                          </button>
+                          <button
+                            type="button"
+                            class="lib-details-panel__collection-remove"
+                            [attr.aria-label]="
+                              'details-panel.collections.remove'
+                                | translate: { name: collection.title }
+                            "
+                            [disabled]="collectionsBusy()"
+                            (click)="removeFromCollection(collection)"
+                          >
+                            <mat-icon svgIcon="x_small" aria-hidden="true" />
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="lib-details-panel__empty">
+                      {{ 'details-panel.empty.collections' | translate }}
+                    </p>
+                  }
+                  @if (onAddToCollection()) {
+                    <button
+                      mat-button
+                      type="button"
+                      class="lib-details-panel__collection-add"
+                      (click)="addToCollection()"
+                    >
+                      {{ 'details-panel.collections.add' | translate }}
+                    </button>
+                  }
+                }
+                @case ('attachments') {
+                  <nxs-attachment-list
+                    [items]="attachments()"
+                    [readOnly]="!canChangeAttachments()"
+                    [busy]="attachmentsBusy()"
+                    [error]="attachError()"
+                    [fresh]="freshAttachments()"
+                    (download)="downloadAttachment($event)"
+                    (remove)="confirmRemoveAttachment($event)"
+                    (filesAdded)="attachFiles($event)"
+                  />
+                }
+                @case ('processes') {
+                  @if (processes(); as list) {
+                    <nxs-process-list [processes]="list" />
+                  } @else {
+                    <p class="lib-details-panel__empty" role="status">
+                      {{ 'details-panel.loading-processes' | translate }}
+                    </p>
+                  }
+                }
+                @case ('image') {
+                  @if (f) {
+                    <div class="lib-details-panel__fields">
+                      <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                        <mat-label>{{ 'details-panel.field.image-width' | translate }}</mat-label>
+                        <input
+                          matInput
+                          inputmode="numeric"
+                          data-field="width"
+                          [formControl]="f.controls.width"
+                        />
+                        <mat-error>{{ fieldError('width') }}</mat-error>
+                      </mat-form-field>
+                      <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                        <mat-label>{{ 'details-panel.field.image-height' | translate }}</mat-label>
+                        <input
+                          matInput
+                          inputmode="numeric"
+                          data-field="height"
+                          [formControl]="f.controls.height"
+                        />
+                        <mat-error>{{ fieldError('height') }}</mat-error>
+                      </mat-form-field>
+                      <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                        <mat-label>{{ 'details-panel.field.date-time' | translate }}</mat-label>
+                        <input
+                          matInput
+                          type="datetime-local"
+                          data-field="dateTime"
+                          [formControl]="f.controls.dateTime"
+                        />
+                        <mat-error>{{ fieldError('dateTime') }}</mat-error>
+                      </mat-form-field>
+                    </div>
+                  } @else if (image(); as img) {
+                    <dl class="lib-details-panel__rows">
+                      <div>
+                        <dt>{{ 'details-panel.field.image-width' | translate }}</dt>
+                        <dd>{{ img.width || '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.image-height' | translate }}</dt>
+                        <dd>{{ img.height || '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.date-time' | translate }}</dt>
+                        <dd>{{ img.dateTime ? (img.dateTime | date: 'medium') : '—' }}</dd>
+                      </div>
+                    </dl>
+                  }
+                }
+                @case ('dublinCore') {
+                  @if (f && ownsDublinCore()) {
+                    <div class="lib-details-panel__fields">
+                      <!-- Mirrors General info's Title: both are dc:title (Q11). -->
+                      <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                        <mat-label>{{ 'details-panel.field.title' | translate }}</mat-label>
+                        <input
+                          matInput
+                          data-field="dc-title"
+                          required
+                          [formControl]="f.controls.dcTitle"
+                        />
+                        <mat-error>{{ fieldError('dcTitle') }}</mat-error>
+                      </mat-form-field>
+                      <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                        <mat-label>{{ 'details-panel.field.language' | translate }}</mat-label>
+                        <input matInput data-field="language" [formControl]="f.controls.language" />
+                        <mat-error>{{ fieldError('language') }}</mat-error>
+                      </mat-form-field>
+                      <mat-form-field class="lib-details-panel__field" subscriptSizing="dynamic">
+                        <mat-label>{{ 'details-panel.field.rights' | translate }}</mat-label>
+                        <input matInput data-field="rights" [formControl]="f.controls.rights" />
+                        <mat-error>{{ fieldError('rights') }}</mat-error>
+                      </mat-form-field>
+                    </div>
+                  } @else if (dc(); as core) {
+                    <dl class="lib-details-panel__rows">
+                      <div>
+                        <dt>{{ 'details-panel.field.title' | translate }}</dt>
+                        <dd>{{ core.title }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.language' | translate }}</dt>
+                        <dd>{{ languageName(core.language) || '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'details-panel.field.rights' | translate }}</dt>
+                        <dd>{{ core.rights || '—' }}</dd>
+                      </div>
+                    </dl>
+                  }
+                }
+              }
+            </nxs-panel-section>
+          }
+        </div>
+      }
+    } @else {
+      <nxs-comments
+        [documentUid]="doc.uid"
+        [inputMaxLength]="commentMaxLength"
+        [primaryActions]="primaryActions()"
+      />
+    }
+  </nxs-details-panel>
+}

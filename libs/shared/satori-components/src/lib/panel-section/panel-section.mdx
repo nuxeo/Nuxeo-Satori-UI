@@ -1,0 +1,112 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as PanelSectionStories from './panel-section.stories';
+
+<Meta of={PanelSectionStories} name="Overview" />
+
+# Panel section
+
+A panel section is one collapsible block of a side panel: a heading that opens and closes it, and
+the content the panel puts inside. The Properties panel stacks them for General info, Tags,
+Categories, Collections, Attachments, Linked processes, Image info and Dublin Core.
+
+## Key features
+
+- **A disclosure, not a single-open accordion.** Each section opens and closes on its own, so a reader
+  can keep several open.
+- **Two-way state.** `[(expanded)]` holds whether it is open, so a panel can remember the reader's
+  choice as they move from one document to the next.
+- **Your content.** Whatever you project renders in the body.
+- **Surface you set.** `--nxs-panel-section-surface` is white by default. The full-screen viewer sets
+  it to grey, as the UX guide asks, without a separate variant.
+
+## Demo showcase
+
+<Canvas of={PanelSectionStories.Stacked} />
+
+## Usage
+
+export const usageHtml = `<nxs-panel-section [heading]="'properties.general-info' | translate" [(expanded)]="generalOpen">
+  <!-- rows -->
+</nxs-panel-section>`;
+
+<Source language="html" dark code={usageHtml} />
+
+`heading` is text you have already translated. `headingLevel` (default 4) sets the native heading
+that holds the button, so the panel's outline reads correctly. The section needs no providers. Its
+chevron is the `chevron_down` icon from the app's icon registry.
+
+## Examples
+
+### Open
+
+<Canvas of={PanelSectionStories.Open} />
+
+### Closed
+
+<Canvas of={PanelSectionStories.Closed} />
+
+### Grey, as in the full-screen viewer
+
+<Canvas of={PanelSectionStories.GreySurface} />
+
+### From the keyboard
+
+<Canvas of={PanelSectionStories.FromTheKeyboard} />
+
+## UX alignment
+
+<table>
+  <thead>
+    <tr>
+      <th>Value</th>
+      <th>Token or role</th>
+      <th>UX guide</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Surface white (grey in the viewer)</td>
+      <td><code>--mat-sys-surface-container-lowest</code> / host sets <code>--mat-sys-surface-container-low</code></td>
+      <td>layout.md, Properties panel</td>
+    </tr>
+    <tr>
+      <td>Radius 8px</td>
+      <td><code>--mat-sys-corner-small</code></td>
+      <td>layout.md, Properties panel</td>
+    </tr>
+    <tr>
+      <td>Heading 16px/24px, weight 400</td>
+      <td>literal, as the guide's type table</td>
+      <td>foundations.md</td>
+    </tr>
+    <tr>
+      <td>Inner padding 16px</td>
+      <td><code>--nxs-card-padding</code></td>
+      <td>layout.md</td>
+    </tr>
+    <tr>
+      <td>Focus ring 2px primary, inset</td>
+      <td><code>--nxs-focus-ring-width</code>, <code>--nxs-focus-ring-offset-inset</code></td>
+      <td>foundations.md</td>
+    </tr>
+    <tr>
+      <td>Hover 8% on-surface</td>
+      <td><code>--nxs-state-hover-opacity</code></td>
+      <td>foundations.md</td>
+    </tr>
+  </tbody>
+</table>
+
+## Accessibility
+
+- **WAI-ARIA disclosure.** The heading holds a `button` with `aria-expanded` and `aria-controls`
+  pointing at the body. Enter and Space toggle it.
+- **A labelled region.** The body is a `region` named by its button, so a screen reader can move
+  between open sections.
+- **Native heading.** The button sits inside an `<h1>`–`<h6>` at `headingLevel`, so the sections
+  show in the page outline.
+- **Chevron is decoration.** It is hidden from assistive technology; the open state is in
+  `aria-expanded`, not only in the icon's direction. It turns with the reading direction.
+- **Reduced motion.** The chevron's turn uses the sidebar duration token, which drops to 0ms when
+  the reader asks for reduced motion.

@@ -1,6 +1,8 @@
 import {
   NxsDateInputComponent,
+  NXS_DETAILS_PANEL_ID,
   NXS_PERMISSIONS_PANEL_ID,
+  type NxsDetailsPanelInputs,
   NXS_PRIMITIVE_IDS,
   NxsActionMenuComponent,
   NxsAvatarComponent,
@@ -20,7 +22,6 @@ import {
   NxsShareExternalDialogComponent,
   NxsSpinnerComponent,
   NxsTagComponent,
-  NxsTagEditorComponent,
   NxsThumbnailComponent,
   NxsUpdatePermissionDialogComponent,
   NxsUploadQueue,
@@ -72,6 +73,7 @@ import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
+  firstValueFrom,
   forkJoin,
   from,
   of,
@@ -139,13 +141,11 @@ import {
   canManageDocumentPermissions,
   mergeDocumentPermissionsContext,
   canWriteDocument,
-  canTagDocument,
   canRemoveDocument,
   canShowRemoveDocumentAction,
   canShowWriteDocumentAction,
   hasDocumentPermissionsEnricher,
   canViewDocumentAuditLog,
-  auditActivityLabel,
   DOMAIN_CONTAINER_GUIDANCE_KEY,
   isDomainParentType,
   isRestrictedImportParentPath,
@@ -159,7 +159,6 @@ import {
   shouldShowUserWorkspaceBreadcrumbs,
   postTrashBrowseRouterUrl,
   isCollectionDocument,
-  formatRelativeTime,
   permissionRightLabel,
   DocTypeLabelPipe,
   ContentModelService,
@@ -212,6 +211,7 @@ import {
   loadColumnVisibility,
   saveColumnSettings,
 } from '../column-settings-dialog/column-settings-dialog';
+import { DetailsPanelComponent } from '@agentic-ui/shared/details-panel';
 import { CreateImportDialogComponent } from '../create-import/create-import-dialog.component';
 import {
   NO_CONTENT_MODEL,
@@ -325,7 +325,7 @@ function documentToggleFlags(
     NxsPagerComponent,
     NxsSpinnerComponent,
     NxsTagComponent,
-    NxsTagEditorComponent,
+    DetailsPanelComponent,
     NxsThumbnailComponent,
     NxsUploadQueueComponent,
     DocTypeLabelPipe,
@@ -448,28 +448,72 @@ export class BrowseComponent {
 
   // Details side panel
   readonly panelOpen = signal(false);
-  readonly panelSubTab = signal<'info' | 'tags' | 'activity'>('info');
+  /**
+   * The document the panel was editing when Edit started, held until it ends: "editing locks the
+   * panel to that file" (UX guide), so a click on another row while editing does not move it.
+   */
+  private readonly editingDoc = signal<NuxeoDocument | null>(null);
   /**
    * What the details panel describes: the one target when there is one — Show details and
    * Information open it for that document (NXSAT-882) — else the folder open.
    */
   readonly detailsDoc = computed<NuxeoDocument | null>(() => {
+    const editing = this.editingDoc();
+    if (editing) return editing;
     // One target and nothing resolved for it yet (off the page, its read pending or failed): the
-    // panel shows nothing rather than the folder, whose Tags tab would then take the edits.
+    // panel shows nothing rather than the folder, which would then take the edits.
     if (this.targetCount() === 1) return this.singleTarget();
     return this.currentDoc();
   });
-  readonly tags = computed<string[]>(() => {
-    const doc = this.detailsDoc();
-    if (!doc) return [];
-    const raw = doc.properties?.['nxtag:tags'] as Array<{ label: string } | string> | undefined;
-    if (!raw) return [];
-    return raw.map((t) => (typeof t === 'string' ? t : t.label));
-  });
-  readonly activityEntries = signal<AuditEntry[]>([]);
-  readonly activityLoading = signal(false);
 
-  readonly canTag = computed(() => canTagDocument(this.detailsDoc()));
+  /** The panel is rendered by ID, so a customer library can replace it (NXSAT-912). */
+  readonly detailsPanelId = NXS_DETAILS_PANEL_ID;
+  /**
+   * The panel's inputs, one object per document and Add to collection state, so the outlet does
+   * not set them again on every change detection. Add to collection is offered while the panel
+   * shows the one target and the header offers the action for it: the header's handler acts on
+   * the targets, so for the folder it would have nothing to add.
+   */
+  readonly detailsInputs = computed<NxsDetailsPanelInputs>(() => {
+    const doc = this.detailsDoc();
+    const target = doc !== null && this.targetCount() === 1 && doc.uid === this.singleTargetId();
+    const collectable =
+      target &&
+      this.headerActions().some((action) => action.id === 'app.headerActions.addToCollection');
+    return {
+      document: doc,
+      headingLevel: 2,
+      onClose: this.onDetailsClose,
+      onEditingChange: this.onDetailsEditingChange,
+      onCollectionOpen: this.onDetailsCollectionOpen,
+      onAddToCollection: collectable ? this.onDetailsAddToCollection : null,
+      onSaved: this.onDetailsSaved,
+    };
+  });
+
+  protected readonly onDetailsClose = (): void => this.closePanel();
+  protected readonly onDetailsEditingChange = (editing: boolean): void =>
+    this.editingDoc.set(editing ? this.detailsDoc() : null);
+  protected readonly onDetailsCollectionOpen = (uid: string): void => {
+    void this.router.navigate(['/collections', uid]);
+  };
+  /**
+   * Runs the header's own Add to collection on the panel's document. The panel reads itself again
+   * once the dialog that action opened has closed, however it closes: the picker applies each tick
+   * at once. An action that opened no dialog (a customer's replacement, say) gets no re-read.
+   */
+  protected readonly onDetailsAddToCollection = async (): Promise<boolean> => {
+    const action = this.headerActions().find(
+      (candidate) => candidate.id === 'app.headerActions.addToCollection',
+    );
+    if (!action) return false;
+    const before = this.dialog.openDialogs.length;
+    if (!this.actionRegistry.execute(action, this.headerActionContext())) return false;
+    if (this.dialog.openDialogs.length <= before) return false;
+    await firstValueFrom(this.dialog.afterAllClosed);
+    return true;
+  };
+  protected readonly onDetailsSaved = (saved: NuxeoDocument): void => this.applySaved(saved);
 
   // Tabs
   readonly activeTabIndex = signal(0);
@@ -1475,14 +1519,6 @@ export class BrowseComponent {
         this.filtering.set(false);
         this.openCreatedDocument(payload.nuxeoPath);
         this.syncClipboardTarget(folder, payload.nuxeoPath);
-        // The panel's document, which is a target rather than the folder when there is one: a
-        // reload after copying it would otherwise put the folder's activity under its heading.
-        const details = this.detailsDoc();
-        if (details && details.uid !== folder.uid && details.uid !== 'virtual-root') {
-          this.loadActivity(details.uid, details);
-        } else if (folder.uid && folder.uid !== 'virtual-root') {
-          this.loadActivity(folder.uid);
-        }
       });
 
     // A changed filter reloads the listing from its first page: page three of one filter is not
@@ -2242,61 +2278,25 @@ export class BrowseComponent {
     this.panelOpen.set(false);
   }
 
-  switchPanelSubTab(tab: 'info' | 'tags' | 'activity'): void {
-    this.panelSubTab.set(tab);
-  }
-
-  /** The document whose recent activity the panel holds, so it is read once per document. */
-  private activityFor: string | null = null;
   /**
-   * Advances on every `loadActivity`, so only the latest read's answer lands: after A, B, then A
-   * again, the first A read is as stale as B's, though it names the same document.
+   * The panel saved a document: its row, the folder and the target take the stored title and
+   * properties at once, keeping what the listing read and the save's answer does not carry (its
+   * enrichers and context parameters), so the row is right before the next reload.
    */
-  private activitySeq = 0;
-
-  /** Recent activity of `uid`: the folder open, or the panel's target (`detailsDoc`). */
-  private loadActivity(uid: string, doc: NuxeoDocument | null = this.currentDoc()): void {
-    // Another document's entries never stand in for this one's, even when its read fails.
-    if (this.activityFor !== uid) this.activityEntries.set([]);
-    this.activityFor = uid;
-    const seq = ++this.activitySeq;
-    if (!doc) {
-      this.activityLoading.set(false);
-      return;
-    }
-
-    if (!canViewDocumentAuditLog(doc)) {
-      this.activityEntries.set([]);
-      this.activityLoading.set(false);
-      return;
-    }
-
-    this.activityLoading.set(true);
-    this.detailService
-      .getAuditLog(uid, 5, 0)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          // An answer to an earlier read, of this document or another, is not what is on screen.
-          if (seq !== this.activitySeq) return;
-          this.activityEntries.set(res.entries);
-          this.activityLoading.set(false);
-        },
-        error: () => {
-          if (seq === this.activitySeq) this.activityLoading.set(false);
-        },
-      });
-  }
-
-  onTagsChange(uid: string, tags: readonly string[]): void {
-    const tagged = (doc: NuxeoDocument): NuxeoDocument => ({
+  private applySaved(saved: NuxeoDocument): void {
+    const merged = (doc: NuxeoDocument): NuxeoDocument => ({
       ...doc,
-      properties: { ...doc.properties, 'nxtag:tags': tags.map((label) => ({ label })) },
+      title: saved.title,
+      lastModified: saved.lastModified ?? doc.lastModified,
+      properties: { ...doc.properties, ...saved.properties },
     });
-    this.currentDoc.update((doc) => (doc?.uid === uid ? tagged(doc) : doc));
+    const uid = saved.uid;
+    this.entries.update((rows) => rows.map((row) => (row.uid === uid ? merged(row) : row)));
+    this.currentDoc.update((doc) => (doc?.uid === uid ? merged(doc) : doc));
     this.targetState.update((state) =>
-      state?.uid === uid ? { uid, doc: tagged(state.doc) } : state,
+      state?.uid === uid ? { uid, doc: merged(state.doc) } : state,
     );
+    this.editingDoc.update((doc) => (doc?.uid === uid ? merged(doc) : doc));
   }
 
   // ── Tab changes ──
@@ -2379,10 +2379,6 @@ export class BrowseComponent {
 
   eventLabel(eventId: string): string {
     return this.eventTypeLabelMap()[eventId] ?? eventId;
-  }
-
-  activityLabel(entry: AuditEntry): string {
-    return auditActivityLabel(entry, this.eventTypeLabelMap());
   }
 
   categoryLabel(category: string): string {
@@ -3195,15 +3191,6 @@ export class BrowseComponent {
       const uid = this.singleTargetId();
       untracked(() => this.targetRequests$.next(uid));
     });
-
-    // The details panel follows its document: the target's activity, or the folder's again.
-    effect(() => {
-      const doc = this.detailsDoc();
-      if (!this.panelOpen() || !doc || doc.uid === 'virtual-root') return;
-      untracked(() => {
-        if (doc.uid !== this.activityFor) this.loadActivity(doc.uid, doc);
-      });
-    });
   }
 
   /** Reads the one target again, after an operation changed its state. */
@@ -3648,32 +3635,18 @@ export class BrowseComponent {
     return docTypeIcon(doc.type);
   }
 
-  lastContributor(doc: NuxeoDocument): string {
-    return (doc.properties?.['dc:lastContributor'] as string) ?? '';
-  }
-
   /**
    * Initials for a `sat-avatar`, never empty.
    *
    * `SatAvatar` at `size="24"` renders `initials()[0].toUpperCase()`, which throws
    * a `TypeError` on an empty string — and every value browse binds to it can be
-   * empty: `lastContributor` and `docCreator` return `''` when the Dublin Core
-   * property is absent, `resolveAcePrincipal` returns `''` for an unrecognised
+   * empty: `resolveAcePrincipal` returns `''` for an unrecognised
    * principal, and Nuxeo omits `principalName` on system audit events. The throw
    * happens inside change detection, so it takes the whole listing down, not one
    * cell.
    */
   avatarInitials(value: string | null | undefined): string {
     return value?.trim() || '?';
-  }
-
-  docCreator(doc: NuxeoDocument): string {
-    return (doc.properties?.['dc:creator'] as string) ?? '';
-  }
-
-  docState(): string {
-    const doc = this.detailsDoc();
-    return (doc?.properties?.['dc:nature'] as string) ?? 'Project';
   }
 
   isSelected(id: string): boolean {
@@ -3734,14 +3707,6 @@ export class BrowseComponent {
       // Nothing to view (a Note, say): its document page.
       void this.router.navigateByUrl(`/doc/${doc.uid}`);
     }
-  }
-
-  /**
-   * Localised by `Intl.RelativeTimeFormat` rather than by a catalogue — see
-   * `formatRelativeTime` for why a key per unit cannot express Polish or Arabic plurals.
-   */
-  relativeTime(dateStr: string): string {
-    return formatRelativeTime(dateStr, this.translate.getCurrentLang() ?? 'en');
   }
 
   permissionIcon(permission: string): string {

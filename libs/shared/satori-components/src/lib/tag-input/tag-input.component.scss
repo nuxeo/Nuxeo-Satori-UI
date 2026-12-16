@@ -1,7 +1,11 @@
 @use '../pickers/picker';
+@use '../../styles/chip-field';
 
 :host {
   @include picker.field;
+  @include picker.above;
 }
 
 @include picker.options;
+
+@include chip-field.inline-input;

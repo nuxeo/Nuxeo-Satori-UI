@@ -1,0 +1,1068 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  booleanAttribute,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import {
+  type AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators,
+} from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import {
+  Observable,
+  Subscription,
+  catchError,
+  finalize,
+  map,
+  of,
+  switchMap,
+  take,
+  tap,
+} from 'rxjs';
+
+import {
+  DocumentLayoutComponent,
+  DocumentLayoutFormComponent,
+  readValidationFailure,
+} from '@agentic-ui/shared/document-layouts';
+import {
+  NxsAttachmentListComponent,
+  NxsCommentsComponent,
+  NxsConfirmDialogComponent,
+  NxsDetailsPanelComponent,
+  NxsDocTypeIconComponent,
+  NxsPanelSectionComponent,
+  NxsProcessListComponent,
+  NxsTagInputComponent,
+  NxsToastService,
+  NxsVocabularySelectComponent,
+  fileSizeText,
+  type NxsAttachment,
+  type NxsConfirmDialogData,
+  type NxsDetailsPanelTab,
+  type NxsHeadingLevel,
+  type NxsPanelCollection,
+  type NxsProcess,
+} from '@nuxeo/satori-platform/components';
+import {
+  CollectionService,
+  DocTypeLabelPipe,
+  DocumentDetailService,
+  canTagDocument,
+  canWriteDocument,
+  type L10nDirectoryEntry,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
+
+import { type AttachResult, DetailsPanelData, type DetailsProcess } from '../details-data.service';
+import {
+  type DetailsDraft,
+  type DetailsEditScope,
+  PANEL_EDITED_FIELDS,
+  draftChanges,
+  draftOf,
+  hasChanges,
+} from '../details-edit';
+import { type DetailsSectionId, detailsSections } from '../details-sections';
+import {
+  type DetailsAttachment,
+  attachmentsOf,
+  categoriesOf,
+  collectionsOf,
+  dublinCore,
+  generalInfo,
+  imageInfo,
+  processName,
+  sortFilesToAttach,
+  tagsOf,
+} from '../details-view';
+import { DetailsSectionState } from '../section-state.service';
+
+type DetailsTab = 'properties' | 'comments';
+
+/** The panel's own fields while editing. Tags and categories are lists; the rest is text as typed. */
+type DetailsForm = FormGroup<{
+  title: FormControl<string>;
+  /** Dublin Core's Title: the same dc:title, mirrored both ways (two fields cannot share a control). */
+  dcTitle: FormControl<string>;
+  description: FormControl<string>;
+  tags: FormControl<readonly string[]>;
+  categories: FormControl<readonly string[] | null>;
+  width: FormControl<string>;
+  height: FormControl<string>;
+  dateTime: FormControl<string>;
+  language: FormControl<string>;
+  rights: FormControl<string>;
+}>;
+type DetailsFieldName = keyof DetailsForm['controls'];
+
+/** Where Nuxeo's message for a property goes, when the panel draws that property's field. */
+const FIELD_OF: Readonly<Record<string, DetailsFieldName>> = {
+  'dc:title': 'title',
+  'dc:description': 'description',
+  'dc:subjects': 'categories',
+  'dc:language': 'language',
+  'dc:rights': 'rights',
+  'imd:pixel_xdimension': 'width',
+  'imd:pixel_ydimension': 'height',
+  'imd:date_time_original': 'dateTime',
+};
+
+/**
+ * The most characters a comment or reply may hold (ticket C3). Nuxeo sets no limit on
+ * `comment:text`, so this is the panel's own rule, counted under the box.
+ */
+const COMMENT_MAX_LENGTH = 250;
+
+/** How long "Changes saved" stays (prototype: 3 s). */
+const SAVED_NOTICE_MS = 3000;
+
+const notBlank = (control: AbstractControl<string>): ValidationErrors | null =>
+  control.value.trim() === '' ? { required: true } : null;
+const wholeNumber = (control: AbstractControl<string>): ValidationErrors | null =>
+  /^\s*\d*\s*$/.test(control.value) ? null : { wholeNumber: true };
+
+/**
+ * The Properties panel (NXSAT-912): one panel for Browse, a document's page and the full-screen
+ * viewer. A header with the item's icon and name, Properties and Comments tabs, Edit pinned under
+ * them, and the collapsible sections that apply to the item.
+ *
+ * It reads the full document itself from `document.uid`, so a host passes whatever it has (a list
+ * row is enough) and the header shows at once. Hosts tell it apart only through `closable`,
+ * `primaryActions` and the `--nxs-panel-section-surface` custom property; it has no notion of which page it is on.
+ *
+ * Callback inputs rather than outputs, because hosts render it by registered ID through
+ * `lib-extension-outlet`, which sets inputs only.
+ */
+@Component({
+  selector: 'lib-details-panel',
+  standalone: true,
+  templateUrl: './details-panel.html',
+  styleUrl: './details-panel.scss',
+  imports: [
+    DatePipe,
+    DocTypeLabelPipe,
+    DocumentLayoutComponent,
+    DocumentLayoutFormComponent,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    NxsAttachmentListComponent,
+    NxsCommentsComponent,
+    NxsDetailsPanelComponent,
+    NxsDocTypeIconComponent,
+    NxsPanelSectionComponent,
+    NxsProcessListComponent,
+    NxsTagInputComponent,
+    NxsVocabularySelectComponent,
+    ReactiveFormsModule,
+    TranslatePipe,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'lib-details-panel', '(keydown.escape)': 'onEscape($event)' },
+})
+export class DetailsPanelComponent {
+  private readonly detail = inject(DocumentDetailService);
+  private readonly data = inject(DetailsPanelData);
+  private readonly collectionService = inject(CollectionService);
+  private readonly toast = inject(NxsToastService);
+  private readonly dialog = inject(MatDialog);
+  private readonly translate = inject(TranslateService);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  protected readonly sectionState = inject(DetailsSectionState);
+
+  /** The item, as the host has it. `null` shows nothing. */
+  readonly document = input<NuxeoDocument | null>(null);
+  /** Whether the header has a close button. The viewer, which has its own toggle, turns it off. */
+  readonly closable = input(true, { transform: booleanAttribute });
+  /**
+   * Whether Edit and Save are filled primary buttons. The UX guide puts one primary button on a
+   * screen: a list page already has its own (Upload), so there they are tonal; the viewer has none
+   * and passes `true`.
+   */
+  readonly primaryActions = input(false, { transform: booleanAttribute });
+  protected readonly actionAppearance = computed(() =>
+    this.primaryActions() ? 'filled' : 'tonal',
+  );
+  /** The level of the sections' headings. */
+  readonly headingLevel = input<NxsHeadingLevel>(3);
+  /** Called when the close button is pressed. Closing also drops an unsaved edit. */
+  readonly onClose = input<(() => void) | null>(null);
+  /** Called with `true` when an edit starts and `false` when it ends, saved or not. */
+  readonly onEditingChange = input<((editing: boolean) => void) | null>(null);
+  /** Called with a collection's uid when its chip is pressed. Where that goes is the host's. */
+  readonly onCollectionOpen = input<((collectionUid: string) => void) | null>(null);
+  /**
+   * Called with the document when "Add to collection" is pressed: the host opens its own dialog.
+   * Without it the link is not shown.
+   */
+  readonly onAddToCollection = input<((doc: NuxeoDocument) => void | Promise<boolean>) | null>(
+    null,
+  );
+  /**
+   * Called with the document as Nuxeo holds it after a change the panel saved: an attachment added,
+   * undone or removed, or a Save. A host refreshes its row or header from it.
+   */
+  readonly onSaved = input<((doc: NuxeoDocument) => void) | null>(null);
+
+  /** The full document, once read; until then the host's copy. */
+  private readonly loaded = signal<NuxeoDocument | null>(null);
+  protected readonly loadFailed = signal(false);
+  protected readonly item = computed(() => {
+    const given = this.document();
+    const full = this.loaded();
+    return given && full?.uid === given.uid ? full : given;
+  });
+  protected readonly fullyLoaded = computed(() => {
+    const given = this.document();
+    return !!given && this.loaded()?.uid === given.uid;
+  });
+
+  /** Only a different item counts as a change: a host may hand over a new copy of the same one. */
+  private readonly uid = computed(() => this.document()?.uid ?? null);
+  /**
+   * When the host says the item last changed. A copy changed later than the one the panel read
+   * (the document page's Edit dialog saved, say) is read again; the same time, or an earlier one,
+   * is the host's copy of what the panel already has.
+   */
+  private readonly givenModified = computed(() => this.document()?.lastModified ?? null);
+
+  protected readonly tab = signal<DetailsTab>('properties');
+  protected readonly editing = signal(false);
+
+  /** Web UI offers Comments only on a document with the `Commentable` facet; so does the panel. */
+  private readonly commentable = computed(
+    () => this.item()?.facets?.includes('Commentable') ?? false,
+  );
+
+  protected readonly tabs = computed<readonly NxsDetailsPanelTab[]>(() => {
+    this.languageTick();
+    return [
+      { id: 'properties', label: this.translate.instant('details-panel.properties') },
+      ...(this.commentable()
+        ? [{ id: 'comments', label: this.translate.instant('details-panel.comments') }]
+        : []),
+    ];
+  });
+
+  /** The tab on screen: Properties when Comments was chosen and the next item has none. */
+  protected readonly shownTab = computed<DetailsTab>(() =>
+    this.tab() === 'comments' && this.commentable() ? 'comments' : 'properties',
+  );
+
+  protected readonly sections = computed(() =>
+    this.fullyLoaded() ? detailsSections(this.item()) : [],
+  );
+
+  protected readonly general = computed(() => {
+    const doc = this.item();
+    return doc ? generalInfo(doc) : null;
+  });
+  protected readonly sizeText = computed(() => {
+    const size = this.general()?.size;
+    return size === null || size === undefined ? '' : fileSizeText(size);
+  });
+  protected readonly tagList = computed(() => {
+    const doc = this.item();
+    return doc ? tagsOf(doc) : [];
+  });
+  private readonly subjectEntries = signal<readonly L10nDirectoryEntry[]>([]);
+  protected readonly categories = computed(() => {
+    const doc = this.item();
+    return doc ? categoriesOf(doc, this.subjectEntries()) : [];
+  });
+  protected readonly collections = computed(() => {
+    const doc = this.item();
+    return doc ? collectionsOf(doc) : [];
+  });
+  protected readonly collectionsBusy = signal(false);
+  protected readonly image = computed(() => {
+    const doc = this.item();
+    return doc ? imageInfo(doc) : null;
+  });
+  protected readonly dc = computed(() => {
+    const doc = this.item();
+    return doc ? dublinCore(doc) : null;
+  });
+
+  /** A folder's item count, for the item it was read for. */
+  private readonly contents = signal<{ readonly uid: string; readonly count: number } | null>(null);
+  protected readonly contentsCount = computed(() => {
+    const read = this.contents();
+    return read && read.uid === this.uid() ? read.count : null;
+  });
+
+  /** The linked processes, read the first time the section is open for this item. */
+  private readonly processRead = signal<{
+    readonly uid: string;
+    readonly list: readonly DetailsProcess[];
+  } | null>(null);
+  protected readonly processes = computed<readonly NxsProcess[] | null>(() => {
+    this.languageTick();
+    const read = this.processRead();
+    if (!read || read.uid !== this.uid()) return null;
+    return read.list.map((process) => ({
+      id: process.id,
+      status: process.status,
+      name: processName(process.title, (key) => this.translate.instant(key)),
+    }));
+  });
+
+  protected readonly attachments = computed<readonly DetailsAttachment[]>(() => {
+    const doc = this.item();
+    return doc ? attachmentsOf(doc) : [];
+  });
+  protected readonly attachmentsBusy = signal(false);
+  protected readonly attachError = signal('');
+  /** Ids of the attachments just added, tinted for a moment. */
+  protected readonly freshAttachments = signal<readonly string[]>([]);
+  private freshTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly attachmentList = viewChild(NxsAttachmentListComponent);
+
+  /**
+   * Attachments save at once, outside Edit (decision Q1), so they have their own rule: someone who may
+   * change the document, on the document itself, not a version or a published copy.
+   */
+  protected readonly canChangeAttachments = computed(() => {
+    const doc = this.item();
+    return this.fullyLoaded() && !!doc && !doc.isVersion && !doc.isProxy && canWriteDocument(doc);
+  });
+
+  /**
+   * Edit is offered only to someone who may change the document, on the document itself: not a
+   * version, and not a published copy, the same rule as attachments.
+   */
+  protected readonly canEdit = computed(() => {
+    const doc = this.item();
+    return this.fullyLoaded() && !!doc && !doc.isVersion && !doc.isProxy && canWriteDocument(doc);
+  });
+
+  /** The panel's own fields while editing; `null` at rest. Rebuilt from the document for each edit. */
+  protected readonly form = signal<DetailsForm | null>(null);
+  protected readonly saving = signal(false);
+  /** Why the last Save failed, when no field could say so. */
+  protected readonly saveError = signal('');
+  /** "Changes saved", for a moment after a Save. */
+  protected readonly savedNotice = signal(false);
+  private savedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The properties the panel's own fields write, left out of the type's layout form. */
+  protected readonly editedFields = PANEL_EDITED_FIELDS;
+  protected readonly commentMaxLength = COMMENT_MAX_LENGTH;
+  private readonly layoutForm = viewChild(DocumentLayoutFormComponent);
+
+  /**
+   * D3: when a contributed `documentEdit` form is on screen it owns Title, Description and the
+   * Dublin Core fields, so the panel does not draw a second control for them.
+   */
+  protected readonly ownsDublinCore = computed(() => !(this.layoutForm()?.usesEntry() ?? false));
+  /** Tags need Write, not only WriteProperties (Web UI's `isTaggable`). */
+  protected readonly canTag = computed(() => canTagDocument(this.item()));
+
+  private readonly editScope = computed<DetailsEditScope>(() => {
+    const sections = this.sections();
+    return {
+      dublinCore: this.ownsDublinCore(),
+      tags: sections.includes('tags') && this.canTag(),
+      categories: sections.includes('categories'),
+      image: sections.includes('image'),
+    };
+  });
+
+  private readonly languageTick = signal(0);
+  private reading: Subscription | null = null;
+  private processReading: string | null = null;
+  private subjectsRequested = false;
+
+  constructor() {
+    this.translate.onLangChange
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.languageTick.update((n) => n + 1));
+
+    // A different item ends any edit and reads that item; the same item re-passed does nothing.
+    effect(() => {
+      const uid = this.uid();
+      untracked(() => this.read(uid));
+    });
+
+    // The same item, changed since the panel read it: read again, unless an edit is open.
+    effect(() => {
+      const modified = this.givenModified();
+      untracked(() => this.readIfNewer(modified));
+    });
+
+    // A folder's Contents count, once the full read says it is one.
+    effect(() => {
+      const uid = this.uid();
+      const folder = this.fullyLoaded() && this.general()?.folder;
+      if (uid && folder) untracked(() => this.readContents(uid));
+    });
+
+    // Linked processes: read when the section is first open for an item, not with every item.
+    effect(() => {
+      const uid = this.uid();
+      const wanted =
+        !!uid && this.sections().includes('processes') && this.sectionState.isOpen('processes');
+      if (wanted) untracked(() => this.readProcesses(uid));
+    });
+
+    // The category vocabulary, once a section has a category to name.
+    effect(() => {
+      const named =
+        this.sections().includes('categories') &&
+        Array.isArray(this.item()?.properties?.['dc:subjects']) &&
+        (this.item()?.properties?.['dc:subjects'] as unknown[]).length > 0;
+      // Asked once: an empty vocabulary is an answer too, not a reason to ask again (it looped).
+      if (named && !this.subjectsRequested) {
+        this.subjectsRequested = true;
+        untracked(() =>
+          this.data
+            .subjects()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((entries) => this.subjectEntries.set(entries)),
+        );
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.freshTimer) clearTimeout(this.freshTimer);
+      if (this.savedTimer) clearTimeout(this.savedTimer);
+      if (this.editing()) this.onEditingChange()?.(false);
+    });
+  }
+
+  protected sectionHeading(id: DetailsSectionId): string {
+    this.languageTick();
+    return this.translate.instant(`details-panel.section.${id}`);
+  }
+
+  /**
+   * A language code as its name in the UI's language ("English" for `en`), as the UX prototype
+   * shows Language. Anything that is not a language code is shown as it is stored.
+   */
+  protected languageName(code: string): string {
+    const value = code.trim();
+    if (!/^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(value)) return value;
+    try {
+      const names = new Intl.DisplayNames([this.translate.getCurrentLang() || 'en'], {
+        type: 'language',
+        fallback: 'code',
+      });
+      return names.of(value.replace(/_/g, '-')) ?? value;
+    } catch {
+      return value;
+    }
+  }
+
+  protected openCollection(collection: NxsPanelCollection): void {
+    this.onCollectionOpen()?.(collection.uid);
+  }
+
+  /** A host that says the document was added (a promise of `true`) gets the panel read again. */
+  protected addToCollection(): void {
+    const doc = this.item();
+    if (!doc) return;
+    const added = this.onAddToCollection()?.(doc);
+    if (added instanceof Promise) {
+      void added.then((yes) => {
+        if (yes && this.uid() === doc.uid && !this.destroyRef.destroyed) this.read(doc.uid);
+      });
+    }
+  }
+
+  /**
+   * Takes the document out of a collection at once, with Undo, as the prototype and the document
+   * page do. One change at a time, so a second press cannot overlap one on its way.
+   */
+  protected removeFromCollection(collection: NxsPanelCollection): void {
+    const uid = this.uid();
+    if (!uid || this.collectionsBusy()) return;
+    this.collectionsBusy.set(true);
+    this.collectionService
+      .removeMembers(collection.uid, [uid])
+      .pipe(
+        finalize(() => this.collectionsBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => {
+          this.setCollections(uid, (listed) =>
+            listed.filter((entry) => (entry as { uid?: string } | null)?.uid !== collection.uid),
+          );
+          this.toast.show(
+            this.translate.instant('details-panel.collections.removed', { name: collection.title }),
+            {
+              action: {
+                label: this.translate.instant('details-panel.undo'),
+                run: () => this.putBackInCollection(uid, collection),
+              },
+            },
+          );
+        },
+        error: () =>
+          this.toast.error(this.translate.instant('details-panel.collections.change-failed')),
+      });
+  }
+
+  private putBackInCollection(uid: string, collection: NxsPanelCollection): void {
+    this.collectionsBusy.set(true);
+    this.detail
+      .addToCollection(uid, collection.uid)
+      .pipe(
+        finalize(() => this.collectionsBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () =>
+          this.setCollections(uid, (listed) =>
+            listed.some((entry) => (entry as { uid?: string } | null)?.uid === collection.uid)
+              ? [...listed]
+              : [...listed, { uid: collection.uid, title: collection.title, type: 'Collection' }],
+          ),
+        error: () =>
+          this.toast.error(this.translate.instant('details-panel.collections.change-failed')),
+      });
+  }
+
+  /** Changes the panel's copy of the enricher's list, only while that item is still the one shown. */
+  private setCollections(uid: string, change: (listed: readonly unknown[]) => unknown[]): void {
+    const current = this.loaded();
+    if (!current || current.uid !== uid || this.uid() !== uid) return;
+    const listed = current.contextParameters?.['collections'];
+    this.loaded.set({
+      ...current,
+      contextParameters: {
+        ...current.contextParameters,
+        collections: change(Array.isArray(listed) ? listed : []),
+      },
+    });
+  }
+
+  /**
+   * Files picked or dropped: those that may be attached go in at once, with Undo; those that may not
+   * are named on the zone with the reason. Nothing waits for Edit or Save (decision Q1).
+   */
+  protected attachFiles(files: readonly File[]): void {
+    const uid = this.uid();
+    if (!uid || !this.canChangeAttachments() || this.attachmentsBusy()) return;
+    const { accepted, refused } = sortFilesToAttach(files, this.attachments());
+    const refusals = refused.map(
+      ({ file, problem }) => `${file.name}: ${this.translate.instant(problem)}`,
+    );
+    this.attachError.set(this.refusalText(refusals));
+    if (accepted.length === 0) return;
+    const before = new Set(this.attachments().map((item) => item.id));
+    this.attachmentsBusy.set(true);
+    this.data
+      .attach(uid, accepted)
+      .pipe(
+        switchMap((result) => this.reread(uid).pipe(map((doc) => ({ result, doc })))),
+        finalize(() => this.attachmentsBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ result, doc }) => this.attached(uid, result, before, refusals, doc),
+        error: () =>
+          this.attachError.set(this.translate.instant('details-panel.attachments.failed')),
+      });
+  }
+
+  private attached(
+    uid: string,
+    result: AttachResult,
+    before: ReadonlySet<string>,
+    refusals: readonly string[],
+    doc: NuxeoDocument,
+  ): void {
+    if (result.failed) {
+      const failed = this.translate.instant('details-panel.attachments.not-attached', {
+        name: result.failed.name,
+      });
+      this.attachError.set(this.refusalText([...refusals, failed]));
+    }
+    if (result.attached.length === 0) return;
+    const names = new Set(result.attached.map((file) => file.name));
+    const added = attachmentsOf(doc).filter((item) => !before.has(item.id) && names.has(item.name));
+    this.showFresh(added.map((item) => item.id));
+    this.onSaved()?.(doc);
+    const message =
+      result.attached.length === 1
+        ? this.translate.instant('details-panel.attachments.attached-one', {
+            name: result.attached[0].name,
+          })
+        : this.translate.instant('details-panel.attachments.attached-other', {
+            count: result.attached.length,
+          });
+    this.toast.show(message, {
+      action: {
+        label: this.translate.instant('details-panel.undo'),
+        run: () => this.undoAttach(uid, added),
+      },
+    });
+  }
+
+  private undoAttach(uid: string, added: readonly DetailsAttachment[]): void {
+    if (added.length === 0) return;
+    this.attachmentsBusy.set(true);
+    this.data
+      .removeAttachments(
+        uid,
+        added.map((item) => item.match),
+      )
+      .pipe(
+        switchMap(() => this.reread(uid)),
+        finalize(() => this.attachmentsBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (doc) => this.onSaved()?.(doc),
+        error: () =>
+          this.toast.error(this.translate.instant('details-panel.attachments.undo-failed')),
+      });
+  }
+
+  /** Remove asks first and cannot be undone (decision, 2026-12-15: "Confirm, no Undo"). */
+  protected confirmRemoveAttachment(item: NxsAttachment): void {
+    const uid = this.uid();
+    const attachment = this.attachments().find((entry) => entry.id === item.id);
+    if (!uid || !attachment || !this.canChangeAttachments() || this.attachmentsBusy()) return;
+    const position = this.attachments().indexOf(attachment);
+    this.dialog
+      .open<NxsConfirmDialogComponent, NxsConfirmDialogData, true>(NxsConfirmDialogComponent, {
+        data: {
+          title: this.translate.instant('details-panel.attachments.remove-title'),
+          message: this.translate.instant('details-panel.attachments.remove-question', {
+            name: attachment.name,
+          }),
+          confirmLabel: this.translate.instant('details-panel.attachments.remove'),
+          destructive: true,
+        },
+      })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (confirmed === true) this.removeAttachment(uid, attachment, position);
+      });
+  }
+
+  private removeAttachment(uid: string, attachment: DetailsAttachment, position: number): void {
+    this.attachmentsBusy.set(true);
+    this.attachError.set('');
+    this.data
+      .removeAttachments(uid, [attachment.match])
+      .pipe(
+        switchMap(() => this.reread(uid)),
+        finalize(() => this.attachmentsBusy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (doc) => {
+          this.onSaved()?.(doc);
+          this.toast.show(
+            this.translate.instant('details-panel.attachments.removed', { name: attachment.name }),
+          );
+          afterNextRender(() => this.attachmentList()?.focusAfterRemoval(position), {
+            injector: this.injector,
+          });
+        },
+        error: () =>
+          this.toast.error(
+            this.translate.instant('details-panel.attachments.remove-failed', {
+              name: attachment.name,
+            }),
+          ),
+      });
+  }
+
+  /**
+   * Saved by the browser under the file's own name, read through the authenticated API (never a
+   * Nuxeo URL in the page) and the object URL revoked straight away.
+   */
+  protected downloadAttachment(item: NxsAttachment): void {
+    const uid = this.uid();
+    const attachment = this.attachments().find((entry) => entry.id === item.id);
+    if (!uid || !attachment) return;
+    this.detail
+      .fetchBlobByXpath(uid, `files:files/${attachment.index}/file`, { clientReason: 'download' })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = attachment.name;
+          link.click();
+          URL.revokeObjectURL(url);
+        },
+        error: () =>
+          this.toast.error(
+            this.translate.instant('details-panel.attachments.download-failed', {
+              name: attachment.name,
+            }),
+          ),
+      });
+  }
+
+  private refusalText(refusals: readonly string[]): string {
+    if (refusals.length <= 1) return refusals[0] ?? '';
+    return `${this.translate.instant('details-panel.attachments.some-refused', {
+      count: refusals.length,
+    })} ${refusals[0]}`;
+  }
+
+  private showFresh(ids: readonly string[]): void {
+    if (this.freshTimer) clearTimeout(this.freshTimer);
+    this.freshAttachments.set(ids);
+    this.freshTimer = setTimeout(() => {
+      this.freshTimer = null;
+      this.freshAttachments.set([]);
+    }, 2500);
+  }
+
+  /** Reads the item again after a change, and shows it if it is still the one on screen. */
+  private reread(uid: string): Observable<NuxeoDocument> {
+    return this.detail.getFullDocument(uid, { breadcrumb: true }).pipe(
+      take(1),
+      tap((doc) => {
+        if (this.uid() === uid) this.loaded.set(doc);
+      }),
+    );
+  }
+
+  protected selectTab(id: string): void {
+    if (id === 'properties' || id === 'comments') this.tab.set(id);
+  }
+
+  protected startEdit(): void {
+    const doc = this.item();
+    if (!doc || !this.canEdit() || this.editing()) return;
+    this.form.set(this.buildForm(draftOf(doc)));
+    this.saveError.set('');
+    this.hideSavedNotice();
+    this.sectionState.openAll(this.sections());
+    this.setEditing(true);
+    afterNextRender(() => this.focusFirst('input, textarea'), { injector: this.injector });
+  }
+
+  protected cancelEdit(): void {
+    if (!this.editing() || this.saving()) return;
+    this.endEdit();
+    this.focusEdit();
+  }
+
+  /**
+   * Checks every field, then sends only what changed: the properties in one PUT, then the tags.
+   * Nothing changed leaves edit mode without a request or a message, as the Edit dialog does. A
+   * refused Save keeps the draft and puts Nuxeo's messages on the fields they name (decision Q8).
+   */
+  protected saveEdit(): void {
+    const doc = this.item();
+    const form = this.form();
+    const uid = this.uid();
+    if (!doc || !form || !uid || !this.editing() || this.saving()) return;
+    const layout = this.layoutForm();
+    if (layout && !layout.ready()) return;
+    this.saveError.set('');
+    form.markAllAsTouched();
+    const layoutValid = layout ? layout.validate() : true;
+    if (form.invalid || !layoutValid) {
+      this.sectionState.openAll(this.sections());
+      afterNextRender(() => this.focusFirst('[aria-invalid="true"], .ng-invalid input'), {
+        injector: this.injector,
+      });
+      return;
+    }
+
+    const draft = form.getRawValue() as DetailsDraft;
+    const changes = draftChanges(
+      doc,
+      { ...draft, categories: draft.categories ?? [] },
+      this.editScope(),
+    );
+    const layoutChanges = layout?.changedProperties() ?? {};
+    if (!hasChanges(changes, layoutChanges)) {
+      this.endEdit();
+      this.focusEdit();
+      return;
+    }
+
+    this.saving.set(true);
+    form.disable();
+    this.data
+      .save(
+        uid,
+        { ...layoutChanges, ...changes.properties },
+        changes.tagsAdded,
+        changes.tagsRemoved,
+      )
+      .pipe(
+        // A Save that went through is not reported as failed because the read after it did not.
+        switchMap((result) =>
+          this.reread(uid).pipe(
+            catchError(() => of(null)),
+            map((saved) => ({ result, saved })),
+          ),
+        ),
+        finalize(() => this.saving.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ result, saved }) => {
+          if (saved) this.onSaved()?.(saved);
+          if (result.failedTags.length) {
+            this.keepTagDraft(form, saved);
+            this.saveError.set(
+              this.translate.instant('details-panel.editing.tags-failed', {
+                tags: result.failedTags.join(', '),
+              }),
+            );
+            return;
+          }
+          this.endEdit();
+          if (!saved) this.read(uid);
+          this.showSavedNotice();
+          this.focusEdit();
+        },
+        error: (failure: unknown) => {
+          form.enable();
+          this.saveError.set(this.failureMessage(form, failure));
+        },
+      });
+  }
+
+  /** The text under a field: why it cannot be saved, once the user has left it or pressed Save. */
+  protected fieldError(name: DetailsFieldName): string {
+    const control = this.form()?.controls[name];
+    if (!control?.touched || !control.errors) return '';
+    const errors = control.errors;
+    if (typeof errors['server'] === 'string') return errors['server'];
+    if (errors['required']) return this.translate.instant('details-panel.editing.title-required');
+    if (errors['wholeNumber']) return this.translate.instant('details-panel.editing.whole-number');
+    return '';
+  }
+
+  protected close(): void {
+    if (this.editing()) this.endEdit();
+    this.onClose()?.();
+  }
+
+  /** Escape inside the panel cancels an edit and goes no further, so it doesn't also close a host. */
+  protected onEscape(event: Event): void {
+    if (!this.editing()) return;
+    event.stopPropagation();
+    event.preventDefault();
+    this.cancelEdit();
+  }
+
+  protected retry(): void {
+    this.read(this.uid());
+  }
+
+  private read(uid: string | null): void {
+    this.reading?.unsubscribe();
+    this.reading = null;
+    if (this.editing()) this.endEdit();
+    this.loadFailed.set(false);
+    if (this.loaded()?.uid !== uid) this.loaded.set(null);
+    if (!uid) return;
+    this.reading = this.detail
+      .getFullDocument(uid, { breadcrumb: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => this.loaded.set(doc),
+        error: () => this.loadFailed.set(true),
+      });
+  }
+
+  /**
+   * Reads the item again when the host's copy is newer than the one read, keeping what is on
+   * screen until the answer comes. Not while editing: the read would replace the draft's base.
+   */
+  private readIfNewer(modified: string | null): void {
+    const uid = this.uid();
+    const loaded = this.loaded();
+    if (!modified || !uid || loaded?.uid !== uid || this.editing()) return;
+    const given = Date.parse(modified);
+    const read = Date.parse(loaded.lastModified ?? '');
+    if (Number.isNaN(given) || (!Number.isNaN(read) && given <= read)) return;
+    this.reading?.unsubscribe();
+    this.reading = this.detail
+      .getFullDocument(uid, { breadcrumb: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => {
+          if (this.uid() === uid) this.loaded.set(doc);
+        },
+        // The copy on screen stays: it was right a moment ago, and the next change reads again.
+        error: () => undefined,
+      });
+  }
+
+  private readContents(uid: string): void {
+    if (this.contents()?.uid === uid) return;
+    this.data
+      .contentsCount(uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (count) => {
+          if (this.uid() === uid) this.contents.set({ uid, count });
+        },
+        // No count is shown as "—": the row stays, the panel does not fail for it.
+        error: () => undefined,
+      });
+  }
+
+  private readProcesses(uid: string): void {
+    if (this.processReading === uid || this.processRead()?.uid === uid) return;
+    this.processReading = uid;
+    this.data
+      .processes(uid)
+      .pipe(
+        finalize(() => {
+          if (this.processReading === uid) this.processReading = null;
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((list) => {
+        if (this.uid() === uid) this.processRead.set({ uid, list });
+      });
+  }
+
+  private buildForm(draft: DetailsDraft): DetailsForm {
+    const form: DetailsForm = new FormGroup({
+      title: new FormControl(draft.title, { nonNullable: true, validators: notBlank }),
+      dcTitle: new FormControl(draft.title, { nonNullable: true, validators: notBlank }),
+      description: new FormControl(draft.description, { nonNullable: true }),
+      tags: new FormControl<readonly string[]>(draft.tags, { nonNullable: true }),
+      categories: new FormControl<readonly string[] | null>(draft.categories),
+      width: new FormControl(draft.width, { nonNullable: true, validators: wholeNumber }),
+      height: new FormControl(draft.height, { nonNullable: true, validators: wholeNumber }),
+      dateTime: new FormControl(draft.dateTime, { nonNullable: true }),
+      language: new FormControl(draft.language, { nonNullable: true }),
+      rights: new FormControl(draft.rights, { nonNullable: true }),
+    });
+    // Angular writes a field's value to its control only, not to another field on the same
+    // control, so General info's Title and Dublin Core's are two controls kept equal (Q11).
+    const { title, dcTitle } = form.controls;
+    const mirror = (from: FormControl<string>, to: FormControl<string>): void => {
+      from.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
+        if (to.value !== value) to.setValue(value, { emitEvent: false });
+      });
+    };
+    mirror(title, dcTitle);
+    mirror(dcTitle, title);
+    return form;
+  }
+
+  /**
+   * The properties went in and some tags did not: the draft becomes the document as saved, with
+   * the user's tag list kept, so a second Save sends only the tags that failed.
+   */
+  private keepTagDraft(form: DetailsForm, saved: NuxeoDocument | null): void {
+    const tags = form.controls.tags.value;
+    if (saved) {
+      const next = this.buildForm({ ...draftOf(saved), tags });
+      this.form.set(next);
+    } else {
+      form.enable();
+    }
+  }
+
+  /** Nuxeo's messages on the fields they name; what is left, or why, for the line above the sections. */
+  private failureMessage(form: DetailsForm, failure: unknown): string {
+    const errors = readValidationFailure(
+      failure,
+      this.translate.instant('details-panel.editing.not-accepted'),
+    );
+    if (errors) {
+      const rest: Record<string, string> = {};
+      for (const [xpath, message] of Object.entries(errors)) {
+        const name = FIELD_OF[xpath];
+        const control = name ? form.controls[name] : null;
+        if (control) {
+          control.setErrors({ server: message });
+          control.markAsTouched();
+          if (name === 'title') {
+            form.controls.dcTitle.setErrors({ server: message });
+            form.controls.dcTitle.markAsTouched();
+          }
+        } else {
+          rest[xpath] = message;
+        }
+      }
+      const layout = this.layoutForm();
+      const unplaced = layout ? layout.showServerErrors(rest) : Object.values(rest);
+      this.sectionState.openAll(this.sections());
+      return unplaced.join(' ');
+    }
+    const forbidden = failure instanceof HttpErrorResponse && failure.status === 403;
+    return this.translate.instant(
+      forbidden ? 'details-panel.editing.save-forbidden' : 'details-panel.editing.save-failed',
+    );
+  }
+
+  /** Leaves edit mode and drops the draft. */
+  private endEdit(): void {
+    this.form.set(null);
+    this.saveError.set('');
+    this.setEditing(false);
+  }
+
+  private showSavedNotice(): void {
+    if (this.savedTimer) clearTimeout(this.savedTimer);
+    this.savedNotice.set(true);
+    this.savedTimer = setTimeout(() => this.hideSavedNotice(), SAVED_NOTICE_MS);
+  }
+
+  private hideSavedNotice(): void {
+    if (this.savedTimer) clearTimeout(this.savedTimer);
+    this.savedTimer = null;
+    this.savedNotice.set(false);
+  }
+
+  private focusFirst(selector: string): void {
+    this.element.nativeElement
+      .querySelector<HTMLElement>(`.lib-details-panel__sections :is(${selector})`)
+      ?.focus();
+  }
+
+  private setEditing(editing: boolean): void {
+    this.editing.set(editing);
+    this.onEditingChange()?.(editing);
+  }
+
+  private focusEdit(): void {
+    afterNextRender(
+      () =>
+        this.element.nativeElement
+          .querySelector<HTMLButtonElement>('.lib-details-panel__edit')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+}

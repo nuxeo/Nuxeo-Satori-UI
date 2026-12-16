@@ -1,14 +1,17 @@
-<div class="nxs-details-panel__header">
+<div class="nxs-details-panel__header" [class.nxs-details-panel__header--no-close]="!closable()">
+  <span class="nxs-details-panel__icon"><ng-content select="[nxsDetailsPanelIcon]" /></span>
   <span class="nxs-details-panel__title">{{ heading() }}</span>
-  <button
-    mat-icon-button
-    type="button"
-    class="nxs-details-panel__close"
-    [attr.aria-label]="ownCloseLabel() || ('satori-components.details-panel.close' | translate)"
-    (click)="closed.emit()"
-  >
-    <mat-icon aria-hidden="true" svgIcon="x_large" />
-  </button>
+  @if (closable()) {
+    <button
+      mat-icon-button
+      type="button"
+      class="nxs-details-panel__close"
+      [attr.aria-label]="ownCloseLabel() || ('satori-components.details-panel.close' | translate)"
+      (click)="closed.emit()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="x_large" />
+    </button>
+  }
 </div>
 
 <div class="nxs-details-panel__tabs" role="tablist">
@@ -24,6 +27,7 @@
       [attr.aria-selected]="tab.id === activeId()"
       [attr.aria-controls]="panelId"
       [tabIndex]="tab.id === activeId() ? 0 : -1"
+      [disabled]="tabsDisabled()"
       (click)="select(tab)"
       (keydown)="onKeydown($event, i)"
     >
@@ -32,8 +36,12 @@
   }
 </div>
 
+<div class="nxs-details-panel__actions"><ng-content select="[nxsDetailsPanelActions]" /></div>
+
 <div
+  #body
   class="nxs-details-panel__body"
+  (scroll)="syncScrolled()"
   role="tabpanel"
   tabindex="0"
   [id]="panelId"

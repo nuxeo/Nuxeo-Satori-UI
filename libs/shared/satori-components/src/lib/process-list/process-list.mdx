@@ -1,0 +1,65 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as ProcessListStories from './process-list.stories';
+
+<Meta of={ProcessListStories} name="Overview" />
+
+# Process list
+
+A process list shows the processes (workflows) a document takes part in, whether still running or
+finished, each with where it stands. It is the Linked processes section of the Properties panel.
+
+## Key features
+
+- **Running and finished together.** Each row shows the process's name and its status: In progress,
+  Completed or Canceled.
+- **Says when there are none.** An empty list reads "No processes are linked to this file".
+- **Read as one phrase.** A screen reader hears the name, a pause, then the status.
+- **Only shows.** Which processes count and what they are called is up to the page that uses it.
+
+## Demo showcase
+
+<Canvas of={ProcessListStories.Linked} />
+
+## Usage
+
+export const usageHtml = `<nxs-process-list [processes]="processes" />`;
+
+export const usageTs = `import { type NxsProcess, NxsProcessListComponent } from '@nuxeo/satori-platform/components';
+
+processes: NxsProcess[] = [
+  { id: workflow.id, name: 'Serial Document Review', status: 'running' },
+];`;
+
+<Source language="html" code={usageHtml} />
+<Source language="ts" code={usageTs} />
+
+## API
+
+<table>
+  <thead>
+    <tr><th>Input</th><th>Type</th><th>Default</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>processes</code></td><td><code>readonly NxsProcess[]</code></td><td><code>[]</code></td><td>The processes in the order to show them. Each has an <code>id</code>, a translated <code>name</code> and a <code>status</code> of <code>running</code>, <code>done</code> or <code>canceled</code>.</td></tr>
+  </tbody>
+</table>
+
+## Examples
+
+### Running and finished
+
+<Canvas of={ProcessListStories.Linked} />
+
+### No processes
+
+<Canvas of={ProcessListStories.Empty} />
+
+## Accessibility
+
+- The processes are a native list, so a screen reader announces how many there are.
+- Each row reads as one phrase, the name, a pause, then the status ("Serial Document Review, In
+  progress"). The pause is a visually hidden comma, so the status is never run into the name.
+- The status is text, not only a colour, and stays readable at 400% zoom: a long name wraps and
+  the status keeps its place at the end of the row.
+- With no processes, the empty line is plain text rather than an empty list.

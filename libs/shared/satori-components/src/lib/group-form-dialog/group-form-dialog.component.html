@@ -54,20 +54,21 @@
           </button>
         </mat-chip-row>
       }
-      <input
-        name="memberSearch"
-        [placeholder]="
-          members().length ? '' : ('satori-components.group-form-dialog.search-users' | translate)
-        "
-        [matChipInputFor]="chipGrid"
-        [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-        [matAutocomplete]="userAuto"
-        [ngModel]="memberQuery()"
-        (ngModelChange)="onMemberSearch($event)"
-        (keydown)="onMemberInputKeydown($event)"
-        (matChipInputTokenEnd)="addMemberFromInput($event)"
-      />
     </mat-chip-grid>
+    <!-- A sibling of the grid, not inside it: a grid may hold only rows (axe aria-required-children). -->
+    <input
+      name="memberSearch"
+      [placeholder]="
+        members().length ? '' : ('satori-components.group-form-dialog.search-users' | translate)
+      "
+      [matChipInputFor]="chipGrid"
+      [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+      [matAutocomplete]="userAuto"
+      [ngModel]="memberQuery()"
+      (ngModelChange)="onMemberSearch($event)"
+      (keydown)="onMemberInputKeydown($event)"
+      (matChipInputTokenEnd)="addMemberFromInput($event)"
+    />
     <mat-hint>{{ 'satori-components.group-form-dialog.pick-member' | translate }}</mat-hint>
   </mat-form-field>
   <mat-autocomplete

@@ -1,9 +1,16 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  provideZonelessChangeDetection,
+  signal,
+} from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatDialog } from '@angular/material/dialog';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -28,7 +35,12 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
+import {
+  NXS_DETAILS_PANEL_ID,
+  NxsToastService,
+  provideNxsViewerLauncher,
+} from '@nuxeo/satori-platform/components';
+import { DetailsPanelComponent } from '@agentic-ui/shared/details-panel';
 
 import { BrowseComponent } from './browse';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -86,15 +98,37 @@ const sub: NuxeoDocument = {
   path: `${folder.path}/sub`,
 };
 
-/** A Domain carries `NotCollectionMember`, so Nuxeo refuses it in a collection. */
-const domain: NuxeoDocument = {
-  ...folder,
-  uid: 'domain-1',
-  title: 'Domain',
-  type: 'Domain',
-  path: '/default-domain',
-  facets: ['Folderish', 'NotCollectionMember', 'SuperSpace'],
-};
+/** A customer's details panel, registered under `nxs.components.detailsPanel`. */
+@Component({
+  selector: 'lib-acme-details-panel',
+  template: '<p class="acme-details-panel">{{ document()?.title }}</p>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class AcmeDetailsPanelComponent {
+  readonly document = input<NuxeoDocument | null>(null);
+  readonly headingLevel = input<number>(3);
+  readonly onClose = input<(() => void) | null>(null);
+  readonly onEditingChange = input<((editing: boolean) => void) | null>(null);
+  readonly onCollectionOpen = input<((uid: string) => void) | null>(null);
+  readonly onAddToCollection = input<((doc: NuxeoDocument) => void) | null>(null);
+  readonly onSaved = input<((doc: NuxeoDocument) => void) | null>(null);
+}
+
+/** Stands in for the packaged panel, so the fallback test reads no document over HTTP. */
+@Component({
+  selector: 'lib-details-panel',
+  template: '<p class="packaged-details-panel">{{ document()?.title }}</p>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class PackagedDetailsPanelStub {
+  readonly document = input<NuxeoDocument | null>(null);
+  readonly headingLevel = input<number>(3);
+  readonly onClose = input<(() => void) | null>(null);
+  readonly onEditingChange = input<((editing: boolean) => void) | null>(null);
+  readonly onCollectionOpen = input<((uid: string) => void) | null>(null);
+  readonly onAddToCollection = input<((doc: NuxeoDocument) => void) | null>(null);
+  readonly onSaved = input<((doc: NuxeoDocument) => void) | null>(null);
+}
 
 /**
  * The Browse header's item actions (NXSAT-882): the row of icon actions and the More menu, resolved
@@ -111,9 +145,16 @@ describe('BrowseComponent — header action handlers', () => {
   let getFullDocument: ReturnType<typeof vi.fn>;
   /** What the next dialog closes with. */
   let dialogResult: unknown = false;
+  // The dialogs open across the app, as Material's MatDialog reports them, and its all-closed stream.
+  const openDialogs: unknown[] = [];
+  const allClosed = new Subject<void>();
   let dialogOpen: ReturnType<typeof vi.spyOn>;
 
-  async function render(full: (uid: string) => NuxeoDocument | undefined = () => undefined) {
+  async function render(
+    full: (uid: string) => NuxeoDocument | undefined = () => undefined,
+    extra: unknown[] = [],
+    stubPackagedPanel = false,
+  ) {
     getFullDocument = vi.fn((uid: string) => {
       const doc = full(uid);
       return doc ? of(doc) : EMPTY;
@@ -169,14 +210,28 @@ describe('BrowseComponent — header action handlers', () => {
         { provide: TagService, useValue: { searchTags: vi.fn(() => of([])) } },
         {
           provide: MatDialog,
-          useValue: { open: vi.fn(() => ({ afterClosed: () => of(dialogResult) })) },
+          useValue: {
+            open: vi.fn(() => ({ afterClosed: () => of(dialogResult) })),
+            openDialogs: openDialogs,
+            afterAllClosed: allClosed,
+            // The component's own MatDialog (MatDialogModule) asks its parent through this.
+            _getAfterAllClosed: () => allClosed,
+          },
         },
         { provide: AppConfigService, useValue: { manifest: signal({ extensionLayers: [] }) } },
         provideSatoriExtensions({
           slots: { [EXTENSION_SLOTS.headerActions]: PACKAGED_HEADER_ACTIONS },
         }),
+        ...(extra as never[]),
       ],
-    }).compileComponents();
+    });
+    if (stubPackagedPanel) {
+      TestBed.overrideComponent(BrowseComponent, {
+        remove: { imports: [DetailsPanelComponent] },
+        add: { imports: [PackagedDetailsPanelStub] },
+      });
+    }
+    await TestBed.compileComponents();
 
     selection = TestBed.inject(SelectionService);
     selection.resetUiState();
@@ -222,6 +277,7 @@ describe('BrowseComponent — header action handlers', () => {
 
   beforeEach(() => {
     dialogResult = false;
+    openDialogs.length = 0;
   });
 
   it('runs every single-target entry through its handler', async () => {
@@ -885,26 +941,12 @@ describe('BrowseComponent — header action handlers', () => {
     expect(getFullDocument).toHaveBeenCalledWith(file.uid);
   });
 
-  it('reloads the panel target’s activity, not the folder’s, when the listing reloads', async () => {
-    await target();
-    component.panelOpen.set(true);
-    await settle();
-    const audit = detail()['getAuditLog'];
-    dialogResult = { uid: 'dest-1', title: 'Archive', path: '/archive' };
-    audit.mockClear();
-    component.copyOrMoveEntry('copy', file);
-    await settle();
-    expect(browse()['copyDocuments']).toHaveBeenCalled();
-    expect(audit).toHaveBeenCalled();
-    expect(audit.mock.calls.every((call: unknown[]) => call[0] === file.uid)).toBe(true);
-  });
-
   it('shows no details for one checked document it has not read, rather than the folder', async () => {
     await render();
     selection.toggle('off-page', 'Elsewhere', null, 'File', false);
     await settle();
     expect(component.detailsDoc()).toBeNull();
-    expect(component.canTag()).toBe(false);
+    expect(component.detailsInputs().document).toBeNull();
   });
 
   it('keeps the selection across pages (NXSAT-865) and shows its count and Clear in the list', async () => {
@@ -920,59 +962,144 @@ describe('BrowseComponent — header action handlers', () => {
     expect(list?.showSelectionMessage()).toBe(true);
   });
 
-  it('clears one document’s activity before showing another’s, even when that read fails', async () => {
-    await target();
-    const audit = detail()['getAuditLog'];
-    audit.mockReturnValue(of({ entries: [{ id: 'a-1' }], totalSize: 1 }));
-    component.panelOpen.set(true);
-    await settle();
-    expect(component.activityEntries().length).toBe(1);
-
-    audit.mockReturnValue(throwError(() => new Error('boom')));
-    component.onActiveRowChange(file2.uid);
-    await settle();
-    expect(audit).toHaveBeenLastCalledWith(file2.uid, 5, 0);
-    expect(component.activityEntries()).toEqual([]);
-  });
-
-  it('lets only the latest activity read land, after A, B and A again', async () => {
-    type Log = { entries: { id: number }[]; totalSize: number };
-    await target();
-    const audit = detail()['getAuditLog'];
-    const reads: { uid: string; read: Subject<Log> }[] = [];
-    audit.mockImplementation((uid: string) => {
-      const read = new Subject<Log>();
-      reads.push({ uid, read });
-      return read;
-    });
-    component.panelOpen.set(true);
-    await settle();
-    component.onActiveRowChange(file2.uid);
-    await settle();
-    component.onActiveRowChange(file.uid);
-    await settle();
-    const ofA = reads.filter((entry) => entry.uid === file.uid);
-    expect(ofA.length).toBeGreaterThanOrEqual(2);
-    const [first, latest] = [ofA[0].read, ofA.at(-1)!.read];
-
-    // The first read of A answers last: it describes A before B, not what is on screen.
-    first.next({ entries: [{ id: 1 }], totalSize: 1 });
-    first.error(new Error('late'));
-    await settle();
-    expect(component.activityEntries()).toEqual([]);
-    expect(component.activityLoading()).toBe(true);
-
-    latest.next({ entries: [{ id: 2 }], totalSize: 1 });
-    await settle();
-    expect(component.activityEntries().map((entry) => entry.id)).toEqual([2]);
-    expect(component.activityLoading()).toBe(false);
-  });
-
   it('keeps the row state when reading the target fails', async () => {
     await render((uid) => (uid === file.uid ? file : undefined));
     getFullDocument.mockReturnValue(throwError(() => new Error('boom')));
     component.onActiveRowChange(file.uid);
     await settle();
     expect(component.singleTarget()?.uid).toBe(file.uid);
+  });
+
+  // ── The details panel by registered ID (NXSAT-912) ──
+  describe('the details panel', () => {
+    const registered = provideSatoriExtensions({
+      components: { [NXS_DETAILS_PANEL_ID]: AcmeDetailsPanelComponent },
+    });
+    const acme = (): AcmeDetailsPanelComponent =>
+      fixture.debugElement.query(By.directive(AcmeDetailsPanelComponent))
+        ?.componentInstance as AcmeDetailsPanelComponent;
+    /** The outlet resolves the registration a macrotask after it is asked. */
+    async function settleOutlets(): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve));
+      await settle();
+    }
+    const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+    /** `file` as the one target, with a customer panel registered and the panel open. */
+    async function open(): Promise<void> {
+      await render((uid) => (uid === file.uid ? file : undefined), [registered]);
+      component.onActiveRowChange(file.uid);
+      component.panelOpen.set(true);
+      await settleOutlets();
+    }
+
+    it('renders the component registered under nxs.components.detailsPanel for the target', async () => {
+      await open();
+      expect(host().querySelector('.details-panel .acme-details-panel')?.textContent).toBe(
+        file.title,
+      );
+      expect(host().querySelector('.details-panel lib-details-panel')).toBeNull();
+      expect(acme().document()?.uid).toBe(file.uid);
+      expect(acme().headingLevel()).toBe(2);
+    });
+
+    it('falls back to the packaged panel when nothing is registered under the ID', async () => {
+      await render((uid) => (uid === file.uid ? file : undefined), [], true);
+      component.panelOpen.set(true);
+      await settleOutlets();
+      expect(host().querySelector('.details-panel .packaged-details-panel')?.textContent).toBe(
+        folder.title,
+      );
+      const packaged = fixture.debugElement.query((el) => el.name === 'lib-details-panel')
+        ?.componentInstance as PackagedDetailsPanelStub;
+      expect(packaged.onClose()).toBe(component.detailsInputs().onClose);
+      expect(packaged.onSaved()).toBe(component.detailsInputs().onSaved);
+    });
+
+    it('closes the panel from its close button', async () => {
+      await open();
+      acme().onClose()?.();
+      await settle();
+      expect(component.panelOpen()).toBe(false);
+      expect(host().querySelector('.details-panel')).toBeNull();
+    });
+
+    it('stays on the document being edited while the selection moves, and follows it again after', async () => {
+      await open();
+      acme().onEditingChange()?.(true);
+      component.onActiveRowChange(file2.uid);
+      await settle();
+      expect(acme().document()?.uid).toBe(file.uid);
+
+      acme().onEditingChange()?.(false);
+      await settle();
+      expect(component.detailsDoc()?.uid).not.toBe(file.uid);
+    });
+
+    it('takes a saved title into the row, the target and the document being edited', async () => {
+      await open();
+      acme().onEditingChange()?.(true);
+      acme().onSaved()?.({
+        ...file,
+        title: 'Renamed',
+        properties: { 'dc:title': 'Renamed' },
+        contextParameters: undefined,
+      });
+      await settle();
+      const row = component.entries().find((entry) => entry.uid === file.uid);
+      expect(row?.title).toBe('Renamed');
+      // What the save's answer does not carry stays from the listing.
+      expect(row?.contextParameters).toEqual(file.contextParameters);
+      expect(row?.properties['file:content']).toEqual(file.properties['file:content']);
+      expect(acme().document()?.title).toBe('Renamed');
+      expect(component.entries().find((entry) => entry.uid === file2.uid)?.title).toBe(file2.title);
+    });
+
+    it('opens a collection at its own page', async () => {
+      await open();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      acme().onCollectionOpen()?.('col-1');
+      expect(navigate).toHaveBeenCalledWith(['/collections', 'col-1']);
+    });
+
+    it('offers Add to collection for the one target and runs the header action for it', async () => {
+      await open();
+      const execute = vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute');
+      expect(acme().onAddToCollection()).not.toBeNull();
+      acme().onAddToCollection()?.(file);
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'app.headerActions.addToCollection' }),
+        expect.anything(),
+      );
+    });
+
+    it('has the panel read again once the dialog the action opened closes, however it closes', async () => {
+      await open();
+      vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockImplementation(() => {
+        openDialogs.push({});
+        return true;
+      });
+      let settled: boolean | undefined;
+      void (acme().onAddToCollection()?.(file) as Promise<boolean>).then((yes) => (settled = yes));
+      await Promise.resolve();
+      expect(settled).toBeUndefined();
+      openDialogs.length = 0;
+      allClosed.next();
+      await vi.waitFor(() => expect(settled).toBe(true));
+    });
+
+    it('reads nothing again when the action opened no dialog', async () => {
+      await open();
+      vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockReturnValue(true);
+      await expect(acme().onAddToCollection()?.(file) as Promise<boolean>).resolves.toBe(false);
+    });
+
+    it('does not offer Add to collection for the folder, which the header action cannot add', async () => {
+      await render(() => undefined, [registered]);
+      component.panelOpen.set(true);
+      await settleOutlets();
+      expect(acme().document()?.uid).toBe(folder.uid);
+      expect(acme().onAddToCollection()).toBeNull();
+    });
   });
 });

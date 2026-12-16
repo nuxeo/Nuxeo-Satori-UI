@@ -1,35 +1,74 @@
+@if (chipsAbove() && value().length) {
+  <ul class="nxs-picker__above" [attr.aria-label]="label()">
+    @for (tag of value(); track tag) {
+      <li class="nxs-picker__above-chip" [attr.data-tag]="tag" [attr.title]="tag">
+        <span class="nxs-picker__chip-text">{{ tag }}</span>
+        @if (!isDisabled()) {
+          <button
+            type="button"
+            class="nxs-picker__above-remove"
+            [attr.aria-label]="'satori-components.pickers.remove' | translate: { name: tag }"
+            (click)="remove(tag)"
+          >
+            <mat-icon aria-hidden="true" svgIcon="x_large" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+}
 <mat-form-field appearance="outline" class="nxs-picker__field" subscriptSizing="dynamic">
   <mat-label>{{ label() }}</mat-label>
-  <mat-chip-grid
-    #grid
-    [disabled]="isDisabled()"
-    [required]="required()"
-    [errorStateMatcher]="errorState"
-  >
-    @for (tag of value(); track tag) {
-      <mat-chip-row [attr.data-tag]="tag" (removed)="remove(tag)">
-        {{ tag }}
-        <button
-          matChipRemove
-          type="button"
-          [attr.aria-label]="'satori-components.pickers.remove' | translate: { name: tag }"
-        >
-          <mat-icon aria-hidden="true" svgIcon="circle_x" />
-        </button>
-      </mat-chip-row>
-    }
+  @if (chipsAbove()) {
+    <input
+      matInput
+      type="text"
+      autocomplete="off"
+      [id]="inputId"
+      [placeholder]="placeholder()"
+      [matAutocomplete]="auto"
+      [value]="text()"
+      [required]="required() && !value().length"
+      [disabled]="isDisabled()"
+      [errorStateMatcher]="errorState"
+      (input)="onInput($event)"
+      (keydown)="typedEnd($event)"
+      (blur)="blurred()"
+    />
+  } @else {
+    <mat-chip-grid
+      #grid
+      [disabled]="isDisabled()"
+      [required]="required()"
+      [errorStateMatcher]="errorState"
+    >
+      @for (tag of value(); track tag) {
+        <mat-chip-row [attr.data-tag]="tag" [attr.title]="tag" (removed)="remove(tag)">
+          <span class="nxs-picker__chip-text">{{ tag }}</span>
+          <button
+            matChipRemove
+            type="button"
+            [attr.aria-label]="'satori-components.pickers.remove' | translate: { name: tag }"
+          >
+            <mat-icon aria-hidden="true" svgIcon="circle_x" />
+          </button>
+        </mat-chip-row>
+      }
+    </mat-chip-grid>
+    <!-- A sibling of the grid, not inside it: a grid may hold only rows (axe aria-required-children). -->
     <input
       autocomplete="off"
       [id]="inputId"
       [matChipInputFor]="grid"
       [matChipInputSeparatorKeyCodes]="separators"
+      [placeholder]="placeholder()"
       [matAutocomplete]="auto"
       [value]="text()"
       (matChipInputTokenEnd)="tokenEnd($event)"
       (input)="onInput($event)"
       (blur)="blurred()"
     />
-  </mat-chip-grid>
+  }
   @if (missing()) {
     <mat-error>{{ 'satori-components.pickers.required' | translate }}</mat-error>
   }

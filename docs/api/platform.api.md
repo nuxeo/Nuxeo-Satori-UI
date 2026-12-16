@@ -195,14 +195,16 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-251 exported symbol(s).
+262 exported symbol(s).
 
 ```ts
+const NXS_ADD_TO_COLLECTION_DIALOG_ID = "nxs.components.addToCollectionDialog";
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
 const NXS_ADMIN_USERS_GROUPS_PAGE_ID = "nxs.components.adminUsersGroupsPage";
 const NXS_ADMIN_USER_DETAILS_PAGE_ID = "nxs.components.adminUserDetailsPage";
 const NXS_ASSET_FACETS_DRAWER_ID = "nxs.components.assetFacetsDrawer";
 const NXS_ASSET_GRID_ID = "nxs.components.assetGrid";
+const NXS_DETAILS_PANEL_ID = "nxs.components.detailsPanel";
 const NXS_EMPTY_SEARCH_FILTERS: NxsSearchFilters;
 const NXS_FAVORITES_CHANGED_EVENT = "favorites-changed";
 const NXS_MODIFIED_RANGES: readonly ["last24h", "lastWeek", "lastMonth", "lastYear", "priorToLastYear"];
@@ -297,6 +299,12 @@ class NxsActionMenuComponent {
     }, never, never, true, never>;
     }
 }
+type NxsAddToCollectionDialogData = {
+    readonly documents: readonly {
+    readonly id: string;
+    readonly title: string;
+    }[];
+};
 class NxsAdminGroupDetailsPageComponent {
     readonly groupId: import("@angular/core").InputSignal<string>;
     readonly deleted: import("@angular/core").InputSignal<() => void>;
@@ -620,6 +628,64 @@ class NxsAssetGridComponent {
     }, {
     "assetOpen": "assetOpen";
     "selectionToggle": "selectionToggle";
+    }, never, never, true, never>;
+    }
+}
+interface NxsAttachment {
+    readonly id: string;
+    readonly name: string;
+    readonly size: number | null;
+    }
+}
+class NxsAttachmentListComponent {
+    readonly items: import("@angular/core").InputSignal<readonly NxsAttachment[]>;
+    readonly readOnly: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly busy: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly error: import("@angular/core").InputSignal<string>;
+    readonly fresh: import("@angular/core").InputSignal<readonly string[]>;
+    readonly download: import("@angular/core").OutputEmitterRef<NxsAttachment>;
+    readonly remove: import("@angular/core").OutputEmitterRef<NxsAttachment>;
+    readonly filesAdded: import("@angular/core").OutputEmitterRef<readonly File[]>;
+    protected readonly drop: NxsFileDropTracker;
+    protected readonly zoneId: string;
+    protected readonly errorId: string;
+    protected sizeText(size: number | null): string;
+    protected isFresh(item: NxsAttachment): boolean;
+    protected choose(): void;
+    protected onPicked(event: Event): void;
+    protected onDrop(event: DragEvent): void;
+    focusAfterRemoval(index: number): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsAttachmentListComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsAttachmentListComponent, "nxs-attachment-list", never, {
+    "items": {
+    "alias": "items";
+    "required": false;
+    "isSignal": true;
+    };
+    "readOnly": {
+    "alias": "readOnly";
+    "required": false;
+    "isSignal": true;
+    };
+    "busy": {
+    "alias": "busy";
+    "required": false;
+    "isSignal": true;
+    };
+    "error": {
+    "alias": "error";
+    "required": false;
+    "isSignal": true;
+    };
+    "fresh": {
+    "alias": "fresh";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "download": "download";
+    "remove": "remove";
+    "filesAdded": "filesAdded";
     }, never, never, true, never>;
     }
 }
@@ -950,8 +1016,10 @@ class NxsCommentExtraDirective {
 class NxsCommentsComponent {
     readonly documentUid: import("@angular/core").InputSignal<string>;
     readonly readOnly: import("@angular/core").InputSignal<boolean>;
+    readonly primaryActions: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly pageSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly maxChars: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly inputMaxLength: import("@angular/core").InputSignalWithTransform<number | null, unknown>;
     readonly threadChange: import("@angular/core").OutputEmitterRef<readonly NuxeoComment[]>;
     protected readonly extra: import("@angular/core").Signal<NxsCommentExtraDirective | undefined>;
     protected readonly id: string;
@@ -976,6 +1044,7 @@ class NxsCommentsComponent {
     protected shownReplies(id: string): readonly NuxeoComment[];
     protected lastReply(id: string): string;
     protected canModify(comment: NuxeoComment): boolean;
+    protected authorName(author: string): string;
     protected initial(author: string): string;
     protected color(author: string): ReturnType<typeof avatarColor>;
     protected when(date: string | undefined): string;
@@ -988,6 +1057,7 @@ class NxsCommentsComponent {
     protected setReplyText(id: string, value: string): void;
     protected replyText(id: string): string;
     protected openReplies(id: string, focusBox?: boolean): void;
+    protected postable(text: string): boolean;
     protected submitComment(): void;
     protected submitReply(parent: NuxeoComment): void;
     protected choose(action: 'delete' | 'edit', comment: NuxeoComment, parent: NuxeoComment | null): void;
@@ -1006,6 +1076,11 @@ class NxsCommentsComponent {
     "required": false;
     "isSignal": true;
     };
+    "primaryActions": {
+    "alias": "primaryActions";
+    "required": false;
+    "isSignal": true;
+    };
     "pageSize": {
     "alias": "pageSize";
     "required": false;
@@ -1013,6 +1088,11 @@ class NxsCommentsComponent {
     };
     "maxChars": {
     "alias": "maxChars";
+    "required": false;
+    "isSignal": true;
+    };
+    "inputMaxLength": {
+    "alias": "inputMaxLength";
     "required": false;
     "isSignal": true;
     };
@@ -1161,17 +1241,22 @@ interface NxsDeletePermissionDialogData {
     }
 }
 class NxsDetailsPanelComponent {
+    protected readonly scrolled: import("@angular/core").WritableSignal<boolean>;
     readonly heading: import("@angular/core").InputSignal<string>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly tabs: import("@angular/core").InputSignal<readonly NxsDetailsPanelTab[]>;
     readonly selected: import("@angular/core").ModelSignal<string>;
     readonly closeLabel: import("@angular/core").InputSignal<string>;
+    readonly closable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly tabsDisabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly closed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly regionLabel: import("@angular/core").Signal<string | null>;
     protected readonly ownCloseLabel: import("@angular/core").Signal<string>;
     protected readonly activeId: import("@angular/core").Signal<string>;
     protected readonly panelId: string;
     protected tabId(id: string): string;
+    constructor();
+    protected syncScrolled(): void;
     protected select(tab: NxsDetailsPanelTab): void;
     protected onKeydown(event: KeyboardEvent, index: number): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsDetailsPanelComponent, never>;
@@ -1201,12 +1286,33 @@ class NxsDetailsPanelComponent {
     "required": false;
     "isSignal": true;
     };
+    "closable": {
+    "alias": "closable";
+    "required": false;
+    "isSignal": true;
+    };
+    "tabsDisabled": {
+    "alias": "tabsDisabled";
+    "required": false;
+    "isSignal": true;
+    };
     }, {
     "selected": "selectedChange";
     "closed": "closed";
-    }, never, ["*"], true, never>;
+    }, never, ["[nxsDetailsPanelIcon]", "[nxsDetailsPanelActions]", "*"], true, never>;
     }
 }
+type NxsDetailsPanelInputs = {
+    readonly document: NuxeoDocument | null;
+    readonly closable?: boolean;
+    readonly primaryActions?: boolean;
+    readonly headingLevel?: NxsHeadingLevel;
+    readonly onClose?: (() => void) | null;
+    readonly onEditingChange?: ((editing: boolean) => void) | null;
+    readonly onCollectionOpen?: ((collectionUid: string) => void) | null;
+    readonly onAddToCollection?: ((doc: NuxeoDocument) => void | Promise<boolean>) | null;
+    readonly onSaved?: ((doc: NuxeoDocument) => void) | null;
+};
 interface NxsDetailsPanelTab {
     readonly id: string;
     readonly label: string;
@@ -2419,6 +2525,35 @@ interface NxsPanelCollection {
     readonly title: string;
     }
 }
+class NxsPanelSectionComponent {
+    readonly heading: import("@angular/core").InputSignal<string>;
+    readonly expanded: import("@angular/core").ModelSignal<boolean>;
+    readonly headingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
+    protected readonly buttonId: string;
+    protected readonly bodyId: string;
+    protected toggle(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsPanelSectionComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsPanelSectionComponent, "nxs-panel-section", never, {
+    "heading": {
+    "alias": "heading";
+    "required": true;
+    "isSignal": true;
+    };
+    "expanded": {
+    "alias": "expanded";
+    "required": false;
+    "isSignal": true;
+    };
+    "headingLevel": {
+    "alias": "headingLevel";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "expanded": "expandedChange";
+    }, never, ["*"], true, never>;
+    }
+}
 class NxsPermissionsPanelComponent {
     protected datesValid(): boolean;
     readonly documentId: import("@angular/core").InputSignal<string>;
@@ -2537,6 +2672,26 @@ interface NxsPrincipal {
     }
 }
 type NxsPrincipalSearch = 'groups' | 'users' | 'users-and-groups';
+interface NxsProcess {
+    readonly id: string;
+    readonly name: string;
+    readonly status: NxsProcessStatus;
+    }
+}
+class NxsProcessListComponent {
+    readonly processes: import("@angular/core").InputSignal<readonly NxsProcess[]>;
+    protected statusKey(status: NxsProcessStatus): string;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsProcessListComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsProcessListComponent, "nxs-process-list", never, {
+    "processes": {
+    "alias": "processes";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
+type NxsProcessStatus = 'canceled' | 'done' | 'running';
 type NxsProfileCopyResult = 'copied' | 'unavailable';
 class NxsProfileFlyoutComponent {
     readonly initials: import("@angular/core").InputSignal<string>;
@@ -3329,6 +3484,8 @@ class NxsTagInputComponent implements ControlValueAccessor, Validator, DoCheck {
     readonly label: import("@angular/core").InputSignal<string>;
     readonly allowNew: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly hint: import("@angular/core").InputSignal<string>;
+    readonly placeholder: import("@angular/core").InputSignal<string>;
+    readonly chipsAbove: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly value: import("@angular/core").ModelSignal<readonly string[]>;
@@ -3352,6 +3509,7 @@ class NxsTagInputComponent implements ControlValueAccessor, Validator, DoCheck {
     protected missing(): boolean;
     protected onInput(event: Event): void;
     protected tokenEnd(event: MatChipInputEvent): void;
+    protected typedEnd(event: KeyboardEvent): void;
     protected add(tag: string): void;
     protected remove(tag: string): void;
     protected blurred(): void;
@@ -3369,6 +3527,16 @@ class NxsTagInputComponent implements ControlValueAccessor, Validator, DoCheck {
     };
     "hint": {
     "alias": "hint";
+    "required": false;
+    "isSignal": true;
+    };
+    "placeholder": {
+    "alias": "placeholder";
+    "required": false;
+    "isSignal": true;
+    };
+    "chipsAbove": {
+    "alias": "chipsAbove";
     "required": false;
     "isSignal": true;
     };
@@ -4359,6 +4527,9 @@ class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, D
     readonly label: import("@angular/core").InputSignal<string>;
     readonly multiple: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly hint: import("@angular/core").InputSignal<string>;
+    readonly placeholder: import("@angular/core").InputSignal<string>;
+    readonly chipsAbove: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly pathSeparator: import("@angular/core").InputSignal<string>;
     readonly error: import("@angular/core").InputSignal<string>;
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -4385,6 +4556,7 @@ class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, D
     protected missing(): boolean;
     protected onInput(event: Event): void;
     protected opened(): void;
+    protected readonly shownInField: (id: string | null) => string;
     protected choose(id: string): void;
     protected remove(id: string): void;
     protected clear(): void;
@@ -4408,6 +4580,21 @@ class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, D
     };
     "hint": {
     "alias": "hint";
+    "required": false;
+    "isSignal": true;
+    };
+    "placeholder": {
+    "alias": "placeholder";
+    "required": false;
+    "isSignal": true;
+    };
+    "chipsAbove": {
+    "alias": "chipsAbove";
+    "required": false;
+    "isSignal": true;
+    };
+    "pathSeparator": {
+    "alias": "pathSeparator";
     "required": false;
     "isSignal": true;
     };
@@ -4444,6 +4631,7 @@ class TranslatedDatepickerIntl extends MatDatepickerIntl {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+function fileSizeText(bytes: number): string;
 function nxsAceTimeFrame(ace: Pick<NuxeoAce, 'begin' | 'end'>, translate: (key: string, params?: Record<string, unknown>) => string, locale: string): string;
 function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView;
 function nxsCsvText(rows: readonly (readonly NxsCsvCell[])[]): string;
@@ -4866,7 +5054,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-338 exported symbol(s).
+339 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -6380,6 +6568,7 @@ function documentFileIcon(doc: {
 }
 function documentHasMainBlob(doc: NuxeoDocument): boolean;
 function documentHasPersistedMainBlob(doc: NuxeoDocument): boolean;
+function documentLocation(doc: Pick<NuxeoDocument, 'contextParameters' | 'path'> | null | undefined): readonly string[];
 function documentNavigationUrl(doc: Pick<NuxeoDocument, 'facets' | 'path' | 'type' | 'uid'>, docTypeHint?: string): string;
 function entryPropertiesIncludeParent(keys: readonly string[]): boolean;
 function escapeNxqlLiteral(value: string): string;
@@ -6393,7 +6582,7 @@ function formatAceDateRange(begin: string | null, end: string | null, translate:
 function formatCompareDate(value: unknown, locale: string): string;
 function formatCompareValue(value: unknown): string;
 function formatDirectoryEntryId(id: string): string;
-function formatHierarchicalL10nLabel(id: string | null | undefined, entries: L10nDirectoryEntry[]): string;
+function formatHierarchicalL10nLabel(id: string | null | undefined, entries: L10nDirectoryEntry[], separator?: string): string;
 function formatNoteHtmlForSourceView(html: string): string;
 function formatRelativeTime(value: string | number | Date | null | undefined, locale: string, now?: number): string;
 const fullAdministratorGuard: CanActivateFn;
@@ -7493,9 +7682,12 @@ class ViewerHostComponent {
     protected readonly files: import("@angular/core").Signal<readonly NuxeoDocument[]>;
     protected readonly index: import("@angular/core").WritableSignal<number>;
     protected readonly propertiesOpen: import("@angular/core").WritableSignal<boolean>;
+    protected readonly detailsPanelId = "nxs.components.detailsPanel";
+    protected readonly editing: import("@angular/core").WritableSignal<boolean>;
     protected readonly file: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly document: import("@angular/core").Signal<NuxeoDocument | null>;
     protected readonly current: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly detailsInputs: import("@angular/core").Signal<NxsDetailsPanelInputs>;
     protected readonly layout: import("@angular/core").WritableSignal<ViewerFileLayout | null>;
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;

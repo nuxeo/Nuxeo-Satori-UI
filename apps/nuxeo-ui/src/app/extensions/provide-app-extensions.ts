@@ -36,9 +36,11 @@ import {
   NXS_ADMIN_GROUP_DETAILS_PAGE_ID,
   NXS_ADMIN_USER_DETAILS_PAGE_ID,
   NXS_ADMIN_USERS_GROUPS_PAGE_ID,
+  NXS_DETAILS_PANEL_ID,
   NXS_PERMISSIONS_PANEL_ID,
   NXS_PROFILE_FLYOUT_ID,
   NXS_PUBLISH_DIALOG_ID,
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
   NXS_STORYBOARD_ID,
   NXS_TASK_DETAIL_ID,
   NXS_TRASH_LIST_ID,
@@ -196,6 +198,12 @@ function provideAppContributions(): EnvironmentProviders {
         // import of it would load nothing later, and the module-boundary rule rejects the mix.
         [NXS_PERMISSIONS_PANEL_ID]: NxsPermissionsPanelComponent,
 
+        // The document properties panel of Browse, document detail and the viewer (NXSAT-912).
+        // Re-registering this ID replaces it in all three. Behind `import()`: only the features
+        // that show it import the library, so the app does not load it before one of them opens.
+        [NXS_DETAILS_PANEL_ID]: () =>
+          import('@agentic-ui/shared/details-panel').then((m) => m.DetailsPanelComponent),
+
         // The users and groups administration screens. The administration routes render each
         // through its ID, so a customer library can re-register one, and fall back to the
         // packaged component when no registration resolves.
@@ -207,6 +215,14 @@ function provideAppContributions(): EnvironmentProviders {
         // `app.bulkActions.publish` — through `nxsOpenPublishDialog`, so re-registering this ID
         // replaces it for both.
         [NXS_PUBLISH_DIALOG_ID]: NxsPublishDialogComponent,
+
+        // Add to collection: the document page's collection picker, loaded when first opened. The
+        // full-screen viewer's Properties panel opens it through this ID (NXSAT-912), as it cannot
+        // import the feature; a customer library can re-register it.
+        [NXS_ADD_TO_COLLECTION_DIALOG_ID]: () =>
+          import('@agentic-ui/feature-document-detail').then(
+            (m) => m.AddToCollectionDialogComponent,
+          ),
 
         // The task panel of the tasks page: reading a task and completing it. The page renders it
         // through its ID, so a customer library can re-register it.

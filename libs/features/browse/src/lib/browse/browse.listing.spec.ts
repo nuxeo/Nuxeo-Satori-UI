@@ -33,7 +33,6 @@ import {
   BrowseContextService,
   SelectionService,
   TagService,
-  type AuditEntry,
   type NuxeoDocument,
   CURRENT_USERNAME,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -299,80 +298,6 @@ describe('BrowseComponent — rendered document list', () => {
     await new Promise((resolve) => setTimeout(resolve));
     await settle();
   }
-
-  it('uses the shared tag editor to suggest and save tags in the Browse panel', async () => {
-    const component = await render([provideNoopAnimations()]);
-    component.panelOpen.set(true);
-    component.panelSubTab.set('tags');
-    await settle();
-    const box = query('nxs-tag-editor input') as HTMLInputElement;
-    expect(box).not.toBeNull();
-    box.focus();
-    box.value = 'leg';
-    box.dispatchEvent(new Event('input'));
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await settle();
-    expect(tag.suggestTags).toHaveBeenCalledWith('leg');
-    const option = [
-      ...document.querySelectorAll<HTMLElement>('.mat-mdc-autocomplete-panel mat-option'),
-    ].find((entry) => entry.textContent?.trim() === 'legal');
-    expect(option).not.toBeUndefined();
-    option?.click();
-    await settle();
-    expect(tag.addTag).toHaveBeenCalledWith('ws-1', 'legal');
-    expect(component.tags()).toEqual(['legal']);
-    const remove = query('nxs-tag-editor button[aria-label="Remove tag legal"]');
-    expect(remove).not.toBeNull();
-    remove?.click();
-    await settle();
-    expect(tag.removeTag).toHaveBeenCalledWith('ws-1', 'legal');
-    expect(component.tags()).toEqual([]);
-  });
-
-  it('keeps existing tags after a failed write and permits another attempt', async () => {
-    const component = await render([provideNoopAnimations()]);
-    component.currentDoc.set({ ...folder, properties: { 'nxtag:tags': ['retained'] } });
-    component.panelOpen.set(true);
-    component.panelSubTab.set('tags');
-    await settle();
-    tag.addTag.mockReturnValueOnce(throwError(() => ({ status: 500 })));
-    const box = query('nxs-tag-editor input') as HTMLInputElement;
-    const choose = async (): Promise<void> => {
-      box.focus();
-      box.value = 'leg';
-      box.dispatchEvent(new Event('input'));
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await settle();
-      const option = [
-        ...document.querySelectorAll<HTMLElement>('.mat-mdc-autocomplete-panel mat-option'),
-      ].find((entry) => entry.textContent?.trim() === 'legal');
-      expect(option).not.toBeUndefined();
-      option?.click();
-      await settle();
-    };
-    await choose();
-    expect(component.tags()).toEqual(['retained']);
-    tag.addTag.mockReturnValue(of(['retained', 'legal']));
-    await choose();
-    expect(tag.addTag).toHaveBeenCalledTimes(2);
-    expect(component.tags()).toEqual(['retained', 'legal']);
-  });
-
-  it('renders tags without editing controls when the browsed document is read-only', async () => {
-    const component = await render();
-    component.currentDoc.set({
-      ...folder,
-      properties: { 'nxtag:tags': ['legal'] },
-      contextParameters: { permissions: ['Read'] },
-    });
-    component.panelOpen.set(true);
-    component.panelSubTab.set('tags');
-    await settle();
-    expect(query('nxs-tag-editor')?.textContent).toContain('legal');
-    expect(query('nxs-tag-editor input')).toBeNull();
-    expect(query('nxs-tag-editor button')).toBeNull();
-    expect(tag.suggestTags).not.toHaveBeenCalled();
-  });
 
   /**
    * Let a changed filter's debounce elapse, then render what the reload produced.
@@ -1883,9 +1808,8 @@ describe('BrowseComponent — rendered document list', () => {
       }),
     );
 
-    const component = await render();
+    await render();
 
-    expect(component.lastContributor(component.entries()[0])).toBe('');
     expect(rowTitles()).toEqual(['Imported.pdf']);
     await settleOutlets();
     expect(query(`${ROW} nxs-avatar`)?.textContent?.trim()).toBe('?');
@@ -2047,19 +1971,11 @@ describe('BrowseComponent — rendered document list', () => {
   });
 
   /**
-   * NXSAT-652. The details panel's avatars and tags render by their `nxs.primitives.*` ID, so a
-   * component registered under one replaces every use; with nothing registered, the `nxs-`
-   * element renders instead. Seen red on purpose by restoring `<sat-avatar>` in the info panel.
+   * NXSAT-652. Browse's primitives render by their `nxs.primitives.*` ID, so a component registered
+   * under one replaces every use. The details panel's own avatars and tags left with NXSAT-912: the
+   * panel is `nxs.components.detailsPanel` now, and draws them itself.
    */
-  describe('nxs.primitives.* in the details panel', () => {
-    const described = doc({
-      ...folder,
-      properties: {
-        'dc:creator': 'alice',
-        'dc:lastContributor': 'bob',
-        'nxtag:tags': [{ label: 'urgent' }, 'q3'],
-      },
-    });
+  describe('nxs.primitives.* in Browse', () => {
     const overrides = provideSatoriExtensions({
       components: {
         [NXS_PRIMITIVE_IDS.avatar]: AcmeAvatarComponent,
@@ -2070,62 +1986,6 @@ describe('BrowseComponent — rendered document list', () => {
       [...fixture.nativeElement.querySelectorAll(selector)].map(
         (el) => (el as HTMLElement).textContent?.trim() ?? '',
       );
-
-    beforeEach(() => {
-      browse.getByPath.mockReturnValue(of(described));
-      browse.getFolderContext.mockReturnValue(of(described));
-      browse.getBrowseFolderContents.mockReturnValue(
-        of({ folder: described, entries: [], totalSize: 0 }),
-      );
-    });
-
-    async function openPanel(
-      tab: 'info' | 'tags' | 'activity',
-      providers: unknown[],
-    ): Promise<BrowseComponent> {
-      const component = await render(providers);
-      component.panelOpen.set(true);
-      component.panelSubTab.set(tab);
-      await settleOutlets();
-      return component;
-    }
-
-    it('renders the creator and contributor avatars through nxs.primitives.avatar', async () => {
-      await openPanel('info', [overrides]);
-
-      expect(texts('.details-panel .avatar-value .acme-avatar')).toEqual(['alice', 'bob']);
-      expect(query('.details-panel .avatar-value nxs-avatar')).toBeNull();
-    });
-
-    it('renders the tags in the shared tag editor, which does not take nxs.primitives.tag', async () => {
-      await openPanel('tags', [overrides]);
-
-      expect(texts('.details-panel nxs-tag-editor mat-chip-row')).toEqual(['urgent', 'q3']);
-      expect(texts('.details-panel .acme-tag')).toEqual([]);
-    });
-
-    it('renders the activity avatars through nxs.primitives.avatar', async () => {
-      const component = await openPanel('activity', [overrides]);
-      component.activityLoading.set(false);
-      component.activityEntries.set([
-        { id: 1, principalName: 'carol', eventId: 'documentModified' } as AuditEntry,
-      ]);
-      await settle();
-
-      const avatar = query('.details-panel .activity-item .acme-avatar');
-      expect(avatar?.textContent?.trim()).toBe('carol');
-      expect(avatar?.dataset['size']).toBe('28');
-    });
-
-    it('falls back to the nxs- elements when nothing is registered under the IDs', async () => {
-      await openPanel('info', []);
-
-      expect(texts('.details-panel .avatar-value nxs-avatar.nxs-avatar')).toEqual(['A', 'B']);
-
-      fixture.componentInstance.panelSubTab.set('tags');
-      await settleOutlets();
-      expect(texts('.details-panel nxs-tag-editor mat-chip-row')).toEqual(['urgent', 'q3']);
-    });
 
     it('renders a trashed child type through nxs.primitives.tag', async () => {
       browse.getTrashedChildren.mockReturnValue(

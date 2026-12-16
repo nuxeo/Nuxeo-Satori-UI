@@ -1,0 +1,82 @@
+// The surface is read with a fallback rather than declared here, so a host sets it on any
+// ancestor (the viewer's Properties pane sets grey). Declared on `:host`, it would win over an
+// inherited value and only an inline style on the element itself could change it.
+:host {
+  --nxs-panel-section-text: var(--mat-sys-on-surface);
+  --nxs-panel-section-icon: var(--mat-sys-on-surface-variant);
+  display: block;
+  border-radius: var(--mat-sys-corner-small, 8px);
+  background: var(--nxs-panel-section-surface, var(--mat-sys-surface-container-lowest));
+  color: var(--nxs-panel-section-text);
+}
+
+// The app theme's `html[data-app-theme] .mat-typography h4` outranks a single class, so the class
+// is doubled (AGENTS/00-architecture.md, step 1).
+.nxs-panel-section__heading.nxs-panel-section__heading {
+  margin: 0;
+  font: inherit;
+}
+
+// A 56px head inset 12px, as the UX guide's Properties panel sections (prototype `.props-section-head`).
+.nxs-panel-section__button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding-block: 8px;
+  padding-inline: 12px;
+  border: none;
+  // The section's own radius, not `inherit`: the parent is the heading element, which has none, so the
+  // hover wash showed square corners on a rounded section.
+  border-radius: var(--mat-sys-corner-small, 8px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) calc(var(--nxs-state-hover-opacity) * 100%),
+      transparent
+    );
+  }
+}
+
+// IBM Equal Access `style_focus_visible` reads `:focus` only, so the ring is a standalone `:focus` rule.
+.nxs-panel-section__button:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset-inset);
+}
+
+.nxs-panel-section__chevron {
+  flex-shrink: 0;
+  color: var(--nxs-panel-section-icon);
+  transform: rotate(-90deg);
+  transition: transform var(--nxs-duration-sidebar) var(--nxs-ease-sidebar);
+}
+
+// The closed chevron points to the reading direction's end.
+:host-context([dir='rtl']) .nxs-panel-section__chevron {
+  transform: rotate(90deg);
+}
+
+:host(.nxs-panel-section--expanded) .nxs-panel-section__chevron {
+  transform: none;
+}
+
+.nxs-panel-section__label {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.nxs-panel-section__body {
+  padding-block: 0 var(--nxs-card-padding);
+  padding-inline: var(--nxs-card-padding);
+}

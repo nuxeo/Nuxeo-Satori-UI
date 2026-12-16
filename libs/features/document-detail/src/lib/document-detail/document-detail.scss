@@ -1,9 +1,4 @@
 :host {
-  /* NXENG-774 — properties sidebar stays a fixed light panel in every theme (IBM 280073873). */
-  /* NXENG-858 / NXENG-891 / NXENG-895 — the properties panel labels (.detail-properties) reuse label-muted on that panel (IBM 1792790291, 2951482449, 2993932592). */
-  /* NXENG-925 — .section-empty uses the same muted token (IBM 3935479306). */
-  --document-detail-properties-panel-surface: #ffffff;
-  --document-detail-properties-label-muted: #5c5f6b;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -196,29 +191,35 @@
   }
 }
 
-// The details panel (right sidebar, outside tabs) is a fixed light panel in every theme, so its
-// colours are pinned here rather than read from the theme.
+// The properties panel (right sidebar, outside tabs, NXSAT-912): the frame only. The registered
+// panel, or the packaged one, draws its own header, tabs and sections, and fills the column.
+// `::ng-deep` because a component the outlet creates carries no `_ngcontent` attribute of this
+// template.
 .properties-panel {
-  --document-detail-properties-panel-border: #e0e0e0;
-  width: 380px;
-  flex: 0 0 380px;
-  border-left: 1px solid var(--document-detail-properties-panel-border);
-  --nxs-details-panel-surface: var(--document-detail-properties-panel-surface);
-  --nxs-details-panel-text: #333;
-  --nxs-details-panel-divider: #e0e0e0;
-  --nxs-details-panel-muted: var(--document-detail-properties-label-muted);
+  --nxs-properties-panel-width: 100%;
+  display: flex;
+  flex-direction: column;
+  width: 368px;
+  flex: 0 0 368px;
+  min-height: 0;
+  border-left: 1px solid var(--mat-sys-outline-variant, #e0e0e0);
+
+  > lib-extension-outlet {
+    display: contents;
+  }
+
+  > lib-details-panel,
+  > lib-extension-outlet ::ng-deep > * {
+    flex: 1;
+    min-height: 0;
+  }
 }
 
-.detail-properties {
-  --nxs-properties-panel-label: var(--document-detail-properties-label-muted);
-  --nxs-properties-panel-value: #333;
-  --nxs-properties-panel-divider: #eee;
-  --nxs-properties-panel-link: #3f51b5;
-}
-
-.no-publications {
-  /* NXENG-917 — #aaa was 2.32:1 on the panel (IBM 3603735683); reuse light-panel muted token. */
-  color: var(--document-detail-properties-label-muted);
+// The version control, under the title: it left the properties panel, which every host shares.
+.header-version {
+  display: flex;
+  align-items: center;
+  min-height: 0;
 }
 
 .avatar-sm {
@@ -235,114 +236,6 @@
   font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
-}
-
-// Section dividers and titles
-.prop-section-divider {
-  height: 1px;
-  background: #f0f0f0;
-  margin: 16px 0;
-}
-
-.section-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #333;
-  margin: 0 0 8px;
-}
-
-.section-empty {
-  font-size: 13px;
-  color: var(--document-detail-properties-label-muted);
-  margin: 0;
-}
-
-// Attachments
-.attachment-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid #f0f0f0;
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-.attachment-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.attachment-name {
-  font-size: 13px;
-  color: #333;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attachment-size {
-  font-size: 11px;
-  color: #999;
-}
-
-.attachment-actions {
-  display: flex;
-  flex-shrink: 0;
-
-  button {
-    width: 30px !important;
-    height: 30px !important;
-    line-height: 30px !important;
-    // NXSAT-809 — centre the icon: Material's 8px padding is left over from the 40px button.
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    color: #555;
-
-    mat-icon {
-      font-size: 18px;
-      width: 18px;
-      height: 18px;
-    }
-
-    &:hover {
-      color: #3f51b5;
-    }
-  }
-}
-
-// Upload attachment zone (label associates with file input for a11y)
-.upload-attachment-zone {
-  display: block;
-  margin-top: 12px;
-  padding: 14px;
-  border: 2px dashed #ccc;
-  border-radius: 6px;
-  text-align: center;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-
-  &:hover {
-    border-color: var(--mat-sys-primary);
-    background: var(--mat-sys-surface-container-low);
-  }
-}
-
-.upload-link {
-  font-size: 13px;
-  color: var(--mat-sys-primary);
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .collection-chip {
@@ -813,201 +706,6 @@
     font-size: 14px;
     margin: 0;
   }
-}
-
-// ── Panel loading ──
-.panel-loading {
-  display: flex;
-  justify-content: center;
-  padding: 32px 0;
-}
-
-// ── Comments panel ──
-.comments-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-// ── Sentiment Analysis ──
-.sentiment-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 0 12px;
-}
-
-.ai-sentiment-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: none;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: opacity 0.2s;
-
-  &:hover:not(:disabled) {
-    opacity: 0.88;
-  }
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-  }
-
-  mat-spinner {
-    display: inline-block;
-    width: 16px !important;
-    height: 16px !important;
-    flex-shrink: 0;
-    svg {
-      width: 16px !important;
-      height: 16px !important;
-    }
-    circle {
-      stroke: #fff;
-    }
-  }
-}
-
-.sentiment-summary-panel {
-  background: #f5f3ff;
-  border: 1px solid #e0dbfa;
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin-bottom: 14px;
-}
-
-.sentiment-summary-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  font-size: 13px;
-  color: #6366f1;
-  margin-bottom: 6px;
-
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-    color: #6366f1;
-  }
-}
-
-.sentiment-summary-text {
-  margin: 0;
-  font-size: 13px;
-  color: #374151;
-  line-height: 1.5;
-}
-
-.sentiment-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: capitalize;
-  margin-left: 6px;
-
-  &.sentiment-positive {
-    background: #d1fae5;
-    color: #065f46;
-  }
-  &.sentiment-neutral {
-    background: #e5e7eb;
-    color: #374151;
-  }
-  &.sentiment-negative {
-    background: #fee2e2;
-    color: #991b1b;
-  }
-  &.sentiment-urgent {
-    background: #fef3c7;
-    color: #92400e;
-  }
-}
-
-.sentiment-inline-summary {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #6b7280;
-  font-style: italic;
-  line-height: 1.4;
-}
-
-.sentiment-inline-icon {
-  font-size: 14px;
-  width: 14px;
-  height: 14px;
-  color: #8b5cf6;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.comment-sentiment {
-  margin-block: 4px 0;
-  margin-inline: 36px 0;
-
-  .sentiment-badge {
-    margin-left: 0;
-  }
-}
-
-// ── Activity panel ──
-.activity-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.activity-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid #f0f0f0;
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-.activity-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.activity-user {
-  font-weight: 600;
-  color: #333;
-}
-
-.activity-action {
-  color: #555;
-}
-
-.activity-time {
-  color: #999;
-  font-size: 11px;
 }
 
 /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */

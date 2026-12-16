@@ -27,6 +27,7 @@ export function resolveNatureLabel(
 export function formatHierarchicalL10nLabel(
   id: string | null | undefined,
   entries: L10nDirectoryEntry[],
+  separator = '/',
 ): string {
   if (!id) return '';
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -39,7 +40,7 @@ export function formatHierarchicalL10nLabel(
 
   const parent = byId.get(parentId);
   const parentLabel = parent ? l10nEntryLabel(parent) : parentId;
-  return `${parentLabel}/${childLabel}`;
+  return `${parentLabel}${separator}${childLabel}`;
 }
 
 export interface L10nOptionGroup {

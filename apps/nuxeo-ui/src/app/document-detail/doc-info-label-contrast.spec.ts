@@ -3,7 +3,8 @@
  * IBM 542201046, IBM 787384272, IBM 1741130194, IBM 3376112021, IBM 3883422420) — the info-row labels
  * (State, Version, …) of the real `nxs-properties-panel` inside `.properties-panel`, under every compiled
  * palette. Karma loads `apps/nuxeo-ui/src/styles.scss`, so `data-app-theme` resolves real token
- * pairs. Host tokens come from `:host` in `document-detail.scss` (no inline overrides on the test host).
+ * pairs. The panel follows the theme since NXSAT-912: the page no longer forces it to a fixed
+ * white surface in dark theme, so the label is checked against the theme's own panel surface.
  */
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -142,15 +143,6 @@ describe('Document detail doc-info-label contrast by theme (NXENG-774 / NXENG-78
             `doc-info-label on properties-panel in ${label}: ${getComputedStyle(docLabel).color} vs ${panelBg}`,
           )
           .toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT);
-
-        if (theme === 'dark') {
-          expect(panelBg)
-            .withContext('properties panel stays a fixed light surface in dark theme')
-            .toBe('rgb(255, 255, 255)');
-          expect(getComputedStyle(docLabel).color)
-            .withContext('label must not inherit light-theme variant on the light strip')
-            .toBe('rgb(92, 95, 107)');
-        }
       } finally {
         fixture.nativeElement.remove();
       }

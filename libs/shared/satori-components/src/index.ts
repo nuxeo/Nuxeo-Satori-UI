@@ -55,6 +55,18 @@ export {
   type NxsDetailsPanelTab,
 } from './lib/details-panel/details-panel.component';
 export {
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
+  NXS_DETAILS_PANEL_ID,
+  type NxsAddToCollectionDialogData,
+  type NxsDetailsPanelInputs,
+} from './lib/details-panel/details-panel-id';
+export { NxsPanelSectionComponent } from './lib/panel-section/panel-section.component';
+export {
+  NxsProcessListComponent,
+  type NxsProcess,
+  type NxsProcessStatus,
+} from './lib/process-list/process-list.component';
+export {
   NxsDocumentToolbarComponent,
   type NxsToolbarAction,
 } from './lib/document-toolbar/document-toolbar.component';
@@ -83,6 +95,7 @@ export {
   type NxsDocumentListNameDetailContext,
   type NxsDocumentListRowAction,
   type NxsDocumentListSort,
+  fileSizeText,
 } from './lib/document-list/document-list.component';
 export {
   NxsDocumentReferenceInputComponent,
@@ -248,6 +261,10 @@ export {
   type NxsToastErrorOptions,
   type NxsToastOptions,
 } from './lib/toast/toast.service';
+export {
+  NxsAttachmentListComponent,
+  type NxsAttachment,
+} from './lib/attachment-list/attachment-list.component';
 export { NxsAvatarComponent } from './lib/avatar/avatar.component';
 export {
   NxsProfileFlyoutComponent,

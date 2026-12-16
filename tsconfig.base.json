@@ -31,6 +31,7 @@
       "@agentic-ui/feature-trash": ["libs/features/trash/src/index.ts"],
       "@agentic-ui/shared-permission-dialogs": ["libs/shared/permission-dialogs/src/index.ts"],
       "@agentic-ui/shared/ai-client": ["libs/shared/ai-client/src/index.ts"],
+      "@agentic-ui/shared/details-panel": ["libs/shared/details-panel/src/index.ts"],
       "@agentic-ui/shared/document-layouts": ["libs/shared/document-layouts/src/index.ts"],
       "@agentic-ui/shared/kd-client": ["libs/shared/kd-client/src/index.ts"],
       "@agentic-ui/shared/util": ["libs/shared/util/src/index.ts"],

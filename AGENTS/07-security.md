@@ -97,6 +97,24 @@ this.blobUrl.set(URL.createObjectURL(blob)); // never revoked
 
 ---
 
+## Attachments in the Properties panel (NXSAT-912) — threat notes
+
+The Properties panel (`libs/shared/details-panel`) lets a user attach, download and remove files in
+`files:files` **at once, outside Edit**. The repository has no threat model yet (SDLC.011, "Not
+Conforming" in `docs/sdlc-conformance-first-pass.md`); these notes cover this one surface so a later model
+can take them in.
+
+| Threat                                                                             | What stops it                                                                                                                                                                                                                                  | Where                                                                 |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A user without write access changes attachments                                    | Nuxeo refuses the write (`Blob.AttachOnDocument`, `PUT /id`). The panel also hides the zone and Remove without `Write`/`WriteProperties`, and on a version or proxy, but **that is convenience, not the control**: the server is               | `canChangeAttachments`                                                |
+| The wrong file is removed (another tab or user changed the list since it was read) | Removal re-reads `files:files` and takes out the entry that matches **name and digest**, never a position. `DocumentDetailService.removeAttachment(uid, index)` removes by position and is not used here. Undo of an upload works the same way | `DetailsPanelData.removeAttachments`                                  |
+| Two writes race each other (last write wins on `PUT`)                              | Not prevented: Nuxeo's REST `PUT` sends no `If-Match` here. The re-read narrows the window to one round trip. Known, accepted for Beta                                                                                                         | —                                                                     |
+| A file name carries markup or script                                               | Names are shown by interpolation only (list, toast, confirm dialog): text, never HTML. No `innerHTML` and no `bypassSecurityTrust*` on this path                                                                                               | `nxs-attachment-list`, `NxsToastService`, `NxsConfirmDialogComponent` |
+| A Nuxeo URL in the page leaks credentials or is fetched without auth               | Download goes through `fetchBlobByXpath` (the authenticated client), then a temporary object URL that is revoked straight after the click. No `<img>`/`<a href>` points at Nuxeo                                                               | `downloadAttachment`                                                  |
+| A crafted name escapes the download folder (`../../x`)                             | The browser sanitizes the `download` attribute's name; the app adds nothing to it                                                                                                                                                              | —                                                                     |
+| A hostile file runs in the app                                                     | The panel never previews or renders an attachment: download only, with the type Nuxeo serves                                                                                                                                                   | —                                                                     |
+| Very large or disallowed files                                                     | The server's limits apply; the client adds none it could disagree with. It refuses only an empty file and a name already attached                                                                                                              | `sortFilesToAttach`                                                   |
+
 ## Angular Security Checklist for PR Review
 
 - [ ] No hardcoded credentials, tokens, or API keys

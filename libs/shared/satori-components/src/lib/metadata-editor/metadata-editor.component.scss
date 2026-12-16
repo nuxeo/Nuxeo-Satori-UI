@@ -1,3 +1,4 @@
+@use '../../styles/chip-field';
 :host {
   --nxs-metadata-editor-heading: var(--mat-sys-on-surface);
   --nxs-metadata-editor-label: var(--mat-sys-on-surface-variant);
@@ -90,3 +91,5 @@
   font-size: 0.75rem;
   color: var(--nxs-metadata-editor-label);
 }
+
+@include chip-field.inline-input;

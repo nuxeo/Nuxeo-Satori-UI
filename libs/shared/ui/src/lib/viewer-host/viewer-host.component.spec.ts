@@ -15,6 +15,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
+  NXS_DETAILS_PANEL_ID,
+  NxsPropertiesPanelComponent,
   NxsViewerComponent,
   NxsViewerLauncher,
   NxsViewerTitleBarComponent,
@@ -25,6 +28,7 @@ import {
 import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
+  ExtensionComponentRegistry,
   ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -43,6 +47,7 @@ import {
   ViewerFileStageComponent,
   type ViewerFileLayout,
 } from '../viewer-file-stage/viewer-file-stage.component';
+import { MatDialog } from '@angular/material/dialog';
 import { ViewerPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 import { ViewerDocumentActions } from './viewer-document-actions.service';
@@ -55,6 +60,19 @@ class StubStageComponent {
   readonly stage = input.required<NxsViewerStage>();
   readonly layoutChange = output<ViewerFileLayout>();
   readonly download = output<NuxeoDocument>();
+}
+
+/** A details panel registered under `nxs.components.detailsPanel`: what the viewer gave it. */
+@Component({ selector: 'lib-acme-details-panel', standalone: true, template: '' })
+class AcmeDetailsPanelComponent {
+  readonly document = input<NuxeoDocument | null>(null);
+  readonly closable = input(true);
+  readonly headingLevel = input(3);
+  readonly onClose = input<(() => void) | null>(null);
+  readonly onEditingChange = input<((editing: boolean) => void) | null>(null);
+  readonly onAddToCollection = input<((doc: NuxeoDocument) => void) | null>(null);
+  readonly onCollectionOpen = input<((uid: string) => void) | null>(null);
+  readonly onSaved = input<((doc: NuxeoDocument) => void) | null>(null);
 }
 
 /** Any page the router lands on. */
@@ -463,6 +481,77 @@ describe('ViewerHostComponent', () => {
     ).toEqual(['Domain', 'Workspaces', 'Claims']);
     expect(viewerNeedsFullDocument(file('a'))).toBe(false);
     expect(viewerNeedsFullDocument(file('a', { properties: {} }))).toBe(true);
+  });
+
+  describe('Add to collection in the panel', () => {
+    class StubCollectionDialogComponent {}
+    type Inputs = {
+      onAddToCollection: ((doc: NuxeoDocument) => Promise<boolean>) | null;
+    };
+    const inputs = (): Inputs =>
+      (fixture.componentInstance as unknown as { detailsInputs: () => Inputs }).detailsInputs();
+
+    it('is offered only while a dialog is registered, and not for a trashed or excluded file', async () => {
+      await open([file('a')]);
+      expect(inputs().onAddToCollection).toBeNull();
+
+      TestBed.inject(ExtensionComponentRegistry).register({
+        [NXS_ADD_TO_COLLECTION_DIALOG_ID]: () => Promise.resolve(StubCollectionDialogComponent),
+      });
+      await open([
+        file('a'),
+        file('t', { isTrashed: true }),
+        file('x', { facets: ['NotCollectionMember'] }),
+      ]);
+      expect(inputs().onAddToCollection).toBeTypeOf('function');
+      launcher.close();
+      await open([file('t', { isTrashed: true })]);
+      expect(inputs().onAddToCollection).toBeNull();
+      launcher.close();
+      await open([file('x', { facets: ['NotCollectionMember'] })]);
+      expect(inputs().onAddToCollection).toBeNull();
+    });
+
+    it('opens the registered dialog for the file on screen, and has the panel read again however it closes', async () => {
+      TestBed.inject(ExtensionComponentRegistry).register({
+        [NXS_ADD_TO_COLLECTION_DIALOG_ID]: () => Promise.resolve(StubCollectionDialogComponent),
+      });
+      const closed = new Subject<boolean | undefined>();
+      const openDialog = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => closed } as never);
+      const a = file('a');
+      await open([a]);
+
+      const answer = inputs().onAddToCollection!(a);
+      await vi.waitFor(() => expect(openDialog).toHaveBeenCalled());
+      expect(openDialog).toHaveBeenCalledWith(StubCollectionDialogComponent, {
+        width: '480px',
+        data: { documents: [{ id: a.uid, title: a.title }] },
+      });
+      closed.next(true);
+      closed.complete();
+      await expect(answer).resolves.toBe(true);
+
+      const second = new Subject<boolean | undefined>();
+      openDialog.mockReturnValue({ afterClosed: () => second } as never);
+      const cancelled = inputs().onAddToCollection!(a);
+      await vi.waitFor(() => expect(openDialog).toHaveBeenCalledTimes(2));
+      second.next(undefined);
+      second.complete();
+      // Escape after a tick: the picker applied it at once, so the panel still reads again.
+      await expect(cancelled).resolves.toBe(true);
+    });
+
+    it('opens nothing for a file the viewer has stepped past', async () => {
+      TestBed.inject(ExtensionComponentRegistry).register({
+        [NXS_ADD_TO_COLLECTION_DIALOG_ID]: () => Promise.resolve(StubCollectionDialogComponent),
+      });
+      const openDialog = vi.spyOn(TestBed.inject(MatDialog), 'open');
+      await open([file('a'), file('b')], file('b'));
+      await expect(inputs().onAddToCollection!(file('a'))).resolves.toBe(false);
+      expect(openDialog).not.toHaveBeenCalled();
+    });
   });
 
   describe('Print', () => {
@@ -1439,6 +1528,74 @@ describe('ViewerHostComponent', () => {
       await TestBed.inject(Router).navigateByUrl('/doc/a?open=versions');
       await settle();
       expect(viewer()).toBeNull();
+    });
+  });
+
+  // ── Properties: the registered panel (NXSAT-912) ──
+  describe('Properties', () => {
+    const acme = (): AcmeDetailsPanelComponent | null =>
+      (fixture.debugElement.query(By.directive(AcmeDetailsPanelComponent))?.componentInstance as
+        AcmeDetailsPanelComponent | undefined) ?? null;
+    const readOnly = (): DebugElement | null =>
+      fixture.debugElement.query(By.directive(NxsPropertiesPanelComponent));
+
+    async function openRegistered(files: readonly NuxeoDocument[]): Promise<void> {
+      TestBed.inject(ExtensionComponentRegistry).register({
+        [NXS_DETAILS_PANEL_ID]: AcmeDetailsPanelComponent,
+      });
+      await open(files);
+      // The outlet resolves the registration a macrotask after it is asked.
+      await new Promise((resolve) => setTimeout(resolve));
+      await settle();
+    }
+
+    it('shows the read-only list when nothing is registered under nxs.components.detailsPanel', async () => {
+      await open([file('a')]);
+      expect(readOnly()).not.toBeNull();
+      expect(acme()).toBeNull();
+    });
+
+    it('shows the registered panel for the file on screen, without a close button or Add to collection', async () => {
+      await openRegistered([file('a'), file('b')]);
+      expect(readOnly()).toBeNull();
+      expect(acme()?.document()?.uid).toBe('a');
+      expect(acme()?.closable()).toBe(false);
+      expect(acme()?.headingLevel()).toBe(2);
+      expect(acme()?.onClose()).toBeNull();
+      expect(acme()?.onAddToCollection()).toBeNull();
+      expect(acme()?.onCollectionOpen()).toBeNull();
+
+      button('Next file').click();
+      await settle();
+      expect(acme()?.document()?.uid).toBe('b');
+    });
+
+    it('turns Previous and Next off while the panel edits, and on again after', async () => {
+      await openRegistered([file('a'), file('b')]);
+      expect(button('Next file').disabled).toBe(false);
+
+      acme()?.onEditingChange()?.(true);
+      await settle();
+      expect(viewerOf().editing()).toBe(true);
+      expect(button('Next file').disabled).toBe(true);
+
+      acme()?.onEditingChange()?.(false);
+      await settle();
+      expect(viewerOf().editing()).toBe(false);
+      expect(button('Next file').disabled).toBe(false);
+    });
+
+    it('reads the file again after the panel saved it, so the title bar takes the new name', async () => {
+      await openRegistered([file('a')]);
+      const reads = detail.getFullDocument.mock.calls.length;
+      detail.getFullDocument.mockReturnValue(of(full('a', { title: 'Renamed.pdf' })));
+      acme()?.onSaved()?.(full('a', { title: 'Renamed.pdf' }));
+      await settle();
+      expect(detail.getFullDocument).toHaveBeenCalledTimes(reads + 1);
+      expect(detail.getFullDocument).toHaveBeenLastCalledWith('a', expect.anything());
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe(
+        'Renamed.pdf',
+      );
     });
   });
 });

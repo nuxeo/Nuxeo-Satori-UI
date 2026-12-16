@@ -12,6 +12,28 @@
   min-block-size: calc(100dvh - 64px - 48px);
 }
 
+// The registered Properties panel fills the pane, so its header stays put and only its sections
+// scroll. The UX guide's preview screen: a white panel with grey sections, the reverse of the panel
+// beside a list. `::ng-deep` because the outlet creates the panel, which carries no attribute of
+// this template.
+.lib-viewer-host__details {
+  --nxs-properties-panel-surface: var(--mat-sys-surface-container-lowest);
+  --nxs-panel-section-surface: var(--mat-sys-surface-container-low);
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+
+  > lib-extension-outlet {
+    display: contents;
+  }
+
+  > lib-extension-outlet ::ng-deep > * {
+    flex: 1;
+    min-block-size: 0;
+    inline-size: auto;
+  }
+}
+
 // The panel's body as the document page's details panel pads it (`nxs-details-panel__body`), so
 // its rows do not touch the panel's edge.
 .lib-viewer-host__properties {

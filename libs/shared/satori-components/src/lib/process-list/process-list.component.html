@@ -1,0 +1,13 @@
+@if (processes().length > 0) {
+  <ul class="nxs-process-list__list">
+    @for (process of processes(); track process.id) {
+      <li class="nxs-process-list__item" [attr.data-status]="process.status">
+        <span class="nxs-process-list__name">{{ process.name }}</span>
+        <span class="nxs-process-list__pause">, </span>
+        <span class="nxs-process-list__status">{{ statusKey(process.status) | translate }}</span>
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="nxs-process-list__empty">{{ 'satori-components.process-list.empty' | translate }}</p>
+}

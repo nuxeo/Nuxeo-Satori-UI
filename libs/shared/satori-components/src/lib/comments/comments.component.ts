@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   afterNextRender,
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -27,7 +28,7 @@ import {
   MatDialogContent,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -42,6 +43,7 @@ import {
   type NuxeoComment,
   type NuxeoDocument,
   type NuxeoDocumentList,
+  UserService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   catchError,
@@ -56,7 +58,7 @@ import {
 } from 'rxjs';
 
 import { NxsAvatarComponent } from '../avatar/avatar.component';
-import { nxsInitial } from '../properties-panel/property-text';
+import { nxsInitial, nxsPropertyText } from '../properties-panel/property-text';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import { provideNxsToast, NxsToastService } from '../toast/toast.service';
 import { NxsCommentExtraDirective } from './comment-extra.directive';
@@ -126,10 +128,15 @@ let nextId = 0;
  * - The newest `pageSize` comments show, oldest first, under a "View all" button for the rest.
  * - Anyone who can read the document is offered the comment box; Nuxeo decides whether the comment
  *   is accepted. `readOnly` takes the box and the actions away.
+ * - Each comment shows its author by name ("First Last", read once per author) with their initials,
+ *   or by username when the user has no name or cannot be read.
  * - Edit and Delete are offered to the comment's author and to administrators only. Delete asks
  *   first, and says so when the replies go with it.
  * - Only a top-level comment takes replies. Its replies stay folded behind a count until opened.
- * - Ctrl+Enter submits; a comment longer than `maxChars` is cut short behind "Show all".
+ * - Post stays disabled until the box holds more than spaces; Ctrl+Enter posts too.
+ * - `inputMaxLength` caps what can be typed, with an "n / max" count under each box. Nuxeo sets no
+ *   limit on `comment:text`, so a host that needs one sets it here.
+ * - A comment longer than `maxChars` is cut short behind "Show all" — a display rule, not a limit.
  *
  * `threadChange` hands the loaded comments and replies to the host, and a projected
  * `[nxsCommentExtra]` template renders under each one.
@@ -148,6 +155,7 @@ let nextId = 0;
     MatDialogContent,
     MatDialogTitle,
     MatFormField,
+    MatHint,
     MatIcon,
     MatIconButton,
     MatInput,
@@ -166,6 +174,7 @@ let nextId = 0;
 })
 export class NxsCommentsComponent {
   private readonly documents = inject(DocumentDetailService);
+  private readonly users = inject(UserService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(NxsToastService);
   private readonly dialog = inject(MatDialog);
@@ -179,10 +188,25 @@ export class NxsCommentsComponent {
   readonly documentUid = input.required<string>();
   /** Shows the thread without the comment box, Reply, Edit or Delete. */
   readonly readOnly = input(false);
+  /**
+   * Whether Post is a filled primary button. The UX guide puts one primary button on a screen, so a
+   * host that already has one passes `false` and Post is tonal. Default `true`.
+   */
+  readonly primaryActions = input(true, { transform: booleanAttribute });
   /** How many of the newest comments, and of each comment's newest replies, show at first. */
   readonly pageSize = input(10, { transform: numberAttribute });
   /** Longer comments are cut short behind "Show all". */
   readonly maxChars = input(256, { transform: numberAttribute });
+  /**
+   * The most characters a comment, reply or edit may hold, counted under the box. `null`, the
+   * default, sets none. A comment already longer can still be edited, down to the limit.
+   */
+  readonly inputMaxLength = input<number | null, unknown>(null, {
+    transform: (value: unknown) => {
+      const n = numberAttribute(value, NaN);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    },
+  });
 
   /** Every loaded comment and reply, after the thread loads and after each change to it. */
   readonly threadChange = output<readonly NuxeoComment[]>();
@@ -198,6 +222,9 @@ export class NxsCommentsComponent {
   protected readonly comments = signal<readonly NuxeoComment[]>([]);
   protected readonly replies = signal<Readonly<Record<string, readonly NuxeoComment[]>>>({});
   protected readonly allShown = signal(false);
+  /** Authors' names by username, as they are read. */
+  private readonly names = signal<Readonly<Record<string, string>>>({});
+  private readonly namesAsked = new Set<string>();
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly allRepliesShown = signal<ReadonlySet<string>>(new Set());
   protected readonly fullText = signal<ReadonlySet<string>>(new Set());
@@ -265,8 +292,17 @@ export class NxsCommentsComponent {
     return (!!user && comment.author === user) || this.admin.isAdministrator();
   }
 
+  /** The author's name, or their username until it is read or when they have none. */
+  protected authorName(author: string): string {
+    return this.names()[author] || author;
+  }
+
+  /** The first and last name's initials ("JD"); one letter for a single name or a username. */
   protected initial(author: string): string {
-    return nxsInitial(author);
+    const words = this.authorName(author).split(/\s+/).filter(Boolean);
+    return words.length > 1
+      ? nxsInitial(words[0]) + nxsInitial(words[words.length - 1])
+      : nxsInitial(author);
   }
 
   protected color(author: string): ReturnType<typeof avatarColor> {
@@ -319,9 +355,15 @@ export class NxsCommentsComponent {
     if (focusBox) this.focus(`${this.id}-reply-${id}`);
   }
 
+  /** The text may be posted: not only spaces, and within `inputMaxLength`. */
+  protected postable(text: string): boolean {
+    const max = this.inputMaxLength();
+    return text.trim() !== '' && (max === null || text.trim().length <= max);
+  }
+
   protected submitComment(): void {
     const value = this.newText().trim();
-    if (!value || this.saving()) return;
+    if (!this.postable(value) || this.saving()) return;
     const uid = this.documentUid();
     this.save(this.documents.createComment(uid, value), 'add', false, (comment) => {
       this.comments.update((list) => [...list, { ...comment, parentId: uid }]);
@@ -331,7 +373,7 @@ export class NxsCommentsComponent {
 
   protected submitReply(parent: NuxeoComment): void {
     const value = this.replyText(parent.id).trim();
-    if (!value || this.saving()) return;
+    if (!this.postable(value) || this.saving()) return;
     this.save(
       this.documents.createReply(this.documentUid(), parent.id, value),
       'add',
@@ -382,7 +424,7 @@ export class NxsCommentsComponent {
 
   protected saveEdit(comment: NuxeoComment, parent: NuxeoComment | null): void {
     const value = this.editText().trim();
-    if (!value || this.saving()) return;
+    if (!this.postable(value) || this.saving()) return;
     if (value === comment.text) {
       this.cancelEdit();
       return;
@@ -515,7 +557,27 @@ export class NxsCommentsComponent {
   }
 
   private changed(): void {
-    this.threadChange.emit([...this.comments(), ...Object.values(this.replies()).flat()]);
+    const thread = [...this.comments(), ...Object.values(this.replies()).flat()];
+    this.readNames(thread);
+    this.threadChange.emit(thread);
+  }
+
+  /** Reads each new author once. A user who cannot be read keeps their username. */
+  private readNames(thread: readonly NuxeoComment[]): void {
+    for (const author of new Set(thread.map((comment) => comment.author))) {
+      if (!author || this.namesAsked.has(author)) continue;
+      this.namesAsked.add(author);
+      this.users
+        .getUser(author)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (user) => {
+            const name = nxsPropertyText(user);
+            if (name && name !== author) this.names.update((all) => ({ ...all, [author]: name }));
+          },
+          error: () => undefined,
+        });
+    }
   }
 
   private focus(elementId: string): void {

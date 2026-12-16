@@ -249,35 +249,6 @@ describe('DocumentDetailComponent', () => {
     });
   });
 
-  describe('details panel views', () => {
-    it('offers Comments only with the Commentable facet', () => {
-      component.doc.set({ ...STUB_DOC, facets: [] });
-      expect(component.panelViews().map((view) => view.id)).toEqual(['properties', 'activity']);
-
-      component.doc.set({ ...STUB_DOC, facets: ['Commentable'] });
-      expect(component.panelViews().map((view) => view.id)).toEqual([
-        'properties',
-        'comments',
-        'activity',
-      ]);
-    });
-
-    it('falls back to Properties when the selected view is not offered', () => {
-      component.doc.set({ ...STUB_DOC, facets: ['Commentable'] });
-      component.panelSubTab.set('comments');
-      expect(component.activePanelView()).toBe('comments');
-
-      component.doc.set({ ...STUB_DOC, facets: [] });
-      expect(component.activePanelView()).toBe('properties');
-    });
-
-    it('ignores a view ID it does not know', () => {
-      component.panelSubTab.set('activity');
-      component.switchPanelSubTab('claims');
-      expect(component.panelSubTab()).toBe('activity');
-    });
-  });
-
   describe('saveNote (NXSAT-174)', () => {
     it('preserves write permissions when update response omits the permissions enricher', async () => {
       component.doc.set(NOTE_DOC);

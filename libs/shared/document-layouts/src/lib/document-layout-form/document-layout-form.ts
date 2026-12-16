@@ -93,6 +93,17 @@ export class DocumentLayoutFormComponent {
   readonly disabled = input(false);
   /** The level of the section headings, one below the dialog or page title. */
   readonly headingLevel = input<NxsHeadingLevel>(3);
+  /**
+   * The standard Dublin Core fields (Title, Description, Nature, Subjects, Coverage, Expires) at
+   * the top. The Properties panel turns them off: it draws its own Title, Description and
+   * categories, and leaves Nature, Coverage and Expires to the Edit dialog.
+   */
+  readonly dublinCore = input(true);
+  /**
+   * Fields the host draws itself, left out of the layout's sections, so a layout file that lists
+   * one does not put a second control for the same property on screen.
+   */
+  readonly omitFields = input<readonly string[]>([]);
 
   /** The values may be saved, or not. Emitted when that changes. */
   readonly validChange = output<boolean>();
@@ -130,7 +141,7 @@ export class DocumentLayoutFormComponent {
    * its place, as the packaged view does for `documentView`, rather than leaving a form nobody
    * can save. The outlet stays, so a later render can still retry the load.
    */
-  protected readonly usesEntry = computed(
+  readonly usesEntry = computed(
     () => this.entry() !== null && !(this.outlet()?.unresolved() ?? false),
   );
 
@@ -199,9 +210,16 @@ export class DocumentLayoutFormComponent {
   protected readonly sections = computed(() => {
     this.translations();
     const layout = this.layout();
-    return layout
-      ? toEditorSections(layout, (label) => layoutLabelText(this.translate, label))
-      : [];
+    if (!layout) return [];
+    const sections = toEditorSections(layout, (label) => layoutLabelText(this.translate, label));
+    const omit = new Set(this.omitFields());
+    if (omit.size === 0) return sections;
+    return sections
+      .map((section) => ({
+        ...section,
+        fields: section.fields.filter((field) => !omit.has(field.xpath)),
+      }))
+      .filter((section) => section.fields.length > 0);
   });
 
   protected readonly display = computed(() => this.layout()?.display ?? 'sections');

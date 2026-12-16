@@ -1,9 +1,4 @@
-import {
-  type NuxeoDocument,
-  decodeNuxeoPathSegment,
-  normalizeNuxeoPath,
-  nuxeoBreadcrumbTitles,
-} from '@nuxeo/satori-platform/nuxeo-client';
+import { type NuxeoDocument, documentLocation } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { viewerFileKind, viewerMainFile } from '../viewer-file-stage/viewer-file-kind';
 
@@ -47,20 +42,7 @@ export function viewerNeedsFullDocument(doc: NuxeoDocument): boolean {
   return false;
 }
 
-/**
- * The folders a document is in, outermost first, for the title bar's location: each ancestor's
- * title from the `breadcrumb` enricher when the document carries it, else the path segment's
- * name. The repository root is left out.
- */
+/** The folders a document is in, outermost first, for the title bar's location. */
 export function viewerLocation(doc: NuxeoDocument): readonly string[] {
-  const segments = (doc.path ?? '').split('/').filter(Boolean);
-  segments.pop();
-  const titles = nuxeoBreadcrumbTitles(doc);
-  const location: string[] = [];
-  let path = '';
-  for (const segment of segments) {
-    path += `/${segment}`;
-    location.push(titles.get(normalizeNuxeoPath(path)) ?? decodeNuxeoPathSegment(segment));
-  }
-  return location;
+  return documentLocation(doc);
 }

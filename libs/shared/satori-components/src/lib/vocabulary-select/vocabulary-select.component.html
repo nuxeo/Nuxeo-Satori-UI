@@ -1,6 +1,27 @@
+@if (multiple() && chipsAbove() && chosen().length) {
+  <ul class="nxs-picker__above nxs-picker__above--rows" [attr.aria-label]="label()">
+    @for (id of chosen(); track id) {
+      <li class="nxs-picker__above-row" [attr.data-entry]="id">
+        <span>{{ labelOf(id) }}</span>
+        @if (!isDisabled()) {
+          <button
+            type="button"
+            class="nxs-picker__above-remove"
+            [attr.aria-label]="
+              'satori-components.pickers.remove' | translate: { name: labelOf(id) }
+            "
+            (click)="remove(id)"
+          >
+            <mat-icon aria-hidden="true" svgIcon="x_large" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+}
 <mat-form-field appearance="outline" class="nxs-picker__field" subscriptSizing="dynamic">
   <mat-label>{{ label() }}</mat-label>
-  @if (multiple()) {
+  @if (multiple() && !chipsAbove()) {
     <mat-chip-grid
       #grid
       [disabled]="isDisabled()"
@@ -8,8 +29,8 @@
       [errorStateMatcher]="errorState"
     >
       @for (id of chosen(); track id) {
-        <mat-chip-row [attr.data-entry]="id" (removed)="remove(id)">
-          {{ labelOf(id) }}
+        <mat-chip-row [attr.data-entry]="id" [attr.title]="labelOf(id)" (removed)="remove(id)">
+          <span class="nxs-picker__chip-text">{{ labelOf(id) }}</span>
           <button
             matChipRemove
             type="button"
@@ -21,33 +42,35 @@
           </button>
         </mat-chip-row>
       }
-      <input
-        autocomplete="off"
-        [id]="inputId"
-        [matChipInputFor]="grid"
-        [matAutocomplete]="auto"
-        [value]="text()"
-        (input)="onInput($event)"
-        (focus)="opened()"
-        (blur)="blurred()"
-      />
     </mat-chip-grid>
+    <!-- A sibling of the grid, not inside it: a grid may hold only rows (axe aria-required-children). -->
+    <input
+      autocomplete="off"
+      [id]="inputId"
+      [matChipInputFor]="grid"
+      [matAutocomplete]="auto"
+      [value]="text()"
+      (input)="onInput($event)"
+      (focus)="opened()"
+      (blur)="blurred()"
+    />
   } @else {
     <input
       matInput
       type="text"
       autocomplete="off"
       [id]="inputId"
+      [placeholder]="placeholder()"
       [matAutocomplete]="auto"
       [value]="text()"
-      [required]="required()"
+      [required]="required() && !(multiple() && chosen().length)"
       [disabled]="isDisabled()"
       [errorStateMatcher]="errorState"
       (input)="onInput($event)"
       (focus)="opened()"
       (blur)="blurred()"
     />
-    @if (chosen().length && !isDisabled()) {
+    @if (!multiple() && chosen().length && !isDisabled()) {
       <button
         matIconSuffix
         mat-icon-button
@@ -70,7 +93,11 @@
   @if (hint()) {
     <mat-hint>{{ hint() }}</mat-hint>
   }
-  <mat-autocomplete #auto="matAutocomplete" (optionSelected)="choose($event.option.value)">
+  <mat-autocomplete
+    #auto="matAutocomplete"
+    [displayWith]="shownInField"
+    (optionSelected)="choose($event.option.value)"
+  >
     @switch (loaded().status) {
       @case ('loading') {
         <mat-option disabled class="nxs-picker__status">{{

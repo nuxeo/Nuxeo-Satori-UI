@@ -23,7 +23,7 @@ import type {
 import { MatAutocompleteModule, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatChipGrid, MatChipsModule, type MatChipInputEvent } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
+import { MatInput, MatInputModule } from '@angular/material/input';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { TagService } from '@nuxeo/satori-platform/nuxeo-client';
@@ -62,6 +62,14 @@ export class NxsTagInputComponent implements ControlValueAccessor, Validator, Do
   readonly allowNew = input(true, { transform: booleanAttribute });
   /** Help under the field, already translated. */
   readonly hint = input('');
+  /** Text inside the empty field, already translated, such as "Type a tag and press Enter". */
+  readonly placeholder = input('');
+  /**
+   * Shows the tags above the field as outlined chips, each with its own remove button, and the
+   * field as a plain input: the UX prototype's Tags editor in the properties panel. Off by
+   * default, where the tags sit inside the field.
+   */
+  readonly chipsAbove = input(false, { transform: booleanAttribute });
   /** Marks the field required. With a form, its `Validators.required` does the same. */
   readonly required = input(false, { transform: booleanAttribute });
   /** Shown but not editable. A form's `disable()` does the same. */
@@ -75,7 +83,8 @@ export class NxsTagInputComponent implements ControlValueAccessor, Validator, Do
   private readonly tags = inject(TagService);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly translate = inject(TranslateService);
-  private readonly grid = viewChild.required(MatChipGrid);
+  private readonly grid = viewChild(MatChipGrid);
+  private readonly plainInput = viewChild(MatInput);
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
   private readonly control = new NxsPickerControl<readonly string[]>();
 
@@ -126,7 +135,8 @@ export class NxsTagInputComponent implements ControlValueAccessor, Validator, Do
 
   /** `MatChipGrid` recomputes its error state only with a form control of its own. */
   ngDoCheck(): void {
-    this.grid().updateErrorState();
+    this.grid()?.updateErrorState();
+    this.plainInput()?.updateErrorState();
   }
 
   writeValue(value: readonly string[] | null): void {
@@ -166,6 +176,28 @@ export class NxsTagInputComponent implements ControlValueAccessor, Validator, Do
     const typed = event.value.trim();
     if (typed && this.allowNew()) this.add(typed);
     event.chipInput.clear();
+  }
+
+  /**
+   * Enter or a comma ends a tag in the plain field (`chipsAbove`), as the chip grid's separator keys
+   * do (`tokenEnd`). One `keydown` reading `key`: Angular has no `keydown.comma` alias. Not while an
+   * input method is composing (its Enter commits the composition, in Safari as `key: 'Enter'`), nor
+   * with a modifier held. On a suggestion, Enter is the autocomplete's and a comma is not typed.
+   */
+  protected typedEnd(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' && event.key !== ',') return;
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (this.trigger().activeOption) {
+      if (event.key === ',') event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    const field = event.target as HTMLInputElement;
+    const typed = field.value.trim();
+    if (typed && this.allowNew()) this.add(typed);
+    field.value = '';
+    this.text.set('');
   }
 
   protected add(tag: string): void {

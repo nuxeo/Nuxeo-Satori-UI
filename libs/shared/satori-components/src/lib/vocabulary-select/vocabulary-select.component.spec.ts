@@ -86,6 +86,24 @@ class HostComponent {
 })
 class ThreeFieldsComponent {}
 
+@Component({
+  standalone: true,
+  imports: [NxsVocabularySelectComponent, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `<nxs-vocabulary-select
+    label="Add a category"
+    directory="l10ncoverage"
+    placeholder="Choose a category"
+    pathSeparator=" / "
+    multiple
+    chipsAbove
+    [formControl]="many"
+  />`,
+})
+class RowsHostComponent {
+  readonly many = new FormControl<readonly string[]>([]);
+}
+
 /** Each input with the text of the labels that name it, as `getByLabelText` finds it. */
 const labelledInputs = (root: HTMLElement) =>
   [...root.querySelectorAll('input')].map((input) => ({
@@ -376,6 +394,15 @@ describe('NxsVocabularySelectComponent', () => {
       expect(options()).toEqual(['Georgia', 'Georgia']);
     });
 
+    it('keeps its input outside the chip grid, which may hold only rows (axe aria-required-children)', async () => {
+      host.many.setValue(['europe/France']);
+      await render();
+      const grid = root().querySelector('mat-chip-grid');
+      expect(grid?.getAttribute('role')).toBe('grid');
+      expect(grid?.querySelector('input')).toBeNull();
+      expect(input().previousElementSibling).toBe(grid);
+    });
+
     it('removes a chip with its named button', async () => {
       host.many.setValue(['europe/France', 'europe/Spain']);
       await render();
@@ -392,6 +419,68 @@ describe('NxsVocabularySelectComponent', () => {
       await type('afr');
       expect(options()).toEqual(['Kenya']);
     });
+  });
+});
+
+describe('NxsVocabularySelectComponent, chipsAbove (the prototype’s Categories)', () => {
+  let fixture: ComponentFixture<RowsHostComponent>;
+  const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const input = (): HTMLInputElement => root().querySelector('input') as HTMLInputElement;
+  const rows = (): string[] =>
+    [...root().querySelectorAll('.nxs-picker__above-row')].map(
+      (li) => li.textContent?.trim() ?? '',
+    );
+
+  async function render(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [RowsHostComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        {
+          provide: DirectoryService,
+          useValue: {
+            getEntries: vi.fn(() => of(NATURE)),
+            getAllL10nEntries: vi.fn(() => of(COVERAGE)),
+          },
+        },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(RowsHostComponent);
+    await render();
+  });
+
+  it('lists each choice as a row above a plain field, joined with the given separator', async () => {
+    expect(root().querySelector('.nxs-picker__above')).toBeNull();
+    fixture.componentInstance.many.setValue(['europe/France', 'antarctica']);
+    await render();
+    expect(rows()).toEqual(['Europe / France', 'Antarctica']);
+    expect(root().querySelector('mat-chip-grid')).toBeNull();
+    expect(input().placeholder).toBe('Choose a category');
+    expect(input().labels?.[0]?.textContent?.trim()).toBe('Add a category');
+  });
+
+  it('adds a choice as a row and takes one off with its named button', async () => {
+    input().focus();
+    await render();
+    (document.querySelector('mat-option[data-entry="africa/Kenya"]') as HTMLElement).click();
+    await render();
+    expect(fixture.componentInstance.many.value).toEqual(['africa/Kenya']);
+    expect(rows()).toEqual(['Africa / Kenya']);
+    expect(input().value).toBe('');
+
+    const remove = root().querySelector<HTMLButtonElement>(
+      '.nxs-picker__above-row[data-entry="africa/Kenya"] .nxs-picker__above-remove',
+    );
+    expect(remove?.getAttribute('aria-label')).toContain('Africa / Kenya');
+    remove?.click();
+    await render();
+    expect(fixture.componentInstance.many.value).toEqual([]);
+    expect(root().querySelector('.nxs-picker__above')).toBeNull();
   });
 });
 

@@ -863,161 +863,17 @@ describe('DocumentDetailComponent — tab surfaces', () => {
       ).toBe('folder');
     });
 
-    it('jumps to the publishing tab and loads it', async () => {
+    it('loads the publishing tab when it is selected', async () => {
       await build();
       mockDetailService.getSectionTree.mockClear();
       mockDetailService.getSectionTree.mockReturnValue(of({ entries: [] }));
 
-      component.goToPublishingTab();
+      component.onTabChange(
+        component.detailTabs().findIndex((tab) => tab.id === 'app.tabs.publishing'),
+      );
 
       expect(component.activeTabId()).toBe('app.tabs.publishing');
       expect(mockDetailService.getSectionTree).toHaveBeenCalled();
-    });
-  });
-
-  describe('comments', () => {
-    it('offers Comments only on a commentable document', async () => {
-      await build();
-      expect(component.panelViews().map((v) => v.id)).not.toContain('comments');
-      await build(doc({ facets: ['Commentable'] }));
-      expect(component.panelViews().map((v) => v.id)).toContain('comments');
-    });
-
-    it('describes an age in the largest unit that still fits', async () => {
-      await build();
-      const ago = (ms: number): string =>
-        component.relativeTime(new Date(Date.now() - ms).toISOString());
-
-      expect(ago(5_000)).toBe('now');
-      expect(ago(60_000)).toBe('1 minute ago');
-      expect(ago(120_000)).toBe('2 minutes ago');
-      expect(ago(3_600_000)).toBe('1 hour ago');
-      expect(ago(7_200_000)).toBe('2 hours ago');
-      expect(ago(86_400_000)).toBe('yesterday');
-      expect(ago(2 * 86_400_000)).toBe('2 days ago');
-      // The old formatter switched to an absolute date past a month, to avoid "60 days ago".
-      // `Intl.RelativeTimeFormat` serves that intent by coarsening the unit instead, which
-      // stays relative and stays translatable.
-      expect(ago(60 * 86_400_000)).toBe('2 months ago');
-      expect(ago(400 * 86_400_000)).toBe('last year');
-    });
-  });
-
-  describe('comment sentiment', () => {
-    it('keys the sentiment results by comment id and records the thread summary', async () => {
-      await build();
-      component.comments.set([comment({ id: 'c1', text: 'great' })]);
-      mockAiGateway.analyzeSentiment.mockReturnValue(
-        of({ sentiments: [{ id: 'c1' }], threadSummary: 'mostly positive' }),
-      );
-
-      component.analyzeCommentSentiment();
-
-      expect(component.aiSentimentMap()['c1']).toEqual({ id: 'c1' });
-      expect(component.aiThreadSummary()).toBe('mostly positive');
-      expect(component.aiSentimentLoading()).toBe(false);
-    });
-
-    it('does not call the model when there is nothing to analyse', async () => {
-      await build();
-      component.comments.set([]);
-
-      component.analyzeCommentSentiment();
-
-      expect(mockAiGateway.analyzeSentiment).not.toHaveBeenCalled();
-    });
-
-    it('clears the loading flag when the sentiment call fails', async () => {
-      await build();
-      component.comments.set([comment()]);
-      mockAiGateway.analyzeSentiment.mockReturnValue(throwError(() => new Error('500')));
-
-      component.analyzeCommentSentiment();
-
-      expect(component.aiSentimentLoading()).toBe(false);
-      expect(component.aiSentimentMap()).toEqual({});
-    });
-  });
-
-  describe('panel activity', () => {
-    it('loads recent activity when the activity sub-tab is opened', async () => {
-      mockDetailService.getAuditLog.mockReturnValue(
-        of({ entries: [auditEntry()], resultsCount: 1 }),
-      );
-      await build();
-
-      component.switchPanelSubTab('activity');
-
-      expect(mockDetailService.getAuditLog).toHaveBeenCalledWith('doc-1', 20, 0);
-      expect(component.panelActivity()).toHaveLength(1);
-      expect(component.panelActivityLoading()).toBe(false);
-    });
-
-    it('shows nothing for a document whose audit log the user cannot read', async () => {
-      await build(doc({ contextParameters: { permissions: [] } }));
-      mockDetailService.getAuditLog.mockClear();
-
-      component.switchPanelSubTab('activity');
-
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-      expect(component.panelActivity()).toEqual([]);
-      expect(component.panelActivityLoading()).toBe(false);
-    });
-
-    it('clears the loading flag when the activity fetch fails', async () => {
-      mockDetailService.getAuditLog.mockReturnValue(throwError(() => new Error('500')));
-      await build();
-
-      component.switchPanelSubTab('activity');
-
-      expect(component.panelActivityLoading()).toBe(false);
-    });
-
-    it('re-reads the activity after a download while the activity tab is showing', async () => {
-      const clickSpy = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => undefined);
-      await build();
-      component.switchPanelSubTab('activity');
-      mockDetailService.getAuditLog.mockClear();
-
-      component.download();
-
-      // The download itself is an audited event, so the panel is stale without this.
-      expect(mockDetailService.getAuditLog).toHaveBeenCalledWith('doc-1', 20, 0);
-      clickSpy.mockRestore();
-    });
-
-    it('does not re-read the activity after a download on another sub-tab', async () => {
-      const clickSpy = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => undefined);
-      await build();
-      component.switchPanelSubTab('properties');
-      mockDetailService.getAuditLog.mockClear();
-
-      component.download();
-
-      expect(mockDetailService.getAuditLog).not.toHaveBeenCalled();
-      clickSpy.mockRestore();
-    });
-
-    it('names an activity by the eventTypes vocabulary, read once with the activity', async () => {
-      mockDirectoryService.getEventTypes.mockReturnValue(
-        of([directoryEntry('custom.reviewed', 'Reviewed the contract')]),
-      );
-      mockDetailService.getAuditLog.mockReturnValue(
-        of({ entries: [auditEntry({ eventId: 'custom.reviewed' })], resultsCount: 1 }),
-      );
-      await build();
-      mockDirectoryService.getEventTypes.mockClear();
-
-      component.switchPanelSubTab('activity');
-      component.switchPanelSubTab('properties');
-      component.loadPanelActivity();
-
-      expect(mockDirectoryService.getEventTypes).toHaveBeenCalledTimes(1);
-      expect(component.activityLabel(component.panelActivity()[0])).toBe('Reviewed the contract');
     });
   });
 
@@ -1039,143 +895,6 @@ describe('DocumentDetailComponent — tab surfaces', () => {
       Object.defineProperty(event, 'target', { value: input });
       return event;
     }
-
-    it('lists the attachments with size and mime type from files:files', async () => {
-      await build(
-        doc({
-          properties: {
-            'files:files': [
-              {
-                file: {
-                  name: 'a.pdf',
-                  length: 2048,
-                  'mime-type': 'application/pdf',
-                  data: '/nuxeo/a',
-                },
-              },
-              { file: null },
-            ],
-          },
-        }),
-      );
-
-      expect(component.attachments()).toEqual([
-        { index: 0, name: 'a.pdf', size: 2048, mimeType: 'application/pdf', url: '/nuxeo/a' },
-      ]);
-      expect(component.formatBytes(2048)).toBe('2.00 KB');
-    });
-
-    it('uploads a chosen file and reloads the document', async () => {
-      await build();
-      mockDetailService.getFullDocument.mockClear();
-
-      component.uploadAttachment(fileInput(new File(['x'], 'notes.txt')));
-
-      expect(mockDetailService.uploadAttachment).toHaveBeenCalledWith(
-        'doc-1',
-        expect.objectContaining({ name: 'notes.txt' }),
-      );
-      expect(component.actionInProgress()).toBeNull();
-      expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('doc-1');
-      expect(toast.show).toHaveBeenCalledWith('"notes.txt" attached');
-    });
-
-    it('releases the in-progress flag when the upload fails', async () => {
-      await build();
-      mockDetailService.uploadAttachment.mockReturnValue(throwError(() => new Error('413')));
-
-      component.uploadAttachment(fileInput(new File(['x'], 'big.bin')));
-
-      expect(component.actionInProgress()).toBeNull();
-      expect(toast.error).toHaveBeenCalledWith('Failed to upload attachment');
-    });
-
-    it('does nothing when the file picker was dismissed', async () => {
-      await build();
-
-      component.uploadAttachment(fileInput());
-
-      expect(mockDetailService.uploadAttachment).not.toHaveBeenCalled();
-    });
-
-    it('clears the picker and refuses to upload without the write permission', async () => {
-      await build(doc({ contextParameters: { permissions: ['Read'] } }));
-      const event = fileInput(new File(['x'], 'notes.txt'));
-
-      component.uploadAttachment(event);
-
-      expect(mockDetailService.uploadAttachment).not.toHaveBeenCalled();
-      expect((event.target as HTMLInputElement).value).toBe('');
-    });
-
-    it('replaces an attachment with the file the dialog returned', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({
-        afterClosed: () => of(new File(['y'], 'new.pdf')),
-      }));
-
-      component.openReplaceDialog({ index: 1, name: 'old.pdf' });
-
-      expect(mockDetailService.replaceAttachment).toHaveBeenCalledWith(
-        'doc-1',
-        1,
-        expect.objectContaining({ name: 'new.pdf' }),
-      );
-      expect(component.actionInProgress()).toBeNull();
-      expect(toast.show).toHaveBeenCalledWith('"old.pdf" replaced');
-    });
-
-    it('does not replace an attachment when the dialog is dismissed', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(null) }));
-
-      component.openReplaceDialog({ index: 0, name: 'old.pdf' });
-
-      expect(mockDetailService.replaceAttachment).not.toHaveBeenCalled();
-    });
-
-    it('releases the in-progress flag when replacing an attachment fails', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({
-        afterClosed: () => of(new File(['y'], 'new.pdf')),
-      }));
-      mockDetailService.replaceAttachment.mockReturnValue(throwError(() => new Error('500')));
-
-      component.openReplaceDialog({ index: 0, name: 'old.pdf' });
-
-      expect(component.actionInProgress()).toBeNull();
-      expect(toast.error).toHaveBeenCalledWith('Failed to replace attachment');
-    });
-
-    it('removes an attachment after confirmation', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(true) }));
-
-      component.openRemoveDialog({ index: 2, name: 'gone.pdf' });
-
-      expect(mockDetailService.removeAttachment).toHaveBeenCalledWith('doc-1', 2);
-      expect(toast.show).toHaveBeenCalledWith('"gone.pdf" removed');
-    });
-
-    it('keeps the attachment when the removal is cancelled', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(false) }));
-
-      component.openRemoveDialog({ index: 0, name: 'keep.pdf' });
-
-      expect(mockDetailService.removeAttachment).not.toHaveBeenCalled();
-    });
-
-    it('releases the in-progress flag when removing an attachment fails', async () => {
-      await build();
-      mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(true) }));
-      mockDetailService.removeAttachment.mockReturnValue(throwError(() => new Error('403')));
-
-      component.openRemoveDialog({ index: 0, name: 'x.pdf' });
-
-      expect(component.actionInProgress()).toBeNull();
-      expect(toast.error).toHaveBeenCalledWith('Failed to remove attachment');
-    });
 
     it('replaces the main file and reloads', async () => {
       await build();
@@ -1227,64 +946,6 @@ describe('DocumentDetailComponent — tab surfaces', () => {
       expect(component.actionInProgress()).toBeNull();
       expect(toast.error).toHaveBeenCalledWith('Failed to remove main file');
     });
-
-    it('refuses every attachment mutation without the write permission', async () => {
-      await build(doc({ contextParameters: { permissions: ['Read'] } }));
-      mockDialog.open.mockClear();
-
-      component.openReplaceDialog({ index: 0, name: 'x' });
-      component.openRemoveDialog({ index: 0, name: 'x' });
-      component.openReplaceMainFileDialog();
-      component.openRemoveMainFileDialog();
-
-      expect(mockDialog.open).not.toHaveBeenCalled();
-    });
-
-    it('saves an attachment under its own name', async () => {
-      const clicks: Array<{ download: string; target: string }> = [];
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-        this: HTMLAnchorElement,
-      ) {
-        clicks.push({ download: this.download, target: this.target });
-      });
-      await build();
-
-      component.downloadAttachment('/nuxeo/blob/a.pdf', 'a.pdf');
-
-      expect(clicks).toEqual([{ download: 'a.pdf', target: '_blank' }]);
-      clickSpy.mockRestore();
-    });
-
-    it('previews an attachment through an authenticated fetch, not a bare URL', async () => {
-      await build();
-      mockDialog.open.mockClear();
-
-      component.previewAttachment({
-        name: 'a.pdf',
-        url: '/nuxeo/blob/a.pdf',
-        mimeType: 'application/pdf',
-      });
-
-      // Bound directly, the browser would fetch without the auth interceptor and 401.
-      const req = http.expectOne('/nuxeo/blob/a.pdf');
-      expect(req.request.responseType).toBe('blob');
-      req.flush(new Blob(['pdf']));
-
-      expect(lastDialogData()).toMatchObject({ name: 'a.pdf', mimeType: 'application/pdf' });
-    });
-
-    it('reports a failed attachment preview instead of opening an empty viewer', async () => {
-      await build();
-      mockDialog.open.mockClear();
-
-      component.previewAttachment({ name: 'a.pdf', url: '/nuxeo/blob/a.pdf', mimeType: 'x' });
-      http
-        .expectOne('/nuxeo/blob/a.pdf')
-        .error(new ProgressEvent('error'), { status: 404, statusText: 'Not Found' });
-
-      expect(mockDialog.open).not.toHaveBeenCalled();
-      expect(toast.error).toHaveBeenCalledWith('Failed to load preview');
-    });
   });
 
   describe('AI insights', () => {
@@ -1335,7 +996,7 @@ describe('DocumentDetailComponent — tab surfaces', () => {
       component.applyAiTag('invoice');
 
       expect(mockTagService.addTag).toHaveBeenCalledWith('doc-1', 'invoice');
-      expect(component.tags()).toEqual(['invoice']);
+      expect(component.doc()?.properties['nxtag:tags']).toEqual([{ label: 'invoice' }]);
       expect(component.aiSuggestedTags().map((t) => t.label)).toEqual(['q3']);
       expect(toast.show).toHaveBeenCalledWith('Tag "invoice" applied');
     });

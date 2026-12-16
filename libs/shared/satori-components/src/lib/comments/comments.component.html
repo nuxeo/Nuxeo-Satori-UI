@@ -67,7 +67,8 @@
               </ul>
             }
             @if (!readOnly()) {
-              <div class="nxs-comments__composer">
+              @let reply = replyText(comment.id);
+              <div class="nxs-comments__composer nxs-comments__composer--post">
                 <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>{{ 'satori-components.comments.reply-label' | translate }}</mat-label>
                   <textarea
@@ -78,32 +79,35 @@
                     aria-keyshortcuts="Control+Enter"
                     [id]="id + '-reply-' + comment.id"
                     [placeholder]="'satori-components.comments.write-reply' | translate"
-                    [value]="replyText(comment.id)"
+                    [attr.maxlength]="inputMaxLength()"
+                    [value]="reply"
                     (input)="setReplyText(comment.id, textOf($event))"
                     (keydown.control.enter)="$event.preventDefault(); submitReply(comment)"
                     (keydown.meta.enter)="$event.preventDefault(); submitReply(comment)"
                   ></textarea>
+                  @if (inputMaxLength(); as max) {
+                    <mat-hint
+                      align="end"
+                      class="nxs-comments__count"
+                      [class.nxs-comments__count--over]="reply.length > max"
+                      >{{
+                        'satori-components.comments.count' | translate: { count: reply.length, max }
+                      }}</mat-hint
+                    >
+                  }
                 </mat-form-field>
-                @if (replyText(comment.id).trim()) {
-                  <button
-                    mat-icon-button
-                    type="button"
-                    [disabled]="saving()"
-                    [attr.aria-label]="'satori-components.comments.submit-reply' | translate"
-                    [matTooltip]="'satori-components.comments.submit-hint' | translate"
-                    (click)="submitReply(comment)"
-                  >
-                    <mat-icon svgIcon="check" />
-                  </button>
-                  <button
-                    mat-icon-button
-                    type="button"
-                    [attr.aria-label]="'satori-components.comments.clear' | translate"
-                    (click)="setReplyText(comment.id, '')"
-                  >
-                    <mat-icon svgIcon="x_large" />
-                  </button>
-                }
+                <!-- Visible "Post", named for what it posts: two boxes can be open at once. -->
+                <button
+                  type="button"
+                  class="nxs-comments__post"
+                  [matButton]="primaryActions() ? 'filled' : 'tonal'"
+                  [disabled]="saving() || !postable(reply)"
+                  [attr.aria-label]="'satori-components.comments.post-reply' | translate"
+                  [matTooltip]="'satori-components.comments.submit-hint' | translate"
+                  (click)="submitReply(comment)"
+                >
+                  {{ 'satori-components.comments.post' | translate }}
+                </button>
               </div>
             }
           </div>
@@ -112,43 +116,41 @@
     }
   </ul>
   @if (!readOnly()) {
-    <div class="nxs-comments__composer">
+    <div class="nxs-comments__composer nxs-comments__composer--post nxs-comments__composer--new">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ 'satori-components.comments.comment-label' | translate }}</mat-label>
         <textarea
           matInput
           cdkTextareaAutosize
-          cdkAutosizeMinRows="1"
-          cdkAutosizeMaxRows="4"
           aria-keyshortcuts="Control+Enter"
           [id]="id + '-new'"
-          [placeholder]="'satori-components.comments.write-comment' | translate"
+          [attr.maxlength]="inputMaxLength()"
           [value]="newText()"
           (input)="newText.set(textOf($event))"
           (keydown.control.enter)="$event.preventDefault(); submitComment()"
           (keydown.meta.enter)="$event.preventDefault(); submitComment()"
         ></textarea>
+        @if (inputMaxLength(); as max) {
+          <mat-hint
+            align="end"
+            class="nxs-comments__count"
+            [class.nxs-comments__count--over]="newText().length > max"
+            >{{
+              'satori-components.comments.count' | translate: { count: newText().length, max }
+            }}</mat-hint
+          >
+        }
       </mat-form-field>
-      @if (newText().trim()) {
-        <button
-          mat-icon-button
-          type="button"
-          [disabled]="saving()"
-          [attr.aria-label]="'satori-components.comments.submit-comment' | translate"
-          [matTooltip]="'satori-components.comments.submit-hint' | translate"
-          (click)="submitComment()"
-        >
-          <mat-icon svgIcon="check" />
-        </button>
-        <button
-          mat-icon-button
-          type="button"
-          [attr.aria-label]="'satori-components.comments.clear' | translate"
-          (click)="newText.set('')"
-        >
-          <mat-icon svgIcon="x_large" />
-        </button>
-      }
+      <button
+        type="button"
+        class="nxs-comments__post"
+        [matButton]="primaryActions() ? 'filled' : 'tonal'"
+        [disabled]="saving() || !postable(newText())"
+        [matTooltip]="'satori-components.comments.submit-hint' | translate"
+        (click)="submitComment()"
+      >
+        {{ 'satori-components.comments.post' | translate }}
+      </button>
     </div>
   }
 }
@@ -159,16 +161,22 @@
     <nxs-avatar
       [initials]="initial(comment.author)"
       [color]="color(comment.author)"
-      [size]="isReply ? '24' : '28'"
+      [size]="isReply ? '24' : '36'"
     />
-    <span class="nxs-comments__author">{{ comment.author }}</span>
-    <time class="nxs-comments__time" [attr.datetime]="comment.creationDate">
-      @if (edited(comment)) {
-        {{ 'satori-components.comments.edited' | translate: { time: when(comment.creationDate) } }}
-      } @else {
-        {{ when(comment.creationDate) }}
-      }
-    </time>
+    <!-- One line, "Name · time", as the prototype's `.props-comment-meta`. -->
+    <span class="nxs-comments__meta">
+      <span class="nxs-comments__author">{{ authorName(comment.author) }}</span>
+      <span aria-hidden="true"> · </span>
+      <time class="nxs-comments__time" [attr.datetime]="comment.creationDate">
+        @if (edited(comment)) {
+          {{
+            'satori-components.comments.edited' | translate: { time: when(comment.creationDate) }
+          }}
+        } @else {
+          {{ when(comment.creationDate) }}
+        }
+      </time>
+    </span>
     @if (canModify(comment)) {
       <button
         mat-icon-button
@@ -181,12 +189,12 @@
           (isReply
             ? 'satori-components.comments.reply-actions'
             : 'satori-components.comments.comment-actions'
-          ) | translate: { author: comment.author }
+          ) | translate: { author: authorName(comment.author) }
         "
       >
         <mat-icon svgIcon="more_vert" />
       </button>
-      <mat-menu #menu="matMenu">
+      <mat-menu #menu="matMenu" class="nxs-comments__menu-panel">
         <button mat-menu-item type="button" (click)="choose('edit', comment, parent)">
           <mat-icon svgIcon="pencil" />
           {{ 'satori-components.comments.edit' | translate }}
@@ -218,16 +226,27 @@
           cdkAutosizeMaxRows="4"
           aria-keyshortcuts="Control+Enter"
           [id]="id + '-edit-' + comment.id"
+          [attr.maxlength]="inputMaxLength()"
           [value]="editText()"
           (input)="editText.set(textOf($event))"
           (keydown.control.enter)="$event.preventDefault(); saveEdit(comment, parent)"
           (keydown.meta.enter)="$event.preventDefault(); saveEdit(comment, parent)"
         ></textarea>
+        @if (inputMaxLength(); as max) {
+          <mat-hint
+            align="end"
+            class="nxs-comments__count"
+            [class.nxs-comments__count--over]="editText().length > max"
+            >{{
+              'satori-components.comments.count' | translate: { count: editText().length, max }
+            }}</mat-hint
+          >
+        }
       </mat-form-field>
       <button
         mat-icon-button
         type="button"
-        [disabled]="saving() || !editText().trim()"
+        [disabled]="saving() || !postable(editText())"
         [attr.aria-label]="'satori-components.comments.save' | translate"
         [matTooltip]="'satori-components.comments.submit-hint' | translate"
         (click)="saveEdit(comment, parent)"
@@ -263,7 +282,7 @@
       class="nxs-comments__reply"
       type="button"
       [attr.aria-label]="
-        'satori-components.comments.reply-to' | translate: { author: comment.author }
+        'satori-components.comments.reply-to' | translate: { author: authorName(comment.author) }
       "
       (click)="openReplies(comment.id, true)"
     >
