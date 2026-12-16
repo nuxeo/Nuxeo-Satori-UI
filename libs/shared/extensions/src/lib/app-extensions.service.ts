@@ -244,6 +244,17 @@ export class AppExtensionsService {
     return this.slots.resolve<T>(slot, this.overrides(), context);
   }
 
+  /**
+   * {@link resolve} with the entries whose rule refuses kept and marked `applies: false` (NXSAT-906),
+   * for the header, which keeps a pinned entry on screen, disabled in the menu, rather than losing it.
+   */
+  resolveDetailed<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    context: ExtensionRuleContext = EMPTY_EXTENSION_RULE_CONTEXT,
+  ): readonly { readonly element: T; readonly applies: boolean }[] {
+    return this.slots.resolveDetailed<T>(slot, this.overrides(), context);
+  }
+
   /** Evaluate a rule reference directly, for a template that gates one control. */
   evaluateRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext): boolean {
     return this.rules.evaluate(rule, context);

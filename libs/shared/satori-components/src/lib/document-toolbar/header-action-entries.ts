@@ -35,16 +35,19 @@ export interface NxsHeaderActionState {
 export function nxsHeaderActionEntries(
   actions: readonly ExtensionActionDescriptor[],
   state: (action: ExtensionActionDescriptor) => NxsHeaderActionState,
+  layout?: NxsHeaderRowLayout,
 ): readonly NxsToolbarAction[] {
+  const arranged = layout ? nxsArrangeHeaderRow(actions, layout) : actions;
+  const displaced = new Set((layout?.displaced ?? []).map((action) => action.id));
   const groups = new Map<string, string | undefined>();
   for (const section of [
-    actions.filter((action) => !action.overflow),
-    actions.filter((action) => action.overflow),
+    arranged.filter((action) => !action.overflow),
+    arranged.filter((action) => action.overflow),
   ]) {
     const assigned = headerActionGroups(section);
     section.forEach((action, index) => groups.set(action.id, assigned[index]));
   }
-  return actions.map((action) => {
+  return arranged.map((action) => {
     const { label, disabled, tooltip, pressed } = state(action);
     const group = groups.get(action.id);
     return {
@@ -52,7 +55,8 @@ export function nxsHeaderActionEntries(
       label,
       icon: action.icon,
       tooltip: tooltip === undefined ? (action.tooltip ?? null) : tooltip,
-      disabled,
+      // A pinned entry the page cannot offer is drawn, but never runs (NXSAT-906).
+      disabled: disabled || displaced.has(action.id),
       overflow: !!action.overflow,
       ...(group ? { group } : {}),
       ...(pressed === undefined ? {} : { pressed }),
@@ -60,6 +64,56 @@ export function nxsHeaderActionEntries(
       ...(action.id === DELETE_PERMANENTLY ? { destructive: true } : {}),
     };
   });
+}
+
+/** The row's slot count when a host asks for a fixed row and names no other: the guide's three. */
+export const NXS_HEADER_ROW_SLOTS = 3;
+
+/**
+ * Asks `nxsHeaderActionEntries` for a row that always holds the same number of contextual entries
+ * (NXSAT-906), as the ticket words it: "three actions always stay visible".
+ */
+export interface NxsHeaderRowLayout {
+  /** How many contextual entries the row holds. Defaults to {@link NXS_HEADER_ROW_SLOTS}. */
+  readonly slots?: number;
+  /**
+   * The pinned entries whose rule refuses, from `resolveDetailed`. They go to the top of the More
+   * actions menu, disabled and in their own order, and the first applicable menu entries take their
+   * slots in the row.
+   */
+  readonly displaced: readonly ExtensionActionDescriptor[];
+}
+
+/**
+ * The slot's entries in the order the row and the menu draw them for a fixed row.
+ *
+ * - the row: the pinned entries that apply, then as many entries from the top of the menu as it
+ *   takes to fill `slots`, then whatever else the row holds (Show details). The promoted entries
+ *   are put in the pinned entries' group, so no divider falls between them;
+ * - the menu: the displaced entries first, then the rest in their order. The action bar draws the
+ *   divider where their group meets the next.
+ *
+ * Nothing moves when the pinned entries all apply, so a page whose targets suit every pinned entry
+ * draws what it drew before.
+ */
+function nxsArrangeHeaderRow(
+  actions: readonly ExtensionActionDescriptor[],
+  layout: NxsHeaderRowLayout,
+): readonly ExtensionActionDescriptor[] {
+  const slots = layout.slots ?? NXS_HEADER_ROW_SLOTS;
+  const row = actions.filter((action) => !action.overflow);
+  const menu = actions.filter((action) => action.overflow);
+  const pinned = row.filter((action) => action.pinned);
+  const rest = row.filter((action) => !action.pinned);
+  const fill = Math.max(0, slots - pinned.length);
+  const group = pinned.length > 0 ? headerActionGroups(pinned)[0] : 'target';
+  const promoted = menu
+    .slice(0, fill)
+    .map((action) => ({ ...action, overflow: false, group: group ?? 'target' }));
+  const displaced = [...layout.displaced]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((action) => ({ ...action, overflow: true }));
+  return [...pinned, ...promoted, ...rest, ...displaced, ...menu.slice(fill)];
 }
 
 /**

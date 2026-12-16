@@ -5,7 +5,8 @@
 .export-options {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  // The rows carry their own 10px, so the design's list has no gap between them.
+  gap: 0;
 }
 
 // A format and, under its box, what it is, aligned with the box's label.
@@ -15,19 +16,30 @@
 }
 
 .export-hint {
-  // 40px box column plus the label gap, so the hint lines up with the label above it.
-  margin-inline-start: 44px;
-  margin-block-start: -6px;
+  // The label's own start: the 18px box 4px in, then 12px, as the design has it (the 40px touch
+  // target is pulled back 7px, below).
+  margin-inline-start: 33px;
+  // Under the label, not under the 40px box, with 10px below: a 56px row, as the guide's design has it
+  // (10px, a 20px label, a 16px hint, 10px).
+  margin-block-start: -10px;
+  padding-block-end: 10px;
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-small);
+}
+
+// Material centres the 18px box in a 40px target; the design starts it 4px in.
+.export-option mat-checkbox {
+  margin-inline-start: -7px;
 }
 
 .export-option--disabled .export-hint {
   opacity: 0.6;
 }
 
-.export-intro {
-  margin: 0 0 16px;
+// `:host p`, because the theme's `.mat-typography p` margin has more specificity than the class.
+:host p.export-intro {
+  // 20px to the first row, as the design has it.
+  margin: 0 0 20px;
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-medium);
 }

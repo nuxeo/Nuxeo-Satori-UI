@@ -151,6 +151,15 @@
   flex: none;
 }
 
+// The ticked file's panel is the same 368px card as the collection's, on the same low surface: the
+// design's panel for a file and for a collection differ in what they hold, not in how they sit.
+nxs-details-panel.details {
+  --nxs-details-panel-surface: var(--mat-sys-surface-container-low);
+  box-sizing: border-box;
+  width: 368px;
+  border-radius: 12px;
+}
+
 .members-list {
   flex: 1;
   min-height: 0;

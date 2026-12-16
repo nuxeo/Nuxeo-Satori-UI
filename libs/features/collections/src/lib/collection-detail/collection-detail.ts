@@ -1,5 +1,7 @@
 import {
   NXS_PRIMITIVE_IDS,
+  NxsCommentsComponent,
+  NxsDetailsPanelComponent,
   NxsDocumentListComponent,
   NxsDocumentToolbarComponent,
   NxsEmptyStateComponent,
@@ -7,8 +9,10 @@ import {
   nxsErrorStatus,
   provideNxsThumbnailCache,
   NxsToastService,
+  NxsPropertiesPanelComponent,
   provideNxsToast,
   type NxsBreadcrumbItem,
+  type NxsDetailsPanelTab,
   type NxsDocumentListColumn,
   type NxsDocumentListSort,
   type NxsErrorStatus,
@@ -31,8 +35,21 @@ import {
   type TemplateRef,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { concatMap, EMPTY, expand, from, map, Observable, reduce, throwError, toArray } from 'rxjs';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import {
+  catchError,
+  concatMap,
+  EMPTY,
+  expand,
+  from,
+  map,
+  Observable,
+  of,
+  reduce,
+  switchMap,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -110,12 +127,6 @@ const MEMBER_SORT_FIELDS: Readonly<Record<string, string>> = {
   modified: 'dc:modified',
 };
 
-/** The file actions the design keeps in the bar when several files are ticked. */
-const SEVERAL_FILES_ACTIONS: ReadonlySet<string> = new Set([
-  'app.headerActions.copyLink',
-  'app.headerActions.preview',
-]);
-
 /** The actions that change the collection, which wait while another is in flight. */
 const BUSY_GATED: ReadonlySet<string> = new Set([
   COLLECTION_ACTIONS.edit,
@@ -144,9 +155,12 @@ const COLLECTION_ACTION_GROUPS: Readonly<Record<string, string>> = {
     CollectionDetailsComponent,
     CollectionTitleComponent,
     ExtensionOutletComponent,
+    NxsCommentsComponent,
+    NxsDetailsPanelComponent,
     NxsDocumentListComponent,
     NxsDocumentToolbarComponent,
     NxsEmptyStateComponent,
+    NxsPropertiesPanelComponent,
     NxsRichTooltipComponent,
     PageIntroComponent,
     SelectionClearComponent,
@@ -339,6 +353,19 @@ export class CollectionDetailComponent {
   private lastTreeRefresh = this.browseContext.treeRefreshTick();
 
   constructor() {
+    // The details panel reads the ticked file in full while it is open, and drops it when none is
+    // ticked. A read that fails leaves the panel with nothing to show for that file, not the previous
+    // one's properties; switchMap drops a read a newer tick has overtaken.
+    toObservable(computed(() => (this.detailsOpen() ? (this.detailsMember()?.uid ?? null) : null)))
+      .pipe(
+        switchMap((uid) => {
+          this.detailsFile.set(null);
+          if (!uid) return of(null);
+          return this.detailService.getFullDocument(uid).pipe(catchError(() => of(null)));
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((doc) => this.detailsFile.set(doc));
     // The app's selection bar acts on the members ticked here (Delete, for one), and tells the app
     // it has by asking for a refresh. Members deleted that way, and the count, are read again. A
     // refresh that comes with leaving the page (the collection was trashed) is not.
@@ -662,6 +689,11 @@ export class CollectionDetailComponent {
 
   /** The list's selection, written to the shared service with each member's title and type. */
   onSelectionChange(ids: readonly string[]): void {
+    // The details panel follows the file ticked last (the design's panel moves to each row as it is
+    // checked), so what this change adds is noted before the selection is replaced.
+    const had = new Set(this.selection.selectedIds());
+    const added = ids.filter((id) => !had.has(id));
+    if (added.length > 0) this.lastTicked.set(added[added.length - 1]);
     const cache = this.memberCache();
     const labels: Record<string, string> = {};
     const types: Record<string, string> = {};
@@ -680,6 +712,42 @@ export class CollectionDetailComponent {
   });
   /** Whether the details panel is open beside the list. */
   readonly detailsOpen = signal(false);
+  /** The member ticked most recently, which the panel describes while it is still ticked. */
+  private readonly lastTicked = signal<string | null>(null);
+  /**
+   * The file the details panel describes while files are ticked: the one ticked last, as the design
+   * has it ("the panel follows the selection"), or the last of those still ticked when that one has
+   * been unticked. Null with nothing ticked, or while the collection's own fields are being edited,
+   * which keeps the panel on the collection.
+   */
+  readonly detailsMember = computed<NuxeoDocument | null>(() => {
+    if (this.editingDetails()) return null;
+    const members = this.selectedMembers();
+    const last = this.lastTicked();
+    return members.find((member) => member.uid === last) ?? members[members.length - 1] ?? null;
+  });
+  /** The file's full document, read for the panel: a listing carries too little of it. */
+  readonly detailsFile = signal<NuxeoDocument | null>(null);
+  /** Which view of the file's panel is on, as `detailsViews` offers them. */
+  private readonly fileView = signal('properties');
+  /** Properties always, and Comments on a `Commentable` file only, as Web UI's side pane has it. */
+  readonly detailsViews = computed<readonly NxsDetailsPanelTab[]>(() => {
+    this.currentLang();
+    const view = (id: string) => ({
+      id,
+      label: this.translate.instant(`collections.collection-detail.file-tab-${id}`),
+    });
+    const commentable = this.detailsFile()?.facets?.includes('Commentable') ?? false;
+    return [view('properties'), ...(commentable ? [view('comments')] : [])];
+  });
+  readonly activeFileView = computed(() => {
+    const wanted = this.fileView();
+    return this.detailsViews().some((view) => view.id === wanted) ? wanted : 'properties';
+  });
+  setFileView(id: string): void {
+    this.fileView.set(id);
+  }
+
   /** Whether its Dublin Core fields are open for editing, a save is on its way, and it was saved. */
   readonly editingDetails = signal(false);
   readonly savingDetails = signal(false);
@@ -1063,39 +1131,39 @@ export class CollectionDetailComponent {
   });
 
   /**
-   * The `headerActions` slot, resolved for the ticked files: the same actions Browse offers its
-   * rows. Only what this page can run is offered, so no entry is a button that does nothing.
+   * The `headerActions` slot, resolved for the ticked files, each entry with whether its rule
+   * passes: the same actions Browse offers its rows. Only what this page can run is offered, so no
+   * entry is a button that does nothing.
    */
-  private readonly headerFileActions = computed<readonly ExtensionActionDescriptor[]>(() => {
-    const members = this.selectedMembers();
-    if (members.length === 0) return [];
+  private readonly headerFileResolved = computed(() => {
+    if (this.selectedMembers().length === 0) return [];
     const offered = (descriptor: ExtensionActionDescriptor): boolean =>
       this.actionRegistry.has(descriptor.action ?? descriptor.id);
-    const resolved = this.extensions
-      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS.headerActions, this.headerContext())
-      .filter(offered)
-      // Compare is not in the design's file menu.
-      .filter((descriptor) => descriptor.id !== 'app.headerActions.compare');
-    if (members.length < 2) return resolved;
-    // The design keeps Copy link and Preview for several files, which the shared rules offer for one
-    // target only: resolved as for the first file, so the rules still decide what they are for.
-    const first = {
-      ...this.headerContext(),
-      document: members[0],
-      selection: [members[0]],
-      selectionCount: 1,
-    };
-    const have = new Set(resolved.map((descriptor) => descriptor.id));
-    const several = this.extensions
-      .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS.headerActions, first)
-      .filter(
-        (descriptor) =>
-          SEVERAL_FILES_ACTIONS.has(descriptor.id) &&
-          !have.has(descriptor.id) &&
-          offered(descriptor),
-      );
-    return [...resolved, ...several].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    return (
+      this.extensions
+        .resolveDetailed<ExtensionActionDescriptor>(
+          EXTENSION_SLOTS.headerActions,
+          this.headerContext(),
+        )
+        .filter((entry) => offered(entry.element))
+        // Compare is not in the design's file menu.
+        .filter((entry) => entry.element.id !== 'app.headerActions.compare')
+    );
   });
+
+  /** The entries that apply to the ticked files. */
+  private readonly headerFileActions = computed<readonly ExtensionActionDescriptor[]>(() =>
+    this.headerFileResolved()
+      .filter((entry) => entry.applies)
+      .map((entry) => entry.element),
+  );
+
+  /** The pinned entries the ticked files do not suit: Copy link with several, say. */
+  private readonly headerFileDisplaced = computed<readonly ExtensionActionDescriptor[]>(() =>
+    this.headerFileResolved()
+      .filter((entry) => !entry.applies && entry.element.pinned)
+      .map((entry) => entry.element),
+  );
 
   /**
    * The bar with files ticked: Copy link, Add to collection and Preview, then the collection's Show
@@ -1105,11 +1173,17 @@ export class CollectionDetailComponent {
   private readonly selectionEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerContext();
-    const files = nxsHeaderActionEntries(this.headerFileActions(), (action) => ({
-      label: descriptorLabel(action, (key) => this.translate.instant(key)),
-      disabled: !this.extensions.evaluateRule(action.enabledRule, context),
-      pressed: this.pressedOf(action, context),
-    }));
+    // A fixed row, as Browse's: Copy link and Preview move into the menu, disabled, when several
+    // files are ticked, and the menu's first entries take their slots (NXSAT-906).
+    const files = nxsHeaderActionEntries(
+      this.headerFileActions(),
+      (action) => ({
+        label: descriptorLabel(action, (key) => this.translate.instant(key)),
+        disabled: !this.extensions.evaluateRule(action.enabledRule, context),
+        pressed: this.pressedOf(action, context),
+      }),
+      { displaced: this.headerFileDisplaced() },
+    );
     const own = this.selectionExtras();
     const row = files.filter((entry) => !entry.overflow);
     const menu = files.filter((entry) => entry.overflow);
@@ -1263,14 +1337,13 @@ export class CollectionDetailComponent {
       // The ticked files' own actions, from the `headerActions` slot Browse offers its rows. Add to
       // collection, Download zip, Add to Clipboard and Compare name the bulk handlers through
       // `action`, so they are not here.
-      // With several files ticked Copy link copies every file's address, one to a line, and Preview
-      // opens the first.
-      'app.headerActions.copyLink': { execute: () => this.copyLinks() },
+      // Copy link and Preview are for one file: with several ticked the rules move them into the menu,
+      // disabled (NXSAT-906).
+      'app.headerActions.copyLink': {
+        execute: () => this.withOneMember((doc) => this.copyLink(doc)),
+      },
       'app.headerActions.preview': {
-        execute: () => {
-          const [first] = this.selectedMembers();
-          if (first) this.documentActions.preview(first);
-        },
+        execute: () => this.withOneMember((doc) => this.documentActions.preview(doc)),
       },
       'app.headerActions.download': {
         execute: () => this.withOneMember((doc) => this.downloadMember(doc)),
@@ -1570,9 +1643,8 @@ export class CollectionDetailComponent {
     if (this.selectedMembers().length === 1 && only) action(only);
   }
 
-  private copyLinks(): void {
-    const links = this.selectedMembers().map((doc) => this.documentActions.documentLink(doc));
-    if (links.length > 0 && this.documentActions.copyText(links.join('\n'))) {
+  private copyLink(doc: NuxeoDocument): void {
+    if (this.documentActions.copyText(this.documentActions.documentLink(doc))) {
       this.toast.show(this.translate.instant('browse.header-actions.link-copied'));
     } else {
       this.toast.error(this.translate.instant('browse.header-actions.link-copy-failed'));

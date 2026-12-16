@@ -103,6 +103,8 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'collections.collections-grid.menu-label': 'More actions for {{ name }}',
   'collections.collection-detail.breadcrumbs': 'Breadcrumbs',
   'collections.collection-detail.members-of': 'Members of {{ name }}',
+  'collections.collection-detail.close-file-properties': 'Close file properties',
+  'collections.collection-detail.file-properties': 'File properties',
   'login.skip-link': 'Skip to sign in',
   // The repository root's name in the navigation tree, also the `name` in its toggle's accessible name.
   'nav.tree.label': 'Folders',

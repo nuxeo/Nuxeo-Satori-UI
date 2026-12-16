@@ -50,6 +50,7 @@ import {
   nxsDocumentName,
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
+  type NxsHeaderActionState,
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
@@ -567,14 +568,31 @@ export class BrowseComponent {
     flags: this.targetFlags(),
   }));
 
-  /** The `headerActions` slot, resolved for the targets. Empty with no target. */
-  readonly headerActions = computed<readonly ExtensionActionDescriptor[]>(() => {
+  /**
+   * The `headerActions` slot, resolved for the targets, each entry with whether its rule passes.
+   * Empty with no target.
+   */
+  private readonly headerResolved = computed(() => {
     if (!this.hasHeaderTargets()) return [];
-    return this.extensions.resolve<ExtensionActionDescriptor>(
+    return this.extensions.resolveDetailed<ExtensionActionDescriptor>(
       EXTENSION_SLOTS.headerActions,
       this.headerActionContext(),
     );
   });
+
+  /** The entries that apply to the targets: what the row and the More actions menu offer. */
+  readonly headerActions = computed<readonly ExtensionActionDescriptor[]>(() =>
+    this.headerResolved()
+      .filter((entry) => entry.applies)
+      .map((entry) => entry.element),
+  );
+
+  /** The pinned entries the targets do not suit: Copy link with several, Preview of a folder. */
+  private readonly headerDisplaced = computed<readonly ExtensionActionDescriptor[]>(() =>
+    this.headerResolved()
+      .filter((entry) => !entry.applies && entry.element.pinned)
+      .map((entry) => entry.element),
+  );
 
   /** Nuxeo refuses every target as a collection member, so Add to collection has nothing to add. */
   private readonly noCollectableTargets = computed(() => {
@@ -595,25 +613,37 @@ export class BrowseComponent {
   readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerActionContext();
-    return nxsHeaderActionEntries(this.headerActions(), (action) => {
-      const notCollectable =
-        action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
-      // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
-      const pressed = this.extensions.evaluatePressed(
-        action,
-        context,
-        nxsHeaderActionPressed(action.id, context, this.panelOpen()),
-      );
-      return {
-        label: descriptorLabel(action, (key) => this.translate.instant(key)),
-        disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
-        ...(notCollectable
-          ? { tooltip: this.translate.instant('browse.header-actions.not-collectable') }
-          : {}),
-        ...(pressed === undefined ? {} : { pressed }),
-      };
-    });
+    // A fixed row (NXSAT-906): a pinned entry the targets do not suit moves into the menu, disabled,
+    // and the menu's first entries take its place, so three contextual actions stay visible.
+    return nxsHeaderActionEntries(
+      this.headerActions(),
+      (action) => this.headerState(action, context),
+      { displaced: this.headerDisplaced() },
+    );
   });
+
+  /** What only Browse knows about one entry: its label, whether it can run, and a toggle's state. */
+  private headerState(
+    action: ExtensionActionDescriptor,
+    context: ExtensionRuleContext,
+  ): NxsHeaderActionState {
+    const notCollectable =
+      action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
+    // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
+    const pressed = this.extensions.evaluatePressed(
+      action,
+      context,
+      nxsHeaderActionPressed(action.id, context, this.panelOpen()),
+    );
+    return {
+      label: descriptorLabel(action, (key) => this.translate.instant(key)),
+      disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
+      ...(notCollectable
+        ? { tooltip: this.translate.instant('browse.header-actions.not-collectable') }
+        : {}),
+      ...(pressed === undefined ? {} : { pressed }),
+    };
+  }
 
   /** The bar's handler, for the action bar rendered by ID, which binds no outputs. */
   readonly headerActionHandler = (entry: NxsToolbarAction): void => this.runHeaderEntry(entry);

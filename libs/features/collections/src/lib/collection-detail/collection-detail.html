@@ -176,7 +176,29 @@
         </div>
         <!-- Only for the collection the route asks for: while the next one loads, `collection()` is still
              the previous one, which must not be editable under the new URL. A refresh keeps the panel. -->
-        @if (detailsOpen() && detailsReady()) {
+        <!-- The panel follows the selection, as the design has it: the ticked file's properties when a
+             file is ticked, the collection's own details otherwise. -->
+        @if (detailsOpen() && detailsReady() && detailsMember(); as member) {
+          <nxs-details-panel
+            class="details"
+            [heading]="member.title"
+            [label]="'collections.collection-detail.file-properties' | translate"
+            [closeLabel]="'collections.collection-detail.close-file-properties' | translate"
+            [tabs]="detailsViews()"
+            [selected]="activeFileView()"
+            (selectedChange)="setFileView($event)"
+            (closed)="detailsOpen.set(false)"
+          >
+            @switch (activeFileView()) {
+              @case ('comments') {
+                <nxs-comments [documentUid]="member.uid" />
+              }
+              @default {
+                <nxs-properties-panel [document]="detailsFile()" />
+              }
+            }
+          </nxs-details-panel>
+        } @else if (detailsOpen() && detailsReady()) {
           <lib-collection-details
             class="details"
             [document]="collection()"

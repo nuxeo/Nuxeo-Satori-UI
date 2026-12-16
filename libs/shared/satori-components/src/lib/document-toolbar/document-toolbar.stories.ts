@@ -390,7 +390,7 @@ function menuSequence(menu: HTMLElement): string[] {
   );
 }
 
-/** Opens More actions from the keyboard and waits for focus on the first entry. */
+/** Opens More actions from the keyboard and waits for focus on the first entry that can be pressed. */
 async function openMoreFromKeyboard(canvasElement: HTMLElement): Promise<HTMLElement> {
   const more = within(canvasElement).getByRole('button', { name: 'More actions' });
   more.focus();
@@ -400,7 +400,13 @@ async function openMoreFromKeyboard(canvasElement: HTMLElement): Promise<HTMLEle
   // key pressed sooner can be undone.
   await waitFor(() => expect(menu).not.toHaveClass('mat-menu-panel-animating'));
   await waitFor(() =>
-    expect(menu.querySelector('.mat-mdc-menu-content > [data-action-id]')).toHaveFocus(),
+    expect(
+      // The first entry that can be pressed: a disabled one, such as Copy link moved here for several
+      // targets (NXSAT-906), is skipped by the menu's keyboard focus.
+      menu.querySelector(
+        '.mat-mdc-menu-content > [data-action-id]:not([disabled]):not([aria-disabled="true"])',
+      ),
+    ).toHaveFocus(),
   );
   return menu;
 }
@@ -720,8 +726,9 @@ export const PageHeaderOneCheckedRow: Story = {
 };
 
 /**
- * Two rows checked: no focused document, so only Add to collection stays in the row, and the menu
- * offers Download zip, then the clipboard group with Compare. No toggles, no target name.
+ * Two rows checked: no focused document. Copy link and Preview are for one target, so they sit
+ * disabled at the top of the menu, and Download zip and Add to Clipboard fill their slots beside
+ * Add to collection. No toggles, no target name.
  */
 export const PageHeaderSeveralChecked: Story = {
   args: {
@@ -732,15 +739,23 @@ export const PageHeaderSeveralChecked: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowSequence(canvasElement)).toEqual(['addToCollection', MORE]);
+    // Three actions stay in the row: Add to collection applies, and the menu's first two entries
+    // take the slots Copy link and Preview leave (NXSAT-906).
+    await expect(rowSequence(canvasElement)).toEqual([
+      'addToCollection',
+      'downloadZip',
+      'addToClipboard',
+      MORE,
+    ]);
     await expect(canvas.getByRole('button', { name: 'Add to collection' })).not.toHaveAttribute(
       'aria-pressed',
     );
     const menu = await openMoreFromKeyboard(canvasElement);
+    // The refused pair lead the menu, disabled, in their own order.
     await expect(menuSequence(menu)).toEqual([
-      'downloadZip',
+      'copyLink',
+      'preview',
       DIVIDER,
-      'addToClipboard',
       'move',
       'copy',
       'export',

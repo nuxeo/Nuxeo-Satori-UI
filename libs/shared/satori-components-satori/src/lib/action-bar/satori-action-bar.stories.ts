@@ -384,22 +384,31 @@ export const PageHeaderOneCheckedRow: Story = {
 };
 
 /**
- * Two rows checked: no focused document, so only Add to collection stays in the row, and the menu
- * offers Download zip, then the clipboard group with Compare. No toggles, no target name.
+ * Two rows checked: no focused document. Copy link and Preview are for one target, so they sit
+ * disabled at the top of the menu, and Download zip and Add to Clipboard fill their slots beside
+ * Add to collection. No toggles, no target name.
  */
 export const PageHeaderSeveralChecked: Story = {
   args: { actions: headerEntries('browse', BROWSE_SEVERAL_TARGETS) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowSequence(canvasElement)).toEqual(['addToCollection', MORE]);
+    // Three actions stay in the row: Add to collection applies, and the menu's first two entries
+    // take the slots Copy link and Preview leave (NXSAT-906).
+    await expect(rowSequence(canvasElement)).toEqual([
+      'addToCollection',
+      'downloadZip',
+      'addToClipboard',
+      MORE,
+    ]);
     await expect(canvas.getByRole('button', { name: 'Add to collection' })).not.toHaveAttribute(
       'aria-pressed',
     );
     const menu = await openMoreFromKeyboard(canvasElement);
+    // The refused pair lead the menu, disabled, in their own order.
     await expect(menuSequence(menu)).toEqual([
-      'downloadZip',
+      'copyLink',
+      'preview',
       DIVIDER,
-      'addToClipboard',
       'move',
       'copy',
       'export',
