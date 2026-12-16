@@ -181,4 +181,24 @@ describe('SelectionService', () => {
       expect(service.pageActions()).toBe(true);
     });
   });
+
+  describe('relabel', () => {
+    it('renames one selected id, keeping the selection and the other labels', () => {
+      service.selectAll(['a', 'b'], { a: 'a.pdf', b: 'b.pdf' });
+      service.relabel('a', '  Renamed.pdf ');
+      expect([...service.selectedIds()]).toEqual(['a', 'b']);
+      expect(Object.fromEntries(service.selectedLabels())).toEqual({
+        a: 'Renamed.pdf',
+        b: 'b.pdf',
+      });
+    });
+
+    it('does nothing for an id not selected, or without a title', () => {
+      service.selectAll(['a'], { a: 'a.pdf' });
+      service.relabel('z', 'Other.pdf');
+      service.relabel('a', '   ');
+      service.relabel('a', undefined);
+      expect(Object.fromEntries(service.selectedLabels())).toEqual({ a: 'a.pdf' });
+    });
+  });
 });

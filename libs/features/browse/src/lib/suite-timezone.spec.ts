@@ -2,7 +2,7 @@
  * Guards the time zone this suite runs in (NXSAT-727).
  *
  * `vite.config.mts` pins `process.env['TZ'] = 'Asia/Calcutta'` because the date assertions in
- * `edit-metadata-dialog.spec.ts` are only able to fail outside UTC: anchoring a calendar day locally and anchoring
+ * `calendar-day.spec.ts` are only able to fail outside UTC: anchoring a calendar day locally and anchoring
  * it in UTC produce the same instant when local *is* UTC, and a CI runner is UTC.
  *
  * The pin is one line in a config file, far from the cases that depend on it, and deleting it

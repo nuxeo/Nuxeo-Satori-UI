@@ -85,10 +85,6 @@
     "libs/shared/ui/src/lib/document-compare-dialog/open-document-compare-dialog.ts": {
       "until": "2027-01-04",
       "reason": "Reviewed 2026-12-04: unchanged by NXSAT-820; zero measured statements in the owning-project report remain accepted coverage debt through 2027-01-04. Fewer-than-two guard and dialog configuration/data forwarding lack owning-project coverage. This does not claim complete behavior coverage. See docs/verification/nxsat-820/coverage-debt-review.md."
-    },
-    "libs/shared/ui/src/lib/share-dialog/share-dialog.component.ts": {
-      "until": "2027-01-04",
-      "reason": "Reviewed 2026-12-04: unchanged by NXSAT-820; zero measured statements in the owning-project report remain accepted coverage debt through 2027-01-04. Clipboard payload and translated success/failure notifications lack owning-project coverage. This does not claim complete behavior coverage. See docs/verification/nxsat-820/coverage-debt-review.md."
     }
   },
   "noStatements": {

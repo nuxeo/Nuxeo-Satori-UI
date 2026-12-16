@@ -97,6 +97,39 @@ describe('NxsViewerControlsComponent', () => {
     }
   });
 
+  it('scrolls a narrow bar so the focused control shows its whole ring', () => {
+    // The phone layout: a 304px bar (12px padding) holding 384px of controls. The button at 272px
+    // to 304px shows its own box, so the browser does not scroll, but not its 4px ring.
+    const bar = q('.nxs-viewer-controls__bar')!;
+    Object.defineProperty(bar, 'clientWidth', { configurable: true, value: 304 });
+    Object.defineProperty(bar, 'scrollWidth', { configurable: true, value: 384 });
+    bar.getBoundingClientRect = () => ({ left: 0, right: 304 }) as DOMRect;
+    const target = button('zoom-out')!;
+    // jsdom applies no component styles: the ring the bar's buttons draw, set by hand.
+    target.style.outlineStyle = 'solid';
+    target.style.outlineWidth = '2px';
+    target.style.outlineOffset = '2px';
+    let left = 272;
+    target.getBoundingClientRect = () => ({ left, right: left + 32 }) as DOMRect;
+    bar.scrollLeft = 0;
+    let scrolled = 0;
+    Object.defineProperty(bar, 'scrollLeft', {
+      configurable: true,
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+    });
+    target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(scrolled).toBe(4);
+
+    // At the start edge it scrolls back the other way; well inside, it leaves the bar alone.
+    left = 2;
+    target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(scrolled).toBe(2);
+    left = 100;
+    target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(scrolled).toBe(2);
+  });
+
   it('names every icon-only button', () => {
     expect(
       [...el().querySelectorAll('button')].map((node) => node.getAttribute('aria-label')),
@@ -143,13 +176,8 @@ describe('NxsViewerControlsComponent', () => {
   it('keeps the prototype order for a picture: zoom, rotate, full screen', async () => {
     host.paged.set(false);
     await render();
-    expect(sequence()).toEqual([
-      '[100%]',
-      'Zoom in',
-      'Zoom out',
-      'Rotate this page',
-      'Full screen',
-    ]);
+    // A picture has no pages: Rotate names the image, not "this page".
+    expect(sequence()).toEqual(['[100%]', 'Zoom in', 'Zoom out', 'Rotate image', 'Full screen']);
   });
 
   it('uses the Satori icon whose glyph the prototype draws for each control', () => {
@@ -349,7 +377,7 @@ describe('NxsViewerControlsComponent', () => {
     expect(zoomField()).not.toBeNull();
     button('rotate')?.click();
     expect(host.rotations).toEqual([[1]]);
-    expect(button('rotate')?.getAttribute('aria-label')).toBe('Rotate this page');
+    expect(button('rotate')?.getAttribute('aria-label')).toBe('Rotate image');
   });
 
   it('treats a broken page count and page as one page', async () => {

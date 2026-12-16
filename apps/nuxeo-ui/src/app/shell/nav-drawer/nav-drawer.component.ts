@@ -20,7 +20,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, type Observable, type Subscription } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
 
 import {
@@ -44,7 +44,6 @@ import {
   nuxeoPathSegments,
   toBrowseRouterUrl,
   documentNavigationUrl,
-  isCollectionDocument,
   type AssetAggregations,
   canPasteClipboard,
   readClipboardDocs,
@@ -52,6 +51,7 @@ import {
   type ClipboardDoc,
   formatRelativeTime,
   DocTypeLabelPipe,
+  DocumentChanges,
   taskDueDistance,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
@@ -75,6 +75,7 @@ import { ThemingFeatureFlagService } from '../../theme/theming-feature-flag.serv
 import { drawerDueKey } from './nav-drawer-due';
 import { drawerExpiredLabel } from './nav-drawer-expired';
 import { NxsDocumentTreeComponent } from '@nuxeo/satori-platform/components';
+import { DocumentOpener, type OpenableDocument } from '@nuxeo/satori-platform/ui';
 
 export interface FolderNode {
   doc: NuxeoDocument;
@@ -121,6 +122,8 @@ export class NavDrawerComponent {
   private readonly docService = inject(DocumentService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly extensions = inject(AppExtensionsService);
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly ruleContext = inject(ExtensionRuleContextService);
@@ -201,6 +204,34 @@ export class NavDrawerComponent {
   readonly expiredError = signal<string | null>(null);
   private expiredLoaded = false;
 
+  /**
+   * The read in flight for each server-read panel. A panel read again (a document changed
+   * elsewhere, a Refresh) drops the read before it, so an older answer arriving last cannot
+   * overwrite a newer one.
+   */
+  private readonly reads = new Map<'favorites' | 'recentlyViewed' | 'expired', Subscription>();
+
+  /** Reads one panel, the latest read winning. */
+  private readPanel<T>(
+    panel: 'favorites' | 'recentlyViewed' | 'expired',
+    request: Observable<T>,
+    handlers: { next: (value: T) => void; error: () => void },
+  ): void {
+    this.reads.get(panel)?.unsubscribe();
+    this.reads.set(
+      panel,
+      request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: handlers.next,
+        error: handlers.error,
+      }),
+    );
+  }
+
+  private cancelPanelReads(): void {
+    for (const read of this.reads.values()) read.unsubscribe();
+    this.reads.clear();
+  }
+
   private readonly destroyRef = inject(DestroyRef);
   /** Tracks which user the drawer caches belong to — cleared on sign-out or user switch. */
   private drawerSessionUser: string | null = null;
@@ -266,6 +297,15 @@ export class NavDrawerComponent {
 
     const onFavoritesChanged = () => this.loadFavorites();
     window.addEventListener('favorites-changed', onFavoritesChanged);
+
+    // A document changed by an action elsewhere — the full-screen viewer opened from a panel, most
+    // often: the panels read from the server that have been read are read again, so a new name, or
+    // a document gone to the trash, shows at once. The Clipboard is the browser's own list.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.activeItem()?.id === 'app.navbar.favorites') this.loadFavorites();
+      if (this.recentlyViewedLoaded) this.refreshRecentlyViewed();
+      if (this.expiredLoaded) this.refreshExpired();
+    });
 
     this.destroyRef.onDestroy(() => {
       window.removeEventListener('clipboard-changed', onClipboardChanged);
@@ -398,7 +438,7 @@ export class NavDrawerComponent {
     this.expiredLoading.set(true);
     this.expiredError.set(null);
 
-    this.docService.getExpiredDocuments(20).subscribe({
+    this.readPanel('expired', this.docService.getExpiredDocuments(20), {
       next: (res) => {
         this.expiredDocs.set(res.entries);
         this.expiredLoading.set(false);
@@ -420,7 +460,16 @@ export class NavDrawerComponent {
   }
 
   openExpiredDoc(doc: NuxeoDocument): void {
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.expiredDocs());
+  }
+
+  /**
+   * Opens a document from one of the drawer's lists as Browse opens a row: a file in the
+   * full-screen viewer among the list's entries, a folder or a collection by going there with the
+   * drawer kept open, anything else on its document page.
+   */
+  private openFromDrawer(doc: OpenableDocument, among: readonly OpenableDocument[]): void {
+    this.opener.open(doc, { among, navigate: (url) => this.navigateKeepDrawer.emit(url) });
   }
 
   expiredDate(doc: NuxeoDocument): string {
@@ -443,7 +492,7 @@ export class NavDrawerComponent {
     this.recentlyViewedError.set(null);
 
     const userId = this.authService.username() ?? 'Administrator';
-    this.docService.getRecentlyViewed(userId, 20).subscribe({
+    this.readPanel('recentlyViewed', this.docService.getRecentlyViewed(userId, 20), {
       next: (res) => {
         this.recentlyViewed.set(res.entries);
         this.recentlyViewedLoading.set(false);
@@ -465,17 +514,7 @@ export class NavDrawerComponent {
   }
 
   openRecentlyViewedDoc(doc: NuxeoDocument): void {
-    if (isCollectionDocument(doc)) {
-      this.navigateKeepDrawer.emit(documentNavigationUrl(doc));
-      return;
-    }
-
-    if (isFolderishDocument(doc)) {
-      this.navigateKeepDrawer.emit(`/browse${doc.path}`);
-      return;
-    }
-
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.recentlyViewed());
   }
 
   docIcon(doc: NuxeoDocument): string {
@@ -571,6 +610,7 @@ export class NavDrawerComponent {
   }
 
   private clearUserScopedDrawerCaches(): void {
+    this.cancelPanelReads();
     this.browseTree()?.reload();
     this.collectionsLoaded = false;
     this.collections.set([]);
@@ -905,20 +945,38 @@ export class NavDrawerComponent {
   }
 
   openClipboardDoc(doc: ClipboardDoc): void {
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.clipboardDocs());
   }
 
   removeFromClipboard(doc: ClipboardDoc): void {
-    const updated = this.clipboardDocs().filter((d) => d.uid !== doc.uid);
-    this.clipboardDocs.set(updated);
-    writeClipboardDocs(updated);
-    window.dispatchEvent(new Event('clipboard-changed'));
+    this.storeClipboard(this.clipboardDocs().filter((d) => d.uid !== doc.uid));
   }
 
-  clearClipboard(): void {
-    this.clipboardDocs.set([]);
-    writeClipboardDocs([]);
+  /** Empties the clipboard; `false`, and a note saying so, when storage refused it. */
+  clearClipboard(): boolean {
+    return this.storeClipboard([]);
+  }
+
+  /**
+   * Stores the clipboard, then shows it and tells its other views. Storage can refuse the write
+   * (full, or blocked by privacy settings): the clipboard then stays as it was, on screen too, and
+   * the drawer says so instead, unless `quiet`, for a caller that says it in its own note.
+   * Returns whether storage kept it.
+   */
+  private storeClipboard(updated: ClipboardDoc[], quiet = false): boolean {
+    if (!writeClipboardDocs(updated)) {
+      if (!quiet) {
+        this.snackBar.open(
+          this.translate.instant('app.message.failed-to-remove-clipboard-items'),
+          this.translate.instant('common.dismiss'),
+          { duration: 4000 },
+        );
+      }
+      return false;
+    }
+    this.clipboardDocs.set(updated);
     window.dispatchEvent(new Event('clipboard-changed'));
+    return true;
   }
 
   copyClipboard(): void {
@@ -965,7 +1023,8 @@ export class NavDrawerComponent {
             return;
           }
           const count = results.length;
-          this.clearClipboard();
+          // Quiet: a snackbar replaces the one before it, so the paste's note says both.
+          const cleared = this.storeClipboard([], true);
           this.browseContext.notifyClipboardPasteComplete({
             targetUid: target.uid,
             documents: results,
@@ -973,10 +1032,13 @@ export class NavDrawerComponent {
           });
           this.browseContext.requestTreeRefresh();
           const verb = action === 'copy' ? 'Copied' : 'Moved';
+          const done = `${verb} ${count} item${count === 1 ? '' : 's'} to ${target.title ?? 'folder'}.`;
           this.snackBar.open(
-            `${verb} ${count} item${count === 1 ? '' : 's'} to ${target.title ?? 'folder'}.`,
+            cleared
+              ? done
+              : `${done} ${this.translate.instant('app.message.clipboard-not-cleared-after-paste')}`,
             this.translate.instant('common.dismiss'),
-            { duration: 4000 },
+            { duration: cleared ? 4000 : 8000 },
           );
         },
         error: () => {
@@ -997,7 +1059,7 @@ export class NavDrawerComponent {
     const user = this.authService.username();
     if (!user) return;
     this.favoritesLoading.set(true);
-    this.collectionService.getFavorites(user, 50).subscribe({
+    this.readPanel('favorites', this.collectionService.getFavorites(user, 50), {
       next: (res) => {
         this.favorites.set(res.entries);
         this.favoritesLoading.set(false);
@@ -1046,7 +1108,7 @@ export class NavDrawerComponent {
   }
 
   openFavoriteDoc(doc: NuxeoDocument): void {
-    this.navigateKeepDrawer.emit(`/doc/${doc.uid}`);
+    this.openFromDrawer(doc, this.favorites());
   }
 
   removeFromFavorites(doc: NuxeoDocument): void {

@@ -137,6 +137,43 @@ export {
   type NxsViewerRotation,
   type NxsViewerRotations,
 } from './lib/viewer-controls/viewer-controls-math';
+export { NxsViewerPagesComponent } from './lib/viewer-pages/viewer-pages.component';
+export {
+  NxsViewerPageThumbnailDirective,
+  type NxsViewerPageThumbnailContext,
+} from './lib/viewer-pages/viewer-page-thumbnail.directive';
+export {
+  NXS_VIEWER_READING_LINE,
+  nxsViewerPageAtReadingLine,
+  nxsViewerSelectionForPage,
+  nxsViewerSelectPages,
+  type NxsViewerSelectionMode,
+} from './lib/viewer-pages/viewer-pages-math';
+export {
+  NXS_VIEWER_NOTE_ACTION_MS,
+  NXS_VIEWER_NOTE_MS,
+  NxsViewerComponent,
+} from './lib/viewer/viewer.component';
+export {
+  NxsViewerPropertiesDirective,
+  NxsViewerStageDirective,
+  NxsViewerTitleBarDirective,
+  type NxsViewerNoteAction,
+  type NxsViewerPropertiesContext,
+  type NxsViewerStage,
+  type NxsViewerStageContext,
+  type NxsViewerTitleBar,
+  type NxsViewerTitleBarContext,
+} from './lib/viewer/viewer-slots.directive';
+export {
+  NxsViewerLauncher,
+  provideNxsViewerLauncher,
+  type NxsViewerOpenRequest,
+  type NxsViewerSession,
+} from './lib/viewer/viewer-launcher.service';
+export { provideNxsViewerFullscreenOverlays } from './lib/viewer/viewer-fullscreen-overlays';
+export { nxsViewerFileList, type NxsViewerFileList } from './lib/viewer/viewer-math';
+export { NxsViewerTitleBarComponent } from './lib/viewer-title-bar/viewer-title-bar.component';
 export {
   NXS_PERMISSIONS_PANEL_ID,
   NxsPermissionsPanelComponent,

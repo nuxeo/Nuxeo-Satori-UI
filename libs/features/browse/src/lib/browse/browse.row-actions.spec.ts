@@ -31,6 +31,7 @@ import {
   NxsFolderPickerDialogComponent,
   NxsRenameDialogComponent,
   NxsToastService,
+  provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 import { ConfirmDialogComponent } from '@nuxeo/satori-platform/ui';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -145,6 +146,7 @@ describe('BrowseComponent — row actions', () => {
     await TestBed.configureTestingModule({
       imports: [BrowseComponent, testTranslateModule()],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         provideHttpClient(withXhr()),
@@ -336,6 +338,31 @@ describe('BrowseComponent — row actions', () => {
     resolve.mockReturnValue([custom]);
     run('acme.rowActions.audit', note);
     expect(seen).toEqual(['note']);
+  });
+
+  it('runs a row entry with the row’s own favourite and lock state, as a header toggle reads it', () => {
+    // A manifest can point a row entry at a header toggle (`app.headerActions.favorite`): it acts on
+    // the row, so its flags must describe the row, not the folder on screen.
+    const toggle: ExtensionActionDescriptor = {
+      id: 'acme.rowActions.favorite',
+      label: 'Favourite',
+      action: 'app.headerActions.favorite',
+    };
+    const starred = doc({
+      uid: 'starred',
+      title: 'Starred',
+      lockOwner: 'jdoe',
+      contextParameters: { permissions: ALL, favorites: { isFavorite: true } },
+    });
+    const execute = vi
+      .spyOn(TestBed.inject(ExtensionActionRegistry), 'execute')
+      .mockImplementation(() => true);
+    vi.spyOn(TestBed.inject(AppExtensionsService), 'resolve').mockReturnValue([toggle]);
+    run('acme.rowActions.favorite', starred);
+    const context = execute.mock.calls[0]?.[1];
+    expect(context?.document?.uid).toBe('starred');
+    // Load-bearing: without these the toggle would read "not a favourite" and add it again.
+    expect(context?.flags).toMatchObject({ favorite: true, locked: true, subscribed: false });
   });
 
   describe('files dropped on the list', () => {

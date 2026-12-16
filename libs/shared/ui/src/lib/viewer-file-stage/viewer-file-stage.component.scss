@@ -1,0 +1,180 @@
+// Sits in nxs-viewer's file column, which centres its children and scrolls. A page takes its turned
+// footprint in the column, so a page turned a quarter never overlaps the next one.
+
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-inline-size: min-content;
+}
+
+// The viewer's 64px title bar and the column's 24px padding above and below.
+$stage-height: calc(100dvh - 64px - 48px);
+
+// What the viewer leaves a picture of the file area's height (`nxs-viewer-canvas`, a size
+// container): 24px above it, and below it the room the viewer keeps for its controls bar, 112px
+// while the bar shows and 24px otherwise (`--nxs-viewer-stage-block-end`). So a fitted picture
+// ends above the bar rather than under it.
+$picture-height: calc(100cqb - 24px - var(--nxs-viewer-stage-block-end, 24px));
+
+.lib-viewer-file-stage__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: $stage-height;
+}
+
+// The sheet a page is drawn on: the paper colour of the Pages column's sheets until it is drawn.
+.lib-viewer-file-stage__page {
+  flex: none;
+  margin-block-end: 24px;
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--nxs-shadow-menu-base);
+
+  &:last-child {
+    margin-block-end: 0;
+  }
+}
+
+// A picture takes the column's width, so its fitted size can be read from it (`100cqi`) rather
+// than from its own, which grows with the zoom.
+:host(.lib-viewer-file-stage--picture) {
+  align-self: stretch;
+  container-type: inline-size;
+}
+
+.lib-viewer-file-stage__picture,
+.lib-viewer-file-stage__video {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: $stage-height;
+  object-fit: contain;
+}
+
+.lib-viewer-file-stage__picture {
+  max-block-size: $picture-height;
+}
+
+// Centred while it fits; once zoomed past the column it starts at the column's start, so all of it
+// can be scrolled to (auto margins give way, centring would push its start out of reach).
+.lib-viewer-file-stage__picture-box {
+  margin-inline: auto;
+}
+
+// Once its size is known: the turned footprint fitted to the column and to the height the bar
+// leaves, no larger than the picture itself, times the zoom. The picture turns about the box's
+// centre.
+.lib-viewer-file-stage__picture-box--sized {
+  --lib-viewer-picture-fit: min(
+    var(--lib-viewer-picture-width),
+    100cqi,
+    #{$picture-height} * var(--lib-viewer-picture-ratio)
+  );
+  --lib-viewer-picture-box-width: calc(
+    var(--lib-viewer-picture-fit) * var(--lib-viewer-picture-zoom)
+  );
+  --lib-viewer-picture-box-height: calc(
+    var(--lib-viewer-picture-box-width) / var(--lib-viewer-picture-ratio)
+  );
+
+  position: relative;
+  flex: none;
+  inline-size: var(--lib-viewer-picture-box-width);
+  block-size: var(--lib-viewer-picture-box-height);
+
+  .lib-viewer-file-stage__picture {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    inline-size: var(--lib-viewer-picture-box-width);
+    block-size: var(--lib-viewer-picture-box-height);
+    max-inline-size: none;
+    max-block-size: none;
+    transform: translate(-50%, -50%) rotate(var(--lib-viewer-picture-turn));
+  }
+
+  .lib-viewer-file-stage__picture--sideways {
+    inline-size: var(--lib-viewer-picture-box-height);
+    block-size: var(--lib-viewer-picture-box-width);
+  }
+}
+
+// Text, Markdown, HTML and audio are sized from the column: the host takes its width, so a sheet's
+// `100%` is the column's and not its own content's (a frame has none, and would stay 300px).
+:host(.lib-viewer-file-stage--wide) {
+  align-self: stretch;
+}
+
+// Audio has no picture: the player sits where a page would start.
+.lib-viewer-file-stage__audio {
+  inline-size: min(100%, 480px);
+  margin-inline: auto;
+  margin-block-start: 72px;
+}
+
+// Text, Markdown and HTML read as a sheet the column's width, at most a comfortable line length, as
+// tall as the column leaves: the sheet scrolls, not the column, so the title bar stays put.
+.lib-viewer-file-stage__text,
+.lib-viewer-file-stage__markdown,
+.lib-viewer-file-stage__html {
+  box-sizing: border-box;
+  inline-size: min(100%, 960px);
+  margin: 0;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  box-shadow: var(--nxs-shadow-menu-base);
+}
+
+.lib-viewer-file-stage__text,
+.lib-viewer-file-stage__markdown {
+  // Its width is the column's, never its content's: without containment one long XML or JSON line
+  // is the sheet's min-content, the column grows to it, and the sheet is centred thousands of
+  // pixels off screen. The line scrolls inside the sheet instead.
+  contain: inline-size;
+  max-block-size: $stage-height;
+  overflow: auto;
+  padding: 24px;
+}
+
+// The sheets are tab stops (they scroll): a visible ring, as the viewer's own. Both selectors, as
+// on the document page: IBM Equal Access reads `:focus` only.
+.lib-viewer-file-stage__text:focus,
+.lib-viewer-file-stage__text:focus-visible,
+.lib-viewer-file-stage__markdown:focus,
+.lib-viewer-file-stage__markdown:focus-visible {
+  outline: var(--nxs-focus-ring-width, 2px) solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+.lib-viewer-file-stage__text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// XML and JSON keep their lines: a long one scrolls sideways rather than wrapping into the next.
+.lib-viewer-file-stage__text--data {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.lib-viewer-file-stage__markdown {
+  font: var(--mat-sys-body-large);
+}
+
+.lib-viewer-file-stage__html {
+  block-size: $stage-height;
+  border: 0;
+  // The frame's page is white in either theme, as a browser shows an HTML file: markup with no
+  // styles of its own is black text, which a dark theme's surface would hide. Not a theme colour,
+  // so a token of its own rather than a --mat-sys one.
+  --lib-viewer-file-stage-html-paper: #fff;
+
+  background: var(--lib-viewer-file-stage-html-paper);
+}
+
+.lib-viewer-file-stage__fallback {
+  margin-block-start: 72px;
+}

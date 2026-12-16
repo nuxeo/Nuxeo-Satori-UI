@@ -15,6 +15,8 @@ import {
 import { AiFeatureFlagService, AiGatewayService } from '@agentic-ui/shared/ai-client';
 
 import { AuthService } from '../auth/auth.service';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
+
 import { DashboardPageComponent } from './dashboard-page.component';
 import { TranslateService } from '@ngx-translate/core';
 
@@ -107,5 +109,33 @@ describe('DashboardPageComponent', () => {
     // aria-label alone does not satisfy IBM label_name_visible when the icon ligature is still
     // visible text in the subtree; the name must come from the same text users see on hover.
     expect(fab.getAttribute('aria-label')).toBeNull();
+  });
+
+  // NXSAT-867: a widget row's file opens in the full-screen viewer among the widget's rows, not on
+  // its document page (the old viewer).
+  it("opens a widget row's file in the full-screen viewer among the widget's rows", () => {
+    const page = fixture.componentInstance;
+    const file = (uid: string) =>
+      ({
+        uid,
+        type: 'File',
+        title: uid,
+        path: `/ws/${uid}`,
+        properties: {},
+      }) as unknown as NuxeoDocument;
+    const rows = [file('a'), file('b')];
+    page.recentlyEdited.set(rows);
+    page.recentlyEditedLoading.set(false);
+    page.recentlyEditedError.set(null);
+    fixture.detectChanges();
+    const open = spyOn(TestBed.inject(DocumentOpener), 'open');
+
+    const row = [...fixture.nativeElement.querySelectorAll('tr.widget-row')].find(
+      (tr: HTMLElement) => tr.textContent?.includes('b'),
+    ) as HTMLElement | undefined;
+    expect(row).withContext('the recently edited row for b').toBeDefined();
+    row?.click();
+
+    expect(open).toHaveBeenCalledWith(rows[1], { among: rows });
   });
 });

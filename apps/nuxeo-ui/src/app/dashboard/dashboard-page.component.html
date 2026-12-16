@@ -91,7 +91,7 @@
           </thead>
           <tbody>
             @for (doc of recentlyEdited(); track doc.uid) {
-              <tr class="widget-row" (click)="navigateToDoc(doc)">
+              <tr class="widget-row" (click)="navigateToDoc(doc, recentlyEdited())">
                 <td class="doc-title-cell">
                   <div class="doc-thumb">
                     @if (thumbnailMap()[doc.uid]; as thumb) {
@@ -179,7 +179,7 @@
           </thead>
           <tbody>
             @for (doc of recentlyViewed(); track doc.uid) {
-              <tr class="widget-row" (click)="navigateToDoc(doc)">
+              <tr class="widget-row" (click)="navigateToDoc(doc, recentlyViewed())">
                 <td class="doc-title-cell">
                   <div class="doc-thumb">
                     @if (thumbnailMap()[doc.uid]; as thumb) {
@@ -227,7 +227,7 @@
           </thead>
           <tbody>
             @for (doc of favorites(); track doc.uid) {
-              <tr class="widget-row" (click)="navigateToDoc(doc)">
+              <tr class="widget-row" (click)="navigateToDoc(doc, favorites())">
                 <td class="doc-title-cell">
                   <div class="doc-thumb">
                     @if (thumbnailMap()[doc.uid]; as thumb) {

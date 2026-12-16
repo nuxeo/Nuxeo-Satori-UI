@@ -7,6 +7,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 
 import {
   BrowseService,
@@ -74,6 +75,7 @@ const mockKdClient = {
   listIngestSourceIds: vi.fn(() => of(['source-1'])),
 };
 
+const opener = { open: vi.fn() };
 const mockRouter = {
   navigateByUrl: vi.fn(() => Promise.resolve(true)),
 };
@@ -141,6 +143,7 @@ async function createComponent(): Promise<{
       { provide: ContentLakeIngestService, useValue: mockIngestService },
       { provide: KdClientService, useValue: mockKdClient },
       { provide: Router, useValue: mockRouter },
+      { provide: DocumentOpener, useValue: opener },
       { provide: MatDialogRef, useValue: mockDialogRef },
       { provide: MatSnackBar, useValue: mockSnackBar },
     ],
@@ -312,11 +315,12 @@ describe('ContentLakeUploadComponent', () => {
     expect(mockDialogRef.close).not.toHaveBeenCalled();
   });
 
-  it('navigates to document detail for uploaded documents', async () => {
+  it('opens an uploaded document as a list opens it: a file in the full-screen viewer', async () => {
     const { component } = await createComponent();
     component.openDocument('doc-1');
     expect(mockDialogRef.close).toHaveBeenCalled();
-    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/doc/doc-1');
+    expect(opener.open).toHaveBeenCalledWith({ uid: 'doc-1' });
+    expect(mockRouter.navigateByUrl).not.toHaveBeenCalledWith('/doc/doc-1');
   });
 
   it('closes the dialog when not busy', async () => {

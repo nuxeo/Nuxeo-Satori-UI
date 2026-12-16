@@ -4,7 +4,9 @@ import {
   PACKAGED_COLLECTION_ACTIONS,
   PACKAGED_COLLECTION_CARD_ACTIONS,
   PACKAGED_HEADER_ACTIONS,
+  ExtensionActionRegistry,
   provideSatoriExtensions,
+  type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -33,12 +35,14 @@ import {
   CURRENT_USERNAME,
   CollectionService,
   DirectoryService,
+  DocumentChanges,
   DocumentDetailService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   BulkActionsService,
   DocumentActionsService,
+  ExportService,
   PageHeaderService,
 } from '@nuxeo/satori-platform/ui';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -146,6 +150,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   const collections = {
     getById: vi.fn((): Observable<NuxeoDocument | null> => of(null)),
     getCollectionMembers: vi.fn(),
+    getMemberWithLocation: vi.fn(),
     getSummaries: vi.fn(),
     removeMembers: vi.fn(),
     updateProperties: vi.fn(),
@@ -219,6 +224,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       ]),
     );
     collections.removeMembers.mockReturnValue(of(undefined));
+    collections.getMemberWithLocation.mockImplementation(() => of(GUIDELINES));
     collections.updateProperties.mockReturnValue(of({}));
     details.addToCollection.mockReturnValue(of({}));
     details.fetchThumbnail.mockReturnValue(of(null));
@@ -1235,6 +1241,132 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
 
       expect(toast.error).toHaveBeenCalledWith('“Brand assets” could not be renamed.');
       expect(component.collection()?.title).toBe('Brand assets');
+    });
+  });
+
+  // NXSAT-867: a file of this collection opened in the full-screen viewer, changed from its menu.
+  describe('the full-screen viewer over the page', () => {
+    it('reads the members again after a change to one of them, and not for another document', async () => {
+      await render();
+      collections.getCollectionMembers.mockClear();
+      const changes = TestBed.inject(DocumentChanges);
+
+      changes.updated('not-a-member');
+      await settle();
+      expect(collections.getCollectionMembers).not.toHaveBeenCalled();
+
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [LOGO], totalSize: 1 }));
+      changes.removed('m-1');
+      await settle();
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(1);
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].textContent).toContain('Logo.png');
+    });
+
+    it('reads again for a member seen on another page, and forgets one gone to the trash', async () => {
+      await render();
+      // Another page: the members first read are no longer on screen, but are still known (the
+      // selection reaches across pages).
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));
+      component.onMemberPageChange();
+      await settle();
+      expect(component.members().map((m) => m.uid)).toEqual(['m-9']);
+      const known = component['memberCache']();
+      expect(known.has('m-1')).toBe(true);
+      collections.getCollectionMembers.mockClear();
+      const changes = TestBed.inject(DocumentChanges);
+
+      changes.updated('m-1');
+      await settle();
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(1);
+
+      changes.removed('m-1');
+      await settle();
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(2);
+      // Load-bearing: Remove and Undo no longer act on a copy of a member that is in the trash.
+      expect(component['memberCache']().has('m-1')).toBe(false);
+    });
+
+    it('follows a ticked member renamed off the page and then moved, for Open original location', async () => {
+      await render();
+      component.onSelectionChange(['m-1']);
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));
+      component.onMemberPageChange();
+      await settle();
+      const moved = member('m-1', 'Guidelines 2026.pdf', ['Archive'], 8_493_466);
+      collections.getMemberWithLocation.mockReturnValue(of(moved));
+
+      TestBed.inject(DocumentChanges).updated('m-1');
+      await settle();
+
+      expect(collections.getMemberWithLocation).toHaveBeenCalledWith('m-1');
+      component.openSelectedLocation();
+      // Load-bearing: the folder it is in now, not the one it was read in.
+      expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/Archive');
+    });
+
+    it('follows a ticked member on the page renamed onto another page, for Export', async () => {
+      await render();
+      component.onSelectionChange(['m-1']);
+      const renamed = member('m-1', 'Zz Guidelines.pdf', ['Marketing'], 8_493_466);
+      collections.getMemberWithLocation.mockReturnValue(of(renamed));
+      // Sorted by name, it is on another page now: the page read no longer returns it.
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [LOGO], totalSize: 2 }));
+
+      TestBed.inject(DocumentChanges).updated('m-1');
+      await settle();
+
+      expect(component.members().map((m) => m.uid)).toEqual(['m-2']);
+      // Load-bearing: the copy held for the ticked member has the new name.
+      expect(component.selectedMembers().map((m) => m.title)).toEqual(['Zz Guidelines.pdf']);
+    });
+
+    it('drops a member read that answers after the member went to the trash', async () => {
+      await render();
+      collections.getCollectionMembers.mockReturnValue(of({ entries: [BANNER], totalSize: 3 }));
+      component.onMemberPageChange();
+      await settle();
+      const late = new Subject<NuxeoDocument>();
+      collections.getMemberWithLocation.mockReturnValue(late);
+      const changes = TestBed.inject(DocumentChanges);
+
+      changes.updated('m-1');
+      changes.removed('m-1');
+      expect(late.observed).toBe(false);
+      late.next(GUIDELINES);
+      await settle();
+      expect(component['memberCache']().has('m-1')).toBe(false);
+    });
+
+    it('exports the file the viewer has on screen, not the files ticked', async () => {
+      await render();
+      const open = vi
+        .spyOn(TestBed.inject(ExportService), 'open')
+        .mockImplementation(() => undefined);
+      tick(0);
+      await settle();
+      const run = (document: NuxeoDocument | null) =>
+        TestBed.inject(ExtensionActionRegistry).execute(
+          { id: 'app.headerActions.export', label: 'Export' },
+          {
+            document,
+            selection: [],
+            selectionCount: 1,
+            flags: {},
+          } as unknown as ExtensionRuleContext,
+        );
+
+      run(LOGO);
+      expect(open).toHaveBeenLastCalledWith(
+        { targets: [{ uid: 'm-2', title: 'Logo.png' }], renditions: true },
+        expect.any(Function),
+      );
+      // With no document in focus, the page's own header: the files ticked.
+      run(null);
+      expect(open).toHaveBeenLastCalledWith(
+        { targets: [{ uid: 'm-1', title: 'Guidelines.pdf' }], renditions: true },
+        expect.any(Function),
+      );
     });
   });
 });

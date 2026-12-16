@@ -121,6 +121,33 @@ Path helpers: `libs/shared/nuxeo-client/src/lib/utils/browse-path.utils.ts`
 
 ---
 
+## DocumentChanges (`document-changes.service.ts`)
+
+Says across the application that an action changed or removed a document, once the server took it
+(NXSAT-872). Browse's header handlers report rename, edit, move, lock, favourite, subscription
+(`updated`) and trash (`removed`). A copy Browse makes reports nothing: Browse reads its own
+listing again after it. A copy made in the full-screen viewer (`ViewerDocumentActions`) reports
+the new document (`created`, with the copy's uid, not the source's: the source has not changed). The full-screen viewer reads the file again,
+or steps past it; a list that may now hold the copy reads itself again. A customer handler for a
+header action should report the same way. An event stream: nothing is
+replayed. `inFlight` is state: Browse brackets a favourite, lock or subscription change with
+`begin`/`end`, and the viewer disables those toggles meanwhile, as Browse refuses a second one.
+`begin` is counted per document, so overlapping changes (Browse's and a customer's) each hold it
+in flight until their own `end`. **Call `end` in the request's `finalize`**, so it runs on success,
+error and cancellation alike; a missed `end` keeps the viewer's toggles disabled for good.
+
+```typescript
+readonly changes: Observable<DocumentChange>   // { uid, kind: 'updated' | 'removed' | 'created' }
+updated(uid: string): void                     // it still exists, and something about it changed
+removed(uid: string): void                     // moved to the trash or deleted
+created(uid: string): void                     // a new document, a copy: the copy's uid
+readonly inFlight: Signal<ReadonlySet<string>> // uids with a begin not yet matched by an end
+begin(uid: string): void                       // counted: one end per begin
+end(uid: string): void                         // in finalize()
+```
+
+---
+
 ## ClipboardTargetService (`clipboard-target.service.ts`)
 
 Tracks the current browse folder used as the paste target for clipboard Copy/Move (Web UI `target-document`).

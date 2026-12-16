@@ -78,6 +78,26 @@ describe('CollectionService', () => {
     });
   });
 
+  describe('getMemberWithLocation', () => {
+    it('reads one member with its size and folder trail, as a page with its location reads it', async () => {
+      const pending = firstValueFrom(service.getMemberWithLocation('doc-9'));
+      const req = httpMock.expectOne((r) => r.url === '/nuxeo/api/v1/id/doc-9');
+      expect(req.request.method).toBe('GET');
+      expect(req.request.headers.get('properties')).toBe('dublincore,file');
+      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb');
+      req.flush({ uid: 'doc-9', title: 'Renamed', type: 'File' });
+      await expect(pending).resolves.toMatchObject({ uid: 'doc-9', title: 'Renamed' });
+    });
+
+    it('passes a failed read on to the caller', async () => {
+      const pending = firstValueFrom(service.getMemberWithLocation('gone'));
+      httpMock
+        .expectOne((r) => r.url === '/nuxeo/api/v1/id/gone')
+        .flush({ message: 'Not found' }, { status: 404, statusText: 'Not Found' });
+      await expect(pending).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
   describe('findFiles', () => {
     const URL = '/nuxeo/api/v1/search/lang/NXQL/execute';
     const queryOf = (r: { params: { get(name: string): string | null } }): string =>

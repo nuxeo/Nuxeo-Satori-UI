@@ -23,6 +23,7 @@ import {
   NXS_PRIMITIVE_IDS,
   provideNxsComponents,
   type NxsCardInputs,
+  provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 import {
   BrowseService,
@@ -256,6 +257,7 @@ describe('BrowseComponent — rendered document list', () => {
     await TestBed.configureTestingModule({
       imports: [BrowseComponent, testTranslateModule()],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         provideHttpClient(withXhr()),

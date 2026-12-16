@@ -1,0 +1,104 @@
+@if (view(); as current) {
+  @if (current.kind === 'loading') {
+    <div class="lib-viewer-file-stage__loading">
+      <nxs-spinner diameter="36" [label]="'shared-ui.viewer-file-stage.loading' | translate" />
+    </div>
+  } @else if (current.kind === 'pages') {
+    @for (box of pages(); track box.page) {
+      <div
+        class="lib-viewer-file-stage__page"
+        role="group"
+        [attr.data-nxs-viewer-page]="box.page"
+        [attr.aria-label]="
+          'shared-ui.viewer-file-stage.page' | translate: { page: box.page, count: pages().length }
+        "
+        [style.inline-size.px]="box.width"
+        [style.block-size.px]="box.height"
+      >
+        <lib-viewer-pdf-canvas
+          [pdf]="current.pdf"
+          [page]="box.page"
+          [scale]="stage().zoom / 100"
+          [rotation]="box.rotation"
+          text
+          (failed)="failed()"
+        />
+      </div>
+    }
+  } @else if (current.kind === 'picture') {
+    <div
+      class="lib-viewer-file-stage__picture-box"
+      [class.lib-viewer-file-stage__picture-box--sized]="picture() !== null"
+      [style.--lib-viewer-picture-width]="picture()?.width"
+      [style.--lib-viewer-picture-ratio]="picture()?.ratio"
+      [style.--lib-viewer-picture-zoom]="stage().zoom / 100"
+    >
+      <img
+        class="lib-viewer-file-stage__picture"
+        [class.lib-viewer-file-stage__picture--sideways]="picture()?.sideways"
+        [style.--lib-viewer-picture-turn]="pictureTurn() + 'deg'"
+        [src]="current.url"
+        [alt]="document().title"
+        (load)="measured($event)"
+        (error)="failed()"
+      />
+    </div>
+  } @else if (current.kind === 'video') {
+    <video
+      class="lib-viewer-file-stage__video"
+      controls
+      [src]="current.url"
+      [attr.aria-label]="document().title"
+      (error)="failed()"
+    ></video>
+  } @else if (current.kind === 'audio') {
+    <audio
+      class="lib-viewer-file-stage__audio"
+      controls
+      [src]="audioUrl()"
+      [attr.aria-label]="document().title"
+      (error)="failed()"
+    ></audio>
+  } @else if (current.kind === 'text') {
+    <!-- The sheet scrolls, so it is a named tab stop: Safari does not focus a scroller itself. -->
+    <pre
+      class="lib-viewer-file-stage__text"
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="document().title"
+      [class.lib-viewer-file-stage__text--data]="current.format === 'data'"
+      (keydown)="keepSidewaysArrows($event)"
+      >{{ current.text }}</pre>
+  } @else if (current.kind === 'markdown') {
+    <div
+      class="lib-viewer-file-stage__markdown"
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="document().title"
+      [innerHTML]="current.html"
+      (keydown)="keepSidewaysArrows($event)"
+    ></div>
+  } @else if (current.kind === 'html') {
+    <!-- No sandbox permission: no script, form, popup or navigation, and an opaque origin. The
+         markup holds no remote URL (viewerHtmlWithoutRemoteReferences); no referrer either way. -->
+    <iframe
+      class="lib-viewer-file-stage__html"
+      sandbox=""
+      referrerpolicy="no-referrer"
+      [srcdoc]="current.markup"
+      [title]="document().title"
+    ></iframe>
+  } @else {
+    <nxs-empty-state
+      class="lib-viewer-file-stage__fallback"
+      icon="page"
+      [heading]="'shared-ui.viewer-file-stage.no-preview' | translate"
+    >
+      @if (canDownload()) {
+        <button mat-flat-button type="button" (click)="download.emit(document())">
+          {{ 'shared-ui.viewer-file-stage.download' | translate }}
+        </button>
+      }
+    </nxs-empty-state>
+  }
+}

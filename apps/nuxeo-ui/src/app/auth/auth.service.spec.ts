@@ -7,6 +7,7 @@ import {
   BrowseContextService,
   ClipboardTargetService,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { AuthService } from './auth.service';
 import { testTranslateModule } from '../i18n/translate-testing';
 
@@ -323,6 +324,25 @@ describe('AuthService poweruser access', () => {
     expect(selection.clearOnlyMode()).toBe(false);
     expect(browseContext.contextPath()).toBe('/');
     expect(clipboardTarget.target()).toBeNull();
+  });
+
+  it('logout closes the viewer, so the next user never sees the last one’s file', () => {
+    // The launcher is the app's, so it outlives the shell a session expiry tears down; the
+    // session timeout signs out through `logout()` too.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [testTranslateModule(), HttpClientTestingModule],
+      providers: [{ provide: NUXEO_API_ORIGIN, useValue: '' }, provideNxsViewerLauncher()],
+    });
+    const auth = TestBed.inject(AuthService);
+    const launcher = TestBed.inject(NxsViewerLauncher);
+    const file = { uid: 'doc-1', title: 'Payroll 2026.pdf' };
+    launcher.open({ visibleFiles: [file], file });
+    expect(launcher.session()).not.toBeNull();
+
+    auth.logout();
+
+    expect(launcher.session()).toBeNull();
   });
 
   it('authenticates external share links via token', () => {

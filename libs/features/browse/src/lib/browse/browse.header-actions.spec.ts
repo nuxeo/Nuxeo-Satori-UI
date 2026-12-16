@@ -25,6 +25,7 @@ import {
   TagService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -114,6 +115,7 @@ describe('BrowseComponent — header actions', () => {
     await TestBed.configureTestingModule({
       imports: [BrowseComponent, testTranslateModule()],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         provideHttpClient(withXhr()),
@@ -477,15 +479,65 @@ describe('BrowseComponent — header actions', () => {
     expect(component.documentLink(sub)).toMatch(/\/browse\/default-domain\/workspaces\/ws-1\/sub$/);
   });
 
-  it('Preview opens the document page until the full-screen viewer exists (NXSAT-871)', async () => {
+  it('Preview opens the full-screen viewer on the row, among the listing’s files (NXSAT-871)', async () => {
     await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    component.onActiveRowChange(file.uid);
+    const viewer = TestBed.inject(NxsViewerLauncher);
+    component.onActiveRowChange(file2.uid);
     await settle();
 
     component.runHeaderEntry({ id: 'app.headerActions.preview', label: 'Preview' });
 
-    expect(navigate).toHaveBeenCalledWith('/doc/file-1');
+    // The folder is left out; the files keep the listing's order, and the viewer opens on the row.
+    expect(viewer.session()).toEqual({ id: expect.any(Number), files: [file, file2], index: 1 });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens a file’s name in the viewer, a folder in Browse and a Note on its page', async () => {
+    const note: NuxeoDocument = {
+      ...file,
+      uid: 'note-1',
+      title: 'Minutes',
+      type: 'Note',
+      path: `${folder.path}/minutes`,
+      properties: { 'note:note': 'Agenda' },
+    };
+    await render();
+    component.entries.set([sub, file, note, file2]);
+    await settle();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const viewer = TestBed.inject(NxsViewerLauncher);
+    const name = (uid: string) =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        `tr[data-uid="${uid}"] .nxs-document-list__open`,
+      ) as HTMLButtonElement;
+
+    name(file2.uid).focus();
+    name(file2.uid).click();
+    // The Note is left out: Previous file from file2 goes to file, never to "No preview".
+    expect(viewer.session()).toEqual({
+      id: expect.any(Number),
+      files: [file, file2],
+      index: 1,
+    });
+    expect(navigate).not.toHaveBeenCalled();
+    viewer.close();
+    await settle();
+    expect(document.activeElement).toBe(name(file2.uid));
+
+    component.onRowClick(note);
+    expect(navigate).toHaveBeenCalledWith('/doc/note-1');
+    expect(viewer.session()).toBeNull();
+
+    // Preview on a Note opens its page too, as it did before the viewer.
+    navigate.mockClear();
+    component.previewEntry(note);
+    expect(navigate).toHaveBeenCalledWith('/doc/note-1');
+    expect(viewer.session()).toBeNull();
+
+    component.onRowClick(sub);
+    expect(navigate).toHaveBeenCalledWith(`/browse${sub.path}`);
+    expect(viewer.session()).toBeNull();
   });
 
   it('opens a document’s Start Process, Permissions and versions on its page', async () => {

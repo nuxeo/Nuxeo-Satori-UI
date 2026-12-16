@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 
 import type { ExtensionRule, ExtensionRuleContext } from './extension-rules';
 import type { ExtensionElement } from './extension-slots';
@@ -284,11 +284,19 @@ export interface ExtensionActionRegistration {
  * single last-wins map would silently outrank every customer override of a
  * packaged id. {@link register} is the customer tier and always wins;
  * {@link registerPackaged} supplies the behaviour used when nobody has.
+ *
+ * {@link has} and {@link registeredActionIds} are signal reads: a `computed()` that asks whether
+ * an ID has a handler is recomputed when a registration adds or withdraws one. A surface that
+ * outlives the page registering its handlers — the full-screen viewer at the shell, offering the
+ * header's actions Browse registers while it is mounted — relies on that to stop offering an entry
+ * the moment nothing would run it.
  */
 @Injectable({ providedIn: 'root' })
 export class ExtensionActionRegistry {
   private readonly overrides = new Map<string, ExtensionActionHandler[]>();
   private readonly packaged = new Map<string, ExtensionActionHandler[]>();
+  /** Bumped on every registration and withdrawal, so the reads below are reactive. */
+  private readonly revision = signal(0);
 
   /**
    * Add or replace handlers. Later registration wins, which is how a customer
@@ -316,12 +324,15 @@ export class ExtensionActionRegistry {
     return this.add(this.packaged, handlers);
   }
 
+  /** Whether a handler is registered for `id`, in either tier. Reactive: see the class. */
   has(id: string): boolean {
+    this.revision();
     return this.resolve(id) !== undefined;
   }
 
-  /** Every registered id, for the reference doc and for diagnostics. */
+  /** Every registered id, for the reference doc and for diagnostics. Reactive, as `has`. */
   registeredActionIds(): readonly string[] {
+    this.revision();
     return [...new Set([...this.overrides.keys(), ...this.packaged.keys()])].sort();
   }
 
@@ -349,6 +360,7 @@ export class ExtensionActionRegistry {
       if (registered) registered.push(handler);
       else tier.set(id, [handler]);
     }
+    this.revision.update((revision) => revision + 1);
     return { unregister: () => this.remove(tier, added) };
   }
 
@@ -368,6 +380,7 @@ export class ExtensionActionRegistry {
       registered.splice(at, 1);
       if (registered.length === 0) tier.delete(id);
     }
+    this.revision.update((revision) => revision + 1);
   }
 
   private resolve(id: string): ExtensionActionHandler | undefined {

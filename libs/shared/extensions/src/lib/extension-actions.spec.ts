@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
@@ -68,6 +69,17 @@ describe('ExtensionActionRegistry', () => {
       'app.toolbar.delete': { execute: () => undefined },
     });
     expect(registry.registeredActionIds()).toEqual(['app.toolbar.delete', 'app.toolbar.edit']);
+  });
+
+  it('answers `has` reactively, so a computed drops an entry once its handler is withdrawn', () => {
+    const offered = computed(() => registry.has('app.headerActions.rename'));
+    expect(offered()).toBe(false);
+    const registration = registry.registerPackaged({
+      'app.headerActions.rename': { execute: () => undefined },
+    });
+    expect(offered()).toBe(true);
+    registration.unregister();
+    expect(offered()).toBe(false);
   });
 
   describe('packaged handlers versus customer handlers', () => {
