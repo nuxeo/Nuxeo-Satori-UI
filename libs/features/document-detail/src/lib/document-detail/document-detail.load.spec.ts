@@ -80,7 +80,14 @@ function doc(over: Partial<NuxeoDocument> = {}): NuxeoDocument {
     path: '/default-domain/workspaces/ws/test-document',
     state: 'project',
     lastModified: '2026-08-24T10:00:00.000Z',
-    properties: {},
+    properties: {
+      'file:content': {
+        name: 'test.pdf',
+        digest: 'd1',
+        length: 10,
+        'mime-type': 'application/pdf',
+      },
+    },
     contextParameters: { permissions: ['Read', 'Write', 'ReadWrite', 'Everything', 'Remove'] },
     ...over,
   };

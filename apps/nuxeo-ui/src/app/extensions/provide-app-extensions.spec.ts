@@ -93,9 +93,9 @@ describe('provideAppExtensions — the four reserved slots, as the app wires the
     const ids = (slot: string) => extensions.resolve(slot).map((entry) => entry.id);
 
     expect(ids(EXTENSION_SLOTS.toolbar)).toContain('app.toolbar.export');
+    // No focused document here, so the rule-gated tabs (Annotations, AI Insights) resolve hidden.
     expect(ids(EXTENSION_SLOTS.tabs)).toEqual([
       'app.tabs.view',
-      'app.tabs.annotations',
       'app.tabs.permissions',
       'app.tabs.history',
       'app.tabs.publishing',

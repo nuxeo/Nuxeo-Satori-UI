@@ -911,6 +911,7 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
         subscribed: true,
         inClipboard: false,
         hasVersion: true,
+        hasMainFile: false,
         aiEnabled: false,
       });
       expect(ruleContext.document()?.type).toBe('Note');

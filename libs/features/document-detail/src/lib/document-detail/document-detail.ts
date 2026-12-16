@@ -380,6 +380,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       subscribed: this.isSubscribed(),
       inClipboard: this.isInClipboard(),
       hasVersion: this.hasVersion(),
+      hasMainFile: this.hasMainFile(),
       aiEnabled: this.featureFlags.aiEnabled(),
       ...(busy ? { [`busy.${busy}`]: true } : {}),
     });
@@ -677,7 +678,24 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
    * body is created with the page, so it is rendered only once its tab has been shown.
    */
   readonly historyShown = signal(false);
-  readonly activeTabIndex = signal(0);
+  /** What the user last selected: the position, and the id of the tab that was there. */
+  private readonly selectedTab = signal<{ index: number; id: string | null }>({
+    index: 0,
+    id: null,
+  });
+  /**
+   * The selected tab's position now.
+   *
+   * Followed by id, because a rule-gated tab (Annotations, AI Insights) comes and goes between
+   * documents and would otherwise leave the same position pointing at a different tab. When the
+   * selected tab is not in the strip at all (a manifest hid it), the remembered position stands.
+   */
+  readonly activeTabIndex = computed(() => {
+    const { index, id } = this.selectedTab();
+    if (id === null) return index;
+    const at = this.detailTabs().findIndex((tab) => tab.id === id);
+    return at >= 0 ? at : index;
+  });
   readonly permissionsLoading = signal(false);
 
   /** The `eventTypes` vocabulary's labels, for the side panel's activity; read once. */
@@ -712,6 +730,12 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     if (!path) return null;
     const slash = path.lastIndexOf('/');
     return slash > 0 ? path.slice(0, slash) : '/';
+  });
+
+  /** The document has a blob the enhanced viewer can open; a Note, for one, does not. */
+  readonly hasMainFile = computed(() => {
+    const d = this.doc();
+    return d ? this.blobXPathForARender(d) !== null : false;
   });
 
   readonly isImage = computed(() => this.mimeType().startsWith('image/'));
@@ -2409,8 +2433,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     if (!Number.isFinite(index) || index < 0) {
       return;
     }
-    this.activeTabIndex.set(index);
-    this.loadDataForTab(this.detailTabs()[index]?.id ?? null);
+    const id = this.detailTabs()[index]?.id ?? null;
+    this.selectedTab.set({ index, id });
+    this.loadDataForTab(id);
   }
 
   /** The lazy loads the Permissions, Publishing and History tabs need on first show. */

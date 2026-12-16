@@ -834,16 +834,17 @@ descriptor whose label the component rewrites: `app.toolbar.addToFavorites` and
 manifest can relabel, reorder or hide either half and the label it sets is the
 label that renders.
 
-| ID                        | True when                                          |
-| ------------------------- | -------------------------------------------------- |
-| `app.rules.isFavorite`    | The focused document is in the user's favourites   |
-| `app.rules.isLocked`      | The focused document is locked                     |
-| `app.rules.isSubscribed`  | The user has notifications on the focused document |
-| `app.rules.isInClipboard` | The focused document is in the clipboard           |
-| `app.rules.hasVersion`    | The focused document has at least one version      |
-| `app.rules.isAiEnabled`   | The AI feature flag is on                          |
-| `app.rules.isNote`        | The focused document's type is `Note`              |
-| `app.rules.isNotBusy`     | None of the named operations is in flight          |
+| ID                        | True when                                                |
+| ------------------------- | -------------------------------------------------------- |
+| `app.rules.isFavorite`    | The focused document is in the user's favourites         |
+| `app.rules.isLocked`      | The focused document is locked                           |
+| `app.rules.isSubscribed`  | The user has notifications on the focused document       |
+| `app.rules.isInClipboard` | The focused document is in the clipboard                 |
+| `app.rules.hasVersion`    | The focused document has at least one version            |
+| `app.rules.hasMainFile`   | The focused document has a main file the viewer can open |
+| `app.rules.isAiEnabled`   | The AI feature flag is on                                |
+| `app.rules.isNote`        | The focused document's type is `Note`                    |
+| `app.rules.isNotBusy`     | None of the named operations is in flight                |
 
 Only the positive form of each is registered. The negative half is an ordinary
 composite a manifest can write for itself:
@@ -1353,7 +1354,7 @@ their bodies render from.
 | ID                     | Label       | Icon           | Order | Shown when              |
 | ---------------------- | ----------- | -------------- | ----- | ----------------------- |
 | `app.tabs.view`        | View        | —              | 10    | always                  |
-| `app.tabs.annotations` | Annotations | —              | 20    | always                  |
+| `app.tabs.annotations` | Annotations | —              | 20    | `app.rules.hasMainFile` |
 | `app.tabs.permissions` | Permissions | —              | 30    | always                  |
 | `app.tabs.history`     | History     | —              | 40    | always                  |
 | `app.tabs.publishing`  | Publishing  | —              | 50    | always                  |

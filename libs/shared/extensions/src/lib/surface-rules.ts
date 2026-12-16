@@ -26,6 +26,13 @@ export const SURFACE_RULE_EVALUATORS: Readonly<Record<string, ExtensionRuleEvalu
   'app.rules.isInClipboard': (context) => context.flags['inClipboard'] === true,
   /** The focused document has at least one version, which is what publishing needs. */
   'app.rules.hasVersion': (context) => context.flags['hasVersion'] === true,
+  /**
+   * The focused document has a main file the enhanced viewer can open — a
+   * `file:content` blob or a picture's views. A Note has neither, so the
+   * Annotations tab is gated on this rather than offering a viewer that has
+   * nothing to open.
+   */
+  'app.rules.hasMainFile': (context) => context.flags['hasMainFile'] === true,
   /** The AI feature flag, so the AI tab is gateable from a manifest as well as from config. */
   'app.rules.isAiEnabled': (context) => context.flags['aiEnabled'] === true,
   /**

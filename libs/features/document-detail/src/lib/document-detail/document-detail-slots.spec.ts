@@ -210,7 +210,14 @@ function doc(over: Partial<NuxeoDocument> = {}): NuxeoDocument {
     path: '/default-domain/workspaces/ws/test-document',
     state: 'project',
     lastModified: '2026-08-24T10:00:00.000Z',
-    properties: {},
+    properties: {
+      'file:content': {
+        name: 'test.pdf',
+        digest: 'd1',
+        length: 10,
+        'mime-type': 'application/pdf',
+      },
+    },
     contextParameters: { permissions: ['Read', 'Write', 'ReadWrite', 'Everything', 'Remove'] },
     ...over,
   };
@@ -1218,7 +1225,7 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
     });
 
     it('keeps the existing no-blob placeholder and never requests a NEV URL', async () => {
-      await render(optIn(), doc(), {}, [], { available: true, url });
+      await render(optIn(), doc({ properties: {} }), {}, [], { available: true, url });
       expect(body().querySelector('.arender-frame')).toBeNull();
       expect(body().querySelector('.viewer-placeholder')).toBeTruthy();
       expect(TestBed.inject(ARenderService).getPreviewerUrl).not.toHaveBeenCalled();
@@ -1896,9 +1903,9 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       await openTab('Annotations');
       expect(viewerControls()).toBe(true);
 
+      // A Note has no main file, so the tab is not offered at all (NXSAT-885).
       await render({}, note());
-      await openTab('Annotations');
-      expect(viewerControls()).toBe(false);
+      expect(tabLabels()).not.toContain('Annotations');
     });
 
     it('labels the pencil "Edit properties" on a Note and "Edit" elsewhere', async () => {
