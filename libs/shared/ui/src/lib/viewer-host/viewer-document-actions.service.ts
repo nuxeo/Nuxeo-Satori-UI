@@ -62,6 +62,20 @@ function parentPathOf(path: string | undefined): string | undefined {
 }
 
 /**
+ * The component ID the full-screen viewer opens to put the file on screen in collections: the
+ * application's Add to collection picker, registered in `ExtensionComponentRegistry` (it lives in a
+ * feature library this one cannot import). It is given `MAT_DIALOG_DATA` of
+ * {@link ViewerAddToCollectionData} and closes with `true` when it changed anything. With nothing
+ * registered for it, the viewer does not offer Add to collection.
+ */
+export const VIEWER_ADD_TO_COLLECTION_DIALOG_ID = 'app.components.addToCollectionDialog';
+
+/** What the Add to collection picker is given: the files it puts in collections. */
+export interface ViewerAddToCollectionData {
+  readonly documents: readonly { readonly id: string; readonly title: string }[];
+}
+
+/**
  * The header's document actions as the full-screen viewer runs them on the file on screen, from any
  * page that opens it — the dashboard, Search, Favorites, Recently viewed, the Clipboard, Collections.
  *
@@ -402,6 +416,38 @@ export class ViewerDocumentActions {
       },
       (message) => this.toast.show(message),
     );
+  }
+
+  /** Whether Add to collection can be offered: the application registered its picker. */
+  canAddToCollection(): boolean {
+    return this.components.has(VIEWER_ADD_TO_COLLECTION_DIALOG_ID);
+  }
+
+  /**
+   * Add to collection for the file on screen, not the page's selection: the application's picker,
+   * given that file. The picker makes each change as it is ticked; when it closes having changed
+   * something, the viewer reads the file again, so its Collections section shows the new ones. A
+   * document Nuxeo refuses as a member (`NotCollectionMember`) is said so, as the selection bar
+   * says it, and no picker opens. `onScreen` refuses a picker that resolves after the user left.
+   */
+  addToCollection(doc: NuxeoDocument, onScreen: () => boolean = () => true): void {
+    if (doc.facets?.includes('NotCollectionMember')) {
+      this.toast.show(this.translate.instant('app.message.not-collectable'));
+      return;
+    }
+    void this.components.resolve(VIEWER_ADD_TO_COLLECTION_DIALOG_ID).then((component) => {
+      if (!component || this.destroyRef.destroyed || !onScreen()) return;
+      this.dialog
+        .open<unknown, ViewerAddToCollectionData, boolean>(component, {
+          width: '480px',
+          data: { documents: [{ id: doc.uid, title: doc.title }] },
+        })
+        .afterClosed()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((changed) => {
+          if (changed) this.changes.updated(doc.uid);
+        });
+    });
   }
 
   /** Share: the document's own address. */
