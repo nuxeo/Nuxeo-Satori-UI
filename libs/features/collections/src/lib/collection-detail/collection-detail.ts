@@ -10,6 +10,7 @@ import {
   provideNxsThumbnailCache,
   NxsToastService,
   NxsPropertiesPanelComponent,
+  nxsVersionLabel,
   provideNxsToast,
   type NxsBreadcrumbItem,
   type NxsDetailsPanelTab,
@@ -804,6 +805,11 @@ export class CollectionDetailComponent {
   });
   /** The file's full document, read for the panel: a listing carries too little of it. */
   readonly detailsFile = signal<NuxeoDocument | null>(null);
+  /** The shown file's version, as the properties panel writes it; empty until the file is read. */
+  readonly detailsVersion = computed(() => {
+    const file = this.detailsFile();
+    return file ? nxsVersionLabel(file) : '';
+  });
   /** Counts the changes to the shown file made elsewhere; a change reads its properties again. */
   private readonly detailsRefresh = signal(0);
   /** Which view of the file's panel is on, as `detailsViews` offers them. */

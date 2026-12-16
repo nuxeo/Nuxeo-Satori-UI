@@ -720,6 +720,26 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(filePanelTitle()).toBe('Guidelines.pdf');
     });
 
+    it('shows the ticked file’s version in the properties panel', async () => {
+      await open();
+      const guidelines = member('m-1', 'Guidelines.pdf', ['X'], 1);
+      readInFull({
+        'm-1': {
+          ...guidelines,
+          properties: {
+            ...guidelines.properties,
+            'uid:major_version': 3,
+            'uid:minor_version': 2,
+          },
+        },
+      });
+      tick(0);
+      await settle();
+      const text = one('nxs-properties-panel')?.textContent ?? '';
+      expect(text).toContain('3.2');
+      expect(text).not.toContain('Version —');
+    });
+
     it('reads the shown file again when it is changed elsewhere, and keeps its panel up meanwhile', async () => {
       await open();
       tick(0);

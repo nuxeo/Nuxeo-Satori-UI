@@ -87,9 +87,9 @@ export interface NxsHeaderRowLayout {
 /**
  * The slot's entries in the order the row and the menu draw them for a fixed row.
  *
- * - the row: the pinned entries that apply, then as many entries from the top of the menu as it
- *   takes to fill `slots`, then whatever else the row holds (Show details). The promoted entries
- *   are put in the pinned entries' group, so no divider falls between them;
+ * - the row: the entries the row holds, in the order the registry resolved them, with as many
+ *   entries from the top of the menu as it takes to fill `slots` added after the last pinned one.
+ *   The promoted entries are put in the pinned entries' group, so no divider falls between them;
  * - the menu: the displaced entries first, then the rest in their order. The action bar draws the
  *   divider where their group meets the next.
  *
@@ -103,21 +103,32 @@ function nxsArrangeHeaderRow(
   const slots = layout.slots ?? NXS_HEADER_ROW_SLOTS;
   // A pinned entry is drawn in the row whether or not its descriptor also says `overflow`: pinning
   // is the manifest's word that it belongs there.
-  const pinned = actions
-    .filter((action) => action.pinned)
-    .map((action) => (action.overflow ? { ...action, overflow: false } : action));
-  const rest = actions.filter((action) => !action.overflow && !action.pinned);
+  // The row keeps the order the registry resolved, so an `order` override on any entry still moves
+  // it; only the promoted entries are added, straight after the last pinned one.
+  const rowEntries = actions
+    .filter((action) => action.pinned || !action.overflow)
+    .map((action) => (action.pinned && action.overflow ? { ...action, overflow: false } : action));
+  const pinned = rowEntries.filter((action) => action.pinned);
   const menu = actions.filter((action) => action.overflow && !action.pinned);
   const fill = Math.max(0, slots - pinned.length);
   const group = pinned.length > 0 ? headerActionGroups(pinned)[0] : 'target';
   const promoted = menu
     .slice(0, fill)
     .map((action) => ({ ...action, overflow: false, group: group ?? 'target' }));
+  const lastPinned = rowEntries.map((action) => action.pinned).lastIndexOf(true);
+  const row = [
+    ...rowEntries.slice(0, lastPinned + 1),
+    ...promoted,
+    ...rowEntries.slice(lastPinned + 1),
+  ];
+  // The registry's own comparison (`sortByOrder`): only an `undefined` order sorts last, so an
+  // explicit `null` still takes part as 0.
+  const orderOf = (action: ExtensionActionDescriptor): number =>
+    action.order === undefined ? Number.MAX_SAFE_INTEGER : action.order;
   const displaced = [...layout.displaced]
-    // The registry's own order: an entry with no `order` sorts last, not first.
-    .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
+    .sort((a, b) => orderOf(a) - orderOf(b))
     .map((action) => ({ ...action, overflow: true }));
-  return [...pinned, ...promoted, ...rest, ...displaced, ...menu.slice(fill)];
+  return [...row, ...displaced, ...menu.slice(fill)];
 }
 
 /**

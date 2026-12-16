@@ -190,6 +190,26 @@ describe('nxsHeaderActionEntries with a fixed row (NXSAT-906)', () => {
     ]);
   });
 
+  it('keeps the order the registry resolved for the row, so an order override still moves an entry', () => {
+    const early = descriptor('showDetails', { order: 5 });
+    const actions = [early, copyLink, addToCollection, preview, download, move];
+    const fixed = nxsHeaderActionEntries(actions, plain, { displaced: [] });
+    expect(row(fixed)).toEqual(['showDetails', 'copyLink', 'addToCollection', 'preview']);
+    expect(row(fixed)).toEqual(row(nxsHeaderActionEntries(actions, plain)));
+  });
+
+  it('sorts a displaced entry whose order is null as 0, as the registry does', () => {
+    const nulled = descriptor('acme', { pinned: true, order: null as unknown as number });
+    const entries = nxsHeaderActionEntries([addToCollection, download, clipboard, move], plain, {
+      displaced: [copyLink, nulled],
+    });
+    expect(menuOf(entries).map((entry) => entry.id.replace(ID, ''))).toEqual([
+      'acme',
+      'copyLink',
+      'move',
+    ]);
+  });
+
   it('keeps displaced entries with no order after the ones that have one', () => {
     const unordered = descriptor('acme', { pinned: true });
     const entries = nxsHeaderActionEntries([addToCollection, download, clipboard, move], plain, {

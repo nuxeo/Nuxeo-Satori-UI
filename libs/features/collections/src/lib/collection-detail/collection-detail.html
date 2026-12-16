@@ -194,7 +194,10 @@
                 <nxs-comments [documentUid]="member.uid" />
               }
               @default {
-                <nxs-properties-panel [document]="detailsFile()" />
+                <nxs-properties-panel
+                  [document]="detailsFile()"
+                  [versionLabel]="detailsVersion()"
+                />
               }
             }
           </nxs-details-panel>
