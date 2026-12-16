@@ -847,6 +847,29 @@ describe('BrowseComponent — header action handlers', () => {
     });
   });
 
+  describe('History on a folder', () => {
+    it('opens the History tab here when the folder is the one open', async () => {
+      await render();
+      const tab = vi.spyOn(component, 'onTabChange').mockImplementation(() => undefined);
+      component.openHistory({ ...folder, path: component.currentDoc()?.path ?? folder.path });
+      // Load-bearing: History's tab, not Permissions'.
+      expect(tab).toHaveBeenCalledWith(2);
+    });
+
+    it('goes to another folder in Browse to show its History tab', async () => {
+      await render();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      component.openHistory(sub);
+      expect(navigate).toHaveBeenCalledWith([
+        '/browse',
+        'default-domain',
+        'workspaces',
+        'ws-1',
+        'sub',
+      ]);
+    });
+  });
+
   it('offers Publish the document’s renditions, or the standard ones', async () => {
     await target();
     const open = dialog().open;

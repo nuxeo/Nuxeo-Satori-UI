@@ -56,6 +56,7 @@ import {
   VIEWER_PERMISSIONS_SCREEN_CONFIG,
   ViewerPermissionsScreenComponent,
   type ViewerPermissionsScreenData,
+  type ViewerScreenKind,
 } from './viewer-permissions-screen.component';
 
 /** The folder a document at `path` is in; `undefined` without a path or a parent. */
@@ -143,7 +144,9 @@ export class ViewerDocumentActions {
     'app.headerActions.delete': (doc) => this.trash(doc),
     'app.headerActions.manageVersions': (doc) => this.openOnDocumentPage(doc, 'versions'),
     'app.headerActions.permissions': (doc, _context, onScreen) =>
-      this.openPermissions(doc, onScreen),
+      this.openScreen(doc, 'permissions', onScreen),
+    'app.headerActions.history': (doc, _context, onScreen) =>
+      this.openScreen(doc, 'history', onScreen),
     'app.headerActions.share': (doc) => this.share(doc),
     'app.headerActions.publish': (doc, _context, onScreen) => this.publish(doc, onScreen),
     'app.headerActions.subscribe': (doc, context) =>
@@ -175,12 +178,14 @@ export class ViewerDocumentActions {
   }
 
   /**
-   * Permissions: the file's Permissions screen, over the viewer (design repo, behaviours.md: "From
+   * Permissions and History: the file's screen, over the viewer (design repo, behaviours.md: "From
    * the preview screen, Back returns to the preview"). The viewer stays as it was underneath, on
-   * the same file, page and zoom; a change made there makes it read the file again.
+   * the same file, page and zoom; a permission or share changed there makes it read the file again.
    */
-  private openPermissions(doc: NuxeoDocument, onScreen: () => boolean): void {
+  private openScreen(doc: NuxeoDocument, kind: ViewerScreenKind, onScreen: () => boolean): void {
     if (!onScreen()) return;
+    const title =
+      kind === 'history' ? 'shared-ui.viewer-history.title' : 'shared-ui.viewer-permissions.title';
     this.dialog
       .open<ViewerPermissionsScreenComponent, ViewerPermissionsScreenData, boolean>(
         ViewerPermissionsScreenComponent,
@@ -188,8 +193,8 @@ export class ViewerDocumentActions {
           ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
           // The dialog's accessible name: the screen's heading is not a mat-dialog-title, so it
           // does not name the dialog by itself.
-          ariaLabel: this.translate.instant('shared-ui.viewer-permissions.title') as string,
-          data: { uid: doc.uid, title: doc.title },
+          ariaLabel: this.translate.instant(title) as string,
+          data: { uid: doc.uid, title: doc.title, kind },
         },
       )
       .afterClosed()

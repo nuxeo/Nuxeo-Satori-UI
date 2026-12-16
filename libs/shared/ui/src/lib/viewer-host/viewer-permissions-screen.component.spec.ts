@@ -1,5 +1,6 @@
 import { Component, input, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,10 +8,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import {
   NXS_PERMISSIONS_PANEL_ID,
+  NxsDocumentHistoryComponent,
   NxsPermissionsPanelComponent,
 } from '@nuxeo/satori-platform/components';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
-import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  DirectoryService,
+  DocumentDetailService,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
 import { ExternalSharesComponent } from '../external-shares/external-shares.component';
 import { ViewerPermissionsScreenComponent } from './viewer-permissions-screen.component';
@@ -57,7 +63,7 @@ const FILE: NuxeoDocument = {
 
 describe('ViewerPermissionsScreenComponent', () => {
   let fixture: ComponentFixture<ViewerPermissionsScreenComponent>;
-  let details: { getFullDocument: ReturnType<typeof vi.fn> };
+  let details: { getFullDocument: ReturnType<typeof vi.fn>; getAuditLog: ReturnType<typeof vi.fn> };
   let keydown: Subject<KeyboardEvent>;
   let dialogRef: {
     close: ReturnType<typeof vi.fn>;
@@ -91,13 +97,20 @@ describe('ViewerPermissionsScreenComponent', () => {
   beforeEach(async () => {
     keydown = new Subject();
     dialogRef = { close: vi.fn(), keydownEvents: () => keydown, disableClose: false };
-    details = { getFullDocument: vi.fn(() => of(FILE)) };
+    details = {
+      getFullDocument: vi.fn(() => of(FILE)),
+      getAuditLog: vi.fn(() => of({ entries: [], resultsCount: 0 })),
+    };
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), ViewerPermissionsScreenComponent],
       providers: [
         provideZonelessChangeDetection(),
         { provide: DocumentDetailService, useValue: details },
         { provide: MatDialogRef, useValue: dialogRef },
+        {
+          provide: DirectoryService,
+          useValue: { getEventTypes: () => of([]), getEventCategories: () => of([]) },
+        },
         { provide: MAT_DIALOG_DATA, useValue: { uid: 'f-1', title: 'Report.pdf' } },
       ],
     })
@@ -209,5 +222,47 @@ describe('ViewerPermissionsScreenComponent', () => {
 
     (el().querySelector('.back-title__back') as HTMLButtonElement).click();
     expect(dialogRef.close).toHaveBeenCalledWith(false);
+  });
+
+  describe('History', () => {
+    beforeEach(() => {
+      TestBed.overrideProvider(MAT_DIALOG_DATA, {
+        useValue: { uid: 'f-1', title: 'Report.pdf', kind: 'history' },
+      });
+    });
+
+    it('is the file’s History screen: History beside the arrow, the file under it, its events', async () => {
+      await render();
+
+      expect(el().querySelector('[role="heading"]')?.textContent?.trim()).toBe('History');
+      expect(el().querySelector('lib-page-intro')?.textContent).toContain('Report.pdf');
+      const history = fixture.debugElement.query(By.directive(NxsDocumentHistoryComponent))
+        ?.componentInstance as NxsDocumentHistoryComponent | undefined;
+      // Load-bearing: the file's own events, in the screen layout.
+      expect(history?.documentUid()).toBe('f-1');
+      expect(history?.variant()).toBe('screen');
+      expect(details.getAuditLog).toHaveBeenCalledWith(
+        'f-1',
+        expect.anything(),
+        0,
+        expect.anything(),
+      );
+    });
+
+    it('has no Add permission and draws no permissions, and reads no ACLs', async () => {
+      await render();
+      expect(
+        el().querySelector('.lib-viewer-permissions-screen__bar button[mat-flat-button]'),
+      ).toBeNull();
+      expect(outlet()).toBeNull();
+      expect(el().querySelector('lib-external-shares')).toBeNull();
+      expect(details.getFullDocument).not.toHaveBeenCalled();
+    });
+
+    it('takes Escape as Back, with nothing changed', async () => {
+      await render();
+      escape();
+      expect(dialogRef.close).toHaveBeenCalledWith(false);
+    });
   });
 });

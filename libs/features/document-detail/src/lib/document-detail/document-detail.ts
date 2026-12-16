@@ -1716,8 +1716,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   /**
    * What `?open=` asked for, once the document has loaded: `permissions` selects the Permissions
    * tab, `startProcess` opens the Start Process panel, `versions` opens the properties panel, which
-   * holds the versions. Browse's header sends its Permissions, Start Process and Manage Versions
-   * here (NXSAT-882), since Browse has none of the three for a document. The parameter is then
+   * holds the versions, `history` opens the History tab. Browse's header sends its Permissions,
+   * History, Start Process and Manage Versions here (NXSAT-882), since Browse has none of them for a
+   * document. The parameter is then
    * dropped from the address, so a reload or Back does not open it again.
    */
   private openRequestedOnLoad(): void {
@@ -1730,6 +1731,14 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       const index = this.detailTabs().findIndex((tab) => tab.id === 'app.tabs.permissions');
       // Only the index: `loadDocument()` loads the Permissions tab once it is the active one.
       if (index >= 0) this.activeTabIndex.set(index);
+    } else if (open === 'history') {
+      this.extensionRuleContext.document.set(this.doc());
+      const index = this.detailTabs().findIndex((tab) => tab.id === 'app.tabs.history');
+      // The History tab loads lazily, on first show: set it shown with its index.
+      if (index >= 0) {
+        this.activeTabIndex.set(index);
+        this.historyShown.set(true);
+      }
     } else if (open === 'startProcess') {
       this.openStartProcess();
     } else if (open === 'versions') {

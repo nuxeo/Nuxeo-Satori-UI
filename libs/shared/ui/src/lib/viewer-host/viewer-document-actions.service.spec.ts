@@ -435,7 +435,20 @@ describe('ViewerDocumentActions', () => {
         ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
         // Load-bearing: the dialog is named, as its heading does not name it.
         ariaLabel: 'Permissions',
-        data: { uid: 'a', title: 'a.pdf' },
+        data: { uid: 'a', title: 'a.pdf', kind: 'permissions' },
+      });
+    });
+
+    it('opens the file’s History screen over the viewer, named History', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      run('app.headerActions.history', context(file('a')));
+
+      expect(navigate).not.toHaveBeenCalled();
+      const [, config] = openedWith(ViewerPermissionsScreenComponent) ?? [];
+      expect(config).toEqual({
+        ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
+        ariaLabel: 'History',
+        data: { uid: 'a', title: 'a.pdf', kind: 'history' },
       });
     });
 

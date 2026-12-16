@@ -214,10 +214,13 @@ const VIEWER_COLLECTION_HANDLER = 'app.bulkActions.addToCollection';
 /**
  * Entries the viewer answers with a screen over itself, so the file stays on screen under it: the
  * viewer's own handler runs ahead of a page's packaged one, which would leave the viewer (Browse's
- * Permissions opens the document page). A customer's handler (`ExtensionActionRegistry.register`)
+ * Permissions and History open the document page). A customer's handler (`ExtensionActionRegistry.register`)
  * still runs instead.
  */
-const VIEWER_OWN_SCREEN_HANDLERS: ReadonlySet<string> = new Set(['app.headerActions.permissions']);
+const VIEWER_OWN_SCREEN_HANDLERS: ReadonlySet<string> = new Set([
+  'app.headerActions.permissions',
+  'app.headerActions.history',
+]);
 
 /** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
 const MENU_GROUP_PREFIX = 'header.';

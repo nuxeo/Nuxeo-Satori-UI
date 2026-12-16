@@ -14,6 +14,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import {
   NXS_PERMISSIONS_PANEL_ID,
+  NxsDocumentHistoryComponent,
   NxsErrorStateComponent,
   NxsPermissionsPanelComponent,
   NxsSpinnerComponent,
@@ -32,10 +33,14 @@ import { BackTitleComponent } from '../back-title/back-title.component';
 import { ExternalSharesComponent } from '../external-shares/external-shares.component';
 import { PageIntroComponent } from '../page-intro/page-intro.component';
 
-/** The file whose permissions the screen shows. */
+/** Which of the file's screens this is: its Permissions or its History. */
+export type ViewerScreenKind = 'permissions' | 'history';
+
+/** The file the screen is about, and which screen; Permissions when `kind` is left out. */
 export interface ViewerPermissionsScreenData {
   readonly uid: string;
   readonly title: string;
+  readonly kind?: ViewerScreenKind;
 }
 
 /** The overlay pane's class; the screen's stylesheet makes that pane fill the window. */
@@ -68,10 +73,13 @@ export const VIEWER_PERMISSIONS_SCREEN_CONFIG: MatDialogConfig = {
 };
 
 /**
- * The file's Permissions screen, opened from the full-screen viewer's More actions (design repo,
- * behaviours.md "Permissions and History for files and folders": "a full-screen layer with a back
- * arrow, the item's name as the subtitle and … an Add permission primary button in the bar …
- * From the preview screen, Back returns to the preview").
+ * The file's Permissions or History screen, opened from the full-screen viewer's More actions
+ * (design repo, behaviours.md "Permissions and History for files and folders": "a full-screen layer
+ * with a back arrow, the item's name as the subtitle and, on Permissions, an Add permission primary
+ * button in the bar … From the preview screen, Back returns to the preview").
+ *
+ * History is `nxs-document-history` in its screen layout, the five filters over a table that fills
+ * the window, as on a collection's History screen; it reads the file's events itself.
  *
  * The same layout as a collection's Permissions screen: the local and inherited entries are the
  * `nxs-` panel, by its registered ID so a customer library can replace it, and the external-users
@@ -86,6 +94,7 @@ export const VIEWER_PERMISSIONS_SCREEN_CONFIG: MatDialogConfig = {
     ExtensionOutletComponent,
     ExternalSharesComponent,
     MatButtonModule,
+    NxsDocumentHistoryComponent,
     NxsErrorStateComponent,
     NxsPermissionsPanelComponent,
     NxsSpinnerComponent,
@@ -109,6 +118,7 @@ export class ViewerPermissionsScreenComponent {
 
   protected readonly data = inject<ViewerPermissionsScreenData>(MAT_DIALOG_DATA);
   protected readonly permissionsPanelId = NXS_PERMISSIONS_PANEL_ID;
+  protected readonly kind: ViewerScreenKind = this.data.kind ?? 'permissions';
 
   protected readonly file = signal<NuxeoDocument | null>(null);
   protected readonly error = signal<NxsErrorStatus | null>(null);
@@ -140,8 +150,8 @@ export class ViewerPermissionsScreenComponent {
 
   constructor() {
     // Escape is Back, so the dialog closes with what changed; the dialog's own Escape would close
-    // it with no result. Escape the panel's inline editor receives leaves the screen open: the
-    // editor holds what the user typed, and has Cancel for that. Something that handled Escape
+    // it with no result. Escape in a field (the permissions editor, History's filters) leaves the
+    // screen open: the field holds what the user typed. Something that handled Escape
     // itself (an autocomplete panel) marks the event, and the screen stays too.
     this.dialogRef.disableClose = true;
     this.dialogRef
@@ -154,7 +164,8 @@ export class ViewerPermissionsScreenComponent {
         event.preventDefault();
         this.back();
       });
-    this.load();
+    // History reads the file's events itself; only Permissions needs the file, with its ACLs.
+    if (this.kind === 'permissions') this.load();
   }
 
   protected load(): void {

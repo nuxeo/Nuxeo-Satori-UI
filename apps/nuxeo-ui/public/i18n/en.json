@@ -27,6 +27,7 @@
     "header-actions-manage-versions": "Manage Versions",
     "header-actions-move": "Move",
     "header-actions-permissions": "Permissions",
+    "header-actions-history": "History",
     "header-actions-preview": "Preview",
     "header-actions-publish": "Publish",
     "header-actions-rename": "Rename",
@@ -3484,6 +3485,9 @@
       "undo-add-to-clipboard": "Undo adding “{{ name }}” to the clipboard",
       "removed-from-clipboard": "Removed “{{ name }}” from the clipboard.",
       "not-removed-from-clipboard": "“{{ name }}” could not be removed from the clipboard."
+    },
+    "viewer-history": {
+      "title": "History"
     },
     "viewer-permissions": {
       "add-permission": "Add permission",

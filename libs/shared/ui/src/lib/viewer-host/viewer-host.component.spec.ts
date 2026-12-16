@@ -781,6 +781,7 @@ describe('ViewerHostComponent', () => {
         'app.headerActions.information',
         'app.headerActions.manageVersions',
         'app.headerActions.permissions',
+        'app.headerActions.history',
         'app.headerActions.share',
         'app.headerActions.subscribe',
       ]);
@@ -850,6 +851,7 @@ describe('ViewerHostComponent', () => {
       'app.headerActions.information',
       'app.headerActions.manageVersions',
       'app.headerActions.permissions',
+      'app.headerActions.history',
       'app.headerActions.share',
       'app.headerActions.subscribe',
     ];
@@ -1012,6 +1014,19 @@ describe('ViewerHostComponent', () => {
         // Load-bearing: the viewer's screen opens, Browse's handler does not run, no navigation.
         expect(opened).toEqual([ViewerPermissionsScreenComponent]);
         expect(runs.map((run) => run.id)).not.toContain('app.headerActions.permissions');
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('opens the History screen over the viewer though Browse’s handler is registered', async () => {
+        register();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.history');
+
+        expect(opened).toEqual([ViewerPermissionsScreenComponent]);
+        expect(runs.map((run) => run.id)).not.toContain('app.headerActions.history');
         expect(navigate).not.toHaveBeenCalled();
       });
 

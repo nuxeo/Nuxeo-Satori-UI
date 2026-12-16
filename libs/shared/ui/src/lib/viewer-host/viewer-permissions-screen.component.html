@@ -1,12 +1,15 @@
 <!-- The bar: Back and the screen's name at the start, Add permission (the primary action) at the end,
-     where a collection's Permissions screen has them in the app header. -->
+     where a collection's Permissions screen has them in the app header. History has no action. -->
 <header class="lib-viewer-permissions-screen__bar">
   <lib-back-title
-    [title]="'shared-ui.viewer-permissions.title' | translate"
+    [title]="
+      (kind === 'history' ? 'shared-ui.viewer-history.title' : 'shared-ui.viewer-permissions.title')
+        | translate
+    "
     [backLabel]="'shared-ui.viewer-permissions.back' | translate: { name: data.title }"
     (back)="back()"
   />
-  @if (canAddPermission()) {
+  @if (kind === 'permissions' && canAddPermission()) {
     <button mat-flat-button type="button" (click)="addRequests.set(addRequests() + 1)">
       {{ 'shared-ui.viewer-permissions.add-permission' | translate }}
     </button>
@@ -16,7 +19,15 @@
 <lib-page-intro [subtitle]="file()?.title ?? data.title" />
 
 <div class="lib-viewer-permissions-screen__body">
-  @if (error(); as status) {
+  @if (kind === 'history') {
+    <!-- The history draws its own cards: the filters, then the table. -->
+    <nxs-document-history
+      class="lib-viewer-permissions-screen__history"
+      variant="screen"
+      [documentUid]="data.uid"
+      [headingLevel]="2"
+    />
+  } @else if (error(); as status) {
     <nxs-error-state
       [status]="status"
       [heading]="'shared-ui.viewer-permissions.load-failed' | translate"

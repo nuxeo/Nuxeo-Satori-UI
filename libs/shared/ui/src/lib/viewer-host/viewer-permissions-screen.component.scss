@@ -59,6 +59,13 @@
   background: var(--mat-sys-surface-container-lowest);
 }
 
+// History fills the body under the intro row, its table scrolling inside itself (as on a
+// collection's History screen).
+.lib-viewer-permissions-screen__history {
+  flex: 1;
+  min-height: 0;
+}
+
 .lib-viewer-permissions-screen__loading {
   display: flex;
   justify-content: center;
