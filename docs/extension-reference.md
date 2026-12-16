@@ -2216,10 +2216,19 @@ Me, Lock and Unlock are left out until a read succeeds: a listing carries neithe
 favourite and subscription state, and a read held from before an action is out of date. The
 same rules, labels, `enabledRule`, `pressedRule` and groups apply, so a manifest change applies to
 both. Every entry the slot resolves goes in the menu, whatever its `overflow`, less Download,
-Download zip, Copy link and Preview (the viewer has its own), Add to collection (left out by
-NXSAT-872), Show details (the viewer's Properties toggle is the same thing), and any entry whose
-`action` is an `app.bulkActions.*` handler — those act on the page's selection, not on the file on
-screen. Two entries are the viewer's own, and never run their handler:
+Download zip, Copy link and Preview (the viewer has its own), Show details (the viewer's Properties
+toggle is the same thing), and any entry whose `action` is an `app.bulkActions.*` handler — those
+act on the page's selection, not on the file on screen. Three entries are the viewer's own, and
+never run their handler:
+
+- **Add to collection** (`app.bulkActions.addToCollection`) keeps the header's place, group and
+  rule, and opens the app's collection picker for the file on screen. The viewer lives in
+  `shared/ui` and cannot import the picker, so it resolves it from the component registry under
+  `VIEWER_ADD_TO_COLLECTION_DIALOG_ID` (`app.components.addToCollectionDialog`) and passes it
+  `ViewerAddToCollectionData` (`{ documents: [{ id, title }] }`); the dialog closes with `true` when
+  it changed a collection, and the viewer then reads the file again. The shipped app registers its
+  own picker there. With nothing registered the entry is left out. A file with the
+  `NotCollectionMember` facet gets the `app.message.not-collectable` note instead of the picker.
 
 - **Information** keeps the header's place, group and rule, and opens the viewer's Properties
   panel (it leaves it open when it is open; it is a command, not a toggle). Browse's handler would

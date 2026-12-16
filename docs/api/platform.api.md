@@ -6505,7 +6505,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-89 exported symbol(s).
+91 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -7428,6 +7428,7 @@ class UiComponent {
     static ɵcmp: i0.ɵɵComponentDeclaration<UiComponent, "lib-ui", never, {}, {}, never, never, true, never>;
     }
 }
+const VIEWER_ADD_TO_COLLECTION_DIALOG_ID = "app.components.addToCollectionDialog";
 const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
 interface VideoInfo {
     duration?: number;
@@ -7443,6 +7444,13 @@ interface VideoSource {
     url: string;
     mimeType: string;
     label?: string;
+    }
+}
+interface ViewerAddToCollectionData {
+    readonly documents: readonly {
+    readonly id: string;
+    readonly title: string;
+    }[];
     }
 }
 interface ViewerFileLayout {

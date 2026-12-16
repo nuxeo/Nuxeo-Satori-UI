@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { NEVER, Subject, finalize, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ import {
 import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
+  ExtensionComponentRegistry,
   ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -45,7 +47,10 @@ import {
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
-import { ViewerDocumentActions } from './viewer-document-actions.service';
+import {
+  VIEWER_ADD_TO_COLLECTION_DIALOG_ID,
+  ViewerDocumentActions,
+} from './viewer-document-actions.service';
 import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
@@ -94,6 +99,10 @@ function full(uid: string, overrides: Partial<NuxeoDocument> = {}): NuxeoDocumen
     ...overrides,
   });
 }
+
+/** Stands in for the application's Add to collection picker. */
+@Component({ standalone: true, template: '' })
+class StubCollectionPickerComponent {}
 
 /** Every header action ID with a packaged descriptor: what Browse registers handlers for. */
 const HEADER_IDS = PACKAGED_HEADER_ACTIONS.map((action) => action.action ?? action.id);
@@ -976,6 +985,74 @@ describe('ViewerHostComponent', () => {
       expect(runs[0].context.document?.uid).toBe('b');
       expect(runs[0].context.selectionCount).toBe(1);
       expect(runs[0].context.flags['favorite']).toBe(true);
+    });
+
+    describe('Add to collection', () => {
+      let opened: { component: unknown; data: unknown }[];
+      let closeWith: boolean;
+
+      beforeEach(() => {
+        opened = [];
+        closeWith = true;
+        TestBed.inject(ExtensionComponentRegistry).register({
+          [VIEWER_ADD_TO_COLLECTION_DIALOG_ID]: StubCollectionPickerComponent,
+        });
+        vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(((
+          component: unknown,
+          config?: { data?: unknown },
+        ) => {
+          opened.push({ component, data: config?.data });
+          return { afterClosed: () => of(closeWith) };
+        }) as never);
+      });
+
+      it('opens the picker for the file on screen, not the page’s selection', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        const files = [file('a'), file('b')];
+        await open(files, files[0]);
+        button('Next file').click();
+        await settle();
+        const updated = vi.spyOn(TestBed.inject(DocumentChanges), 'updated');
+
+        expect(menuIds()).toContain('app.headerActions.addToCollection');
+        await choose('app.headerActions.addToCollection');
+
+        // Load-bearing: b, on screen, goes to the picker; not a, Browse's active row.
+        expect(opened).toEqual([
+          {
+            component: StubCollectionPickerComponent,
+            data: { documents: [{ id: 'b', title: 'b.pdf' }] },
+          },
+        ]);
+        // Negative: the selection bar's handler, which takes the page's targets, does not run.
+        expect(runs.map((run) => run.id)).not.toContain('app.bulkActions.addToCollection');
+        // The picker changed something: the viewer reads b again, so its Collections show it.
+        expect(updated).toHaveBeenCalledWith('b');
+      });
+
+      it('reads nothing again when the picker closes having changed nothing', async () => {
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        closeWith = false;
+        const updated = vi.spyOn(TestBed.inject(DocumentChanges), 'updated');
+
+        await choose('app.headerActions.addToCollection');
+
+        expect(opened.length).toBe(1);
+        expect(updated).not.toHaveBeenCalled();
+      });
+
+      it('opens no picker for a document Nuxeo refuses as a member', async () => {
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { facets: ['NotCollectionMember'] })),
+        );
+        await open([file('a')]);
+
+        await choose('app.headerActions.addToCollection');
+
+        expect(opened).toEqual([]);
+      });
     });
 
     describe('Add to Clipboard', () => {

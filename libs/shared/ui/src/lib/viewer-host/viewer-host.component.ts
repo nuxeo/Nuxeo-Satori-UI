@@ -137,7 +137,6 @@ const OVERFLOW_WHEN_NARROW: readonly string[] = [
  * - Download and Download zip: the title bar's own Download.
  * - Copy link: the title bar's own Copy link.
  * - Preview: the file is in the viewer.
- * - Add to collection: left out by NXSAT-872.
  * - Show details: a toggle of Browse's details panel, behind the viewer; the viewer's Properties
  *   toggle is the same thing, in its own row.
  *
@@ -151,7 +150,6 @@ export const VIEWER_MENU_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   'app.headerActions.downloadZip',
   'app.headerActions.copyLink',
   'app.headerActions.preview',
-  'app.headerActions.addToCollection',
   'app.headerActions.showDetails',
 ]);
 
@@ -203,6 +201,15 @@ const SELECTION_HANDLER_PREFIX = 'app.bulkActions.';
 export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
   'app.bulkActions.addToClipboard',
 ]);
+
+/**
+ * Add to collection's selection handler, whose work the viewer also does itself on the file on
+ * screen: the application's picker, opened for that file (`ViewerDocumentActions.addToCollection`).
+ * Offered only while the application has registered the picker
+ * (`VIEWER_ADD_TO_COLLECTION_DIALOG_ID`); the selection bar and Browse's header still run the
+ * registered handler, on their targets.
+ */
+const VIEWER_COLLECTION_HANDLER = 'app.bulkActions.addToCollection';
 
 /** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
 const MENU_GROUP_PREFIX = 'header.';
@@ -686,8 +693,9 @@ export class ViewerHostComponent {
     // The viewer does this itself, whatever the page registers.
     if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) return true;
     const handler = descriptor.action ?? descriptor.id;
-    // Add to Clipboard: the viewer does that work itself too.
+    // Add to Clipboard and Add to collection: the viewer does that work itself too.
     if (VIEWER_DOCUMENT_HANDLERS.has(handler)) return true;
+    if (handler === VIEWER_COLLECTION_HANDLER) return this.documentActions.canAddToCollection();
     if (handler.startsWith(SELECTION_HANDLER_PREFIX)) return false;
     return this.actionRegistry.has(handler) || this.documentActions.handles(handler);
   }
@@ -760,6 +768,17 @@ export class ViewerHostComponent {
     const handler = descriptor.action ?? descriptor.id;
     if (VIEWER_DOCUMENT_HANDLERS.has(handler)) {
       if (menu.context.document) this.addToClipboard(menu.context.document, bar);
+      return;
+    }
+    if (handler === VIEWER_COLLECTION_HANDLER) {
+      const doc = menu.context.document;
+      const sessionId = this.session()?.id;
+      if (doc) {
+        this.documentActions.addToCollection(
+          doc,
+          () => this.session()?.id === sessionId && this.file()?.uid === doc.uid,
+        );
+      }
       return;
     }
     // A registered handler answers first, so a customer's (or the page's own) still wins; else the
