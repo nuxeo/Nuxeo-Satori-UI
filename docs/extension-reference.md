@@ -2218,8 +2218,18 @@ same rules, labels, `enabledRule`, `pressedRule` and groups apply, so a manifest
 both. Every entry the slot resolves goes in the menu, whatever its `overflow`, less Download,
 Download zip, Copy link and Preview (the viewer has its own), Show details (the viewer's Properties
 toggle is the same thing), and any entry whose `action` is an `app.bulkActions.*` handler — those
-act on the page's selection, not on the file on screen. Three entries are the viewer's own, and
-never run their handler:
+act on the page's selection, not on the file on screen.
+
+**Permissions** opens the file's Permissions screen over the viewer, not the document page: a
+full-window layer with Back and the screen's name, the file's name under them, Add permission in
+the bar, and the same card as a collection's Permissions screen (`NXS_PERMISSIONS_PANEL_ID`, so a
+customer's panel replaces it here too, then the external-users card). Back and Escape close it and
+return focus to More actions; the viewer is as it was underneath, on the same file, page and zoom
+(design repo, behaviours.md: "From the preview screen, Back returns to the preview"). Escape in the
+panel's own editor stays with the editor. When a permission or share changed, the viewer reads the
+file again. Start Process and Manage Versions still open the document page, which closes the viewer.
+
+Three entries are the viewer's own, and never run their handler:
 
 - **Add to collection** (`app.bulkActions.addToCollection`) keeps the header's place, group and
   rule, and opens the app's collection picker for the file on screen. The viewer lives in
