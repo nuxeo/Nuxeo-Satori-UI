@@ -1,0 +1,63 @@
+<!-- The bar: Back and the screen's name at the start, Add permission (the primary action) at the end,
+     where a collection's Permissions screen has them in the app header. -->
+<header class="lib-viewer-permissions-screen__bar">
+  <lib-back-title
+    [title]="'shared-ui.viewer-permissions.title' | translate"
+    [backLabel]="'shared-ui.viewer-permissions.back' | translate: { name: data.title }"
+    (back)="back()"
+  />
+  @if (file()) {
+    <button mat-flat-button type="button" (click)="addRequests.set(addRequests() + 1)">
+      {{ 'shared-ui.viewer-permissions.add-permission' | translate }}
+    </button>
+  }
+</header>
+
+<lib-page-intro [subtitle]="file()?.title ?? data.title" />
+
+<div class="lib-viewer-permissions-screen__body">
+  @if (error(); as status) {
+    <nxs-error-state
+      [status]="status"
+      [heading]="'shared-ui.viewer-permissions.load-failed' | translate"
+      retryable
+      [retryHandler]="retry"
+    />
+  } @else if (file(); as current) {
+    <div class="lib-viewer-permissions-screen__card">
+      <!-- Local and inherited entries: the nxs- panel, by its registered ID so a customer library
+           can re-register a replacement. -->
+      <lib-extension-outlet
+        #permissionsOutlet
+        [componentId]="permissionsPanelId"
+        [componentInputs]="{
+          documentId: current.uid,
+          permissionsChanged: reload,
+          variant: 'screen',
+          addRequest: addRequests(),
+          inheritanceNote: ('shared-ui.viewer-permissions.inheritance-note' | translate),
+        }"
+      />
+      @if (permissionsOutlet.unresolved()) {
+        <nxs-permissions-panel
+          variant="screen"
+          [inheritanceNote]="'shared-ui.viewer-permissions.inheritance-note' | translate"
+          [addRequest]="addRequests()"
+          [documentId]="current.uid"
+          [permissionsChanged]="reload"
+        />
+      }
+      <lib-external-shares
+        [headingLevel]="2"
+        [document]="current"
+        [note]="'shared-ui.viewer-permissions.external-note' | translate"
+        [emptyText]="'shared-ui.viewer-permissions.external-empty' | translate"
+        (changed)="reload()"
+      />
+    </div>
+  } @else {
+    <div class="lib-viewer-permissions-screen__loading">
+      <nxs-spinner [label]="'shared-ui.viewer-permissions.loading' | translate" />
+    </div>
+  }
+</div>

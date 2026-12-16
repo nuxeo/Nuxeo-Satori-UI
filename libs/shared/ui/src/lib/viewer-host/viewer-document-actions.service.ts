@@ -52,6 +52,11 @@ import {
 } from '../edit-metadata-dialog/edit-metadata-dialog';
 import { ExportService } from '../export-dialog/export.service';
 import { ShareDialogComponent, type ShareDialogData } from '../share-dialog/share-dialog.component';
+import {
+  VIEWER_PERMISSIONS_SCREEN_CONFIG,
+  ViewerPermissionsScreenComponent,
+  type ViewerPermissionsScreenData,
+} from './viewer-permissions-screen.component';
 
 /** The folder a document at `path` is in; `undefined` without a path or a parent. */
 function parentPathOf(path: string | undefined): string | undefined {
@@ -137,7 +142,8 @@ export class ViewerDocumentActions {
     'app.headerActions.export': (doc) => this.export(doc),
     'app.headerActions.delete': (doc) => this.trash(doc),
     'app.headerActions.manageVersions': (doc) => this.openOnDocumentPage(doc, 'versions'),
-    'app.headerActions.permissions': (doc) => this.openOnDocumentPage(doc, 'permissions'),
+    'app.headerActions.permissions': (doc, _context, onScreen) =>
+      this.openPermissions(doc, onScreen),
     'app.headerActions.share': (doc) => this.share(doc),
     'app.headerActions.publish': (doc, _context, onScreen) => this.publish(doc, onScreen),
     'app.headerActions.subscribe': (doc, context) =>
@@ -169,13 +175,29 @@ export class ViewerDocumentActions {
   }
 
   /**
-   * Start Process, Manage Versions and Permissions: the document page, open at what the action
-   * needs, as Browse's do. The viewer closes when the page changes.
+   * Permissions: the file's Permissions screen, over the viewer (design repo, behaviours.md: "From
+   * the preview screen, Back returns to the preview"). The viewer stays as it was underneath, on
+   * the same file, page and zoom; a change made there makes it read the file again.
    */
-  private openOnDocumentPage(
-    doc: NuxeoDocument,
-    open: 'startProcess' | 'permissions' | 'versions',
-  ): void {
+  private openPermissions(doc: NuxeoDocument, onScreen: () => boolean): void {
+    if (!onScreen()) return;
+    this.dialog
+      .open<ViewerPermissionsScreenComponent, ViewerPermissionsScreenData, boolean>(
+        ViewerPermissionsScreenComponent,
+        { ...VIEWER_PERMISSIONS_SCREEN_CONFIG, data: { uid: doc.uid, title: doc.title } },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((changed) => {
+        if (changed) this.changes.updated(doc.uid);
+      });
+  }
+
+  /**
+   * Start Process and Manage Versions: the document page, open at what the action needs, as
+   * Browse's do. The viewer closes when the page changes.
+   */
+  private openOnDocumentPage(doc: NuxeoDocument, open: 'startProcess' | 'versions'): void {
     void this.router.navigate(['/doc', doc.uid], { queryParams: { open } });
   }
 

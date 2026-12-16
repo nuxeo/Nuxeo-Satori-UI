@@ -252,8 +252,9 @@ function urlPath(url: string): string {
  * - **After an action**: the viewer listens to `DocumentChanges`. A changed document is read again,
  *   so a new name, lock or favourite shows at once and the menu's toggles follow; a removed one
  *   (moved to the trash) is dropped from the files the viewer steps through, and the viewer shows
- *   the next file, else the previous, else closes. A navigation to another page (Start Process,
- *   Manage Versions and a document's Permissions open the document page) closes the viewer.
+ *   the next file, else the previous, else closes. A navigation to another page (Start Process and
+ *   Manage Versions open the document page) closes the viewer. Permissions opens the file's
+ *   Permissions screen over the viewer, which Back closes, leaving the viewer as it was.
  * - **File**: `lib-viewer-file-stage`. Its `layoutChange` gives the viewer `paged` and `pageCount`
  *   and the Pages column its thumbnails, and marks a shown picture `zoomable`; all go back to a
  *   single unpaged page each time the file changes, so a page count never outlives its file.
@@ -665,7 +666,7 @@ export class ViewerHostComponent {
       }
     });
 
-    // Start Process, Manage Versions and a document's Permissions take the user to its page; the
+    // Start Process and Manage Versions take the user to the document's page; the
     // viewer does not stay open over it, nor over any other page a menu entry leads to.
     let path = urlPath(this.router.url);
     this.router.events
