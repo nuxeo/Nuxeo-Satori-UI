@@ -720,6 +720,23 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(filePanelTitle()).toBe('Guidelines.pdf');
     });
 
+    it('reads the shown file again when it is changed elsewhere, and keeps its panel up meanwhile', async () => {
+      await open();
+      tick(0);
+      await settle();
+      details.getFullDocument.mockClear();
+
+      TestBed.inject(DocumentChanges).updated('m-1');
+      await settle();
+      expect(details.getFullDocument).toHaveBeenCalledWith('m-1');
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+
+      details.getFullDocument.mockClear();
+      TestBed.inject(DocumentChanges).updated('m-2');
+      await settle();
+      expect(details.getFullDocument).not.toHaveBeenCalled();
+    });
+
     it('stays on the collection while its fields are being edited', async () => {
       await open();
       component.editingDetails.set(true);

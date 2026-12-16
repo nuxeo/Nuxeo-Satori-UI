@@ -73,7 +73,13 @@ async function openMoreFromKeyboard(canvasElement: HTMLElement): Promise<HTMLEle
   // key pressed sooner can be undone.
   await waitFor(() => expect(menu).not.toHaveClass('mat-menu-panel-animating'));
   await waitFor(() =>
-    expect(menu.querySelector('.mat-mdc-menu-content > [data-action-id]')).toHaveFocus(),
+    expect(
+      // The first entry that can be pressed: Material's keyboard focus skips a disabled one, such as
+      // Copy link moved here for several targets (NXSAT-906).
+      menu.querySelector(
+        '.mat-mdc-menu-content > [data-action-id]:not([disabled]):not([aria-disabled="true"])',
+      ),
+    ).toHaveFocus(),
   );
   return menu;
 }

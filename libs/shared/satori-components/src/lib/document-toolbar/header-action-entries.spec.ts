@@ -174,6 +174,35 @@ describe('nxsHeaderActionEntries with a fixed row (NXSAT-906)', () => {
     ]);
   });
 
+  it('draws a pinned entry in the row even when its descriptor also says overflow', () => {
+    const favourite = descriptor('favorite', { order: 120, overflow: true, pinned: true });
+    const entries = nxsHeaderActionEntries(
+      [copyLink, addToCollection, favourite, showDetails, download, move],
+      plain,
+      { displaced: [preview] },
+    );
+    // Favourite is pinned, so it holds a row slot itself; Download is not promoted in its place.
+    expect(row(entries)).toEqual(['copyLink', 'addToCollection', 'favorite', 'showDetails']);
+    expect(menuOf(entries).map((entry) => entry.id.replace(ID, ''))).toEqual([
+      'preview',
+      'download',
+      'move',
+    ]);
+  });
+
+  it('keeps displaced entries with no order after the ones that have one', () => {
+    const unordered = descriptor('acme', { pinned: true });
+    const entries = nxsHeaderActionEntries([addToCollection, download, clipboard, move], plain, {
+      displaced: [unordered, copyLink, preview],
+    });
+    expect(menuOf(entries).map((entry) => entry.id.replace(ID, ''))).toEqual([
+      'copyLink',
+      'preview',
+      'acme',
+      'move',
+    ]);
+  });
+
   it('draws no divider among the promoted entries, and one between the refused pair and the menu', () => {
     const entries = nxsHeaderActionEntries(
       [addToCollection, showDetails, download, clipboard, move],

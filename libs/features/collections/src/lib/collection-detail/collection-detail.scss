@@ -158,6 +158,12 @@ nxs-details-panel.details {
   box-sizing: border-box;
   width: 368px;
   border-radius: 12px;
+
+  // Under 1100px the page is a column and the panel takes the page's width, as the collection's
+  // own panel does, so it cannot overflow a narrow viewport.
+  @media (max-width: 1100px) {
+    width: 100%;
+  }
 }
 
 .members-list {

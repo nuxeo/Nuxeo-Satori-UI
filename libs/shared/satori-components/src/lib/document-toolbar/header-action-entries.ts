@@ -101,17 +101,21 @@ function nxsArrangeHeaderRow(
   layout: NxsHeaderRowLayout,
 ): readonly ExtensionActionDescriptor[] {
   const slots = layout.slots ?? NXS_HEADER_ROW_SLOTS;
-  const row = actions.filter((action) => !action.overflow);
-  const menu = actions.filter((action) => action.overflow);
-  const pinned = row.filter((action) => action.pinned);
-  const rest = row.filter((action) => !action.pinned);
+  // A pinned entry is drawn in the row whether or not its descriptor also says `overflow`: pinning
+  // is the manifest's word that it belongs there.
+  const pinned = actions
+    .filter((action) => action.pinned)
+    .map((action) => (action.overflow ? { ...action, overflow: false } : action));
+  const rest = actions.filter((action) => !action.overflow && !action.pinned);
+  const menu = actions.filter((action) => action.overflow && !action.pinned);
   const fill = Math.max(0, slots - pinned.length);
   const group = pinned.length > 0 ? headerActionGroups(pinned)[0] : 'target';
   const promoted = menu
     .slice(0, fill)
     .map((action) => ({ ...action, overflow: false, group: group ?? 'target' }));
   const displaced = [...layout.displaced]
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    // The registry's own order: an entry with no `order` sorts last, not first.
+    .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
     .map((action) => ({ ...action, overflow: true }));
   return [...pinned, ...promoted, ...rest, ...displaced, ...menu.slice(fill)];
 }

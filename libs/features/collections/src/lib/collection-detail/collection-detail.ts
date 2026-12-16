@@ -364,10 +364,20 @@ export class CollectionDetailComponent {
     // The details panel reads the ticked file in full while it is open, and drops it when none is
     // ticked. A read that fails leaves the panel with nothing to show for that file, not the previous
     // one's properties; switchMap drops a read a newer tick has overtaken.
-    toObservable(computed(() => (this.detailsOpen() ? (this.detailsMember()?.uid ?? null) : null)))
+    // A change to the shown file elsewhere (an edit or rename in the full-screen viewer) reads it
+    // again: its uid stays the same, so the tick is what tells this stream.
+    toObservable(
+      computed(() =>
+        this.detailsOpen()
+          ? { uid: this.detailsMember()?.uid ?? null, tick: this.detailsRefresh() }
+          : { uid: null, tick: 0 },
+      ),
+    )
       .pipe(
-        switchMap((uid) => {
-          this.detailsFile.set(null);
+        switchMap(({ uid }) => {
+          // The previous file's properties never stand for another file, but the same file's stay
+          // up while they are read again, so a refresh does not flash an empty panel.
+          if (this.detailsFile()?.uid !== uid) this.detailsFile.set(null);
           if (!uid) return of(null);
           return this.detailService.getFullDocument(uid).pipe(catchError(() => of(null)));
         }),
@@ -384,6 +394,7 @@ export class CollectionDetailComponent {
     this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
       const cache = this.memberCache();
       if (!cache.has(change.uid) && !this.members().some((m) => m.uid === change.uid)) return;
+      if (this.detailsMember()?.uid === change.uid) this.detailsRefresh.update((n) => n + 1);
       if (change.kind === 'removed') {
         this.cachedMemberReads.get(change.uid)?.unsubscribe();
         this.memberCache.update((members) => {
@@ -793,6 +804,8 @@ export class CollectionDetailComponent {
   });
   /** The file's full document, read for the panel: a listing carries too little of it. */
   readonly detailsFile = signal<NuxeoDocument | null>(null);
+  /** Counts the changes to the shown file made elsewhere; a change reads its properties again. */
+  private readonly detailsRefresh = signal(0);
   /** Which view of the file's panel is on, as `detailsViews` offers them. */
   private readonly fileView = signal('properties');
   /** Properties always, and Comments on a `Commentable` file only, as Web UI's side pane has it. */
