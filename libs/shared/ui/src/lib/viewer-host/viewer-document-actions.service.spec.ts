@@ -29,6 +29,10 @@ import { EditMetadataDialogComponent } from '../edit-metadata-dialog/edit-metada
 import { ExportService } from '../export-dialog/export.service';
 import { ShareDialogComponent } from '../share-dialog/share-dialog.component';
 import { ViewerDocumentActions } from './viewer-document-actions.service';
+import {
+  VIEWER_PERMISSIONS_SCREEN_CONFIG,
+  ViewerPermissionsScreenComponent,
+} from './viewer-permissions-screen.component';
 
 const WRITE = ['Read', 'Write', 'ReadWrite', 'Remove', 'Everything'];
 
@@ -409,16 +413,64 @@ describe('ViewerDocumentActions', () => {
     });
   });
 
-  it('opens the document page at Start Process, Versions and Permissions', () => {
+  it('opens the document page at Start Process and Versions', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     run('app.headerActions.startProcess', context(file('a')));
     run('app.headerActions.manageVersions', context(file('a')));
-    run('app.headerActions.permissions', context(file('a')));
     expect(navigate.mock.calls).toEqual([
       [['/doc', 'a'], { queryParams: { open: 'startProcess' } }],
       [['/doc', 'a'], { queryParams: { open: 'versions' } }],
-      [['/doc', 'a'], { queryParams: { open: 'permissions' } }],
     ]);
+  });
+
+  describe('Permissions', () => {
+    it('opens the file’s Permissions screen over the viewer, and leaves the page', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      run('app.headerActions.permissions', context(file('a')));
+
+      // Load-bearing: the screen is a layer over the viewer, so the page (and the viewer) stay.
+      expect(navigate).not.toHaveBeenCalled();
+      const [, config] = openedWith(ViewerPermissionsScreenComponent) ?? [];
+      expect(config).toEqual({
+        ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
+        // Load-bearing: the dialog is named, as its heading does not name it.
+        ariaLabel: 'Permissions',
+        data: { uid: 'a', title: 'a.pdf', kind: 'permissions' },
+      });
+    });
+
+    it('opens the file’s History screen over the viewer, named History', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      run('app.headerActions.history', context(file('a')));
+
+      expect(navigate).not.toHaveBeenCalled();
+      const [, config] = openedWith(ViewerPermissionsScreenComponent) ?? [];
+      expect(config).toEqual({
+        ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
+        ariaLabel: 'History',
+        data: { uid: 'a', title: 'a.pdf', kind: 'history' },
+      });
+    });
+
+    it('has the viewer read the file again when Back closes a screen that changed something', () => {
+      const closed = new Subject<unknown>();
+      dialogResult = closed;
+      run('app.headerActions.permissions', context(file('a')));
+      expect(seen).toEqual([]);
+      closed.next(true);
+      expect(seen).toEqual([{ uid: 'a', kind: 'updated' }]);
+    });
+
+    it('reports nothing when the screen closes with nothing changed', () => {
+      dialogResult = of(false);
+      run('app.headerActions.permissions', context(file('a')));
+      expect(seen).toEqual([]);
+    });
+
+    it('opens nothing for a file that is no longer on screen', () => {
+      actions.handler('app.headerActions.permissions', () => false)?.execute(context(file('a')));
+      expect(dialog.open).not.toHaveBeenCalled();
+    });
   });
 
   it('ends what is under way when the viewer host goes', () => {

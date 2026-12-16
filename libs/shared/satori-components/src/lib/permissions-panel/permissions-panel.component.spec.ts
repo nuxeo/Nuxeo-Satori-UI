@@ -113,11 +113,20 @@ function contextOf(doc: NuxeoDocument): Record<string, unknown> {
   standalone: true,
   imports: [NxsPermissionsPanelComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
-  template: `<nxs-permissions-panel [documentId]="uid()" [permissionsChanged]="changed" />`,
+  template: `<nxs-permissions-panel
+    [documentId]="uid()"
+    [permissionsChanged]="changed"
+    [busyChanged]="busy"
+  />`,
 })
 class HostComponent {
   readonly uid = signal('doc-1');
-  readonly changed = vi.fn();
+  /** What the panel told the host, in order: `changed`, `busy`, `idle`. */
+  readonly calls: string[] = [];
+  readonly changed = vi.fn(() => this.calls.push('changed'));
+  readonly busy = (busy: boolean): void => {
+    this.calls.push(busy ? 'busy' : 'idle');
+  };
 }
 
 @Component({
@@ -1185,6 +1194,42 @@ describe('NxsPermissionsPanelComponent', () => {
       await render();
       expect(panel()['outcome']()?.kind).toBe('unread');
       expect(told()).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('telling the host a write is in flight', () => {
+    const calls = () => fixture.componentInstance.calls;
+
+    it('from the save’s start until it has answered and said changed', async () => {
+      await mount(PARITY, PARITY, PARITY);
+      const write = new Subject<unknown>();
+      documents.replacePermission.mockReturnValue(write);
+      calls().length = 0;
+      panel()['setPermission'](panel()['localItems']()[1], 'Everything');
+      panel()['save']();
+      await render();
+      expect(calls()).toEqual(['busy']);
+
+      write.next({});
+      write.complete();
+      await render();
+      // Load-bearing order: a host closing on `idle` has already been told of the change.
+      expect(calls()).toEqual(['busy', 'changed', 'idle']);
+    });
+
+    it('while an inheritance change is in flight too', async () => {
+      await mount(PARITY, PARITY, PARITY);
+      const block = new Subject<unknown>();
+      documents.blockPermissionInheritance.mockReturnValue(block);
+      calls().length = 0;
+      buttonByText('Block inheritance')?.click();
+      await render();
+      expect(calls()).toEqual(['busy']);
+
+      block.next({});
+      block.complete();
+      await render();
+      expect(calls().slice(-2)).toEqual(['changed', 'idle']);
     });
   });
 

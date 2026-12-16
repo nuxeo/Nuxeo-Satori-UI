@@ -201,6 +201,7 @@ describe('PACKAGED_HEADER_ACTIONS on trashed and live targets', () => {
       'information',
       'manageVersions',
       'permissions',
+      'history',
       'share',
       'publish',
       'subscribe',

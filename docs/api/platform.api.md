@@ -2423,6 +2423,7 @@ class NxsPermissionsPanelComponent {
     protected datesValid(): boolean;
     readonly documentId: import("@angular/core").InputSignal<string>;
     readonly permissionsChanged: import("@angular/core").InputSignal<(() => void) | null>;
+    readonly busyChanged: import("@angular/core").InputSignal<((busy: boolean) => void) | null>;
     readonly offer: import("@angular/core").InputSignal<"all" | "type">;
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
     readonly inheritanceNote: import("@angular/core").InputSignal<string>;
@@ -2496,6 +2497,11 @@ class NxsPermissionsPanelComponent {
     };
     "permissionsChanged": {
     "alias": "permissionsChanged";
+    "required": false;
+    "isSignal": true;
+    };
+    "busyChanged": {
+    "alias": "busyChanged";
     "required": false;
     "isSignal": true;
     };
@@ -4604,6 +4610,7 @@ class ExtensionActionRegistry {
     register(handlers: Readonly<Record<string, ExtensionActionHandler>>): ExtensionActionRegistration;
     registerPackaged(handlers: Readonly<Record<string, ExtensionActionHandler>>): ExtensionActionRegistration;
     has(id: string): boolean;
+    hasOverride(id: string): boolean;
     registeredActionIds(): readonly string[];
     execute(descriptor: ExtensionActionDescriptor, context: ExtensionRuleContext): boolean;
     static ɵfac: i0.ɵɵFactoryDeclaration<ExtensionActionRegistry, never>;
@@ -6505,7 +6512,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-89 exported symbol(s).
+91 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -7428,6 +7435,7 @@ class UiComponent {
     static ɵcmp: i0.ɵɵComponentDeclaration<UiComponent, "lib-ui", never, {}, {}, never, never, true, never>;
     }
 }
+const VIEWER_ADD_TO_COLLECTION_DIALOG_ID = "app.components.addToCollectionDialog";
 const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
 interface VideoInfo {
     duration?: number;
@@ -7443,6 +7451,13 @@ interface VideoSource {
     url: string;
     mimeType: string;
     label?: string;
+    }
+}
+interface ViewerAddToCollectionData {
+    readonly documents: readonly {
+    readonly id: string;
+    readonly title: string;
+    }[];
     }
 }
 interface ViewerFileLayout {

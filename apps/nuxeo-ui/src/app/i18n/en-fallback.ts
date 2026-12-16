@@ -569,6 +569,13 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'shared-ui.document-viewer.download-named': 'Download {{ name }}',
   'shared-ui.document-viewer.loading': 'Loading',
   'shared-ui.document-viewer.note-frame': 'Note content for {{ name }}',
+  // The viewer's Permissions and History screens: their headings, Back's name, the primary button,
+  // the spinner.
+  'shared-ui.viewer-permissions.title': 'Permissions',
+  'shared-ui.viewer-history.title': 'History',
+  'shared-ui.viewer-permissions.back': 'Back to “{{ name }}”',
+  'shared-ui.viewer-permissions.add-permission': 'Add permission',
+  'shared-ui.viewer-permissions.loading': 'Loading',
   'shared-ui.document-viewer.open-with-nuxeo-drive': 'Open with Nuxeo Drive',
   'shared-ui.document-viewer.pdf-frame': 'PDF preview of {{ name }}',
   'shared-ui.document-viewer.preview': 'Preview',

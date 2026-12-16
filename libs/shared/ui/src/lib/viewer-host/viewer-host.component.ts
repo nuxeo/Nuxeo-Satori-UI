@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
@@ -71,6 +72,7 @@ import {
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-thumbnail.component';
 import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
+import { ViewerDialogs } from './viewer-dialogs';
 import { ViewerDocumentActions } from './viewer-document-actions.service';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
@@ -137,7 +139,6 @@ const OVERFLOW_WHEN_NARROW: readonly string[] = [
  * - Download and Download zip: the title bar's own Download.
  * - Copy link: the title bar's own Copy link.
  * - Preview: the file is in the viewer.
- * - Add to collection: left out by NXSAT-872.
  * - Show details: a toggle of Browse's details panel, behind the viewer; the viewer's Properties
  *   toggle is the same thing, in its own row.
  *
@@ -151,7 +152,6 @@ export const VIEWER_MENU_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   'app.headerActions.downloadZip',
   'app.headerActions.copyLink',
   'app.headerActions.preview',
-  'app.headerActions.addToCollection',
   'app.headerActions.showDetails',
 ]);
 
@@ -204,6 +204,26 @@ export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
   'app.bulkActions.addToClipboard',
 ]);
 
+/**
+ * Add to collection's selection handler, whose work the viewer also does itself on the file on
+ * screen: the application's picker, opened for that file (`ViewerDocumentActions.addToCollection`).
+ * Offered only while the application has registered the picker
+ * (`VIEWER_ADD_TO_COLLECTION_DIALOG_ID`); the selection bar and Browse's header still run the
+ * registered handler, on their targets.
+ */
+const VIEWER_COLLECTION_HANDLER = 'app.bulkActions.addToCollection';
+
+/**
+ * Entries the viewer answers with a screen over itself, so the file stays on screen under it: the
+ * viewer's own handler runs ahead of a page's packaged one, which would leave the viewer (Browse's
+ * Permissions and History open the document page). A customer's handler (`ExtensionActionRegistry.register`)
+ * still runs instead.
+ */
+const VIEWER_OWN_SCREEN_HANDLERS: ReadonlySet<string> = new Set([
+  'app.headerActions.permissions',
+  'app.headerActions.history',
+]);
+
 /** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
 const MENU_GROUP_PREFIX = 'header.';
 
@@ -245,8 +265,9 @@ function urlPath(url: string): string {
  * - **After an action**: the viewer listens to `DocumentChanges`. A changed document is read again,
  *   so a new name, lock or favourite shows at once and the menu's toggles follow; a removed one
  *   (moved to the trash) is dropped from the files the viewer steps through, and the viewer shows
- *   the next file, else the previous, else closes. A navigation to another page (Start Process,
- *   Manage Versions and a document's Permissions open the document page) closes the viewer.
+ *   the next file, else the previous, else closes. A navigation to another page (Start Process and
+ *   Manage Versions open the document page) closes the viewer. Permissions opens the file's
+ *   Permissions screen over the viewer, which Back closes, leaving the viewer as it was.
  * - **File**: `lib-viewer-file-stage`. Its `layoutChange` gives the viewer `paged` and `pageCount`
  *   and the Pages column its thumbnails, and marks a shown picture `zoomable`; all go back to a
  *   single unpaged page each time the file changes, so a page count never outlives its file.
@@ -276,7 +297,13 @@ function urlPath(url: string): string {
   styleUrl: './viewer-host.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'lib-viewer-host' },
-  providers: [provideNxsToast(), ViewerDocumentActions],
+  // The viewer's own MatDialog, so the dialogs opened from it close when its session ends.
+  providers: [
+    provideNxsToast(),
+    ViewerDialogs,
+    { provide: MatDialog, useExisting: ViewerDialogs },
+    ViewerDocumentActions,
+  ],
 })
 export class ViewerHostComponent {
   private readonly launcher = inject(NxsViewerLauncher);
@@ -285,6 +312,7 @@ export class ViewerHostComponent {
   private readonly clipboard = inject(Clipboard);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialogs = inject(ViewerDialogs);
   private readonly extensions = inject(AppExtensionsService);
   private readonly ruleContext = inject(ExtensionRuleContextService);
   private readonly actionRegistry = inject(ExtensionActionRegistry);
@@ -598,6 +626,17 @@ export class ViewerHostComponent {
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
   constructor() {
+    // A dialog opened from the viewer belongs to its session: when the session ends or another
+    // replaces it (sign-out, session expiry, a menu entry leading to another page), it closes,
+    // so none stays over what comes next with the last session's file.
+    let sessionId: number | undefined;
+    effect(() => {
+      const id = this.session()?.id;
+      if (id === sessionId) return;
+      const ended = sessionId !== undefined;
+      sessionId = id;
+      if (ended) untracked(() => this.dialogs.closeOwn());
+    });
     // Read again for each session too, so a write that told no one is not missed.
     effect(() => {
       if (this.session()?.id === undefined) return;
@@ -658,7 +697,7 @@ export class ViewerHostComponent {
       }
     });
 
-    // Start Process, Manage Versions and a document's Permissions take the user to its page; the
+    // Start Process and Manage Versions take the user to the document's page; the
     // viewer does not stay open over it, nor over any other page a menu entry leads to.
     let path = urlPath(this.router.url);
     this.router.events
@@ -686,8 +725,9 @@ export class ViewerHostComponent {
     // The viewer does this itself, whatever the page registers.
     if (VIEWER_PROPERTIES_ACTIONS.has(descriptor.id)) return true;
     const handler = descriptor.action ?? descriptor.id;
-    // Add to Clipboard: the viewer does that work itself too.
+    // Add to Clipboard and Add to collection: the viewer does that work itself too.
     if (VIEWER_DOCUMENT_HANDLERS.has(handler)) return true;
+    if (handler === VIEWER_COLLECTION_HANDLER) return this.documentActions.canAddToCollection();
     if (handler.startsWith(SELECTION_HANDLER_PREFIX)) return false;
     return this.actionRegistry.has(handler) || this.documentActions.handles(handler);
   }
@@ -762,13 +802,28 @@ export class ViewerHostComponent {
       if (menu.context.document) this.addToClipboard(menu.context.document, bar);
       return;
     }
-    // A registered handler answers first, so a customer's (or the page's own) still wins; else the
-    // viewer's own, which acts on the file on screen whatever page is behind it.
-    if (this.actionRegistry.execute(descriptor, menu.context)) return;
+    if (handler === VIEWER_COLLECTION_HANDLER) {
+      const doc = menu.context.document;
+      const sessionId = this.session()?.id;
+      if (doc) {
+        this.documentActions.addToCollection(
+          doc,
+          () => this.session()?.id === sessionId && this.file()?.uid === doc.uid,
+        );
+      }
+      return;
+    }
     // Still the session, and the file, the action was asked for: closing the viewer, stepping to
     // another file or leaving the page ends the session or changes the file, while this host stays.
     const sessionId = this.session()?.id;
     const uid = menu.context.document?.uid;
+    // A registered handler answers first, so a customer's (or the page's own) still wins; else the
+    // viewer's own, which acts on the file on screen whatever page is behind it. For the entries
+    // the viewer opens over itself, the page's packaged handler is passed over: Browse's
+    // Permissions opens the document page, which would close the viewer (a customer's still wins).
+    const viewerFirst =
+      VIEWER_OWN_SCREEN_HANDLERS.has(handler) && !this.actionRegistry.hasOverride(handler);
+    if (!viewerFirst && this.actionRegistry.execute(descriptor, menu.context)) return;
     const own = this.documentActions.handler(
       handler,
       () => this.session()?.id === sessionId && this.file()?.uid === uid,

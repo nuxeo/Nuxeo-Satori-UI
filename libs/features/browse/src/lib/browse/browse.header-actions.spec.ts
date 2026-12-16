@@ -217,6 +217,7 @@ describe('BrowseComponent — header actions', () => {
       'information',
       'manageVersions',
       'permissions',
+      'history',
       'share',
       'subscribe',
     ]);
@@ -514,7 +515,7 @@ describe('BrowseComponent — header actions', () => {
     expect(viewer.session()).toBeNull();
   });
 
-  it('opens a document’s Start Process, Permissions and versions on its page', async () => {
+  it('opens a document’s Start Process, Permissions, versions and History on its page', async () => {
     await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     component.onActiveRowChange(file.uid);
@@ -523,11 +524,13 @@ describe('BrowseComponent — header actions', () => {
     component.runHeaderEntry({ id: 'app.headerActions.startProcess', label: 'Start Process' });
     component.runHeaderEntry({ id: 'app.headerActions.permissions', label: 'Permissions' });
     component.runHeaderEntry({ id: 'app.headerActions.manageVersions', label: 'Manage Versions' });
+    component.runHeaderEntry({ id: 'app.headerActions.history', label: 'History' });
 
     expect(navigate.mock.calls.map((call) => call[1]?.queryParams?.['open'])).toEqual([
       'startProcess',
       'permissions',
       'versions',
+      'history',
     ]);
   });
 

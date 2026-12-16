@@ -55,7 +55,10 @@ call the panel makes.
 
 `documentId` is the only required input: the uid of the document. `permissionsChanged` is an
 optional callback the panel calls after any write that may have changed the document's permissions,
-so you can refresh anything else you show that depends on them. `offer` chooses what the selects
+so you can refresh anything else you show that depends on them. `busyChanged` is another optional
+callback: `true` when a write starts, `false` once it has finished and `permissionsChanged` has been
+called, so a host that can close the panel (a screen's Back) waits rather than cutting a batch of
+writes short. `offer` chooses what the selects
 list: `type`, the default, is the type's `userVisiblePermissions` alone, as Web UI offers it, with
 the **All permissions** checkbox to add the rest. `all` is that list, then Nuxeo's standard
 permissions, then every other one the server reports, with the checkbox fixed on. An entry holding a

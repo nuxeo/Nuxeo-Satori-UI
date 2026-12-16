@@ -30,6 +30,7 @@ import {
   type ExtensionActionHandler,
 } from '@nuxeo/satori-platform/extensions';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+import { VIEWER_ADD_TO_COLLECTION_DIALOG_ID } from '@nuxeo/satori-platform/ui';
 import {
   NXS_ASSET_FACETS_DRAWER_ID,
   NXS_ASSET_GRID_ID,
@@ -168,6 +169,12 @@ function provideAppContributions(): EnvironmentProviders {
           import('@agentic-ui/feature-search').then((m) => m.SearchFiltersDrawerComponent),
         'app.sidebar.trashFilters': () =>
           import('@agentic-ui/feature-trash').then((m) => m.TrashFiltersDrawerComponent),
+        // The Add to collection picker the full-screen viewer opens for the file on screen
+        // (`VIEWER_ADD_TO_COLLECTION_DIALOG_ID`); without it the viewer offers no Add to collection.
+        [VIEWER_ADD_TO_COLLECTION_DIALOG_ID]: () =>
+          import('@agentic-ui/feature-document-detail').then(
+            (m) => m.AddToCollectionDialogComponent,
+          ),
 
         /**
          * A whole PAGE a manifest can route to, not a drawer panel.

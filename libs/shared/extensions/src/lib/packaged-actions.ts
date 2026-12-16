@@ -850,6 +850,19 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     rule: every('app.rules.isNotTrashed', NOT_COLLECTION),
   },
   {
+    // After Permissions, as the design repo's behaviours.md places it ("Permissions and History
+    // for files and folders"): a folder's History tab in Browse, a file's on its page, and in the
+    // full-screen viewer a History screen over the file.
+    id: 'app.headerActions.history',
+    labelKey: 'action.header-actions-history',
+    label: 'History',
+    icon: 'restore',
+    order: 435,
+    overflow: true,
+    // As Permissions: a collection's History is a Collections screen, and the Trash has none.
+    rule: every('app.rules.isNotTrashed', NOT_COLLECTION),
+  },
+  {
     id: 'app.headerActions.share',
     labelKey: 'action.header-actions-share',
     label: 'Share',
@@ -918,6 +931,7 @@ export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
   'app.headerActions.information': 'manage',
   'app.headerActions.manageVersions': 'manage',
   'app.headerActions.permissions': 'manage',
+  'app.headerActions.history': 'manage',
   'app.headerActions.share': 'manage',
   'app.headerActions.publish': 'manage',
   'app.headerActions.export': 'organise',

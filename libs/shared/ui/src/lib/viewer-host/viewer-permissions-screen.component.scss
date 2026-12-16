@@ -1,0 +1,83 @@
+// A file's Permissions screen over the viewer (design repo, behaviours.md "Permissions and History
+// for files and folders"): the same layout as a collection's (collection-screen.scss), with the
+// bar the app header gives that one. Unencapsulated: every selector is under the pane's or the
+// host's class.
+
+// The pane fills the window, square, with no dialog padding: a screen, not a dialog.
+.cdk-overlay-pane.lib-viewer-permissions-screen-panel {
+  --mat-dialog-container-shape: 0;
+  --mat-dialog-container-max-width: 100vw;
+  --mat-dialog-container-small-max-width: 100vw;
+
+  .mat-mdc-dialog-surface {
+    border-radius: 0;
+  }
+}
+
+.lib-viewer-permissions-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+// The app header's measures (layout.md "App header"): 64px, the title at the start and the primary
+// action at the end.
+.lib-viewer-permissions-screen__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 24px 0 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.lib-viewer-permissions-screen__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  // Content starts 24px under the intro row on a screen with no sticky list (layout.md).
+  padding: 24px 32px;
+}
+
+// The card: lowest surface, 16px radius, 8px 24px 24px of room, scrolling inside itself. It shrinks
+// to the room left under the bar and the intro row (a landscape phone leaves less than 360px), so
+// its own scrolling still reaches its end.
+.lib-viewer-permissions-screen__card {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 8px 24px 24px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+// History fills the body under the intro row, its table scrolling inside itself (as on a
+// collection's History screen).
+.lib-viewer-permissions-screen__history {
+  flex: 1;
+  min-height: 0;
+}
+
+.lib-viewer-permissions-screen__loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 0;
+}
+
+@media (max-width: 720px) {
+  .lib-viewer-permissions-screen__bar {
+    padding: 0 16px 0 8px;
+  }
+
+  .lib-viewer-permissions-screen__body {
+    padding: 16px;
+  }
+}

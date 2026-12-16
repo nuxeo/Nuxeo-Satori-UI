@@ -98,7 +98,15 @@ export class ExternalSharesComponent {
   readonly enabled = computed(() =>
     this.appConfig.featureToggle('permissions.externalUsers', true),
   );
-  readonly canManage = computed(() => canManageDocumentPermissions(this.document()));
+  /**
+   * Whether shares may be added, changed or removed. Not on a version: its `permissions` enricher
+   * repeats the live document's while the server refuses to change it, as the permissions panel
+   * says too. Its shares stay listed, read-only.
+   */
+  readonly canManage = computed(() => {
+    const doc = this.document();
+    return doc?.isVersion !== true && canManageDocumentPermissions(doc);
+  });
 
   /**
    * Web UI's external-user card: the document's own pending and effective shares. An inherited share

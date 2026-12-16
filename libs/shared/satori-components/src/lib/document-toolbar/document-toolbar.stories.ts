@@ -574,6 +574,7 @@ const ONE_TARGET_MENU = [
   'information',
   'manageVersions',
   'permissions',
+  'history',
   'share',
   'subscribe',
 ];

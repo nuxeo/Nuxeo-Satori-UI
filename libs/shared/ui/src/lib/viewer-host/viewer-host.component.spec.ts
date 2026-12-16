@@ -1,6 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import {
   Component,
+  Injector,
   input,
   output,
   provideZonelessChangeDetection,
@@ -9,6 +10,7 @@ import {
 } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { MatDialog, MatDialogState } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { NEVER, Subject, finalize, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +27,7 @@ import {
 import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
+  ExtensionComponentRegistry,
   ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -45,8 +48,12 @@ import {
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPrint } from '../viewer-file-stage/viewer-print';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
-import { ViewerDocumentActions } from './viewer-document-actions.service';
+import {
+  VIEWER_ADD_TO_COLLECTION_DIALOG_ID,
+  ViewerDocumentActions,
+} from './viewer-document-actions.service';
 import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
+import { ViewerPermissionsScreenComponent } from './viewer-permissions-screen.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
 @Component({ selector: 'lib-viewer-file-stage', standalone: true, template: '' })
@@ -94,6 +101,10 @@ function full(uid: string, overrides: Partial<NuxeoDocument> = {}): NuxeoDocumen
     ...overrides,
   });
 }
+
+/** Stands in for the application's Add to collection picker. */
+@Component({ standalone: true, template: '' })
+class StubCollectionPickerComponent {}
 
 /** Every header action ID with a packaged descriptor: what Browse registers handlers for. */
 const HEADER_IDS = PACKAGED_HEADER_ACTIONS.map((action) => action.action ?? action.id);
@@ -177,6 +188,70 @@ describe('ViewerHostComponent', () => {
     launcher.close();
     await settle();
     expect(viewer()).toBeNull();
+  });
+
+  describe('dialogs opened from the viewer', () => {
+    /** Opens a dialog as the viewer's actions do, through the host's own MatDialog. */
+    const openFromViewer = () =>
+      fixture.debugElement.injector.get(MatDialog).open(StubCollectionPickerComponent);
+
+    it('use the viewer’s own MatDialog, not the app’s', () => {
+      expect(fixture.debugElement.injector.get(MatDialog)).not.toBe(TestBed.inject(MatDialog));
+    });
+
+    it('close when the session ends, as on sign-out, and leave the app’s own dialogs open', async () => {
+      await open([file('a')]);
+      const viewers = openFromViewer();
+      const apps = TestBed.inject(MatDialog).open(StubCollectionPickerComponent);
+
+      launcher.close();
+      await settle();
+      // Load-bearing: the screen would otherwise stay over the next page with this file.
+      expect(viewers.getState()).not.toBe(MatDialogState.OPEN);
+      expect(apps.getState()).toBe(MatDialogState.OPEN);
+      apps.close();
+    });
+
+    it('close a dialog opened from inside one, as Permissions opens New or Delete', async () => {
+      await open([file('a')]);
+      const outer = openFromViewer();
+      // What the screen's own content injects to open its dialogs.
+      const nested = outer.componentRef?.injector.get(MatDialog);
+      expect(nested).toBe(fixture.debugElement.injector.get(MatDialog));
+      const inner = nested?.open(StubCollectionPickerComponent);
+
+      launcher.close();
+      await settle();
+      // Load-bearing: through the app's MatDialog it would stay over the next page.
+      expect(inner?.getState()).not.toBe(MatDialogState.OPEN);
+      expect(outer.getState()).not.toBe(MatDialogState.OPEN);
+    });
+
+    it('keep an injector the caller names', async () => {
+      await open([file('a')]);
+      const injector = Injector.create({ providers: [], parent: TestBed.inject(Injector) });
+      const ref = fixture.debugElement.injector
+        .get(MatDialog)
+        .open(StubCollectionPickerComponent, { injector });
+      expect(ref.componentRef?.injector.get(MatDialog)).toBe(TestBed.inject(MatDialog));
+      ref.close();
+    });
+
+    it('close when the viewer itself goes away', async () => {
+      await open([file('a')]);
+      const viewers = openFromViewer();
+
+      fixture.destroy();
+      expect(viewers.getState()).not.toBe(MatDialogState.OPEN);
+    });
+
+    it('stay open while the session goes on', async () => {
+      await open([file('a'), file('b')]);
+      const viewers = openFromViewer();
+      await settle();
+      expect(viewers.getState()).toBe(MatDialogState.OPEN);
+      viewers.close();
+    });
   });
 
   it('narrows the launcher’s files to documents, without casting what is not one', async () => {
@@ -771,6 +846,7 @@ describe('ViewerHostComponent', () => {
         'app.headerActions.information',
         'app.headerActions.manageVersions',
         'app.headerActions.permissions',
+        'app.headerActions.history',
         'app.headerActions.share',
         'app.headerActions.subscribe',
       ]);
@@ -840,6 +916,7 @@ describe('ViewerHostComponent', () => {
       'app.headerActions.information',
       'app.headerActions.manageVersions',
       'app.headerActions.permissions',
+      'app.headerActions.history',
       'app.headerActions.share',
       'app.headerActions.subscribe',
     ];
@@ -976,6 +1053,142 @@ describe('ViewerHostComponent', () => {
       expect(runs[0].context.document?.uid).toBe('b');
       expect(runs[0].context.selectionCount).toBe(1);
       expect(runs[0].context.flags['favorite']).toBe(true);
+    });
+
+    describe('Permissions', () => {
+      let opened: unknown[];
+
+      beforeEach(() => {
+        opened = [];
+        vi.spyOn(MatDialog.prototype, 'open').mockImplementation(((component: unknown) => {
+          opened.push(component);
+          return { afterClosed: () => of(false) };
+        }) as never);
+      });
+
+      it('opens the Permissions screen over the viewer though Browse’s handler is registered', async () => {
+        // Browse registers its packaged handlers while mounted; its Permissions opens the document
+        // page, which would close the viewer.
+        register();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.permissions');
+
+        // Load-bearing: the viewer's screen opens, Browse's handler does not run, no navigation.
+        expect(opened).toEqual([ViewerPermissionsScreenComponent]);
+        expect(runs.map((run) => run.id)).not.toContain('app.headerActions.permissions');
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('opens the History screen over the viewer though Browse’s handler is registered', async () => {
+        register();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.history');
+
+        expect(opened).toEqual([ViewerPermissionsScreenComponent]);
+        expect(runs.map((run) => run.id)).not.toContain('app.headerActions.history');
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('runs a customer’s Permissions handler instead of the viewer’s screen', async () => {
+        register();
+        const customer: ExtensionRuleContext[] = [];
+        const override = registry.register({
+          'app.headerActions.permissions': { execute: (context) => customer.push(context) },
+        });
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.permissions');
+        override.unregister();
+
+        expect(customer.map((context) => context.document?.uid)).toEqual(['a']);
+        expect(opened).toEqual([]);
+      });
+    });
+
+    describe('Add to collection', () => {
+      let opened: { component: unknown; data: unknown }[];
+      let closeWith: boolean | undefined;
+
+      beforeEach(() => {
+        opened = [];
+        closeWith = true;
+        TestBed.inject(ExtensionComponentRegistry).register({
+          [VIEWER_ADD_TO_COLLECTION_DIALOG_ID]: StubCollectionPickerComponent,
+        });
+        vi.spyOn(MatDialog.prototype, 'open').mockImplementation(((
+          component: unknown,
+          config?: { data?: unknown },
+        ) => {
+          opened.push({ component, data: config?.data });
+          return { afterClosed: () => of(closeWith) };
+        }) as never);
+      });
+
+      it('opens the picker for the file on screen, not the page’s selection', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        const files = [file('a'), file('b')];
+        await open(files, files[0]);
+        button('Next file').click();
+        await settle();
+        const updated = vi.spyOn(TestBed.inject(DocumentChanges), 'updated');
+
+        expect(menuIds()).toContain('app.headerActions.addToCollection');
+        await choose('app.headerActions.addToCollection');
+
+        // Load-bearing: b, on screen, goes to the picker; not a, Browse's active row.
+        expect(opened).toEqual([
+          {
+            component: StubCollectionPickerComponent,
+            data: { documents: [{ id: 'b', title: 'b.pdf' }] },
+          },
+        ]);
+        // Negative: the selection bar's handler, which takes the page's targets, does not run.
+        expect(runs.map((run) => run.id)).not.toContain('app.bulkActions.addToCollection');
+        // The picker changed something: the viewer reads b again, so its Collections show it.
+        expect(updated).toHaveBeenCalledWith('b');
+      });
+
+      it('reads the file again when the picker is dismissed with Escape after a change', async () => {
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        // Escape or a click outside closes the picker with nothing, after its changes are made.
+        closeWith = undefined;
+        const updated = vi.spyOn(TestBed.inject(DocumentChanges), 'updated');
+
+        await choose('app.headerActions.addToCollection');
+        expect(updated).toHaveBeenCalledWith('a');
+      });
+
+      it('reads nothing again when the picker closes having changed nothing', async () => {
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        closeWith = false;
+        const updated = vi.spyOn(TestBed.inject(DocumentChanges), 'updated');
+
+        await choose('app.headerActions.addToCollection');
+
+        expect(opened.length).toBe(1);
+        expect(updated).not.toHaveBeenCalled();
+      });
+
+      it('opens no picker for a document Nuxeo refuses as a member', async () => {
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { facets: ['NotCollectionMember'] })),
+        );
+        await open([file('a')]);
+
+        await choose('app.headerActions.addToCollection');
+
+        expect(opened).toEqual([]);
+      });
     });
 
     describe('Add to Clipboard', () => {

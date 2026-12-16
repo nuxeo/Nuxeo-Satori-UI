@@ -314,6 +314,17 @@ export class ExtensionActionRegistry {
     return this.resolve(id) !== undefined;
   }
 
+  /**
+   * Whether a customer handler ({@link register}) is registered for `id`, as opposed to only the
+   * packaged one. For a surface that has its own behaviour for an action a packaged page also
+   * handles (the full-screen viewer's Permissions, over Browse's): it runs its own unless a
+   * customer replaced the action. Reactive, as `has`.
+   */
+  hasOverride(id: string): boolean {
+    this.revision();
+    return (this.overrides.get(id)?.length ?? 0) > 0;
+  }
+
   /** Every registered id, for the reference doc and for diagnostics. Reactive, as `has`. */
   registeredActionIds(): readonly string[] {
     this.revision();
