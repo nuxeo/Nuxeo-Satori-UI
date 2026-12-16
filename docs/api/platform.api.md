@@ -4604,6 +4604,7 @@ class ExtensionActionRegistry {
     register(handlers: Readonly<Record<string, ExtensionActionHandler>>): ExtensionActionRegistration;
     registerPackaged(handlers: Readonly<Record<string, ExtensionActionHandler>>): ExtensionActionRegistration;
     has(id: string): boolean;
+    hasOverride(id: string): boolean;
     registeredActionIds(): readonly string[];
     execute(descriptor: ExtensionActionDescriptor, context: ExtensionRuleContext): boolean;
     static ɵfac: i0.ɵɵFactoryDeclaration<ExtensionActionRegistry, never>;

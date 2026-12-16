@@ -211,6 +211,14 @@ export const VIEWER_DOCUMENT_HANDLERS: ReadonlySet<string> = new Set([
  */
 const VIEWER_COLLECTION_HANDLER = 'app.bulkActions.addToCollection';
 
+/**
+ * Entries the viewer answers with a screen over itself, so the file stays on screen under it: the
+ * viewer's own handler runs ahead of a page's packaged one, which would leave the viewer (Browse's
+ * Permissions opens the document page). A customer's handler (`ExtensionActionRegistry.register`)
+ * still runs instead.
+ */
+const VIEWER_OWN_SCREEN_HANDLERS: ReadonlySet<string> = new Set(['app.headerActions.permissions']);
+
 /** The More actions entries' groups, kept apart from the viewer's own `screen`, `file`, `panel`. */
 const MENU_GROUP_PREFIX = 'header.';
 
@@ -782,13 +790,17 @@ export class ViewerHostComponent {
       }
       return;
     }
-    // A registered handler answers first, so a customer's (or the page's own) still wins; else the
-    // viewer's own, which acts on the file on screen whatever page is behind it.
-    if (this.actionRegistry.execute(descriptor, menu.context)) return;
     // Still the session, and the file, the action was asked for: closing the viewer, stepping to
     // another file or leaving the page ends the session or changes the file, while this host stays.
     const sessionId = this.session()?.id;
     const uid = menu.context.document?.uid;
+    // A registered handler answers first, so a customer's (or the page's own) still wins; else the
+    // viewer's own, which acts on the file on screen whatever page is behind it. For the entries
+    // the viewer opens over itself, the page's packaged handler is passed over: Browse's
+    // Permissions opens the document page, which would close the viewer (a customer's still wins).
+    const viewerFirst =
+      VIEWER_OWN_SCREEN_HANDLERS.has(handler) && !this.actionRegistry.hasOverride(handler);
+    if (!viewerFirst && this.actionRegistry.execute(descriptor, menu.context)) return;
     const own = this.documentActions.handler(
       handler,
       () => this.session()?.id === sessionId && this.file()?.uid === uid,

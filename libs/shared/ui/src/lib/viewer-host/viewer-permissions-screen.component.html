@@ -6,7 +6,7 @@
     [backLabel]="'shared-ui.viewer-permissions.back' | translate: { name: data.title }"
     (back)="back()"
   />
-  @if (file()) {
+  @if (canAddPermission()) {
     <button mat-flat-button type="button" (click)="addRequests.set(addRequests() + 1)">
       {{ 'shared-ui.viewer-permissions.add-permission' | translate }}
     </button>

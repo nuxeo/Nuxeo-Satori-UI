@@ -184,7 +184,13 @@ export class ViewerDocumentActions {
     this.dialog
       .open<ViewerPermissionsScreenComponent, ViewerPermissionsScreenData, boolean>(
         ViewerPermissionsScreenComponent,
-        { ...VIEWER_PERMISSIONS_SCREEN_CONFIG, data: { uid: doc.uid, title: doc.title } },
+        {
+          ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
+          // The dialog's accessible name: the screen's heading is not a mat-dialog-title, so it
+          // does not name the dialog by itself.
+          ariaLabel: this.translate.instant('shared-ui.viewer-permissions.title') as string,
+          data: { uid: doc.uid, title: doc.title },
+        },
       )
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -467,7 +473,10 @@ export class ViewerDocumentActions {
         .afterClosed()
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((changed) => {
-          if (changed) this.changes.updated(doc.uid);
+          // `false` is the picker's "nothing changed"; Done says so. Escape or a click outside
+          // closes it with nothing at all, after changes it has already made (it lets them
+          // only once its writes are done), so anything but `false` reads the file again.
+          if (changed !== false) this.changes.updated(doc.uid);
         });
     });
   }

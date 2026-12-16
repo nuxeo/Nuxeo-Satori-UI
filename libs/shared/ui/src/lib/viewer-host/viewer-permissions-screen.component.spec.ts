@@ -44,7 +44,16 @@ class OutletStub {
   }
 }
 
-const FILE = { uid: 'f-1', title: 'Report.pdf', type: 'File' } as NuxeoDocument;
+/** A file the user may manage the permissions of, as `getFullDocument` reads it. */
+const FILE: NuxeoDocument = {
+  uid: 'f-1',
+  title: 'Report.pdf',
+  type: 'File',
+  path: '/default-domain/workspaces/Report.pdf',
+  lastModified: '2026-12-16T00:00:00Z',
+  properties: {},
+  contextParameters: { permissions: ['Read', 'Write', 'WriteSecurity'] },
+};
 
 describe('ViewerPermissionsScreenComponent', () => {
   let fixture: ComponentFixture<ViewerPermissionsScreenComponent>;
@@ -129,6 +138,27 @@ describe('ViewerPermissionsScreenComponent', () => {
     (add as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(panel().addRequest).toBe(1);
+  });
+
+  it('offers no Add permission to a reader, for whom the panel would ignore it', async () => {
+    details.getFullDocument.mockReturnValue(
+      of({ ...FILE, contextParameters: { permissions: ['Read'] } }),
+    );
+    await render();
+    // Load-bearing: the screen is drawn (the panel shows the entries read-only), the button is not.
+    expect(outlet()).not.toBeNull();
+    expect(
+      el().querySelector('.lib-viewer-permissions-screen__bar button[mat-flat-button]'),
+    ).toBeNull();
+  });
+
+  it('offers no Add permission on a version, whose permissions are its live document’s', async () => {
+    details.getFullDocument.mockReturnValue(of({ ...FILE, isVersion: true }));
+    await render();
+    expect(outlet()).not.toBeNull();
+    expect(
+      el().querySelector('.lib-viewer-permissions-screen__bar button[mat-flat-button]'),
+    ).toBeNull();
   });
 
   it('closes with false from Back when nothing changed', async () => {

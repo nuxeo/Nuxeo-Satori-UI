@@ -46,10 +46,12 @@
   padding: 24px 32px;
 }
 
-// The card: lowest surface, 16px radius, 8px 24px 24px of room, scrolling inside itself.
+// The card: lowest surface, 16px radius, 8px 24px 24px of room, scrolling inside itself. It shrinks
+// to the room left under the bar and the intro row (a landscape phone leaves less than 360px), so
+// its own scrolling still reaches its end.
 .lib-viewer-permissions-screen__card {
   flex: 1;
-  min-height: 360px;
+  min-height: 0;
   box-sizing: border-box;
   padding: 8px 24px 24px;
   overflow-y: auto;

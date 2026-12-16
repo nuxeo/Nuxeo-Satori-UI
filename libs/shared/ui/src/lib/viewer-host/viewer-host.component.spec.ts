@@ -52,6 +52,7 @@ import {
   ViewerDocumentActions,
 } from './viewer-document-actions.service';
 import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
+import { ViewerPermissionsScreenComponent } from './viewer-permissions-screen.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
 @Component({ selector: 'lib-viewer-file-stage', standalone: true, template: '' })
@@ -987,9 +988,53 @@ describe('ViewerHostComponent', () => {
       expect(runs[0].context.flags['favorite']).toBe(true);
     });
 
+    describe('Permissions', () => {
+      let opened: unknown[];
+
+      beforeEach(() => {
+        opened = [];
+        vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(((component: unknown) => {
+          opened.push(component);
+          return { afterClosed: () => of(false) };
+        }) as never);
+      });
+
+      it('opens the Permissions screen over the viewer though Browse’s handler is registered', async () => {
+        // Browse registers its packaged handlers while mounted; its Permissions opens the document
+        // page, which would close the viewer.
+        register();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.permissions');
+
+        // Load-bearing: the viewer's screen opens, Browse's handler does not run, no navigation.
+        expect(opened).toEqual([ViewerPermissionsScreenComponent]);
+        expect(runs.map((run) => run.id)).not.toContain('app.headerActions.permissions');
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('runs a customer’s Permissions handler instead of the viewer’s screen', async () => {
+        register();
+        const customer: ExtensionRuleContext[] = [];
+        const override = registry.register({
+          'app.headerActions.permissions': { execute: (context) => customer.push(context) },
+        });
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+
+        await choose('app.headerActions.permissions');
+        override.unregister();
+
+        expect(customer.map((context) => context.document?.uid)).toEqual(['a']);
+        expect(opened).toEqual([]);
+      });
+    });
+
     describe('Add to collection', () => {
       let opened: { component: unknown; data: unknown }[];
-      let closeWith: boolean;
+      let closeWith: boolean | undefined;
 
       beforeEach(() => {
         opened = [];
@@ -1029,6 +1074,17 @@ describe('ViewerHostComponent', () => {
         expect(runs.map((run) => run.id)).not.toContain('app.bulkActions.addToCollection');
         // The picker changed something: the viewer reads b again, so its Collections show it.
         expect(updated).toHaveBeenCalledWith('b');
+      });
+
+      it('reads the file again when the picker is dismissed with Escape after a change', async () => {
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        // Escape or a click outside closes the picker with nothing, after its changes are made.
+        closeWith = undefined;
+        const updated = vi.spyOn(TestBed.inject(DocumentChanges), 'updated');
+
+        await choose('app.headerActions.addToCollection');
+        expect(updated).toHaveBeenCalledWith('a');
       });
 
       it('reads nothing again when the picker closes having changed nothing', async () => {

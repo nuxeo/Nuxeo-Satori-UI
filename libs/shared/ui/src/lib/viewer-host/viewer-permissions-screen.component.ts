@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ViewEncapsulation,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -21,7 +22,11 @@ import {
   type NxsErrorStatus,
 } from '@nuxeo/satori-platform/components';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
-import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  DocumentDetailService,
+  canManageDocumentPermissions,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
 import { BackTitleComponent } from '../back-title/back-title.component';
 import { ExternalSharesComponent } from '../external-shares/external-shares.component';
@@ -109,6 +114,15 @@ export class ViewerPermissionsScreenComponent {
   protected readonly error = signal<NxsErrorStatus | null>(null);
   /** Counts presses of Add permission, which the permissions panel answers by opening its editor. */
   protected readonly addRequests = signal(0);
+  /**
+   * Whether Add permission is offered: the panel's own rule for editing (a version's permissions
+   * are its live document's, and changing them needs the right to), so the button is never one the
+   * panel would ignore.
+   */
+  protected readonly canAddPermission = computed(() => {
+    const file = this.file();
+    return !!file && file.isVersion !== true && canManageDocumentPermissions(file);
+  });
 
   /** Whether a permission or a share changed while the screen was open. */
   private changed = false;

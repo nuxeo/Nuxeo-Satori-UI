@@ -2228,6 +2228,10 @@ return focus to More actions; the viewer is as it was underneath, on the same fi
 (design repo, behaviours.md: "From the preview screen, Back returns to the preview"). Escape in the
 panel's own editor stays with the editor. When a permission or share changed, the viewer reads the
 file again. Start Process and Manage Versions still open the document page, which closes the viewer.
+The viewer runs its own Permissions even while a page's packaged handler is registered (Browse's
+opens the document page): only a customer handler, `ExtensionActionRegistry.register`, replaces it
+there, as `ExtensionActionRegistry.hasOverride(id)` tells. Add permission shows only for a file the
+user may manage the permissions of (`WriteSecurity` or `Everything`) that is not a version.
 
 Three entries are the viewer's own, and never run their handler:
 

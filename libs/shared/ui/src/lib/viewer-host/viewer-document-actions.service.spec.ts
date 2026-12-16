@@ -433,6 +433,8 @@ describe('ViewerDocumentActions', () => {
       const [, config] = openedWith(ViewerPermissionsScreenComponent) ?? [];
       expect(config).toEqual({
         ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
+        // Load-bearing: the dialog is named, as its heading does not name it.
+        ariaLabel: 'Permissions',
         data: { uid: 'a', title: 'a.pdf' },
       });
     });
