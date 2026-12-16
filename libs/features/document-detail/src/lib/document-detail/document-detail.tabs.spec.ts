@@ -387,6 +387,38 @@ describe('DocumentDetailComponent — tab surfaces', () => {
       expect(tabIds()).not.toContain('app.tabs.annotations');
     });
 
+    it('keeps the same tab selected when Annotations comes or goes between documents', async () => {
+      const file = doc({
+        properties: {
+          'file:content': {
+            name: 'a.pdf',
+            digest: 'abc',
+            length: 10,
+            'mime-type': 'application/pdf',
+          },
+        },
+      });
+      await build(file);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      openTab('app.tabs.permissions');
+      expect(component.activeTabId()).toBe('app.tabs.permissions');
+
+      component.doc.set(doc({ uid: 'note-1', type: 'Note', properties: { 'note:note': 'x' } }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(tabIds()).not.toContain('app.tabs.annotations');
+      expect(component.activeTabId()).toBe('app.tabs.permissions');
+
+      component.doc.set(file);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(tabIds()).toContain('app.tabs.annotations');
+      expect(component.activeTabId()).toBe('app.tabs.permissions');
+    });
+
     it('shows Annotations for a document with a main file', async () => {
       await build(
         doc({
