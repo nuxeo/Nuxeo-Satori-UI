@@ -95,8 +95,10 @@ import {
   renderNoteMarkdown,
   isMailSendError,
   mailSendFailureMessage,
+  addClipboardDocs,
   readClipboardDocs,
-  writeClipboardDocs,
+  removeClipboardDoc,
+  watchClipboard,
   renderTrustedHtml,
   toBrowseRouterUrl,
   trustObjectUrl,
@@ -149,6 +151,7 @@ import {
   type VideoSource,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
+  DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import {
   AddToCollectionDialogComponent,
@@ -327,6 +330,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly browseService = inject(BrowseService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly collectionService = inject(CollectionService);
@@ -1084,6 +1088,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    // The viewer, another page or another tab can change the clipboard: Add to clipboard shows,
+    // and writes, what is on it now.
+    this.destroyRef.onDestroy(watchClipboard(() => this.clipboardDocs.set(readClipboardDocs())));
     this.registerToolbarHandlers();
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const uid = params.get('uid');
@@ -1293,8 +1300,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** A similar document: a file in the full-screen viewer, anything else on its page. */
   navigateToDoc(uid: string): void {
-    void this.router.navigateByUrl(`/doc/${uid}`);
+    this.opener.open({ uid });
   }
 
   openAiAssistant(): void {
@@ -3066,22 +3074,35 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   }
 
   toggleClipboard(): void {
-    const current = this.clipboardDocs();
     const d = this.doc();
     if (!d) return;
 
-    if (this.isInClipboard()) {
-      const updated = current.filter((c) => c.uid !== this.docUid);
-      this.clipboardDocs.set(updated);
-      writeClipboardDocs(updated);
-      this.toast.show(this.translate.instant('collections.message.removed-from-clipboard'));
-    } else {
-      const updated = [...current, { uid: d.uid, title: d.title, type: d.type }];
-      this.clipboardDocs.set(updated);
-      writeClipboardDocs(updated);
-      this.toast.show(this.translate.instant('collections.message.added-to-clipboard'));
+    const removing = this.isInClipboard();
+    // Read and written in one step from what is stored now, not from this page's copy: the viewer
+    // over the page may have added a file since, which a write from the copy would drop.
+    const result = removing
+      ? removeClipboardDoc(this.docUid)
+      : addClipboardDocs([{ uid: d.uid, title: d.title, type: d.type }]);
+    // Storage can refuse the write (full, or blocked by privacy settings): the clipboard then stays
+    // as it was, so say so. Nothing was written, so no view is told of a change.
+    if (result === null) {
+      this.toast.error(
+        this.translate.instant(
+          removing
+            ? 'app.message.failed-to-remove-clipboard-items'
+            : 'app.message.failed-to-add-clipboard-items',
+        ),
+      );
+      return;
     }
-    window.dispatchEvent(new Event('clipboard-changed'));
+    this.clipboardDocs.set(readClipboardDocs());
+    this.toast.show(
+      this.translate.instant(
+        removing
+          ? 'collections.message.removed-from-clipboard'
+          : 'collections.message.added-to-clipboard',
+      ),
+    );
   }
 
   exportDocument(): void {

@@ -77,6 +77,13 @@ export interface NxsBreadcrumbsInputs {
    * keeps the name Satori's own catalogue gives it.
    */
   readonly label: InputSignal<string>;
+  /**
+   * The accessible name of the "…" button that holds the folded items, already translated, such
+   * as the viewer's "Show hidden levels". Blank keeps "Show more breadcrumbs". The Material
+   * implementation shows it as the button's tooltip too; Satori's `sat-breadcrumbs` draws that
+   * button with no tooltip, under either name, so its implementation sets the name only.
+   */
+  readonly moreLabel: InputSignal<string>;
 }
 
 /** `nxs.primitives.tag`. Text inputs arrive already translated. */

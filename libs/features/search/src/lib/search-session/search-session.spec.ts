@@ -496,6 +496,44 @@ describe('SearchSession', () => {
       expect(search.mock.calls[1][0]).toEqual(search.mock.calls[0][0]);
       stop();
     });
+
+    // NXSAT-867: a result changed from the full-screen viewer; the list catches up without blanking.
+    it('runs the same request again on refresh, keeping the results shown until it answers', () => {
+      const answer = new Subject<SearchResponse>();
+      search.mockReturnValue(
+        of({ items: [item('a')], aggregations: {}, totalSize: 1, hasNextPage: false }),
+      );
+      const { states, stop } = watch();
+      flush();
+      expect(states.at(-1)?.status).toBe('loaded');
+      search.mockReturnValue(answer.asObservable());
+      const before = states.length;
+
+      session.refresh();
+      flush();
+      expect(search).toHaveBeenCalledTimes(2);
+      expect(search.mock.calls[1][0]).toEqual(search.mock.calls[0][0]);
+      // Load-bearing: no loading state between the two answers.
+      expect(states.slice(before).map((state) => state.status)).toEqual([]);
+
+      answer.next({ items: [], aggregations: {}, totalSize: 0, hasNextPage: false });
+      expect(states.slice(before).map((state) => state.status)).toEqual(['loaded']);
+      expect(shared.items()).toEqual([]);
+      stop();
+    });
+
+    it('shows loading again for the next change of the filters after a refresh', () => {
+      const { states, stop } = watch();
+      flush();
+      session.refresh();
+      flush();
+      const before = states.length;
+      search.mockReturnValue(new Subject<SearchResponse>().asObservable());
+      session.setFilters({ ...NXS_EMPTY_SEARCH_FILTERS, fulltext: 'b' });
+      flush();
+      expect(states.slice(before).map((state) => state.status)).toEqual(['loading']);
+      stop();
+    });
   });
 
   describe('saved searches', () => {

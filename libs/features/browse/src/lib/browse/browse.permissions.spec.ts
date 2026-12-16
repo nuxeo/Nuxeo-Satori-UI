@@ -26,6 +26,7 @@ import {
   NxsShareExternalDialogComponent,
   NxsToastService,
   NxsUpdatePermissionDialogComponent,
+  provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 
 function doc(overrides: Partial<NuxeoDocument> & Pick<NuxeoDocument, 'uid'>): NuxeoDocument {
@@ -132,6 +133,7 @@ describe('BrowseComponent — permissions tab', () => {
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), BrowseComponent],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         { provide: BrowseService, useValue: browse },

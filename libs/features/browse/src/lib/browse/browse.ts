@@ -47,6 +47,7 @@ import {
   type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
   NxsToastService,
+  NxsViewerLauncher,
   nxsDocumentName,
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
@@ -56,6 +57,7 @@ import {
 import {
   Component,
   DestroyRef,
+  ElementRef,
   LOCALE_ID,
   computed,
   effect,
@@ -65,7 +67,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
-import { DatePipe, LocationStrategy, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -125,6 +127,7 @@ import {
   isBrowseRouterUrl,
   nuxeoPathsEqualFlexible,
   normalizeNuxeoPath,
+  DocumentChanges,
   DocumentDetailService,
   DirectoryService,
   DocumentImportService,
@@ -171,6 +174,8 @@ import {
   ConfirmDialogData,
   EditCollectionDialogComponent,
   EditCollectionDialogData,
+  EditMetadataDialogComponent,
+  type EditMetadataDialogData,
   ExportService,
   ShareDialogComponent,
   ShareDialogData,
@@ -178,6 +183,9 @@ import {
   trashSelectedDocumentsConfirmData,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
+  DocumentActionsService,
+  DocumentOpener,
+  viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
 
 import {
@@ -204,10 +212,6 @@ import {
   loadColumnVisibility,
   saveColumnSettings,
 } from '../column-settings-dialog/column-settings-dialog';
-import {
-  EditMetadataDialogComponent,
-  EditMetadataDialogData,
-} from '../edit-metadata-dialog/edit-metadata-dialog';
 import { CreateImportDialogComponent } from '../create-import/create-import-dialog.component';
 import {
   NO_CONTENT_MODEL,
@@ -274,6 +278,29 @@ const SELECT_ALL_PAGES_MAX = 20;
 /** How many requests a bulk delete keeps in flight at once. */
 const BULK_CONCURRENCY = 6;
 
+/** The path of the folder a document at `path` is in; `undefined` without a path or a parent. */
+function parentPathOf(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const trimmed = path.replace(/\/+$/, '');
+  const at = trimmed.lastIndexOf('/');
+  return at > 0 ? trimmed.slice(0, at) : undefined;
+}
+
+/**
+ * A document's favourite, subscription and lock state, as the header's toggles read it from their
+ * `flags`: from the `favorites` and `subscribedNotifications` enrichers and the lock owner.
+ */
+function documentToggleFlags(
+  doc: NuxeoDocument | null,
+): Readonly<Record<'favorite' | 'subscribed' | 'locked', boolean>> {
+  const subscriptions = doc?.contextParameters?.['subscribedNotifications'];
+  return {
+    favorite: doc?.contextParameters?.favorites?.isFavorite === true,
+    subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
+    locked: !!(doc?.lockOwner || doc?.lockCreated),
+  };
+}
+
 @Component({
   selector: 'lib-browse',
   standalone: true,
@@ -337,6 +364,7 @@ export class BrowseComponent {
   private readonly browseContext = inject(BrowseContextService);
   private readonly clipboardTargetService = inject(ClipboardTargetService);
   private readonly detailService = inject(DocumentDetailService);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly directoryService = inject(DirectoryService);
   readonly selectionService = inject(SelectionService);
   private readonly extensions = inject(AppExtensionsService);
@@ -344,7 +372,10 @@ export class BrowseComponent {
   private readonly actionRegistry = inject(ExtensionActionRegistry);
   private readonly componentRegistry = inject(ExtensionComponentRegistry);
   private readonly clipboard = inject(Clipboard);
-  private readonly locationStrategy = inject(LocationStrategy);
+  private readonly fileActions = inject(DocumentActionsService);
+  private readonly viewer = inject(NxsViewerLauncher);
+  private readonly opener = inject(DocumentOpener);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
   private readonly exports = inject(ExportService);
@@ -386,6 +417,13 @@ export class BrowseComponent {
   /** The server-side order, or `null` for the source's own. Kept across folders, like Web UI. */
   readonly listSort = signal<NxsDocumentListSort | null>(null);
   private currentNuxeoPath = '/';
+  /** A document the New / Import dialog just created, to open once its folder lists it. */
+  private createdToOpen: {
+    readonly uid: string;
+    readonly path: string;
+    /** The launcher's openings then: any later opening drops this one. */
+    readonly openings: number;
+  } | null = null;
   /** Skips the initial contentRefreshTick effect run to avoid duplicate folder loads. */
   private lastSeenContentRefreshTick = -1;
   /** Skips the initial clipboardPasteTick effect run. */
@@ -545,11 +583,8 @@ export class BrowseComponent {
     const id = this.singleTargetId();
     const state = this.targetState();
     const doc = state && state.uid === id ? state.doc : null;
-    const subscriptions = doc?.contextParameters?.['subscribedNotifications'];
     return {
-      favorite: doc?.contextParameters?.favorites?.isFavorite === true,
-      subscribed: Array.isArray(subscriptions) && subscriptions.length > 0,
-      locked: !!(doc?.lockOwner || doc?.lockCreated),
+      ...documentToggleFlags(doc),
       // Until the target's state has arrived, which toggle half applies is unknown.
       'busy.target': this.targetLoading() || this.targetBusy() || (!!id && !doc),
     };
@@ -1242,8 +1277,14 @@ export class BrowseComponent {
         execute: (context) =>
           this.withRow(context, (doc) => this.openOnDocumentPage(doc, 'startProcess')),
       },
+      // The toggles read the state they flip from the context they were run with, so a surface
+      // that runs them on a document other than Browse's target (the full-screen viewer) flips
+      // that document's state, not the target's. Browse's own context carries `targetFlags`.
       'app.headerActions.favorite': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetFavorite(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetFavorite(doc, context.flags['favorite'] === true),
+          ),
       },
       'app.headerActions.edit': {
         execute: (context) => this.withRow(context, (doc) => this.editEntry(doc)),
@@ -1252,14 +1293,36 @@ export class BrowseComponent {
         execute: (context) => this.withRow(context, (doc) => this.renameEntry(doc)),
       },
       'app.headerActions.lock': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetLock(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetLock(doc, context.flags['locked'] === true),
+          ),
       },
       'app.headerActions.unlock': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetLock(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetLock(doc, context.flags['locked'] === true),
+          ),
       },
-      'app.headerActions.move': { execute: () => this.copyOrMoveTargets('move') },
-      'app.headerActions.copy': { execute: () => this.copyOrMoveTargets('copy') },
-      'app.headerActions.delete': { execute: () => this.deleteTargets() },
+      // With one document in focus these act on it, as the row menu's do; with none (several
+      // targets) on the targets. Browse's header context has the document exactly when it has one
+      // target, so the two agree there; the viewer's always has the file on screen.
+      'app.headerActions.move': {
+        execute: (context) =>
+          context.document
+            ? this.copyOrMoveEntry('move', context.document)
+            : this.copyOrMoveTargets('move'),
+      },
+      'app.headerActions.copy': {
+        execute: (context) =>
+          context.document
+            ? this.copyOrMoveEntry('copy', context.document)
+            : this.copyOrMoveTargets('copy'),
+      },
+      'app.headerActions.delete': {
+        execute: (context) =>
+          context.document ? this.trashEntry(context.document) : this.deleteTargets(),
+      },
       'app.headerActions.manageVersions': {
         execute: (context) =>
           this.withRow(context, (doc) => this.openOnDocumentPage(doc, 'versions')),
@@ -1273,9 +1336,17 @@ export class BrowseComponent {
       'app.headerActions.publish': {
         execute: (context) => this.withRow(context, (doc) => this.openPublishDialog(doc)),
       },
-      'app.headerActions.export': { execute: () => this.exportTargets() },
+      // The document in focus when there is one: the viewer's is the file on screen, which need not
+      // be Browse's target.
+      'app.headerActions.export': {
+        execute: (context) =>
+          context.document ? this.openExportDialog(context.document) : this.exportTargets(),
+      },
       'app.headerActions.subscribe': {
-        execute: (context) => this.withRow(context, (doc) => this.toggleTargetSubscription(doc)),
+        execute: (context) =>
+          this.withRow(context, (doc) =>
+            this.toggleTargetSubscription(doc, context.flags['subscribed'] === true),
+          ),
       },
     });
     this.destroyRef.onDestroy(() => {
@@ -1348,6 +1419,9 @@ export class BrowseComponent {
         if (payload.nuxeoPath !== this.currentNuxeoPath) return;
         if (payload.pageIndex !== this.pageIndex()) return;
         if ('error' in payload) {
+          // A document just created still opens, on its page, when its folder cannot be read.
+          const created = this.takeCreatedToOpen(payload.nuxeoPath);
+          if (created) this.goToFreshDocument(created.uid, false);
           this.errorStatus.set(payload.error);
           this.error.set(this.translate.instant('browse.message.failed-to-load-folder-contents'));
           this.loading.set(false);
@@ -1399,6 +1473,7 @@ export class BrowseComponent {
         this.totalSize.set(totalSize === entries.length ? totalSize + pendingCount : totalSize);
         this.loading.set(false);
         this.filtering.set(false);
+        this.openCreatedDocument(payload.nuxeoPath);
         this.syncClipboardTarget(folder, payload.nuxeoPath);
         // The panel's document, which is a target rather than the folder when there is one: a
         // reload after copying it would otherwise put the folder's activity under its heading.
@@ -1723,7 +1798,15 @@ export class BrowseComponent {
     const descriptor = this.extensions
       .resolve<ExtensionActionDescriptor>(EXTENSION_SLOTS.rowActions, context)
       .find((candidate) => candidate.id === action.id);
-    if (descriptor) this.actionRegistry.execute(descriptor, context);
+    // Run with the row's own favourite, lock and subscription state: a row entry a manifest points
+    // at a header toggle (`app.headerActions.favorite`) acts on the row, so it must not read the
+    // open folder's `subscribed`, or no `favorite` at all, and always add.
+    if (descriptor) {
+      this.actionRegistry.execute(descriptor, {
+        ...context,
+        flags: { ...context.flags, ...documentToggleFlags(document) },
+      });
+    }
   }
 
   // ── Files dropped on the list ──
@@ -1887,19 +1970,10 @@ export class BrowseComponent {
 
   /** The row's main file, saved by the browser under the file's own name. */
   downloadEntry(doc: NuxeoDocument): void {
-    this.detailService
-      .fetchBlob(doc.uid, { clientReason: 'download' })
+    this.fileActions
+      .download(doc)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (blob) => {
-          const content = doc.properties?.['file:content'] as { name?: string } | null | undefined;
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = content?.name || doc.title || 'download';
-          link.click();
-          URL.revokeObjectURL(url);
-        },
         error: (err: unknown) =>
           this.toast.error(
             this.translate.instant(
@@ -1933,6 +2007,7 @@ export class BrowseComponent {
         this.toast.show(
           this.translate.instant('browse.message.renamed', { name: updated.title ?? doc.title }),
         );
+        this.documentChanges.updated(doc.uid);
         this.browseContext.requestTreeRefresh();
         this.reloadAfterContentChange();
         // The header's full read of the target is cached by uid, which a rename keeps.
@@ -1955,7 +2030,10 @@ export class BrowseComponent {
       ),
       initialPath: here,
       excludePath: this.isFolderish(doc) ? doc.path : undefined,
-      currentParentPath: operation === 'move' ? here : undefined,
+      // The folder the document is in now, from its own path: the viewer passes a document moved
+      // since (read again), which is no longer in the folder Browse shows. Browse's folder only
+      // when the document carries no path.
+      currentParentPath: operation === 'move' ? (parentPathOf(doc.path) ?? here) : undefined,
     };
     this.dialog
       .open<NxsFolderPickerDialogComponent, NxsFolderPickerDialogData, NxsFolderPickerDialogResult>(
@@ -1986,6 +2064,8 @@ export class BrowseComponent {
           if (operation === 'move' && this.selectionService.isSelected(doc.uid)) {
             this.selectionService.toggle(doc.uid);
           }
+          // Moved, it is still the same document, in another folder.
+          if (operation === 'move') this.documentChanges.updated(doc.uid);
           this.browseContext.requestTreeRefresh();
           this.reloadAfterContentChange();
         },
@@ -2034,6 +2114,7 @@ export class BrowseComponent {
       .subscribe({
         next: () => {
           if (this.selectionService.isSelected(doc.uid)) this.selectionService.toggle(doc.uid);
+          this.documentChanges.removed(doc.uid);
           this.toast.show(this.translate.instant('browse.message.moved-to-trash'));
           this.browseContext.requestTreeRefresh();
           this.reloadAfterContentChange();
@@ -2494,13 +2575,12 @@ export class BrowseComponent {
         if (result?.navigateToUrl) {
           if (result.navigateToUrl.startsWith('/doc/')) {
             const uid = result.navigateToUrl.slice('/doc/'.length);
-            void this.router.navigate(['/doc', uid], {
-              queryParams: { fresh: '1' },
-              state: {
-                freshBlobDocument: true,
-                freshNote: result.freshNote === true,
-              },
-            });
+            if (result.freshNote === true) {
+              // A new Note opens its page, where the editor takes focus.
+              this.goToFreshDocument(uid, true);
+            } else {
+              this.openWhenListed(uid, result.path);
+            }
           } else {
             void this.router.navigateByUrl(result.navigateToUrl);
           }
@@ -2512,17 +2592,68 @@ export class BrowseComponent {
           return;
         }
         if (result?.navigateToUid) {
-          void this.router.navigate(['/doc', result.navigateToUid], {
-            queryParams: { fresh: '1' },
-            state: {
-              freshBlobDocument: true,
-              freshNote: result.freshNote === true,
-            },
-          });
+          if (result.freshNote === true) this.goToFreshDocument(result.navigateToUid, true);
+          else this.openWhenListed(result.navigateToUid, result.path);
           return;
         }
         if (result?.refreshed) this.reloadAfterContentChange();
       });
+  }
+
+  /**
+   * A document just created, opened as its row opens once its folder lists it: a file in the
+   * full-screen viewer among the folder's files, anything else on its page. The page used to open
+   * every upload, the files the viewer shows included. One created in another folder (the dialog's
+   * Location) is read and opened on its own: this folder's files are not its neighbours.
+   *
+   * @param destination where the dialog created it; the folder on screen when it does not say
+   */
+  private openWhenListed(uid: string, destination?: string | null): void {
+    if (
+      destination &&
+      trimTrailingSlashes(destination) !== trimTrailingSlashes(this.currentNuxeoPath)
+    ) {
+      this.createdToOpen = null;
+      this.opener.open({ uid });
+      return;
+    }
+    this.createdToOpen = { uid, path: this.currentNuxeoPath, openings: this.viewer.openings };
+    this.reloadAfterContentChange();
+  }
+
+  /**
+   * What the dialog created, while it still waits for this listing: `null` once taken, and when
+   * the viewer opened meanwhile (from the Clipboard, say), even if it has closed again since, so a
+   * slow listing never replaces what the user opened after the upload.
+   */
+  private takeCreatedToOpen(nuxeoPath: string): { readonly uid: string } | null {
+    const created = this.createdToOpen;
+    this.createdToOpen = null;
+    if (!created || created.path !== nuxeoPath) return null;
+    if (created.openings !== this.viewer.openings) return null;
+    return created;
+  }
+
+  /** The listing arrived: open what was just created in it, if nothing else opened meanwhile. */
+  private openCreatedDocument(nuxeoPath: string): void {
+    const created = this.takeCreatedToOpen(nuxeoPath);
+    if (!created) return;
+    const doc = this.filteredEntries().find((entry) => entry.uid === created.uid);
+    if (!doc) {
+      // Not on this page, or filtered out: read and opened on its own.
+      this.opener.open({ uid: created.uid }, { among: this.filteredEntries() });
+      return;
+    }
+    if (viewerShowsFile(doc)) this.openInViewer(doc, this.rowFocusTargets(doc));
+    else this.goToFreshDocument(doc.uid, false);
+  }
+
+  /** The document page of one just created, which waits for its file to be readable. */
+  private goToFreshDocument(uid: string, freshNote: boolean): void {
+    void this.router.navigate(['/doc', uid], {
+      queryParams: { fresh: '1' },
+      state: { freshBlobDocument: true, freshNote },
+    });
   }
 
   /** Reload browse content and nav tree after metadata changes (title rename, etc.). */
@@ -3119,13 +3250,7 @@ export class BrowseComponent {
    * collection in Collections, anything else on its document page — where opening its row leads.
    */
   documentLink(doc: NuxeoDocument): string {
-    const commands = isCollectionDocument(doc)
-      ? ['/collections', doc.uid]
-      : this.isFolderish(doc)
-        ? ['/browse', ...doc.path.split('/').filter(Boolean)]
-        : ['/doc', doc.uid];
-    const internal = this.router.serializeUrl(this.router.createUrlTree(commands));
-    return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
+    return this.fileActions.documentLink(doc);
   }
 
   /** Copy link: the document's address on the clipboard. */
@@ -3136,11 +3261,42 @@ export class BrowseComponent {
   }
 
   /**
-   * Preview. The full-screen viewer arrives with NXSAT-871; until then it opens the document page,
-   * whose View tab is today's viewer.
+   * Preview: the document in the full-screen viewer (NXSAT-871), which steps through the files of
+   * this listing in the order shown, folders and collections left out. Closing it puts focus back
+   * on what opened it (the header's Preview button), else on the row's name, else on the row. A
+   * document the viewer has nothing to show for (a Note, a File with no content) opens on its page,
+   * as a row click does, never on "No preview".
    */
   previewEntry(doc: NuxeoDocument): void {
-    void this.router.navigateByUrl(`/doc/${doc.uid}`);
+    if (!viewerShowsFile(doc)) {
+      void this.router.navigateByUrl(`/doc/${doc.uid}`);
+      return;
+    }
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.openInViewer(doc, [trigger, ...this.rowFocusTargets(doc)]);
+  }
+
+  /**
+   * Opens the full-screen viewer on `doc`, among this listing's files: only those it has something
+   * to show for, so Previous and Next file never stop on a Note or an empty File.
+   */
+  private openInViewer(doc: NuxeoDocument, returnFocus: readonly (HTMLElement | null)[]): void {
+    this.viewer.open({
+      visibleFiles: this.filteredEntries().filter(
+        (entry) => entry.uid === doc.uid || viewerShowsFile(entry),
+      ),
+      file: doc,
+      isFolder: (entry) => isCollectionDocument(entry) || this.isFolderish(entry),
+      sameFile: (a, b) => a.uid === b.uid,
+      returnFocus,
+    });
+  }
+
+  /** The row's name, then the row itself, in the list view; neither in the card view. */
+  private rowFocusTargets(doc: NuxeoDocument): (HTMLElement | null)[] {
+    const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('tr[data-uid]');
+    const row = Array.from(rows).find((each) => each.dataset['uid'] === doc.uid) ?? null;
+    return [row?.querySelector<HTMLElement>('.nxs-document-list__open') ?? null, row];
   }
 
   /**
@@ -3206,6 +3362,7 @@ export class BrowseComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (!result) return;
+        this.documentChanges.updated(doc.uid);
         if (isFolderOpen) {
           this.afterBrowseMetadataEdit(result);
           return;
@@ -3318,12 +3475,16 @@ export class BrowseComponent {
   }
 
   /** Favourite: adds the target to the user's favourites, or takes it out. */
-  toggleTargetFavorite(doc: NuxeoDocument): void {
+  toggleTargetFavorite(
+    doc: NuxeoDocument,
+    favorite = this.targetFlags()['favorite'] === true,
+  ): void {
     if (this.targetBusy()) return;
-    const favorite = this.targetFlags()['favorite'] === true;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     nxsToggleFavorite(this.detailService, doc.uid, favorite)
       .pipe(
+        tap(() => this.documentChanges.updated(doc.uid)),
         tap((nowFavorite) =>
           this.toast.show(
             this.translate.instant(
@@ -3343,7 +3504,10 @@ export class BrowseComponent {
             },
           })),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3353,15 +3517,16 @@ export class BrowseComponent {
   }
 
   /** Lock or Unlock, by the target's state. */
-  toggleTargetLock(doc: NuxeoDocument): void {
+  toggleTargetLock(doc: NuxeoDocument, wasLocked = this.targetFlags()['locked'] === true): void {
     if (this.targetBusy()) return;
-    const wasLocked = this.targetFlags()['locked'] === true;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     (wasLocked
       ? this.detailService.unlockDocument(doc.uid)
       : this.detailService.lockDocument(doc.uid)
     )
       .pipe(
+        tap(() => this.documentChanges.updated(doc.uid)),
         tap(() =>
           this.toast.show(
             this.translate.instant(
@@ -3377,7 +3542,10 @@ export class BrowseComponent {
               : { ...held, lockCreated: new Date().toISOString() },
           ),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3401,15 +3569,19 @@ export class BrowseComponent {
   }
 
   /** Notify Me: subscribes to the target's changes, or stops. */
-  toggleTargetSubscription(doc: NuxeoDocument): void {
+  toggleTargetSubscription(
+    doc: NuxeoDocument,
+    wasSubscribed = this.targetFlags()['subscribed'] === true,
+  ): void {
     if (this.targetBusy()) return;
-    const wasSubscribed = this.targetFlags()['subscribed'] === true;
     this.targetBusy.set(true);
+    this.documentChanges.begin(doc.uid);
     (wasSubscribed
       ? this.detailService.unsubscribe(doc.uid)
       : this.detailService.subscribe(doc.uid)
     )
       .pipe(
+        tap(() => this.documentChanges.updated(doc.uid)),
         tap(() =>
           this.toast.show(
             this.translate.instant(
@@ -3429,7 +3601,10 @@ export class BrowseComponent {
             },
           })),
         ),
-        finalize(() => this.targetBusy.set(false)),
+        finalize(() => {
+          this.targetBusy.set(false);
+          this.documentChanges.end(doc.uid);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -3540,6 +3715,10 @@ export class BrowseComponent {
     );
   }
 
+  /**
+   * Opens a row: a collection in Collections, a folder in Browse, a file in the full-screen viewer
+   * among this listing's files, and a document with nothing to view on its page.
+   */
   onRowClick(doc: NuxeoDocument): void {
     if (isCollectionDocument(doc)) {
       void this.router.navigateByUrl(`/collections/${doc.uid}`);
@@ -3548,7 +3727,11 @@ export class BrowseComponent {
     if (this.isFolderish(doc)) {
       this.browseContext.setFromNuxeoPath(doc.path);
       void this.router.navigateByUrl(`/browse${doc.path}`);
+    } else if (viewerShowsFile(doc)) {
+      // A file opens in the full-screen viewer; focus comes back to its name on close.
+      this.openInViewer(doc, this.rowFocusTargets(doc));
     } else {
+      // Nothing to view (a Note, say): its document page.
       void this.router.navigateByUrl(`/doc/${doc.uid}`);
     }
   }
@@ -3737,4 +3920,9 @@ function nuxeoPathIsSameOrInside(path: string, container: string): boolean {
     outer.length <= inner.length &&
     outer.every((segment, i) => segment === inner[i])
   );
+}
+
+/** A Nuxeo path without the slash a folder's path may end with, for comparing two of them. */
+function trimTrailingSlashes(path: string): string {
+  return path.replace(/\/+$/, '') || '/';
 }

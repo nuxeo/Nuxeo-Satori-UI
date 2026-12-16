@@ -34,7 +34,28 @@ describe('AppThemeService colour scheme', () => {
     service = TestBed.inject(AppThemeService);
   });
 
-  afterEach(() => document.documentElement.style.removeProperty('color-scheme'));
+  /** What the service writes on `<html>` besides the colour scheme: the palette and the theme id. */
+  const pageTheme = (): [string | null, string | null] => [
+    document.documentElement.getAttribute('data-app-theme'),
+    document.documentElement.getAttribute('data-app-theme-id'),
+  ];
+  let found: [string | null, string | null];
+  beforeAll(() => (found = pageTheme()));
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty('color-scheme');
+    // The real service writes the palette on the real `<html>`. Left there, a dark case run
+    // last puts every later spec in the dark palette: the header search ring was then measured
+    // against the light surface in the dark theme's colour and failed at 1.7:1.
+    const [palette, id] = found;
+    const root = document.documentElement;
+    if (palette === null) root.removeAttribute('data-app-theme');
+    else root.setAttribute('data-app-theme', palette);
+    if (id === null) root.removeAttribute('data-app-theme-id');
+    else root.setAttribute('data-app-theme-id', id);
+  });
+
+  afterAll(() => expect(pageTheme()).withContext('the page theme left behind').toEqual(found));
 
   it('follows the system until a choice is made: nothing is set on the page', async () => {
     await flush();

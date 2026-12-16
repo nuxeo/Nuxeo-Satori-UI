@@ -483,9 +483,11 @@
     },
     "message": {
       "ai-insights-unavailable": "AI insights unavailable.",
+      "failed-to-add-clipboard-items": "Failed to add items to clipboard.",
       "failed-to-change-password-please-check-your": "Failed to change password. Please check your current password and try again.",
       "failed-to-copy-clipboard-items": "Failed to copy clipboard items.",
       "failed-to-delete-selected-documents": "Failed to delete selected documents. Please try again.",
+      "clipboard-not-cleared-after-paste": "They are still on the clipboard, which could not be cleared.",
       "failed-to-download-selected-documents-as-zip": "Failed to download selected documents as ZIP.",
       "failed-to-load-expired-documents": "Failed to load expired documents.",
       "failed-to-load-favorite-items": "Failed to load favorite items.",
@@ -494,6 +496,7 @@
       "failed-to-load-recently-viewed-documents": "Failed to load recently viewed documents.",
       "failed-to-load-workspace-folders": "Failed to load workspace folders.",
       "failed-to-move-clipboard-items": "Failed to move clipboard items.",
+      "failed-to-remove-clipboard-items": "Failed to remove items from clipboard.",
       "opening-publish-dialog-for-the-first-selected": "Opening publish dialog for the first selected item.",
       "not-collectable": "None of the selected items can be added to a collection.",
       "select-a-file-first": "Select a file first, then choose Add to collection.",
@@ -2368,6 +2371,16 @@
       "range": "Showing {{ first }}–{{ last }}",
       "range-of": "Showing {{ first }}–{{ last }} of {{ total }}"
     },
+    "viewer-pages": {
+      "label": "Pages",
+      "go-to-page": "Go to page {{ page }}"
+    },
+    "viewer": {
+      "label": "Document preview",
+      "document": "Document",
+      "properties": "Properties",
+      "fullscreen-unavailable": "Full screen is not available here."
+    },
     "permissions-panel": {
       "add": "New",
       "all-permissions": "All permissions",
@@ -2954,10 +2967,20 @@
       "zoom-in": "Zoom in",
       "zoom-out": "Zoom out",
       "rotate-page": "Rotate this page",
+      "rotate-image": "Rotate image",
       "rotate-pages": "Rotate {{ count }} selected pages",
       "rotate-selected-page": "Rotate the selected page",
       "full-screen": "Full screen",
       "exit-full-screen": "Exit full screen"
+    },
+    "viewer-title-bar": {
+      "location": "File location",
+      "show-hidden-levels": "Show hidden levels",
+      "previous-file": "Previous file",
+      "next-file": "Next file",
+      "untitled": "Document preview",
+      "actions": "Viewer actions",
+      "close": "Close preview"
     }
   },
   "search": {
@@ -3458,6 +3481,32 @@
       "saved": "Changes saved",
       "shared-with": "Shared with",
       "you": "You"
+    },
+    "viewer-file-stage": {
+      "download": "Download",
+      "loading": "Loading preview",
+      "no-preview": "No preview for this file type.",
+      "page": "Page {{ page }} of {{ count }}"
+    },
+    "viewer-host": {
+      "full-screen": "Full screen",
+      "exit-full-screen": "Exit full screen",
+      "copy-link": "Copy link",
+      "download": "Download",
+      "print": "Print",
+      "properties": "Properties",
+      "link-copied": "Link copied",
+      "link-copy-failed": "The link could not be copied.",
+      "download-failed": "The file could not be downloaded.",
+      "print-failed": "The file could not be printed.",
+      "action-unavailable": "This action is not available here.",
+      "added-to-clipboard": "Added “{{ name }}” to the clipboard.",
+      "already-on-clipboard": "“{{ name }}” is already on the clipboard.",
+      "not-added-to-clipboard": "“{{ name }}” could not be added to the clipboard.",
+      "undo": "Undo",
+      "undo-add-to-clipboard": "Undo adding “{{ name }}” to the clipboard",
+      "removed-from-clipboard": "Removed “{{ name }}” from the clipboard.",
+      "not-removed-from-clipboard": "“{{ name }}” could not be removed from the clipboard."
     }
   },
   "shell": {

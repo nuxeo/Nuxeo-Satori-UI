@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,6 +28,7 @@ import { SearchComponent, formatResultPath, formatResultSize } from './search';
 import { SearchSession } from '../search-session/search-session';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
+  DocumentChanges,
   DocumentDetailService,
   DirectoryService,
   type SearchResultItem,
@@ -435,6 +437,34 @@ describe('SearchComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  // NXSAT-867: a result renamed, locked or moved to the trash from the full-screen viewer.
+  describe('after a document changed elsewhere', () => {
+    it('runs the search again for any change, a result shown or not', async () => {
+      mockSearchService.search.mockReturnValue(
+        of({ items: [resultItem({ id: 'a' })], aggregations: {} }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const calls = mockSearchService.search.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      const changes = TestBed.inject(DocumentChanges);
+
+      // Renamed into the query, or copied: not among the results yet.
+      changes.updated('elsewhere');
+      await fixture.whenStable();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(calls + 1);
+      changes.created('a-copy');
+      await fixture.whenStable();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(calls + 2);
+
+      changes.removed('a');
+      await fixture.whenStable();
+      expect(mockSearchService.search).toHaveBeenCalledTimes(calls + 3);
+      // Load-bearing: the results stay on screen while the search runs again.
+      expect(component.loading()).toBe(false);
+    });
+  });
+
   describe('thumbnails', () => {
     /**
      * Thumbnails are `nxs-thumbnail`'s: the component fetches, shows and revokes them, so this page
@@ -502,10 +532,58 @@ describe('SearchComponent', () => {
       ] as ReturnType<typeof component.results>);
     });
 
-    it('should navigate to /doc/:uid for regular documents', async () => {
+    it('opens a file in the full-screen viewer among the results, not on its page', () => {
       const navigateSpy = vi.spyOn(component['router'], 'navigateByUrl');
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
       component.openDocument('doc1');
-      expect(navigateSpy).toHaveBeenCalledWith('/doc/doc1');
+      expect(open).toHaveBeenCalledWith(expect.objectContaining({ uid: 'doc1' }), {
+        among: [
+          expect.objectContaining({ uid: 'doc1' }),
+          expect.objectContaining({ uid: 'coll1', type: 'Collection' }),
+          expect.objectContaining({ uid: 'fold1', type: 'Workspace' }),
+        ],
+      });
+      expect(navigateSpy).not.toHaveBeenCalledWith('/doc/doc1');
+    });
+
+    it('steps through the rows in the order the table shows them', () => {
+      vi.spyOn(component, 'results').mockReturnValue([
+        resultItem({ id: 'b', title: 'Beta', path: '/ws/b' }),
+        resultItem({ id: 'a', title: 'Alpha', path: '/ws/a' }),
+      ] as ReturnType<typeof component.results>);
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
+      component.setViewMode('table');
+      component.sortColumn.set('name');
+      component.sortDirection.set('asc');
+
+      component.openDocument('b');
+
+      expect(open.mock.calls[0][1]?.among?.map((entry) => entry.uid)).toEqual(['a', 'b']);
+    });
+
+    it('opens an AI search result among the AI search’s rows', () => {
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
+      component.aiSearchMode.set(true);
+      component.aiSearchExecuted.set(true);
+      component.aiResults.set([
+        resultItem({ id: 'ai1', title: 'First', path: '/ws/ai1' }),
+        resultItem({ id: 'ai2', title: 'Second', path: '/ws/ai2' }),
+      ]);
+
+      component.openDocument('ai2');
+
+      expect(open).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: 'ai2', type: 'File', title: 'Second' }),
+        {
+          among: [expect.objectContaining({ uid: 'ai1' }), expect.objectContaining({ uid: 'ai2' })],
+        },
+      );
     });
 
     it('should navigate to /collections/:uid for Collections', async () => {

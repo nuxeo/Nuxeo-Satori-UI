@@ -206,6 +206,12 @@ export {
 } from './lib/utils/browse-path.utils';
 export { ContentLakeIngestService } from './lib/services/content-lake-ingest.service';
 export {
+  DocumentChanges,
+  type DocumentChange,
+  type DocumentChangeKind,
+} from './lib/services/document-changes.service';
+export {
+  BlobTooLargeError,
   DocumentDetailService,
   type UserGroupSuggestion,
   type NuxeoComment,
@@ -314,8 +320,12 @@ export {
 } from './lib/utils/creatable-subtypes';
 export {
   CLIPBOARD_STORAGE_KEY,
+  addClipboardDocs,
   canPasteClipboard,
+  clipboardAddedMessageKey,
   readClipboardDocs,
+  removeClipboardDoc,
+  watchClipboard,
   writeClipboardDocs,
   type ClipboardDoc,
 } from './lib/utils/clipboard.utils';

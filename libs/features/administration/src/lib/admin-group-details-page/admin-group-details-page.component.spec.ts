@@ -10,12 +10,14 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 
 import { AdminGroupDetailsPageComponent } from './admin-group-details-page.component';
 
 describe('AdminGroupDetailsPageComponent', () => {
   let fixture: ComponentFixture<AdminGroupDetailsPageComponent>;
   const navigate = vi.fn(() => Promise.resolve(true));
+  const opener = { open: vi.fn() };
 
   beforeEach(async () => {
     TestBed.resetTestingModule();
@@ -26,6 +28,7 @@ describe('AdminGroupDetailsPageComponent', () => {
         provideZonelessChangeDetection(),
         provideTranslateService(),
         { provide: Router, useValue: { navigate } },
+        { provide: DocumentOpener, useValue: opener },
         {
           provide: UserService,
           useValue: {
@@ -75,7 +78,9 @@ describe('AdminGroupDetailsPageComponent', () => {
     page.callbacks.deleted();
     expect(navigate).toHaveBeenCalledWith(['/administration/users-groups/user', 'jdoe']);
     expect(navigate).toHaveBeenCalledWith(['/administration/users-groups/group', 'reviewers']);
-    expect(navigate).toHaveBeenCalledWith(['/doc', 'doc-1']);
+    // A document opens as a list opens it: a file in the full-screen viewer, not its page.
+    expect(opener.open).toHaveBeenCalledWith({ uid: 'doc-1' });
+    expect(navigate).not.toHaveBeenCalledWith(['/doc', 'doc-1']);
     expect(navigate).toHaveBeenCalledWith(['/administration/users-groups']);
   });
 });
