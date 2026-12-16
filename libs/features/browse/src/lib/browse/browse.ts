@@ -51,6 +51,7 @@ import {
   nxsDocumentName,
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
+  type NxsHeaderActionState,
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
@@ -254,6 +255,7 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
 
 /** The Permissions tab's place in the tab group: View, Permissions, History, Trash. */
 const PERMISSIONS_TAB_INDEX = 1;
+const HISTORY_TAB_INDEX = 2;
 
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
@@ -602,14 +604,31 @@ export class BrowseComponent {
     flags: this.targetFlags(),
   }));
 
-  /** The `headerActions` slot, resolved for the targets. Empty with no target. */
-  readonly headerActions = computed<readonly ExtensionActionDescriptor[]>(() => {
+  /**
+   * The `headerActions` slot, resolved for the targets, each entry with whether its rule passes.
+   * Empty with no target.
+   */
+  private readonly headerResolved = computed(() => {
     if (!this.hasHeaderTargets()) return [];
-    return this.extensions.resolve<ExtensionActionDescriptor>(
+    return this.extensions.resolveDetailed<ExtensionActionDescriptor>(
       EXTENSION_SLOTS.headerActions,
       this.headerActionContext(),
     );
   });
+
+  /** The entries that apply to the targets: what the row and the More actions menu offer. */
+  readonly headerActions = computed<readonly ExtensionActionDescriptor[]>(() =>
+    this.headerResolved()
+      .filter((entry) => entry.applies)
+      .map((entry) => entry.element),
+  );
+
+  /** The pinned entries the targets do not suit: Copy link with several, Preview of a folder. */
+  private readonly headerDisplaced = computed<readonly ExtensionActionDescriptor[]>(() =>
+    this.headerResolved()
+      .filter((entry) => !entry.applies && entry.element.pinned)
+      .map((entry) => entry.element),
+  );
 
   /** Nuxeo refuses every target as a collection member, so Add to collection has nothing to add. */
   private readonly noCollectableTargets = computed(() => {
@@ -630,25 +649,37 @@ export class BrowseComponent {
   readonly headerEntries = computed<readonly NxsToolbarAction[]>(() => {
     this.currentLang();
     const context = this.headerActionContext();
-    return nxsHeaderActionEntries(this.headerActions(), (action) => {
-      const notCollectable =
-        action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
-      // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
-      const pressed = this.extensions.evaluatePressed(
-        action,
-        context,
-        nxsHeaderActionPressed(action.id, context, this.panelOpen()),
-      );
-      return {
-        label: descriptorLabel(action, (key) => this.translate.instant(key)),
-        disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
-        ...(notCollectable
-          ? { tooltip: this.translate.instant('browse.header-actions.not-collectable') }
-          : {}),
-        ...(pressed === undefined ? {} : { pressed }),
-      };
-    });
+    // A fixed row (NXSAT-906): a pinned entry the targets do not suit moves into the menu, disabled,
+    // and the menu's first entries take its place, so three contextual actions stay visible.
+    return nxsHeaderActionEntries(
+      this.headerActions(),
+      (action) => this.headerState(action, context),
+      { displaced: this.headerDisplaced() },
+    );
   });
+
+  /** What only Browse knows about one entry: its label, whether it can run, and a toggle's state. */
+  private headerState(
+    action: ExtensionActionDescriptor,
+    context: ExtensionRuleContext,
+  ): NxsHeaderActionState {
+    const notCollectable =
+      action.id === 'app.headerActions.addToCollection' && this.noCollectableTargets();
+    // The descriptor's own `pressedRule` outranks Browse's state for a packaged toggle.
+    const pressed = this.extensions.evaluatePressed(
+      action,
+      context,
+      nxsHeaderActionPressed(action.id, context, this.panelOpen()),
+    );
+    return {
+      label: descriptorLabel(action, (key) => this.translate.instant(key)),
+      disabled: notCollectable || !this.extensions.evaluateRule(action.enabledRule, context),
+      ...(notCollectable
+        ? { tooltip: this.translate.instant('browse.header-actions.not-collectable') }
+        : {}),
+      ...(pressed === undefined ? {} : { pressed }),
+    };
+  }
 
   /** The bar's handler, for the action bar rendered by ID, which binds no outputs. */
   readonly headerActionHandler = (entry: NxsToolbarAction): void => this.runHeaderEntry(entry);
@@ -1330,6 +1361,9 @@ export class BrowseComponent {
       'app.headerActions.permissions': {
         execute: (context) => this.withRow(context, (doc) => this.openPermissions(doc)),
       },
+      'app.headerActions.history': {
+        execute: (context) => this.withRow(context, (doc) => this.openHistory(doc)),
+      },
       'app.headerActions.share': {
         execute: (context) => this.withRow(context, (doc) => this.openShareDialog(doc)),
       },
@@ -1456,8 +1490,8 @@ export class BrowseComponent {
         this.currentDoc.set(folder);
         this.openedPath = payload.nuxeoPath;
         if (folderChanged && this.activeTabIndex() === 1) this.loadPermissions();
-        // Permissions on a folder row opens that folder at its Permissions tab.
-        this.showWantedPermissionsTab();
+        // Permissions or History on a folder row opens that folder at that tab.
+        this.showWantedTab();
         this.unopenedPath.set(null);
         this.browseContext.setFromNuxeoPath(folder.path);
         this.entries.set(entries);
@@ -3304,19 +3338,35 @@ export class BrowseComponent {
    * or its versions, which the page's properties panel holds. Browse has none of the three for a
    * document, so the action takes the user there.
    */
-  openOnDocumentPage(doc: NuxeoDocument, open: 'startProcess' | 'permissions' | 'versions'): void {
+  openOnDocumentPage(
+    doc: NuxeoDocument,
+    open: 'startProcess' | 'permissions' | 'versions' | 'history',
+  ): void {
     void this.router.navigate(['/doc', doc.uid], { queryParams: { open } });
   }
 
   /** Permissions: a folder's in Browse's own Permissions tab, a document's on its page. */
   openPermissions(doc: NuxeoDocument): void {
+    this.openFolderTab(doc, 'permissions');
+  }
+
+  /** History: a folder's in Browse's own History tab, a document's on its page. */
+  openHistory(doc: NuxeoDocument): void {
+    this.openFolderTab(doc, 'history');
+  }
+
+  /**
+   * A folder's Permissions or History tab in Browse, opening the folder first when it is not the
+   * one shown; a document has neither tab here, so its page opens at it.
+   */
+  private openFolderTab(doc: NuxeoDocument, tab: 'permissions' | 'history'): void {
     if (!this.isFolderish(doc) || !doc.path) {
-      this.openOnDocumentPage(doc, 'permissions');
+      this.openOnDocumentPage(doc, tab);
       return;
     }
-    this.permissionsTabWanted = true;
+    this.tabWanted = tab === 'permissions' ? PERMISSIONS_TAB_INDEX : HISTORY_TAB_INDEX;
     if (nuxeoPathsEqualFlexible(doc.path, this.currentDoc()?.path ?? '')) {
-      this.showWantedPermissionsTab();
+      this.showWantedTab();
       return;
     }
     this.browseContext.setFromNuxeoPath(doc.path);
@@ -3325,13 +3375,14 @@ export class BrowseComponent {
     void this.router.navigate(['/browse', ...doc.path.split('/').filter(Boolean)]);
   }
 
-  /** Set by Permissions on a folder, and taken up once that folder is open. */
-  private permissionsTabWanted = false;
+  /** The tab Permissions or History asked for on a folder, taken up once that folder is open. */
+  private tabWanted: number | null = null;
 
-  private showWantedPermissionsTab(): void {
-    if (!this.permissionsTabWanted) return;
-    this.permissionsTabWanted = false;
-    this.onTabChange(PERMISSIONS_TAB_INDEX);
+  private showWantedTab(): void {
+    if (this.tabWanted === null) return;
+    const index = this.tabWanted;
+    this.tabWanted = null;
+    this.onTabChange(index);
   }
 
   /** Edit: a collection's own dialog, else the metadata dialog, for a target or the folder open. */

@@ -90,6 +90,22 @@ export interface ExtensionActionDescriptor extends ExtensionElement {
    * shows the new state.
    */
   readonly pressedRule?: ExtensionRule | null;
+  /**
+   * Whether the entry holds one of the header row's slots (NXSAT-906).
+   *
+   * The `headerActions` row keeps a fixed number of contextual entries visible. A pinned entry whose
+   * `rule` refuses is **not hidden**: the host moves it to the top of the More actions menu, drawn
+   * disabled and in its original order, and the first applicable menu entry takes its place in the
+   * row. When the rule passes again the entry goes back to its slot and the entry that replaced it
+   * returns to the menu. An entry that is not pinned is simply hidden when its rule refuses, as
+   * every other action is.
+   *
+   * Read only by a host that asks for a fixed row (`nxsHeaderActionEntries`' `slots`): Browse and
+   * Collections do, and the Trash does not, since Restore replaces Copy link there. Packaged on Copy
+   * link, Add to collection and Preview; a manifest sets it on another entry, or clears it with
+   * `false`.
+   */
+  readonly pinned?: boolean;
 }
 
 /** A column of a document list, addressable so a customer can change the set. */
@@ -312,6 +328,17 @@ export class ExtensionActionRegistry {
   has(id: string): boolean {
     this.revision();
     return this.resolve(id) !== undefined;
+  }
+
+  /**
+   * Whether a customer handler ({@link register}) is registered for `id`, as opposed to only the
+   * packaged one. For a surface that has its own behaviour for an action a packaged page also
+   * handles (the full-screen viewer's Permissions, over Browse's): it runs its own unless a
+   * customer replaced the action. Reactive, as `has`.
+   */
+  hasOverride(id: string): boolean {
+    this.revision();
+    return (this.overrides.get(id)?.length ?? 0) > 0;
   }
 
   /** Every registered id, for the reference doc and for diagnostics. Reactive, as `has`. */

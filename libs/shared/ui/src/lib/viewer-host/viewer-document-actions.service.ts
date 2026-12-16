@@ -52,6 +52,12 @@ import {
 } from '../edit-metadata-dialog/edit-metadata-dialog';
 import { ExportService } from '../export-dialog/export.service';
 import { ShareDialogComponent, type ShareDialogData } from '../share-dialog/share-dialog.component';
+import {
+  VIEWER_PERMISSIONS_SCREEN_CONFIG,
+  ViewerPermissionsScreenComponent,
+  type ViewerPermissionsScreenData,
+  type ViewerScreenKind,
+} from './viewer-permissions-screen.component';
 
 /** The folder a document at `path` is in; `undefined` without a path or a parent. */
 function parentPathOf(path: string | undefined): string | undefined {
@@ -59,6 +65,20 @@ function parentPathOf(path: string | undefined): string | undefined {
   const trimmed = path.replace(/\/+$/, '');
   const at = trimmed.lastIndexOf('/');
   return at > 0 ? trimmed.slice(0, at) : undefined;
+}
+
+/**
+ * The component ID the full-screen viewer opens to put the file on screen in collections: the
+ * application's Add to collection picker, registered in `ExtensionComponentRegistry` (it lives in a
+ * feature library this one cannot import). It is given `MAT_DIALOG_DATA` of
+ * {@link ViewerAddToCollectionData} and closes with `true` when it changed anything. With nothing
+ * registered for it, the viewer does not offer Add to collection.
+ */
+export const VIEWER_ADD_TO_COLLECTION_DIALOG_ID = 'app.components.addToCollectionDialog';
+
+/** What the Add to collection picker is given: the files it puts in collections. */
+export interface ViewerAddToCollectionData {
+  readonly documents: readonly { readonly id: string; readonly title: string }[];
 }
 
 /**
@@ -123,7 +143,10 @@ export class ViewerDocumentActions {
     'app.headerActions.export': (doc) => this.export(doc),
     'app.headerActions.delete': (doc) => this.trash(doc),
     'app.headerActions.manageVersions': (doc) => this.openOnDocumentPage(doc, 'versions'),
-    'app.headerActions.permissions': (doc) => this.openOnDocumentPage(doc, 'permissions'),
+    'app.headerActions.permissions': (doc, _context, onScreen) =>
+      this.openScreen(doc, 'permissions', onScreen),
+    'app.headerActions.history': (doc, _context, onScreen) =>
+      this.openScreen(doc, 'history', onScreen),
     'app.headerActions.share': (doc) => this.share(doc),
     'app.headerActions.publish': (doc, _context, onScreen) => this.publish(doc, onScreen),
     'app.headerActions.subscribe': (doc, context) =>
@@ -155,13 +178,37 @@ export class ViewerDocumentActions {
   }
 
   /**
-   * Start Process, Manage Versions and Permissions: the document page, open at what the action
-   * needs, as Browse's do. The viewer closes when the page changes.
+   * Permissions and History: the file's screen, over the viewer (design repo, behaviours.md: "From
+   * the preview screen, Back returns to the preview"). The viewer stays as it was underneath, on
+   * the same file, page and zoom; a permission or share changed there makes it read the file again.
    */
-  private openOnDocumentPage(
-    doc: NuxeoDocument,
-    open: 'startProcess' | 'permissions' | 'versions',
-  ): void {
+  private openScreen(doc: NuxeoDocument, kind: ViewerScreenKind, onScreen: () => boolean): void {
+    if (!onScreen()) return;
+    const title =
+      kind === 'history' ? 'shared-ui.viewer-history.title' : 'shared-ui.viewer-permissions.title';
+    this.dialog
+      .open<ViewerPermissionsScreenComponent, ViewerPermissionsScreenData, boolean>(
+        ViewerPermissionsScreenComponent,
+        {
+          ...VIEWER_PERMISSIONS_SCREEN_CONFIG,
+          // The dialog's accessible name: the screen's heading is not a mat-dialog-title, so it
+          // does not name the dialog by itself.
+          ariaLabel: this.translate.instant(title) as string,
+          data: { uid: doc.uid, title: doc.title, kind },
+        },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((changed) => {
+        if (changed) this.changes.updated(doc.uid);
+      });
+  }
+
+  /**
+   * Start Process and Manage Versions: the document page, open at what the action needs, as
+   * Browse's do. The viewer closes when the page changes.
+   */
+  private openOnDocumentPage(doc: NuxeoDocument, open: 'startProcess' | 'versions'): void {
     void this.router.navigate(['/doc', doc.uid], { queryParams: { open } });
   }
 
@@ -402,6 +449,41 @@ export class ViewerDocumentActions {
       },
       (message) => this.toast.show(message),
     );
+  }
+
+  /** Whether Add to collection can be offered: the application registered its picker. */
+  canAddToCollection(): boolean {
+    return this.components.has(VIEWER_ADD_TO_COLLECTION_DIALOG_ID);
+  }
+
+  /**
+   * Add to collection for the file on screen, not the page's selection: the application's picker,
+   * given that file. The picker makes each change as it is ticked; when it closes having changed
+   * something, the viewer reads the file again, so its Collections section shows the new ones. A
+   * document Nuxeo refuses as a member (`NotCollectionMember`) is said so, as the selection bar
+   * says it, and no picker opens. `onScreen` refuses a picker that resolves after the user left.
+   */
+  addToCollection(doc: NuxeoDocument, onScreen: () => boolean = () => true): void {
+    if (doc.facets?.includes('NotCollectionMember')) {
+      this.toast.show(this.translate.instant('app.message.not-collectable'));
+      return;
+    }
+    void this.components.resolve(VIEWER_ADD_TO_COLLECTION_DIALOG_ID).then((component) => {
+      if (!component || this.destroyRef.destroyed || !onScreen()) return;
+      this.dialog
+        .open<unknown, ViewerAddToCollectionData, boolean>(component, {
+          width: '480px',
+          data: { documents: [{ id: doc.uid, title: doc.title }] },
+        })
+        .afterClosed()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((changed) => {
+          // `false` is the picker's "nothing changed"; Done says so. Escape or a click outside
+          // closes it with nothing at all, after changes it has already made (it lets them
+          // only once its writes are done), so anything but `false` reads the file again.
+          if (changed !== false) this.changes.updated(doc.uid);
+        });
+    });
   }
 
   /** Share: the document's own address. */

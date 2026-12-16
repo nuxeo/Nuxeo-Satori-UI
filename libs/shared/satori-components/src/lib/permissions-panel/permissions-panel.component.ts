@@ -144,6 +144,12 @@ export class NxsPermissionsPanelComponent {
    */
   readonly permissionsChanged = input<(() => void) | null>(null);
   /**
+   * Called with `true` when a write starts (a save, or blocking or restoring inheritance) and with
+   * `false` once it has finished and any `permissionsChanged` has been called, so a host that can
+   * close the panel waits for it rather than cutting a batch of writes short.
+   */
+  readonly busyChanged = input<((busy: boolean) => void) | null>(null);
+  /**
    * Which permissions the selects offer. `type`, the default: the type's `userVisiblePermissions`,
    * as Web UI offers them, with All permissions available. `all`: that list, then Nuxeo's standard
    * permissions, then every other permission the server reports, with the All permissions checkbox
@@ -409,6 +415,13 @@ export class NxsPermissionsPanelComponent {
         this.handledAddRequest = request;
         untracked(() => this.openAdd());
       }
+    });
+
+    // Tells the host when a write is in flight. An effect runs after the write's own handler, so
+    // `false` arrives after `permissionsChanged`.
+    effect(() => {
+      const busy = this.saving() || this.inheritanceBusy();
+      untracked(() => this.busyChanged()?.(busy));
     });
 
     // A new document is a new panel: nothing staged, shown or half-edited may carry over.

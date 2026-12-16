@@ -559,6 +559,10 @@ const ACTION_BAR_FIELDS: Readonly<
     // draw a divider between entries that read as one. Trimmed, they are the same group.
     normalise: (value) => (typeof value === 'string' ? value.trim() : value),
   },
+  pinned: {
+    accepts: 'true or false',
+    valid: (value) => typeof value === 'boolean',
+  },
   pressedRule: {
     accepts: 'a rule id or an object with a rule "type", or null for a plain button',
     valid: (value) =>
@@ -602,8 +606,11 @@ function withoutInvalidActionFields(record: Record<string, unknown>): {
       }
       continue;
     }
-    // Any string either field refuses is a blank one; "not a string" would read as a contradiction.
-    const found = typeof record[key] === 'string' ? 'a blank string' : describeShape(record[key]);
+    // A string `group` or `pressedRule` is refused only when it is blank, and "not a string" would
+    // read as a contradiction. `pinned` refuses any string, so only a blank one is called blank.
+    const value = record[key];
+    const found =
+      typeof value === 'string' && value.trim() === '' ? 'a blank string' : describeShape(value);
     problems.push(`"${key}" must be ${field.accepts}, not ${found}, so "${key}" is ignored`);
     delete kept[key];
   }

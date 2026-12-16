@@ -620,6 +620,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Copy link',
     icon: 'url',
     order: 10,
+    pinned: true,
     rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
@@ -632,6 +633,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Add to collection',
     icon: 'bookmark',
     order: 20,
+    pinned: true,
     rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
     action: 'app.bulkActions.addToCollection',
   },
@@ -641,8 +643,11 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Preview',
     icon: 'view',
     order: 30,
-    // A collection opens in Collections; there is no document to view.
+    pinned: true,
+    // A collection opens in Collections; there is no document to view. One target only: with several
+    // the eye moves into the More actions menu, disabled (NXSAT-906).
     rule: every(
+      'app.rules.hasSingleSelection',
       'app.rules.isNotTrashed',
       not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
       NOT_COLLECTION,
@@ -850,6 +855,19 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     rule: every('app.rules.isNotTrashed', NOT_COLLECTION),
   },
   {
+    // After Permissions, as the design repo's behaviours.md places it ("Permissions and History
+    // for files and folders"): a folder's History tab in Browse, a file's on its page, and in the
+    // full-screen viewer a History screen over the file.
+    id: 'app.headerActions.history',
+    labelKey: 'action.header-actions-history',
+    label: 'History',
+    icon: 'restore',
+    order: 435,
+    overflow: true,
+    // As Permissions: a collection's History is a Collections screen, and the Trash has none.
+    rule: every('app.rules.isNotTrashed', NOT_COLLECTION),
+  },
+  {
     id: 'app.headerActions.share',
     labelKey: 'action.header-actions-share',
     label: 'Share',
@@ -918,6 +936,7 @@ export const PACKAGED_HEADER_ACTION_GROUPS: Readonly<Record<string, string>> = {
   'app.headerActions.information': 'manage',
   'app.headerActions.manageVersions': 'manage',
   'app.headerActions.permissions': 'manage',
+  'app.headerActions.history': 'manage',
   'app.headerActions.share': 'manage',
   'app.headerActions.publish': 'manage',
   'app.headerActions.export': 'organise',
