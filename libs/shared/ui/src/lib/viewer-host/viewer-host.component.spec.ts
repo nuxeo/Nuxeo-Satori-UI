@@ -1,6 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import {
   Component,
+  Injector,
   input,
   output,
   provideZonelessChangeDetection,
@@ -209,6 +210,31 @@ describe('ViewerHostComponent', () => {
       expect(viewers.getState()).not.toBe(MatDialogState.OPEN);
       expect(apps.getState()).toBe(MatDialogState.OPEN);
       apps.close();
+    });
+
+    it('close a dialog opened from inside one, as Permissions opens New or Delete', async () => {
+      await open([file('a')]);
+      const outer = openFromViewer();
+      // What the screen's own content injects to open its dialogs.
+      const nested = outer.componentRef?.injector.get(MatDialog);
+      expect(nested).toBe(fixture.debugElement.injector.get(MatDialog));
+      const inner = nested?.open(StubCollectionPickerComponent);
+
+      launcher.close();
+      await settle();
+      // Load-bearing: through the app's MatDialog it would stay over the next page.
+      expect(inner?.getState()).not.toBe(MatDialogState.OPEN);
+      expect(outer.getState()).not.toBe(MatDialogState.OPEN);
+    });
+
+    it('keep an injector the caller names', async () => {
+      await open([file('a')]);
+      const injector = Injector.create({ providers: [], parent: TestBed.inject(Injector) });
+      const ref = fixture.debugElement.injector
+        .get(MatDialog)
+        .open(StubCollectionPickerComponent, { injector });
+      expect(ref.componentRef?.injector.get(MatDialog)).toBe(TestBed.inject(MatDialog));
+      ref.close();
     });
 
     it('close when the viewer itself goes away', async () => {
