@@ -1,0 +1,85 @@
+// Global, scoped by class: pdf.js creates the canvas and the text's elements (see the component).
+
+.lib-viewer-pdf-canvas {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+// Drawn at device resolution, shown at this element's CSS size.
+.lib-viewer-pdf-canvas__sheet {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+// The page's text, laid out by pdf.js's TextLayer: transparent over the canvas, selectable, read by
+// screen readers. Only the rules pdf.js's own viewer (`web/pdf_viewer.css`, `.textLayer`) needs for
+// that layout; no highlighting, no annotations. pdf.js sizes this box from `--total-scale-factor`
+// (set by the stage) and turns it with `data-main-rotation`, about its top-left corner.
+.lib-viewer-pdf-canvas__text {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  direction: ltr;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+
+  :is(span, br) {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0 0;
+    user-select: text;
+  }
+
+  > :not(.markedContent),
+  .markedContent span:not(.markedContent) {
+    --font-height: 0;
+    --scale-x: 1;
+    --rotate: 0deg;
+
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+
+  .markedContent {
+    display: contents;
+  }
+
+  ::selection {
+    color: transparent;
+    background: color-mix(in srgb, var(--mat-sys-primary) 25%, transparent);
+  }
+
+  br::selection {
+    background: transparent;
+  }
+
+  &[data-main-rotation='90'] {
+    transform: rotate(90deg) translateY(-100%);
+  }
+
+  &[data-main-rotation='180'] {
+    transform: rotate(180deg) translate(-100%, -100%);
+  }
+
+  &[data-main-rotation='270'] {
+    transform: rotate(270deg) translateX(-100%);
+  }
+}

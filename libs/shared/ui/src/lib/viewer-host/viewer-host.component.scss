@@ -1,0 +1,20 @@
+// The host draws nothing of its own: the viewer is a fixed screen over the page.
+:host {
+  display: contents;
+}
+
+// While the file is read in full: the stage's own loading box, so nothing moves when it arrives.
+// The viewer's 64px title bar and the file column's 24px padding above and below.
+.lib-viewer-host__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: calc(100dvh - 64px - 48px);
+}
+
+// The panel's body as the document page's details panel pads it (`nxs-details-panel__body`), so
+// its rows do not touch the panel's edge.
+.lib-viewer-host__properties {
+  display: block;
+  padding: 16px;
+}

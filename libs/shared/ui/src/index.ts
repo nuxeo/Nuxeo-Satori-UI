@@ -22,6 +22,19 @@ export {
   type VideoInfo,
 } from './lib/document-viewer/document-viewer.component';
 export {
+  ViewerFileStageComponent,
+  type ViewerFileLayout,
+} from './lib/viewer-file-stage/viewer-file-stage.component';
+export { ViewerPageThumbnailComponent } from './lib/viewer-file-stage/viewer-page-thumbnail.component';
+export { VIEWER_PDF_ASSETS_URL, type ViewerFilePdf } from './lib/viewer-file-stage/viewer-pdf';
+export { ViewerHostComponent } from './lib/viewer-host/viewer-host.component';
+export { viewerShowsFile } from './lib/viewer-host/viewer-document';
+export {
+  DocumentOpener,
+  type DocumentOpenOptions,
+  type OpenableDocument,
+} from './lib/viewer-host/document-opener.service';
+export {
   ExportDialogComponent,
   type ExportDialogData,
   type ExportDialogResult,
@@ -49,6 +62,10 @@ export {
   EditCollectionDialogComponent,
   type EditCollectionDialogData,
 } from './lib/edit-collection-dialog/edit-collection-dialog';
+export {
+  EditMetadataDialogComponent,
+  type EditMetadataDialogData,
+} from './lib/edit-metadata-dialog/edit-metadata-dialog';
 export {
   trashDocumentConfirmData,
   trashSelectedDocumentsConfirmData,
@@ -119,4 +136,5 @@ export { SelectionClearComponent } from './lib/selection-clear/selection-clear.c
 export {
   ExternalSharesComponent,
   type ExternalShare,
+  type ExternalSharesHeadingLevel,
 } from './lib/external-shares/external-shares.component';

@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-223 exported symbol(s).
+251 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -231,6 +231,9 @@ const NXS_TASK_DETAIL_ID = "nxs.components.taskDetail";
 const NXS_TOAST_DURATION = 4000;
 const NXS_TRASH_LIST_ID = "nxs.components.trashList";
 const NXS_UNDO_TOAST_DURATION = 8000;
+const NXS_VIEWER_NOTE_ACTION_MS = 8000;
+const NXS_VIEWER_NOTE_MS = 3200;
+const NXS_VIEWER_READING_LINE = 0.35;
 const NXS_VIEWER_ZOOM_DEFAULT = 100;
 const NXS_VIEWER_ZOOM_MAX: number;
 const NXS_VIEWER_ZOOM_MIN: number;
@@ -724,7 +727,9 @@ interface NxsBreadcrumbItem {
 class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     readonly items: import("@angular/core").InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly moreLabel: import("@angular/core").InputSignal<string>;
     protected readonly name: import("@angular/core").Signal<string>;
+    protected readonly ownMoreLabel: import("@angular/core").Signal<string>;
     protected readonly hiddenItems: import("@angular/core").Signal<NxsBreadcrumbItem[]>;
     protected readonly entries: import("@angular/core").Signal<readonly TrailEntry[]>;
     constructor();
@@ -741,12 +746,18 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     "required": false;
     "isSignal": true;
     };
+    "moreLabel": {
+    "alias": "moreLabel";
+    "required": false;
+    "isSignal": true;
+    };
     }, {}, never, never, true, never>;
     }
 }
 interface NxsBreadcrumbsInputs {
     readonly items: InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: InputSignal<string>;
+    readonly moreLabel: InputSignal<string>;
     }
 }
 class NxsCardComponent implements NxsCardInputs {
@@ -3918,6 +3929,119 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     }, never, never, true, never>;
     }
 }
+class NxsViewerComponent {
+    readonly count: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly index: import("@angular/core").ModelSignal<number>;
+    readonly paged: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly zoomable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly editing: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly propertiesOpen: import("@angular/core").ModelSignal<boolean>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly sessionId: import("@angular/core").InputSignal<string | number | null>;
+    readonly fileKey: import("@angular/core").InputSignal<string | number | null>;
+    readonly closed: import("@angular/core").OutputEmitterRef<string | number | null>;
+    protected readonly titleBar: import("@angular/core").Signal<NxsViewerTitleBarDirective | undefined>;
+    protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
+    protected readonly properties: import("@angular/core").Signal<NxsViewerPropertiesDirective | undefined>;
+    protected readonly pageThumbnail: import("@angular/core").Signal<NxsViewerPageThumbnailDirective | undefined>;
+    protected readonly page: import("@angular/core").WritableSignal<number>;
+    protected readonly zoom: import("@angular/core").WritableSignal<number>;
+    protected readonly rotations: import("@angular/core").WritableSignal<NxsViewerRotations>;
+    protected readonly selectedPages: import("@angular/core").WritableSignal<readonly number[]>;
+    protected readonly thumbnailsOpen: import("@angular/core").WritableSignal<boolean>;
+    protected readonly fullscreen: import("@angular/core").WritableSignal<boolean>;
+    protected readonly noteText: import("@angular/core").WritableSignal<string>;
+    protected readonly noteSeq: import("@angular/core").WritableSignal<number>;
+    protected readonly noteAction: import("@angular/core").WritableSignal<NxsViewerNoteAction | null>;
+    protected readonly canvasCovered: import("@angular/core").WritableSignal<boolean>;
+    protected readonly pagesCovered: import("@angular/core").WritableSignal<boolean>;
+    protected readonly pages: import("@angular/core").Signal<number>;
+    protected readonly showThumbnails: import("@angular/core").Signal<boolean>;
+    protected readonly showControls: import("@angular/core").Signal<boolean>;
+    protected readonly stageBlockEnd: import("@angular/core").Signal<"112px" | "24px">;
+    protected readonly showProperties: import("@angular/core").Signal<boolean>;
+    protected readonly screenLabel: import("@angular/core").Signal<string>;
+    protected readonly titleBarContext: import("@angular/core").Signal<NxsViewerTitleBarContext>;
+    protected readonly stageContext: import("@angular/core").Signal<NxsViewerStageContext>;
+    protected readonly propertiesContext: import("@angular/core").Signal<NxsViewerPropertiesContext>;
+    constructor();
+    goToPage(page: number): void;
+    note(text: string, action?: NxsViewerNoteAction): void;
+    protected holdNote(by: 'focus' | 'pointer'): void;
+    protected releaseNote(by: 'focus' | 'pointer'): void;
+    protected runNoteAction(action: NxsViewerNoteAction): void;
+    close(): void;
+    protected measureCover(): void;
+    protected setZoom(zoom: number): void;
+    protected rotatePages(pages: readonly number[]): void;
+    protected toggleThumbnails(): void;
+    protected toggleFullscreen(): void;
+    protected syncFullscreen(): void;
+    protected onKeydown(event: KeyboardEvent): void;
+    protected onDocumentKeydown(event: KeyboardEvent): void;
+    protected onStageScroll(): void;
+    protected trackPage(): void;
+    protected recordFocus(event: FocusEvent): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerComponent, "nxs-viewer", never, {
+    "count": {
+    "alias": "count";
+    "required": false;
+    "isSignal": true;
+    };
+    "index": {
+    "alias": "index";
+    "required": false;
+    "isSignal": true;
+    };
+    "paged": {
+    "alias": "paged";
+    "required": false;
+    "isSignal": true;
+    };
+    "zoomable": {
+    "alias": "zoomable";
+    "required": false;
+    "isSignal": true;
+    };
+    "pageCount": {
+    "alias": "pageCount";
+    "required": false;
+    "isSignal": true;
+    };
+    "editing": {
+    "alias": "editing";
+    "required": false;
+    "isSignal": true;
+    };
+    "propertiesOpen": {
+    "alias": "propertiesOpen";
+    "required": false;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    "sessionId": {
+    "alias": "sessionId";
+    "required": false;
+    "isSignal": true;
+    };
+    "fileKey": {
+    "alias": "fileKey";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "index": "indexChange";
+    "propertiesOpen": "propertiesOpenChange";
+    "closed": "closed";
+    }, ["titleBar", "stage", "properties", "pageThumbnail"], never, true, never>;
+    }
+}
 class NxsViewerControlsComponent {
     readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
@@ -3937,7 +4061,7 @@ class NxsViewerControlsComponent {
     protected readonly currentZoom: import("@angular/core").Signal<number>;
     protected readonly available: import("@angular/core").Signal<NxsViewerControlsAvailability>;
     protected readonly rotateTargets: import("@angular/core").Signal<readonly number[]>;
-    protected readonly rotateKind: import("@angular/core").Signal<"pages" | "selected-page" | "this-page">;
+    protected readonly rotateKind: import("@angular/core").Signal<"image" | "pages" | "selected-page" | "this-page">;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     protected readonly zoomText: import("@angular/core").Signal<string>;
     previousPage(): void;
@@ -3949,6 +4073,7 @@ class NxsViewerControlsComponent {
     protected commitZoom(field: HTMLInputElement): void;
     protected resetPage(field: HTMLInputElement): void;
     protected resetZoom(field: HTMLInputElement): void;
+    protected keepRingInView(event: FocusEvent): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerControlsComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerControlsComponent, "nxs-viewer-controls", never, {
     "page": {
@@ -4000,8 +4125,234 @@ class NxsViewerControlsComponent {
     }, never, never, true, never>;
     }
 }
+interface NxsViewerFileList<T> {
+    readonly files: readonly T[];
+    readonly index: number;
+    }
+}
+class NxsViewerLauncher {
+    readonly session: import("@angular/core").Signal<NxsViewerSession<unknown> | null>;
+    readonly isOpen: import("@angular/core").Signal<boolean>;
+    get openings(): number;
+    open<T>(request: NxsViewerOpenRequest<T>): NxsViewerSession<T>;
+    close(sessionId?: number | string | null): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerLauncher, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
+interface NxsViewerNoteAction {
+    readonly label: string;
+    readonly accessibleName?: string;
+    readonly run: () => void;
+    }
+}
+interface NxsViewerOpenRequest<T> {
+    readonly visibleFiles: readonly T[];
+    readonly file: T;
+    readonly isFolder?: (file: T) => boolean;
+    readonly sameFile?: (a: T, b: T) => boolean;
+    readonly returnFocus?: readonly (HTMLElement | null | undefined)[];
+    }
+}
+interface NxsViewerPageThumbnailContext {
+    readonly $implicit: number;
+    readonly page: number;
+    }
+}
+class NxsViewerPageThumbnailDirective {
+    readonly template: TemplateRef<NxsViewerPageThumbnailContext>;
+    static ngTemplateContextGuard(_directive: NxsViewerPageThumbnailDirective, _context: unknown): _context is NxsViewerPageThumbnailContext;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerPageThumbnailDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsViewerPageThumbnailDirective, "ng-template[nxsViewerPageThumbnail]", never, {}, {}, never, never, true, never>;
+    }
+}
+class NxsViewerPagesComponent {
+    readonly pageCount: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    readonly selectedPages: import("@angular/core").InputSignal<readonly number[]>;
+    readonly rotations: import("@angular/core").InputSignal<ReadonlyMap<number, number>>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly selectionChange: import("@angular/core").OutputEmitterRef<readonly number[]>;
+    readonly pageChange: import("@angular/core").OutputEmitterRef<number>;
+    protected readonly thumbnail: import("@angular/core").Signal<NxsViewerPageThumbnailDirective | undefined>;
+    protected readonly pages: import("@angular/core").Signal<number[]>;
+    protected readonly selected: import("@angular/core").Signal<Set<number>>;
+    protected readonly ownLabel: import("@angular/core").Signal<string>;
+    protected rotationOf(page: number): number;
+    protected choose(page: number, event: MouseEvent): void;
+    protected toggleFromKeyboard(page: number, event: KeyboardEvent): void;
+    select(page: number, mode?: NxsViewerSelectionMode): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerPagesComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerPagesComponent, "nxs-viewer-pages", never, {
+    "pageCount": {
+    "alias": "pageCount";
+    "required": false;
+    "isSignal": true;
+    };
+    "page": {
+    "alias": "page";
+    "required": false;
+    "isSignal": true;
+    };
+    "selectedPages": {
+    "alias": "selectedPages";
+    "required": false;
+    "isSignal": true;
+    };
+    "rotations": {
+    "alias": "rotations";
+    "required": false;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "selectionChange": "selectionChange";
+    "pageChange": "pageChange";
+    }, ["thumbnail"], never, true, never>;
+    }
+}
+interface NxsViewerPropertiesContext {
+    readonly $implicit: number;
+    readonly index: number;
+    }
+}
+class NxsViewerPropertiesDirective {
+    readonly template: TemplateRef<NxsViewerPropertiesContext>;
+    static ngTemplateContextGuard(_directive: NxsViewerPropertiesDirective, _context: unknown): _context is NxsViewerPropertiesContext;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerPropertiesDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsViewerPropertiesDirective, "ng-template[nxsViewerProperties]", never, {}, {}, never, never, true, never>;
+    }
+}
 type NxsViewerRotation = 0 | 90 | 180 | 270;
 type NxsViewerRotations = ReadonlyMap<number, NxsViewerRotation>;
+type NxsViewerSelectionMode = 'range' | 'single' | 'toggle';
+interface NxsViewerSession<T> {
+    readonly id: number;
+    readonly files: readonly T[];
+    readonly index: number;
+    }
+}
+interface NxsViewerStage {
+    readonly index: number;
+    readonly page: number;
+    readonly zoom: number;
+    readonly rotations: NxsViewerRotations;
+    }
+}
+interface NxsViewerStageContext {
+    readonly $implicit: NxsViewerStage;
+    }
+}
+class NxsViewerStageDirective {
+    readonly template: TemplateRef<NxsViewerStageContext>;
+    static ngTemplateContextGuard(_directive: NxsViewerStageDirective, _context: unknown): _context is NxsViewerStageContext;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerStageDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsViewerStageDirective, "ng-template[nxsViewerStage]", never, {}, {}, never, never, true, never>;
+    }
+}
+interface NxsViewerTitleBar {
+    readonly index: number;
+    readonly count: number;
+    readonly canPrevious: boolean;
+    readonly canNext: boolean;
+    readonly propertiesOpen: boolean;
+    readonly fullscreen: boolean;
+    readonly previous: () => void;
+    readonly next: () => void;
+    readonly toggleProperties: () => void;
+    readonly toggleFullscreen: () => void;
+    readonly close: () => void;
+    readonly note: (text: string, action?: NxsViewerNoteAction) => void;
+    }
+}
+class NxsViewerTitleBarComponent {
+    readonly location: import("@angular/core").InputSignal<readonly string[]>;
+    readonly name: import("@angular/core").InputSignal<string>;
+    readonly docType: import("@angular/core").InputSignal<string>;
+    readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly canNext: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly actions: import("@angular/core").InputSignal<readonly NxsToolbarAction[]>;
+    readonly overflowWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly previousFile: import("@angular/core").OutputEmitterRef<void>;
+    readonly nextFile: import("@angular/core").OutputEmitterRef<void>;
+    readonly selected: import("@angular/core").OutputEmitterRef<NxsToolbarAction>;
+    readonly closePreview: import("@angular/core").OutputEmitterRef<void>;
+    protected readonly narrow: import("@angular/core").WritableSignal<boolean>;
+    protected readonly compact: import("@angular/core").WritableSignal<boolean>;
+    protected readonly crumbs: import("@angular/core").Signal<readonly NxsBreadcrumbItem[]>;
+    protected readonly ownName: import("@angular/core").Signal<string>;
+    protected readonly ownLabel: import("@angular/core").Signal<string>;
+    protected readonly shownActions: import("@angular/core").Signal<readonly NxsToolbarAction[]>;
+    protected select(shown: NxsToolbarAction): void;
+    constructor();
+    protected goPrevious(): void;
+    protected goNext(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerTitleBarComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsViewerTitleBarComponent, "nxs-viewer-title-bar", never, {
+    "location": {
+    "alias": "location";
+    "required": false;
+    "isSignal": true;
+    };
+    "name": {
+    "alias": "name";
+    "required": false;
+    "isSignal": true;
+    };
+    "docType": {
+    "alias": "docType";
+    "required": false;
+    "isSignal": true;
+    };
+    "canPrevious": {
+    "alias": "canPrevious";
+    "required": false;
+    "isSignal": true;
+    };
+    "canNext": {
+    "alias": "canNext";
+    "required": false;
+    "isSignal": true;
+    };
+    "actions": {
+    "alias": "actions";
+    "required": false;
+    "isSignal": true;
+    };
+    "overflowWhenNarrow": {
+    "alias": "overflowWhenNarrow";
+    "required": false;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "previousFile": "previousFile";
+    "nextFile": "nextFile";
+    "selected": "selected";
+    "closePreview": "closePreview";
+    }, never, never, true, never>;
+    }
+}
+interface NxsViewerTitleBarContext {
+    readonly $implicit: NxsViewerTitleBar;
+    }
+}
+class NxsViewerTitleBarDirective {
+    readonly template: TemplateRef<NxsViewerTitleBarContext>;
+    static ngTemplateContextGuard(_directive: NxsViewerTitleBarDirective, _context: unknown): _context is NxsViewerTitleBarContext;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerTitleBarDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsViewerTitleBarDirective, "ng-template[nxsViewerTitleBar]", never, {}, {}, never, never, true, never>;
+    }
+}
 type NxsVocabularyLabel = (directory: string, id: string) => string;
 class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, DoCheck {
     readonly directory: import("@angular/core").InputSignal<string>;
@@ -4125,6 +4476,14 @@ function nxsTermOptions(aggregation: AggregateResult | undefined, selected: read
 function nxsToggleFavorite(documents: Pick<DocumentDetailService, 'addToFavorites' | 'removeFromFavorites'>, documentId: string, favorite: boolean): Observable<boolean>;
 function nxsToolbarActionTargetLabel(label: string, targetName: string | null | undefined, translate: NxsTranslateFn): string;
 function nxsVersionLabel(doc: NuxeoDocument): string;
+function nxsViewerFileList<T>(visibleFiles: readonly T[], opened: T, options?: {
+    readonly isFolder?: (file: T) => boolean;
+    readonly sameFile?: (a: T, b: T) => boolean;
+    }): NxsViewerFileList<T>;
+}
+function nxsViewerPageAtReadingLine(pageTops: readonly number[], areaTop: number, areaHeight: number): number;
+function nxsViewerSelectPages(selected: Iterable<number>, clicked: number, currentPage: number, pageCount: number, mode: NxsViewerSelectionMode): readonly number[];
+function nxsViewerSelectionForPage(selected: Iterable<number>, currentPage: number, pageCount: number): readonly number[];
 function nxsViewerZoomIn(zoom: number): number;
 function nxsViewerZoomOut(zoom: number): number;
 function nxsVisibleText(text: string | null | undefined): string;
@@ -4132,6 +4491,8 @@ function provideNxsComponents(): EnvironmentProviders;
 function provideNxsTagWrites(): Provider;
 function provideNxsThumbnailCache(): Provider;
 function provideNxsToast(): Provider;
+function provideNxsViewerFullscreenOverlays(): Provider;
+function provideNxsViewerLauncher(): Provider;
 ```
 
 ## @nuxeo/satori-platform/components-satori
@@ -4505,7 +4866,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-331 exported symbol(s).
+339 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -4652,6 +5013,11 @@ const BLOB_HOLDING_DOC_TYPES: ReadonlySet<string>;
 const BLOB_NOT_ATTACHED_ERROR = "File was not attached to the document";
 const BROWSE_TYPE_OPTION_LIMIT = 500;
 type BlobClientReason = 'download' | 'view';
+class BlobTooLargeError extends Error {
+    readonly maxBytes: number;
+    constructor(maxBytes: number);
+    }
+}
 class BrowseContextService {
     readonly contextPath: import("@angular/core").WritableSignal<string>;
     readonly treeRefreshTick: import("@angular/core").WritableSignal<number>;
@@ -4753,6 +5119,7 @@ class CollectionService {
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest, options?: {
     readonly withLocation?: boolean;
     }): Observable<NuxeoDocumentList>;
+    getMemberWithLocation(uid: string): Observable<NuxeoDocument>;
     updateProperties(uid: string, properties: Record<string, unknown>): Observable<NuxeoDocument>;
     getSummaries(pageSize?: number): Observable<CollectionSummary[]>;
     findFiles(query: string, exclude?: ReadonlySet<string>, pageSize?: number): Observable<NuxeoDocument[]>;
@@ -4915,12 +5282,34 @@ class DocTypeLabelPipe implements PipeTransform {
     static ɵpipe: i0.ɵɵPipeDeclaration<DocTypeLabelPipe, "docTypeLabel", true>;
     }
 }
+interface DocumentChange {
+    readonly uid: string;
+    readonly kind: DocumentChangeKind;
+    }
+}
+type DocumentChangeKind = 'created' | 'removed' | 'updated';
+class DocumentChanges {
+    readonly inFlight: Signal<ReadonlySet<string>>;
+    readonly changes: Observable<DocumentChange>;
+    updated(uid: string): void;
+    created(uid: string): void;
+    removed(uid: string): void;
+    begin(uid: string): void;
+    end(uid: string): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentChanges, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
+    }
+}
 class DocumentDetailService {
-    getFullDocument(uid: string): Observable<NuxeoDocument>;
+    getFullDocument(uid: string, options?: {
+    breadcrumb?: boolean;
+    }): Observable<NuxeoDocument>;
     getDocumentPermissions(uid: string): Observable<NuxeoDocument>;
     fetchBlob(uid: string, options?: FetchBlobOptions): Observable<Blob>;
     fetchBlobByXpath(uid: string, xpath: string, options?: FetchBlobOptions): Observable<Blob>;
-    fetchPdfRendition(uid: string): Observable<Blob>;
+    fetchPdfRendition(uid: string, options?: {
+    readonly maxBytes?: number;
+    }): Observable<Blob>;
     fetchThumbnail(uid: string): Observable<Blob>;
     getAuditLog(uid: string, pageSize?: number, currentPageIndex?: number, query?: AuditLogQuery): Observable<AuditLogList>;
     getPublishedVersions(uid: string): Observable<NuxeoDocumentList>;
@@ -5733,6 +6122,7 @@ class SelectionService {
     toggle(id: string, label?: string, preview?: SelectionPreview, type?: string, notCollectable?: boolean): void;
     selectAll(ids: string[], labels?: Record<string, string>, previews?: Record<string, SelectionPreview>, types?: Record<string, string>, notCollectable?: ReadonlySet<string>): void;
     forgetPreviews(): void;
+    relabel(id: string, label: string | undefined): void;
     isSelected(id: string): boolean;
     isAllSelected(ids: string[]): boolean;
     isIndeterminate(ids: string[]): boolean;
@@ -5947,6 +6337,7 @@ class WorkflowService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+function addClipboardDocs(docs: readonly ClipboardDoc[]): number | null;
 const administrationAccessGuard: CanActivateFn;
 const administrationLandingGuard: CanActivateFn;
 function auditActivityLabel(entry: AuditEntry, eventTypeLabels?: Map<string, string> | Record<string, string>): string;
@@ -5969,6 +6360,7 @@ function canShowWriteDocumentAction(doc: NuxeoDocument | null | undefined): bool
 function canTagDocument(doc: NuxeoDocument | null | undefined): boolean;
 function canViewDocumentAuditLog(doc: NuxeoDocument | null | undefined): boolean;
 function canWriteDocument(doc: NuxeoDocument | null | undefined): boolean;
+function clipboardAddedMessageKey(added: number | null): string;
 function createExpiresErrorStateMatcher(isInvalid: () => boolean): {
     isErrorState: () => boolean;
 };
@@ -6077,6 +6469,7 @@ function readBlobDigest(doc: NuxeoDocument): string | null;
 function readClipboardDocs(): ClipboardDoc[];
 function readContentLakeIngestMarker(doc: NuxeoDocument): string | null;
 function readGroupsFromMe(me: unknown): string[];
+function removeClipboardDoc(uid: string): boolean | null;
 function renderNoteMarkdown(text: string): string;
 function renderTrustedHtml(sanitizer: DomSanitizer, html: string, config?: TrustedHtmlConfig): SafeHtml;
 function resolveAcePrincipal(value: unknown): string;
@@ -6106,12 +6499,13 @@ function userWorkspaceRootFromPath(nuxeoPath: string): string | null;
 function vocabularyParentRequired(directoryName: string, metadata?: DirectoryMetadata): boolean;
 function vocabularySupportsParent(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly Pick<ManagedDirectoryEntry, 'parent' | 'propertyKeys'>[]): boolean;
 function vocabularyTableColumns(directoryName: string, metadata: DirectoryMetadata | undefined, entries: readonly ManagedDirectoryEntry[]): string[];
-function writeClipboardDocs(docs: ClipboardDoc[]): void;
+function watchClipboard(listener: () => void): () => void;
+function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 ```
 
 ## @nuxeo/satori-platform/ui
 
-76 exported symbol(s).
+89 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -6297,6 +6691,18 @@ interface DocumentCompareDialogData {
     id: string;
     name: string;
     }>;
+    }
+}
+interface DocumentOpenOptions {
+    readonly among?: readonly OpenableDocument[];
+    readonly returnFocus?: readonly (HTMLElement | null | undefined)[];
+    readonly navigate?: (url: string) => void;
+    }
+}
+class DocumentOpener {
+    open(doc: OpenableDocument, options?: DocumentOpenOptions): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<DocumentOpener, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 class DocumentViewerComponent {
@@ -6543,6 +6949,32 @@ interface EditCollectionDialogData {
     document: NuxeoDocument;
     }
 }
+class EditMetadataDialogComponent {
+    protected form?: NgForm;
+    readonly saving: import("@angular/core").WritableSignal<boolean>;
+    title: string;
+    description: string;
+    nature: string | null;
+    subjects: string[];
+    coverage: string | null;
+    expires: Date | null;
+    constructor();
+    isExpiresValid(): boolean;
+    save(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<EditMetadataDialogComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<EditMetadataDialogComponent, "lib-edit-metadata-dialog", never, {}, {}, never, never, true, never>;
+    }
+}
+interface EditMetadataDialogData {
+    uid: string;
+    title: string;
+    description: string;
+    nature: string;
+    subjects: string[];
+    coverage: string;
+    expires: string | null;
+    }
+}
 interface ExifData {
     dateTimeOriginal?: string;
     orientation?: string;
@@ -6606,7 +7038,7 @@ class ExternalSharesComponent {
     readonly document: import("@angular/core").InputSignal<NuxeoDocument | null>;
     readonly note: import("@angular/core").InputSignal<string>;
     readonly emptyText: import("@angular/core").InputSignal<string>;
-    readonly headingLevel: import("@angular/core").InputSignal<4 | 2 | 3>;
+    readonly headingLevel: import("@angular/core").InputSignal<ExternalSharesHeadingLevel>;
     readonly changed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly busy: import("@angular/core").WritableSignal<string | null>;
     readonly enabled: import("@angular/core").Signal<boolean>;
@@ -6647,6 +7079,7 @@ class ExternalSharesComponent {
     }, never, never, true, never>;
     }
 }
+type ExternalSharesHeadingLevel = 2 | 3 | 4;
 class FieldErrorComponent {
     readonly message: import("@angular/core").InputSignal<string>;
     static ɵfac: i0.ɵɵFactoryDeclaration<FieldErrorComponent, never>;
@@ -6676,6 +7109,16 @@ class MatTabListKeydownDirective {
     }
 }
 const NEW_COLLECTION_NAME_MAX_LENGTH = 80;
+interface OpenableDocument {
+    readonly uid: string;
+    readonly type?: string;
+    readonly path?: string;
+    readonly title?: string;
+    readonly facets?: readonly string[];
+    readonly properties?: Record<string, unknown>;
+    readonly isTrashed?: boolean;
+    }
+}
 const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>>;
 const PLATFORM_MISSING_TRANSLATION_NEXT: InjectionToken<MissingTranslationHandler>;
 class PageHeaderService {
@@ -6985,6 +7428,7 @@ class UiComponent {
     static ɵcmp: i0.ɵɵComponentDeclaration<UiComponent, "lib-ui", never, {}, {}, never, never, true, never>;
     }
 }
+const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
 interface VideoInfo {
     duration?: number;
     width?: number;
@@ -6999,6 +7443,101 @@ interface VideoSource {
     url: string;
     mimeType: string;
     label?: string;
+    }
+}
+interface ViewerFileLayout {
+    readonly state: 'fallback' | 'loading' | 'ready';
+    readonly paged: boolean;
+    readonly pageCount: number;
+    readonly pdf: ViewerFilePdf | null;
+    }
+}
+interface ViewerFilePdf {
+    readonly pageCount: number;
+    }
+}
+class ViewerFileStageComponent {
+    readonly document: import("@angular/core").InputSignal<NuxeoDocument>;
+    readonly stage: import("@angular/core").InputSignal<NxsViewerStage>;
+    readonly layoutChange: import("@angular/core").OutputEmitterRef<ViewerFileLayout>;
+    readonly download: import("@angular/core").OutputEmitterRef<NuxeoDocument>;
+    protected readonly view: import("@angular/core").WritableSignal<StageView>;
+    protected readonly canDownload: import("@angular/core").Signal<boolean>;
+    protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
+    protected readonly pages: import("@angular/core").Signal<readonly PageBox[]>;
+    protected readonly pictureTurn: import("@angular/core").Signal<import("@nuxeo/satori-platform/components").NxsViewerRotation>;
+    protected readonly picture: import("@angular/core").Signal<{
+    width: string;
+    ratio: number;
+    sideways: boolean;
+    } | null>;
+    protected readonly audioUrl: import("@angular/core").Signal<string>;
+    protected keepSidewaysArrows(event: KeyboardEvent): void;
+    constructor();
+    protected failed(): void;
+    protected measured(event: Event): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerFileStageComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerFileStageComponent, "lib-viewer-file-stage", never, {
+    "document": {
+    "alias": "document";
+    "required": true;
+    "isSignal": true;
+    };
+    "stage": {
+    "alias": "stage";
+    "required": true;
+    "isSignal": true;
+    };
+    }, {
+    "layoutChange": "layoutChange";
+    "download": "download";
+    }, never, never, true, never>;
+    }
+}
+class ViewerHostComponent {
+    protected readonly overflowWhenNarrow: readonly string[];
+    protected readonly session: import("@angular/core").Signal<HostSession | null>;
+    protected readonly files: import("@angular/core").Signal<readonly NuxeoDocument[]>;
+    protected readonly index: import("@angular/core").WritableSignal<number>;
+    protected readonly propertiesOpen: import("@angular/core").WritableSignal<boolean>;
+    protected readonly file: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly document: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly current: import("@angular/core").Signal<NuxeoDocument | null>;
+    protected readonly layout: import("@angular/core").WritableSignal<ViewerFileLayout | null>;
+    protected readonly paged: import("@angular/core").Signal<boolean>;
+    protected readonly pageCount: import("@angular/core").Signal<number>;
+    protected readonly zoomable: import("@angular/core").Signal<boolean>;
+    protected readonly location: import("@angular/core").Signal<readonly string[]>;
+    protected readonly versionLabel: import("@angular/core").Signal<string>;
+    constructor();
+    protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
+    protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
+    protected print(doc: NuxeoDocument, bar: ViewerNote): void;
+    protected copyLink(bar: ViewerNote): void;
+    protected download(doc: NuxeoDocument, bar: ViewerNote): void;
+    protected close(sessionId: number | string | null): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerHostComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerHostComponent, "lib-viewer-host", never, {}, {}, never, never, true, never>;
+    }
+}
+class ViewerPageThumbnailComponent {
+    readonly layout: import("@angular/core").InputSignal<ViewerFileLayout | null>;
+    readonly page: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    protected readonly pdf: import("@angular/core").Signal<ViewerPdf | null>;
+    protected readonly scale: import("@angular/core").Signal<number>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerPageThumbnailComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ViewerPageThumbnailComponent, "lib-viewer-page-thumbnail", never, {
+    "layout": {
+    "alias": "layout";
+    "required": false;
+    "isSignal": true;
+    };
+    "page": {
+    "alias": "page";
+    "required": true;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
     }
 }
 class WidgetContainerComponent {
@@ -7058,5 +7597,6 @@ function trashSelectedDocumentsConfirmData(count: number, translate: TranslateFn
 function validateCollectionName(name: string, otherNames: readonly string[],
     maxLength?: number): CollectionNameError | null;
 }
+function viewerShowsFile(doc: NuxeoDocument): boolean;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```

@@ -6,6 +6,7 @@ import {
   NxsAdminGroupDetailsPageComponent,
 } from '@nuxeo/satori-platform/components';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 
 /**
  * The group details administration route, for `users-groups/group/:groupId`. The page is rendered through
@@ -21,6 +22,7 @@ import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 })
 export class AdminGroupDetailsPageComponent {
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
 
   /** The group name from the route. */
   readonly groupId = input.required<string>();
@@ -37,7 +39,7 @@ export class AdminGroupDetailsPageComponent {
       void this.router.navigate(['/administration/users-groups/group', groupname]);
     },
     documentChosen: (documentId: string): void => {
-      void this.router.navigate(['/doc', documentId]);
+      this.opener.open({ uid: documentId });
     },
   };
   protected readonly inputs = computed(() => ({ groupId: this.groupId(), ...this.callbacks }));

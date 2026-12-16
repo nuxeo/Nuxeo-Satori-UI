@@ -1,0 +1,6 @@
+// The Pages column stretches this to its sheet; the page keeps its proportions inside it.
+:host {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}

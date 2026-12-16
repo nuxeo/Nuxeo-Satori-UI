@@ -32,7 +32,19 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { concatMap, EMPTY, expand, from, map, Observable, reduce, throwError, toArray } from 'rxjs';
+import {
+  concatMap,
+  EMPTY,
+  expand,
+  finalize,
+  from,
+  map,
+  Observable,
+  reduce,
+  type Subscription,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -40,6 +52,7 @@ import { MatDialog } from '@angular/material/dialog';
 import {
   NuxeoDocument,
   CollectionService,
+  DocumentChanges,
   DocumentDetailService,
   avatarColor,
   canWriteDocument,
@@ -49,8 +62,10 @@ import {
   hasDocumentPermissionsEnricher,
   PERMISSION_DENIED_KEY,
   isPermissionDeniedError,
+  addClipboardDocs,
   readClipboardDocs,
-  writeClipboardDocs,
+  removeClipboardDoc,
+  watchClipboard,
   type ClipboardDoc,
   CURRENT_USERNAME,
   ADMIN_ACCESS_CHECKS,
@@ -72,6 +87,7 @@ import {
   PageIntroComponent,
   SelectionClearComponent,
   bindPageHeader,
+  DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import {
   AppExtensionsService,
@@ -163,6 +179,8 @@ export class CollectionDetailComponent {
   private readonly locale = inject(LOCALE_ID);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly collectionService = inject(CollectionService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly toast = inject(NxsToastService);
@@ -339,6 +357,31 @@ export class CollectionDetailComponent {
   private lastTreeRefresh = this.browseContext.treeRefreshTick();
 
   constructor() {
+    // The viewer over this page, another page or another tab can change the clipboard: Add to
+    // clipboard on the header shows, and writes, what is on it now.
+    this.destroyRef.onDestroy(watchClipboard(() => this.clipboardDocs.set(readClipboardDocs())));
+    // A member changed by an action elsewhere — the full-screen viewer opened from this list, most
+    // often: the members are read again, so a new name, or a member gone to the trash, shows here.
+    // Any member seen, not only this page's: the selection reaches across pages, and what Remove
+    // and Undo act on is the retained copy, which must not keep a trashed member or an old name.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
+      const cache = this.memberCache();
+      if (!cache.has(change.uid) && !this.members().some((m) => m.uid === change.uid)) return;
+      if (change.kind === 'removed') {
+        this.cachedMemberReads.get(change.uid)?.unsubscribe();
+        this.memberCache.update((members) => {
+          const next = new Map(members);
+          next.delete(change.uid);
+          return next;
+        });
+      } else if (cache.has(change.uid)) {
+        // Read on its own as well as with the page below: a rename can sort it off this page, and
+        // then the page read does not bring it back. Its held copy is what Export names the file
+        // after and where Open original location goes, so it must follow a rename or a move.
+        this.rereadCachedMember(change.uid);
+      }
+      this.loadMembers();
+    });
     // The app's selection bar acts on the members ticked here (Delete, for one), and tells the app
     // it has by asking for a refresh. Members deleted that way, and the count, are read again. A
     // refresh that comes with leaving the page (the collection was trashed) is not.
@@ -577,6 +620,37 @@ export class CollectionDetailComponent {
    */
   private readonly memberCache = signal<ReadonlyMap<string, NuxeoDocument>>(new Map());
 
+  /** Each held member read again on its own and not answered yet, the latest read winning. */
+  private readonly cachedMemberReads = new Map<string, Subscription>();
+
+  /**
+   * Reads one held member again and replaces its copy: only while this collection is the one shown
+   * and the member is still held, so an answer arriving after the route moved on, or after the
+   * member left the cache, changes nothing.
+   */
+  private rereadCachedMember(uid: string): void {
+    const collection = this.collectionUid;
+    this.cachedMemberReads.get(uid)?.unsubscribe();
+    const read = this.collectionService
+      .getMemberWithLocation(uid)
+      .pipe(
+        finalize(() => {
+          if (this.cachedMemberReads.get(uid) === read) this.cachedMemberReads.delete(uid);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (doc) => {
+          if (collection !== this.collectionUid || !this.memberCache().has(uid)) return;
+          // `selectedMembers` reads the cache, so Open original location and Remove follow.
+          this.rememberMembers([doc]);
+        },
+        // The copy held stays; the page read that runs beside this one reports its own failure.
+        error: () => undefined,
+      });
+    this.cachedMemberReads.set(uid, read);
+  }
+
   private rememberMembers(docs: readonly NuxeoDocument[]): void {
     this.memberCache.update((cache) => {
       const next = new Map(cache);
@@ -647,8 +721,9 @@ export class CollectionDetailComponent {
     this.loadMembers();
   }
 
+  /** A file opens in the full-screen viewer among this page's members; anything else on its page. */
   onRowClick(doc: NuxeoDocument): void {
-    void this.router.navigateByUrl(`/doc/${doc.uid}`);
+    this.opener.open(doc, { among: this.members() });
   }
 
   // --- The page as the prototype draws it: title, subtitle, toolbar and members ---
@@ -1275,7 +1350,12 @@ export class CollectionDetailComponent {
       'app.headerActions.download': {
         execute: () => this.withOneMember((doc) => this.downloadMember(doc)),
       },
-      'app.headerActions.export': { execute: () => this.exportSelected() },
+      // The document in focus when there is one, as the full-screen viewer runs it on the file on
+      // screen; the page's own header has one exactly when one file is ticked, the same file.
+      'app.headerActions.export': {
+        execute: (context) =>
+          context.document ? this.exportMember(context.document) : this.exportSelected(),
+      },
     });
     this.destroyRef.onDestroy(() => registration.unregister());
   }
@@ -1546,22 +1626,35 @@ export class CollectionDetailComponent {
   }
 
   toggleClipboard(): void {
-    const current = this.clipboardDocs();
     const col = this.collection();
     if (!col) return;
 
-    if (this.isInClipboard()) {
-      const updated = current.filter((c) => c.uid !== this.collectionUid);
-      this.clipboardDocs.set(updated);
-      writeClipboardDocs(updated);
-      this.toast.show(this.translate.instant('collections.message.removed-from-clipboard'));
-    } else {
-      const updated = [...current, { uid: col.uid, title: col.title, type: col.type }];
-      this.clipboardDocs.set(updated);
-      writeClipboardDocs(updated);
-      this.toast.show(this.translate.instant('collections.message.added-to-clipboard'));
+    const removing = this.isInClipboard();
+    // Read and written in one step from what is stored now, not from this page's copy: the viewer
+    // over the page may have added a file since, which a write from the copy would drop.
+    const result = removing
+      ? removeClipboardDoc(this.collectionUid)
+      : addClipboardDocs([{ uid: col.uid, title: col.title, type: col.type }]);
+    // Storage can refuse the write (full, or blocked by privacy settings): the clipboard then stays
+    // as it was, so say so. Nothing was written, so no view is told of a change.
+    if (result === null) {
+      this.toast.error(
+        this.translate.instant(
+          removing
+            ? 'app.message.failed-to-remove-clipboard-items'
+            : 'app.message.failed-to-add-clipboard-items',
+        ),
+      );
+      return;
     }
-    window.dispatchEvent(new Event('clipboard-changed'));
+    this.clipboardDocs.set(readClipboardDocs());
+    this.toast.show(
+      this.translate.instant(
+        removing
+          ? 'collections.message.removed-from-clipboard'
+          : 'collections.message.added-to-clipboard',
+      ),
+    );
   }
 
   /** Runs `action` on the ticked file, when exactly one is ticked. */
@@ -1593,6 +1686,17 @@ export class CollectionDetailComponent {
             ),
           ),
       });
+  }
+
+  /** Export of one file: Thumbnail and PDF are renditions of a file, not of a folder. */
+  private exportMember(doc: NuxeoDocument): void {
+    this.exports.open(
+      {
+        targets: [{ uid: doc.uid, title: doc.title }],
+        renditions: !isFolderishDocument(doc),
+      },
+      (message) => this.toast.show(message),
+    );
   }
 
   /** Export on the ticked files: the one file's own dialog, or the several as a set. */

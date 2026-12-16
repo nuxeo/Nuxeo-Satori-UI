@@ -8,8 +8,8 @@ import {
   BrowseContextService,
   DocumentDetailService,
   SelectionService,
-  readClipboardDocs,
-  writeClipboardDocs,
+  addClipboardDocs,
+  clipboardAddedMessageKey,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   ConfirmDialogComponent,
@@ -152,28 +152,16 @@ export class BulkAddToClipboardActionService implements ExtensionActionHandler {
     const selected = this.selection.targets();
     if (selected.length === 0) return;
 
-    const current = readClipboardDocs();
-    const existing = new Set(current.map((item) => item.uid));
-    const additions = selected
-      .filter((item) => !existing.has(item.id))
-      .map((item) => ({
+    const added = addClipboardDocs(
+      selected.map((item) => ({
         uid: item.id,
         title: item.name,
         ...(item.type ? { type: item.type } : {}),
-      }));
-
-    writeClipboardDocs([...current, ...additions]);
-    window.dispatchEvent(new Event('clipboard-changed'));
+      })),
+    );
 
     this.snackBar.open(
-      additions.length > 0
-        ? this.translate.instant(
-            additions.length === 1
-              ? 'common.count.added-to-clipboard-one'
-              : 'common.count.added-to-clipboard-many',
-            { count: additions.length },
-          )
-        : this.translate.instant('app.message.selected-items-are-already-in-clipboard'),
+      this.translate.instant(clipboardAddedMessageKey(added), { count: added }),
       this.translate.instant('common.dismiss'),
       { duration: 3000 },
     );

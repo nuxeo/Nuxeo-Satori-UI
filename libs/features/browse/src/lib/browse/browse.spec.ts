@@ -23,7 +23,7 @@ import {
   PERMISSION_DENIED_KEY,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { trashSelectedDocumentsConfirmData } from '@nuxeo/satori-platform/ui';
-import { NxsToastService } from '@nuxeo/satori-platform/components';
+import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 /**
  * Each mock is annotated with the real method's return type.
@@ -137,6 +137,7 @@ describe('BrowseComponent', () => {
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), BrowseComponent],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         { provide: BrowseService, useValue: mockBrowseService },

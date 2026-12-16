@@ -10,20 +10,25 @@ import { vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
+  EMPTY_EXTENSION_RULE_CONTEXT,
   EXTENSION_SLOTS,
+  ExtensionActionRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
+  type ExtensionRuleContext,
 } from '@nuxeo/satori-platform/extensions';
 import {
   BrowseService,
   DirectoryService,
+  DocumentChanges,
   DocumentDetailService,
+  type DocumentChange,
   SelectionService,
   TagService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsToastService } from '@nuxeo/satori-platform/components';
+import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
@@ -117,6 +122,7 @@ describe('BrowseComponent — header action handlers', () => {
     await TestBed.configureTestingModule({
       imports: [BrowseComponent, testTranslateModule()],
       providers: [
+        provideNxsViewerLauncher(),
         provideZonelessChangeDetection(),
         provideRouter([], withDisabledInitialNavigation()),
         provideHttpClient(withXhr()),
@@ -681,6 +687,126 @@ describe('BrowseComponent — header action handlers', () => {
       await settle();
       run('delete');
       expect(batch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  /**
+   * The full-screen viewer runs these handlers on the file on screen, which is not Browse's target
+   * once the user has stepped (NXSAT-872). They must act on the context's document and flip the
+   * state its context carries, and report what they did through `DocumentChanges`.
+   */
+  describe('run with another document in focus', () => {
+    const context = (flags: Record<string, boolean> = {}): ExtensionRuleContext => ({
+      ...EMPTY_EXTENSION_RULE_CONTEXT,
+      document: file2,
+      selectionCount: 1,
+      flags,
+    });
+    const execute = (id: string, flags: Record<string, boolean> = {}) =>
+      TestBed.inject(ExtensionActionRegistry).execute(
+        { id: `app.headerActions.${id}`, label: id },
+        context(flags),
+      );
+
+    it('moves, copies and trashes the context’s document, not the target', async () => {
+      await target();
+      const entry = vi.spyOn(component, 'copyOrMoveEntry').mockImplementation(() => undefined);
+      const trash = vi.spyOn(component, 'trashEntry').mockImplementation(() => undefined);
+      execute('move');
+      execute('copy');
+      execute('delete');
+      expect(entry).toHaveBeenCalledWith('move', file2);
+      expect(entry).toHaveBeenCalledWith('copy', file2);
+      expect(trash).toHaveBeenCalledWith(file2);
+    });
+
+    it('exports the context’s document, not the target', async () => {
+      await target();
+      const dialog = vi.spyOn(component, 'openExportDialog').mockImplementation(() => undefined);
+      execute('export');
+      expect(dialog).toHaveBeenCalledWith(file2);
+    });
+
+    it('offers every folder but the one the document is in now, wherever Browse is', async () => {
+      await target();
+      // The viewer's file was moved to B earlier: its read path says so, Browse is still in A.
+      const movedPath = '/default-domain/workspaces/B/second';
+      const moved: ExtensionRuleContext = { ...context(), document: { ...file2, path: movedPath } };
+      TestBed.inject(ExtensionActionRegistry).execute(
+        { id: 'app.headerActions.move', label: 'move' },
+        moved,
+      );
+      const data = dialogOpen.mock.calls.at(-1)?.[1]?.data as { currentParentPath?: string };
+      // Load-bearing: B is "already here", not Browse's folder A.
+      expect(data.currentParentPath).toBe('/default-domain/workspaces/B');
+      expect(component.currentDoc()?.path).not.toBe('/default-domain/workspaces/B');
+    });
+
+    it('flips the state the context carries, and reports the change', async () => {
+      await target({ contextParameters: { permissions: WRITE, favorites: { isFavorite: true } } });
+      const changes: DocumentChange[] = [];
+      TestBed.inject(DocumentChanges).changes.subscribe((change) => changes.push(change));
+      // The target is a favourite; the viewer's document is not, and is locked.
+      execute('favorite', { favorite: false });
+      expect(detail()['addToFavorites']).toHaveBeenCalledWith(file2.uid);
+      expect(detail()['removeFromFavorites']).not.toHaveBeenCalled();
+      execute('unlock', { locked: true });
+      expect(detail()['unlockDocument']).toHaveBeenCalledWith(file2.uid);
+      execute('subscribe', { subscribed: false });
+      expect(detail()['subscribe']).toHaveBeenCalledWith(file2.uid);
+      expect(changes).toEqual([
+        { uid: file2.uid, kind: 'updated' },
+        { uid: file2.uid, kind: 'updated' },
+        { uid: file2.uid, kind: 'updated' },
+      ]);
+    });
+
+    it('says a toggle is in flight until the server has answered, and refuses a second meanwhile', async () => {
+      await target();
+      const answer = new Subject<unknown>();
+      detail()['lockDocument'] = vi.fn(() => answer);
+      const changes = TestBed.inject(DocumentChanges);
+      execute('lock', { locked: false });
+      expect(changes.inFlight()).toEqual(new Set([file2.uid]));
+      // The viewer disables the toggles on this; pressed anyway, Browse refuses it.
+      execute('favorite', { favorite: false });
+      expect(detail()['addToFavorites']).not.toHaveBeenCalled();
+      answer.next({});
+      answer.complete();
+      expect(changes.inFlight().size).toBe(0);
+    });
+
+    it.each([
+      ['favorite', 'addToFavorites', { favorite: false }],
+      ['lock', 'lockDocument', { locked: false }],
+      ['subscribe', 'subscribe', { subscribed: false }],
+    ] as const)(
+      'ends the in-flight %s when its request fails, so the toggles are not held disabled',
+      async (id, call, flags) => {
+        await target();
+        const answer = new Subject<unknown>();
+        detail()[call] = vi.fn(() => answer);
+        const changes = TestBed.inject(DocumentChanges);
+        execute(id, flags);
+        expect(changes.inFlight()).toEqual(new Set([file2.uid]));
+        answer.error({ status: 500 });
+        // Load-bearing: the failure ends it, as a success does.
+        expect(changes.inFlight().size).toBe(0);
+      },
+    );
+
+    it('reports a rename and a trash once the server has taken them', async () => {
+      await target();
+      const changes: DocumentChange[] = [];
+      TestBed.inject(DocumentChanges).changes.subscribe((change) => changes.push(change));
+      dialogResult = { ...file2, title: 'Renamed' };
+      execute('rename');
+      expect(changes).toEqual([{ uid: file2.uid, kind: 'updated' }]);
+
+      detail()['trashDocument'] = vi.fn(() => of({}));
+      dialogResult = true;
+      component.trashEntry(file2);
+      expect(changes.at(-1)).toEqual({ uid: file2.uid, kind: 'removed' });
     });
   });
 

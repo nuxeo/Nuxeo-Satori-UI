@@ -7,6 +7,7 @@ import {
   provideSatoriExtensions,
 } from '@nuxeo/satori-platform/extensions';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -19,7 +20,7 @@ import {
   withDisabledInitialNavigation,
 } from '@angular/router';
 import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 
 import {
@@ -29,7 +30,9 @@ import {
   DirectoryService,
   SelectionService,
   BrowseContextService,
+  CLIPBOARD_STORAGE_KEY,
   NuxeoDocument,
+  addClipboardDocs,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { CollectionDetailComponent } from './collection-detail';
@@ -336,13 +339,19 @@ describe('CollectionDetailComponent', () => {
   });
 
   describe('onRowClick', () => {
-    it('should navigate to document detail', () => {
+    it("opens a member in the full-screen viewer among the page's members, not on its page", () => {
       const navigateSpy = vi.spyOn(router, 'navigateByUrl');
+      const open = vi
+        .spyOn(TestBed.inject(DocumentOpener), 'open')
+        .mockImplementation(() => undefined);
       const doc = docWith({ uid: 'doc-123', type: 'File' });
+      const other = docWith({ uid: 'doc-456', type: 'File' });
+      component.members.set([doc, other]);
 
       component.onRowClick(doc);
 
-      expect(navigateSpy).toHaveBeenCalledWith('/doc/doc-123');
+      expect(open).toHaveBeenCalledWith(doc, { among: [doc, other] });
+      expect(navigateSpy).not.toHaveBeenCalledWith('/doc/doc-123');
     });
   });
 
@@ -1075,6 +1084,27 @@ describe('CollectionDetailComponent', () => {
   });
 
   describe('toggleClipboard', () => {
+    afterEach(() => localStorage.removeItem(CLIPBOARD_STORAGE_KEY));
+
+    it('keeps a file the viewer added meanwhile, and shows it', () => {
+      localStorage.removeItem(CLIPBOARD_STORAGE_KEY);
+      component.collection.set(mockCollection);
+      component['collectionUid'] = 'collection-1';
+      component.clipboardDocs.set([]);
+      // The full-screen viewer over the page adds a member to the clipboard.
+      addClipboardDocs([{ uid: 'member-1', title: 'a.pdf', type: 'File' }]);
+      expect(component.clipboardDocs().map((doc) => doc.uid)).toEqual(['member-1']);
+
+      component.toggleClipboard();
+
+      // Load-bearing: the member is still on the clipboard, not overwritten by the page's copy.
+      const stored = JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]') as {
+        uid: string;
+      }[];
+      expect(stored.map((doc) => doc.uid)).toEqual(['member-1', 'collection-1']);
+      expect(component.clipboardDocs().map((doc) => doc.uid)).toEqual(['member-1', 'collection-1']);
+    });
+
     it('should add to clipboard when not present', () => {
       component.collection.set(mockCollection);
       component['collectionUid'] = 'collection-1';
@@ -1094,6 +1124,58 @@ describe('CollectionDetailComponent', () => {
       component.toggleClipboard();
 
       expect(component.clipboardDocs().length).toBe(0);
+    });
+
+    describe('when storage refuses the write', () => {
+      let setItem: { mockRestore(): void } | undefined;
+      let changed: Mock<(event: Event) => void>;
+      beforeEach(() => {
+        component.collection.set(mockCollection);
+        component['collectionUid'] = 'collection-1';
+        toast.show.mockClear();
+        toast.error.mockClear();
+        changed = vi.fn<(event: Event) => void>();
+        window.addEventListener('clipboard-changed', changed);
+        setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+      });
+      afterEach(() => {
+        setItem?.mockRestore();
+        window.removeEventListener('clipboard-changed', changed);
+      });
+
+      it('says the collection was not added, and tells no view of a change', () => {
+        component.clipboardDocs.set([]);
+
+        component.toggleClipboard();
+
+        // Load-bearing: not "Added to clipboard" for a collection that was not kept.
+        expect(toast.error).toHaveBeenCalledWith('Failed to add items to clipboard.');
+        expect(toast.show).not.toHaveBeenCalled();
+        expect(component.clipboardDocs()).toEqual([]);
+        expect(changed).not.toHaveBeenCalled();
+      });
+
+      it('says the collection was not removed, and keeps it on the clipboard', () => {
+        // Stored for real, as the toggle reads what is stored: written past the refusing spy.
+        setItem?.mockRestore();
+        localStorage.setItem(
+          CLIPBOARD_STORAGE_KEY,
+          JSON.stringify([{ uid: 'collection-1', title: 'Test' }]),
+        );
+        setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+        component.clipboardDocs.set([{ uid: 'collection-1', title: 'Test' }]);
+
+        component.toggleClipboard();
+
+        expect(toast.error).toHaveBeenCalledWith('Failed to remove items from clipboard.');
+        expect(toast.show).not.toHaveBeenCalled();
+        expect(component.clipboardDocs()).toEqual([{ uid: 'collection-1', title: 'Test' }]);
+        expect(changed).not.toHaveBeenCalled();
+      });
     });
 
     it('should do nothing when no collection', () => {

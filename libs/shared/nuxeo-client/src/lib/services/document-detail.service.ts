@@ -1,6 +1,6 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEventType, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, from, of, map, catchError, throwError, toArray } from 'rxjs';
+import { Observable, filter, from, of, map, catchError, throwError, toArray } from 'rxjs';
 import { mergeMap, switchMap, tap } from 'rxjs/operators';
 
 /** How many requests a bulk action keeps in flight at once. */
@@ -19,8 +19,17 @@ import { NuxeoWorkflowModel } from '../models/workflow.model';
 import type { AuditLogList, AuditLogQuery } from '../models/audit.model';
 import { CollectionService } from './collection.service';
 import { NuxeoApiBase } from './nuxeo-api-base';
+import { SYNC_INDEXING_HEADERS } from './sync-indexing';
 import { normalizeDocumentAcls } from '../utils/ace-principal';
 import { BLOB_CLIENT_REASON_PARAM, type FetchBlobOptions } from '../utils/blob-client-reason';
+
+/** A file larger than the caller allows: its transfer was stopped before it was held in full. */
+export class BlobTooLargeError extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`The file is larger than ${maxBytes} bytes.`);
+    this.name = 'BlobTooLargeError';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class DocumentDetailService {
@@ -29,11 +38,17 @@ export class DocumentDetailService {
   private readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly collections = inject(CollectionService);
 
-  getFullDocument(uid: string): Observable<NuxeoDocument> {
+  /**
+   * The document with every schema and the enrichers its pages use. `breadcrumb` adds the
+   * `breadcrumb` enricher, its ancestors' titles, for a surface that names where it is (the
+   * full-screen viewer's title bar); path segments are folder names, not titles.
+   */
+  getFullDocument(uid: string, options?: { breadcrumb?: boolean }): Observable<NuxeoDocument> {
+    const enrichers =
+      'acls,permissions,renditions,favorites,subscribedNotifications,collections,preview,thumbnail';
     return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
       properties: '*',
-      'enrichers.document':
-        'acls,permissions,renditions,favorites,subscribedNotifications,collections,preview,thumbnail',
+      'enrichers.document': options?.breadcrumb ? `${enrichers},breadcrumb` : enrichers,
       // Nuxeo omits `lockOwner` / `lockCreated` unless asked, so a locked document reads as unlocked.
       'fetch-document': 'lock',
     });
@@ -72,10 +87,32 @@ export class DocumentDetailService {
     });
   }
 
-  fetchPdfRendition(uid: string): Observable<Blob> {
-    return this.http.get(this.api.apiUrl(`/nuxeo/api/v1/id/${uid}/@rendition/pdf`), {
-      responseType: 'blob',
-    });
+  /**
+   * The document's PDF rendition (an Office file converted by Nuxeo). With `maxBytes`, the transfer
+   * is stopped as soon as the response says it is larger (`Content-Length`) or has delivered more
+   * (download progress, for a response that declares no length): the request is aborted and the
+   * observable errors with a {@link BlobTooLargeError}, so an oversized rendition is never held in
+   * full. The source file's size says nothing of its rendition's.
+   */
+  fetchPdfRendition(uid: string, options?: { readonly maxBytes?: number }): Observable<Blob> {
+    const url = this.api.apiUrl(`/nuxeo/api/v1/id/${uid}/@rendition/pdf`);
+    const maxBytes = options?.maxBytes;
+    if (maxBytes === undefined) return this.http.get(url, { responseType: 'blob' });
+    return this.http
+      .get(url, { responseType: 'blob', observe: 'events', reportProgress: true })
+      .pipe(
+        map((event) => {
+          if (event.type === HttpEventType.ResponseHeader) {
+            const declared = Number(event.headers.get('Content-Length'));
+            if (declared > maxBytes) throw new BlobTooLargeError(maxBytes);
+          }
+          if (event.type === HttpEventType.DownloadProgress && event.loaded > maxBytes) {
+            throw new BlobTooLargeError(maxBytes);
+          }
+          return event.type === HttpEventType.Response ? event.body : null;
+        }),
+        filter((body): body is Blob => body !== null),
+      );
   }
 
   fetchThumbnail(uid: string): Observable<Blob> {
@@ -175,7 +212,7 @@ export class DocumentDetailService {
     return this.api.post<NuxeoDocument>(
       `/nuxeo/api/v1/id/${uid}/@op/Document.Lock`,
       { params: {}, context: {} },
-      { 'fetch-document': 'lock' },
+      { 'fetch-document': 'lock', ...SYNC_INDEXING_HEADERS },
     );
   }
 
@@ -183,40 +220,49 @@ export class DocumentDetailService {
     return this.api.post<NuxeoDocument>(
       `/nuxeo/api/v1/id/${uid}/@op/Document.Unlock`,
       { params: {}, context: {} },
-      { 'fetch-document': 'lock' },
+      { 'fetch-document': 'lock', ...SYNC_INDEXING_HEADERS },
     );
   }
 
   addToFavorites(uid: string): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Document.AddToFavorites', {
-      params: {},
-      context: {},
-      input: uid,
-    });
+    return this.api.post<NuxeoDocument>(
+      '/nuxeo/api/v1/automation/Document.AddToFavorites',
+      { params: {}, context: {}, input: uid },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   removeFromFavorites(uid: string): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Document.RemoveFromFavorites', {
-      params: {},
-      context: {},
-      input: uid,
-    });
+    return this.api.post<NuxeoDocument>(
+      '/nuxeo/api/v1/automation/Document.RemoveFromFavorites',
+      { params: {}, context: {}, input: uid },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   trashDocument(uid: string): Observable<NuxeoDocument> {
+    return this.trash(uid, SYNC_INDEXING_HEADERS);
+  }
+
+  /**
+   * `Document.Trash` for one document. A single trash waits for the index, so the lists read again
+   * right after no longer show it; a bulk one does not, as a synchronous index for each of
+   * thousands of documents would hold the server for the length of the selection.
+   */
+  private trash(uid: string, headers?: Record<string, string>): Observable<NuxeoDocument> {
     const input = uid.startsWith('doc:') ? uid : `doc:${uid}`;
-    return this.api.post<NuxeoDocument>('/nuxeo/api/v1/automation/Document.Trash', {
-      params: {},
-      context: {},
-      input,
-    });
+    return this.api.post<NuxeoDocument>(
+      '/nuxeo/api/v1/automation/Document.Trash',
+      { params: {}, context: {}, input },
+      headers,
+    );
   }
 
   trashDocuments(uids: string[]): Observable<NuxeoDocument[]> {
     if (uids.length === 0) return of([]);
     // A bounded number at once: a selection across pages can be thousands of documents.
     return from(uids).pipe(
-      mergeMap((uid) => this.trashDocument(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
+      mergeMap((uid) => this.trash(uid).pipe(catchError(() => of(null))), BULK_CONCURRENCY),
       toArray(),
       map((results) => results.filter((r): r is NuxeoDocument => r !== null)),
     );
@@ -234,17 +280,19 @@ export class DocumentDetailService {
   }
 
   subscribe(uid: string, notifications = 'Creation,Modification'): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.Subscribe`, {
-      params: { notifications },
-      context: {},
-    });
+    return this.api.post<NuxeoDocument>(
+      `/nuxeo/api/v1/id/${uid}/@op/Document.Subscribe`,
+      { params: { notifications }, context: {} },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   unsubscribe(uid: string, notifications = 'Creation,Modification'): Observable<NuxeoDocument> {
-    return this.api.post<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}/@op/Document.Unsubscribe`, {
-      params: { notifications },
-      context: {},
-    });
+    return this.api.post<NuxeoDocument>(
+      `/nuxeo/api/v1/id/${uid}/@op/Document.Unsubscribe`,
+      { params: { notifications }, context: {} },
+      SYNC_INDEXING_HEADERS,
+    );
   }
 
   addToCollection(uid: string, collectionId: string): Observable<NuxeoDocument> {

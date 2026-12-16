@@ -48,14 +48,17 @@ import { MatMenuModule, type MatMenuTrigger } from '@angular/material/menu';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import {
   ConfirmDialogComponent,
+  DocumentOpener,
   ShareSavedSearchDialogComponent,
   type ConfirmDialogData,
+  type OpenableDocument,
 } from '@nuxeo/satori-platform/ui';
 import {
   SelectionService,
   SearchService,
   SearchAggregationService,
   type SavedSearchOption,
+  DocumentChanges,
   DocumentDetailService,
   FOLDERISH_TYPES,
   NuxeoApiBase,
@@ -228,6 +231,11 @@ export function formatResultPath(path: string | undefined): string {
   return readable.length > 56 ? '…' + readable.slice(readable.length - 54) : readable;
 }
 
+/** A result as the document opener takes it: what the search read of the document. */
+function shownResultDocument(row: SearchResultViewModel): OpenableDocument {
+  return { uid: row.id, type: row.type, path: row.path, title: row.name };
+}
+
 function mapToView(item: SearchResultItem): SearchResultViewModel {
   return {
     id: item.id,
@@ -329,10 +337,12 @@ export class SearchComponent {
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly opener = inject(DocumentOpener);
   private readonly toast = inject(NxsToastService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SearchSession);
+  private readonly documentChanges = inject(DocumentChanges);
   private readonly documentDetailService = inject(DocumentDetailService);
   private readonly nuxeoApi = inject(NuxeoApiBase);
   private readonly aiGateway = inject(AiGatewayService);
@@ -966,16 +976,12 @@ export class SearchComponent {
 
   openDocument(uid: string): void {
     if (!uid) return;
-    const item = this.results().find((r) => r.id === uid);
-    if (item?.type === 'Collection') {
-      void this.router.navigateByUrl(`/collections/${uid}`);
-      return;
-    }
-    if (item && FOLDERISH_TYPES.has(item.type) && item.path) {
-      void this.router.navigateByUrl(`/browse${item.path}`);
-      return;
-    }
-    void this.router.navigateByUrl(`/doc/${uid}`);
+    // A collection in Collections, a folder in Browse, a file in the full-screen viewer among
+    // the rows on screen, in their order (the table's sort; an AI search's rows), anything else
+    // on its document page.
+    const rows = this.viewMode() === 'table' ? this.sortedResults() : this.displayResults();
+    const among = rows.map(shownResultDocument);
+    this.opener.open(among.find((r) => r.uid === uid) ?? { uid }, { among });
   }
 
   isSelected(id: string): boolean {
@@ -1455,6 +1461,13 @@ export class SearchComponent {
   }
 
   constructor() {
+    // A document changed by an action elsewhere — the full-screen viewer opened from this list,
+    // most often: the search runs again, keeping the rows shown until it answers, so a new name or
+    // a result gone to the trash shows here too. Whether or not it is a result on this page: a
+    // rename or a copy can bring a document into the query, and a change moves the facet counts.
+    this.documentChanges.changes.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.session.started()) this.session.refresh();
+    });
     let firstParams = true;
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.applyPageQuery(params);
