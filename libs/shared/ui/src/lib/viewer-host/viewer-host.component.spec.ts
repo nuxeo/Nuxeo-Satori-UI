@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogState } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { NEVER, Subject, finalize, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -187,6 +187,45 @@ describe('ViewerHostComponent', () => {
     launcher.close();
     await settle();
     expect(viewer()).toBeNull();
+  });
+
+  describe('dialogs opened from the viewer', () => {
+    /** Opens a dialog as the viewer's actions do, through the host's own MatDialog. */
+    const openFromViewer = () =>
+      fixture.debugElement.injector.get(MatDialog).open(StubCollectionPickerComponent);
+
+    it('use the viewer’s own MatDialog, not the app’s', () => {
+      expect(fixture.debugElement.injector.get(MatDialog)).not.toBe(TestBed.inject(MatDialog));
+    });
+
+    it('close when the session ends, as on sign-out, and leave the app’s own dialogs open', async () => {
+      await open([file('a')]);
+      const viewers = openFromViewer();
+      const apps = TestBed.inject(MatDialog).open(StubCollectionPickerComponent);
+
+      launcher.close();
+      await settle();
+      // Load-bearing: the screen would otherwise stay over the next page with this file.
+      expect(viewers.getState()).not.toBe(MatDialogState.OPEN);
+      expect(apps.getState()).toBe(MatDialogState.OPEN);
+      apps.close();
+    });
+
+    it('close when the viewer itself goes away', async () => {
+      await open([file('a')]);
+      const viewers = openFromViewer();
+
+      fixture.destroy();
+      expect(viewers.getState()).not.toBe(MatDialogState.OPEN);
+    });
+
+    it('stay open while the session goes on', async () => {
+      await open([file('a'), file('b')]);
+      const viewers = openFromViewer();
+      await settle();
+      expect(viewers.getState()).toBe(MatDialogState.OPEN);
+      viewers.close();
+    });
   });
 
   it('narrows the launcher’s files to documents, without casting what is not one', async () => {
@@ -995,7 +1034,7 @@ describe('ViewerHostComponent', () => {
 
       beforeEach(() => {
         opened = [];
-        vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(((component: unknown) => {
+        vi.spyOn(MatDialog.prototype, 'open').mockImplementation(((component: unknown) => {
           opened.push(component);
           return { afterClosed: () => of(false) };
         }) as never);
@@ -1057,7 +1096,7 @@ describe('ViewerHostComponent', () => {
         TestBed.inject(ExtensionComponentRegistry).register({
           [VIEWER_ADD_TO_COLLECTION_DIALOG_ID]: StubCollectionPickerComponent,
         });
-        vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(((
+        vi.spyOn(MatDialog.prototype, 'open').mockImplementation(((
           component: unknown,
           config?: { data?: unknown },
         ) => {

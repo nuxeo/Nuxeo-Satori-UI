@@ -2423,6 +2423,7 @@ class NxsPermissionsPanelComponent {
     protected datesValid(): boolean;
     readonly documentId: import("@angular/core").InputSignal<string>;
     readonly permissionsChanged: import("@angular/core").InputSignal<(() => void) | null>;
+    readonly busyChanged: import("@angular/core").InputSignal<((busy: boolean) => void) | null>;
     readonly offer: import("@angular/core").InputSignal<"all" | "type">;
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
     readonly inheritanceNote: import("@angular/core").InputSignal<string>;
@@ -2496,6 +2497,11 @@ class NxsPermissionsPanelComponent {
     };
     "permissionsChanged": {
     "alias": "permissionsChanged";
+    "required": false;
+    "isSignal": true;
+    };
+    "busyChanged": {
+    "alias": "busyChanged";
     "required": false;
     "isSignal": true;
     };

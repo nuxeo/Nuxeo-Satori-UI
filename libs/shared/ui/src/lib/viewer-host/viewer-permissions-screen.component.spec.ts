@@ -25,6 +25,7 @@ import { ViewerPermissionsScreenComponent } from './viewer-permissions-screen.co
 interface PanelInputs {
   readonly documentId: string;
   readonly permissionsChanged: () => void;
+  readonly busyChanged: (busy: boolean) => void;
   readonly addRequest: number;
   readonly variant: string;
   readonly inheritanceNote: string;
@@ -198,6 +199,29 @@ describe('ViewerPermissionsScreenComponent', () => {
     const event = escape();
     expect(event.defaultPrevented).toBe(true);
     expect(dialogRef.close).toHaveBeenCalledWith(true);
+  });
+
+  it('waits for a write in flight before Back or Escape closes it, then closes with the change', async () => {
+    await render();
+    panel().busyChanged(true);
+
+    (el().querySelector('.back-title__back') as HTMLButtonElement).click();
+    escape();
+    // Load-bearing: closing now would destroy the panel mid-batch and drop its change notice.
+    expect(dialogRef.close).not.toHaveBeenCalled();
+
+    // The panel reports the change, then that it is done.
+    panel().permissionsChanged();
+    panel().busyChanged(false);
+    expect(dialogRef.close).toHaveBeenCalledTimes(1);
+    expect(dialogRef.close).toHaveBeenCalledWith(true);
+  });
+
+  it('stays open after a write when Back was not pressed during it', async () => {
+    await render();
+    panel().busyChanged(true);
+    panel().busyChanged(false);
+    expect(dialogRef.close).not.toHaveBeenCalled();
   });
 
   it('leaves Escape in the panel’s editor to the editor, so what was typed is kept', async () => {

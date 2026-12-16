@@ -1435,7 +1435,10 @@ that ID from your library (section 14) replaces the panel in both; the external-
 under it stays packaged. The component receives `documentId`, and
 `permissionsChanged`, a callback to invoke after any write that may have changed the ACL, so the
 host reads the external-user section again. A replacement that does not declare it leaves that
-section as it was until the tab reloads. A collection's Permissions tab also passes `offer: 'type'`:
+section as it was until the tab reloads. The viewer's Permissions screen also passes
+`busyChanged`, called with `true` while a write is in flight and `false` once it is done, and waits
+for it before Back closes the screen; a replacement that does not declare it closes at once, as
+before. A collection's Permissions tab also passes `offer: 'type'`:
 offer only the type's `userVisiblePermissions`, as Web UI does. An input your component does not
 declare is not set.
 

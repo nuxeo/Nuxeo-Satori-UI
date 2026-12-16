@@ -44,6 +44,7 @@
         [componentInputs]="{
           documentId: current.uid,
           permissionsChanged: reload,
+          busyChanged: busyChanged,
           variant: 'screen',
           addRequest: addRequests(),
           inheritanceNote: ('shared-ui.viewer-permissions.inheritance-note' | translate),
@@ -56,6 +57,7 @@
           [addRequest]="addRequests()"
           [documentId]="current.uid"
           [permissionsChanged]="reload"
+          [busyChanged]="busyChanged"
         />
       }
       <lib-external-shares

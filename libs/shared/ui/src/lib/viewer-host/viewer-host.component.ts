@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
@@ -71,6 +72,7 @@ import {
 } from '../viewer-file-stage/viewer-file-stage.component';
 import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-thumbnail.component';
 import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
+import { ViewerDialogs } from './viewer-dialogs';
 import { ViewerDocumentActions } from './viewer-document-actions.service';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
@@ -295,7 +297,13 @@ function urlPath(url: string): string {
   styleUrl: './viewer-host.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'lib-viewer-host' },
-  providers: [provideNxsToast(), ViewerDocumentActions],
+  // The viewer's own MatDialog, so the dialogs opened from it close when its session ends.
+  providers: [
+    provideNxsToast(),
+    ViewerDialogs,
+    { provide: MatDialog, useExisting: ViewerDialogs },
+    ViewerDocumentActions,
+  ],
 })
 export class ViewerHostComponent {
   private readonly launcher = inject(NxsViewerLauncher);
@@ -304,6 +312,7 @@ export class ViewerHostComponent {
   private readonly clipboard = inject(Clipboard);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialogs = inject(ViewerDialogs);
   private readonly extensions = inject(AppExtensionsService);
   private readonly ruleContext = inject(ExtensionRuleContextService);
   private readonly actionRegistry = inject(ExtensionActionRegistry);
@@ -617,6 +626,17 @@ export class ViewerHostComponent {
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
   constructor() {
+    // A dialog opened from the viewer belongs to its session: when the session ends or another
+    // replaces it (sign-out, session expiry, a menu entry leading to another page), it closes,
+    // so none stays over what comes next with the last session's file.
+    let sessionId: number | undefined;
+    effect(() => {
+      const id = this.session()?.id;
+      if (id === sessionId) return;
+      const ended = sessionId !== undefined;
+      sessionId = id;
+      if (ended) untracked(() => this.dialogs.closeOwn());
+    });
     // Read again for each session too, so a write that told no one is not missed.
     effect(() => {
       if (this.session()?.id === undefined) return;

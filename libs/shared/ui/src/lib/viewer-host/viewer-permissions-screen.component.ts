@@ -145,6 +145,19 @@ export class ViewerPermissionsScreenComponent {
     this.load();
   };
 
+  /** Whether the panel has a write in flight, and whether Back was pressed during it. */
+  private panelBusy = false;
+  private backWanted = false;
+
+  /**
+   * The panel's report of a write in flight. Closing the screen then would destroy the panel, cut
+   * the rest of a batch of writes short and drop its change notice, so Back waits for it.
+   */
+  protected readonly busyChanged = (busy: boolean): void => {
+    this.panelBusy = busy;
+    if (!busy && this.backWanted) this.back();
+  };
+
   /** Retry after a failed read: nothing changed. */
   protected readonly retry = (): void => this.load();
 
@@ -185,6 +198,10 @@ export class ViewerPermissionsScreenComponent {
   }
 
   protected back(): void {
+    if (this.panelBusy) {
+      this.backWanted = true;
+      return;
+    }
     this.dialogRef.close(this.changed);
   }
 }
