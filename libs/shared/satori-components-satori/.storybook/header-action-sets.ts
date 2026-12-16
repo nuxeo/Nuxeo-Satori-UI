@@ -103,19 +103,33 @@ export function headerEntries(
   context: ExtensionRuleContext,
   { detailsOpen = false }: { readonly detailsOpen?: boolean } = {},
 ): readonly NxsToolbarAction[] {
-  const actions = slots.resolve<ExtensionActionDescriptor>(
+  const detailed = slots.resolveDetailed<ExtensionActionDescriptor>(
     EXTENSION_SLOTS.headerActions,
     NO_EXTENSION_SLOT_OVERRIDES,
     context,
   );
-  return nxsHeaderActionEntries(actions, (action) => {
-    // The Trash draws no toggles.
-    const pressed =
-      page === 'browse' ? nxsHeaderActionPressed(action.id, context, detailsOpen) : undefined;
-    return {
-      label: descriptorLabel(action, (key) => key),
-      disabled: !rules.evaluate(action.enabledRule, context),
-      ...(pressed === undefined ? {} : { pressed }),
-    };
-  });
+  const actions = detailed.filter((entry) => entry.applies).map((entry) => entry.element);
+  // Browse keeps three actions in the row, the Trash does not (NXSAT-906).
+  const layout =
+    page === 'browse'
+      ? {
+          displaced: detailed
+            .filter((entry) => !entry.applies && entry.element.pinned)
+            .map((entry) => entry.element),
+        }
+      : undefined;
+  return nxsHeaderActionEntries(
+    actions,
+    (action) => {
+      // The Trash draws no toggles.
+      const pressed =
+        page === 'browse' ? nxsHeaderActionPressed(action.id, context, detailsOpen) : undefined;
+      return {
+        label: descriptorLabel(action, (key) => key),
+        disabled: !rules.evaluate(action.enabledRule, context),
+        ...(pressed === undefined ? {} : { pressed }),
+      };
+    },
+    layout,
+  );
 }

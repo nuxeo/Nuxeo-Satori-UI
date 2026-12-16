@@ -620,7 +620,6 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('swaps them for the files’ own while rows are ticked, keeping Show details', async () => {
       await render();
       tick(0);
-      tick(1);
       await settle();
 
       expect(row().map((b) => b.getAttribute('data-action-id'))).toEqual([
@@ -629,7 +628,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         'app.headerActions.preview',
         'app.collectionActions.details',
       ]);
-      // The file menu is behind More: Download zip, Add to Clipboard and Export.
+      // The file menu is behind More: Download, Add to Clipboard and Export.
       expect(one('.nxs-document-toolbar__more')).not.toBeNull();
     });
 
@@ -637,6 +636,180 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render(collectionDoc([]), [], 0);
 
       expect(toolTexts()).toEqual(['Add items']);
+    });
+  });
+
+  describe('the details panel follows the selection', () => {
+    const toggle = (): HTMLElement =>
+      one('[data-action-id="app.collectionActions.details"]') as HTMLElement;
+    const filePanelTitle = (): string | undefined =>
+      one('nxs-details-panel .nxs-details-panel__title')?.textContent?.trim();
+
+    /** The member read in full, as the panel asks for it: the page's own read answers for the collection. */
+    function readInFull(
+      byUid: Record<string, NuxeoDocument | 'fails'> = {},
+      collection: NuxeoDocument = collectionDoc(['m-1', 'm-2']),
+    ): void {
+      details.getFullDocument.mockImplementation((uid: string) => {
+        const wanted = byUid[uid];
+        if (wanted === 'fails') return throwError(() => new Error('read failed'));
+        return of(wanted ?? (uid === 'collection-1' ? collection : member(uid, uid, ['X'], 1)));
+      });
+    }
+
+    async function open(): Promise<void> {
+      await render();
+      readInFull();
+      toggle().click();
+      await settle();
+    }
+
+    it('shows the collection’s own details with no file ticked', async () => {
+      await open();
+
+      expect(one('lib-collection-details')).not.toBeNull();
+      expect(one('nxs-details-panel')).toBeNull();
+    });
+
+    it('shows the ticked file’s properties instead, and the collection’s again when none is ticked', async () => {
+      await open();
+      details.getFullDocument.mockClear();
+
+      tick(0);
+      await settle();
+      expect(one('lib-collection-details')).toBeNull();
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+      expect(one('nxs-properties-panel')).not.toBeNull();
+      expect(details.getFullDocument).toHaveBeenCalledWith('m-1');
+
+      tick(0);
+      await settle();
+      expect(one('nxs-details-panel')).toBeNull();
+      expect(one('lib-collection-details')).not.toBeNull();
+    });
+
+    it('moves to each file as it is ticked, and to the last one still ticked when that one is unticked', async () => {
+      await open();
+
+      tick(0);
+      await settle();
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+
+      tick(1);
+      await settle();
+      expect(filePanelTitle()).toBe('Logo.png');
+
+      // The one ticked last goes: what is left ticked is described, not a file that is not ticked.
+      tick(1);
+      await settle();
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+    });
+
+    it('does not read a file while the panel is closed, and reads the one ticked when it opens', async () => {
+      await render();
+      readInFull();
+      details.getFullDocument.mockClear();
+
+      tick(0);
+      await settle();
+      expect(details.getFullDocument).not.toHaveBeenCalled();
+
+      toggle().click();
+      await settle();
+      expect(details.getFullDocument).toHaveBeenCalledWith('m-1');
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+    });
+
+    it('shows the ticked file’s version in the properties panel', async () => {
+      await open();
+      const guidelines = member('m-1', 'Guidelines.pdf', ['X'], 1);
+      readInFull({
+        'm-1': {
+          ...guidelines,
+          properties: {
+            ...guidelines.properties,
+            'uid:major_version': 3,
+            'uid:minor_version': 2,
+          },
+        },
+      });
+      tick(0);
+      await settle();
+      const text = one('nxs-properties-panel')?.textContent ?? '';
+      expect(text).toContain('3.2');
+      expect(text).not.toContain('Version —');
+    });
+
+    it('reads the shown file again when it is changed elsewhere, and keeps its panel up meanwhile', async () => {
+      await open();
+      tick(0);
+      await settle();
+      details.getFullDocument.mockClear();
+
+      TestBed.inject(DocumentChanges).updated('m-1');
+      await settle();
+      expect(details.getFullDocument).toHaveBeenCalledWith('m-1');
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+
+      details.getFullDocument.mockClear();
+      TestBed.inject(DocumentChanges).updated('m-2');
+      await settle();
+      expect(details.getFullDocument).not.toHaveBeenCalled();
+    });
+
+    it('stays on the collection while its fields are being edited', async () => {
+      await open();
+      component.editingDetails.set(true);
+      await settle();
+
+      tick(0);
+      await settle();
+
+      expect(one('lib-collection-details')).not.toBeNull();
+      expect(one('nxs-details-panel')).toBeNull();
+    });
+
+    it('closes from its own close button, and the toggle follows', async () => {
+      await open();
+      tick(0);
+      await settle();
+
+      (one('nxs-details-panel .nxs-details-panel__close') as HTMLButtonElement).click();
+      await settle();
+
+      expect(one('nxs-details-panel')).toBeNull();
+      expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('offers Comments only on a Commentable file, and falls back to Properties otherwise', async () => {
+      await open();
+      readInFull({
+        'm-1': { ...GUIDELINES, facets: ['Commentable'] } as NuxeoDocument,
+        'm-2': { ...LOGO, facets: [] } as NuxeoDocument,
+      });
+
+      tick(0);
+      await settle();
+      expect(component.detailsViews().map((view) => view.id)).toEqual(['properties', 'comments']);
+      component.setFileView('comments');
+      expect(component.activeFileView()).toBe('comments');
+
+      tick(0);
+      tick(1);
+      await settle();
+      expect(component.detailsViews().map((view) => view.id)).toEqual(['properties']);
+      expect(component.activeFileView()).toBe('properties');
+    });
+
+    it('shows no properties, and no other file’s, when the file cannot be read', async () => {
+      await open();
+      readInFull({ 'm-1': 'fails' });
+
+      tick(0);
+      await settle();
+
+      expect(filePanelTitle()).toBe('Guidelines.pdf');
+      expect(component.detailsFile()).toBeNull();
     });
   });
 
@@ -680,9 +853,40 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       ]);
     });
 
-    it('offers Copy link, Add to collection and Preview for several files, and Download zip, not Download, nor Compare', async () => {
+    it('keeps three actions in the row for several files: Copy link and Preview move into the menu, disabled', async () => {
       await render();
       tick(0);
+      tick(1);
+      await settle();
+
+      // Add to collection applies to several; Download zip and Add to Clipboard, the menu's first
+      // entries, take the two slots Copy link and the eye leave.
+      expect(barIds()).toEqual([
+        'app.headerActions.addToCollection',
+        'app.headerActions.downloadZip',
+        'app.headerActions.addToClipboard',
+        'app.collectionActions.details',
+      ]);
+      const entries = await moreEntries();
+      const ids = entries.map((e) => e.getAttribute('data-action-id'));
+      // Compare is not in the design's file menu, and what moved up is not in the menu any more.
+      expect(ids).toEqual([
+        'app.headerActions.copyLink',
+        'app.headerActions.preview',
+        'app.headerActions.export',
+      ]);
+      expect(
+        entries
+          .slice(0, 2)
+          .every((e) => e.hasAttribute('disabled') || e.getAttribute('aria-disabled') === 'true'),
+      ).toBe(true);
+    });
+
+    it('puts Copy link and Preview back in the row when one file is left ticked', async () => {
+      await render();
+      tick(0);
+      tick(1);
+      await settle();
       tick(1);
       await settle();
 
@@ -691,13 +895,6 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         'app.headerActions.addToCollection',
         'app.headerActions.preview',
         'app.collectionActions.details',
-      ]);
-      const ids = (await moreEntries()).map((e) => e.getAttribute('data-action-id'));
-      // Compare is not in the design's file menu.
-      expect(ids).toEqual([
-        'app.headerActions.downloadZip',
-        'app.headerActions.addToClipboard',
-        'app.headerActions.export',
       ]);
     });
 
@@ -712,25 +909,21 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(bulkRun).toHaveBeenCalledTimes(1);
     });
 
-    it('copies every ticked file’s link, one to a line, on Copy link with several ticked', async () => {
+    it('copies the ticked file’s link on Copy link', async () => {
       await render();
       tick(0);
-      tick(1);
       await settle();
       const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
 
       (one('[data-action-id="app.headerActions.copyLink"]') as HTMLButtonElement).click();
 
-      const text = copy.mock.calls[0][0];
-      expect(text.split('\n')).toHaveLength(2);
-      expect(text).toContain('/doc/m-1');
-      expect(text).toContain('/doc/m-2');
+      expect(copy).toHaveBeenCalledTimes(1);
+      expect(copy.mock.calls[0][0]).toContain('/doc/m-1');
     });
 
-    it('previews the first ticked file on Preview with several ticked', async () => {
+    it('previews the ticked file on Preview', async () => {
       await render();
       tick(0);
-      tick(1);
       await settle();
       navigate.mockClear();
 

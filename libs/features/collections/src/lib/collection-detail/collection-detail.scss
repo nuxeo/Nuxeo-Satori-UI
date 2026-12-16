@@ -151,6 +151,21 @@
   flex: none;
 }
 
+// The ticked file's panel is the same 368px card as the collection's, on the same low surface: the
+// design's panel for a file and for a collection differ in what they hold, not in how they sit.
+nxs-details-panel.details {
+  --nxs-details-panel-surface: var(--mat-sys-surface-container-low);
+  box-sizing: border-box;
+  width: 368px;
+  border-radius: 12px;
+
+  // Under 1100px the page is a column and the panel takes the page's width, as the collection's
+  // own panel does, so it cannot overflow a narrow viewport.
+  @media (max-width: 1100px) {
+    width: 100%;
+  }
+}
+
 .members-list {
   flex: 1;
   min-height: 0;

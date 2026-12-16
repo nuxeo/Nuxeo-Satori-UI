@@ -620,6 +620,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Copy link',
     icon: 'url',
     order: 10,
+    pinned: true,
     rule: every('app.rules.hasSingleSelection', NOT_TRASHED_TARGETS),
   },
   {
@@ -632,6 +633,7 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Add to collection',
     icon: 'bookmark',
     order: 20,
+    pinned: true,
     rule: every('app.rules.hasSelection', NOT_TRASHED_TARGETS),
     action: 'app.bulkActions.addToCollection',
   },
@@ -641,8 +643,11 @@ export const PACKAGED_HEADER_ACTIONS: readonly ExtensionActionDescriptor[] = [
     label: 'Preview',
     icon: 'view',
     order: 30,
-    // A collection opens in Collections; there is no document to view.
+    pinned: true,
+    // A collection opens in Collections; there is no document to view. One target only: with several
+    // the eye moves into the More actions menu, disabled (NXSAT-906).
     rule: every(
+      'app.rules.hasSingleSelection',
       'app.rules.isNotTrashed',
       not({ type: 'app.rules.hasFacet', parameters: ['Folderish'] }),
       NOT_COLLECTION,

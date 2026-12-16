@@ -65,9 +65,11 @@ export {
   type NxsActionBarView,
 } from './lib/document-toolbar/action-bar-view';
 export {
+  NXS_HEADER_ROW_SLOTS,
   nxsHeaderActionEntries,
   nxsHeaderActionPressed,
   type NxsHeaderActionState,
+  type NxsHeaderRowLayout,
 } from './lib/document-toolbar/header-action-entries';
 export {
   nxsToolbarActionTargetLabel,

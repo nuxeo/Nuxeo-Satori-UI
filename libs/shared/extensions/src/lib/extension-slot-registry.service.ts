@@ -33,6 +33,8 @@ export interface ExtensionOverride {
    * clearing a packaged toggle's state too. See `ExtensionActionDescriptor.pressedRule`.
    */
   readonly pressedRule?: ExtensionRule | null;
+  /** Makes the action hold a header row slot, or stops it. See `ExtensionActionDescriptor.pinned`. */
+  readonly pinned?: boolean;
 }
 
 /** What a slot's resolution needs from the manifest. */
@@ -102,6 +104,32 @@ export class ExtensionSlotRegistry {
     overrides: ExtensionSlotOverrides = NO_EXTENSION_SLOT_OVERRIDES,
     context: ExtensionRuleContext = EMPTY_EXTENSION_RULE_CONTEXT,
   ): readonly T[] {
+    return this.candidates<T>(slot, overrides).filter((entry) =>
+      this.rules.evaluate(readRule(entry), context),
+    );
+  }
+
+  /**
+   * {@link resolve}, but an entry whose rule refuses is returned with `applies: false` rather than
+   * dropped (NXSAT-906). For a host that keeps a refused entry on screen, as the header row does for
+   * a pinned one. Hidden and disabled entries are still removed, so an entry a manifest hides stays
+   * hidden. `resolve` is this with the refused ones taken out.
+   */
+  resolveDetailed<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    overrides: ExtensionSlotOverrides = NO_EXTENSION_SLOT_OVERRIDES,
+    context: ExtensionRuleContext = EMPTY_EXTENSION_RULE_CONTEXT,
+  ): readonly { readonly element: T; readonly applies: boolean }[] {
+    return this.candidates<T>(slot, overrides).map((element) => ({
+      element,
+      applies: this.rules.evaluate(readRule(element), context),
+    }));
+  }
+
+  private candidates<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    overrides: ExtensionSlotOverrides,
+  ): readonly T[] {
     // The registry stores descriptors as the `ExtensionElement` base type it
     // shares across slots; the caller knows the concrete shape it registered.
     const packaged = (this.slots.get(slot) ?? []) as readonly unknown[] as readonly T[];
@@ -159,7 +187,6 @@ export class ExtensionSlotRegistry {
       .filter((entry) => entry.visible)
       .map((entry) => entry.value)
       .filter(filterEnabled)
-      .filter((entry) => this.rules.evaluate(readRule(entry), context))
       .sort(sortByOrder);
   }
 
@@ -196,6 +223,7 @@ export class ExtensionSlotRegistry {
     // being one. `extension-config.ts` has already refused any other shape.
     if (override.group !== undefined) patch['group'] = override.group;
     if (override.pressedRule !== undefined) patch['pressedRule'] = override.pressedRule;
+    if (override.pinned !== undefined) patch['pinned'] = override.pinned;
 
     return {
       value: { ...entry, ...patch } as T,

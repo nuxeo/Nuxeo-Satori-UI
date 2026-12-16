@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-251 exported symbol(s).
+253 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -205,6 +205,7 @@ const NXS_ASSET_FACETS_DRAWER_ID = "nxs.components.assetFacetsDrawer";
 const NXS_ASSET_GRID_ID = "nxs.components.assetGrid";
 const NXS_EMPTY_SEARCH_FILTERS: NxsSearchFilters;
 const NXS_FAVORITES_CHANGED_EVENT = "favorites-changed";
+const NXS_HEADER_ROW_SLOTS = 3;
 const NXS_MODIFIED_RANGES: readonly ["last24h", "lastWeek", "lastMonth", "lastYear", "priorToLastYear"];
 const NXS_PERMISSIONS_PANEL_ID = "nxs.components.permissionsPanel";
 const NXS_PRIMITIVE_IDS: Readonly<{
@@ -2163,6 +2164,11 @@ interface NxsHeaderActionState {
     readonly disabled: boolean;
     readonly tooltip?: string | null;
     readonly pressed?: boolean;
+    }
+}
+interface NxsHeaderRowLayout {
+    readonly slots?: number;
+    readonly displaced: readonly ExtensionActionDescriptor[];
     }
 }
 type NxsHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -4459,7 +4465,7 @@ function nxsDownloadCsv(filename: string, content: string | Blob, doc?: Document
 function nxsErrorStatus(error: unknown): NxsErrorStatus;
 function nxsFormatTimecode(seconds: number): string;
 function nxsHasSearchFilters(filters: NxsSearchFilters): boolean;
-function nxsHeaderActionEntries(actions: readonly ExtensionActionDescriptor[], state: (action: ExtensionActionDescriptor) => NxsHeaderActionState): readonly NxsToolbarAction[];
+function nxsHeaderActionEntries(actions: readonly ExtensionActionDescriptor[], state: (action: ExtensionActionDescriptor) => NxsHeaderActionState, layout?: NxsHeaderRowLayout): readonly NxsToolbarAction[];
 function nxsHeaderActionPressed(id: string, context: Pick<ExtensionRuleContext, 'flags'>, detailsOpen: boolean): boolean | undefined;
 function nxsInitials(text: string | null | undefined, count: number): string;
 function nxsOfferedRights(visible: readonly string[] | null | undefined, current?: string): readonly string[];
@@ -4528,6 +4534,10 @@ class AppExtensionsService {
     register<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
     registerRules(evaluators: Readonly<Record<string, ExtensionRuleEvaluator>>): void;
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
+    resolveDetailed<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly {
+    readonly element: T;
+    readonly applies: boolean;
+    }[];
     evaluateRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext): boolean;
     evaluateOptInRule(rule: ExtensionRule | null | undefined, context: ExtensionRuleContext, setting: string): boolean;
     evaluatePressed(action: Pick<ExtensionActionDescriptor, 'id' | 'pressedRule'>, context: ExtensionRuleContext, hostState?: boolean): boolean | undefined;
@@ -4596,6 +4606,7 @@ interface ExtensionActionDescriptor extends ExtensionElement {
     readonly action?: string;
     readonly group?: string | null;
     readonly pressedRule?: ExtensionRule | null;
+    readonly pinned?: boolean;
     }
 }
 interface ExtensionActionHandler {
@@ -4700,6 +4711,7 @@ interface ExtensionOverride {
     readonly rule?: ExtensionRule | null;
     readonly group?: string | null;
     readonly pressedRule?: ExtensionRule | null;
+    readonly pinned?: boolean;
     }
 }
 interface ExtensionRouteDescriptor extends ExtensionElement {
@@ -4769,6 +4781,10 @@ class ExtensionSlotRegistry {
     registeredSlotIds(): readonly ExtensionSlotId[];
     registeredIds(slot: ExtensionSlotId): readonly string[];
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly T[];
+    resolveDetailed<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly {
+    readonly element: T;
+    readonly applies: boolean;
+    }[];
     static ɵfac: i0.ɵɵFactoryDeclaration<ExtensionSlotRegistry, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
