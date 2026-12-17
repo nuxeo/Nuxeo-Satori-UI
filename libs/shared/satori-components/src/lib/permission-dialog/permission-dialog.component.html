@@ -44,32 +44,65 @@
       </div>
     }
 
-    <div data-field="principals">
+    <div class="nxs-permission-dialog__first" data-field="principals">
       @if (editing) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          class="nxs-permission-dialog__locked"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
           <mat-label>{{
             'satori-components.permission-dialog.principal-fixed' | translate
           }}</mat-label>
           <input matInput type="text" readonly [value]="principalName" />
         </mat-form-field>
       } @else {
+        <!-- One person at a time: the picker offers and clears, the chosen people are the chips
+             below it, as the design draws them. -->
         <nxs-user-group-picker
-          multiple
           [minChars]="1"
           [label]="'satori-components.permission-dialog.principals' | translate"
           [placeholder]="'satori-components.permission-dialog.principals-placeholder' | translate"
           [error]="errorOf('principals')"
-          [exclude]="exclude"
+          [exclude]="excluded()"
           [disabled]="saving()"
-          [value]="principals()"
-          (valueChange)="setPrincipals($event)"
+          (valueChange)="pick($event)"
         />
+        @if (principals().length > 0) {
+          <ul
+            class="nxs-permission-dialog__chips"
+            [attr.aria-label]="'satori-components.permission-dialog.chosen' | translate"
+          >
+            @for (principal of principals(); track principal.prefixedId) {
+              <li class="nxs-permission-dialog__chip" [attr.data-principal]="principal.prefixedId">
+                <span>{{ principal.label }}</span>
+                <button
+                  type="button"
+                  [disabled]="saving()"
+                  [attr.aria-label]="
+                    'satori-components.pickers.remove' | translate: { name: principal.label }
+                  "
+                  (click)="unpick(principal)"
+                >
+                  <mat-icon svgIcon="x_large" aria-hidden="true" />
+                </button>
+              </li>
+            }
+          </ul>
+        }
       }
     </div>
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'satori-components.permission-dialog.right' | translate }}</mat-label>
-      <mat-select [value]="right()" [disabled]="saving()" (valueChange)="right.set($event)">
+      <!-- Edit opens with focus on Right, as the design has it: the person is locked, so there is
+           nothing to type in the first field. -->
+      <mat-select
+        [attr.cdkFocusInitial]="editing ? '' : null"
+        [value]="right()"
+        [disabled]="saving()"
+        (valueChange)="right.set($event)"
+      >
         @for (permission of rights; track permission) {
           <mat-option [value]="permission">{{ label(permission) }}</mat-option>
         }
@@ -125,7 +158,11 @@
     </mat-checkbox>
 
     @if (notify()) {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-form-field
+        class="nxs-permission-dialog__message"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
         <mat-label>{{ 'satori-components.permission-dialog.message' | translate }}</mat-label>
         <textarea
           #messageBox

@@ -592,6 +592,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.permission-dialog.add": "Add permission",
   "satori-components.permission-dialog.banner": "{{count}} things need your attention",
   "satori-components.permission-dialog.cancel": "Cancel",
+  "satori-components.permission-dialog.chosen": "Chosen users and groups",
   "satori-components.permission-dialog.date-based": "Date-based",
   "satori-components.permission-dialog.error.add": "The permission could not be added. Your entries are kept.",
   "satori-components.permission-dialog.error.end-before-begin": "The end date cannot be before the start date.",

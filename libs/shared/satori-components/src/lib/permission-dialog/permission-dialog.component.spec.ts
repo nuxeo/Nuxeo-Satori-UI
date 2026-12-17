@@ -356,11 +356,49 @@ describe('NxsPermissionDialogComponent', () => {
       expect(close).toHaveBeenCalledWith();
     });
 
-    it('does not offer people who already hold an entry', async () => {
+    it('does not offer people who already hold an entry, nor those already chosen', async () => {
       await open({ exclude: ['user:members'] });
+      inside().setPrincipals([nora]);
+      await settle();
 
-      const picker = ref.componentInstance as unknown as { exclude: readonly string[] };
-      expect(picker.exclude).toEqual(['user:members']);
+      expect((ref.componentInstance as unknown as { excluded(): string[] }).excluded()).toEqual([
+        'user:members',
+        'user:nora',
+      ]);
+    });
+
+    it('shows each person chosen as a chip below the field, and takes one off with its button', async () => {
+      await open();
+      inside().setPrincipals([nora, max]);
+      await settle();
+
+      const chips = [...overlay().querySelectorAll('.nxs-permission-dialog__chip')];
+      expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Nora Ellis', 'Max Tromp']);
+      expect(q('ul[aria-label="Chosen users and groups"]')).not.toBeNull();
+      // Below the field, not inside it.
+      expect(q('nxs-user-group-picker').contains(chips[0])).toBe(false);
+
+      q<HTMLButtonElement>('button[aria-label="Remove Nora Ellis"]').click();
+      await settle();
+
+      expect(
+        [...overlay().querySelectorAll('.nxs-permission-dialog__chip')].map((chip) =>
+          chip.textContent?.trim(),
+        ),
+      ).toEqual(['Max Tromp']);
+      expect(document.activeElement?.closest('[data-field="principals"]')).not.toBeNull();
+    });
+
+    it('turns a person found by the picker into a chip and empties the field for the next', async () => {
+      await open();
+      const inner = ref.componentInstance as unknown as { pick(value: NxsPrincipal): void };
+
+      inner.pick(nora);
+      inner.pick(nora);
+      inner.pick(max);
+      await settle();
+
+      expect(overlay().querySelectorAll('.nxs-permission-dialog__chip')).toHaveLength(2);
     });
   });
 

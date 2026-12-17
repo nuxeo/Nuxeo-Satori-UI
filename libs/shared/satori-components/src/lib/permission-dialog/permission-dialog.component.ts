@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -8,6 +9,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -136,6 +138,7 @@ export class NxsPermissionDialogComponent {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   protected readonly id = `nxs-permission-dialog-${nextId++}`;
   protected readonly mode = this.data.mode;
@@ -252,6 +255,38 @@ export class NxsPermissionDialogComponent {
 
   protected setPrincipals(value: NxsPrincipal | readonly NxsPrincipal[] | null): void {
     this.principals.set(Array.isArray(value) ? value : value ? [value as NxsPrincipal] : []);
+  }
+
+  private readonly picker = viewChild(NxsUserGroupPickerComponent);
+  /** Not offered again: those that already hold an entry, and those already chosen. */
+  protected readonly excluded = computed(() => [
+    ...this.exclude,
+    ...this.principals().map((principal) => principal.prefixedId),
+  ]);
+
+  /**
+   * The picker found someone: add them below the field and empty it for the next. The picker's
+   * value is set back to nothing directly; binding it would not do, because it goes from empty to
+   * the person and back before the page is next checked, so a binding never sees it change.
+   */
+  protected pick(value: NxsPrincipal | readonly NxsPrincipal[] | null): void {
+    const principal = value && !Array.isArray(value) ? (value as NxsPrincipal) : null;
+    if (!principal) return;
+    if (!this.principals().some((chosen) => chosen.prefixedId === principal.prefixedId)) {
+      this.principals.set([...this.principals(), principal]);
+    }
+    this.picker()?.value.set(null);
+    // The picker works out its red outline when the page is checked, which is before the text it
+    // has just been cleared of is read again; check once more so a stale red outline goes.
+    setTimeout(() => this.changeDetector.markForCheck());
+  }
+
+  /** Takes a chip off, and puts focus back in the field, as the design does. */
+  protected unpick(principal: NxsPrincipal): void {
+    this.principals.set(
+      this.principals().filter((chosen) => chosen.prefixedId !== principal.prefixedId),
+    );
+    this.focusField('principals');
   }
 
   /** Focuses the field a banner link names. */

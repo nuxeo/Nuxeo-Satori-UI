@@ -2349,6 +2349,7 @@
       "add": "Add permission",
       "banner": "{{count}} things need your attention",
       "cancel": "Cancel",
+      "chosen": "Chosen users and groups",
       "date-based": "Date-based",
       "error": {
         "add": "The permission could not be added. Your entries are kept.",
@@ -2540,7 +2541,11 @@
       "dialog": {
         "added-many": "Added {{right}} for {{count}} users and groups.",
         "added-one": "Added {{right}} for {{name}}.",
+        "inheritance-allowed": "Inheritance is allowed again for “{{name}}”.",
+        "inheritance-blocked": "Inheritance is blocked for “{{name}}”.",
+        "last-manager": "This is the last Manage everything permission, so it cannot be removed. Give someone else Manage everything first.",
         "partial": "Added {{right}} for {{done}}. {{name}} could not be added: {{reason}}",
+        "removed": "Removed {{right}} for {{name}}.",
         "undo-failed": "The change could not be undone.",
         "unread": "The permission was saved, but the list could not be refreshed. Reload to see it.",
         "updated": "Updated the permission for {{name}}."

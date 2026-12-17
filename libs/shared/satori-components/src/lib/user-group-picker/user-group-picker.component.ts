@@ -87,7 +87,11 @@ let nextId = 0;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: nxsPickerProviders(() => NxsUserGroupPickerComponent),
-  host: { class: 'nxs-user-group-picker', '(focusout)': 'blurred($event)' },
+  host: {
+    class: 'nxs-user-group-picker',
+    '(focusin)': 'focused.set(true)',
+    '(focusout)': 'blurred($event)',
+  },
 })
 export class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, DoCheck {
   /** The field's label, already translated. Required: the input has no other name. */
@@ -154,11 +158,13 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
   protected readonly unmatched = computed(
     () => this.text().trim() !== '' && (this.multiple() || this.chosen().length === 0),
   );
+  /** Whether focus is inside the field: text still being typed is not yet a refused choice. */
+  protected readonly focused = signal(false);
   protected readonly errorState = {
     isErrorState: () =>
       this.error() !== '' ||
       (this.control.wasTouched() &&
-        (this.unmatched() || this.missing() || this.control.formInvalid())),
+        ((this.unmatched() && !this.focused()) || this.missing() || this.control.formInvalid())),
   };
   protected readonly displayWith = (principal: NxsPrincipal | string | null): string =>
     typeof principal === 'string' ? principal : (principal?.label ?? '');
@@ -292,6 +298,8 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
   }
 
   protected blurred(event: FocusEvent): void {
+    if (!this.host.nativeElement.contains(event.relatedTarget as Node | null))
+      this.focused.set(false);
     this.control.focusLeft(this.host.nativeElement, event);
   }
 

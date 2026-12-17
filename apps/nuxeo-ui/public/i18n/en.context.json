@@ -3213,5 +3213,10 @@
   "satori-components.permissions-panel.dialog.partial": "Error snackbar when the Add permission dialog saved some of the chosen users and groups and then one was refused. {{right}} is the right; {{done}} is the comma-separated names that were saved; {{name}} is the one refused; {{reason}} is the server's explanation.",
   "satori-components.permissions-panel.dialog.undo-failed": "Error snackbar when pressing Undo after adding or editing a permission did not work.",
   "satori-components.permissions-panel.dialog.unread": "Error snackbar when a permission was saved but reading the list again failed.",
-  "satori-components.permissions-panel.dialog.updated": "Confirmation snackbar after the Edit permission dialog saved a change. {{name}} is the user or group."
+  "satori-components.permissions-panel.dialog.updated": "Confirmation snackbar after the Edit permission dialog saved a change. {{name}} is the user or group.",
+  "satori-components.permission-dialog.chosen": "Accessible name of the list of chips, under the Users and groups field of the Add permission dialog, naming the users and groups chosen so far. Each chip has a remove button.",
+  "satori-components.permissions-panel.dialog.removed": "Confirmation snackbar after a permission was deleted from a collection, file or folder, with an Undo button. {{right}} is the right (Read, Edit, Manage everything); {{name}} is the user or group.",
+  "satori-components.permissions-panel.dialog.last-manager": "Snackbar shown when someone tries to delete the only remaining Manage everything permission, which is refused so that someone can still change the permissions.",
+  "satori-components.permissions-panel.dialog.inheritance-blocked": "Confirmation snackbar, with an Undo button, after Block inheritance was pressed on a Permissions screen. {{name}} is the title of the collection, file or folder.",
+  "satori-components.permissions-panel.dialog.inheritance-allowed": "Confirmation snackbar, with an Undo button, after Allow inheritance was pressed on a Permissions screen. {{name}} is the title of the collection, file or folder."
 }

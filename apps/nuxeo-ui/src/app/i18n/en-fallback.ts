@@ -485,6 +485,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.permission-dialogs.share.saving': 'Sharing the document',
   'satori-components.permission-dialogs.update.saving': 'Updating the permission',
   'satori-components.permission-dialog.principals': 'Users and groups',
+  'satori-components.permission-dialog.chosen': 'Chosen users and groups',
   'satori-components.permission-dialog.principals-placeholder': 'Start typing a name or group',
   'satori-components.permission-dialog.from': 'From',
   'satori-components.permission-dialog.to': 'To',

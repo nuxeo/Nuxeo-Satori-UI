@@ -6,7 +6,13 @@
      puts it; the panel's own New (local) opens the same editor. -->
 <ng-template #headerActions>
   @if (kind() === 'permissions' && collection()) {
-    <button mat-flat-button type="button" (click)="addRequests.set(addRequests() + 1)">
+    <!-- The guide's filled button is 20px either side of its text; Material's default is 24px. -->
+    <button
+      mat-flat-button
+      type="button"
+      style="--mat-button-filled-horizontal-padding: 20px"
+      (click)="addRequests.set(addRequests() + 1)"
+    >
       {{ 'collections.collection-screen.add-permission' | translate }}
     </button>
   }

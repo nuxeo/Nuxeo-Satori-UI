@@ -19,10 +19,29 @@ interface Ace {
   username: string;
   label?: string;
   permission: string;
+  granted?: boolean;
 }
 
-/** A collection as the server reads it: local entries and the type's three rights. */
-function doc(local: Ace[]): NuxeoDocument {
+/**
+ * A collection as the server reads it: local entries, the type's three rights, and what it inherits.
+ * Blocking inheritance is Everyone's Manage everything, denied, in the local list.
+ */
+function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocument {
+  const withBlock: Ace[] = blocked
+    ? [...local, { username: 'Everyone', permission: 'Everything', granted: false }]
+    : local;
+  const ace = (a: Ace) => ({
+    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:Administrator::`,
+    username: a.username,
+    ...(a.label ? { usernameLabel: a.label } : {}),
+    permission: a.permission,
+    granted: a.granted ?? true,
+    externalUser: false,
+    creator: 'Administrator',
+    begin: null,
+    end: null,
+    status: 'effective',
+  });
   return {
     uid: 'doc-1',
     title: 'Mustang launch campaign',
@@ -32,22 +51,8 @@ function doc(local: Ace[]): NuxeoDocument {
     properties: {},
     contextParameters: {
       acls: [
-        {
-          name: 'local',
-          aces: local.map((a) => ({
-            id: `${a.username}:${a.permission}:true:Administrator::`,
-            username: a.username,
-            ...(a.label ? { usernameLabel: a.label } : {}),
-            permission: a.permission,
-            granted: true,
-            externalUser: false,
-            creator: 'Administrator',
-            begin: null,
-            end: null,
-            status: 'effective',
-          })),
-        },
-        { name: 'inherited', aces: [] },
+        { name: 'local', aces: withBlock.map(ace) },
+        { name: 'inherited', aces: blocked ? [] : inherited.map(ace) },
       ],
       permissions: ['Read', 'ReadWrite', 'Everything'],
       userVisiblePermissions: ['Read', 'ReadWrite', 'Everything'],
@@ -83,6 +88,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
   let open: MockInstance;
   let show: MockInstance;
   let error: MockInstance;
+  let docs: Record<string, ReturnType<typeof vi.fn>>;
   let remove: ReturnType<typeof vi.fn>;
   let replace: ReturnType<typeof vi.fn>;
 
@@ -114,11 +120,14 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     replace = vi.fn(() => of({}));
     const documents = {
       getDocumentPermissions: vi.fn(),
-      addPermission: vi.fn(() => of({})),
       replacePermission: replace,
       removePermissionById: remove,
+      blockPermissionInheritance: vi.fn(() => of({})),
+      unblockPermissionInheritance: vi.fn(() => of({})),
+      addPermission: vi.fn(() => of({})),
       searchUsersGroups: vi.fn(() => of([])),
     };
+    docs = documents as never;
     reads = documents.getDocumentPermissions as never;
     await TestBed.configureTestingModule({
       imports: [HostComponent],
@@ -333,6 +342,119 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
           permission: 'Read',
         }),
       );
+    });
+  });
+
+  describe('as the design has it: changes at once, a toast for each', () => {
+    const ADMIN = { username: 'admin', label: 'Administrator', permission: 'Everything' };
+    const INHERITED = { username: 'Administrator', permission: 'Everything' };
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith(`Remove`) &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('shows the right as text, with no All permissions box, selects or Save bar', async () => {
+      await mount(doc([MEMBERS]));
+
+      expect(el().querySelector('mat-select')).toBeNull();
+      expect(el().textContent).not.toContain('All permissions');
+      expect(el().querySelector('.nxs-permissions-panel__pending')).toBeNull();
+    });
+
+    it('removes an entry at once and says so with Undo, with no "Saved" line in the page', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(show.mock.calls[0][0]).toBe('Removed Read for Nora Ellis.');
+      expect(toastAction().label).toBe('Undo');
+      expect(fixture.componentInstance.changed).toHaveBeenCalled();
+      expect(el().textContent).not.toContain('Saved');
+      expect(el().textContent).not.toContain('Nora Ellis');
+    });
+
+    it('writes the entry back when that removal is undone', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      removeButton('nora')?.click();
+      await settle();
+      reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS, NORA])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['addPermission']).toHaveBeenCalledTimes(1);
+      expect(docs['addPermission'].mock.calls[0][1]).toMatchObject({
+        username: 'nora',
+        permission: 'Read',
+      });
+      expect(el().textContent).toContain('Nora Ellis');
+    });
+
+    it('moves focus to the next Edit button after a removal', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(document.activeElement?.getAttribute('data-edit-principal')).toBe('members');
+    });
+
+    it('refuses to remove the last Manage everything, and says why', async () => {
+      await mount(doc([ADMIN]));
+
+      removeButton('admin')?.click();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(show.mock.calls[0][0]).toContain('This is the last Manage everything permission');
+    });
+
+    it('lets one Manage everything go while another is inherited', async () => {
+      await mount(doc([ADMIN], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([ADMIN], [INHERITED])))
+        .mockReturnValueOnce(of(doc([], [INHERITED])));
+
+      removeButton('admin')?.click();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks inheritance with a toast and Undo, keeping the inherited table, dimmed', async () => {
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS], [INHERITED], true)));
+
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+
+      expect(docs['blockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(show.mock.calls[0][0]).toBe('Inheritance is blocked for “Mustang launch campaign”.');
+      expect(toastAction().label).toBe('Undo');
+      expect(el().querySelector('table.nxs-permissions-panel__table--muted')).not.toBeNull();
+      expect(document.activeElement?.hasAttribute('data-inheritance-toggle')).toBe(true);
+    });
+
+    it('allows it again on Undo, without another toast', async () => {
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS], [INHERITED], true)));
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+      reads.mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['unblockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(el().querySelector('table.nxs-permissions-panel__table--muted')).toBeNull();
     });
   });
 });

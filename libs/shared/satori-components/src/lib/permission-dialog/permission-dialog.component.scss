@@ -15,6 +15,113 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  // 12px between the last field and the buttons, as the design has it (the actions add 1px).
+  padding-bottom: 11px;
+}
+
+// The design's measures, gap to gap: the first field is 44px under the intro (12px gap and 32px
+// more), the checkbox 28px under the row above it and its message 32px under the checkbox.
+.nxs-permission-dialog__first {
+  margin-top: 32px;
+}
+
+// After a banner the banner's own gap does the work: the design has the field 20px under it.
+.nxs-permission-dialog__banner + .nxs-permission-dialog__first {
+  margin-top: 20px;
+}
+
+// The guide's error line is 12px/16px, 4px under the field: 20px with its gap, not Material's 21.
+:host ::ng-deep .mat-mdc-form-field-error {
+  padding-top: 4px;
+  line-height: 16px;
+}
+
+// The chosen people, as the design draws them: 32px filled chips, 8px apart, 24px under the field
+// (its 20px error line and 4px) and 32px above the next one.
+.nxs-permission-dialog__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.nxs-permission-dialog__chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  // 12px before the name, 4px after the remove button, whichever way the text runs.
+  padding-block: 0;
+  padding-inline: 12px 4px;
+  border-radius: 8px;
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+  font: var(--mat-sys-body-medium);
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, currentColor 14%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+    }
+
+    // The same ring on a standalone :focus, which IBM Equal Access reads (AGENTS/08, pattern 17).
+    &:focus {
+      outline: 2px solid var(--mat-sys-primary);
+    }
+
+    mat-icon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
+    }
+  }
+}
+
+// The locked name's field is the dialog's full width whatever the name is; left alone, an inline
+// form field is only as wide as its text.
+.nxs-permission-dialog__locked {
+  width: 100%;
+}
+
+.nxs-permission-dialog__time-frame {
+  margin-top: -4px;
+}
+
+.nxs-permission-dialog__notify {
+  margin-top: 16px;
+  // The design's box starts 8px in and its text 38px in; Material's 40px target starts the box at
+  // 11px and the text at 44px.
+  margin-inline-start: -3px;
+}
+
+:host ::ng-deep .nxs-permission-dialog__notify .mdc-label {
+  padding-inline-start: 1px;
+}
+
+// The same for the radios: the design's text is 21px from the circle's centre, Material's 24px (its
+// label has 4px of padding; the design's has 1px).
+:host ::ng-deep .nxs-permission-dialog__radios .mdc-label {
+  padding-inline-start: 1px;
+}
+
+.nxs-permission-dialog__message {
+  margin-top: 20px;
 }
 
 // `:host p`, because the theme's `.mat-typography p` margin has more specificity than a class.
@@ -22,17 +129,20 @@
   margin: 0;
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-medium);
+  // The design's supporting text sits on the font's own line height, 19px, not Material's 20px.
+  line-height: normal;
 }
 
 .nxs-permission-dialog__banner {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 8px;
   padding: 12px 16px;
   border-radius: 8px;
   background: var(--sat-sys-important-container, var(--mat-sys-error-container));
   color: var(--sat-sys-on-important-container, var(--mat-sys-on-error-container));
   font: var(--mat-sys-body-medium);
+  line-height: 24px;
 }
 
 .nxs-permission-dialog__banner-icon {
@@ -63,10 +173,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 24px;
+  gap: 0;
 }
 
+// The design starts its first choice 120px from the label's edge (a 72px label, a 24px margin and a
+// 24px gap), and Material's 40px radio target puts the circle 3px later than the design's 8px.
 .nxs-permission-dialog__label {
+  flex: 0 0 117px;
   font: var(--mat-sys-label-large);
   color: var(--mat-sys-on-surface);
 }
@@ -74,20 +187,46 @@
 .nxs-permission-dialog__radios {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
+  gap: 0 20px;
 }
 
-// Side by side while both dates fit, one above the other when they do not (WCAG 1.4.10).
+// From and To side by side, two equal columns with 16px between, as the design has them; one above
+// the other only when two columns of 11rem do not fit (WCAG 1.4.10, as at 320px). A grid, not a
+// wrapping row: the date input's own minimum width made a flex row wrap at the dialog's 432px.
 .nxs-permission-dialog__dates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
+  // The design's inputs sit 32px under the time-frame row and 28px above the email box, with the
+  // error line below them taking its own height, not a reserved one.
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0 16px;
 
   > div {
-    flex: 1 1 11rem;
+    min-width: 0;
   }
 }
 
 :host {
   --mat-button-filled-horizontal-padding: 20px;
+  // The design's field labels, on the border, are 12px/500 (Material's are 400).
+  --mat-form-field-outlined-label-text-weight: 500;
+}
+
+// The guide's dialog keeps an error line, under the field and at least 20px high, whether or
+// not there is an error, so a message appearing does not move the fields or the buttons.
+:host ::ng-deep .mat-mdc-form-field-subscript-wrapper {
+  min-height: 20px;
+}
+
+// The message is free text and never refused, and the dates' error line takes the height it needs,
+// so neither keeps a reserved one.
+:host ::ng-deep .nxs-permission-dialog__message .mat-mdc-form-field-subscript-wrapper,
+:host ::ng-deep .nxs-permission-dialog__dates .mat-mdc-form-field-subscript-wrapper {
+  min-height: 0;
+}
+
+// The design's fields are white inside the grey dialog (surface-container-lowest), 4px at the corners.
+:host ::ng-deep .mat-mdc-text-field-wrapper.mdc-text-field--outlined {
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container-lowest);
 }
