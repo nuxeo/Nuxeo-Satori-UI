@@ -3275,15 +3275,12 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     const requestId = ++this.arenderRequestId;
     this.arenderLoading.set(false);
     this.arenderIssue.set(null);
-    const xpath = this.blobXPathForARender(doc);
-    if (!xpath) {
-      this.arenderUrl.set(null);
-      return;
-    }
-    const requestedDocUid = doc.uid;
     this.arenderUrl.set(null);
     // A deployment with no enhanced viewer configured has nothing to attempt, so it is answered
-    // here without a spinner, a probe or a request — and is never offered a Try again.
+    // here without a spinner, a probe or a request — and is never offered a Try again. Asked
+    // before the blob check below, because it is a fact about the deployment and not the
+    // document: a File with no content, or a Note, on such a deployment must not be offered a
+    // Try again that cannot help either.
     const configurationIssue = arenderConfigurationIssue(
       this.arenderConfig,
       insecureAllowedForHost(isDevMode()),
@@ -3292,6 +3289,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       this.reportARenderIssue(configurationIssue);
       return;
     }
+    const xpath = this.blobXPathForARender(doc);
+    if (!xpath) return;
+    const requestedDocUid = doc.uid;
     this.arenderLoading.set(true);
     this.arenderService
       .isAvailable()

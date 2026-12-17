@@ -815,6 +815,18 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
         expect(mockARender.getPreviewerResult).not.toHaveBeenCalled();
       });
 
+      // The deployment has no viewer whatever the document is, so a document with nothing to
+      // annotate must say so too instead of offering a Try again that cannot help.
+      it.each([
+        ['a Note', () => doc({ type: 'Note', properties: { 'note:note': 'body' } })],
+        ['a File with no content', () => doc({ properties: { 'file:content': null } })],
+      ])('says not-configured for %s as well', async (_label, make) => {
+        TestBed.overrideProvider(ARENDER_CONFIG, { useValue: null });
+        await build(make());
+        expect(component.arenderIssue()).toBe('not-configured');
+        expect(mockARender.isAvailable).not.toHaveBeenCalled();
+      });
+
       it('does not offer a retry that would change nothing', async () => {
         TestBed.overrideProvider(ARENDER_CONFIG, { useValue: null });
         await build(pdf());
@@ -880,10 +892,17 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
         mockARender.getPreviewerResult.mockReturnValue(of({ issue: 'addon-missing' }));
         await build(pdf());
         expect(component.arenderIssue()).toBe('addon-missing');
-        // A document with no blob attempts nothing, so it must not inherit the last answer.
+        // A document with no blob attempts nothing, so it must not inherit the last answer. Driven
+        // through the route on the same component: building a second one would discard the
+        // instance that holds the old issue and pass without any reset logic at all.
         mockARender.isAvailable.mockClear();
-        await build(doc({ uid: 'doc-2', type: 'Note', properties: { 'note:note': 'body' } }));
+        mockDetailService.getFullDocument.mockReturnValue(
+          of(doc({ uid: 'doc-2', type: 'Note', properties: { 'note:note': 'body' } })),
+        );
+        routeParams.next(convertToParamMap({ uid: 'doc-2' }));
+        await fixture.whenStable();
         expect(component.arenderIssue()).toBeNull();
+        expect(mockARender.isAvailable).not.toHaveBeenCalled();
       });
     });
 
