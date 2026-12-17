@@ -2353,6 +2353,7 @@
       "date-based": "Date-based",
       "error": {
         "add": "The permission could not be added. Your entries are kept.",
+        "denied": "This permission denies access, and saving it here would turn it into a grant. Remove it and add it again if it should be a grant.",
         "end-before-begin": "The end date cannot be before the start date.",
         "end-passed": "The end date has passed. Choose today or later.",
         "from": "Choose a start date.",

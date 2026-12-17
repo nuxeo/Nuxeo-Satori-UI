@@ -3224,5 +3224,6 @@
   "satori-components.permission-dialog.error.not-notified": "Sentence added to the confirmation snackbar after a permission was saved but the notification email about it could not be sent.",
   "satori-components.permission-dialog.error.last-manager": "Red banner in the Edit permission dialog when the change would take Manage everything from the only person who has it in force, or stop it applying today, so nobody could change the permissions afterwards. The dialog stays open.",
   "satori-components.permission-dialog.error.not-checked": "Red banner in the Edit permission dialog when the list of permissions needed to check that the change would not remove the last Manage everything could not be read. The dialog stays open so the person can try again.",
-  "satori-components.permissions-panel.dialog.undo-partial": "Error snackbar after Undo of Block inheritance: inheritance was allowed again, but the Manage everything entries that blocking had added, which stay in force, could not be removed."
+  "satori-components.permissions-panel.dialog.undo-partial": "Error snackbar after Undo of Block inheritance: inheritance was allowed again, but the Manage everything entries that blocking had added, which stay in force, could not be removed.",
+  "satori-components.permission-dialog.error.denied": "Red banner in the Edit permission dialog when the entry being edited denies access rather than grants it: saving through this dialog would write a grant, so the dialog refuses and stays open."
 }

@@ -595,6 +595,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.permission-dialog.chosen": "Chosen users and groups",
   "satori-components.permission-dialog.date-based": "Date-based",
   "satori-components.permission-dialog.error.add": "The permission could not be added. Your entries are kept.",
+  "satori-components.permission-dialog.error.denied": "This permission denies access, and saving it here would turn it into a grant. Remove it and add it again if it should be a grant.",
   "satori-components.permission-dialog.error.end-before-begin": "The end date cannot be before the start date.",
   "satori-components.permission-dialog.error.end-passed": "The end date has passed. Choose today or later.",
   "satori-components.permission-dialog.error.from": "Choose a start date.",

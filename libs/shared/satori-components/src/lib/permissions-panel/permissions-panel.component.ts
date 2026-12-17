@@ -1001,16 +1001,26 @@ export class NxsPermissionsPanelComponent {
         : of(null);
     baseline$
       .pipe(
-        switchMap((baseline) =>
-          this.service
+        switchMap((baseline) => {
+          // Undoing an Allow blocks again, and what that adds can only be taken back if the list
+          // before it is known: without it nothing is written.
+          if (block && !offerUndo && this.editorMode() === 'dialog' && baseline === null) {
+            return of({ updated: null, baseline, refused: true });
+          }
+          return this.service
             .setInheritanceBlocked(scope.uid, block)
-            .pipe(map((updated) => ({ updated, baseline }))),
-        ),
+            .pipe(map((updated) => ({ updated, baseline, refused: false })));
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ updated, baseline }) => {
+        next: ({ updated, baseline, refused }) => {
           if (!scope.live()) return;
+          if (refused) {
+            this.inheritanceBusy.set(false);
+            this.undoFailed();
+            return;
+          }
           if (updated) {
             this.inheritanceBusy.set(false);
             this.snapshot.set(updated);
@@ -1025,9 +1035,17 @@ export class NxsPermissionsPanelComponent {
                   if (!scope.live()) return;
                   this.inheritanceBusy.set(false);
                   this.snapshot.set(fresh);
+                  // An Undo that re-blocked still has the block's own entries to take back, found
+                  // now that the list has been read.
+                  const found =
+                    block && !offerUndo && baseline ? blockCreatedGrants(fresh, baseline) : null;
+                  if (found && found.size > 0) this.removeBlockGrants(found, scope);
                 },
                 error: () => {
-                  if (scope.live()) this.inheritanceBusy.set(false);
+                  if (!scope.live()) return;
+                  this.inheritanceBusy.set(false);
+                  // The entries could not be found, so they stay: say so.
+                  if (block && !offerUndo) this.undoPartial();
                 },
               });
           }

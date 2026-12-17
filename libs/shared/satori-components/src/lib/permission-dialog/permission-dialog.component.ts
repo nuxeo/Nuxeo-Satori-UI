@@ -337,6 +337,11 @@ export class NxsPermissionDialogComponent {
     if (this.saving()) return;
     // An edit with no entry has nothing to change; refuse before the dialog is made unclosable.
     if (this.editing && !this.ace) return;
+    // Nuxeo's replacement writes a grant, so saving a denial would turn it into a grant.
+    if (this.editing && this.ace && !this.ace.granted) {
+      this.failure.set(this.translate.instant('satori-components.permission-dialog.error.denied'));
+      return;
+    }
     this.submitted.set(true);
     this.failure.set(null);
     // A date the picker could not read is its own error, shown on the field once touched.

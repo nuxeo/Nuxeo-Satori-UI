@@ -856,6 +856,19 @@ describe('NxsPermissionDialogComponent', () => {
       expect(replace).toHaveBeenCalledTimes(1);
     });
 
+    it('refuses to save a denial, since the replacement would turn it into a grant', async () => {
+      await open({ mode: 'edit', ace: ace({ granted: false }) });
+      inside().right.set('ReadWrite');
+      await settle();
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain('turn it into a grant');
+      expect(inside().saving()).toBe(false);
+    });
+
     it('keeps an edit that was saved when only the email about it failed', async () => {
       replace.mockReturnValue(throwError(() => ({ status: 403 })));
       readBack.mockReturnValue(

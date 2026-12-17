@@ -1267,4 +1267,63 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(String(remove.mock.calls[0][1])).toMatch(/^administrators:/);
     });
   });
+
+  describe('when undoing an Allow cannot find what its block adds', () => {
+    const INHERITED = { username: 'Administrator', permission: 'Everything' };
+    const CREATED = { username: 'administrators', permission: 'Everything' };
+    const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
+    const blockButton = () => el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]');
+
+    async function allowed(): Promise<void> {
+      await mount(doc([MEMBERS, BOSS], [INHERITED], true));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED])));
+      blockButton()?.click();
+      await settle();
+    }
+
+    it('writes nothing when the list before the re-block cannot be read', async () => {
+      await allowed();
+      reads.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['blockPermissionInheritance']).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+      expect(blockButton()?.disabled).toBe(false);
+    });
+
+    it('takes the entries back after the recovery read when the re-read of the re-block failed', async () => {
+      await allowed();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS, CREATED], [INHERITED], true)))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS, CREATED], [INHERITED], true)))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS, CREATED], [INHERITED], true)))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED], true)));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toMatch(/^administrators:/);
+    });
+
+    it('says so when the recovery read also fails, since the entries then stay', async () => {
+      await allowed();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe(
+        'Inheritance is allowed again, but the manager entries the block added could not be removed.',
+      );
+    });
+  });
 });
