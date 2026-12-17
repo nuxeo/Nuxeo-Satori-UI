@@ -97,12 +97,18 @@ const withDialog = (
             begin?: string | null;
             end?: string | null;
           };
-          held = held.map((entry) => ({
-            ...entry,
-            permission: sent.permission,
-            begin: sent.begin ?? null,
-            end: sent.end ?? null,
-          }));
+          held = held.map((entry) => {
+            const begin = sent.begin ?? null;
+            const end = sent.end ?? null;
+            return {
+              ...entry,
+              // Nuxeo's id carries the right and the time frame, so a changed entry is a new one.
+              id: `${entry.username}:${sent.permission}:true:${entry.creator ?? ''}::${begin || end ? `${begin ?? ''}:${end ?? ''}` : ''}`,
+              permission: sent.permission,
+              begin,
+              end,
+            };
+          });
         }),
       ),
     ),

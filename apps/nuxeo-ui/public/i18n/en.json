@@ -2552,6 +2552,7 @@
         "partial": "Added {{right}} for {{done}}. {{name}} could not be added: {{reason}}",
         "removed": "Removed {{right}} for {{name}}.",
         "undo-failed": "The change could not be undone.",
+        "undo-partial": "Inheritance is allowed again, but the manager entries the block added could not be removed.",
         "unread": "The permission was saved, but the list could not be refreshed. Reload to see it.",
         "updated": "Updated the permission for {{name}}."
       }

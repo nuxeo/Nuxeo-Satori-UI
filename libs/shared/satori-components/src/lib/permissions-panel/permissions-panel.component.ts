@@ -28,7 +28,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { Subject, catchError, debounceTime, defer, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, debounceTime, defer, map, of, switchMap } from 'rxjs';
 
 import {
   formatAceDateRange,
@@ -987,11 +987,29 @@ export class NxsPermissionsPanelComponent {
     this.inheritanceError.set(null);
     this.outcome.set(null);
     const scope = this.scope();
-    this.service
-      .setInheritanceBlocked(scope.uid, block)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    // Which entries a block creates is told by reading the list just before it, not by what the
+    // panel last showed, which another session may have changed since.
+    const baseline$: Observable<ReadonlySet<string> | null> =
+      block && offerUndo && this.editorMode() === 'dialog'
+        ? this.service.load(scope.uid).pipe(
+            map(
+              (before): ReadonlySet<string> | null =>
+                new Set(before.local.map((entry) => entry.id)),
+            ),
+            catchError(() => of(null)),
+          )
+        : of(null);
+    baseline$
+      .pipe(
+        switchMap((baseline) =>
+          this.service
+            .setInheritanceBlocked(scope.uid, block)
+            .pipe(map((updated) => ({ updated, baseline }))),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
-        next: (updated) => {
+        next: ({ updated, baseline }) => {
           if (!scope.live()) return;
           this.inheritanceBusy.set(false);
           if (updated) this.snapshot.set(updated);
@@ -1000,19 +1018,10 @@ export class NxsPermissionsPanelComponent {
           if (this.editorMode() !== 'dialog') return;
           // Blocking adds Manage everything for the person who did it and for the administrators,
           // as local entries. Allowing again only lifts the block, so undoing a block also takes
-          // back the entries it created, and never one that was there before or has changed since.
-          const created = new Set(
-            block && updated
-              ? updated.local
-                  .filter(
-                    (entry) =>
-                      !snapshot.local.some((before) => before.id === entry.id) &&
-                      entry.permission === 'Everything' &&
-                      isInForce(entry),
-                  )
-                  .map((entry) => entry.id)
-              : [],
-          );
+          // back those entries. They are the new ones written by whoever wrote the block marker,
+          // and never one that was there before or that someone else added meanwhile.
+          const created =
+            block && updated && baseline ? blockCreatedGrants(updated, baseline) : null;
           if (!block && undoBlockGrants.size > 0) this.removeBlockGrants(undoBlockGrants, scope);
           setTimeout(() =>
             this.host.nativeElement
@@ -1029,20 +1038,26 @@ export class NxsPermissionsPanelComponent {
                 'satori-components.permissions-panel.dialog.inheritance-allowed',
                 { name: snapshot.title },
               );
+          // A block whose own entries cannot be identified cannot be undone cleanly, so it offers no Undo.
+          const undoable = !block || created !== null;
           this.toast.show(message, {
             dismissible: false,
             duration: NXS_UNDO_TOAST_DURATION,
-            action: {
-              label: this.translate.instant('satori-components.permissions-panel.undo'),
-              run: () => {
-                // Undo belongs to the document it was offered for.
-                if (scope.live() && !this.saving() && !this.inheritanceBusy()) {
-                  this.setInheritance(!block, false, created);
-                } else {
-                  this.undoFailed();
+            ...(undoable
+              ? {
+                  action: {
+                    label: this.translate.instant('satori-components.permissions-panel.undo'),
+                    run: () => {
+                      // Undo belongs to the document it was offered for.
+                      if (scope.live() && !this.saving() && !this.inheritanceBusy()) {
+                        this.setInheritance(!block, false, created ?? new Set());
+                      } else {
+                        this.undoFailed();
+                      }
+                    },
+                  },
                 }
-              },
-            },
+              : {}),
           });
         },
         error: (error: unknown) => {
@@ -1113,9 +1128,15 @@ export class NxsPermissionsPanelComponent {
             kind: 'remove',
             target,
           }));
-          if (changes.length === 0 || leavesNoManager(fresh, changes)) {
+          if (changes.length === 0) {
             this.saving.set(false);
             this.snapshot.set(fresh);
+            return;
+          }
+          if (leavesNoManager(fresh, changes)) {
+            this.saving.set(false);
+            this.snapshot.set(fresh);
+            this.undoPartial();
             return;
           }
           this.service
@@ -1130,19 +1151,28 @@ export class NxsPermissionsPanelComponent {
                   this.notifyChanged();
                 } else {
                   this.reconcileAfterUndo(outcome, scope);
-                  this.undoFailed();
+                  this.undoPartial();
                 }
               },
               error: () => {
                 this.reconcileAfterUndo(null, scope);
-                this.undoFailed();
+                this.undoPartial();
               },
             });
         },
         error: () => {
-          if (scope.live()) this.saving.set(false);
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.undoPartial();
         },
       });
+  }
+
+  /** Inheritance is allowed again, but the entries the block added could not be taken back. */
+  private undoPartial(): void {
+    this.toast.error(
+      this.translate.instant('satori-components.permissions-panel.dialog.undo-partial'),
+    );
   }
 
   private undoFailed(): void {
@@ -1448,7 +1478,8 @@ function leavesNoManager(
       .filter(
         (change) =>
           change.kind === 'remove' ||
-          (change.kind === 'replace' && change.permission !== 'Everything'),
+          (change.kind === 'replace' &&
+            (change.permission !== 'Everything' || !windowInForce(change))),
       )
       .map((change) => (change.kind === 'add' ? '' : change.target.id)),
   );
@@ -1457,6 +1488,50 @@ function leavesNoManager(
   ).length;
   return lost > 0 && inForceManagers(fresh) - lost <= 0;
 }
+
+/** Whether the time frame a replacement writes is in force now: started, and not yet ended. */
+function windowInForce(change: Extract<NxsPermissionChange, { kind: 'replace' }>): boolean {
+  const begin = change.exactBegin !== undefined ? change.exactBegin : change.begin;
+  const end = change.exactEnd !== undefined ? change.exactEnd : change.end;
+  const now = Date.now();
+  const at = (value: string, endOfDay: boolean): number => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return Date.parse(value);
+    const [year, month, day] = value.split('-').map(Number);
+    return endOfDay
+      ? new Date(year, month - 1, day, 23, 59, 59).getTime()
+      : new Date(year, month - 1, day).getTime();
+  };
+  return !(begin && at(begin, false) > now) && !(end && at(end, true) < now);
+}
+
+/**
+ * The entries a block created: the new ones in force that grant Manage everything, against the
+ * list read just before blocking, and that a block is what writes. Nuxeo's block adds the user who
+ * pressed it, as an entry they wrote themselves (its author is its person), and the administrators
+ * group, which has no author. Anyone else's grant has an author who is not the person granted, so
+ * a manager another session added meanwhile is never taken for the block's own.
+ */
+function blockCreatedGrants(
+  after: NxsPermissionsSnapshot,
+  before: ReadonlySet<string>,
+): ReadonlySet<string> | null {
+  if (!after.inheritanceBlocked) return null;
+  return new Set(
+    after.local
+      .filter(
+        (entry) =>
+          !before.has(entry.id) &&
+          entry.permission === 'Everything' &&
+          isInForce(entry) &&
+          (entry.principal === ADMINISTRATORS_GROUP ||
+            (entry.creator !== null && entry.creator === entry.principal)),
+      )
+      .map((entry) => entry.id),
+  );
+}
+
+/** The group Nuxeo's block makes a manager. */
+const ADMINISTRATORS_GROUP = 'administrators';
 
 function dateOf(day: string | null): Date | null {
   return day ? dayToDate(`${day}T00:00:00.000Z`, 'begin') : null;

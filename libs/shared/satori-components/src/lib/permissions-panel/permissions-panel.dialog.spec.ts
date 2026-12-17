@@ -23,6 +23,7 @@ interface Ace {
   status?: string;
   begin?: string | null;
   end?: string | null;
+  creator?: string;
 }
 
 /**
@@ -41,7 +42,7 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
     permission: a.permission,
     granted: a.granted ?? true,
     externalUser: false,
-    creator: 'Administrator',
+    creator: a.creator ?? 'Administrator',
     begin: a.begin ?? null,
     end: a.end ?? null,
     status: a.status ?? 'effective',
@@ -460,7 +461,9 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('blocks inheritance with a toast and Undo, keeping the inherited table, dimmed', async () => {
       await mount(doc([MEMBERS], [INHERITED]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS], [INHERITED], true)));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED], true)));
 
       el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
       await settle();
@@ -474,7 +477,9 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('allows it again on Undo, without another toast', async () => {
       await mount(doc([MEMBERS], [INHERITED]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS], [INHERITED], true)));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED], true)));
       el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
       await settle();
       reads.mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])));
@@ -704,6 +709,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('says why inheritance could not be changed, and offers no Undo', async () => {
       await mount(doc([MEMBERS]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS])));
       docs['blockPermissionInheritance'].mockReturnValueOnce(
         throwError(() => ({ error: { message: 'Not allowed' } })),
       );
@@ -843,6 +849,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       removeButton('members')?.click();
       await settle();
       // The first Undo is on screen; now a change of inheritance starts and has not finished.
+      reads.mockReturnValueOnce(of(doc([NORA])));
       docs['blockPermissionInheritance'].mockReturnValueOnce(new Subject());
       el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
       await settle();
@@ -1041,8 +1048,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       ];
       const preExisting = { username: 'members', label: 'Members group', permission: 'Read' };
       await mount(doc([preExisting], [INHERITED]));
-      // Blocking reads back a list that holds the two entries it added, and the block marker.
-      reads.mockReturnValueOnce(of(doc([preExisting, ...created], [INHERITED], true)));
+      // The list read just before blocking, then the one read back, holding what the block added.
+      reads
+        .mockReturnValueOnce(of(doc([preExisting], [INHERITED])))
+        .mockReturnValueOnce(of(doc([preExisting, ...created], [INHERITED], true)));
       el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
       await settle();
       // Undo: allow again (read back with the entries still there), then the cleanup's own reads.
@@ -1066,7 +1075,9 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     it('leaves a created manager in place when taking it back would leave nobody in charge', async () => {
       const created = [{ username: 'Administrator', permission: 'Everything' }];
       await mount(doc([MEMBERS], []));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, ...created], [], true)));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [])))
+        .mockReturnValueOnce(of(doc([MEMBERS, ...created], [], true)));
       el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
       await settle();
       // Nothing is inherited, so the entry the block created is the only manager.
@@ -1079,6 +1090,121 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
       expect(docs['unblockPermissionInheritance']).toHaveBeenCalledTimes(1);
       expect(remove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when a Block is undone and the ACL is not what it seemed', () => {
+    const INHERITED = { username: 'Administrator', permission: 'Everything' };
+    const CREATED = { username: 'administrators', permission: 'Everything' };
+    const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
+    const DEPUTY = { username: 'deputy', label: 'Deputy', permission: 'Everything' };
+    const blockButton = () => el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]');
+
+    it('leaves alone a manager another session added, which the block did not create', async () => {
+      // Someone else's grant (written by another user) appears alongside the block's own.
+      const theirs = { username: 'visitor', permission: 'Everything', creator: 'someone-else' };
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, theirs], [INHERITED], true)));
+      blockButton()?.click();
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, theirs], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, theirs], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, theirs], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs], [INHERITED])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toMatch(/^administrators:/);
+    });
+
+    it('offers no Undo when the list before the block could not be read', async () => {
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED], true)));
+
+      blockButton()?.click();
+      await settle();
+
+      expect(docs['blockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(show.mock.calls[0][0]).toBe('Inheritance is blocked for “Mustang launch campaign”.');
+      expect((show.mock.calls[0][1] as { action?: unknown }).action).toBeUndefined();
+    });
+
+    it('offers no Undo when the list after the block could not be read', async () => {
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED], true)));
+
+      blockButton()?.click();
+      await settle();
+
+      expect((show.mock.calls[0][1] as { action?: unknown }).action).toBeUndefined();
+    });
+
+    it('says so when the entries a block added could not be removed because the list was unreadable', async () => {
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED], true)));
+      blockButton()?.click();
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['unblockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(remove).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe(
+        'Inheritance is allowed again, but the manager entries the block added could not be removed.',
+      );
+      expect(el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.disabled).toBe(
+        false,
+      );
+    });
+
+    it('will not undo a change of dates that would leave the only manager not yet in force', async () => {
+      const future = new Date(2099, 0, 1).toISOString();
+      const pending = { ...DEPUTY, begin: future, end: null, status: 'pending' };
+      await mount(doc([BOSS, pending]), doc([BOSS, DEPUTY]));
+      closeWith({
+        mode: 'edit',
+        principals: [{ id: 'deputy', label: 'Deputy' }],
+        permission: 'Everything',
+        begin: null,
+        end: null,
+        before: {
+          id: 'deputy:Everything:true:Administrator:::',
+          username: 'deputy',
+          permission: 'Everything',
+          granted: true,
+          externalUser: false,
+          creator: 'Administrator',
+          begin: future,
+          end: null,
+          status: 'pending',
+        },
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      // Another session removes Boss: restoring the start in 2099 would leave nobody in force.
+      reads.mockReturnValueOnce(of(doc([DEPUTY])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['replacePermission']).not.toHaveBeenCalled();
+      expect(show.mock.calls[1][0]).toContain('This is the last Manage everything permission');
     });
   });
 });
