@@ -600,6 +600,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.permission-dialog.error.from": "Choose a start date.",
   "satori-components.permission-dialog.error.last-manager": "This is the last Manage everything permission, so it cannot be changed. Give someone else Manage everything first.",
   "satori-components.permission-dialog.error.not-applied": "The change was not applied. Someone may have changed or removed this entry. Close this dialog and check the list.",
+  "satori-components.permission-dialog.error.not-checked": "This could not be checked against the current permissions, so nothing was changed. Try again.",
   "satori-components.permission-dialog.error.not-notified": "The permission was saved, but the email could not be sent.",
   "satori-components.permission-dialog.error.principals": "Choose at least one user or group.",
   "satori-components.permission-dialog.error.principals-unmatched": "Choose a name from the list, or clear it.",

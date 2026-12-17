@@ -4,12 +4,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
 import { of, throwError, type Observable } from 'rxjs';
+import { tap } from 'rxjs/operators';
 import { action } from 'storybook/actions';
 
 import {
   DocumentDetailService,
   UserService,
   type NuxeoAce,
+  type NuxeoDocument,
   type PermissionWithNotificationResult,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -56,16 +58,55 @@ const MEMBERS: NuxeoAce = {
 const written = (): Observable<PermissionWithNotificationResult> =>
   of({ document: { uid: 'story-doc' } as never, notificationSent: false });
 
+/** A document whose local ACL holds `entries`, as the server reads it back. */
+const documentHolding = (entries: readonly NuxeoAce[]): NuxeoDocument =>
+  ({
+    uid: 'story-doc',
+    title: 'A collection',
+    type: 'Collection',
+    path: '/collections/a',
+    lastModified: '2026-10-01T00:00:00.000Z',
+    properties: {},
+    contextParameters: {
+      acls: [{ name: 'local', aces: entries }],
+      permissions: ['Read', 'ReadWrite', 'Everything'],
+      userVisiblePermissions: ['Read', 'ReadWrite', 'Everything'],
+    },
+  }) as unknown as NuxeoDocument;
+
 const withDialog = (
   data: Opening,
   write: () => Observable<PermissionWithNotificationResult> = written,
 ) => {
+  // What the fake server holds: the entry being edited, until a replacement is answered.
+  let held: readonly NuxeoAce[] = 'ace' in data && data.ace ? [data.ace] : [];
   const detail: Pick<
     DocumentDetailService,
-    'addPermissionWithNotification' | 'replacePermissionWithNotification' | 'searchUsersGroups'
+    | 'addPermissionWithNotification'
+    | 'replacePermissionWithNotification'
+    | 'getDocumentPermissions'
+    | 'searchUsersGroups'
   > = {
     addPermissionWithNotification: logged('addPermissionWithNotification', write),
-    replacePermissionWithNotification: logged('replacePermissionWithNotification', write),
+    replacePermissionWithNotification: logged('replacePermissionWithNotification', (...args) =>
+      write().pipe(
+        tap(() => {
+          // A replacement that is answered is what the read-back then shows.
+          const sent = args[1] as {
+            permission: string;
+            begin?: string | null;
+            end?: string | null;
+          };
+          held = held.map((entry) => ({
+            ...entry,
+            permission: sent.permission,
+            begin: sent.begin ?? null,
+            end: sent.end ?? null,
+          }));
+        }),
+      ),
+    ),
+    getDocumentPermissions: logged('getDocumentPermissions', () => of(documentHolding(held))),
     searchUsersGroups: () => of([]),
   };
   const users: Pick<UserService, 'searchUsers' | 'searchGroups'> = {

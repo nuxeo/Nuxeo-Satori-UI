@@ -3222,5 +3222,6 @@
   "satori-components.permission-dialog.error.not-applied": "Red banner in the Edit permission dialog when the server answered the save but a re-read shows the entry unchanged, because someone else changed or removed it meanwhile. The dialog stays open.",
   "satori-components.permission-dialog.error.principals-unmatched": "Error under the Users and groups field of the Add permission dialog when text was typed in it but no user or group was chosen from the list, so pressing Add permission would drop it.",
   "satori-components.permission-dialog.error.not-notified": "Sentence added to the confirmation snackbar after a permission was saved but the notification email about it could not be sent.",
-  "satori-components.permission-dialog.error.last-manager": "Red banner in the Edit permission dialog when the change would take Manage everything from the only person who has it in force, or stop it applying today, so nobody could change the permissions afterwards. The dialog stays open."
+  "satori-components.permission-dialog.error.last-manager": "Red banner in the Edit permission dialog when the change would take Manage everything from the only person who has it in force, or stop it applying today, so nobody could change the permissions afterwards. The dialog stays open.",
+  "satori-components.permission-dialog.error.not-checked": "Red banner in the Edit permission dialog when the list of permissions needed to check that the change would not remove the last Manage everything could not be read. The dialog stays open so the person can try again."
 }

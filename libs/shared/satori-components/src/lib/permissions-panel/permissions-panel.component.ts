@@ -859,6 +859,37 @@ export class NxsPermissionsPanelComponent {
       return;
     }
     this.saving.set(true);
+    // The list is read again and the last-manager rule applied to it first: another session may have
+    // removed the other manager since, and putting things back must not leave nobody in charge.
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (current) => {
+          if (!scope.live()) return;
+          if (leavesNoManager(current, changes)) {
+            this.saving.set(false);
+            this.snapshot.set(current);
+            this.toast.show(
+              this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
+              { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
+            );
+            return;
+          }
+          this.performUndo(changes, scope, failed);
+        },
+        error: () => {
+          if (scope.live()) this.saving.set(false);
+          failed();
+        },
+      });
+  }
+
+  private performUndo(
+    changes: readonly NxsPermissionChange[],
+    scope: { readonly uid: string; readonly live: () => boolean },
+    failed: () => void,
+  ): void {
     this.service
       .save(scope.uid, changes)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -945,7 +976,11 @@ export class NxsPermissionsPanelComponent {
    * Blocks or allows inheritance. In dialog mode, as in the design, a snackbar says which it did
    * and offers Undo, and focus stays on the button; the table of inherited entries stays, dimmed.
    */
-  private setInheritance(block: boolean, offerUndo: boolean): void {
+  private setInheritance(
+    block: boolean,
+    offerUndo: boolean,
+    undoBlockGrants: ReadonlySet<string> = new Set(),
+  ): void {
     const snapshot = this.snapshot();
     if (!snapshot || this.inheritanceBusy() || this.saving() || this.pendingCount() > 0) return;
     this.inheritanceBusy.set(true);
@@ -963,6 +998,22 @@ export class NxsPermissionsPanelComponent {
           else this.load(scope.uid);
           this.notifyChanged();
           if (this.editorMode() !== 'dialog') return;
+          // Blocking adds Manage everything for the person who did it and for the administrators,
+          // as local entries. Allowing again only lifts the block, so undoing a block also takes
+          // back the entries it created, and never one that was there before or has changed since.
+          const created = new Set(
+            block && updated
+              ? updated.local
+                  .filter(
+                    (entry) =>
+                      !snapshot.local.some((before) => before.id === entry.id) &&
+                      entry.permission === 'Everything' &&
+                      isInForce(entry),
+                  )
+                  .map((entry) => entry.id)
+              : [],
+          );
+          if (!block && undoBlockGrants.size > 0) this.removeBlockGrants(undoBlockGrants, scope);
           setTimeout(() =>
             this.host.nativeElement
               .querySelector<HTMLElement>('[data-inheritance-toggle]')
@@ -986,7 +1037,7 @@ export class NxsPermissionsPanelComponent {
               run: () => {
                 // Undo belongs to the document it was offered for.
                 if (scope.live() && !this.saving() && !this.inheritanceBusy()) {
-                  this.setInheritance(!block, false);
+                  this.setInheritance(!block, false, created);
                 } else {
                   this.undoFailed();
                 }
@@ -1038,6 +1089,55 @@ export class NxsPermissionsPanelComponent {
           if (!scope.live()) return;
           this.saving.set(false);
           this.snapshot.set(fresh);
+        },
+        error: () => {
+          if (scope.live()) this.saving.set(false);
+        },
+      });
+  }
+
+  /** Takes back the entries a block created, once inheritance is allowed again and so supplies managers. */
+  private removeBlockGrants(
+    ids: ReadonlySet<string>,
+    scope: { readonly uid: string; readonly live: () => boolean },
+  ): void {
+    this.saving.set(true);
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          const targets = fresh.local.filter((entry) => ids.has(entry.id));
+          const changes: NxsPermissionChange[] = targets.map((target) => ({
+            kind: 'remove',
+            target,
+          }));
+          if (changes.length === 0 || leavesNoManager(fresh, changes)) {
+            this.saving.set(false);
+            this.snapshot.set(fresh);
+            return;
+          }
+          this.service
+            .save(scope.uid, changes)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (outcome) => {
+                if (!scope.live()) return;
+                if (outcome.kind === 'saved') {
+                  this.saving.set(false);
+                  this.snapshot.set(outcome.snapshot);
+                  this.notifyChanged();
+                } else {
+                  this.reconcileAfterUndo(outcome, scope);
+                  this.undoFailed();
+                }
+              },
+              error: () => {
+                this.reconcileAfterUndo(null, scope);
+                this.undoFailed();
+              },
+            });
         },
         error: () => {
           if (scope.live()) this.saving.set(false);
@@ -1333,6 +1433,29 @@ function sameEnd(rowEnd: string | null, written: string | null): boolean {
 
 function windowDay(value: string | null, field: 'begin' | 'end'): string | null {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
+}
+
+/**
+ * Whether making `changes` would leave nobody in force with Manage everything: it counts the
+ * entries a removal takes away, and those a replacement turns into something else.
+ */
+function leavesNoManager(
+  fresh: NxsPermissionsSnapshot,
+  changes: readonly NxsPermissionChange[],
+): boolean {
+  const going = new Set(
+    changes
+      .filter(
+        (change) =>
+          change.kind === 'remove' ||
+          (change.kind === 'replace' && change.permission !== 'Everything'),
+      )
+      .map((change) => (change.kind === 'add' ? '' : change.target.id)),
+  );
+  const lost = fresh.local.filter(
+    (entry) => going.has(entry.id) && entry.permission === 'Everything' && isInForce(entry),
+  ).length;
+  return lost > 0 && inForceManagers(fresh) - lost <= 0;
 }
 
 function dateOf(day: string | null): Date | null {

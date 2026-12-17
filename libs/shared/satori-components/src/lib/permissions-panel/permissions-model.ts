@@ -463,3 +463,17 @@ export function inForceManagers(snapshot: NxsPermissionsSnapshot): number {
     rows.filter((entry) => entry.permission === 'Everything' && isInForce(entry)).length;
   return holders(snapshot.local) + (snapshot.inheritanceBlocked ? 0 : holders(snapshot.inherited));
 }
+
+/**
+ * What to write for a time frame's start the user may have changed: the server's own instant when
+ * `day` is still the day it names, otherwise midnight of `day` in the user's zone, as Web UI writes
+ * a start. A bare day would be anchored at the server's midnight, which in another zone is hours
+ * from the user's, so a start of today could still be in the future, and the end, written in the
+ * user's zone, would not agree with it.
+ */
+export function beginToWrite(day: string | null, original: string | null): string | null {
+  if (!day) return null;
+  if (original && instantToDay(original, 'begin') === day) return original;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date).toISOString();
+}

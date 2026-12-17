@@ -274,7 +274,7 @@ describe('NxsPermissionDialogComponent', () => {
       expect(sent(0)).toMatchObject({
         username: 'nora',
         permission: 'ReadWrite',
-        begin: '2099-01-05',
+        begin: new Date(2099, 0, 5).toISOString(),
         end: new Date(2099, 1, 6, 23, 59, 59).toISOString(),
         notify: false,
       });
@@ -713,6 +713,52 @@ describe('NxsPermissionDialogComponent', () => {
       await press();
 
       expect(replace.mock.calls[0][1]).toMatchObject({ end });
+    });
+
+    it('writes a newly chosen start as midnight of its day in the user’s zone', async () => {
+      await open({ mode: 'edit', ace: ace() });
+      inside().dated.set(true);
+      inside().beginForm.setValue(new Date(2099, 2, 4));
+      inside().endForm.setValue(new Date(2099, 5, 1));
+      await settle();
+
+      await press();
+
+      expect(replace.mock.calls[0][1]).toMatchObject({
+        begin: new Date(2099, 2, 4).toISOString(),
+      });
+    });
+
+    it('keeps a start Nuxeo holds exactly as it is while its day is unchanged', async () => {
+      const begin = '2099-01-04T18:30:00.000Z';
+      await open({ mode: 'edit', ace: ace({ begin, end: new Date(2099, 5, 1).toISOString() }) });
+      inside().right.set('ReadWrite');
+      await settle();
+
+      await press();
+
+      expect(replace.mock.calls[0][1]).toMatchObject({ begin });
+    });
+
+    it('will not change what could be the last manager when the list cannot be read', async () => {
+      readBack.mockReturnValue(throwError(() => ({ status: 500 })));
+      await open({
+        mode: 'edit',
+        ace: ace({
+          id: 'boss:Everything:true:Administrator::',
+          username: 'boss',
+          permission: 'Everything',
+        }),
+      });
+      inside().right.set('Read');
+      await settle();
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain('Try again');
+      expect(primary().disabled).toBe(false);
     });
 
     it('will not take Manage everything from the only manager in force', async () => {

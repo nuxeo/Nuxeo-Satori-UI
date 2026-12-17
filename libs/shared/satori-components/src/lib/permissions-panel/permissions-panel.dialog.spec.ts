@@ -265,7 +265,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       fixture.componentInstance.request.set(1);
       await settle();
       reads.mockReturnValue(of(doc([MEMBERS, NORA])));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
 
       toastAction().run();
       await settle();
@@ -344,7 +347,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       el().querySelector<HTMLButtonElement>('[data-edit-principal="members"]')?.click();
       await settle();
       expect(show.mock.calls[0][0]).toBe('Updated the permission for Members group.');
-      reads.mockReturnValueOnce(of(doc([changed]))).mockReturnValue(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([changed])))
+        .mockReturnValueOnce(of(doc([changed])))
+        .mockReturnValue(of(doc([MEMBERS])));
 
       toastAction().run();
       await settle();
@@ -765,6 +771,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await settle();
       reads
         .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
         .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
 
       toastAction().run();
@@ -867,6 +874,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       remove.mockReturnValueOnce(of({})).mockReturnValueOnce(throwError(() => ({ status: 500 })));
       reads
         .mockReturnValueOnce(of(doc([MEMBERS, NORA, MAX])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA, MAX])))
         .mockReturnValueOnce(of(doc([MEMBERS, MAX])));
 
       toastAction().run();
@@ -892,6 +900,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await settle();
       fixture.componentInstance.changed.mockClear();
       reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
         .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
         .mockReturnValueOnce(throwError(() => ({ status: 500 })))
         .mockReturnValueOnce(of(doc([MEMBERS])));
@@ -956,6 +965,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await settle();
       reads
         .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
         .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
 
       toastAction().run();
@@ -995,6 +1005,80 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await settle();
 
       expect(removeButton('members')?.disabled).toBe(false);
+    });
+  });
+
+  describe('when an Undo or a Block touches who can manage', () => {
+    const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
+    const DEPUTY = { username: 'deputy', label: 'Deputy', permission: 'Everything' };
+    const INHERITED = { username: 'Administrator', permission: 'Everything' };
+
+    it('will not undo an added manager once the other manager has been removed', async () => {
+      await mount(doc([BOSS]), doc([BOSS, DEPUTY]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'deputy', label: 'Deputy' }],
+        permission: 'Everything',
+        begin: null,
+        end: null,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      // Another session removes Boss; undoing Deputy's grant would now leave nobody in charge.
+      reads.mockReturnValueOnce(of(doc([DEPUTY])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(show.mock.calls[1][0]).toContain('This is the last Manage everything permission');
+    });
+
+    it('takes back the manager entries a Block created when the Block is undone, and only those', async () => {
+      const created = [
+        { username: 'Administrator', permission: 'Everything' },
+        { username: 'administrators', permission: 'Everything' },
+      ];
+      const preExisting = { username: 'members', label: 'Members group', permission: 'Read' };
+      await mount(doc([preExisting], [INHERITED]));
+      // Blocking reads back a list that holds the two entries it added, and the block marker.
+      reads.mockReturnValueOnce(of(doc([preExisting, ...created], [INHERITED], true)));
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+      // Undo: allow again (read back with the entries still there), then the cleanup's own reads.
+      reads
+        .mockReturnValueOnce(of(doc([preExisting, ...created], [INHERITED])))
+        .mockReturnValueOnce(of(doc([preExisting, ...created], [INHERITED])))
+        .mockReturnValueOnce(of(doc([preExisting, ...created], [INHERITED])))
+        .mockReturnValueOnce(of(doc([preExisting], [INHERITED])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['unblockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledTimes(2);
+      const removed = remove.mock.calls.map((call) => String(call[1]));
+      expect(
+        removed.every((id) => id.startsWith('Administrator:') || id.startsWith('administrators:')),
+      ).toBe(true);
+    });
+
+    it('leaves a created manager in place when taking it back would leave nobody in charge', async () => {
+      const created = [{ username: 'Administrator', permission: 'Everything' }];
+      await mount(doc([MEMBERS], []));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, ...created], [], true)));
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+      // Nothing is inherited, so the entry the block created is the only manager.
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, ...created], [])))
+        .mockReturnValueOnce(of(doc([MEMBERS, ...created], [])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['unblockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(remove).not.toHaveBeenCalled();
     });
   });
 });

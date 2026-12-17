@@ -2358,6 +2358,7 @@
         "from": "Choose a start date.",
         "last-manager": "This is the last Manage everything permission, so it cannot be changed. Give someone else Manage everything first.",
         "not-applied": "The change was not applied. Someone may have changed or removed this entry. Close this dialog and check the list.",
+        "not-checked": "This could not be checked against the current permissions, so nothing was changed. Try again.",
         "not-notified": "The permission was saved, but the email could not be sent.",
         "principals": "Choose at least one user or group.",
         "principals-unmatched": "Choose a name from the list, or clear it.",

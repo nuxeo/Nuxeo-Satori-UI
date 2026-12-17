@@ -36,7 +36,7 @@ import { NxsDateInputComponent } from '../date-input/date-input.component';
 import { provideNxsDateAdapter } from '../date-input/locale-date';
 import { failureKey, nxsOfferedRights, principalLabel } from '../permission-dialog-support';
 import {
-  dateToWrite,
+  beginToWrite,
   dayToDate,
   endToWrite,
   inForceManagers,
@@ -373,7 +373,7 @@ export class NxsPermissionDialogComponent {
     const beginDay = dated ? toDay(this.begin()) : null;
     const endDay = dated ? toDay(this.end()) : null;
     return {
-      begin: dated ? dateToWrite(beginDay, this.ace?.begin ?? null, 'begin') : null,
+      begin: dated ? beginToWrite(beginDay, this.ace?.begin ?? null) : null,
       end: dated ? endToWrite(endDay, this.ace?.end ?? null) : null,
       beginDay,
       endDay,
@@ -463,8 +463,15 @@ export class NxsPermissionDialogComponent {
           }
           this.write(ace);
         },
-        // The guard needs the list; when it cannot be read the server's own rules decide.
-        error: () => this.write(ace),
+        error: () => {
+          // Only an entry that holds Manage everything can be the last manager, so only for that
+          // one is the list needed: without it the change is not made, and the person can try again.
+          if (ace.permission === 'Everything') {
+            this.fail(null, 'satori-components.permission-dialog.error.not-checked');
+            return;
+          }
+          this.write(ace);
+        },
       });
   }
 
