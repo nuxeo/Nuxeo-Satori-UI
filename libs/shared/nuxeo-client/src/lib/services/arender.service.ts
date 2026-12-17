@@ -14,6 +14,61 @@ interface ARenderPreviewerUrlResponse {
 }
 
 /**
+ * Why no enhanced viewer was even attempted: the deployment's configuration says there is none.
+ * Nothing was tried, so there is nothing to retry.
+ *
+ * - `not-configured` — `integrations.arender.viewerOrigin` is absent or blank (the default).
+ * - `invalid-config` — it is set, but is not a navigable base URL (not `http(s)`, carries a query,
+ *   fragment or userinfo, or is `http:` under an `https:` page).
+ */
+export type ARenderConfigurationIssue = 'not-configured' | 'invalid-config';
+
+/**
+ * Why the enhanced viewer could not be opened once it was attempted.
+ *
+ * - `addon-missing` — the server has no `nuxeo-arender` add-on (the operation does not exist).
+ * - `server-error` — the operation exists but Nuxeo refused or failed it (document not found, no
+ *   permission, a misconfigured previewer host, a 5xx).
+ * - `unreachable` — the viewer or Nuxeo could not be reached, or the attempt timed out.
+ * - `not-framable` — Nuxeo answered, but with a URL this client refuses to frame.
+ */
+export type ARenderPreviewerFailure =
+  'addon-missing' | 'server-error' | 'unreachable' | 'not-framable';
+
+/** Every reason the Annotations viewer can be unavailable. */
+export type ARenderIssue = ARenderConfigurationIssue | ARenderPreviewerFailure;
+
+/** A framable previewer URL, or the reason there is none. Exactly one of the two is set. */
+export type ARenderPreviewerResult =
+  | { readonly url: string; readonly issue?: undefined }
+  | { readonly url?: undefined; readonly issue: ARenderIssue };
+
+/** The HTTP status carried by a failed request, or `null` when the error has none. */
+function errorStatus(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return null;
+  return typeof error.status === 'number' ? error.status : null;
+}
+
+/**
+ * What the deployment's ARender configuration says, or `null` when it is usable.
+ *
+ * The one place that decides it. `ARenderService` refuses to probe or frame anything unless this is
+ * `null`, and `document-detail` asks it before showing a recovery bar, so "not configured" in the
+ * UI and "answers `false` without probing" in the service cannot disagree.
+ *
+ * A blank `viewerOrigin` is `not-configured`, not `invalid-config`: it says the same as an absent
+ * one, and `fetch('')` would resolve against the application's own origin.
+ */
+export function arenderConfigurationIssue(
+  cfg: ARenderConfig | null | undefined,
+  allowInsecure: boolean,
+): ARenderConfigurationIssue | null {
+  const origin = cfg?.viewerOrigin;
+  if (typeof origin !== 'string' || origin.trim() === '') return 'not-configured';
+  return isNavigableBaseUrl(origin, allowInsecure) ? null : 'invalid-config';
+}
+
+/**
  * ARender annotation viewer integration.
  *
  * **Every method must answer for an absent configuration.** `ARENDER_CONFIG` is `null` whenever
@@ -80,7 +135,10 @@ export class ARenderService {
     // making anything safer. The preview-fallback path in `document-detail` already reasoned this out
     // and applied it only there; this site kept the stricter check, so the repository documented one
     // policy and implemented another.
-    if (!isNavigableBaseUrl(cfg.viewerOrigin, insecureAllowedForHost(isDevMode()))) return null;
+    // The decision itself is `arenderConfigurationIssue`, shared with `document-detail` so the UI's
+    // "not configured" and this refusal to probe cannot disagree; the account above says why each
+    // case is refused.
+    if (arenderConfigurationIssue(cfg, insecureAllowedForHost(isDevMode()))) return null;
 
     // `nuxeoInternalUrl` is deliberately **not** checked. It is vestigial under NEV 2026: it
     // addressed the ARender 2023 stack, where the client encoded an nxfile URL for the nginx
@@ -141,12 +199,32 @@ export class ARenderService {
    * this document".
    */
   getPreviewerUrl(docUid: string, blobXPath = 'file:content'): Observable<string | null> {
+    return this.getPreviewerResult(docUid, blobXPath).pipe(map((result) => result.url ?? null));
+  }
+
+  /**
+   * Same attempt as `getPreviewerUrl`, but says *why* when there is no URL instead of collapsing
+   * every cause into `null`. A deployment with no add-on, a viewer that is down and a document the
+   * user cannot read all need different words, and only one of them is worth a Try again.
+   *
+   * Never errors: every failure is an `issue`.
+   */
+  getPreviewerResult(
+    docUid: string,
+    blobXPath = 'file:content',
+  ): Observable<ARenderPreviewerResult> {
     const cfg = this.cfg;
-    if (!cfg) return of(null);
+    if (!cfg) {
+      return of({
+        issue:
+          arenderConfigurationIssue(this.rawCfg, insecureAllowedForHost(isDevMode())) ??
+          'not-configured',
+      });
+    }
 
     return defer(() => this.prepareSession()).pipe(
       take(1),
-      switchMap((ready) =>
+      switchMap((ready): Observable<ARenderPreviewerResult> =>
         ready
           ? this.api
               .post<ARenderPreviewerUrlResponse>(
@@ -154,15 +232,40 @@ export class ARenderService {
                 { input: docUid, params: { blobXPath } },
               )
               .pipe(
-                map((response) => this.framableOrNull(response?.previewerUrl, cfg)),
-                // The addon is absent on any server without the `nuxeo-arender` package, which answers 404
-                // rather than an empty body. That is a deployment state, not a defect, and it must degrade
-                // to "Annotations are not available" exactly as an unconfigured integration does.
-                catchError(() => of(null)),
+                map((response): ARenderPreviewerResult => {
+                  const url = this.framableOrNull(response?.previewerUrl, cfg);
+                  return url ? { url } : { issue: 'not-framable' };
+                }),
+                catchError((error: unknown) => this.classifyPreviewerError(error)),
               )
-          : of(null),
+          : of({ issue: 'server-error' }),
       ),
-      catchError(() => of(null)),
+      catchError((): Observable<ARenderPreviewerResult> => of({ issue: 'unreachable' })),
+    );
+  }
+
+  /**
+   * Turns a failed `Document.ARenderGetPreviewerUrl` into an issue.
+   *
+   * No status at all or `0` is a network failure. Anything but `404` is the server refusing or
+   * failing an operation that exists. A `404` is **ambiguous**: it is what Nuxeo answers both for a
+   * missing operation (no `nuxeo-arender` add-on) and for a document that is gone or unreadable, and
+   * only the former is a deployment state. The two are told apart by asking for the operation's own
+   * descriptor, which exists exactly when the add-on is installed. If that cannot settle it, the
+   * answer is `server-error`: wrongly telling a user the add-on is missing is worse than being
+   * vague.
+   */
+  private classifyPreviewerError(error: unknown): Observable<ARenderPreviewerResult> {
+    const status = errorStatus(error);
+    if (status === null || status === 0) return of({ issue: 'unreachable' });
+    if (status !== 404) return of({ issue: 'server-error' });
+    return defer(() =>
+      this.api.get<unknown>('/nuxeo/api/v1/automation/Document.ARenderGetPreviewerUrl'),
+    ).pipe(
+      map((): ARenderPreviewerResult => ({ issue: 'server-error' })),
+      catchError((probe: unknown): Observable<ARenderPreviewerResult> =>
+        of({ issue: errorStatus(probe) === 404 ? 'addon-missing' : 'server-error' }),
+      ),
     );
   }
 

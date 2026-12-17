@@ -3904,7 +3904,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-320 exported symbol(s).
+325 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -3916,8 +3916,19 @@ interface ARenderConfig {
     nuxeoInternalUrl: string;
     }
 }
+type ARenderConfigurationIssue = 'invalid-config' | 'not-configured';
+type ARenderIssue = ARenderConfigurationIssue | ARenderPreviewerFailure;
+type ARenderPreviewerFailure = 'addon-missing' | 'not-framable' | 'server-error' | 'unreachable';
+type ARenderPreviewerResult = {
+    readonly url: string;
+    readonly issue?: undefined;
+    } | {
+    readonly url?: undefined;
+    readonly issue: ARenderIssue;
+};
 class ARenderService {
     getPreviewerUrl(docUid: string, blobXPath?: string): Observable<string | null>;
+    getPreviewerResult(docUid: string, blobXPath?: string): Observable<ARenderPreviewerResult>;
     getDiffUrl(leftDocUid: string, rightDocUid: string): Observable<string | null>;
     isAvailable(): Observable<boolean>;
     static ɵfac: i0.ɵɵFactoryDeclaration<ARenderService, never>;
@@ -5283,6 +5294,7 @@ class WorkflowService {
 }
 const administrationAccessGuard: CanActivateFn;
 const administrationLandingGuard: CanActivateFn;
+function arenderConfigurationIssue(cfg: ARenderConfig | null | undefined, allowInsecure: boolean): ARenderConfigurationIssue | null;
 function auditActivityLabel(entry: AuditEntry, eventTypeLabels?: Map<string, string> | Record<string, string>): string;
 function auditActivityLabelKey(entry: AuditEntry): string;
 function avatarColor(name: string): AvatarColor;
@@ -5509,8 +5521,10 @@ class DocumentViewerComponent {
     readonly annotationsTab: import("@angular/core").InputSignal<boolean>;
     readonly preferARender: import("@angular/core").InputSignal<boolean>;
     readonly arenderLoading: import("@angular/core").InputSignal<boolean>;
+    readonly arenderIssue: import("@angular/core").InputSignal<ARenderIssue | null>;
     readonly retryARenderClicked: import("@angular/core").OutputEmitterRef<void>;
     readonly standardPreview: import("@angular/core").WritableSignal<boolean>;
+    protected readonly arenderAbsentHelpKey: import("@angular/core").Signal<"shared-ui.document-viewer.enhanced-viewer-addon-missing-help" | "shared-ui.document-viewer.enhanced-viewer-invalid-config-help" | "shared-ui.document-viewer.enhanced-viewer-not-configured-help" | null>;
     readonly enhancedViewerRequested: import("@angular/core").Signal<boolean>;
     retryARender(): void;
     readonly showMainFileControls: import("@angular/core").InputSignal<boolean>;
@@ -5680,6 +5694,11 @@ class DocumentViewerComponent {
     };
     "arenderLoading": {
     "alias": "arenderLoading";
+    "required": false;
+    "isSignal": true;
+    };
+    "arenderIssue": {
+    "alias": "arenderIssue";
     "required": false;
     "isSignal": true;
     };

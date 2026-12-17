@@ -153,7 +153,10 @@ describe('DocumentDetailComponent — workflow banner, rendered', () => {
         { provide: WorkflowService, useValue: mockWorkflowService },
         {
           provide: ARenderService,
-          useValue: { isAvailable: vi.fn(() => of(false)), getPreviewerUrl: vi.fn(() => of(null)) },
+          useValue: {
+            isAvailable: vi.fn(() => of(false)),
+            getPreviewerResult: vi.fn(() => of({ issue: 'unreachable' })),
+          },
         },
         {
           provide: TagService,

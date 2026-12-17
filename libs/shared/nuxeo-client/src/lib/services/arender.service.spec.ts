@@ -5,7 +5,7 @@ import { firstValueFrom, type Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ARENDER_CONFIG, ARENDER_PREPARE_SESSION } from '../arender.config';
-import { ARenderService } from './arender.service';
+import { ARenderService, arenderConfigurationIssue } from './arender.service';
 
 /**
  * ARender is optional: `integrations.arender` in the Layer 0 bootstrap file defaults to `null`, and
@@ -296,6 +296,10 @@ describe('ARenderService', () => {
       http
         .expectOne(PREVIEW_OP)
         .flush({ message: 'Not Found' }, { status: 404, statusText: 'Not Found' });
+      // A 404 is ambiguous, so the service asks whether the operation exists at all.
+      http
+        .expectOne({ url: PREVIEW_OP, method: 'GET' })
+        .flush({ message: 'Not Found' }, { status: 404, statusText: 'Not Found' });
 
       await expect(pending).resolves.toBeNull();
     });
@@ -307,6 +311,161 @@ describe('ARenderService', () => {
       http.expectOne(PREVIEW_OP).flush('boom', { status: 500, statusText: 'Server Error' });
 
       await expect(pending).resolves.toBeNull();
+    });
+  });
+
+  describe('getPreviewerResult', () => {
+    const POST = { url: PREVIEW_OP, method: 'POST' };
+    const GET = { url: PREVIEW_OP, method: 'GET' };
+    const notFound = { status: 404, statusText: 'Not Found' };
+
+    it('answers the URL when the addon returns a framable one', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush({ previewerUrl: SERVER_URL });
+      await expect(pending).resolves.toEqual({ url: SERVER_URL });
+    });
+
+    it('says the addon is missing when the operation does not exist', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush({ message: 'Not Found' }, notFound);
+      // The operation's own descriptor is absent too: nothing installed provides it.
+      http.expectOne(GET).flush({ message: 'Not Found' }, notFound);
+      await expect(pending).resolves.toEqual({ issue: 'addon-missing' });
+    });
+
+    it('does not blame the addon when only the document is missing', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      // Nuxeo answers 404 for a deleted or unreadable document as well. The operation's descriptor
+      // exists, so the add-on is installed and this must not be reported as absent.
+      http.expectOne(POST).flush({ message: 'Failed to invoke operation' }, notFound);
+      http.expectOne(GET).flush({ id: 'Document.ARenderGetPreviewerUrl' });
+      await expect(pending).resolves.toEqual({ issue: 'server-error' });
+    });
+
+    it('answers server-error, not addon-missing, when the descriptor check itself fails', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush('x', notFound);
+      http.expectOne(GET).flush('boom', { status: 500, statusText: 'Server Error' });
+      // Unable to tell: vague is better than wrongly telling a user to install something.
+      await expect(pending).resolves.toEqual({ issue: 'server-error' });
+    });
+
+    it('answers server-error for a failure that is not a 404, without a descriptor check', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush('boom', { status: 500, statusText: 'Server Error' });
+      await expect(pending).resolves.toEqual({ issue: 'server-error' });
+      http.expectNone(GET);
+    });
+
+    it('answers server-error for a refusal such as 403', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush('no', { status: 403, statusText: 'Forbidden' });
+      await expect(pending).resolves.toEqual({ issue: 'server-error' });
+      http.expectNone(GET);
+    });
+
+    it('answers unreachable for a network failure', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).error(new ProgressEvent('error'));
+      await expect(pending).resolves.toEqual({ issue: 'unreachable' });
+      http.expectNone(GET);
+    });
+
+    it('answers not-framable for a URL on another origin', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush({ previewerUrl: 'https://evil.example.com/?documentId=d' });
+      await expect(pending).resolves.toEqual({ issue: 'not-framable' });
+    });
+
+    it('answers not-framable when the response carries no URL', async () => {
+      const service = setup(CONFIGURED);
+      const pending = firstValueFrom(service.getPreviewerResult('doc-1'));
+      http.expectOne(POST).flush({});
+      await expect(pending).resolves.toEqual({ issue: 'not-framable' });
+    });
+
+    it('answers server-error when the browser session cannot be prepared', async () => {
+      const service = setup(CONFIGURED, () => of(false));
+      await expect(firstValueFrom(service.getPreviewerResult('doc-1'))).resolves.toEqual({
+        issue: 'server-error',
+      });
+      http.expectNone(POST);
+    });
+
+    it('answers unreachable when preparing the session errors', async () => {
+      const service = setup(CONFIGURED, () => throwError(() => new Error('down')));
+      await expect(firstValueFrom(service.getPreviewerResult('doc-1'))).resolves.toEqual({
+        issue: 'unreachable',
+      });
+      http.expectNone(POST);
+    });
+
+    it('answers not-configured without reaching Nuxeo when there is no configuration', async () => {
+      const service = setup(null);
+      await expect(firstValueFrom(service.getPreviewerResult('doc-1'))).resolves.toEqual({
+        issue: 'not-configured',
+      });
+      http.expectNone(POST);
+    });
+
+    it('answers invalid-config without reaching Nuxeo for an origin it refuses', async () => {
+      const service = setup({ viewerOrigin: 'javascript:alert(1)', nuxeoInternalUrl: '' });
+      await expect(firstValueFrom(service.getPreviewerResult('doc-1'))).resolves.toEqual({
+        issue: 'invalid-config',
+      });
+      http.expectNone(POST);
+    });
+  });
+
+  describe('arenderConfigurationIssue', () => {
+    const origin = (viewerOrigin: string) => ({ viewerOrigin, nuxeoInternalUrl: '' });
+
+    it('is not-configured for an absent configuration', () => {
+      expect(arenderConfigurationIssue(null, false)).toBe('not-configured');
+      expect(arenderConfigurationIssue(undefined, false)).toBe('not-configured');
+    });
+
+    it('is not-configured for a blank or whitespace origin', () => {
+      expect(arenderConfigurationIssue(origin(''), false)).toBe('not-configured');
+      expect(arenderConfigurationIssue(origin('   '), false)).toBe('not-configured');
+    });
+
+    it('is not-configured when the origin is not a string at all', () => {
+      expect(
+        arenderConfigurationIssue({ viewerOrigin: undefined as unknown as string } as never, false),
+      ).toBe('not-configured');
+    });
+
+    it('is invalid-config for an origin that is set but unsafe or malformed', () => {
+      for (const viewerOrigin of [
+        'javascript:alert(1)',
+        'not a url',
+        'https://nev.example?x=1',
+        'https://nev.example#frag',
+        'https://user:pw@nev.example',
+        'ftp://nev.example',
+      ]) {
+        expect(arenderConfigurationIssue(origin(viewerOrigin), false), viewerOrigin).toBe(
+          'invalid-config',
+        );
+      }
+    });
+
+    it('treats http as invalid unless insecure origins are allowed', () => {
+      expect(arenderConfigurationIssue(origin('http://nev.example'), false)).toBe('invalid-config');
+      expect(arenderConfigurationIssue(origin('http://nev.example'), true)).toBeNull();
+    });
+
+    it('is null for a usable https origin', () => {
+      expect(arenderConfigurationIssue(origin('https://nev.example'), false)).toBeNull();
     });
   });
 
