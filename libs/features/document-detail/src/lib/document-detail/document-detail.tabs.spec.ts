@@ -315,7 +315,10 @@ describe('DocumentDetailComponent — tab surfaces', () => {
         },
         {
           provide: ARenderService,
-          useValue: { isAvailable: vi.fn(() => of(false)), getPreviewerUrl: vi.fn(() => of(null)) },
+          useValue: {
+            isAvailable: vi.fn(() => of(false)),
+            getPreviewerResult: vi.fn(() => of({ issue: 'unreachable' })),
+          },
         },
         { provide: TagService, useValue: mockTagService },
         { provide: AiGatewayService, useValue: mockAiGateway },

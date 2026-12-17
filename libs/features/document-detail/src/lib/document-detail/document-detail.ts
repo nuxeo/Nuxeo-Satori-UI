@@ -66,9 +66,11 @@ import {
   avatarColor,
   ARenderService,
   ARENDER_CONFIG,
+  arenderConfigurationIssue,
+  type ARenderIssue,
+  type ARenderPreviewerResult,
   NUXEO_API_ORIGIN,
   navigableUrlOrNull,
-  isNavigableBaseUrl,
   insecureAllowedForHost,
   originOf,
   TagService,
@@ -541,17 +543,14 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   readonly iptcData = signal<IptcData | null>(null);
   readonly videoInfo = signal<VideoInfo | null>(null);
   /**
-   * Whether this deployment has an enhanced viewer at all. Not having one is a state, not a
-   * failure: the viewer then says annotations are not available instead of offering Try again for
-   * a connection nobody attempted (NXSAT-886). It applies the same test `ARenderService` applies
-   * before it will probe or frame anything — a navigable `viewerOrigin`, https unless the host is
-   * itself insecure — so "not configured" here and "answers `false` without probing" there cannot
-   * disagree. `ARenderService` is not asked because a public `isConfigured()` would widen the
-   * platform API for a question the exported token and URL policy already answer.
+   * Why the enhanced viewer is unavailable for the document on screen, or `null` while it is
+   * loading, working, or not yet known. Not having an enhanced viewer is a state, not a failure
+   * (NXSAT-886): the viewer words each issue differently and offers Try again only where an attempt
+   * can help. Cleared at the start of every load, so a retry does not show the last answer.
    */
-  readonly arenderConfigured = computed(() =>
-    isNavigableBaseUrl(this.arenderConfig?.viewerOrigin, insecureAllowedForHost(isDevMode())),
-  );
+  readonly arenderIssue = signal<ARenderIssue | null>(null);
+  /** The last issue written to the console, so opening many documents does not repeat it. */
+  private reportedARenderIssue: ARenderIssue | null = null;
   readonly arenderUrl = signal<SafeResourceUrl | null>(null);
   readonly arenderLoading = signal(false);
   private arenderRequestId = 0;
@@ -1152,6 +1151,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     this.blobUrl.set(null);
     this.blobLoading.set(false);
     this.arenderUrl.set(null);
+    this.arenderIssue.set(null);
     this.error.set(null);
     this.comments.set([]);
     this.panelActivity.set([]);
@@ -3274,19 +3274,32 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private loadARenderUrl(doc: NuxeoDocument): void {
     const requestId = ++this.arenderRequestId;
     this.arenderLoading.set(false);
+    this.arenderIssue.set(null);
     const xpath = this.blobXPathForARender(doc);
     if (!xpath) {
       this.arenderUrl.set(null);
       return;
     }
     const requestedDocUid = doc.uid;
-    this.arenderLoading.set(true);
     this.arenderUrl.set(null);
+    // A deployment with no enhanced viewer configured has nothing to attempt, so it is answered
+    // here without a spinner, a probe or a request — and is never offered a Try again.
+    const configurationIssue = arenderConfigurationIssue(
+      this.arenderConfig,
+      insecureAllowedForHost(isDevMode()),
+    );
+    if (configurationIssue) {
+      this.reportARenderIssue(configurationIssue);
+      return;
+    }
+    this.arenderLoading.set(true);
     this.arenderService
       .isAvailable()
       .pipe(
-        switchMap((available) =>
-          available ? this.arenderService.getPreviewerUrl(doc.uid, xpath) : of(null),
+        switchMap((available): Observable<ARenderPreviewerResult> =>
+          available
+            ? this.arenderService.getPreviewerResult(doc.uid, xpath)
+            : of({ issue: 'unreachable' }),
         ),
         // A stalled connection must still leave the user able to retry or use the standard preview.
         timeout(15000),
@@ -3296,16 +3309,16 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (url) => {
+        next: (result) => {
           if (requestedDocUid !== this.docUid || requestId !== this.arenderRequestId) return;
-          this.arenderLoading.set(false);
+          const url = result.url ?? null;
           // Validate at the point of trust, not only where the URL was built. `ARenderService`
           // already refuses a `viewerOrigin` that is not an http(s) origin, so this is the second
           // of two independent checks — the value is about to be bypassed and navigated in an
           // iframe, which is a privilege boundary, and a boundary defended in exactly one place is
-          // one refactor away from being undefended. Rejecting leaves `arenderUrl` null, which the
-          // template renders as "Annotations are not available" — the same path as ARender not
-          // being deployed.
+          // one refactor away from being undefended. Rejecting leaves `arenderUrl` null and records
+          // `not-framable`, so the viewer says it could not open the enhanced viewer and offers the
+          // standard preview — the feature is lost, not the page.
           // Host-aware, matching `ARenderService` and the preview fallback. Left on a bare
           // `isDevMode()` this second check would reject on an http host what the first now allows,
           // so ARender would still be dead for on-prem plaintext — the defence-in-depth pair has to
@@ -3316,14 +3329,35 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           if (safe) {
             this.arenderUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(safe));
             this.arenderReloadId.update((n) => n + 1);
+            // Working again: a later failure is news, not a repeat.
+            this.reportedARenderIssue = null;
+          } else {
+            // A URL that arrived but failed the check above is `not-framable`; otherwise the
+            // service already said why there is none.
+            this.reportARenderIssue(url ? 'not-framable' : (result.issue ?? 'not-framable'));
           }
+          this.arenderLoading.set(false);
         },
         error: () => {
           if (requestedDocUid !== this.docUid || requestId !== this.arenderRequestId) return;
-          this.arenderLoading.set(false);
           this.arenderUrl.set(null);
+          // Nothing but a stalled or broken connection reaches here: the service never errors.
+          this.reportARenderIssue('unreachable');
+          this.arenderLoading.set(false);
         },
       });
+  }
+
+  /**
+   * Records why the enhanced viewer is unavailable for the viewer to word, and says so once on the
+   * console as a stable code for whoever administers the deployment. A code, not a message: the
+   * page is user-facing, and the configured origin does not belong in it.
+   */
+  private reportARenderIssue(issue: ARenderIssue): void {
+    this.arenderIssue.set(issue);
+    if (this.reportedARenderIssue === issue) return;
+    this.reportedARenderIssue = issue;
+    console.warn(`[arender] enhanced viewer unavailable: ${issue} (see docs/arender-setup.md)`);
   }
 
   /**

@@ -111,7 +111,7 @@ const mockWorkflowService = {
 
 const mockARenderService = {
   isAvailable: () => of(false),
-  getPreviewerUrl: () => of(null),
+  getPreviewerResult: () => of({ issue: 'unreachable' }),
 };
 
 const mockTagService = {

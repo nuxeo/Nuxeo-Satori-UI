@@ -16,6 +16,7 @@ import { vi } from 'vitest';
 
 import {
   ARenderService,
+  type ARenderPreviewerResult,
   ARENDER_CONFIG,
   BrowseService,
   CURRENT_USERNAME,
@@ -138,7 +139,7 @@ const mockDirectoryService = {
 
 const mockARender = {
   isAvailable: vi.fn((): Observable<boolean> => of(false)),
-  getPreviewerUrl: vi.fn((): Observable<string | null> => of(null)),
+  getPreviewerResult: vi.fn((): Observable<ARenderPreviewerResult> => of({ issue: 'unreachable' })),
 };
 
 const mockTagService = {
@@ -232,7 +233,7 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
     mockDirectoryService.getEventTypes.mockReturnValue(of([]));
     mockDirectoryService.getEventCategories.mockReturnValue(of([]));
     mockARender.isAvailable.mockReturnValue(of(false));
-    mockARender.getPreviewerUrl.mockReturnValue(of(null));
+    mockARender.getPreviewerResult.mockReturnValue(of({ issue: 'unreachable' }));
     mockTagService.searchTags.mockReturnValue(of([]));
     mockTagService.addTag.mockReturnValue(of([]));
     mockTaskService.getDocumentTasks.mockReturnValue(of([]));
@@ -780,61 +781,155 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
   });
 
   describe('ARender previewer', () => {
-    // NXSAT-886: an unconfigured deployment must not be told it had a connection failure.
-    describe('arenderConfigured', () => {
-      it('is false when the manifest supplies no viewerOrigin (the default)', async () => {
-        await build();
-        expect(component.arenderConfigured()).toBe(false);
+    const CONFIGURED = { viewerOrigin: 'https://nev.example', nuxeoInternalUrl: '' };
+    const pdf = () =>
+      doc({
+        properties: {
+          'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
+        },
       });
 
+    beforeEach(() => {
+      // Most of these tests are about what happens once a viewer is configured.
+      TestBed.overrideProvider(ARENDER_CONFIG, { useValue: CONFIGURED });
+    });
+
+    // NXSAT-886: a deployment with no enhanced viewer must not be told it had a connection
+    // failure, and nothing may be probed or requested on its behalf.
+    describe('when no enhanced viewer is configured', () => {
       it.each([
-        ['a blank viewerOrigin', { viewerOrigin: '   ', nuxeoInternalUrl: '' }],
+        ['the manifest supplies no viewerOrigin (the default)', null, 'not-configured'],
+        ['viewerOrigin is blank', { viewerOrigin: '   ', nuxeoInternalUrl: '' }, 'not-configured'],
         [
-          'an origin that is not navigable',
+          'viewerOrigin is not navigable',
           { viewerOrigin: 'javascript:alert(1)', nuxeoInternalUrl: '' },
+          'invalid-config',
         ],
-      ])('is false for %s', async (_label, cfg) => {
+      ])('says %s is %s, without probing or asking Nuxeo', async (_label, cfg, issue) => {
         TestBed.overrideProvider(ARENDER_CONFIG, { useValue: cfg });
-        await build();
-        expect(component.arenderConfigured()).toBe(false);
+        await build(pdf());
+        expect(component.arenderIssue()).toBe(issue);
+        expect(component.arenderLoading()).toBe(false);
+        expect(component.arenderUrl()).toBeNull();
+        expect(mockARender.isAvailable).not.toHaveBeenCalled();
+        expect(mockARender.getPreviewerResult).not.toHaveBeenCalled();
       });
 
-      it('is true when a viewerOrigin is configured', async () => {
-        TestBed.overrideProvider(ARENDER_CONFIG, {
-          useValue: { viewerOrigin: 'https://nev.example', nuxeoInternalUrl: '' },
-        });
-        await build();
-        expect(component.arenderConfigured()).toBe(true);
+      it('does not offer a retry that would change nothing', async () => {
+        TestBed.overrideProvider(ARENDER_CONFIG, { useValue: null });
+        await build(pdf());
+        component.retryARender();
+        expect(component.arenderIssue()).toBe('not-configured');
+        expect(mockARender.isAvailable).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('arenderIssue once a viewer is configured', () => {
+      it('is null while working and after a URL arrives', async () => {
+        mockARender.isAvailable.mockReturnValue(of(true));
+        mockARender.getPreviewerResult.mockReturnValue(of({ url: 'https://arender/view/doc-1' }));
+        await build(pdf());
+        expect(component.arenderIssue()).toBeNull();
+      });
+
+      it('is null for a Note, which has no blob to annotate', async () => {
+        mockARender.isAvailable.mockReturnValue(of(true));
+        await build(doc({ type: 'Note', properties: { 'note:note': 'body' } }));
+        expect(component.arenderIssue()).toBeNull();
+      });
+
+      it('is unreachable when the viewer does not answer the probe', async () => {
+        mockARender.isAvailable.mockReturnValue(of(false));
+        await build(pdf());
+        expect(component.arenderIssue()).toBe('unreachable');
+        expect(mockARender.getPreviewerResult).not.toHaveBeenCalled();
+      });
+
+      it('is unreachable when the availability check itself fails', async () => {
+        mockARender.isAvailable.mockReturnValue(throwError(() => new Error('500')));
+        await build(pdf());
+        expect(component.arenderIssue()).toBe('unreachable');
+        expect(component.arenderLoading()).toBe(false);
+      });
+
+      it.each(['addon-missing', 'server-error', 'unreachable', 'not-framable'] as const)(
+        "passes the service's %s through unchanged",
+        async (issue) => {
+          mockARender.isAvailable.mockReturnValue(of(true));
+          mockARender.getPreviewerResult.mockReturnValue(of({ issue }));
+          await build(pdf());
+          expect(component.arenderIssue()).toBe(issue);
+          expect(component.arenderUrl()).toBeNull();
+          expect(component.arenderLoading()).toBe(false);
+        },
+      );
+
+      it('clears the last issue when a retry succeeds', async () => {
+        mockARender.isAvailable.mockReturnValue(of(false));
+        await build(pdf());
+        expect(component.arenderIssue()).toBe('unreachable');
+        mockARender.isAvailable.mockReturnValue(of(true));
+        mockARender.getPreviewerResult.mockReturnValue(of({ url: 'https://arender/view/doc-1' }));
+        component.retryARender();
+        expect(component.arenderIssue()).toBeNull();
+        expect(component.arenderUrl()).not.toBeNull();
+      });
+
+      it('clears the issue when another document is opened', async () => {
+        mockARender.isAvailable.mockReturnValue(of(true));
+        mockARender.getPreviewerResult.mockReturnValue(of({ issue: 'addon-missing' }));
+        await build(pdf());
+        expect(component.arenderIssue()).toBe('addon-missing');
+        // A document with no blob attempts nothing, so it must not inherit the last answer.
+        mockARender.isAvailable.mockClear();
+        await build(doc({ uid: 'doc-2', type: 'Note', properties: { 'note:note': 'body' } }));
+        expect(component.arenderIssue()).toBeNull();
+      });
+    });
+
+    describe('console diagnostics', () => {
+      it('names the issue once as a code and never prints the configured origin', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        mockARender.isAvailable.mockReturnValue(of(true));
+        mockARender.getPreviewerResult.mockReturnValue(of({ issue: 'server-error' }));
+        await build(pdf());
+        component.retryARender();
+        component.retryARender();
+        const lines = warn.mock.calls.map((call) => String(call[0]));
+        expect(lines.filter((line) => line.includes('server-error'))).toHaveLength(1);
+        expect(lines.join(' ')).not.toContain('nev.example');
+        warn.mockRestore();
+      });
+
+      it('says it again when the cause changes', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        mockARender.isAvailable.mockReturnValue(of(true));
+        mockARender.getPreviewerResult.mockReturnValue(of({ issue: 'server-error' }));
+        await build(pdf());
+        mockARender.getPreviewerResult.mockReturnValue(of({ issue: 'addon-missing' }));
+        component.retryARender();
+        const lines = warn.mock.calls.map((call) => String(call[0])).join('\n');
+        expect(lines).toContain('server-error');
+        expect(lines).toContain('addon-missing');
+        warn.mockRestore();
       });
     });
 
     it('retries a failed connection and obtains a fresh document URL', async () => {
       mockARender.isAvailable.mockReturnValue(of(false));
-      await build(
-        doc({
-          properties: {
-            'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
-          },
-        }),
-      );
+      await build(pdf());
       expect(component.arenderLoading()).toBe(false);
       mockARender.isAvailable.mockReturnValue(of(true));
-      mockARender.getPreviewerUrl.mockReturnValue(of('https://arender/view/doc-1'));
+      mockARender.getPreviewerResult.mockReturnValue(of({ url: 'https://arender/view/doc-1' }));
       component.retryARender();
-      expect(mockARender.getPreviewerUrl).toHaveBeenCalledWith('doc-1', 'file:content');
+      expect(mockARender.getPreviewerResult).toHaveBeenCalledWith('doc-1', 'file:content');
       expect(component.arenderUrl()).not.toBeNull();
       expect(component.arenderLoading()).toBe(false);
     });
 
     it('times out a stalled connection and allows another attempt without accepting its late response', async () => {
       mockARender.isAvailable.mockReturnValue(of(false));
-      await build(
-        doc({
-          properties: {
-            'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
-          },
-        }),
-      );
+      await build(pdf());
       vi.useFakeTimers();
       const pending = new Subject<boolean>();
       mockARender.isAvailable.mockReturnValue(pending);
@@ -845,26 +940,22 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
       expect(mockARender.isAvailable).toHaveBeenCalledTimes(calls);
       vi.advanceTimersByTime(15000);
       expect(component.arenderLoading()).toBe(false);
+      expect(component.arenderIssue()).toBe('unreachable');
       pending.next(true);
-      expect(mockARender.getPreviewerUrl).not.toHaveBeenCalled();
+      expect(mockARender.getPreviewerResult).not.toHaveBeenCalled();
       mockARender.isAvailable.mockReturnValue(of(true));
-      mockARender.getPreviewerUrl.mockReturnValue(of('https://arender/view/doc-1'));
+      mockARender.getPreviewerResult.mockReturnValue(of({ url: 'https://arender/view/doc-1' }));
       component.retryARender();
       expect(component.arenderUrl()).not.toBeNull();
+      expect(component.arenderIssue()).toBeNull();
     });
 
     it('shows the previewer when the server offers one', async () => {
       mockARender.isAvailable.mockReturnValue(of(true));
-      mockARender.getPreviewerUrl.mockReturnValue(of('https://arender/view/doc-1'));
-      await build(
-        doc({
-          properties: {
-            'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
-          },
-        }),
-      );
+      mockARender.getPreviewerResult.mockReturnValue(of({ url: 'https://arender/view/doc-1' }));
+      await build(pdf());
 
-      expect(mockARender.getPreviewerUrl).toHaveBeenCalledWith('doc-1', 'file:content');
+      expect(mockARender.getPreviewerResult).toHaveBeenCalledWith('doc-1', 'file:content');
       expect(component.arenderUrl()).not.toBeNull();
       // The iframe is keyed on this so a new URL never reuses a stale session.
       expect(component.arenderReloadId()).toBe(1);
@@ -882,47 +973,13 @@ describe('DocumentDetailComponent — viewer, renditions and vocabularies', () =
       ['//evil.example/view'],
     ])('refuses to trust a %s previewer URL', async (url) => {
       mockARender.isAvailable.mockReturnValue(of(true));
-      mockARender.getPreviewerUrl.mockReturnValue(of(url));
-      await build(
-        doc({
-          properties: {
-            'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
-          },
-        }),
-      );
+      mockARender.getPreviewerResult.mockReturnValue(of({ url }));
+      await build(pdf());
 
-      // Null is the same state as "ARender is not deployed", which the template already renders as
-      // "Annotations are not available" — so failing closed costs the feature, not the page.
+      // Failing closed costs the feature, not the page, and says why: the URL was refused.
       expect(component.arenderUrl()).toBeNull();
       expect(component.arenderReloadId()).toBe(0);
-    });
-
-    it('shows no previewer when ARender is not deployed', async () => {
-      mockARender.isAvailable.mockReturnValue(of(false));
-      await build(
-        doc({
-          properties: {
-            'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
-          },
-        }),
-      );
-
-      expect(mockARender.getPreviewerUrl).not.toHaveBeenCalled();
-      expect(component.arenderUrl()).toBeNull();
-    });
-
-    it('shows no previewer when the availability check fails', async () => {
-      mockARender.isAvailable.mockReturnValue(throwError(() => new Error('500')));
-      await build(
-        doc({
-          properties: {
-            'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf', digest: 'd' },
-          },
-        }),
-      );
-
-      expect(component.arenderUrl()).toBeNull();
-      expect(component.arenderReloadId()).toBe(0);
+      expect(component.arenderIssue()).toBe('not-framable');
     });
 
     it('does not ask for a previewer for a Note, which has no blob to annotate', async () => {

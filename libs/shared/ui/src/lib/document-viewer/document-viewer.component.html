@@ -42,15 +42,16 @@
     } @else if (annotationsTab() && !standardPreview() && !arenderAvailable()) {
       <div class="viewer-placeholder">
         <mat-icon class="placeholder-icon" svgIcon="note_edit" />
-        @if (arenderConfigured()) {
+        @if (arenderAbsentHelpKey(); as helpKey) {
+          <p>
+            {{ 'shared-ui.document-viewer.annotations-are-not-available-for-this' | translate }}
+          </p>
+          <span class="mime-label">{{ helpKey | translate }}</span>
+        } @else {
           <p>{{ 'shared-ui.document-viewer.enhanced-viewer-unavailable' | translate }}</p>
           <span class="mime-label">{{
             'shared-ui.document-viewer.enhanced-viewer-recovery-help' | translate
           }}</span>
-        } @else {
-          <p>
-            {{ 'shared-ui.document-viewer.annotations-are-not-available-for-this' | translate }}
-          </p>
         }
       </div>
     } @else if (showARenderViewer()) {

@@ -16,7 +16,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { CdkAriaLive } from '@angular/cdk/a11y';
 // Shared rather than local: this normalisation guards three separate served-type checks, and a
 // divergence between them would be a bypass.
-import { mediaTypeEssence } from '@nuxeo/satori-platform/nuxeo-client';
+import { mediaTypeEssence, type ARenderIssue } from '@nuxeo/satori-platform/nuxeo-client';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
@@ -211,17 +211,34 @@ export class DocumentViewerComponent {
   readonly preferARender = input(false);
   readonly arenderLoading = input(false);
   /**
-   * Whether an enhanced viewer is configured for this deployment at all. When false nothing was
-   * attempted, so there is no failure to recover from: the recovery bar and its Try again are not
-   * offered, and the Annotations tab says annotations are not available. Defaults to true so a
-   * consumer that does not know keeps today's recovery behaviour.
+   * Why the enhanced viewer is unavailable, when the consumer knows. `null` (the default) means
+   * unknown, and keeps the generic "We couldn't open the enhanced viewer" with its recovery bar.
+   *
+   * Three issues mean there is nothing deployed to recover — `not-configured`, `invalid-config`
+   * and `addon-missing`. For those the recovery bar and its Try again are not offered, and the
+   * Annotations tab says annotations are not available and names the missing piece. The others
+   * (`unreachable`, `server-error`, `not-framable`) are failures an attempt can recover from, so
+   * they keep the recovery bar.
    */
-  readonly arenderConfigured = input(true);
+  readonly arenderIssue = input<ARenderIssue | null>(null);
   readonly retryARenderClicked = output<void>();
   // A manual fallback belongs to this document, not the next one opened in the same component.
   readonly standardPreview = linkedSignal({ source: this.viewerDocUid, computation: () => false });
+  /** Translation key explaining what is missing, or `null` when the issue is a recoverable failure. */
+  protected readonly arenderAbsentHelpKey = computed(() => {
+    switch (this.arenderIssue()) {
+      case 'not-configured':
+        return 'shared-ui.document-viewer.enhanced-viewer-not-configured-help';
+      case 'invalid-config':
+        return 'shared-ui.document-viewer.enhanced-viewer-invalid-config-help';
+      case 'addon-missing':
+        return 'shared-ui.document-viewer.enhanced-viewer-addon-missing-help';
+      default:
+        return null;
+    }
+  });
   readonly enhancedViewerRequested = computed(
-    () => (this.annotationsTab() || this.preferARender()) && this.arenderConfigured(),
+    () => (this.annotationsTab() || this.preferARender()) && this.arenderAbsentHelpKey() === null,
   );
 
   retryARender(): void {

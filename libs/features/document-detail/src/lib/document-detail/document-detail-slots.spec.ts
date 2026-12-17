@@ -341,8 +341,10 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
           provide: ARenderService,
           useValue: {
             isAvailable: vi.fn(() => of(nev.available)),
-            getPreviewerUrl: vi.fn(() =>
-              nev.error ? throwError(() => new Error('preview failed')) : of(nev.url),
+            getPreviewerResult: vi.fn(() =>
+              nev.error
+                ? throwError(() => new Error('preview failed'))
+                : of(nev.url ? { url: nev.url } : { issue: 'unreachable' }),
             ),
           },
         },
@@ -1228,7 +1230,7 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       await render(optIn(), doc(), {}, [], { available: true, url });
       expect(body().querySelector('.arender-frame')).toBeNull();
       expect(body().querySelector('.viewer-placeholder')).toBeTruthy();
-      expect(TestBed.inject(ARenderService).getPreviewerUrl).not.toHaveBeenCalled();
+      expect(TestBed.inject(ARenderService).getPreviewerResult).not.toHaveBeenCalled();
     });
 
     it('reevaluates a MIME rule when the focused document changes', async () => {
@@ -1272,7 +1274,7 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       );
       expect(body().querySelector('lib-note-editor')).toBeTruthy();
       expect(body().querySelector('lib-document-viewer')).toBeNull();
-      expect(TestBed.inject(ARenderService).getPreviewerUrl).not.toHaveBeenCalled();
+      expect(TestBed.inject(ARenderService).getPreviewerResult).not.toHaveBeenCalled();
     });
 
     it('leaves a contributed custom View ahead of the packaged NEV preference', async () => {

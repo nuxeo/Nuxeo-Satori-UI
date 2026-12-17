@@ -63,19 +63,26 @@ describe('DocumentViewerComponent', () => {
       expect(component.standardPreview()).toBe(false);
     });
 
-    // NXSAT-886: no `integrations.arender.viewerOrigin` is a state, not a failure. Nothing was
-    // attempted, so "We couldn't open the enhanced viewer" is wrong and Try again cannot help.
-    describe('when the enhanced viewer is not configured', () => {
+    // NXSAT-886: an enhanced viewer that is not deployed is a state, not a failure. Nothing was
+    // attempted (or nothing exists to attempt), so "We couldn't open the enhanced viewer" is wrong
+    // and Try again cannot help. Each cause says what is missing instead.
+    describe.each([
+      ['not-configured', 'isn’t set up for this deployment'],
+      ['invalid-config', 'address isn’t valid'],
+      ['addon-missing', 'doesn’t have the enhanced viewer add-on installed'],
+    ] as const)('when the enhanced viewer is absent (%s)', (issue, help) => {
       beforeEach(() => {
-        fixture.componentRef.setInput('arenderConfigured', false);
+        fixture.componentRef.setInput('arenderIssue', issue);
       });
 
-      it('says annotations are not available, without a failure message or recovery actions', () => {
+      it('says annotations are not available and names the missing piece, with no recovery actions', () => {
         render();
         const placeholder: HTMLElement = fixture.nativeElement.querySelector('.viewer-placeholder');
         expect(placeholder.textContent).toContain(
           'Annotations are not available for this document.',
         );
+        expect(placeholder.textContent).toContain(help);
+        expect(placeholder.textContent).toContain('Ask your administrator');
         expect(placeholder.textContent).not.toContain('couldn’t open the enhanced viewer');
         expect(placeholder.textContent).not.toContain('use the standard preview');
         expect(fixture.nativeElement.querySelector('.viewer-recovery')).toBeNull();
@@ -88,8 +95,49 @@ describe('DocumentViewerComponent', () => {
         fixture.componentRef.setInput('preferARender', true);
         render();
         expect(fixture.nativeElement.querySelector('.viewer-recovery')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.viewer-placeholder')).toBeNull();
         expect(fixture.nativeElement.querySelector('iframe')?.getAttribute('src')).toBe('blob:pdf');
       });
+    });
+
+    // The failures an attempt can recover from keep the recovery bar. Pinning each one is what
+    // stops "absent" from quietly growing to swallow them.
+    describe.each(['unreachable', 'server-error', 'not-framable'] as const)(
+      'when the enhanced viewer failed (%s)',
+      (issue) => {
+        beforeEach(() => {
+          fixture.componentRef.setInput('arenderIssue', issue);
+        });
+
+        it('keeps the failure message with Try again and Open standard preview', () => {
+          render();
+          const placeholder: HTMLElement =
+            fixture.nativeElement.querySelector('.viewer-placeholder');
+          expect(placeholder.textContent).toContain('couldn’t open the enhanced viewer');
+          expect(placeholder.textContent).not.toContain('Ask your administrator');
+          expect(fixture.nativeElement.querySelector('.viewer-recovery')).not.toBeNull();
+          expect(fixture.nativeElement.querySelector('.retry-enhanced-viewer')).not.toBeNull();
+          expect(fixture.nativeElement.querySelector('.open-standard-preview')).not.toBeNull();
+        });
+      },
+    );
+
+    it('treats an unknown issue (null) as a recoverable failure, as before', () => {
+      fixture.componentRef.setInput('arenderIssue', null);
+      render();
+      expect(fixture.nativeElement.querySelector('.viewer-recovery')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.retry-enhanced-viewer')).not.toBeNull();
+    });
+
+    it('stops offering recovery as soon as the issue becomes an absence', () => {
+      render();
+      expect(fixture.nativeElement.querySelector('.retry-enhanced-viewer')).not.toBeNull();
+      fixture.componentRef.setInput('arenderIssue', 'addon-missing');
+      render();
+      expect(fixture.nativeElement.querySelector('.retry-enhanced-viewer')).toBeNull();
+      fixture.componentRef.setInput('arenderIssue', 'unreachable');
+      render();
+      expect(fixture.nativeElement.querySelector('.retry-enhanced-viewer')).not.toBeNull();
     });
 
     it.each([false, true])(

@@ -193,7 +193,10 @@ describe('DocumentDetailComponent — versions (NXSAT-332)', () => {
         { provide: WorkflowService, useValue: mockWorkflowService },
         {
           provide: ARenderService,
-          useValue: { isAvailable: vi.fn(() => of(false)), getPreviewerUrl: vi.fn(() => of(null)) },
+          useValue: {
+            isAvailable: vi.fn(() => of(false)),
+            getPreviewerResult: vi.fn(() => of({ issue: 'unreachable' })),
+          },
         },
         { provide: TagService, useValue: { searchTags: vi.fn(() => of([])) } },
         {
