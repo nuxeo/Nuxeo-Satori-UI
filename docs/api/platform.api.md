@@ -2465,6 +2465,9 @@ class NxsPermissionDialogComponent {
     protected messageOf(problem: Problem): string;
     protected label(permission: string): string;
     protected setPrincipals(value: NxsPrincipal | readonly NxsPrincipal[] | null): void;
+    protected readonly excluded: import("@angular/core").Signal<string[]>;
+    protected pick(value: NxsPrincipal | readonly NxsPrincipal[] | null): void;
+    protected unpick(principal: NxsPrincipal): void;
     protected focusField(field: Field): void;
     protected submit(): void;
     protected cancel(): void;
@@ -2523,6 +2526,7 @@ class NxsPermissionsPanelComponent {
     protected readonly outcome: import("@angular/core").WritableSignal<NxsSaveOutcome | null>;
     protected readonly inheritanceBusy: import("@angular/core").WritableSignal<boolean>;
     protected readonly inheritanceError: import("@angular/core").WritableSignal<string | null>;
+    protected readonly inheritedRows: import("@angular/core").Signal<readonly NxsAceRow[]>;
     protected readonly staged: import("@angular/core").WritableSignal<ReadonlyMap<string, NxsPermissionChange>>;
     protected readonly editor: import("@angular/core").WritableSignal<EditorState | null>;
     protected readonly editorPrincipal: import("@angular/core").WritableSignal<UserGroupSuggestion | null>;
@@ -2567,6 +2571,7 @@ class NxsPermissionsPanelComponent {
     protected applyEditor(): void;
     protected save(): void;
     protected toggleInheritance(): void;
+    protected remove(item: LocalItem): void;
     protected refusalReasonKey(refusal: NxsPermissionRefusal): string;
     protected failedEntry(outcome: Extract<NxsSaveOutcome, {
     kind: 'failed';
@@ -3967,6 +3972,7 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     protected readonly chosen: import("@angular/core").Signal<readonly NxsPrincipal[]>;
     protected readonly options: import("@angular/core").Signal<NxsPrincipal[]>;
     protected readonly unmatched: import("@angular/core").Signal<boolean>;
+    protected readonly focused: import("@angular/core").WritableSignal<boolean>;
     protected readonly errorState: {
     isErrorState: () => boolean;
     };
