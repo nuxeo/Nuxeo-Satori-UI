@@ -6,7 +6,7 @@ import {
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
@@ -62,6 +62,15 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
     },
   } as NuxeoDocument;
 }
+
+/** The panel as every other page has it: inline, its changes staged for the panel's own Save. */
+@Component({
+  standalone: true,
+  imports: [NxsPermissionsPanelComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `<nxs-permissions-panel documentId="doc-1" />`,
+})
+class InlineHostComponent {}
 
 @Component({
   standalone: true,
@@ -134,7 +143,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     docs = documents as never;
     reads = documents.getDocumentPermissions as never;
     await TestBed.configureTestingModule({
-      imports: [HostComponent],
+      imports: [HostComponent, InlineHostComponent],
       providers: [
         provideZonelessChangeDetection(),
         { provide: DocumentDetailService, useValue: documents },
@@ -563,6 +572,128 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
         begin: '2099-01-01T05:00:00.000Z',
         end,
       });
+    });
+  });
+
+  describe('when a write goes wrong', () => {
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+    const alerts = () => el().querySelectorAll('.nxs-permissions-panel__alert');
+
+    it('writes nothing, and says so, when the list cannot be read before a removal', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(alerts()).toHaveLength(1);
+      expect(show).not.toHaveBeenCalled();
+    });
+
+    it('shows the panel’s own alert, with no toast, when Nuxeo rejects the removal', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])));
+      remove.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(alerts()).toHaveLength(1);
+      expect(show).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.changed).toHaveBeenCalled();
+    });
+
+    it('refuses a removal of an entry someone else already changed, and tells the host nothing', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS])));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(alerts()).toHaveLength(1);
+      expect(fixture.componentInstance.changed).not.toHaveBeenCalled();
+    });
+
+    it('says the outcome is unknown when the list cannot be read back after a removal', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(alerts()).toHaveLength(1);
+      expect(fixture.componentInstance.changed).toHaveBeenCalled();
+    });
+
+    it('says an Undo failed when Nuxeo rejects the entry being put back', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      removeButton('nora')?.click();
+      await settle();
+      reads.mockReturnValueOnce(of(doc([MEMBERS])));
+      docs['addPermission'].mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      toastAction().run();
+      await settle();
+
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+    });
+
+    it('says an Undo failed when the list cannot be read before it', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      removeButton('nora')?.click();
+      await settle();
+      reads.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['addPermission']).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+    });
+
+    it('says why inheritance could not be changed, and offers no Undo', async () => {
+      await mount(doc([MEMBERS]));
+      docs['blockPermissionInheritance'].mockReturnValueOnce(
+        throwError(() => ({ error: { message: 'Not allowed' } })),
+      );
+
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+
+      expect(el().querySelector('.nxs-permissions-panel__field-error')?.textContent).toContain(
+        'Not allowed',
+      );
+      expect(show).not.toHaveBeenCalled();
+    });
+
+    it('still stages a removal for the panel’s own Save when it is not in dialog mode', async () => {
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA])));
+      const inline = TestBed.createComponent(InlineHostComponent);
+      fixture = inline as never;
+      inline.detectChanges();
+      await inline.whenStable();
+      inline.detectChanges();
+
+      removeButton('nora')?.click();
+      inline.detectChanges();
+      await inline.whenStable();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(el().querySelector('.nxs-permissions-panel__pending')).not.toBeNull();
     });
   });
 });

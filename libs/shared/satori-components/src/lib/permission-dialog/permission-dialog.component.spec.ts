@@ -378,6 +378,24 @@ describe('NxsPermissionDialogComponent', () => {
       expect(inside().failure()).not.toContain('could not be added');
     });
 
+    it('asks for a date the picker could not read to be fixed, and writes nothing', async () => {
+      await open();
+      inside().setPrincipals([nora]);
+      inside().dated.set(true);
+      inside().endForm.setValue(new Date(2099, 5, 1));
+      await settle();
+      const from = overlay().querySelector('[data-field="from"] input') as HTMLInputElement;
+      from.value = 'not a date';
+      from.dispatchEvent(new Event('input'));
+      await settle();
+
+      await press();
+
+      expect(add).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(document.activeElement?.closest('[data-field="from"]')).not.toBeNull();
+    });
+
     it('cancels without writing', async () => {
       await open();
       inside().setPrincipals([nora]);
@@ -589,6 +607,20 @@ describe('NxsPermissionDialogComponent', () => {
       expect(q('.nxs-permission-dialog__banner').textContent).toContain(
         'The permission could not be changed. Your entries are kept.',
       );
+    });
+
+    it('reports an email that could not be sent as that, for an edit too', async () => {
+      replace.mockReturnValue(
+        throwError(() => ({ error: { message: 'Error while sending a mail' } })),
+      );
+      await open({ mode: 'edit', ace: ace() });
+      inside().notify.set(true);
+      await settle();
+
+      await press();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(inside().failure()).not.toContain('could not be changed');
     });
 
     it('passes a mail failure on to the host', async () => {
