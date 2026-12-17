@@ -17,8 +17,15 @@ import { dialogPreview } from '../../../.storybook/dialog-preview';
 
 import {
   NxsPermissionDialogComponent,
+  type NxsPermissionDialogAddData,
   type NxsPermissionDialogData,
+  type NxsPermissionDialogEditData,
 } from './permission-dialog.component';
+
+/** What a story chooses; the document and the rights offered are the same for every one. */
+type Opening =
+  | Omit<NxsPermissionDialogAddData, 'documentUid' | 'permissions'>
+  | Omit<NxsPermissionDialogEditData, 'documentUid' | 'permissions'>;
 
 const closeDialog = fn(action('dialogRef.close'));
 
@@ -50,7 +57,7 @@ const written = (): Observable<PermissionWithNotificationResult> =>
   of({ document: { uid: 'story-doc' } as never, notificationSent: false });
 
 const withDialog = (
-  data: Partial<NxsPermissionDialogData>,
+  data: Opening,
   write: () => Observable<PermissionWithNotificationResult> = written,
 ) => {
   const detail: Pick<
@@ -76,7 +83,6 @@ const withDialog = (
     {
       provide: MAT_DIALOG_DATA,
       useValue: {
-        mode: 'add',
         documentUid: 'story-doc',
         permissions: ['Read', 'ReadWrite', 'Everything'],
         ...data,

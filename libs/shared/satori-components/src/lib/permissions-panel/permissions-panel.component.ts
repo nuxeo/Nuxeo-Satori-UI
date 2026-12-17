@@ -672,18 +672,25 @@ export class NxsPermissionsPanelComponent {
     const snapshot = this.snapshot();
     const scope = this.scope();
     const known = new Set((snapshot?.local ?? []).map((entry) => entry.id));
-    const data: NxsPermissionDialogData = {
-      mode,
+    const base = {
       documentUid: scope.uid,
       noun: this.documentNoun(),
       permissions: this.dialogRights() ?? this.snapshot()?.catalogue.suggested,
-      // People who already hold a local entry are not offered again; edit that entry instead.
-      exclude: (snapshot?.local ?? []).flatMap((entry) => [
-        `user:${entry.principal}`,
-        `group:${entry.principal}`,
-      ]),
-      ...(row ? { ace: aceOf(row) } : {}),
     };
+    // An edit names its entry, and an add names the people who already hold one, so each is built
+    // as the kind it is.
+    const data: NxsPermissionDialogData =
+      mode === 'edit' && row
+        ? { ...base, mode: 'edit', ace: aceOf(row) }
+        : {
+            ...base,
+            mode: 'add',
+            // People who already hold a local entry are not offered again; edit that entry instead.
+            exclude: (snapshot?.local ?? []).flatMap((entry) => [
+              `user:${entry.principal}`,
+              `group:${entry.principal}`,
+            ]),
+          };
     this.dialog
       .open<NxsPermissionDialogComponent, NxsPermissionDialogData, NxsPermissionDialogResult>(
         NxsPermissionDialogComponent,
@@ -775,13 +782,25 @@ export class NxsPermissionsPanelComponent {
     const message = result.mailFailureKey
       ? `${added} ${this.translate.instant(result.mailFailureKey)}`
       : added;
+    // An Edit that changed nothing has nothing to undo: putting the entry back would write it as it is.
+    const before = result.before;
+    const unchangedEdit =
+      result.mode === 'edit' &&
+      !!before &&
+      result.permission === before.permission &&
+      windowDay(result.begin, 'begin') === windowDay(before.begin, 'begin') &&
+      windowDay(result.end, 'end') === windowDay(before.end, 'end');
     this.toast.show(message, {
       dismissible: false,
       duration: NXS_UNDO_TOAST_DURATION,
-      action: {
-        label: this.translate.instant('satori-components.permissions-panel.undo'),
-        run: () => this.undo(result, fresh, known, scope),
-      },
+      ...(unchangedEdit
+        ? {}
+        : {
+            action: {
+              label: this.translate.instant('satori-components.permissions-panel.undo'),
+              run: () => this.undo(result, fresh, known, scope),
+            },
+          }),
     });
   }
 
@@ -797,7 +816,7 @@ export class NxsPermissionsPanelComponent {
         this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
       );
     // An Undo for a document the panel no longer shows must not write to it, or to the new one.
-    if (!scope.live()) {
+    if (!scope.live() || this.saving() || this.inheritanceBusy()) {
       failed();
       return;
     }
@@ -850,11 +869,13 @@ export class NxsPermissionsPanelComponent {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
           } else {
+            this.reconcileAfterUndo(outcome, scope);
             failed();
           }
         },
         error: () => {
           if (scope.live()) this.saving.set(false);
+          this.reconcileAfterUndo(null, scope);
           failed();
         },
       });
@@ -963,8 +984,11 @@ export class NxsPermissionsPanelComponent {
               label: this.translate.instant('satori-components.permissions-panel.undo'),
               run: () => {
                 // Undo belongs to the document it was offered for.
-                if (scope.live()) this.setInheritance(!block, false);
-                else this.undoFailed();
+                if (scope.live() && !this.saving() && !this.inheritanceBusy()) {
+                  this.setInheritance(!block, false);
+                } else {
+                  this.undoFailed();
+                }
               },
             },
           });
@@ -975,6 +999,38 @@ export class NxsPermissionsPanelComponent {
           this.inheritanceError.set(this.serverMessage(error));
         },
       });
+  }
+
+  /**
+   * An Undo that did not finish may still have changed the ACL: a batch can stop after its first
+   * removal, or its writes can be answered and the re-read lost. What is known is shown, the host
+   * is told, and where nothing is known the list is read again. Nothing is done after a refusal
+   * or an unreadable list, since nothing was written.
+   */
+  private reconcileAfterUndo(
+    outcome: NxsSaveOutcome | null,
+    scope: { readonly uid: string; readonly live: () => boolean },
+  ): void {
+    if (!scope.live()) return;
+    if (outcome && (outcome.kind === 'refused' || outcome.kind === 'unread')) return;
+    const known =
+      outcome && (outcome.kind === 'failed' || outcome.kind === 'unconfirmed')
+        ? outcome.snapshot
+        : null;
+    if (known) {
+      this.snapshot.set(known);
+    } else {
+      this.service
+        .load(scope.uid)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (fresh) => {
+            if (scope.live()) this.snapshot.set(fresh);
+          },
+          error: () => undefined,
+        });
+    }
+    this.notifyChanged();
   }
 
   private undoFailed(): void {
@@ -1094,7 +1150,7 @@ export class NxsPermissionsPanelComponent {
     row: NxsAceRow,
     scope: { readonly uid: string; readonly live: () => boolean },
   ): void {
-    if (!scope.live()) {
+    if (!scope.live() || this.saving() || this.inheritanceBusy()) {
       this.undoFailed();
       return;
     }
@@ -1121,11 +1177,13 @@ export class NxsPermissionsPanelComponent {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
           } else {
+            this.reconcileAfterUndo(outcome, scope);
             this.undoFailed();
           }
         },
         error: () => {
           if (scope.live()) this.saving.set(false);
+          this.reconcileAfterUndo(null, scope);
           this.undoFailed();
         },
       });

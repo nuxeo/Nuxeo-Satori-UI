@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-257 exported symbol(s).
+259 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -2443,6 +2443,12 @@ interface NxsPanelCollection {
     readonly title: string;
     }
 }
+interface NxsPermissionDialogAddData extends NxsPermissionDialogBase {
+    readonly mode: 'add';
+    readonly exclude?: readonly string[];
+    readonly ace?: undefined;
+    }
+}
 class NxsPermissionDialogComponent {
     protected readonly id: string;
     protected readonly mode: "add" | "edit";
@@ -2482,13 +2488,11 @@ class NxsPermissionDialogComponent {
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsPermissionDialogComponent, "nxs-permission-dialog", never, {}, {}, never, never, true, never>;
     }
 }
-interface NxsPermissionDialogData {
-    readonly mode: 'add' | 'edit';
-    readonly documentUid: string;
-    readonly noun?: NxsPermissionDialogNoun;
-    readonly permissions?: readonly string[] | null;
-    readonly exclude?: readonly string[];
-    readonly ace?: NuxeoAce;
+type NxsPermissionDialogData = NxsPermissionDialogAddData | NxsPermissionDialogEditData;
+interface NxsPermissionDialogEditData extends NxsPermissionDialogBase {
+    readonly mode: 'edit';
+    readonly ace: NuxeoAce;
+    readonly exclude?: undefined;
     }
 }
 type NxsPermissionDialogNoun = 'collection' | 'file' | 'folder';

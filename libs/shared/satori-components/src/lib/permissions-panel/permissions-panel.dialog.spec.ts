@@ -669,7 +669,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
         .mockReturnValueOnce(of(doc([MEMBERS])));
       removeButton('nora')?.click();
       await settle();
-      reads.mockReturnValueOnce(of(doc([MEMBERS])));
+      reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS])));
       docs['addPermission'].mockReturnValueOnce(throwError(() => ({ status: 500 })));
 
       toastAction().run();
@@ -814,6 +814,121 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await settle();
 
       expect(error.mock.calls[0][0]).toMatch(/Max Tromp could not be added: No such user .+/);
+    });
+  });
+
+  describe('when an Undo meets other changes', () => {
+    const MAX = { username: 'max', label: 'Max Tromp', permission: 'Read' };
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('will not start while another change is still being written, and writes nothing', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([NORA])));
+      removeButton('members')?.click();
+      await settle();
+      // The first Undo is on screen; now a change of inheritance starts and has not finished.
+      docs['blockPermissionInheritance'].mockReturnValueOnce(new Subject());
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['addPermission']).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+    });
+
+    it('shows what an Undo that stopped partway did, and tells the host', async () => {
+      const added: NxsPermissionDialogResult = {
+        mode: 'add',
+        principals: [
+          { id: 'nora', label: 'Nora Ellis' },
+          { id: 'max', label: 'Max Tromp' },
+        ],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      };
+      await mount(doc([MEMBERS]), doc([MEMBERS, NORA, MAX]));
+      closeWith(added);
+      fixture.componentInstance.request.set(1);
+      await settle();
+      fixture.componentInstance.changed.mockClear();
+      // The first removal works, the second is rejected: Nora is gone, Max is not.
+      remove.mockReturnValueOnce(of({})).mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA, MAX])))
+        .mockReturnValueOnce(of(doc([MEMBERS, MAX])));
+
+      toastAction().run();
+      await settle();
+
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+      expect(el().textContent).not.toContain('Nora Ellis');
+      expect(el().textContent).toContain('Max Tromp');
+      expect(fixture.componentInstance.changed).toHaveBeenCalled();
+    });
+
+    it('reads the list again when an Undo’s writes were answered but could not be read back', async () => {
+      const added: NxsPermissionDialogResult = {
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      };
+      await mount(doc([MEMBERS]), doc([MEMBERS, NORA]));
+      closeWith(added);
+      fixture.componentInstance.request.set(1);
+      await settle();
+      fixture.componentInstance.changed.mockClear();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
+
+      toastAction().run();
+      await settle();
+
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+      expect(el().textContent).not.toContain('Nora Ellis');
+      expect(fixture.componentInstance.changed).toHaveBeenCalled();
+    });
+
+    it('offers no Undo for an edit that changed nothing', async () => {
+      const entry = {
+        id: 'members:Read:true:Administrator::',
+        username: 'members',
+        permission: 'Read',
+        granted: true,
+        externalUser: false,
+        creator: 'Administrator',
+        begin: null,
+        end: null,
+        status: 'effective' as const,
+      };
+      await mount(doc([MEMBERS]), doc([MEMBERS]));
+      closeWith({
+        mode: 'edit',
+        principals: [{ id: 'members', label: 'Members group' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+        before: entry,
+      });
+      el().querySelector<HTMLButtonElement>('[data-edit-principal="members"]')?.click();
+      await settle();
+
+      expect(show.mock.calls[0][0]).toBe('Updated the permission for Members group.');
+      expect((show.mock.calls[0][1] as { action?: unknown }).action).toBeUndefined();
     });
   });
 });

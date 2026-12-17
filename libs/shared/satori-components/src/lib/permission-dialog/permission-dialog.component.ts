@@ -54,10 +54,8 @@ import {
 /** What a permission is on, for the sentences in the dialog. */
 export type NxsPermissionDialogNoun = 'collection' | 'file' | 'folder';
 
-/** What the dialog needs from the page that opens it. */
-export interface NxsPermissionDialogData {
-  /** `add` chooses people and grants them a right; `edit` changes one entry, its person locked. */
-  readonly mode: 'add' | 'edit';
+/** What both kinds of opening need from the page that opens the dialog. */
+interface NxsPermissionDialogBase {
   /** The document the entry is, or will be, on. */
   readonly documentUid: string;
   /** What the document is, for "Choose who can open this collection…". Defaults to `collection`. */
@@ -67,11 +65,26 @@ export interface NxsPermissionDialogData {
    * three (Read, ReadWrite, Everything) when absent. In `edit`, the entry's own right is added.
    */
   readonly permissions?: readonly string[] | null;
-  /** `add`: principals, by `prefixedId`, that already hold a local entry, so they are not offered. */
-  readonly exclude?: readonly string[];
-  /** `edit`: the entry to change, as the `acls` enricher returned it. */
-  readonly ace?: NuxeoAce;
 }
+
+/** `add` chooses people and grants them a right. */
+export interface NxsPermissionDialogAddData extends NxsPermissionDialogBase {
+  readonly mode: 'add';
+  /** Principals, by `prefixedId`, that already hold a local entry, so they are not offered. */
+  readonly exclude?: readonly string[];
+  readonly ace?: undefined;
+}
+
+/** `edit` changes one entry, its person locked, so the entry is required. */
+export interface NxsPermissionDialogEditData extends NxsPermissionDialogBase {
+  readonly mode: 'edit';
+  /** The entry to change, as the `acls` enricher returned it. */
+  readonly ace: NuxeoAce;
+  readonly exclude?: undefined;
+}
+
+/** What the dialog needs from the page that opens it. */
+export type NxsPermissionDialogData = NxsPermissionDialogAddData | NxsPermissionDialogEditData;
 
 /** What the dialog closes with after Nuxeo has saved something. A dismissed dialog closes with nothing. */
 export interface NxsPermissionDialogResult {
@@ -318,6 +331,8 @@ export class NxsPermissionDialogComponent {
 
   protected submit(): void {
     if (this.saving()) return;
+    // An edit with no entry has nothing to change; refuse before the dialog is made unclosable.
+    if (this.editing && !this.ace) return;
     this.submitted.set(true);
     this.failure.set(null);
     // A date the picker could not read is its own error, shown on the field once touched.

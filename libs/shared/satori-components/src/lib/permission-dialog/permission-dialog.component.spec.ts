@@ -662,6 +662,17 @@ describe('NxsPermissionDialogComponent', () => {
       expect(inside().failure()).not.toContain('could not be changed');
     });
 
+    it('refuses an edit with no entry before it makes the dialog unclosable', async () => {
+      // The type forbids it; a page that gets it wrong must still be able to close the dialog.
+      await open({ mode: 'edit' } as never);
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(inside().saving()).toBe(false);
+      expect(ref.disableClose).toBeFalsy();
+    });
+
     it('keeps an edit that was saved when only the email about it failed', async () => {
       replace.mockReturnValue(throwError(() => ({ status: 403 })));
       readBack.mockReturnValue(
