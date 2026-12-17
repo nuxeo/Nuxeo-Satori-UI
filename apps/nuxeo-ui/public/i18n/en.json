@@ -2356,6 +2356,7 @@
         "end-before-begin": "The end date cannot be before the start date.",
         "end-passed": "The end date has passed. Choose today or later.",
         "from": "Choose a start date.",
+        "last-manager": "This is the last Manage everything permission, so it cannot be changed. Give someone else Manage everything first.",
         "not-applied": "The change was not applied. Someone may have changed or removed this entry. Close this dialog and check the list.",
         "not-notified": "The permission was saved, but the email could not be sent.",
         "principals": "Choose at least one user or group.",

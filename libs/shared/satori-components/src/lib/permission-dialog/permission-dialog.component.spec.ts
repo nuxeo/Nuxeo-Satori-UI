@@ -275,7 +275,7 @@ describe('NxsPermissionDialogComponent', () => {
         username: 'nora',
         permission: 'ReadWrite',
         begin: '2099-01-05',
-        end: '2099-02-06',
+        end: new Date(2099, 1, 6, 23, 59, 59).toISOString(),
         notify: false,
       });
       expect(sent(1)).toMatchObject({ username: 'max' });
@@ -627,12 +627,13 @@ describe('NxsPermissionDialogComponent', () => {
       expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
     });
 
-    it('reads nothing back when nothing was changed', async () => {
+    it('reads nothing back after the write when nothing was changed', async () => {
       await open({ mode: 'edit', ace: ace() });
 
       await press();
 
-      expect(readBack).not.toHaveBeenCalled();
+      // The one read is the check before the write; there is none after it.
+      expect(readBack).toHaveBeenCalledTimes(1);
       expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
     });
 
@@ -671,6 +672,142 @@ describe('NxsPermissionDialogComponent', () => {
       expect(replace).not.toHaveBeenCalled();
       expect(inside().saving()).toBe(false);
       expect(ref.disableClose).toBeFalsy();
+    });
+
+    it('writes a newly chosen end as the last second of its day, so the day itself is included', async () => {
+      await open({ mode: 'edit', ace: ace() });
+      inside().dated.set(true);
+      inside().beginForm.setValue(new Date());
+      inside().endForm.setValue(new Date(2099, 5, 15));
+      await settle();
+
+      await press();
+
+      expect(replace.mock.calls[0][1]).toMatchObject({
+        end: new Date(2099, 5, 15, 23, 59, 59).toISOString(),
+      });
+    });
+
+    it('lets a person end a grant today, which is a day of access', async () => {
+      const now = new Date();
+      await open({ mode: 'edit', ace: ace() });
+      inside().dated.set(true);
+      inside().beginForm.setValue(now);
+      inside().endForm.setValue(now);
+      await settle();
+
+      await press();
+
+      expect(text()).not.toContain('has passed');
+      expect(replace.mock.calls[0][1]).toMatchObject({
+        end: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).toISOString(),
+      });
+    });
+
+    it('keeps an end Nuxeo holds exactly as it is while the day is unchanged', async () => {
+      const end = '2099-12-31T04:59:59.000Z';
+      await open({ mode: 'edit', ace: ace({ end }) });
+      inside().right.set('ReadWrite');
+      await settle();
+
+      await press();
+
+      expect(replace.mock.calls[0][1]).toMatchObject({ end });
+    });
+
+    it('will not take Manage everything from the only manager in force', async () => {
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            {
+              id: 'boss:Everything:true:Administrator::',
+              username: 'boss',
+              permission: 'Everything',
+            },
+          ]),
+        ),
+      );
+      await open({
+        mode: 'edit',
+        ace: ace({
+          id: 'boss:Everything:true:Administrator::',
+          username: 'boss',
+          permission: 'Everything',
+        }),
+      });
+      inside().right.set('Read');
+      await settle();
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain(
+        'This is the last Manage everything permission',
+      );
+    });
+
+    it('will not move the only manager’s start into the future either', async () => {
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            {
+              id: 'boss:Everything:true:Administrator::',
+              username: 'boss',
+              permission: 'Everything',
+            },
+          ]),
+        ),
+      );
+      await open({
+        mode: 'edit',
+        ace: ace({
+          id: 'boss:Everything:true:Administrator::',
+          username: 'boss',
+          permission: 'Everything',
+        }),
+      });
+      inside().dated.set(true);
+      inside().beginForm.setValue(new Date(2099, 0, 1));
+      inside().endForm.setValue(new Date(2099, 5, 1));
+      await settle();
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it('lets one of two managers change its right', async () => {
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            {
+              id: 'boss:Everything:true:Administrator::',
+              username: 'boss',
+              permission: 'Everything',
+            },
+            {
+              id: 'other:Everything:true:Administrator::',
+              username: 'other',
+              permission: 'Everything',
+            },
+          ]),
+        ),
+      );
+      await open({
+        mode: 'edit',
+        ace: ace({
+          id: 'boss:Everything:true:Administrator::',
+          username: 'boss',
+          permission: 'Everything',
+        }),
+      });
+      inside().right.set('Read');
+      await settle();
+
+      await press();
+
+      expect(replace).toHaveBeenCalledTimes(1);
     });
 
     it('keeps an edit that was saved when only the email about it failed', async () => {

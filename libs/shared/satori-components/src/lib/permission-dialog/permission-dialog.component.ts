@@ -38,12 +38,16 @@ import { failureKey, nxsOfferedRights, principalLabel } from '../permission-dial
 import {
   dateToWrite,
   dayToDate,
+  endToWrite,
+  inForceManagers,
   instantToDay,
+  isInForce,
   readSnapshot,
   toDay,
   unconfirmedChanges,
   type NxsAceRow,
   type NxsPermissionChange,
+  type NxsPermissionsSnapshot,
 } from '../permissions-panel/permissions-model';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import {
@@ -359,11 +363,20 @@ export class NxsPermissionDialogComponent {
     this.dialogRef.close();
   }
 
+  /**
+   * What is written, and the days it names for checking it afterwards. A newly chosen end is the
+   * last second of its day, so access lasts through the day the person picked; an unchanged one is
+   * written back exactly as Nuxeo holds it.
+   */
   private written() {
     const dated = this.dated();
+    const beginDay = dated ? toDay(this.begin()) : null;
+    const endDay = dated ? toDay(this.end()) : null;
     return {
-      begin: dated ? dateToWrite(toDay(this.begin()), this.ace?.begin ?? null, 'begin') : null,
-      end: dated ? dateToWrite(toDay(this.end()), this.ace?.end ?? null, 'end') : null,
+      begin: dated ? dateToWrite(beginDay, this.ace?.begin ?? null, 'begin') : null,
+      end: dated ? endToWrite(endDay, this.ace?.end ?? null) : null,
+      beginDay,
+      endDay,
       comment: this.notify() ? this.comment().trim() : '',
     };
   }
@@ -371,7 +384,7 @@ export class NxsPermissionDialogComponent {
   private add(index: number, done: readonly NxsPrincipal[], mailFailureKey?: string): void {
     const principals = this.principals();
     const principal = principals[index];
-    const { begin, end, comment } = this.written();
+    const { begin, end, beginDay, endDay, comment } = this.written();
     const advance = (failedMail: string | undefined) => {
       const added = [...done, principal];
       if (index + 1 < principals.length) this.add(index + 1, added, failedMail);
@@ -397,8 +410,8 @@ export class NxsPermissionDialogComponent {
             key: `add-${principal.id}`,
             principal: principal.id,
             permission: this.right(),
-            begin,
-            end,
+            begin: beginDay,
+            end: endDay,
           })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((committed) => {
@@ -437,6 +450,38 @@ export class NxsPermissionDialogComponent {
   private update(): void {
     const ace = this.ace;
     if (!ace) return;
+    // Taking Manage everything from the only manager in force, or moving it out of force, would
+    // lock everyone out of changing permissions, so the rule that stops its removal applies here too.
+    this.detail
+      .getDocumentPermissions(this.data.documentUid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => {
+          if (this.removesLastManager(ace, readSnapshot(doc))) {
+            this.fail(null, 'satori-components.permission-dialog.error.last-manager');
+            return;
+          }
+          this.write(ace);
+        },
+        // The guard needs the list; when it cannot be read the server's own rules decide.
+        error: () => this.write(ace),
+      });
+  }
+
+  /** Whether this edit would leave nobody in force with Manage everything. */
+  private removesLastManager(ace: NuxeoAce, fresh: NxsPermissionsSnapshot): boolean {
+    const row = fresh.local.find((entry) => entry.id === ace.id);
+    if (!row || row.permission !== 'Everything' || !isInForce(row)) return false;
+    const todayDay = toDay(today()) ?? '';
+    const dated = this.dated();
+    const begin = dated ? toDay(this.begin()) : null;
+    const end = dated ? toDay(this.end()) : null;
+    const stillManager =
+      this.right() === 'Everything' && !(begin && begin > todayDay) && !(end && end < todayDay);
+    return !stillManager && inForceManagers(fresh) <= 1;
+  }
+
+  private write(ace: NuxeoAce): void {
     const { begin, end, comment } = this.written();
     this.detail
       .replacePermissionWithNotification(this.data.documentUid, {

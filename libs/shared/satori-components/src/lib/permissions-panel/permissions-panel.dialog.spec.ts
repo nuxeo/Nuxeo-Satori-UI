@@ -34,7 +34,8 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
     ? [...local, { username: 'Everyone', permission: 'Everything', granted: false }]
     : local;
   const ace = (a: Ace) => ({
-    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:Administrator::`,
+    // Nuxeo's id carries the time frame, so two entries that differ only by it are two entries.
+    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:Administrator::${a.begin || a.end ? `${a.begin ?? ''}:${a.end ?? ''}` : ''}`,
     username: a.username,
     ...(a.label ? { usernameLabel: a.label } : {}),
     permission: a.permission,
@@ -929,6 +930,71 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
       expect(show.mock.calls[0][0]).toBe('Updated the permission for Members group.');
       expect((show.mock.calls[0][1] as { action?: unknown }).action).toBeUndefined();
+    });
+  });
+
+  describe('when two grants differ only by the second they end', () => {
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('undoes only the one the dialog wrote, to the second', async () => {
+      const mine = { ...NORA, end: '2099-12-31T23:59:59.000Z' };
+      const theirs = { ...NORA, end: '2099-12-31T00:00:00.000Z' };
+      await mount(doc([MEMBERS]), doc([MEMBERS, mine, theirs]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: '2099-12-31T23:59:59.000Z',
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(remove.mock.calls[0]).toContain(
+        'nora:Read:true:Administrator:::2099-12-31T23:59:59.000Z',
+      );
+    });
+
+    it('stays busy while it recovers from an Undo whose writes could not be read back', async () => {
+      const recovery = new Subject<NuxeoDocument>();
+      await mount(doc([MEMBERS, NORA]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])));
+      reads.mockReturnValueOnce(of(doc([MEMBERS])));
+      removeButton('nora')?.click();
+      await settle();
+      // Undo: its own read, then its re-read fails, then the recovery read is held open.
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(recovery as never);
+
+      toastAction().run();
+      await settle();
+
+      expect(removeButton('members')?.disabled).toBe(true);
+      expect(el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.disabled).toBe(
+        true,
+      );
+
+      recovery.next(doc([MEMBERS, NORA]));
+      recovery.complete();
+      await settle();
+
+      expect(removeButton('members')?.disabled).toBe(false);
     });
   });
 });

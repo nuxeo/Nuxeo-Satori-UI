@@ -41,7 +41,9 @@ import {
 import { provideNxsDateAdapter } from '../date-input/locale-date';
 import {
   dayToDate,
+  inForceManagers,
   instantToDay,
+  isInForce,
   offeredPermissions,
   toDay,
   type NxsAceRow,
@@ -824,13 +826,12 @@ export class NxsPermissionsPanelComponent {
     // What the dialog wrote is the right, to these people, over this time frame: another manager's
     // entry for the same person and right over another window is not this Undo's to remove.
     const begin = windowDay(result.begin, 'begin');
-    const end = windowDay(result.end, 'end');
     const written = fresh.local.filter(
       (entry) =>
         names.has(entry.principal) &&
         entry.permission === result.permission &&
         windowDay(entry.begin, 'begin') === begin &&
-        windowDay(entry.end, 'end') === end,
+        sameEnd(entry.end, result.end),
     );
     const changes: NxsPermissionChange[] = [];
     if (result.mode === 'add') {
@@ -864,17 +865,17 @@ export class NxsPermissionsPanelComponent {
       .subscribe({
         next: (outcome) => {
           if (!scope.live()) return;
-          this.saving.set(false);
           if (outcome.kind === 'saved') {
+            this.saving.set(false);
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
           } else {
+            // The panel stays busy until the recovery has finished.
             this.reconcileAfterUndo(outcome, scope);
             failed();
           }
         },
         error: () => {
-          if (scope.live()) this.saving.set(false);
           this.reconcileAfterUndo(null, scope);
           failed();
         },
@@ -1012,25 +1013,36 @@ export class NxsPermissionsPanelComponent {
     scope: { readonly uid: string; readonly live: () => boolean },
   ): void {
     if (!scope.live()) return;
-    if (outcome && (outcome.kind === 'refused' || outcome.kind === 'unread')) return;
+    // Nothing was written after a refusal or an unreadable list: only the busy flag to clear.
+    if (outcome && (outcome.kind === 'refused' || outcome.kind === 'unread')) {
+      this.saving.set(false);
+      return;
+    }
     const known =
       outcome && (outcome.kind === 'failed' || outcome.kind === 'unconfirmed')
         ? outcome.snapshot
         : null;
+    this.notifyChanged();
     if (known) {
       this.snapshot.set(known);
-    } else {
-      this.service
-        .load(scope.uid)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: (fresh) => {
-            if (scope.live()) this.snapshot.set(fresh);
-          },
-          error: () => undefined,
-        });
+      this.saving.set(false);
+      return;
     }
-    this.notifyChanged();
+    // Nothing is known, so the list is read again, and the panel stays busy until that read ends:
+    // a removal or inheritance change started meanwhile could otherwise be overwritten by it.
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.snapshot.set(fresh);
+        },
+        error: () => {
+          if (scope.live()) this.saving.set(false);
+        },
+      });
   }
 
   private undoFailed(): void {
@@ -1172,8 +1184,8 @@ export class NxsPermissionsPanelComponent {
       .subscribe({
         next: (outcome) => {
           if (!scope.live()) return;
-          this.saving.set(false);
           if (outcome.kind === 'saved') {
+            this.saving.set(false);
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
           } else {
@@ -1182,7 +1194,6 @@ export class NxsPermissionsPanelComponent {
           }
         },
         error: () => {
-          if (scope.live()) this.saving.set(false);
           this.reconcileAfterUndo(null, scope);
           this.undoFailed();
         },
@@ -1311,20 +1322,17 @@ function aceOf(row: NxsAceRow): NuxeoAce {
  * A time frame's day for comparing windows: a day as it is, an instant as the day the table shows.
  * A dialog reports the value it wrote, which is either; a row from the server holds instants.
  */
+/**
+ * Whether an entry's end is the end that was written. An end written as an instant is matched to
+ * the second, since two ends on the same day are different grants; a day, to the day.
+ */
+function sameEnd(rowEnd: string | null, written: string | null): boolean {
+  if (written && written.includes('T') && rowEnd) return Date.parse(rowEnd) === Date.parse(written);
+  return windowDay(rowEnd, 'end') === windowDay(written, 'end');
+}
+
 function windowDay(value: string | null, field: 'begin' | 'end'): string | null {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
-}
-
-/** Whether an entry is in force: a grant, not a denial, that has started and has not ended. */
-function isInForce(row: NxsAceRow): boolean {
-  return row.granted && (row.status === null || row.status === 'effective');
-}
-
-/** How many entries in force grant Manage everything: the local ones, and the inherited while inherited. */
-function inForceManagers(snapshot: NxsPermissionsSnapshot): number {
-  const holders = (rows: readonly NxsAceRow[]) =>
-    rows.filter((entry) => entry.permission === 'Everything' && isInForce(entry)).length;
-  return holders(snapshot.local) + (snapshot.inheritanceBlocked ? 0 : holders(snapshot.inherited));
 }
 
 function dateOf(day: string | null): Date | null {
