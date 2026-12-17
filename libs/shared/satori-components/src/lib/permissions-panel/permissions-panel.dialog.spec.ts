@@ -378,7 +378,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('removes an entry at once and says so with Undo, with no "Saved" line in the page', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
 
       removeButton('nora')?.click();
       await settle();
@@ -393,7 +396,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('writes the entry back when that removal is undone', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
       removeButton('nora')?.click();
       await settle();
       reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS, NORA])));
@@ -411,7 +417,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('moves focus to the next Edit button after a removal', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
 
       removeButton('nora')?.click();
       await settle();
@@ -432,6 +441,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     it('lets one Manage everything go while another is inherited', async () => {
       await mount(doc([ADMIN], [INHERITED]));
       reads
+        .mockReturnValueOnce(of(doc([ADMIN], [INHERITED])))
         .mockReturnValueOnce(of(doc([ADMIN], [INHERITED])))
         .mockReturnValueOnce(of(doc([], [INHERITED])));
 
@@ -507,7 +517,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('refuses an Undo after the panel moved to another document, and writes nothing', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
       removeButton('nora')?.click();
       await settle();
       reads.mockReturnValueOnce(of(doc([NORA])));
@@ -524,7 +537,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     it('offers no Undo for a removed denial, since adding it back would grant the right', async () => {
       const denial = { username: 'nora', label: 'Nora Ellis', permission: 'Read', granted: false };
       await mount(doc([MEMBERS, denial]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, denial]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, denial])))
+        .mockReturnValueOnce(of(doc([MEMBERS, denial])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
 
       removeButton('nora')?.click();
       await settle();
@@ -548,7 +564,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     it('lets a grant that has ended be cleaned up, as it protects nobody', async () => {
       const ended = { username: 'old', permission: 'Everything', status: 'archived' };
       await mount(doc([ADMIN, ended]));
-      reads.mockReturnValueOnce(of(doc([ADMIN, ended]))).mockReturnValueOnce(of(doc([ADMIN])));
+      reads
+        .mockReturnValueOnce(of(doc([ADMIN, ended])))
+        .mockReturnValueOnce(of(doc([ADMIN, ended])))
+        .mockReturnValueOnce(of(doc([ADMIN])));
 
       removeButton('old')?.click();
       await settle();
@@ -560,7 +579,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       const end = '2099-12-31T04:59:59.000Z';
       const dated = { ...NORA, begin: '2099-01-01T05:00:00.000Z', end };
       await mount(doc([MEMBERS, dated]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, dated]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, dated])))
+        .mockReturnValueOnce(of(doc([MEMBERS, dated])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
       removeButton('nora')?.click();
       await settle();
       reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS, dated])));
@@ -600,6 +622,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await mount(doc([MEMBERS, NORA]));
       reads
         .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
         .mockReturnValueOnce(of(doc([MEMBERS, NORA])));
       remove.mockReturnValueOnce(throwError(() => ({ status: 500 })));
 
@@ -613,7 +636,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('refuses a removal of an entry someone else already changed, and tells the host nothing', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS])));
+      reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS])));
 
       removeButton('nora')?.click();
       await settle();
@@ -627,6 +650,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await mount(doc([MEMBERS, NORA]));
       reads
         .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
         .mockReturnValueOnce(throwError(() => ({ status: 500 })));
 
       removeButton('nora')?.click();
@@ -639,7 +663,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('says an Undo failed when Nuxeo rejects the entry being put back', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
       removeButton('nora')?.click();
       await settle();
       reads.mockReturnValueOnce(of(doc([MEMBERS])));
@@ -653,7 +680,10 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('says an Undo failed when the list cannot be read before it', async () => {
       await mount(doc([MEMBERS, NORA]));
-      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
       removeButton('nora')?.click();
       await settle();
       reads.mockReturnValueOnce(throwError(() => ({ status: 500 })));
@@ -694,6 +724,96 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
       expect(remove).not.toHaveBeenCalled();
       expect(el().querySelector('.nxs-permissions-panel__pending')).not.toBeNull();
+    });
+  });
+
+  describe('when the review asked for exactness', () => {
+    const ADMIN = { username: 'admin', label: 'Administrator', permission: 'Everything' };
+    const OTHER = { username: 'other', label: 'Other Manager', permission: 'Everything' };
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('checks the last manager again against the list as it is now, and sends nothing', async () => {
+      // The panel shows two managers; by the time of the click, another session has removed one.
+      await mount(doc([ADMIN, OTHER]));
+      reads.mockReturnValueOnce(of(doc([ADMIN])));
+
+      removeButton('admin')?.click();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(show.mock.calls[0][0]).toContain('This is the last Manage everything permission');
+    });
+
+    it('undoes only the entry the dialog wrote, not another manager’s for the same person and right', async () => {
+      const mine = { ...NORA, begin: null, end: '2099-12-31T00:00:00.000Z' };
+      const theirs = { ...NORA, begin: null, end: '2098-06-30T00:00:00.000Z' };
+      await mount(doc([MEMBERS]), doc([MEMBERS, mine, theirs]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: '2099-12-31',
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the panel busy while it reads again after a dialog, so a removal cannot race it', async () => {
+      const refresh = new Subject<NuxeoDocument>();
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(refresh as never);
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+
+      expect(removeButton('nora')?.disabled).toBe(true);
+      expect(el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.disabled).toBe(
+        true,
+      );
+
+      refresh.next(doc([MEMBERS, NORA]));
+      refresh.complete();
+      await settle();
+
+      expect(removeButton('nora')?.disabled).toBe(false);
+    });
+
+    it('keeps the mail warning when a later person is refused', async () => {
+      await mount(doc([MEMBERS]), doc([MEMBERS, NORA]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+        mailFailureKey: 'permissions.notification.create-mail-failed',
+        refused: { label: 'Max Tromp', error: { error: { message: 'No such user' } } },
+      });
+
+      fixture.componentInstance.request.set(1);
+      await settle();
+
+      expect(error.mock.calls[0][0]).toMatch(/Max Tromp could not be added: No such user .+/);
     });
   });
 });

@@ -710,12 +710,16 @@ export class NxsPermissionsPanelComponent {
   ): void {
     this.outcome.set(null);
     this.notifyChanged();
+    // The panel is not editable until the list has been read again, so a removal or an inheritance
+    // change started now cannot be overwritten by this older read when it arrives late.
+    this.saving.set(true);
     this.service
       .load(scope.uid)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (fresh) => {
           if (!scope.live()) return;
+          this.saving.set(false);
           this.snapshot.set(fresh);
           this.say(result, fresh, known, scope);
           this.focusEntry(result.principals[0]?.id);
@@ -723,6 +727,7 @@ export class NxsPermissionsPanelComponent {
         // The write succeeded; only the re-read failed, so say so rather than show a stale list.
         error: () => {
           if (!scope.live()) return;
+          this.saving.set(false);
           this.toast.error(
             this.translate.instant('satori-components.permissions-panel.dialog.unread'),
           );
@@ -739,13 +744,16 @@ export class NxsPermissionsPanelComponent {
   ): void {
     const right = this.permissionLabel(result.permission);
     if (result.refused) {
+      const partial = this.translate.instant('satori-components.permissions-panel.dialog.partial', {
+        right,
+        done: result.principals.map((principal) => principal.label).join(', '),
+        name: result.refused.label,
+        reason: this.serverMessage(result.refused.error),
+      });
       this.toast.error(
-        this.translate.instant('satori-components.permissions-panel.dialog.partial', {
-          right,
-          done: result.principals.map((principal) => principal.label).join(', '),
-          name: result.refused.label,
-          reason: this.serverMessage(result.refused.error),
-        }),
+        result.mailFailureKey
+          ? `${partial} ${this.translate.instant(result.mailFailureKey)}`
+          : partial,
         { duration: 7000 },
       );
       return;
@@ -794,8 +802,16 @@ export class NxsPermissionsPanelComponent {
       return;
     }
     const names = new Set(result.principals.map((principal) => principal.id));
+    // What the dialog wrote is the right, to these people, over this time frame: another manager's
+    // entry for the same person and right over another window is not this Undo's to remove.
+    const begin = windowDay(result.begin, 'begin');
+    const end = windowDay(result.end, 'end');
     const written = fresh.local.filter(
-      (entry) => names.has(entry.principal) && entry.permission === result.permission,
+      (entry) =>
+        names.has(entry.principal) &&
+        entry.permission === result.permission &&
+        windowDay(entry.begin, 'begin') === begin &&
+        windowDay(entry.end, 'end') === end,
     );
     const changes: NxsPermissionChange[] = [];
     if (result.mode === 'add') {
@@ -822,12 +838,14 @@ export class NxsPermissionsPanelComponent {
       failed();
       return;
     }
+    this.saving.set(true);
     this.service
       .save(scope.uid, changes)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => {
           if (!scope.live()) return;
+          this.saving.set(false);
           if (outcome.kind === 'saved') {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
@@ -835,7 +853,10 @@ export class NxsPermissionsPanelComponent {
             failed();
           }
         },
-        error: failed,
+        error: () => {
+          if (scope.live()) this.saving.set(false);
+          failed();
+        },
       });
   }
 
@@ -904,7 +925,7 @@ export class NxsPermissionsPanelComponent {
    */
   private setInheritance(block: boolean, offerUndo: boolean): void {
     const snapshot = this.snapshot();
-    if (!snapshot || this.inheritanceBusy() || this.pendingCount() > 0) return;
+    if (!snapshot || this.inheritanceBusy() || this.saving() || this.pendingCount() > 0) return;
     this.inheritanceBusy.set(true);
     this.inheritanceError.set(null);
     this.outcome.set(null);
@@ -986,6 +1007,38 @@ export class NxsPermissionsPanelComponent {
     this.saving.set(true);
     this.outcome.set(null);
     const scope = this.scope();
+    // The check above used what the panel last read; another session may have removed one of two
+    // managers since. The list is read again, and the same rule applied to it, before anything is sent.
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          if (isInForce(row) && row.permission === 'Everything' && inForceManagers(fresh) <= 1) {
+            this.saving.set(false);
+            this.snapshot.set(fresh);
+            this.toast.show(
+              this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
+              { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
+            );
+            return;
+          }
+          this.performRemoval(row, index, scope);
+        },
+        error: (error: unknown) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.outcome.set({ kind: 'unread', error });
+        },
+      });
+  }
+
+  private performRemoval(
+    row: NxsAceRow,
+    index: number,
+    scope: { readonly uid: string; readonly live: () => boolean },
+  ): void {
     this.service
       .save(scope.uid, [{ kind: 'remove', target: row }])
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1045,6 +1098,7 @@ export class NxsPermissionsPanelComponent {
       this.undoFailed();
       return;
     }
+    this.saving.set(true);
     this.service
       .save(scope.uid, [
         {
@@ -1062,6 +1116,7 @@ export class NxsPermissionsPanelComponent {
       .subscribe({
         next: (outcome) => {
           if (!scope.live()) return;
+          this.saving.set(false);
           if (outcome.kind === 'saved') {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
@@ -1069,7 +1124,10 @@ export class NxsPermissionsPanelComponent {
             this.undoFailed();
           }
         },
-        error: () => this.undoFailed(),
+        error: () => {
+          if (scope.live()) this.saving.set(false);
+          this.undoFailed();
+        },
       });
   }
 
@@ -1189,6 +1247,14 @@ function aceOf(row: NxsAceRow): NuxeoAce {
     end: row.end,
     status: row.status ?? 'effective',
   };
+}
+
+/**
+ * A time frame's day for comparing windows: a day as it is, an instant as the day the table shows.
+ * A dialog reports the value it wrote, which is either; a row from the server holds instants.
+ */
+function windowDay(value: string | null, field: 'begin' | 'end'): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
 }
 
 /** Whether an entry is in force: a grant, not a denial, that has started and has not ended. */

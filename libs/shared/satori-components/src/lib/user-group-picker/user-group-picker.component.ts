@@ -160,8 +160,11 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
     ]);
     return this.finder.state().results.filter((principal) => !taken.has(principal.prefixedId));
   });
-  /** In multiple mode the text is always a new, uncommitted choice. */
-  protected readonly unmatched = computed(
+  /**
+   * Whether text has been typed that is not a choice: a host that saves what the picker holds can
+   * tell the person it would be dropped. In multiple mode the text is always a new, uncommitted choice.
+   */
+  readonly unmatched = computed(
     () => this.text().trim() !== '' && (this.multiple() || this.chosen().length === 0),
   );
   /** Whether focus is inside the field: text still being typed is not yet a refused choice. */

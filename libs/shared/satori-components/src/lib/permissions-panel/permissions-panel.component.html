@@ -573,7 +573,7 @@
           mat-button
           type="button"
           data-inheritance-toggle
-          [disabled]="inheritanceBusy() || pendingCount() > 0"
+          [disabled]="inheritanceBusy() || saving() || pendingCount() > 0"
           [matTooltip]="
             pendingCount() > 0
               ? ('satori-components.permissions-panel.inherited.save-first' | translate)

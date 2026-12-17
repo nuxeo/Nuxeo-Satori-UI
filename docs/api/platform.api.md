@@ -3979,7 +3979,7 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     protected readonly isDisabled: import("@angular/core").Signal<boolean>;
     protected readonly chosen: import("@angular/core").Signal<readonly NxsPrincipal[]>;
     protected readonly options: import("@angular/core").Signal<NxsPrincipal[]>;
-    protected readonly unmatched: import("@angular/core").Signal<boolean>;
+    readonly unmatched: import("@angular/core").Signal<boolean>;
     protected readonly focused: import("@angular/core").WritableSignal<boolean>;
     protected readonly errorState: {
     isErrorState: () => boolean;

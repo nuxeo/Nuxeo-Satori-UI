@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { catchError, map, of, type Observable } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -42,6 +43,7 @@ import {
   toDay,
   unconfirmedChanges,
   type NxsAceRow,
+  type NxsPermissionChange,
 } from '../permissions-panel/permissions-model';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import {
@@ -93,6 +95,9 @@ interface Problem {
   readonly field: Field;
   readonly key: string;
 }
+
+/** The message the host shows when a permission was saved and the email about it was not sent. */
+const NOT_NOTIFIED = 'satori-components.permission-dialog.error.not-notified';
 
 let nextId = 0;
 
@@ -185,16 +190,24 @@ export class NxsPermissionDialogComponent {
   /** Every problem with the form as it stands now. */
   private readonly problems = computed<readonly Problem[]>(() => {
     const found: Problem[] = [];
-    if (!this.editing && this.principals().length === 0) {
-      found.push({ field: 'principals', key: 'principals' });
+    if (!this.editing) {
+      // Text typed in the picker and not chosen would be dropped on save, so it is a problem; it
+      // is named before the missing choice, since a name typed is the choice half made.
+      if (this.picker()?.unmatched())
+        found.push({ field: 'principals', key: 'principals-unmatched' });
+      else if (this.principals().length === 0)
+        found.push({ field: 'principals', key: 'principals' });
     }
     if (this.dated()) {
       const begin = toDay(this.begin());
       const end = toDay(this.end());
       // An entry that never had a start may stay without one; every other needs it.
       if (!begin && (!this.editing || this.ace?.begin)) found.push({ field: 'from', key: 'from' });
-      if (!end) found.push({ field: 'to', key: 'to' });
-      else if (begin && end < begin) found.push({ field: 'to', key: 'end-before-begin' });
+      // An entry that has a start and no end is a valid open-ended range, and keeps it.
+      const openEnded = this.editing && !!this.ace?.begin && !this.ace?.end;
+      if (!end) {
+        if (!openEnded) found.push({ field: 'to', key: 'to' });
+      } else if (begin && end < begin) found.push({ field: 'to', key: 'end-before-begin' });
       else if (end < (toDay(today()) ?? '') && end !== this.originalEnd) {
         found.push({ field: 'to', key: 'end-passed' });
       }
@@ -344,6 +357,11 @@ export class NxsPermissionDialogComponent {
     const principals = this.principals();
     const principal = principals[index];
     const { begin, end, comment } = this.written();
+    const advance = (failedMail: string | undefined) => {
+      const added = [...done, principal];
+      if (index + 1 < principals.length) this.add(index + 1, added, failedMail);
+      else this.finish(added, begin, end, failedMail);
+    };
     this.detail
       .addPermissionWithNotification(this.data.documentUid, {
         username: principal.id,
@@ -355,30 +373,50 @@ export class NxsPermissionDialogComponent {
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (result) => {
-          const added = [...done, principal];
-          const failedMail = mailFailureKey ?? result.notificationErrorKey;
-          if (index + 1 < principals.length) this.add(index + 1, added, failedMail);
-          else this.finish(added, begin, end, failedMail);
-        },
+        next: (result) => advance(mailFailureKey ?? result.notificationErrorKey),
         error: (error: unknown) => {
-          // Nothing saved: stay open and keep what was typed. Some saved: the host must read the
-          // ACL again, so close and say who was refused.
-          if (done.length === 0) {
-            this.fail(error, 'satori-components.permission-dialog.error.add');
-            return;
-          }
-          this.dialogRef.close({
-            mode: 'add',
-            principals: done.map((item) => ({ id: item.id, label: item.label })),
+          // The email goes after the write, so an error may come from a permission that was
+          // committed; the ACL says which, and a committed one is not lost from the result.
+          this.applied({
+            kind: 'add',
+            key: `add-${principal.id}`,
+            principal: principal.id,
             permission: this.right(),
             begin,
             end,
-            ...(mailFailureKey ? { mailFailureKey } : {}),
-            refused: { label: principal.label, error },
-          });
+          })
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((committed) => {
+              if (committed) {
+                advance(mailFailureKey ?? NOT_NOTIFIED);
+                return;
+              }
+              // Nothing saved: stay open and keep what was typed. Some saved: the host must read
+              // the ACL again, so close and say who was refused.
+              if (done.length === 0) {
+                this.fail(error, 'satori-components.permission-dialog.error.add');
+                return;
+              }
+              this.dialogRef.close({
+                mode: 'add',
+                principals: done.map((item) => ({ id: item.id, label: item.label })),
+                permission: this.right(),
+                begin,
+                end,
+                ...(mailFailureKey ? { mailFailureKey } : {}),
+                refused: { label: principal.label, error },
+              });
+            });
         },
       });
+  }
+
+  /** Whether the ACL, read now, shows `change`; false when it cannot be read. */
+  private applied(change: NxsPermissionChange): Observable<boolean> {
+    return this.detail.getDocumentPermissions(this.data.documentUid).pipe(
+      map((doc) => unconfirmedChanges(readSnapshot(doc), [change]).length === 0),
+      catchError(() => of(false)),
+    );
   }
 
   private update(): void {
@@ -413,29 +451,35 @@ export class NxsPermissionDialogComponent {
           this.confirmEdit(ace, done);
         },
         error: (error: unknown) => {
-          this.fail(error, 'satori-components.permission-dialog.error.update');
+          // As for an add, the email goes after the write, so the error may follow a change that
+          // was committed. An unchanged entry shows nothing to tell by, and is a failure.
+          const { change, unchanged } = this.editChange(ace);
+          (unchanged ? of(false) : this.applied(change))
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((committed) => {
+              if (!committed) {
+                this.fail(error, 'satori-components.permission-dialog.error.update');
+                return;
+              }
+              this.dialogRef.close({
+                mode: 'edit',
+                principals: [{ id: ace.username, label: this.principalName }],
+                permission: this.right(),
+                begin,
+                end,
+                before: ace,
+                mailFailureKey: NOT_NOTIFIED,
+              });
+            });
         },
       });
   }
 
-  /**
-   * Nuxeo answers 200 to a replacement of an entry that someone else changed or removed meanwhile,
-   * and does nothing. So a change is read back before the dialog says it is done: when the entry is
-   * not as it was set, the dialog stays open with what was entered. An unchanged entry has nothing to
-   * confirm, and when the read itself fails the panel, which reads again, reports what it finds.
-   */
-  private confirmEdit(ace: NuxeoAce, done: () => void): void {
+  /** The replacement the form describes, and whether it changes nothing. */
+  private editChange(ace: NuxeoAce): { change: NxsPermissionChange; unchanged: boolean } {
     const dated = this.dated();
     const begin = dated ? toDay(this.begin()) : null;
     const end = dated ? toDay(this.end()) : null;
-    const unchanged =
-      this.right() === ace.permission &&
-      begin === instantToDay(ace.begin, 'begin') &&
-      end === instantToDay(ace.end, 'end');
-    if (unchanged) {
-      done();
-      return;
-    }
     const target: NxsAceRow = {
       id: ace.id,
       principal: ace.username,
@@ -448,15 +492,33 @@ export class NxsPermissionDialogComponent {
       creator: ace.creator,
       acl: 'local',
     };
+    return {
+      change: { kind: 'replace', target, permission: this.right(), begin, end },
+      unchanged:
+        this.right() === ace.permission &&
+        begin === instantToDay(ace.begin, 'begin') &&
+        end === instantToDay(ace.end, 'end'),
+    };
+  }
+
+  /**
+   * Nuxeo answers 200 to a replacement of an entry that someone else changed or removed meanwhile,
+   * and does nothing. So a change is read back before the dialog says it is done: when the entry is
+   * not as it was set, the dialog stays open with what was entered. An unchanged entry has nothing to
+   * confirm, and when the read itself fails the panel, which reads again, reports what it finds.
+   */
+  private confirmEdit(ace: NuxeoAce, done: () => void): void {
+    const { change, unchanged } = this.editChange(ace);
+    if (unchanged) {
+      done();
+      return;
+    }
     this.detail
       .getDocumentPermissions(this.data.documentUid)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (doc) => {
-          const missing = unconfirmedChanges(readSnapshot(doc), [
-            { kind: 'replace', target, permission: this.right(), begin, end },
-          ]);
-          if (missing.length === 0) {
+          if (unconfirmedChanges(readSnapshot(doc), [change]).length === 0) {
             done();
             return;
           }

@@ -396,6 +396,45 @@ describe('NxsPermissionDialogComponent', () => {
       expect(document.activeElement?.closest('[data-field="from"]')).not.toBeNull();
     });
 
+    it('will not drop a name typed and not chosen, and keeps the dialog open', async () => {
+      await open();
+      inside().setPrincipals([nora]);
+      const field = overlay().querySelector('nxs-user-group-picker input') as HTMLInputElement;
+      field.value = 'zzz';
+      field.dispatchEvent(new Event('input'));
+      await settle();
+
+      await press();
+
+      expect(add).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(text()).toContain('Choose a name from the list, or clear it.');
+    });
+
+    it('keeps a permission that was saved when only the email about it failed', async () => {
+      add.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            { id: 'nora:Read:true:Administrator::', username: 'nora', permission: 'Read' },
+          ]),
+        ),
+      );
+      await open();
+      inside().setPrincipals([nora]);
+      inside().notify.set(true);
+      await settle();
+
+      await press();
+
+      expect(close).toHaveBeenCalledWith(
+        expect.objectContaining({
+          principals: [{ id: 'nora', label: 'Nora Ellis' }],
+          mailFailureKey: 'satori-components.permission-dialog.error.not-notified',
+        }),
+      );
+    });
+
     it('cancels without writing', async () => {
       await open();
       inside().setPrincipals([nora]);
@@ -621,6 +660,57 @@ describe('NxsPermissionDialogComponent', () => {
 
       expect(close).not.toHaveBeenCalled();
       expect(inside().failure()).not.toContain('could not be changed');
+    });
+
+    it('keeps an edit that was saved when only the email about it failed', async () => {
+      replace.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValue(
+        of(
+          docHolding([{ id: 'members:Everything:true:Administrator::', permission: 'Everything' }]),
+        ),
+      );
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      inside().notify.set(true);
+      await settle();
+
+      await press();
+
+      expect(close).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'edit',
+          permission: 'Everything',
+          mailFailureKey: 'satori-components.permission-dialog.error.not-notified',
+        }),
+      );
+    });
+
+    it('saves a right-only change to an entry that has a start and no end', async () => {
+      const start = new Date(2099, 0, 5).toISOString();
+      await open({ mode: 'edit', ace: ace({ begin: start, end: null }) });
+      inside().right.set('Everything');
+      await settle();
+
+      await press();
+
+      expect(text()).not.toContain('Choose an end date');
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace.mock.calls[0][1]).toMatchObject({
+        permission: 'Everything',
+        begin: start,
+        end: null,
+      });
+    });
+
+    it('still asks for an end date when an entry is made date-based', async () => {
+      await open({ mode: 'edit', ace: ace() });
+      inside().dated.set(true);
+      await settle();
+
+      await press();
+
+      expect(text()).toContain('Choose an end date, or switch to Permanent.');
+      expect(replace).not.toHaveBeenCalled();
     });
 
     it('passes a mail failure on to the host', async () => {
