@@ -53,9 +53,28 @@ interface Inside {
   saving(): boolean;
 }
 
+/** A document whose local ACL holds exactly these entries, as the server reads it back. */
+function docHolding(entries: Partial<NuxeoAce>[]): unknown {
+  return {
+    uid: 'doc-1',
+    title: 'A collection',
+    type: 'Collection',
+    path: '/collections/a',
+    lastModified: '2026-10-01T00:00:00.000Z',
+    properties: {},
+    contextParameters: {
+      acls: [{ name: 'local', aces: entries.map((entry) => ace(entry)) }],
+      permissions: ['Read', 'ReadWrite', 'Everything'],
+      userVisiblePermissions: ['Read', 'ReadWrite', 'Everything'],
+    },
+  };
+}
+
 describe('NxsPermissionDialogComponent', () => {
   let add: ReturnType<typeof vi.fn<(...args: unknown[]) => Observable<unknown>>>;
   let replace: ReturnType<typeof vi.fn<(...args: unknown[]) => Observable<unknown>>>;
+  /** What the server reads back after a replacement; by default the entry as the replacement set it. */
+  let readBack: ReturnType<typeof vi.fn<(...args: unknown[]) => Observable<unknown>>>;
   let ref: MatDialogRef<NxsPermissionDialogComponent, NxsPermissionDialogResult>;
   let close: MockInstance;
 
@@ -89,6 +108,19 @@ describe('NxsPermissionDialogComponent', () => {
   beforeEach(() => {
     add = vi.fn(() => of({ document: {}, notificationSent: false }));
     replace = vi.fn(() => of({ document: {}, notificationSent: false }));
+    readBack = vi.fn(() => {
+      const sent = replace.mock.calls.at(-1)?.[1] as Record<string, unknown> | undefined;
+      return of(
+        docHolding([
+          {
+            id: `members:${String(sent?.['permission'])}:true:Administrator::`,
+            permission: String(sent?.['permission']),
+            begin: (sent?.['begin'] as string | null | undefined) ?? null,
+            end: (sent?.['end'] as string | null | undefined) ?? null,
+          },
+        ]),
+      );
+    });
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
@@ -98,6 +130,7 @@ describe('NxsPermissionDialogComponent', () => {
           useValue: {
             addPermissionWithNotification: add,
             replacePermissionWithNotification: replace,
+            getDocumentPermissions: readBack,
             searchUsersGroups: () => of([]),
           },
         },
@@ -507,6 +540,43 @@ describe('NxsPermissionDialogComponent', () => {
       await press();
 
       expect(replace.mock.calls[0][1]).toMatchObject({ notify: true, comment: 'Updated' });
+    });
+
+    it('stays open, and says why, when the server answered but the entry is not as it was set', async () => {
+      // Someone else changed the entry meanwhile: Nuxeo answers 200 to its stale id and does nothing.
+      readBack.mockReturnValue(of(docHolding([{ permission: 'Read' }])));
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      await settle();
+
+      await press();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain(
+        'The change was not applied.',
+      );
+      expect(inside().saving()).toBe(false);
+      expect(primary().disabled).toBe(false);
+    });
+
+    it('closes, leaving the panel to read again, when the read-back itself fails', async () => {
+      readBack.mockReturnValue(throwError(() => ({ status: 500 })));
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      await settle();
+
+      await press();
+
+      expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
+    });
+
+    it('reads nothing back when nothing was changed', async () => {
+      await open({ mode: 'edit', ace: ace() });
+
+      await press();
+
+      expect(readBack).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
     });
 
     it('stays open with a banner when the write fails', async () => {

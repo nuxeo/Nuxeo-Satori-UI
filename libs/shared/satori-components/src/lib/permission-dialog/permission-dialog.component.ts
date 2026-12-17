@@ -34,7 +34,15 @@ import {
 import { NxsDateInputComponent } from '../date-input/date-input.component';
 import { provideNxsDateAdapter } from '../date-input/locale-date';
 import { failureKey, nxsOfferedRights, principalLabel } from '../permission-dialog-support';
-import { dateToWrite, dayToDate, toDay } from '../permissions-panel/permissions-model';
+import {
+  dateToWrite,
+  dayToDate,
+  instantToDay,
+  readSnapshot,
+  toDay,
+  unconfirmedChanges,
+  type NxsAceRow,
+} from '../permissions-panel/permissions-model';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import {
   NxsUserGroupPickerComponent,
@@ -172,7 +180,7 @@ export class NxsPermissionDialogComponent {
    * False until the primary button has been pressed: nothing is marked wrong before that. After it,
    * every field is checked again as the person types, so each error goes the moment it is right.
    */
-  private readonly submitted = signal(false);
+  protected readonly submitted = signal(false);
 
   /** Every problem with the form as it stands now. */
   private readonly problems = computed<readonly Problem[]>(() => {
@@ -390,19 +398,75 @@ export class NxsPermissionDialogComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
-          this.dialogRef.close({
-            mode: 'edit',
-            principals: [{ id: ace.username, label: this.principalName }],
-            permission: this.right(),
-            begin,
-            end,
-            before: ace,
-            ...(result.notificationErrorKey ? { mailFailureKey: result.notificationErrorKey } : {}),
-          });
+          const done = () =>
+            this.dialogRef.close({
+              mode: 'edit',
+              principals: [{ id: ace.username, label: this.principalName }],
+              permission: this.right(),
+              begin,
+              end,
+              before: ace,
+              ...(result.notificationErrorKey
+                ? { mailFailureKey: result.notificationErrorKey }
+                : {}),
+            });
+          this.confirmEdit(ace, done);
         },
         error: (error: unknown) => {
           this.fail(error, 'satori-components.permission-dialog.error.update');
         },
+      });
+  }
+
+  /**
+   * Nuxeo answers 200 to a replacement of an entry that someone else changed or removed meanwhile,
+   * and does nothing. So a change is read back before the dialog says it is done: when the entry is
+   * not as it was set, the dialog stays open with what was entered. An unchanged entry has nothing to
+   * confirm, and when the read itself fails the panel, which reads again, reports what it finds.
+   */
+  private confirmEdit(ace: NuxeoAce, done: () => void): void {
+    const dated = this.dated();
+    const begin = dated ? toDay(this.begin()) : null;
+    const end = dated ? toDay(this.end()) : null;
+    const unchanged =
+      this.right() === ace.permission &&
+      begin === instantToDay(ace.begin, 'begin') &&
+      end === instantToDay(ace.end, 'end');
+    if (unchanged) {
+      done();
+      return;
+    }
+    const target: NxsAceRow = {
+      id: ace.id,
+      principal: ace.username,
+      principalLabel: ace.usernameLabel ?? '',
+      permission: ace.permission,
+      granted: ace.granted,
+      begin: ace.begin,
+      end: ace.end,
+      status: ace.status,
+      creator: ace.creator,
+      acl: 'local',
+    };
+    this.detail
+      .getDocumentPermissions(this.data.documentUid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => {
+          const missing = unconfirmedChanges(readSnapshot(doc), [
+            { kind: 'replace', target, permission: this.right(), begin, end },
+          ]);
+          if (missing.length === 0) {
+            done();
+            return;
+          }
+          this.saving.set(false);
+          this.dialogRef.disableClose = false;
+          this.failure.set(
+            this.translate.instant('satori-components.permission-dialog.error.not-applied'),
+          );
+        },
+        error: () => done(),
       });
   }
 

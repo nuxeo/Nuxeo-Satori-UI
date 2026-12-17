@@ -3218,5 +3218,6 @@
   "satori-components.permissions-panel.dialog.removed": "Confirmation snackbar after a permission was deleted from a collection, file or folder, with an Undo button. {{right}} is the right (Read, Edit, Manage everything); {{name}} is the user or group.",
   "satori-components.permissions-panel.dialog.last-manager": "Snackbar shown when someone tries to delete the only remaining Manage everything permission, which is refused so that someone can still change the permissions.",
   "satori-components.permissions-panel.dialog.inheritance-blocked": "Confirmation snackbar, with an Undo button, after Block inheritance was pressed on a Permissions screen. {{name}} is the title of the collection, file or folder.",
-  "satori-components.permissions-panel.dialog.inheritance-allowed": "Confirmation snackbar, with an Undo button, after Allow inheritance was pressed on a Permissions screen. {{name}} is the title of the collection, file or folder."
+  "satori-components.permissions-panel.dialog.inheritance-allowed": "Confirmation snackbar, with an Undo button, after Allow inheritance was pressed on a Permissions screen. {{name}} is the title of the collection, file or folder.",
+  "satori-components.permission-dialog.error.not-applied": "Red banner in the Edit permission dialog when the server answered the save but a re-read shows the entry unchanged, because someone else changed or removed it meanwhile. The dialog stays open."
 }

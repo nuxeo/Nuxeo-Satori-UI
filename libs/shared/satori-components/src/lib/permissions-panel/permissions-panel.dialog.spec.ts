@@ -6,7 +6,7 @@ import {
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
@@ -20,6 +20,9 @@ interface Ace {
   label?: string;
   permission: string;
   granted?: boolean;
+  status?: string;
+  begin?: string | null;
+  end?: string | null;
 }
 
 /**
@@ -38,9 +41,9 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
     granted: a.granted ?? true,
     externalUser: false,
     creator: 'Administrator',
-    begin: null,
-    end: null,
-    status: 'effective',
+    begin: a.begin ?? null,
+    end: a.end ?? null,
+    status: a.status ?? 'effective',
   });
   return {
     uid: 'doc-1',
@@ -65,7 +68,7 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
   imports: [NxsPermissionsPanelComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `<nxs-permissions-panel
-    documentId="doc-1"
+    [documentId]="uid()"
     editorMode="dialog"
     documentNoun="folder"
     [dialogRights]="rights"
@@ -74,6 +77,7 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
   />`,
 })
 class HostComponent {
+  readonly uid = signal('doc-1');
   readonly rights = ['Read', 'ReadWrite', 'Everything'];
   readonly request = signal(0);
   readonly changed = vi.fn();
@@ -455,6 +459,110 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(docs['unblockPermissionInheritance']).toHaveBeenCalledTimes(1);
       expect(show).toHaveBeenCalledTimes(1);
       expect(el().querySelector('table.nxs-permissions-panel__table--muted')).toBeNull();
+    });
+  });
+
+  describe('when the review asked for more care', () => {
+    const ADMIN = { username: 'admin', label: 'Administrator', permission: 'Everything' };
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('ignores a dialog result that arrives after the panel moved to another document', async () => {
+      const result = new Subject<NxsPermissionDialogResult | undefined>();
+      await mount(doc([MEMBERS]));
+      open.mockReturnValue({ afterClosed: () => result } as never);
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads.mockReturnValueOnce(of(doc([NORA])));
+      fixture.componentInstance.uid.set('doc-2');
+      await settle();
+      const readsBefore = reads.mock.calls.length;
+
+      result.next({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      });
+      await settle();
+
+      expect(reads.mock.calls.length).toBe(readsBefore);
+      expect(show).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('refuses an Undo after the panel moved to another document, and writes nothing', async () => {
+      await mount(doc([MEMBERS, NORA]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, NORA]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      removeButton('nora')?.click();
+      await settle();
+      reads.mockReturnValueOnce(of(doc([NORA])));
+      fixture.componentInstance.uid.set('doc-2');
+      await settle();
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['addPermission']).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+    });
+
+    it('offers no Undo for a removed denial, since adding it back would grant the right', async () => {
+      const denial = { username: 'nora', label: 'Nora Ellis', permission: 'Read', granted: false };
+      await mount(doc([MEMBERS, denial]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, denial]))).mockReturnValueOnce(of(doc([MEMBERS])));
+
+      removeButton('nora')?.click();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(show.mock.calls[0][0]).toBe('Removed Read for Nora Ellis.');
+      expect((show.mock.calls[0][1] as { action?: unknown }).action).toBeUndefined();
+    });
+
+    it('does not count a grant that has ended as a manager, so the only one in force stays', async () => {
+      const ended = { username: 'old', permission: 'Everything', status: 'archived' };
+      await mount(doc([ADMIN, ended]));
+
+      removeButton('admin')?.click();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(show.mock.calls[0][0]).toContain('This is the last Manage everything permission');
+    });
+
+    it('lets a grant that has ended be cleaned up, as it protects nobody', async () => {
+      const ended = { username: 'old', permission: 'Everything', status: 'archived' };
+      await mount(doc([ADMIN, ended]));
+      reads.mockReturnValueOnce(of(doc([ADMIN, ended]))).mockReturnValueOnce(of(doc([ADMIN])));
+
+      removeButton('old')?.click();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts a removed entry back with the instants Nuxeo held, not the days they fall on', async () => {
+      const end = '2099-12-31T04:59:59.000Z';
+      const dated = { ...NORA, begin: '2099-01-01T05:00:00.000Z', end };
+      await mount(doc([MEMBERS, dated]));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, dated]))).mockReturnValueOnce(of(doc([MEMBERS])));
+      removeButton('nora')?.click();
+      await settle();
+      reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS, dated])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['addPermission'].mock.calls[0][1]).toMatchObject({
+        begin: '2099-01-01T05:00:00.000Z',
+        end,
+      });
     });
   });
 });

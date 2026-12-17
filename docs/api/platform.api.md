@@ -1066,6 +1066,7 @@ class NxsDateInputComponent implements ControlValueAccessor, Validator, DoCheck 
     readonly max: import("@angular/core").InputSignal<Date | null>;
     readonly hint: import("@angular/core").InputSignal<string>;
     readonly error: import("@angular/core").InputSignal<string>;
+    readonly quiet: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly value: import("@angular/core").ModelSignal<Date | null>;
@@ -1116,6 +1117,11 @@ class NxsDateInputComponent implements ControlValueAccessor, Validator, DoCheck 
     };
     "error": {
     "alias": "error";
+    "required": false;
+    "isSignal": true;
+    };
+    "quiet": {
+    "alias": "quiet";
     "required": false;
     "isSignal": true;
     };
@@ -2455,6 +2461,7 @@ class NxsPermissionDialogComponent {
     protected readonly comment: import("@angular/core").WritableSignal<string>;
     protected readonly saving: import("@angular/core").WritableSignal<boolean>;
     protected readonly failure: import("@angular/core").WritableSignal<string | null>;
+    protected readonly submitted: import("@angular/core").WritableSignal<boolean>;
     protected readonly shown: import("@angular/core").Signal<readonly Problem[]>;
     protected readonly banner: import("@angular/core").Signal<readonly Problem[]>;
     protected readonly bannerTitle: import("@angular/core").Signal<any>;
@@ -3962,6 +3969,7 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     readonly placeholder: import("@angular/core").InputSignal<string>;
     readonly error: import("@angular/core").InputSignal<string>;
     readonly exclude: import("@angular/core").InputSignal<readonly string[]>;
+    readonly quiet: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly value: import("@angular/core").ModelSignal<NxsPrincipal | readonly NxsPrincipal[] | null>;
@@ -4034,6 +4042,11 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     };
     "exclude": {
     "alias": "exclude";
+    "required": false;
+    "isSignal": true;
+    };
+    "quiet": {
+    "alias": "quiet";
     "required": false;
     "isSignal": true;
     };

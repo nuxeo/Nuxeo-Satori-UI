@@ -2356,6 +2356,7 @@
         "end-before-begin": "The end date cannot be before the start date.",
         "end-passed": "The end date has passed. Choose today or later.",
         "from": "Choose a start date.",
+        "not-applied": "The change was not applied. Someone may have changed or removed this entry. Close this dialog and check the list.",
         "principals": "Choose at least one user or group.",
         "to": "Choose an end date, or switch to Permanent.",
         "update": "The permission could not be changed. Your entries are kept."

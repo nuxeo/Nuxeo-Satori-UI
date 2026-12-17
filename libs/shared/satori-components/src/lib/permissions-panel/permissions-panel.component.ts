@@ -655,12 +655,26 @@ export class NxsPermissionsPanelComponent {
    * Opens the Add or Edit permission dialog. It writes to Nuxeo itself and closes with what it
    * wrote, so the panel only reads the ACL again, says what happened and offers Undo.
    */
+  /**
+   * The document an asynchronous action belongs to, with a way to ask whether the panel still shows
+   * it. A dialog, a snackbar's Undo and a write in flight can all outlive a change of `documentId`
+   * on a panel that survives it; each keeps its own document's uid for what it writes, and answers
+   * nothing once `live()` is false, so a result is never shown against, or written to, another
+   * document's ACL.
+   */
+  private scope(): { readonly uid: string; readonly live: () => boolean } {
+    const uid = this.documentId();
+    const generation = this.generation;
+    return { uid, live: () => generation === this.generation };
+  }
+
   private openDialog(mode: 'add' | 'edit', row: NxsAceRow | null): void {
     const snapshot = this.snapshot();
+    const scope = this.scope();
     const known = new Set((snapshot?.local ?? []).map((entry) => entry.id));
     const data: NxsPermissionDialogData = {
       mode,
-      documentUid: this.documentId(),
+      documentUid: scope.uid,
       noun: this.documentNoun(),
       permissions: this.dialogRights() ?? this.snapshot()?.catalogue.suggested,
       // People who already hold a local entry are not offered again; edit that entry instead.
@@ -683,27 +697,32 @@ export class NxsPermissionsPanelComponent {
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
-        if (result) this.afterDialog(result, known);
+        // The dialog wrote to its own document; if the panel has moved to another, that result is
+        // not this panel's to show, read or undo.
+        if (result && scope.live()) this.afterDialog(result, known, scope);
       });
   }
 
-  private afterDialog(result: NxsPermissionDialogResult, known: ReadonlySet<string>): void {
-    const generation = this.generation;
+  private afterDialog(
+    result: NxsPermissionDialogResult,
+    known: ReadonlySet<string>,
+    scope: { readonly uid: string; readonly live: () => boolean },
+  ): void {
     this.outcome.set(null);
     this.notifyChanged();
     this.service
-      .load(this.documentId())
+      .load(scope.uid)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (fresh) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.snapshot.set(fresh);
-          this.say(result, fresh, known);
+          this.say(result, fresh, known, scope);
           this.focusEntry(result.principals[0]?.id);
         },
         // The write succeeded; only the re-read failed, so say so rather than show a stale list.
         error: () => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.toast.error(
             this.translate.instant('satori-components.permissions-panel.dialog.unread'),
           );
@@ -716,12 +735,12 @@ export class NxsPermissionsPanelComponent {
     result: NxsPermissionDialogResult,
     fresh: NxsPermissionsSnapshot,
     known: ReadonlySet<string>,
+    scope: { readonly uid: string; readonly live: () => boolean },
   ): void {
     const right = this.permissionLabel(result.permission);
-    const key = 'satori-components.permissions-panel.dialog.';
     if (result.refused) {
       this.toast.error(
-        this.translate.instant(`${key}partial`, {
+        this.translate.instant('satori-components.permissions-panel.dialog.partial', {
           right,
           done: result.principals.map((principal) => principal.label).join(', '),
           name: result.refused.label,
@@ -734,9 +753,17 @@ export class NxsPermissionsPanelComponent {
     const added =
       result.mode === 'add'
         ? result.principals.length === 1
-          ? this.translate.instant(`${key}added-one`, { right, name: result.principals[0].label })
-          : this.translate.instant(`${key}added-many`, { right, count: result.principals.length })
-        : this.translate.instant(`${key}updated`, { name: result.principals[0]?.label });
+          ? this.translate.instant('satori-components.permissions-panel.dialog.added-one', {
+              right,
+              name: result.principals[0].label,
+            })
+          : this.translate.instant('satori-components.permissions-panel.dialog.added-many', {
+              right,
+              count: result.principals.length,
+            })
+        : this.translate.instant('satori-components.permissions-panel.dialog.updated', {
+            name: result.principals[0]?.label,
+          });
     const message = result.mailFailureKey
       ? `${added} ${this.translate.instant(result.mailFailureKey)}`
       : added;
@@ -745,7 +772,7 @@ export class NxsPermissionsPanelComponent {
       duration: NXS_UNDO_TOAST_DURATION,
       action: {
         label: this.translate.instant('satori-components.permissions-panel.undo'),
-        run: () => this.undo(result, fresh, known),
+        run: () => this.undo(result, fresh, known, scope),
       },
     });
   }
@@ -755,7 +782,17 @@ export class NxsPermissionsPanelComponent {
     result: NxsPermissionDialogResult,
     fresh: NxsPermissionsSnapshot,
     known: ReadonlySet<string>,
+    scope: { readonly uid: string; readonly live: () => boolean },
   ): void {
+    const failed = () =>
+      this.toast.error(
+        this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
+      );
+    // An Undo for a document the panel no longer shows must not write to it, or to the new one.
+    if (!scope.live()) {
+      failed();
+      return;
+    }
     const names = new Set(result.principals.map((principal) => principal.id));
     const written = fresh.local.filter(
       (entry) => names.has(entry.principal) && entry.permission === result.permission,
@@ -775,24 +812,22 @@ export class NxsPermissionsPanelComponent {
           permission: before.permission,
           begin: instantToDay(before.begin, 'begin'),
           end: instantToDay(before.end, 'end'),
+          // The instants Nuxeo held, not the days they fall on here.
+          exactBegin: before.begin,
+          exactEnd: before.end,
         });
       }
     }
-    const failed = () =>
-      this.toast.error(
-        this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
-      );
     if (changes.length === 0) {
       failed();
       return;
     }
-    const generation = this.generation;
     this.service
-      .save(this.documentId(), changes)
+      .save(scope.uid, changes)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           if (outcome.kind === 'saved') {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
@@ -873,16 +908,16 @@ export class NxsPermissionsPanelComponent {
     this.inheritanceBusy.set(true);
     this.inheritanceError.set(null);
     this.outcome.set(null);
-    const generation = this.generation;
+    const scope = this.scope();
     this.service
-      .setInheritanceBlocked(this.documentId(), block)
+      .setInheritanceBlocked(scope.uid, block)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.inheritanceBusy.set(false);
           if (updated) this.snapshot.set(updated);
-          else this.load(this.documentId());
+          else this.load(scope.uid);
           this.notifyChanged();
           if (this.editorMode() !== 'dialog') return;
           setTimeout(() =>
@@ -891,27 +926,40 @@ export class NxsPermissionsPanelComponent {
               ?.focus(),
           );
           if (!offerUndo) return;
-          this.toast.show(
-            this.translate.instant(
-              `satori-components.permissions-panel.dialog.inheritance-${block ? 'blocked' : 'allowed'}`,
-              { name: snapshot.title },
-            ),
-            {
-              dismissible: false,
-              duration: NXS_UNDO_TOAST_DURATION,
-              action: {
-                label: this.translate.instant('satori-components.permissions-panel.undo'),
-                run: () => this.setInheritance(!block, false),
+          const message = block
+            ? this.translate.instant(
+                'satori-components.permissions-panel.dialog.inheritance-blocked',
+                { name: snapshot.title },
+              )
+            : this.translate.instant(
+                'satori-components.permissions-panel.dialog.inheritance-allowed',
+                { name: snapshot.title },
+              );
+          this.toast.show(message, {
+            dismissible: false,
+            duration: NXS_UNDO_TOAST_DURATION,
+            action: {
+              label: this.translate.instant('satori-components.permissions-panel.undo'),
+              run: () => {
+                // Undo belongs to the document it was offered for.
+                if (scope.live()) this.setInheritance(!block, false);
+                else this.undoFailed();
               },
             },
-          );
+          });
         },
         error: (error: unknown) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.inheritanceBusy.set(false);
           this.inheritanceError.set(this.serverMessage(error));
         },
       });
+  }
+
+  private undoFailed(): void {
+    this.toast.error(
+      this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
+    );
   }
 
   /** The trash button: staged for the panel's Save, or, in dialog mode, done at once with Undo. */
@@ -924,43 +972,51 @@ export class NxsPermissionsPanelComponent {
     const row = item.row;
     const snapshot = this.snapshot();
     if (!row || !snapshot || !this.editable()) return;
-    const key = 'satori-components.permissions-panel.dialog.';
-    // The last Manage everything cannot go, or nobody could change the permissions again.
-    if (row.permission === 'Everything' && manageEverythingCount(snapshot) <= 1) {
-      this.toast.show(this.translate.instant(`${key}last-manager`), {
-        dismissible: false,
-        duration: NXS_UNDO_TOAST_DURATION,
-      });
+    // The last Manage everything cannot go, or nobody could change the permissions again. Only an
+    // entry that is itself in force counts, and only those in force are counted: a denial, or a
+    // grant that has not started or has ended, protects nobody.
+    if (isInForce(row) && row.permission === 'Everything' && inForceManagers(snapshot) <= 1) {
+      this.toast.show(
+        this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
+        { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
+      );
       return;
     }
     const index = snapshot.local.findIndex((entry) => entry.id === row.id);
     this.saving.set(true);
     this.outcome.set(null);
-    const generation = this.generation;
+    const scope = this.scope();
     this.service
-      .save(this.documentId(), [{ kind: 'remove', target: row }])
+      .save(scope.uid, [{ kind: 'remove', target: row }])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.saving.set(false);
           if (outcome.kind === 'saved') {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
-            this.toast.show(
-              this.translate.instant(`${key}removed`, {
+            const message = this.translate.instant(
+              'satori-components.permissions-panel.dialog.removed',
+              {
                 right: this.permissionLabel(row.permission),
                 name: row.principalLabel || row.principal,
-              }),
-              {
-                dismissible: false,
-                duration: NXS_UNDO_TOAST_DURATION,
-                action: {
-                  label: this.translate.instant('satori-components.permissions-panel.undo'),
-                  run: () => this.restore(row),
-                },
               },
             );
+            // A removed denial cannot be put back: adding it again would grant the right, not deny
+            // it, so no Undo is offered for one.
+            this.toast.show(message, {
+              dismissible: false,
+              duration: NXS_UNDO_TOAST_DURATION,
+              ...(row.granted
+                ? {
+                    action: {
+                      label: this.translate.instant('satori-components.permissions-panel.undo'),
+                      run: () => this.restore(row, scope),
+                    },
+                  }
+                : {}),
+            });
             this.focusAfterRemove(index);
             return;
           }
@@ -972,7 +1028,7 @@ export class NxsPermissionsPanelComponent {
           if (outcome.kind !== 'refused') this.notifyChanged();
         },
         error: (error: unknown) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.saving.set(false);
           this.outcome.set({ kind: 'unverified', count: 1, error });
           this.notifyChanged();
@@ -980,11 +1036,17 @@ export class NxsPermissionsPanelComponent {
       });
   }
 
-  /** Undo of a removal: writes the entry back as it was. */
-  private restore(row: NxsAceRow): void {
-    const generation = this.generation;
+  /** Undo of a removal: writes the entry back as it was, instants and all. */
+  private restore(
+    row: NxsAceRow,
+    scope: { readonly uid: string; readonly live: () => boolean },
+  ): void {
+    if (!scope.live()) {
+      this.undoFailed();
+      return;
+    }
     this.service
-      .save(this.documentId(), [
+      .save(scope.uid, [
         {
           kind: 'add',
           key: `restore-${++this.addCounter}`,
@@ -992,25 +1054,22 @@ export class NxsPermissionsPanelComponent {
           permission: row.permission,
           begin: instantToDay(row.begin, 'begin'),
           end: instantToDay(row.end, 'end'),
+          exactBegin: row.begin,
+          exactEnd: row.end,
         },
       ])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           if (outcome.kind === 'saved') {
             this.snapshot.set(outcome.snapshot);
             this.notifyChanged();
           } else {
-            this.toast.error(
-              this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
-            );
+            this.undoFailed();
           }
         },
-        error: () =>
-          this.toast.error(
-            this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
-          ),
+        error: () => this.undoFailed(),
       });
   }
 
@@ -1132,10 +1191,15 @@ function aceOf(row: NxsAceRow): NuxeoAce {
   };
 }
 
-/** How many entries grant Manage everything: the local ones, and the inherited ones while inherited. */
-function manageEverythingCount(snapshot: NxsPermissionsSnapshot): number {
+/** Whether an entry is in force: a grant, not a denial, that has started and has not ended. */
+function isInForce(row: NxsAceRow): boolean {
+  return row.granted && (row.status === null || row.status === 'effective');
+}
+
+/** How many entries in force grant Manage everything: the local ones, and the inherited while inherited. */
+function inForceManagers(snapshot: NxsPermissionsSnapshot): number {
   const holders = (rows: readonly NxsAceRow[]) =>
-    rows.filter((entry) => entry.permission === 'Everything' && entry.granted).length;
+    rows.filter((entry) => entry.permission === 'Everything' && isInForce(entry)).length;
   return holders(snapshot.local) + (snapshot.inheritanceBlocked ? 0 : holders(snapshot.inherited));
 }
 

@@ -116,6 +116,12 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
    * adding to. A principal chosen before it was excluded stays chosen.
    */
   readonly exclude = input<readonly string[]>([]);
+  /**
+   * Shows only the host's `error`, not this field's own refusals — text typed and not chosen, a
+   * missing value, the form's errors — until the host stops asking for quiet. For a form that
+   * checks nothing before its primary button is pressed.
+   */
+  readonly quiet = input(false, { transform: booleanAttribute });
   /** Marks the field required. With a form, its `Validators.required` does the same. */
   readonly required = input(false, { transform: booleanAttribute });
   /** Shown but not editable. A form's `disable()` does the same. */
@@ -163,8 +169,14 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
   protected readonly errorState = {
     isErrorState: () =>
       this.error() !== '' ||
-      (this.control.wasTouched() &&
-        ((this.unmatched() && !this.focused()) || this.missing() || this.control.formInvalid())),
+      (!this.quiet() &&
+        this.control.wasTouched() &&
+        ((this.unmatched() && !this.focused()) ||
+          this.missing() ||
+          // While text is still being typed the picker's own refusal waits, for a form too.
+          (this.focused()
+            ? this.control.formInvalidBesides('nxsChooseFromList')
+            : this.control.formInvalid()))),
   };
   protected readonly displayWith = (principal: NxsPrincipal | string | null): string =>
     typeof principal === 'string' ? principal : (principal?.label ?? '');

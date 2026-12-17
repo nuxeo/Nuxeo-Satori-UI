@@ -166,8 +166,8 @@ export class NxsPermissionsService {
         return this.documents.addPermission(uid, {
           username: change.principal,
           permission: change.permission,
-          begin: change.begin,
-          end: change.end,
+          begin: change.exactBegin !== undefined ? change.exactBegin : change.begin,
+          end: change.exactEnd !== undefined ? change.exactEnd : change.end,
           notify: false,
         });
       case 'replace':
@@ -175,8 +175,14 @@ export class NxsPermissionsService {
           id: change.target.id,
           username: change.target.principal,
           permission: change.permission,
-          begin: dateToWrite(change.begin, change.target.begin, 'begin'),
-          end: dateToWrite(change.end, change.target.end, 'end'),
+          begin:
+            change.exactBegin !== undefined
+              ? change.exactBegin
+              : dateToWrite(change.begin, change.target.begin, 'begin'),
+          end:
+            change.exactEnd !== undefined
+              ? change.exactEnd
+              : dateToWrite(change.end, change.target.end, 'end'),
           notify: false,
         });
       case 'remove':

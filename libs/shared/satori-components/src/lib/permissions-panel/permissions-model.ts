@@ -91,6 +91,11 @@ export interface NxsPermissionsSnapshot {
 /**
  * A change the user has staged. Dates are calendar days, `YYYY-MM-DD`; a replacement writes an
  * unchanged day as its target's original instant (see {@link dateToWrite}).
+ *
+ * `exactBegin` and `exactEnd`, when given, are the instants to write instead of the days, and the
+ * days stay what the re-read is checked against. An Undo uses them, so putting an entry back
+ * restores the very instants Nuxeo held, whatever zone they were written in, and not the days
+ * they fall on here.
  */
 export type NxsPermissionChange =
   | {
@@ -100,6 +105,8 @@ export type NxsPermissionChange =
       readonly permission: string;
       readonly begin: string | null;
       readonly end: string | null;
+      readonly exactBegin?: string | null;
+      readonly exactEnd?: string | null;
     }
   | {
       readonly kind: 'replace';
@@ -107,6 +114,8 @@ export type NxsPermissionChange =
       readonly permission: string;
       readonly begin: string | null;
       readonly end: string | null;
+      readonly exactBegin?: string | null;
+      readonly exactEnd?: string | null;
     }
   | { readonly kind: 'remove'; readonly target: NxsAceRow };
 
