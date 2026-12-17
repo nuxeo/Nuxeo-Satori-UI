@@ -1207,4 +1207,64 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(show.mock.calls[1][0]).toContain('This is the last Manage everything permission');
     });
   });
+
+  describe('when a change of inheritance is only half known', () => {
+    const INHERITED = { username: 'Administrator', permission: 'Everything' };
+    const CREATED = { username: 'administrators', permission: 'Everything' };
+    const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
+    const blockButton = () => el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]');
+    const removeButton = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('stays busy until the list has been read again after an unreadable re-read', async () => {
+      const recovery = new Subject<NuxeoDocument>();
+      await mount(doc([MEMBERS, NORA], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA], [INHERITED])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(recovery as never);
+
+      blockButton()?.click();
+      await settle();
+
+      // The block was written; the list has not been read back, so nothing may be changed yet.
+      expect(removeButton('nora')?.disabled).toBe(true);
+      expect(blockButton()?.disabled).toBe(true);
+
+      recovery.next(doc([MEMBERS, NORA], [INHERITED], true));
+      recovery.complete();
+      await settle();
+
+      expect(removeButton('nora')?.disabled).toBe(false);
+    });
+
+    it('takes back the manager entries a block adds when an Allow is undone', async () => {
+      // Blocked, with a local manager of its own, and none of the entries a block adds.
+      await mount(doc([MEMBERS, BOSS], [INHERITED], true));
+      reads.mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED])));
+      blockButton()?.click();
+      await settle();
+      expect(show.mock.calls[0][0]).toBe(
+        'Inheritance is allowed again for “Mustang launch campaign”.',
+      );
+      // Undo blocks again, which adds the administrators group; the entry is then taken back.
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS, CREATED], [INHERITED], true)))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS, CREATED], [INHERITED], true)))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS, CREATED], [INHERITED], true)))
+        .mockReturnValueOnce(of(doc([MEMBERS, BOSS], [INHERITED], true)));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['blockPermissionInheritance']).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toMatch(/^administrators:/);
+    });
+  });
 });

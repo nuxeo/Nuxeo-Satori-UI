@@ -990,7 +990,7 @@ export class NxsPermissionsPanelComponent {
     // Which entries a block creates is told by reading the list just before it, not by what the
     // panel last showed, which another session may have changed since.
     const baseline$: Observable<ReadonlySet<string> | null> =
-      block && offerUndo && this.editorMode() === 'dialog'
+      block && this.editorMode() === 'dialog'
         ? this.service.load(scope.uid).pipe(
             map(
               (before): ReadonlySet<string> | null =>
@@ -1011,9 +1011,26 @@ export class NxsPermissionsPanelComponent {
       .subscribe({
         next: ({ updated, baseline }) => {
           if (!scope.live()) return;
-          this.inheritanceBusy.set(false);
-          if (updated) this.snapshot.set(updated);
-          else this.load(scope.uid);
+          if (updated) {
+            this.inheritanceBusy.set(false);
+            this.snapshot.set(updated);
+          } else {
+            // The change was written but its re-read failed: the panel stays busy until the list
+            // has been read again, so a change started meanwhile is not overwritten by that read.
+            this.service
+              .load(scope.uid)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe({
+                next: (fresh) => {
+                  if (!scope.live()) return;
+                  this.inheritanceBusy.set(false);
+                  this.snapshot.set(fresh);
+                },
+                error: () => {
+                  if (scope.live()) this.inheritanceBusy.set(false);
+                },
+              });
+          }
           this.notifyChanged();
           if (this.editorMode() !== 'dialog') return;
           // Blocking adds Manage everything for the person who did it and for the administrators,
@@ -1023,6 +1040,11 @@ export class NxsPermissionsPanelComponent {
           const created =
             block && updated && baseline ? blockCreatedGrants(updated, baseline) : null;
           if (!block && undoBlockGrants.size > 0) this.removeBlockGrants(undoBlockGrants, scope);
+          // Undoing an Allow blocks again, and a block adds Manage everything for the user and the
+          // administrators. The original ACL did not have them, so they are taken back too.
+          if (block && !offerUndo && created && created.size > 0) {
+            this.removeBlockGrants(created, scope);
+          }
           setTimeout(() =>
             this.host.nativeElement
               .querySelector<HTMLElement>('[data-inheritance-toggle]')
