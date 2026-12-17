@@ -1,0 +1,206 @@
+<form class="nxs-permission-dialog__form" novalidate (submit)="$event.preventDefault(); submit()">
+  <h2 mat-dialog-title>
+    {{
+      (editing
+        ? 'satori-components.permission-dialog.title.edit'
+        : 'satori-components.permission-dialog.title.add'
+      ) | translate
+    }}
+  </h2>
+
+  <mat-dialog-content class="nxs-permission-dialog__content">
+    <p class="nxs-permission-dialog__intro" [id]="id + '-intro'">
+      @if (editing) {
+        {{
+          'satori-components.permission-dialog.intro.edit' | translate: { principal: principalName }
+        }}
+      } @else {
+        {{ 'satori-components.permission-dialog.intro.add' | translate: { noun } }}
+      }
+    </p>
+
+    <!-- Two or more problems, or a failure that is not about one field: the Important banner. -->
+    @if (banner().length > 0) {
+      <div class="nxs-permission-dialog__banner" role="alert">
+        <mat-icon class="nxs-permission-dialog__banner-icon" svgIcon="error" aria-hidden="true" />
+        <div>
+          <p class="nxs-permission-dialog__banner-title">{{ bannerTitle() }}</p>
+          <ul class="nxs-permission-dialog__banner-list">
+            @for (problem of banner(); track problem.field + problem.key) {
+              <li>
+                <a href="" (click)="$event.preventDefault(); focusField(problem.field)">{{
+                  messageOf(problem)
+                }}</a>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
+    @if (failure(); as message) {
+      <div class="nxs-permission-dialog__banner" role="alert">
+        <mat-icon class="nxs-permission-dialog__banner-icon" svgIcon="error" aria-hidden="true" />
+        <p class="nxs-permission-dialog__banner-title">{{ message }}</p>
+      </div>
+    }
+
+    <div class="nxs-permission-dialog__first" data-field="principals">
+      @if (editing) {
+        <mat-form-field
+          class="nxs-permission-dialog__locked"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
+          <mat-label>{{
+            'satori-components.permission-dialog.principal-fixed' | translate
+          }}</mat-label>
+          <input matInput type="text" readonly [value]="principalName" />
+        </mat-form-field>
+      } @else {
+        <!-- One person at a time: the picker offers and clears, the chosen people are the chips
+             below it, as the design draws them. -->
+        <nxs-user-group-picker
+          [minChars]="1"
+          [label]="'satori-components.permission-dialog.principals' | translate"
+          [placeholder]="'satori-components.permission-dialog.principals-placeholder' | translate"
+          [error]="errorOf('principals')"
+          [quiet]="!submitted()"
+          [exclude]="excluded()"
+          [disabled]="saving()"
+          (valueChange)="pick($event)"
+        />
+        @if (principals().length > 0) {
+          <ul
+            class="nxs-permission-dialog__chips"
+            [attr.aria-label]="'satori-components.permission-dialog.chosen' | translate"
+          >
+            @for (principal of principals(); track principal.prefixedId) {
+              <li class="nxs-permission-dialog__chip" [attr.data-principal]="principal.prefixedId">
+                <span>{{ principal.label }}</span>
+                <button
+                  type="button"
+                  [disabled]="saving()"
+                  [attr.aria-label]="
+                    'satori-components.pickers.remove' | translate: { name: principal.label }
+                  "
+                  (click)="unpick(principal)"
+                >
+                  <mat-icon svgIcon="x_large" aria-hidden="true" />
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </div>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'satori-components.permission-dialog.right' | translate }}</mat-label>
+      <!-- Edit opens with focus on Right, as the design has it: the person is locked, so there is
+           nothing to type in the first field. -->
+      <mat-select
+        [attr.cdkFocusInitial]="editing ? '' : null"
+        [value]="right()"
+        [disabled]="saving()"
+        (valueChange)="right.set($event)"
+      >
+        @for (permission of rights; track permission) {
+          <mat-option [value]="permission">{{ label(permission) }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <div class="nxs-permission-dialog__time-frame">
+      <span class="nxs-permission-dialog__label" [id]="id + '-time-frame'">{{
+        'satori-components.permission-dialog.time-frame' | translate
+      }}</span>
+      <mat-radio-group
+        class="nxs-permission-dialog__radios"
+        [attr.aria-labelledby]="id + '-time-frame'"
+        [value]="dated() ? 'dated' : 'permanent'"
+        [disabled]="saving()"
+        (change)="dated.set($event.value === 'dated')"
+      >
+        <mat-radio-button value="permanent">{{
+          'satori-components.permission-dialog.permanent' | translate
+        }}</mat-radio-button>
+        <mat-radio-button value="dated">{{
+          'satori-components.permission-dialog.date-based' | translate
+        }}</mat-radio-button>
+      </mat-radio-group>
+    </div>
+
+    @if (dated()) {
+      <div class="nxs-permission-dialog__dates">
+        <div data-field="from">
+          <nxs-date-input
+            [formControl]="beginForm"
+            [label]="'satori-components.permission-dialog.from' | translate"
+            [error]="errorOf('from')"
+            [quiet]="!submitted()"
+          />
+        </div>
+        <div data-field="to">
+          <nxs-date-input
+            [formControl]="endForm"
+            [label]="'satori-components.permission-dialog.to' | translate"
+            [error]="errorOf('to')"
+            [quiet]="!submitted()"
+          />
+        </div>
+      </div>
+    }
+
+    <mat-checkbox
+      class="nxs-permission-dialog__notify"
+      [checked]="notify()"
+      [disabled]="saving()"
+      (change)="notify.set($event.checked)"
+    >
+      {{ 'satori-components.permission-dialog.notify' | translate }}
+    </mat-checkbox>
+
+    @if (notify()) {
+      <mat-form-field
+        class="nxs-permission-dialog__message"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
+        <mat-label>{{ 'satori-components.permission-dialog.message' | translate }}</mat-label>
+        <textarea
+          #messageBox
+          matInput
+          rows="3"
+          [placeholder]="
+            'satori-components.permission-dialog.message-placeholder' | translate: { noun }
+          "
+          [disabled]="saving()"
+          [value]="comment()"
+          (input)="comment.set(messageBox.value)"
+        ></textarea>
+      </mat-form-field>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [disabled]="saving()" (click)="cancel()">
+      {{ 'satori-components.permission-dialog.cancel' | translate }}
+    </button>
+    <!-- Never disabled: a person is told what is missing rather than left to guess (the guide). -->
+    <button mat-flat-button type="submit" [attr.aria-busy]="saving()">
+      @if (saving()) {
+        <nxs-spinner
+          diameter="18"
+          [label]="'satori-components.permission-dialog.saving' | translate"
+        />
+      } @else {
+        {{
+          (editing
+            ? 'satori-components.permission-dialog.save'
+            : 'satori-components.permission-dialog.add'
+          ) | translate
+        }}
+      }
+    </button>
+  </mat-dialog-actions>
+</form>

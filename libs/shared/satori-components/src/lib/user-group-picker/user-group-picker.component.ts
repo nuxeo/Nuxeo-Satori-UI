@@ -87,7 +87,11 @@ let nextId = 0;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: nxsPickerProviders(() => NxsUserGroupPickerComponent),
-  host: { class: 'nxs-user-group-picker', '(focusout)': 'blurred($event)' },
+  host: {
+    class: 'nxs-user-group-picker',
+    '(focusin)': 'focused.set(true)',
+    '(focusout)': 'blurred($event)',
+  },
 })
 export class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, DoCheck {
   /** The field's label, already translated. Required: the input has no other name. */
@@ -100,6 +104,24 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
   readonly minChars = input(WEB_UI_MIN_CHARS, { transform: numberAttribute });
   /** Help under the field, already translated. */
   readonly hint = input('');
+  /** Text inside the empty field, already translated. */
+  readonly placeholder = input('');
+  /**
+   * Why the field was refused, already translated. It turns the field red and replaces any other
+   * message until it is empty, so a host that validates on its own schedule can say what to do.
+   */
+  readonly error = input('');
+  /**
+   * Principals that are not offered, by `prefixedId` — those that already hold what the host is
+   * adding to. A principal chosen before it was excluded stays chosen.
+   */
+  readonly exclude = input<readonly string[]>([]);
+  /**
+   * Shows only the host's `error`, not this field's own refusals — text typed and not chosen, a
+   * missing value, the form's errors — until the host stops asking for quiet. For a form that
+   * checks nothing before its primary button is pressed.
+   */
+  readonly quiet = input(false, { transform: booleanAttribute });
   /** Marks the field required. With a form, its `Validators.required` does the same. */
   readonly required = input(false, { transform: booleanAttribute });
   /** Shown but not editable. A form's `disable()` does the same. */
@@ -132,19 +154,32 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
     return value && 'prefixedId' in value ? [value] : (value ?? []);
   });
   protected readonly options = computed(() => {
-    const taken = new Set(
-      this.multiple() ? this.chosen().map((principal) => principal.prefixedId) : [],
-    );
+    const taken = new Set([
+      ...this.exclude(),
+      ...(this.multiple() ? this.chosen().map((principal) => principal.prefixedId) : []),
+    ]);
     return this.finder.state().results.filter((principal) => !taken.has(principal.prefixedId));
   });
-  /** In multiple mode the text is always a new, uncommitted choice. */
-  protected readonly unmatched = computed(
+  /**
+   * Whether text has been typed that is not a choice: a host that saves what the picker holds can
+   * tell the person it would be dropped. In multiple mode the text is always a new, uncommitted choice.
+   */
+  readonly unmatched = computed(
     () => this.text().trim() !== '' && (this.multiple() || this.chosen().length === 0),
   );
+  /** Whether focus is inside the field: text still being typed is not yet a refused choice. */
+  protected readonly focused = signal(false);
   protected readonly errorState = {
     isErrorState: () =>
-      this.control.wasTouched() &&
-      (this.unmatched() || this.missing() || this.control.formInvalid()),
+      this.error() !== '' ||
+      (!this.quiet() &&
+        this.control.wasTouched() &&
+        ((this.unmatched() && !this.focused()) ||
+          this.missing() ||
+          // While text is still being typed the picker's own refusal waits, for a form too.
+          (this.focused()
+            ? this.control.formInvalidBesides('nxsChooseFromList')
+            : this.control.formInvalid()))),
   };
   protected readonly displayWith = (principal: NxsPrincipal | string | null): string =>
     typeof principal === 'string' ? principal : (principal?.label ?? '');
@@ -278,6 +313,8 @@ export class NxsUserGroupPickerComponent implements ControlValueAccessor, Valida
   }
 
   protected blurred(event: FocusEvent): void {
+    if (!this.host.nativeElement.contains(event.relatedTarget as Node | null))
+      this.focused.set(false);
     this.control.focusLeft(this.host.nativeElement, event);
   }
 

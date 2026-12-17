@@ -30,14 +30,17 @@
   @if (outcome(); as result) {
     @switch (result.kind) {
       @case ('saved') {
-        <p class="nxs-permissions-panel__status" role="status">
-          {{
-            (result.count === 1
-              ? 'satori-components.permissions-panel.saved.one'
-              : 'satori-components.permissions-panel.saved.many'
-            ) | translate: { count: result.count }
-          }}
-        </p>
+        <!-- The design confirms with a snackbar, not a line in the page. -->
+        @if (editorMode() !== 'dialog') {
+          <p class="nxs-permissions-panel__status" role="status">
+            {{
+              (result.count === 1
+                ? 'satori-components.permissions-panel.saved.one'
+                : 'satori-components.permissions-panel.saved.many'
+              ) | translate: { count: result.count }
+            }}
+          </p>
+        }
       }
       @case ('refused') {
         <div class="nxs-permissions-panel__alert" role="alert">
@@ -157,7 +160,7 @@
         {{ 'satori-components.permissions-panel.local.heading' | translate }}
       </div>
       <div class="nxs-permissions-panel__section-actions">
-        @if (canManage()) {
+        @if (canManage() && editorMode() !== 'dialog') {
           <mat-checkbox
             [checked]="offersAll()"
             [disabled]="offer() === 'all'"
@@ -167,7 +170,13 @@
           </mat-checkbox>
         }
         @if (canManage() && !editor()) {
-          <button mat-button type="button" [disabled]="!editable()" (click)="openAdd()">
+          <button
+            mat-button
+            type="button"
+            data-add-permission
+            [disabled]="!editable()"
+            (click)="openAdd()"
+          >
             {{ 'satori-components.permissions-panel.add' | translate }}
           </button>
         }
@@ -371,7 +380,12 @@
             {{ 'satori-components.permissions-panel.column.permission' | translate }}
           </th>
           <td mat-cell *matCellDef="let item">
-            @if (canManage() && !item.lockedReason && item.state !== 'removed') {
+            @if (
+              canManage() &&
+              !item.lockedReason &&
+              item.state !== 'removed' &&
+              editorMode() !== 'dialog'
+            ) {
               <mat-select
                 class="nxs-permissions-panel__select"
                 [value]="item.permission"
@@ -467,6 +481,7 @@
                     'satori-components.permissions-panel.edit-entry'
                       | translate: { principal: item.principal }
                   "
+                  [attr.data-edit-principal]="item.principal"
                   [disabled]="!editable()"
                   (click)="openEdit(item)"
                 >
@@ -498,7 +513,7 @@
                           }
                   "
                   [disabled]="!editable()"
-                  (click)="toggleRemove(item)"
+                  (click)="remove(item)"
                 >
                   <mat-icon aria-hidden="true" svgIcon="trash" />
                 </button>
@@ -557,7 +572,8 @@
         <button
           mat-button
           type="button"
-          [disabled]="inheritanceBusy() || pendingCount() > 0"
+          data-inheritance-toggle
+          [disabled]="inheritanceBusy() || saving() || pendingCount() > 0"
           [matTooltip]="
             pendingCount() > 0
               ? ('satori-components.permissions-panel.inherited.save-first' | translate)
@@ -592,9 +608,9 @@
         }}
       }
     </p>
-    @if (current.inheritanceBlocked) {
+    @if (current.inheritanceBlocked && editorMode() !== 'dialog') {
       <!-- Only the permissions defined locally apply: nothing is listed from above. -->
-    } @else if (current.inherited.length === 0) {
+    } @else if (inheritedRows().length === 0) {
       <p class="nxs-permissions-panel__empty">
         {{ 'satori-components.permissions-panel.inherited.empty' | translate }}
       </p>
@@ -602,8 +618,9 @@
       <table
         mat-table
         class="nxs-permissions-panel__table"
+        [class.nxs-permissions-panel__table--muted]="current.inheritanceBlocked"
         [attr.aria-labelledby]="idPrefix + '-inherited'"
-        [dataSource]="current.inherited"
+        [dataSource]="inheritedRows()"
       >
         <ng-container matColumnDef="principal">
           <th mat-header-cell *matHeaderCellDef>

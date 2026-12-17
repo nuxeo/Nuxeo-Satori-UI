@@ -91,6 +91,11 @@ export interface NxsPermissionsSnapshot {
 /**
  * A change the user has staged. Dates are calendar days, `YYYY-MM-DD`; a replacement writes an
  * unchanged day as its target's original instant (see {@link dateToWrite}).
+ *
+ * `exactBegin` and `exactEnd`, when given, are the instants to write instead of the days, and the
+ * days stay what the re-read is checked against. An Undo uses them, so putting an entry back
+ * restores the very instants Nuxeo held, whatever zone they were written in, and not the days
+ * they fall on here.
  */
 export type NxsPermissionChange =
   | {
@@ -100,6 +105,8 @@ export type NxsPermissionChange =
       readonly permission: string;
       readonly begin: string | null;
       readonly end: string | null;
+      readonly exactBegin?: string | null;
+      readonly exactEnd?: string | null;
     }
   | {
       readonly kind: 'replace';
@@ -107,6 +114,8 @@ export type NxsPermissionChange =
       readonly permission: string;
       readonly begin: string | null;
       readonly end: string | null;
+      readonly exactBegin?: string | null;
+      readonly exactEnd?: string | null;
     }
   | { readonly kind: 'remove'; readonly target: NxsAceRow };
 
@@ -425,4 +434,46 @@ export function dateToWrite(
   field: AceDateField,
 ): string | null {
   return day && original && instantToDay(original, field) === day ? original : day;
+}
+
+/**
+ * What to write for a time frame's end the user may have changed: the server's own instant when
+ * `day` is still the day it names, otherwise the last second of `day` in the user's zone, as Web
+ * UI writes an end (`endOf('day')`).
+ *
+ * A bare day would be anchored at the server's midnight, which is when that day starts: an end of
+ * today would already have passed, and an end of any day would stop access a day early.
+ * {@link dayToDate} reads that last second back as the day it closes.
+ */
+export function endToWrite(day: string | null, original: string | null): string | null {
+  if (!day) return null;
+  if (original && instantToDay(original, 'end') === day) return original;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date, 23, 59, 59).toISOString();
+}
+
+/** Whether an entry is in force: a grant, not a denial, that has started and has not ended. */
+export function isInForce(row: NxsAceRow): boolean {
+  return row.granted && (row.status === null || row.status === 'effective');
+}
+
+/** How many entries in force grant Manage everything: the local ones, and the inherited while inherited. */
+export function inForceManagers(snapshot: NxsPermissionsSnapshot): number {
+  const holders = (rows: readonly NxsAceRow[]) =>
+    rows.filter((entry) => entry.permission === 'Everything' && isInForce(entry)).length;
+  return holders(snapshot.local) + (snapshot.inheritanceBlocked ? 0 : holders(snapshot.inherited));
+}
+
+/**
+ * What to write for a time frame's start the user may have changed: the server's own instant when
+ * `day` is still the day it names, otherwise midnight of `day` in the user's zone, as Web UI writes
+ * a start. A bare day would be anchored at the server's midnight, which in another zone is hours
+ * from the user's, so a start of today could still be in the future, and the end, written in the
+ * user's zone, would not agree with it.
+ */
+export function beginToWrite(day: string | null, original: string | null): string | null {
+  if (!day) return null;
+  if (original && instantToDay(original, 'begin') === day) return original;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date).toISOString();
 }

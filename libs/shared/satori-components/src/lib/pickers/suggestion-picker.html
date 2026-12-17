@@ -29,6 +29,7 @@
     <input
       autocomplete="off"
       [id]="inputId"
+      [placeholder]="placeholder()"
       [matChipInputFor]="grid"
       [matAutocomplete]="auto"
       [value]="text()"
@@ -40,6 +41,7 @@
       type="text"
       autocomplete="off"
       [id]="inputId"
+      [placeholder]="placeholder()"
       [matAutocomplete]="auto"
       [value]="text()"
       [required]="required()"
@@ -60,7 +62,9 @@
       </button>
     }
   }
-  @if (unmatched()) {
+  @if (error()) {
+    <mat-error>{{ error() }}</mat-error>
+  } @else if (unmatched()) {
     <mat-error>{{ 'satori-components.pickers.choose-from-list' | translate }}</mat-error>
   } @else if (missing()) {
     <mat-error>{{ 'satori-components.pickers.required' | translate }}</mat-error>
