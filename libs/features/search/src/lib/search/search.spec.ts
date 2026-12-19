@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { DocumentOpener } from '@nuxeo/satori-platform/ui';
+import { DocumentOpener, type SaveSearchDialogResult } from '@nuxeo/satori-platform/ui';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -124,7 +124,10 @@ class ProbeBannerComponent implements NxsBannerInputs {
 
 const mockSearchService = {
   getSavedSearches: vi.fn(() => of([{ id: 'ss-1', title: 'My filters' }])),
-  fetchSavedSearches: vi.fn(() => of([{ id: 'ss-1', title: 'My filters' }])),
+  fetchSavedSearches: vi.fn((): Observable<{ id: string; title: string; description?: string }[]> =>
+    of([{ id: 'ss-1', title: 'My filters' }]),
+  ),
+  canEditSavedSearch: vi.fn((_id?: string): Observable<boolean> => of(true)),
   setSavedSearchDescription: vi.fn(() => of({})),
   search: vi.fn((_request?: Record<string, unknown>): Observable<SearchResponseLike> =>
     of({ items: [], aggregations: {} }),
@@ -392,6 +395,8 @@ describe('SearchComponent', () => {
     mockSearchAggregationService.drawerFilters.set({});
     mockSearchAggregationService.selectedSavedSearchId.set('');
     mockSearchAggregationService.selectedSavedSearchTitle.set('');
+    mockSearchAggregationService.selectedSavedSearchModified.set(false);
+    mockSearchService.canEditSavedSearch.mockReturnValue(of(true));
     mockSearchAggregationService.aggregations.set({});
     mockSearchAggregationService.items.set([]);
 
@@ -1183,7 +1188,8 @@ describe('SearchComponent', () => {
       const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
         '.search-workspace__actions button',
       );
-      expect(buttons[0].disabled).toBe(false);
+      // Save Search stays off: a saved search does not keep Validated, so it would save nothing.
+      expect(buttons[0].disabled).toBe(true);
       expect(buttons[1].disabled).toBe(false);
       buttons[1].click();
       fixture.detectChanges();
@@ -2357,6 +2363,22 @@ describe('SearchComponent', () => {
         expect(saveButton(element).disabled).toBe(false);
       });
 
+      it('stays off for Most Recent or Validated alone, which a saved search does not keep', async () => {
+        const element = await openBare();
+        component.selectedQuickFilters.set(new Set(['onlyValidated', 'mostRecent']));
+        fixture.detectChanges();
+        expect(component.canReset()).toBe(true);
+        expect(component.canSaveSearch()).toBe(false);
+        expect(saveButton(element).disabled).toBe(true);
+      });
+
+      it('is on for No containers, which a saved search keeps', async () => {
+        const element = await openBare();
+        mockSearchAggregationService.drawerFilters.set({ filesOnly: 'true' });
+        fixture.detectChanges();
+        expect(saveButton(element).disabled).toBe(false);
+      });
+
       it('is on for a keyword alone', async () => {
         const element = await openBare();
         mockSearchAggregationService.drawerFilters.set({ ecm_fulltext: 'report' });
@@ -3150,6 +3172,58 @@ describe('SearchComponent', () => {
         expect(mockSearchAggregationService.selectedSavedSearchId()).toBe('ss-3');
       });
 
+      it('offers only Save as new for a search the user may not change, or whose permission is unknown', () => {
+        mockSearchService.canEditSavedSearch.mockReturnValue(of(false));
+        mockDialog.open.mockReturnValue({
+          afterClosed: () => of({ action: 'create', name: 'My copy', description: '' }),
+        });
+        mockSearchService.saveSavedSearch.mockReturnValue(of({ id: 'ss-3', title: 'My copy' }));
+
+        component.onSaveSearch();
+
+        expect(mockSearchService.canEditSavedSearch).toHaveBeenCalledWith('ss-1');
+        expect(dialogData()).toEqual({
+          keyword: 'invoice',
+          filterCount: 0,
+          existingNames: ['Mine', 'Other'],
+        });
+        expect(mockSearchService.updateSavedSearch).not.toHaveBeenCalled();
+        expect(mockSearchService.saveSavedSearch).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'My copy' }),
+        );
+      });
+
+      it('opens no dialog when another search is opened while the names are read', () => {
+        const names = new Subject<{ id: string; title: string }[]>();
+        mockSearchService.fetchSavedSearches.mockReturnValueOnce(names);
+        mockDialog.open.mockClear();
+
+        component.onSaveSearch();
+        mockSearchAggregationService.selectedSavedSearchId.set('ss-2');
+        mockSearchAggregationService.selectedSavedSearchTitle.set('Other');
+        names.next([
+          { id: 'ss-1', title: 'Mine' },
+          { id: 'ss-2', title: 'Other' },
+        ]);
+        names.complete();
+
+        expect(mockDialog.open).not.toHaveBeenCalled();
+        expect(mockSearchService.updateSavedSearch).not.toHaveBeenCalled();
+      });
+
+      it('refuses an Update once the search it was opened on is no longer the open one', () => {
+        const closed = new Subject<SaveSearchDialogResult | undefined>();
+        mockDialog.open.mockReturnValue({ afterClosed: () => closed });
+
+        component.onSaveSearch();
+        mockSearchAggregationService.selectedSavedSearchId.set('ss-2');
+        closed.next({ action: 'update', name: 'Mine', description: 'Old notes' });
+        closed.complete();
+
+        expect(mockSearchService.updateSavedSearch).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledWith('Failed to save search.', { duration: 5000 });
+      });
+
       it('keeps the old title and says so when the update fails', () => {
         mockDialog.open.mockReturnValue({
           afterClosed: () => of({ action: 'update', name: 'Renamed', description: '' }),
@@ -3176,6 +3250,11 @@ describe('SearchComponent', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       expect(component.savedSearchDirty()).toBe(true);
+      expect(mockSearchAggregationService.selectedSavedSearchModified()).toBe(true);
+
+      // Leaving the page keeps the search open with its changed filters: still not current.
+      fixture.destroy();
+      TestBed.tick();
       expect(mockSearchAggregationService.selectedSavedSearchModified()).toBe(true);
     });
   });

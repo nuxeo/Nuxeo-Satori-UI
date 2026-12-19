@@ -3,14 +3,17 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   OnDestroy,
   ViewChild,
+  afterNextRender,
   afterRenderEffect,
   computed,
   effect,
   inject,
   signal,
   untracked,
+  viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
@@ -142,6 +145,9 @@ export class AppShellComponent implements OnDestroy {
   protected readonly savedNav = inject(SavedSearchesNav);
   /** Whether the collapsed rail's list of saved searches is open beside the rail. */
   protected readonly savedFlyoutOpen = signal(false);
+  /** The rail's list, while it is open. */
+  private readonly savedFlyout = viewChild<ElementRef<HTMLElement>>('savedFlyout');
+  private readonly injector = inject(Injector);
   protected readonly savedFlyoutPositions: ConnectedPosition[] = [
     { originX: 'end', originY: 'top', overlayX: 'start', overlayY: 'top', offsetX: 8 },
     { originX: 'end', originY: 'bottom', overlayX: 'start', overlayY: 'bottom', offsetX: 8 },
@@ -553,9 +559,59 @@ export class AppShellComponent implements OnDestroy {
     this.savedFlyoutOpen.set(false);
   }
 
+  /**
+   * The rail's list takes focus as it opens, on its first search: it is portalled to the end of the
+   * page, so Tab from the rail button would otherwise cross the rest of the page before reaching it.
+   */
+  protected onSavedFlyoutAttached(): void {
+    afterNextRender(() => this.savedFlyoutRows()[0]?.focus(), { injector: this.injector });
+  }
+
+  /**
+   * The keyboard in the rail's list: Up, Down, Home and End move between the searches, Tab and
+   * Shift+Tab move through each search and its "…" button, and leaving either end — or Escape —
+   * closes the list and puts focus back on the rail button.
+   */
   protected onSavedFlyoutKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape') return;
+    const flyout = this.savedFlyout()?.nativeElement;
+    const active = document.activeElement;
+    const inside = !!flyout && active instanceof HTMLElement && flyout.contains(active);
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeSavedFlyoutToRail();
+      return;
+    }
+    if (!inside) return;
+    if (event.key === 'Tab') {
+      const stops = Array.from(flyout.querySelectorAll<HTMLElement>('button:not([disabled])'));
+      const leaving = event.shiftKey ? active === stops[0] : active === stops[stops.length - 1];
+      if (!leaving) return;
+      event.preventDefault();
+      this.closeSavedFlyoutToRail();
+      return;
+    }
+    const rows = this.savedFlyoutRows();
+    if (rows.length === 0) return;
+    const row = active.closest('.nav-saved-item');
+    const index = rows.findIndex((open) => open.closest('.nav-saved-item') === row);
+    const moves: Partial<Record<string, number>> = {
+      ArrowDown: (index + 1) % rows.length,
+      ArrowUp: (index - 1 + rows.length) % rows.length,
+      Home: 0,
+      End: rows.length - 1,
+    };
+    const next = moves[event.key];
+    if (next === undefined) return;
     event.preventDefault();
+    rows[next].focus();
+  }
+
+  private savedFlyoutRows(): HTMLElement[] {
+    const flyout = this.savedFlyout()?.nativeElement;
+    return flyout ? Array.from(flyout.querySelectorAll<HTMLElement>('.nav-saved-open')) : [];
+  }
+
+  private closeSavedFlyoutToRail(): void {
     this.savedFlyoutOpen.set(false);
     this.platformNavigation?.nativeElement.querySelector<HTMLElement>('.nav-saved-rail')?.focus();
   }

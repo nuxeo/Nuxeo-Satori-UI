@@ -53,6 +53,7 @@ describe('SearchSession', () => {
     selectedSavedSearchId: signal(''),
     selectedSavedSearchTitle: signal(''),
     savedSearchVersion: signal(0),
+    selectedSavedSearchModified: signal(false),
     markSavedSearchDirty: vi.fn(),
   };
 
@@ -63,6 +64,7 @@ describe('SearchSession', () => {
     shared.items.set([]);
     shared.selectedSavedSearchId.set('');
     shared.selectedSavedSearchTitle.set('');
+    shared.selectedSavedSearchModified.set(false);
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
@@ -609,6 +611,22 @@ describe('SearchSession', () => {
       late.next({ ecm_fulltext: 'first' });
       expect(session.savedSearchId()).toBe('ss-2');
       expect(session.filters().fulltext).toBe('second');
+    });
+
+    it('tells the navigation an open search was changed, with no search page there to do it', () => {
+      searchService.getSavedSearchById.mockReturnValueOnce(of({ ecm_fulltext: 'invoice' }));
+      session.openSavedSearch('ss-1', 'Mine').subscribe();
+      TestBed.tick();
+      expect(shared.selectedSavedSearchModified()).toBe(false);
+
+      shared.drawerFilters.set({ ecm_fulltext: 'invoice', size: 'tiny' });
+      TestBed.tick();
+      expect(shared.selectedSavedSearchModified()).toBe(true);
+
+      // Filters changed with no saved search open are not a changed saved search.
+      session.closeSavedSearch();
+      TestBed.tick();
+      expect(shared.selectedSavedSearchModified()).toBe(false);
     });
 
     it('with none open, is dirty exactly when a filter is set', () => {

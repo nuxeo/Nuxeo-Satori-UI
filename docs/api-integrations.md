@@ -1788,7 +1788,9 @@ Restore, and the Publish action on the live document and on a version.
 NXSAT-820 keeps the existing search endpoints and range/aggregation parameters. The existing
 Files-only `noFolder` quick filter is stored as `nxsFilesOnly` inside the saved-search endpoint's
 optional JSON-string `contentViewData` and restored on reopen. It is not sent as a page-provider
-parameter. Updating that state preserves unrelated `contentViewData` fields.
+parameter. Updating that state preserves unrelated `contentViewData` fields. The Most Recent and
+Validated quick filters are not stored, so Save Search (NXSAT-887) is offered only once something a
+saved search keeps is set: a keyword, a filter or Files-only.
 
 | Field                  | Value                                                                                                                                                                                                                        |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

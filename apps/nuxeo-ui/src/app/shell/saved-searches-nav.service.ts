@@ -1,7 +1,11 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import {
+  MatSnackBar,
+  type MatSnackBarRef,
+  type TextOnlySnackBar,
+} from '@angular/material/snack-bar';
 import { TranslateService } from '@ngx-translate/core';
 import {
   CURRENT_USERNAME,
@@ -14,7 +18,18 @@ import {
   type SaveSearchDialogData,
   type SaveSearchDialogResult,
 } from '@nuxeo/satori-platform/ui';
-import { Subject, catchError, filter, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
+import {
+  Subject,
+  catchError,
+  filter,
+  from,
+  map,
+  mergeMap,
+  of,
+  switchMap,
+  takeUntil,
+  toArray,
+} from 'rxjs';
 
 /** The most the collapsed rail's badge shows before it says "99+". */
 export const SAVED_SEARCHES_BADGE_MAX = 99;
@@ -32,7 +47,8 @@ const PERMISSION_READS_AT_ONCE = 4;
  * anywhere in the app. Open and Edit filters are handed to the search page through the shared
  * service; Rename and Delete are sent from here and announced the same way, so an open search page
  * follows. Delete is undoable: the row goes at once and the request is sent only once the Deleted
- * message has gone without Undo being pressed.
+ * message has gone without Undo being pressed, and only for the identity that asked: a sign-out or
+ * another sign-in before then calls it off.
  */
 @Injectable({ providedIn: 'root' })
 export class SavedSearchesNav {
@@ -53,6 +69,20 @@ export class SavedSearchesNav {
 
   /** Searches deleted but still undoable: hidden now, deleted on the server once Undo has gone. */
   private readonly pendingDeletes = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Who asked for each undoable delete, its Deleted message, and how to call it off. A delete is
+   * sent with whatever credentials are current when Undo goes, so it belongs to the identity that
+   * asked: when that identity signs out or another signs in first, it is called off, never sent.
+   */
+  private readonly undoable = new Map<
+    string,
+    {
+      readonly owner: string | null;
+      readonly ref: MatSnackBarRef<TextOnlySnackBar>;
+      readonly cancel: Subject<void>;
+    }
+  >();
 
   /**
    * The signed-in user's saved searches. Derived from the identity, so it is empty the moment the
@@ -166,6 +196,21 @@ export class SavedSearchesNav {
     });
   });
 
+  /** A change of identity calls off the previous identity's undoable deletes: nothing is sent. */
+  private readonly cancelOnIdentityChange = effect(() => {
+    const owner = this.username() ?? null;
+    untracked(() => {
+      for (const [id, pending] of [...this.undoable]) {
+        if (pending.owner === owner) continue;
+        this.undoable.delete(id);
+        pending.cancel.next();
+        pending.cancel.complete();
+        pending.ref.dismiss();
+        this.settle(id);
+      }
+    });
+  });
+
   load(): void {
     const owner = this.username() ?? null;
     // Signed out: there is nobody to read for, and an unauthenticated read would only fail.
@@ -236,28 +281,40 @@ export class SavedSearchesNav {
    * sent when the Deleted message goes without Undo, and the row comes back if the server refuses.
    */
   remove(search: SavedSearchOption): void {
+    const owner = this.username() ?? null;
+    const stillOwner = () => (this.username() ?? null) === owner;
     this.pendingDeletes.update((ids) => new Set(ids).add(search.id));
     // The search page keeps what is on screen but no longer treats it as that saved search.
     if (this.shared.selectedSavedSearchId() === search.id) {
       this.shared.selectedSavedSearchId.set('');
       this.shared.selectedSavedSearchTitle.set('');
     }
-    this.snackBar
-      .open(
-        this.translate.instant('search.save-dialog.deleted', { name: search.title }),
-        this.translate.instant('search.save-dialog.undo'),
-        { duration: SAVED_SEARCH_UNDO_MS },
-      )
+    const ref = this.snackBar.open(
+      this.translate.instant('search.save-dialog.deleted', { name: search.title }),
+      this.translate.instant('search.save-dialog.undo'),
+      { duration: SAVED_SEARCH_UNDO_MS },
+    );
+    const cancel = new Subject<void>();
+    this.undoable.set(search.id, { owner, ref, cancel });
+    ref
       .afterDismissed()
       .pipe(
-        switchMap(({ dismissedByAction }) =>
-          dismissedByAction
+        // Signed out, or someone else signed in, while Undo was showing: the delete is called off.
+        takeUntil(cancel),
+        switchMap(({ dismissedByAction }) => {
+          if (this.undoable.get(search.id)?.cancel === cancel) this.undoable.delete(search.id);
+          // Checked again as it is sent, in case the identity changed before the effect above ran.
+          return dismissedByAction || !stillOwner()
             ? of(false)
-            : this.searchService.deleteSavedSearch(search.id).pipe(map(() => true)),
-        ),
+            : this.searchService.deleteSavedSearch(search.id).pipe(map(() => true));
+        }),
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (deleted) => {
+          this.settle(search.id);
+          // An answer that lands after the identity changed touches nothing of the next user's.
+          if (!stillOwner()) return;
           if (deleted) {
             // Gone from the list now, so it does not show again while the list is read anew.
             this.cache.update((cache) => ({
@@ -266,11 +323,10 @@ export class SavedSearchesNav {
             }));
             this.shared.markSavedSearchDirty();
           }
-          this.settle(search.id);
         },
         error: () => {
           this.settle(search.id);
-          this.failed('search.message.failed-to-delete-saved-search');
+          if (stillOwner()) this.failed('search.message.failed-to-delete-saved-search');
         },
       });
   }

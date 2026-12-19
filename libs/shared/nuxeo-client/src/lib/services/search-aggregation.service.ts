@@ -36,8 +36,9 @@ export class SearchAggregationService {
   } | null>(null);
 
   /**
-   * Whether the search page's filters differ from the open saved search's (NXSAT-887). The search
-   * page keeps it; the navigation marks the open saved search as current only while it is false.
+   * Whether the search filters differ from the open saved search's (NXSAT-887). The root-scoped
+   * search session keeps it, so it stays right after the search page is left; the navigation marks
+   * the open saved search as current only while it is false.
    */
   readonly selectedSavedSearchModified = signal(false);
 

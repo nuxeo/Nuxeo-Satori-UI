@@ -39,6 +39,8 @@ import {
   finalize,
   merge,
   scan,
+  forkJoin,
+  throwError,
 } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -531,16 +533,18 @@ export class SearchComponent {
   readonly favoriteIds = signal<Set<string>>(new Set());
   readonly selectedSavedSearchId = this.session.savedSearchId;
   readonly selectedSavedSearchTitle = this.session.savedSearchTitle;
-  /** Whether the filters differ from the open saved search's: Save is offered only then. */
+  /** Whether the filters differ from the open saved search's, or with none open, whether any is set. */
   readonly savedSearchDirty = this.session.dirty;
   readonly hasFilters = this.session.hasFilters;
   /**
    * Whether Save Search is offered (NXSAT-887, after the prototype): as soon as there is something to
-   * save — a keyword, a filter, or a quick filter — whether or not the search has run yet. It is the
-   * same rule as Reset's. AI mode has its own results and keeps the earlier rule.
+   * save — a keyword, a filter, or No containers — whether or not the search has run yet. Only what a
+   * saved search stores counts: Most Recent and Validated are the address's quick filters, which a
+   * saved search does not keep, so they alone would save a search that runs unrestricted. Reset, which
+   * clears them too, still counts them. AI mode has its own results and keeps the earlier rule.
    */
   readonly canSaveSearch = computed(() =>
-    this.aiSearchMode() ? this.resultsState().status !== 'failed' : this.canReset(),
+    this.aiSearchMode() ? this.resultsState().status !== 'failed' : this.hasFilters(),
   );
   readonly canReset = computed(
     () =>
@@ -1386,17 +1390,28 @@ export class SearchComponent {
 
   /**
    * Save Search (NXSAT-887, after the prototype's one button). With no saved search open it saves the
-   * search as a new one. With one open it asks to update it — name, description and filters — or to
-   * save the filters as a new search beside it.
+   * search as a new one. With one open that the user may change it asks to update it — name,
+   * description and filters — or to save the filters as a new search beside it; with one open that is
+   * read-only to them (a share), or whose permission cannot be read, it offers only to save a copy.
+   *
+   * The dialog and the update belong to the search open when Save Search was pressed: when another is
+   * opened while the names are being read, no dialog opens, and an Update for a search that is no
+   * longer open is refused rather than written over the one that is.
    */
   onSaveSearch(): void {
     const openId = this.selectedSavedSearchId().trim();
-    // Not `getSavedSearches`, which turns a failed read into `[]`: the dialog would then check the
-    // name against no names at all, and a duplicate would go through without a word.
-    this.searchService
-      .fetchSavedSearches(SEARCH_PAGE_PROVIDER)
+    const stillOpen = () => this.selectedSavedSearchId().trim() === openId;
+    forkJoin({
+      // Not `getSavedSearches`, which turns a failed read into `[]`: the dialog would then check the
+      // name against no names at all, and a duplicate would go through without a word.
+      existing: this.searchService.fetchSavedSearches(SEARCH_PAGE_PROVIDER),
+      // False, not an error, when the permission cannot be read: a copy can still be saved.
+      canUpdate: openId ? this.searchService.canEditSavedSearch(openId) : of(false),
+    })
       .pipe(
-        switchMap((existing) => {
+        // Another search was opened, or this one closed, while the names were read.
+        filter(() => stillOpen()),
+        switchMap(({ existing, canUpdate }) => {
           const summary = this.session.saveSummary();
           const open = openId ? existing.find((search) => search.id === openId) : undefined;
           const previousDescription = open?.description ?? '';
@@ -1404,7 +1419,7 @@ export class SearchComponent {
             keyword: summary.keyword,
             filterCount: summary.filterCount,
             existingNames: existing.map((search) => search.title),
-            ...(openId
+            ...(openId && canUpdate
               ? {
                   mode: 'update' as const,
                   currentName: open?.title ?? this.selectedSavedSearchTitle(),
@@ -1424,12 +1439,18 @@ export class SearchComponent {
           (closed): closed is { result: SaveSearchDialogResult; previousDescription: string } =>
             !!closed.result,
         ),
-        switchMap(({ result, previousDescription }) =>
-          (result.action === 'update'
-            ? this.session.update(result.name, result.description, previousDescription)
-            : this.session.saveAs(result.name, result.description)
-          ).pipe(map((saved) => ({ result, saved }))),
-        ),
+        switchMap(({ result, previousDescription }) => {
+          if (result.action !== 'update')
+            return this.session
+              .saveAs(result.name, result.description)
+              .pipe(map((saved) => ({ result, saved })));
+          // The update is for the search the dialog was opened on, not whichever is open now.
+          if (!stillOpen())
+            return throwError(() => new Error(`Saved search ${openId} is no longer open`));
+          return this.session
+            .update(result.name, result.description, previousDescription)
+            .pipe(map((saved) => ({ result, saved })));
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -1488,13 +1509,6 @@ export class SearchComponent {
         );
       });
     });
-
-    // The navigation marks the open saved search as current only while its filters are unchanged.
-    effect(() => {
-      const modified = !!this.selectedSavedSearchId().trim() && this.savedSearchDirty();
-      untracked(() => this.searchState.selectedSavedSearchModified.set(modified));
-    });
-    this.destroyRef.onDestroy(() => this.searchState.selectedSavedSearchModified.set(false));
 
     // A document changed by an action elsewhere — the full-screen viewer opened from this list,
     // most often: the search runs again, keeping the rows shown until it answers, so a new name or

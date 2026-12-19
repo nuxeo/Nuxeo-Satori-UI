@@ -62,9 +62,11 @@
                 [cdkConnectedOverlayPositions]="savedFlyoutPositions"
                 (overlayOutsideClick)="onSavedFlyoutOutsideClick($event)"
                 (overlayKeydown)="onSavedFlyoutKeydown($event)"
+                (attach)="onSavedFlyoutAttached()"
                 (detach)="savedFlyoutOpen.set(false)"
               >
                 <div
+                  #savedFlyout
                   class="nav-saved-flyout"
                   role="region"
                   [attr.aria-label]="'nav.item.saved-searches' | translate"

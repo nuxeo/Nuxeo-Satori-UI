@@ -243,6 +243,70 @@ describe('AppShellComponent — Saved searches group (NXSAT-887)', () => {
       flyout.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await settle();
       expect(document.querySelector('.nav-saved-flyout')).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('.nav-saved-rail'));
+    });
+
+    describe('from the keyboard', () => {
+      const press = (key: string, shiftKey = false): void => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }),
+        );
+      };
+      const rows = (): HTMLElement[] =>
+        Array.from(document.querySelectorAll<HTMLElement>('.nav-saved-flyout .nav-saved-open'));
+
+      async function openFlyout(): Promise<HTMLElement> {
+        const el = await setup(two, { collapsed: true });
+        const rail = el.querySelector('.nav-saved-rail') as HTMLButtonElement;
+        rail.focus();
+        rail.click();
+        await settle();
+        return rail;
+      }
+
+      it('moves focus to the first search as the list opens', async () => {
+        await openFlyout();
+        expect(document.activeElement).toBe(rows()[0]);
+      });
+
+      it('moves between the searches with Up, Down, Home and End', async () => {
+        await openFlyout();
+        press('ArrowDown');
+        expect(document.activeElement).toBe(rows()[1]);
+        press('ArrowDown');
+        expect(document.activeElement).toBe(rows()[0]);
+        press('ArrowUp');
+        expect(document.activeElement).toBe(rows()[1]);
+        press('Home');
+        expect(document.activeElement).toBe(rows()[0]);
+        press('End');
+        expect(document.activeElement).toBe(rows()[1]);
+      });
+
+      it('closes the list and returns to the rail button on Tab past the last control', async () => {
+        const rail = await openFlyout();
+        const stops = Array.from(
+          document.querySelectorAll<HTMLElement>('.nav-saved-flyout button'),
+        );
+        stops[stops.length - 2].focus();
+        press('Tab');
+        await settle();
+        // Not the last control yet: the browser moves focus, and the list stays open.
+        expect(document.querySelector('.nav-saved-flyout')).not.toBeNull();
+        stops[stops.length - 1].focus();
+        press('Tab');
+        await settle();
+        expect(document.querySelector('.nav-saved-flyout')).toBeNull();
+        expect(document.activeElement).toBe(rail);
+      });
+
+      it('closes the list and returns to the rail button on Shift+Tab before the first search', async () => {
+        const rail = await openFlyout();
+        press('Tab', true);
+        await settle();
+        expect(document.querySelector('.nav-saved-flyout')).toBeNull();
+        expect(document.activeElement).toBe(rail);
+      });
     });
   });
 });

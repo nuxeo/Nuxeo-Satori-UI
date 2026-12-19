@@ -267,13 +267,24 @@ export class SearchSession {
 
   /**
    * Whether the filters differ from the open saved search's — or, with none open, whether any is
-   * set. What Web UI calls dirty: it decides whether Save is offered.
+   * set. What Web UI calls dirty: the navigation stops marking a changed search as current.
    */
   readonly dirty = computed(() => {
     const saved = this.savedFilters();
     if (!this.savedSearchId().trim()) return this.hasFilters();
     // Still being read: nothing to compare against yet.
     return saved !== null && !nxsSameSearchFilters(saved, this.filters());
+  });
+
+  /**
+   * Tells the navigation whether the open saved search has been changed (NXSAT-887): it marks the
+   * search as current only while it has not. Kept here, beside {@link dirty}, rather than by the
+   * search page: this session outlives the page, and so do the open search and its changed filters,
+   * so leaving the page must not make a changed search look current again.
+   */
+  private readonly publishModified = effect(() => {
+    const modified = !!this.savedSearchId().trim() && this.dirty();
+    untracked(() => this.shared.selectedSavedSearchModified.set(modified));
   });
 
   /** A change of filters starts again from the first page: the old page may not exist any more. */

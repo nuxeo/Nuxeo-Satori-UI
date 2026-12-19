@@ -254,11 +254,16 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
 
   describe('Delete, with Undo', () => {
     let dismissed: Subject<{ dismissedByAction: boolean }>;
+    let dismiss: jasmine.Spy;
 
     function buildWithUndo(): void {
       build();
       dismissed = new Subject();
-      snackBar.open.and.returnValue({ afterDismissed: () => dismissed } as never);
+      dismiss = jasmine.createSpy('dismiss').and.callFake(() => {
+        dismissed.next({ dismissedByAction: false });
+        dismissed.complete();
+      });
+      snackBar.open.and.returnValue({ afterDismissed: () => dismissed, dismiss } as never);
     }
 
     it('takes the row away at once, detaches the open search, and deletes once Undo has gone', () => {
@@ -306,6 +311,51 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
       dismissed.complete();
       expect(nav.searches().map((s) => s.id)).toEqual(['a', 'b']);
       expect(snackBar.open).toHaveBeenCalledWith(
+        'search.message.failed-to-delete-saved-search',
+        undefined,
+        { duration: 5000 },
+      );
+    });
+
+    it('calls the delete off, sending nothing, when the user signs out and another signs in first', () => {
+      buildWithUndo();
+      nav.remove(mine);
+      user.set(null);
+      TestBed.tick();
+      user.set('bob');
+      TestBed.tick();
+      expect(dismiss).toHaveBeenCalled();
+      expect(searchService.deleteSavedSearch).not.toHaveBeenCalled();
+      expect(snackBar.open).not.toHaveBeenCalledWith(
+        'search.message.failed-to-delete-saved-search',
+        undefined,
+        { duration: 5000 },
+      );
+    });
+
+    it('sends nothing when Undo goes after the identity changed but before that was noticed', () => {
+      buildWithUndo();
+      nav.remove(mine);
+      user.set('bob');
+      dismissed.next({ dismissedByAction: false });
+      dismissed.complete();
+      expect(searchService.deleteSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it("touches nothing of the next user's when the delete answers after the identity changed", () => {
+      buildWithUndo();
+      const answer = new Subject<unknown>();
+      searchService.deleteSavedSearch.and.returnValue(answer as never);
+      nav.remove(mine);
+      dismissed.next({ dismissedByAction: false });
+      dismissed.complete();
+      expect(searchService.deleteSavedSearch).toHaveBeenCalledWith('a');
+      user.set('bob');
+      TestBed.tick();
+      const version = shared.savedSearchVersion();
+      answer.error(new Error('401'));
+      expect(shared.savedSearchVersion()).toBe(version);
+      expect(snackBar.open).not.toHaveBeenCalledWith(
         'search.message.failed-to-delete-saved-search',
         undefined,
         { duration: 5000 },
