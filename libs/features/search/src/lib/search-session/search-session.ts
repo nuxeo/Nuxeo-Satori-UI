@@ -433,8 +433,8 @@ export class SearchSession {
       );
   }
 
-  /** Saves the filters into the open saved search. */
-  save(): Observable<void> {
+  /** Saves the filters into the open saved search, under `title` (by default, its own). */
+  save(title: string = this.savedSearchTitle()): Observable<void> {
     const id = this.savedSearchId().trim();
     if (!id) return of(undefined);
     const filters = this.filters();
@@ -461,7 +461,7 @@ export class SearchSession {
       : undefined;
     return this.searchService
       .updateSavedSearch(id, {
-        title: this.savedSearchTitle(),
+        title,
         params,
         pageProviderName: SEARCH_PAGE_PROVIDER,
         ...(contentViewData !== undefined ? { contentViewData } : {}),
@@ -469,6 +469,7 @@ export class SearchSession {
       .pipe(
         map(() => {
           if (this.savedSearchId() !== id) return;
+          this.savedSearchTitle.set(title);
           this.savedFilters.set(filters);
           this.loadedParams = {
             ...this.loadedParams,
@@ -477,6 +478,30 @@ export class SearchSession {
           };
         }),
       );
+  }
+
+  /**
+   * Updates the open saved search (NXSAT-887's Update saved search): its filters, its name and, when
+   * it changed, its description. As with {@link saveAs}, the description is a second request, and the
+   * update stands when only that request fails: the result says so.
+   */
+  update(title: string, description: string, previousDescription = ''): Observable<SaveAsResult> {
+    const id = this.savedSearchId().trim();
+    if (!id) return of({ descriptionSaved: true });
+    const text = description.trim();
+    return this.save(title).pipe(
+      tap(() => this.shared.markSavedSearchDirty()),
+      switchMap((): Observable<SaveAsResult> => {
+        if (text === previousDescription.trim()) return of({ descriptionSaved: true });
+        return this.searchService.setSavedSearchDescription(id, text).pipe(
+          map(() => {
+            this.shared.markSavedSearchDirty();
+            return { descriptionSaved: true };
+          }),
+          catchError(() => of({ descriptionSaved: false })),
+        );
+      }),
+    );
   }
 
   /** Renames the open saved search; its stored filters are left as they are. */

@@ -28,7 +28,18 @@ export class SearchAggregationService {
    * A saved search the navigation asked the search page to open (NXSAT-887). The page takes it and
    * clears it, whether it was already open or is still being created by the navigation.
    */
-  readonly openSavedSearchRequest = signal<{ id: string; title: string } | null>(null);
+  readonly openSavedSearchRequest = signal<{
+    id: string;
+    title: string;
+    /** Open the search page's filters, focused, once the search is open (the Edit filters action). */
+    editFilters?: boolean;
+  } | null>(null);
+
+  /**
+   * Whether the search page's filters differ from the open saved search's (NXSAT-887). The search
+   * page keeps it; the navigation marks the open saved search as current only while it is false.
+   */
+  readonly selectedSavedSearchModified = signal(false);
 
   markSavedSearchDirty(): void {
     this.savedSearchVersion.update((v) => v + 1);

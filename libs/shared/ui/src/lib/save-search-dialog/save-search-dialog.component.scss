@@ -1,5 +1,8 @@
 :host {
   display: block;
+  // One width for all three dialogs, as the prototype's 480px: Rename, with one field and no
+  // summary, would otherwise come out narrower than Save and Update.
+  inline-size: min(480px, calc(100vw - 32px));
 }
 
 .nxs-save-search-dialog__summary {

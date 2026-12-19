@@ -53,7 +53,7 @@
         </div>
       </div>
       <div class="search-workspace__actions">
-        <button mat-button [disabled]="!canSaveSearch()" (click)="onSaveAs()">
+        <button mat-button [disabled]="!canSaveSearch()" (click)="onSaveSearch()">
           {{ 'search.workspace.save-search' | translate }}
         </button>
         <button
@@ -147,20 +147,6 @@
     }
   </div>
 
-  @if (selectedSavedSearchId()) {
-    <div class="results-top-actions">
-      <nxs-saved-search-actions
-        [savedSearchId]="selectedSavedSearchId()"
-        [dirty]="savedSearchDirty()"
-        [hasFilters]="hasFilters()"
-        (saveAs)="onSaveAs()"
-        (save)="onSave()"
-        (rename)="onRename()"
-        (share)="onShare()"
-        (remove)="onDelete()"
-      />
-    </div>
-  }
   <!--
     Before the user runs the search there is nothing to list: the prototype shows this in place of
     the toolbar, the results and the pager. SearchSession lists nothing in this state; it only

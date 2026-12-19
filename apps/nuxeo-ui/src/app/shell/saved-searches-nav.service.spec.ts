@@ -10,7 +10,11 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { Subject, of, throwError } from 'rxjs';
 
-import { SAVED_SEARCHES_BADGE_MAX, SavedSearchesNav } from './saved-searches-nav.service';
+import {
+  SAVED_SEARCHES_BADGE_MAX,
+  SAVED_SEARCH_UNDO_MS,
+  SavedSearchesNav,
+} from './saved-searches-nav.service';
 
 describe('SavedSearchesNav (NXSAT-887)', () => {
   let nav: SavedSearchesNav;
@@ -187,62 +191,125 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
     expect(shared.openSavedSearchRequest()).toEqual({ id: 'a', title: 'Mine' });
   });
 
-  it('renames, and follows the open search', () => {
+  it('asks the search page to open a search with its filters ready to edit', () => {
     build();
-    shared.selectedSavedSearchId.set('a');
-    closesWith('  Renamed ');
-    nav.rename(mine);
-    expect(searchService.renameSavedSearch).toHaveBeenCalledWith('a', 'Renamed');
-    expect(shared.selectedSavedSearchTitle()).toBe('Renamed');
+    nav.editFilters(mine);
+    expect(shared.openSavedSearchRequest()).toEqual({ id: 'a', title: 'Mine', editFilters: true });
   });
 
-  it('does nothing when the rename is dismissed, blank or unchanged', () => {
+  it('marks the open saved search as current only while it is unchanged', () => {
     build();
-    for (const answer of [undefined, '   ', 'Mine']) {
-      closesWith(answer);
+    shared.selectedSavedSearchId.set('a');
+    expect(nav.currentId()).toBe('a');
+    shared.selectedSavedSearchModified.set(true);
+    expect(nav.currentId()).toBe('');
+  });
+
+  describe('Rename', () => {
+    it('asks for the name only, checked against the other names', () => {
+      build();
+      closesWith(undefined);
       nav.rename(mine);
+      const config = dialog.open.calls.mostRecent().args[1] as { data: unknown };
+      expect(config.data).toEqual({
+        mode: 'rename',
+        existingNames: ['Mine', 'Other'],
+        currentName: 'Mine',
+      });
+    });
+
+    it('renames, follows the open search and confirms', () => {
+      build();
+      shared.selectedSavedSearchId.set('a');
+      closesWith({ action: 'rename', name: 'Renamed', description: '' });
+      nav.rename(mine);
+      expect(searchService.renameSavedSearch).toHaveBeenCalledWith('a', 'Renamed');
+      expect(shared.selectedSavedSearchTitle()).toBe('Renamed');
+      expect(snackBar.open).toHaveBeenCalledWith('search.save-dialog.renamed', undefined, {
+        duration: SAVED_SEARCH_UNDO_MS,
+      });
+    });
+
+    it('sends nothing when the rename is dismissed or the name is unchanged', () => {
+      build();
+      closesWith(undefined);
+      nav.rename(mine);
+      closesWith({ action: 'rename', name: 'Mine', description: '' });
+      nav.rename(mine);
+      expect(searchService.renameSavedSearch).not.toHaveBeenCalled();
+    });
+
+    it('says so when the rename fails', () => {
+      build();
+      closesWith({ action: 'rename', name: 'New', description: '' });
+      searchService.renameSavedSearch.and.returnValue(throwError(() => new Error('403')));
+      nav.rename(mine);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'assets.message.failed-to-update-search',
+        undefined,
+        { duration: 5000 },
+      );
+    });
+  });
+
+  describe('Delete, with Undo', () => {
+    let dismissed: Subject<{ dismissedByAction: boolean }>;
+
+    function buildWithUndo(): void {
+      build();
+      dismissed = new Subject();
+      snackBar.open.and.returnValue({ afterDismissed: () => dismissed } as never);
     }
-    expect(searchService.renameSavedSearch).not.toHaveBeenCalled();
-  });
 
-  it('says so when the rename fails', () => {
-    build();
-    closesWith('New');
-    searchService.renameSavedSearch.and.returnValue(throwError(() => new Error('403')));
-    nav.rename(mine);
-    expect(snackBar.open).toHaveBeenCalled();
-  });
+    it('takes the row away at once, detaches the open search, and deletes once Undo has gone', () => {
+      buildWithUndo();
+      shared.selectedSavedSearchId.set('a');
+      shared.selectedSavedSearchTitle.set('Mine');
+      nav.remove(mine);
+      expect(nav.searches().map((s) => s.id)).toEqual(['b']);
+      expect(nav.count()).toBe(1);
+      expect(shared.selectedSavedSearchId()).toBe('');
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'search.save-dialog.deleted',
+        'search.save-dialog.undo',
+        { duration: SAVED_SEARCH_UNDO_MS },
+      );
+      expect(searchService.deleteSavedSearch).not.toHaveBeenCalled();
 
-  it('deletes after confirmation and detaches the open search', () => {
-    build();
-    shared.selectedSavedSearchId.set('a');
-    shared.selectedSavedSearchTitle.set('Mine');
-    closesWith(true);
-    nav.remove(mine);
-    expect(searchService.deleteSavedSearch).toHaveBeenCalledWith('a');
-    expect(shared.selectedSavedSearchId()).toBe('');
-  });
+      dismissed.next({ dismissedByAction: false });
+      dismissed.complete();
+      expect(searchService.deleteSavedSearch).toHaveBeenCalledWith('a');
+      expect(nav.searches().map((s) => s.id)).toEqual(['b']);
+    });
 
-  it('leaves another open search alone when one is deleted', () => {
-    build();
-    shared.selectedSavedSearchId.set('b');
-    closesWith(true);
-    nav.remove(mine);
-    expect(shared.selectedSavedSearchId()).toBe('b');
-  });
+    it('brings the row back, and deletes nothing, on Undo', () => {
+      buildWithUndo();
+      nav.remove(mine);
+      dismissed.next({ dismissedByAction: true });
+      dismissed.complete();
+      expect(searchService.deleteSavedSearch).not.toHaveBeenCalled();
+      expect(nav.searches().map((s) => s.id)).toEqual(['a', 'b']);
+    });
 
-  it('does not delete when the confirmation is declined', () => {
-    build();
-    closesWith(false);
-    nav.remove(mine);
-    expect(searchService.deleteSavedSearch).not.toHaveBeenCalled();
-  });
+    it('leaves another open search alone', () => {
+      buildWithUndo();
+      shared.selectedSavedSearchId.set('b');
+      nav.remove(mine);
+      expect(shared.selectedSavedSearchId()).toBe('b');
+    });
 
-  it('says so when the delete fails', () => {
-    build();
-    closesWith(true);
-    searchService.deleteSavedSearch.and.returnValue(throwError(() => new Error('403')));
-    nav.remove(mine);
-    expect(snackBar.open).toHaveBeenCalled();
+    it('brings the row back and says so when the server refuses the delete', () => {
+      buildWithUndo();
+      searchService.deleteSavedSearch.and.returnValue(throwError(() => new Error('403')));
+      nav.remove(mine);
+      dismissed.next({ dismissedByAction: false });
+      dismissed.complete();
+      expect(nav.searches().map((s) => s.id)).toEqual(['a', 'b']);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'search.message.failed-to-delete-saved-search',
+        undefined,
+        { duration: 5000 },
+      );
+    });
   });
 });

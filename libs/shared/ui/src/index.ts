@@ -49,6 +49,15 @@ export {
 export { ExportService, type ExportRequest } from './lib/export-dialog/export.service';
 export { DocumentActionsService } from './lib/document-actions/document-actions.service';
 export {
+  SAVED_SEARCH_DESCRIPTION_MAX,
+  SAVED_SEARCH_NAME_MAX,
+  SaveSearchDialogComponent,
+  type SaveSearchDialogData,
+  type SaveSearchDialogMode,
+  type SaveSearchDialogProblem,
+  type SaveSearchDialogResult,
+} from './lib/save-search-dialog/save-search-dialog.component';
+export {
   SavedSearchDialogComponent,
   SAVED_SEARCH_DIALOG_OPTIONS,
   type SavedSearchDialogData,

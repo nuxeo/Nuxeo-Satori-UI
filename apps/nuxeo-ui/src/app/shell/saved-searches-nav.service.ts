@@ -10,25 +10,29 @@ import {
   type SavedSearchOption,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
-  ConfirmDialogComponent,
-  SavedSearchDialogComponent,
-  type ConfirmDialogData,
+  SaveSearchDialogComponent,
+  type SaveSearchDialogData,
+  type SaveSearchDialogResult,
 } from '@nuxeo/satori-platform/ui';
 import { Subject, catchError, filter, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 
 /** The most the collapsed rail's badge shows before it says "99+". */
 export const SAVED_SEARCHES_BADGE_MAX = 99;
 
+/** How long the Deleted message, and with it Undo, stays: the delete is sent when it goes. */
+export const SAVED_SEARCH_UNDO_MS = 8000;
+
 /** How many permission reads run at once, so a long list does not open a request per search. */
 const PERMISSION_READS_AT_ONCE = 4;
 
 /**
- * What the navigation's "Saved searches (N)" group shows and does (NXSAT-887).
+ * What the navigation's "Saved searches (N)" group shows and does (NXSAT-887, after the prototype).
  *
- * The list is the user's saved searches for the search page's page provider, read again whenever
- * one is created, renamed or deleted anywhere in the app. Rename and delete are sent from here with
- * the dialogs the search page uses, and are announced through the shared service so an open search
- * page follows.
+ * The list is the user's saved searches, read again whenever one is created, renamed or deleted
+ * anywhere in the app. Open and Edit filters are handed to the search page through the shared
+ * service; Rename and Delete are sent from here and announced the same way, so an open search page
+ * follows. Delete is undoable: the row goes at once and the request is sent only once the Deleted
+ * message has gone without Undo being pressed.
  */
 @Injectable({ providedIn: 'root' })
 export class SavedSearchesNav {
@@ -47,6 +51,9 @@ export class SavedSearchesNav {
     list: readonly SavedSearchOption[];
   }>({ owner: null, list: [] });
 
+  /** Searches deleted but still undoable: hidden now, deleted on the server once Undo has gone. */
+  private readonly pendingDeletes = signal<ReadonlySet<string>>(new Set());
+
   /**
    * The signed-in user's saved searches. Derived from the identity, so it is empty the moment the
    * user changes: this service is root-scoped and outlives a sign-out, and the previous user's
@@ -54,7 +61,9 @@ export class SavedSearchesNav {
    */
   readonly searches = computed<readonly SavedSearchOption[]>(() => {
     const { owner, list } = this.cache();
-    return owner === (this.username() ?? null) ? list : [];
+    if (owner !== (this.username() ?? null)) return [];
+    const pending = this.pendingDeletes();
+    return pending.size ? list.filter((search) => !pending.has(search.id)) : list;
   });
   /**
    * The searches the user may rename or delete, and who that was worked out for. The list endpoint
@@ -74,11 +83,20 @@ export class SavedSearchesNav {
 
   /** True when the last read failed. The list is then what it was before, not an empty one. */
   readonly loadFailed = signal(false);
+  /** Whether the group's list is open; it starts open, as in the prototype. */
   readonly expanded = signal(true);
   readonly count = computed(() => this.searches().length);
   /** The collapsed rail's badge: the count, capped. */
   readonly badge = computed(() =>
     this.count() > SAVED_SEARCHES_BADGE_MAX ? `${SAVED_SEARCHES_BADGE_MAX}+` : `${this.count()}`,
+  );
+
+  /**
+   * The saved search the search page is showing, unchanged — the one the navigation marks as
+   * current. Changing its filters, or opening another search, takes the mark away.
+   */
+  readonly currentId = computed(() =>
+    this.shared.selectedSavedSearchModified() ? '' : this.shared.selectedSavedSearchId(),
   );
 
   /** One read at a time: a newer read cancels an older one, so a slow GET cannot overwrite a newer list. */
@@ -158,26 +176,41 @@ export class SavedSearchesNav {
     this.expanded.update((open) => !open);
   }
 
-  /** Asks the search page to open this search; the page takes the request when it is there. */
+  /** Asks the search page to open this search, and run it; the page takes the request when it is there. */
   open(search: SavedSearchOption): void {
     this.shared.openSavedSearchRequest.set({ id: search.id, title: search.title });
   }
 
+  /** As {@link open}, with the search page's filters open and focused, ready to change. */
+  editFilters(search: SavedSearchOption): void {
+    this.shared.openSavedSearchRequest.set({
+      id: search.id,
+      title: search.title,
+      editFilters: true,
+    });
+  }
+
+  /** Rename saved search: the name only, checked against the other searches' names. */
   rename(search: SavedSearchOption): void {
     this.dialog
-      .open(SavedSearchDialogComponent, {
-        data: {
-          title: this.translate.instant('ui.edit-saved-search'),
-          placeholder: this.translate.instant('saved-search.dialog.name-placeholder'),
-          initialValue: search.title,
+      .open<SaveSearchDialogComponent, SaveSearchDialogData, SaveSearchDialogResult>(
+        SaveSearchDialogComponent,
+        {
+          data: {
+            mode: 'rename',
+            existingNames: this.searches().map((s) => s.title),
+            currentName: search.title,
+          },
         },
-      })
+      )
       .afterClosed()
       .pipe(
-        map((name: unknown) => (typeof name === 'string' ? name.trim() : '')),
-        filter((name) => name.length > 0 && name !== search.title),
+        map((result) => result?.name ?? ''),
+        filter((name) => name.length > 0),
         switchMap((name) =>
-          this.searchService.renameSavedSearch(search.id, name).pipe(map(() => name)),
+          name === search.title
+            ? of(name)
+            : this.searchService.renameSavedSearch(search.id, name).pipe(map(() => name)),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -186,48 +219,71 @@ export class SavedSearchesNav {
           if (this.shared.selectedSavedSearchId() === search.id)
             this.shared.selectedSavedSearchTitle.set(name);
           this.shared.markSavedSearchDirty();
-        },
-        error: () =>
           this.snackBar.open(
-            this.translate.instant('assets.message.failed-to-update-search'),
+            this.translate.instant('search.save-dialog.renamed', { name }),
             undefined,
-            { duration: 5000 },
-          ),
+            {
+              duration: SAVED_SEARCH_UNDO_MS,
+            },
+          );
+        },
+        error: () => this.failed('assets.message.failed-to-update-search'),
       });
   }
 
+  /**
+   * Delete, with Undo instead of a confirmation (the prototype's). The row goes at once; the delete is
+   * sent when the Deleted message goes without Undo, and the row comes back if the server refuses.
+   */
   remove(search: SavedSearchOption): void {
-    this.dialog
-      .open(ConfirmDialogComponent, {
-        data: {
-          title: this.translate.instant('confirm.delete-saved-search'),
-          message: this.translate.instant('confirm.delete-saved-search-named', {
-            name: search.title,
-          }),
-          confirmLabel: this.translate.instant('confirm.delete'),
-        } as ConfirmDialogData,
-      })
-      .afterClosed()
+    this.pendingDeletes.update((ids) => new Set(ids).add(search.id));
+    // The search page keeps what is on screen but no longer treats it as that saved search.
+    if (this.shared.selectedSavedSearchId() === search.id) {
+      this.shared.selectedSavedSearchId.set('');
+      this.shared.selectedSavedSearchTitle.set('');
+    }
+    this.snackBar
+      .open(
+        this.translate.instant('search.save-dialog.deleted', { name: search.title }),
+        this.translate.instant('search.save-dialog.undo'),
+        { duration: SAVED_SEARCH_UNDO_MS },
+      )
+      .afterDismissed()
       .pipe(
-        filter(Boolean),
-        switchMap(() => this.searchService.deleteSavedSearch(search.id)),
-        takeUntilDestroyed(this.destroyRef),
+        switchMap(({ dismissedByAction }) =>
+          dismissedByAction
+            ? of(false)
+            : this.searchService.deleteSavedSearch(search.id).pipe(map(() => true)),
+        ),
       )
       .subscribe({
-        next: () => {
-          // The search page keeps what is on screen but no longer treats it as that saved search.
-          if (this.shared.selectedSavedSearchId() === search.id) {
-            this.shared.selectedSavedSearchId.set('');
-            this.shared.selectedSavedSearchTitle.set('');
+        next: (deleted) => {
+          if (deleted) {
+            // Gone from the list now, so it does not show again while the list is read anew.
+            this.cache.update((cache) => ({
+              ...cache,
+              list: cache.list.filter((s) => s.id !== search.id),
+            }));
+            this.shared.markSavedSearchDirty();
           }
-          this.shared.markSavedSearchDirty();
+          this.settle(search.id);
         },
-        error: () =>
-          this.snackBar.open(
-            this.translate.instant('search.message.failed-to-delete-saved-search'),
-            undefined,
-            { duration: 5000 },
-          ),
+        error: () => {
+          this.settle(search.id);
+          this.failed('search.message.failed-to-delete-saved-search');
+        },
       });
+  }
+
+  private settle(id: string): void {
+    this.pendingDeletes.update((ids) => {
+      const next = new Set(ids);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  private failed(key: string): void {
+    this.snackBar.open(this.translate.instant(key), undefined, { duration: 5000 });
   }
 }

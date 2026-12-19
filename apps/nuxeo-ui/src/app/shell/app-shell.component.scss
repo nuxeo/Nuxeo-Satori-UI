@@ -1052,3 +1052,207 @@ $ai-radius: 14px;
     display: none;
   }
 }
+
+// Saved searches group (NXSAT-887, after the prototype). Drawn by the shell inside Satori's menu,
+// so it takes the rail's own tokens: the same text colour, hover, focus ring and current colour as a
+// Satori item. The rail's list opens in an overlay outside `sat-platform-nav`, where those tokens are
+// not inherited, hence the Material fallbacks.
+$nav-on-background: var(--sat-platform-nav-on-background, var(--mat-sys-on-primary));
+$nav-background: var(--sat-platform-nav-background, var(--mat-sys-primary));
+$nav-hover: var(
+  --sat-platform-nav-on-primary-opacity-08,
+  color-mix(in srgb, var(--mat-sys-on-primary) 8%, transparent)
+);
+$nav-current: var(--sat-platform-nav-primary-loud, var(--sat-sys-primary-loud));
+$nav-focus: var(--sat-platform-nav-outline, var(--mat-sys-on-primary));
+
+.nav-saved {
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-saved-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  block-size: 40px;
+  padding-block: 0;
+  padding-inline: 16px 12px;
+  border: 0;
+  border-radius: var(--sat-platform-nav-corner-medium, 12px);
+  background: none;
+  color: $nav-on-background;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+
+  &:hover {
+    background-color: $nav-hover;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $nav-focus;
+    outline-offset: -2px;
+  }
+}
+
+.nav-saved-chevron {
+  transition: transform 0.15s;
+
+  &--collapsed {
+    transform: rotate(-90deg);
+  }
+}
+
+.nav-saved-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: 232px;
+  overflow-y: auto;
+
+  // In the rail's list the panel scrolls, not the list: one scrollbar.
+  &--flyout {
+    max-block-size: none;
+    overflow: visible;
+  }
+}
+
+.nav-saved-item {
+  position: relative;
+
+  // The "…" button shows on hover or focus, and stays while its menu is open; on a touch screen,
+  // with no hover, it is always there.
+  .nav-saved-more {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 4px;
+    transform: translateY(-50%);
+    color: $nav-on-background;
+    opacity: 0;
+  }
+
+  &:hover .nav-saved-more,
+  .nav-saved-more:focus-visible,
+  .nav-saved-more[aria-expanded='true'] {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .nav-saved-more {
+      opacity: 1;
+    }
+  }
+}
+
+.nav-saved-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-block: 4px;
+  padding-inline: 10px 44px;
+  border: 0;
+  border-radius: var(--sat-platform-nav-corner-medium, 12px);
+  background: none;
+  color: $nav-on-background;
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background-color: $nav-hover;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $nav-focus;
+    outline-offset: -2px;
+  }
+
+  &--current {
+    background-color: $nav-current;
+    font-weight: 500;
+  }
+}
+
+.nav-saved-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The collapsed rail: one search icon, with the count on a Satori large badge.
+.nav-saved-rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: var(--sat-platform-nav-height-high, 48px);
+  border: 0;
+  border-radius: var(--sat-platform-nav-corner-medium, 12px);
+  background: none;
+  color: $nav-on-background;
+  cursor: pointer;
+
+  &:hover {
+    background-color: $nav-hover;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $nav-focus;
+    outline-offset: -2px;
+  }
+
+  &--current {
+    background-color: $nav-current;
+  }
+}
+
+.nav-saved-badge {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: calc(50% + 2px);
+  min-inline-size: 16px;
+  block-size: 16px;
+  padding-inline: 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--mat-sys-error);
+  color: var(--mat-sys-on-error);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+}
+
+// The rail's list, beside the rail, in the rail's colours. Satori draws the rail with
+// `color-scheme: light`, and its tokens are `light-dark()` pairs: the list, in an overlay outside the
+// rail, takes the same scheme so it resolves them to the rail's colours, not the page's.
+.nav-saved-flyout {
+  color-scheme: light;
+  min-inline-size: 240px;
+  max-inline-size: 320px;
+  max-block-size: min(360px, calc(100vh - 16px));
+  overflow-y: auto;
+  padding-block: 8px;
+  padding-inline: 4px;
+  box-sizing: border-box;
+  border-radius: var(--sat-platform-nav-corner-medium, 12px);
+  background: $nav-background;
+  color: $nav-on-background;
+  box-shadow: var(--mat-sys-level2);
+}
+
+.nav-saved-flyout-title {
+  margin: 0;
+  padding-block: 4px 8px;
+  padding-inline: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
+}

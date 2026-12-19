@@ -167,26 +167,6 @@ describe('AppShellComponent — the side nav drawer follows the route (NXSAT-811
     expect(component.drawerOpen()).toBe(true);
   });
 
-  // NXSAT-887: choosing a saved search lands on /search, and picking another changes the query
-  // on /search. Neither may close the list the user is choosing from.
-  it('keeps the Saved searches drawer open when a choice lands on the search page', () => {
-    open('/saved-searches');
-    navigatedTo('/search?savedSearch=ss-1');
-    expect(component.activeDrawerItem()?.path).toBe('/saved-searches');
-    expect(component.drawerOpen()).toBe(true);
-
-    navigatedTo('/search?savedSearch=ss-2');
-    expect(component.activeDrawerItem()?.path).toBe('/saved-searches');
-    expect(component.drawerOpen()).toBe(true);
-  });
-
-  it('still clears another drawer when the search page opens', () => {
-    open('/favorites');
-    navigatedTo('/search');
-    expect(component.activeDrawerItem()).toBeNull();
-    expect(component.drawerOpen()).toBe(false);
-  });
-
   it('still switches drawers when the user picks another item in the rail', () => {
     open('/favorites');
     component.onNavClick(navItem('/browse'), new Event('click'));

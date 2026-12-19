@@ -181,11 +181,12 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     labelKey: 'nav.item.saved-searches',
     label: 'Saved searches',
     path: '/saved-searches',
-    icon: 'save',
+    icon: 'search',
     order: 105,
-    // The drawer lists the user's saved searches; choosing one opens it in the search page
-    // (NXSAT-887). The path is the drawer's own: it is not a route.
-    hasDrawer: true,
+    // Not a link: the shell draws this entry as the "Saved searches (N)" group — the user's saved
+    // searches, each opening in the search page — or, on the collapsed rail, as one search icon with
+    // the count (NXSAT-887). It is hidden while there are none. The path is not a route.
+    hasDrawer: false,
     rule: { type: 'core.not', parameters: ['app.rules.isExternalUser'] },
   },
   {

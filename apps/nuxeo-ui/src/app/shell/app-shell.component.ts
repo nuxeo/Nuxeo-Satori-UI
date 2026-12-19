@@ -23,6 +23,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatMenuModule } from '@angular/material/menu';
+import { OverlayModule, type ConnectedPosition } from '@angular/cdk/overlay';
 import { SatAppHeaderModule } from '@hylandsoftware/satori-ui/app-header';
 import { SatAvatarModule } from '@hylandsoftware/satori-ui/avatar';
 import { SatLogoModule } from '@hylandsoftware/satori-ui/logo';
@@ -39,6 +41,7 @@ import {
   parseBrowseNuxeoPathFromRouterUrl,
   toBrowseRouterUrl,
   docTypeIcon,
+  type SavedSearchOption,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   NXS_PROFILE_FLYOUT_ID,
@@ -71,6 +74,7 @@ import { AppThemeService } from '../theme/app-theme.service';
 import { drawerToOpenForRoute } from './drawer-route-match';
 import { NavDrawerComponent } from './nav-drawer/nav-drawer.component';
 import { PresetBadgeComponent } from './preset-badge/preset-badge.component';
+import { SavedSearchesNav } from './saved-searches-nav.service';
 import { profileDisplayName, profileInitials } from './profile-identity';
 import { profileTimeZoneLabel } from './profile-time-zone';
 import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
@@ -90,6 +94,8 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
     MatSnackBarModule,
     MatSidenavModule,
     MatTooltipModule,
+    MatMenuModule,
+    OverlayModule,
     NavDrawerComponent,
     ExtensionOutletComponent,
     PresetBadgeComponent,
@@ -130,6 +136,16 @@ export class AppShellComponent implements OnDestroy {
   protected readonly pageHeader = inject(PageHeaderService);
   private readonly platformNavState = inject(SatPlatformNavState);
   readonly platformNavCollapsed = this.platformNavState.collapsed;
+
+  /** The registered nav entry the shell draws as the Saved searches group (NXSAT-887). */
+  protected readonly savedSearchesNavId = 'app.navbar.savedSearches';
+  protected readonly savedNav = inject(SavedSearchesNav);
+  /** Whether the collapsed rail's list of saved searches is open beside the rail. */
+  protected readonly savedFlyoutOpen = signal(false);
+  protected readonly savedFlyoutPositions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'top', overlayX: 'start', overlayY: 'top', offsetX: 8 },
+    { originX: 'end', originY: 'bottom', overlayX: 'start', overlayY: 'bottom', offsetX: 8 },
+  ];
   private readonly auth = inject(AuthService);
   private readonly sessionTimeout = inject(SessionTimeoutService);
   private readonly snackBar = inject(MatSnackBar);
@@ -487,10 +503,64 @@ export class AppShellComponent implements OnDestroy {
     return url === path || url.startsWith(path + '/');
   }
 
+  /** Opens a saved search from the navigation: the search page takes it and runs it. */
+  protected openSavedSearch(search: SavedSearchOption): void {
+    this.savedFlyoutOpen.set(false);
+    this.savedNav.open(search);
+    this.onSavedSearchChosen();
+  }
+
   /**
-   * A saved search was chosen in the Saved searches drawer. The search page takes the request; the
-   * drawer stays open so another can be chosen, and the page opens only when it is not showing.
+   * Edit filters: as Open, with the search page's filters open and focused. It starts once the
+   * menu has closed: closing gives focus back to the "…" button, which would otherwise take it from
+   * the filters.
    */
+  protected editSavedSearchFilters(search: SavedSearchOption): void {
+    this.afterSavedSearchMenu = () => {
+      this.savedFlyoutOpen.set(false);
+      this.savedNav.editFilters(search);
+      this.onSavedSearchChosen();
+    };
+  }
+
+  private afterSavedSearchMenu: (() => void) | null = null;
+
+  protected onSavedSearchMenuClosed(): void {
+    const next = this.afterSavedSearchMenu;
+    this.afterSavedSearchMenu = null;
+    next?.();
+  }
+
+  protected renameSavedSearch(search: SavedSearchOption): void {
+    this.savedNav.rename(search);
+  }
+
+  protected removeSavedSearch(search: SavedSearchOption): void {
+    this.savedNav.remove(search);
+  }
+
+  protected toggleSavedFlyout(): void {
+    this.savedFlyoutOpen.update((open) => !open);
+  }
+
+  /**
+   * A click outside the rail's list closes it — but not one in the actions menu a row opened, which
+   * is an overlay of its own beside the list, nor the rail button, which toggles it itself.
+   */
+  protected onSavedFlyoutOutsideClick(event: MouseEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('.mat-mdc-menu-panel, .nav-saved-rail')) return;
+    this.savedFlyoutOpen.set(false);
+  }
+
+  protected onSavedFlyoutKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    this.savedFlyoutOpen.set(false);
+    this.platformNavigation?.nativeElement.querySelector<HTMLElement>('.nav-saved-rail')?.focus();
+  }
+
+  /** After choosing a saved search: the search page opens, unless it is already showing. */
   onSavedSearchChosen(): void {
     this.clearGlobalSearch();
     if (!this.searchExpanded()) {
@@ -578,9 +648,6 @@ export class AppShellComponent implements OnDestroy {
       return;
     }
     if (currentPath === '/search') {
-      // Saved searches is a list to choose from, and choosing one lands here (or changes this
-      // page's query). The drawer stays so the next one can be chosen (NXSAT-887).
-      if (this.activeDrawerItem()?.id === 'app.navbar.savedSearches' && this.drawerOpen()) return;
       this.activeDrawerItem.set(null);
       this.drawerOpen.set(false);
       return;
