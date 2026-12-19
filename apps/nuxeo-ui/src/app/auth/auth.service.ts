@@ -33,6 +33,7 @@ import {
   NUXEO_SAML_LOGIN_ENDPOINTS,
   NUXEO_SSO_POST_LOGIN_PATH,
   NUXEO_SSO_RETURN_QUERY_PARAM,
+  SearchAggregationService,
   SelectionService,
   isPowerUserFromGroups,
   readGroupsFromMe,
@@ -835,6 +836,8 @@ export class AuthService {
     this.injector.get(SelectionService).resetUiState();
     this.injector.get(BrowseContextService).resetContext();
     this.injector.get(ClipboardTargetService).clear();
+    // The open saved search and its criteria are the user's, and the search state is root-scoped.
+    this.injector.get(SearchAggregationService).clearUserState();
     // The launcher is the app's, not the shell's, so it outlives the sign-out: without this the next
     // user to sign in would see the last one's file, its title and its properties, in the viewer.
     // Optional, as a configuration without the viewer provides none.

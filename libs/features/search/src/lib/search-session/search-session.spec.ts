@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 
 import { NXS_EMPTY_SEARCH_FILTERS } from '@nuxeo/satori-platform/components';
 import {
+  CURRENT_USERNAME,
   PageSizeService,
   SearchAggregationService,
   SearchService,
@@ -57,8 +58,11 @@ describe('SearchSession', () => {
     markSavedSearchDirty: vi.fn(),
   };
 
+  const user = signal<string | null>('alice');
+
   beforeEach(() => {
     vi.clearAllMocks();
+    user.set('alice');
     search.mockReturnValue(of({ items: [], aggregations: {}, totalSize: -1, hasNextPage: false }));
     shared.drawerFilters.set({});
     shared.items.set([]);
@@ -70,6 +74,7 @@ describe('SearchSession', () => {
         provideZonelessChangeDetection(),
         { provide: SearchService, useValue: searchService },
         { provide: SearchAggregationService, useValue: shared },
+        { provide: CURRENT_USERNAME, useValue: () => user() },
       ],
     });
     session = TestBed.inject(SearchSession);
@@ -653,6 +658,76 @@ describe('SearchSession', () => {
         read.complete();
         expect(session.savedSearchLoading()).toBe(false);
         expect(session.filters().fulltext).toBe('previous');
+      });
+    });
+
+    it('lets only the latest of overlapping opens of one search apply, fail, or end the loading', () => {
+      const first = new Subject<Record<string, string>>();
+      const latest = new Subject<Record<string, string>>();
+      searchService.getSavedSearchById
+        .mockReturnValueOnce(first.asObservable())
+        .mockReturnValueOnce(of({ ecm_fulltext: 'second' }))
+        .mockReturnValueOnce(latest.asObservable());
+      session.openSavedSearch('ss-1', 'First').subscribe({ error: () => undefined });
+      session.openSavedSearch('ss-2', 'Second').subscribe();
+      session.openSavedSearch('ss-1', 'First').subscribe();
+
+      first.next({ ecm_fulltext: 'stale' });
+      first.complete();
+      expect(session.savedSearchLoading()).toBe(true);
+      expect(session.filters().fulltext).toBe('second');
+
+      latest.next({ ecm_fulltext: 'first' });
+      latest.complete();
+      expect(session.savedSearchLoading()).toBe(false);
+      expect(session.filters().fulltext).toBe('first');
+    });
+
+    it('does not let an older open’s failure close the latest open of the same search', () => {
+      const first = new Subject<Record<string, string>>();
+      const latest = new Subject<Record<string, string>>();
+      searchService.getSavedSearchById
+        .mockReturnValueOnce(first.asObservable())
+        .mockReturnValueOnce(latest.asObservable());
+      session.openSavedSearch('ss-1', 'First').subscribe({ error: () => undefined });
+      session.openSavedSearch('ss-1', 'First').subscribe();
+
+      first.error(new Error('500'));
+      expect(session.savedSearchId()).toBe('ss-1');
+      expect(session.savedSearchLoading()).toBe(true);
+    });
+
+    describe('across a change of user', () => {
+      it('forgets the previous user’s search, and drops the answer to their open', () => {
+        const read = new Subject<Record<string, string>>();
+        searchService.getSavedSearchById.mockReturnValueOnce(read.asObservable());
+        shared.drawerFilters.set({ ecm_fulltext: 'alice criteria' });
+        TestBed.tick();
+        session.openSavedSearch('ss-1', 'Alice').subscribe();
+
+        user.set(null);
+        TestBed.tick();
+        user.set('bob');
+        TestBed.tick();
+        expect(session.savedSearchId()).toBe('');
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.hasFilters()).toBe(false);
+
+        read.next({ ecm_fulltext: 'alice saved' });
+        read.complete();
+        expect(session.savedSearchId()).toBe('');
+        expect(session.hasFilters()).toBe(false);
+      });
+
+      it('drops the answer even before the change of user has been noticed', () => {
+        const read = new Subject<Record<string, string>>();
+        searchService.getSavedSearchById.mockReturnValueOnce(read.asObservable());
+        TestBed.tick();
+        session.openSavedSearch('ss-1', 'Alice').subscribe();
+        user.set('bob');
+        read.next({ ecm_fulltext: 'alice saved' });
+        read.complete();
+        expect(session.filters().fulltext).toBe('');
       });
     });
 

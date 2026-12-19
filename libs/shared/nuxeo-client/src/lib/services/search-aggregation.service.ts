@@ -42,6 +42,22 @@ export class SearchAggregationService {
    */
   readonly selectedSavedSearchModified = signal(false);
 
+  /**
+   * Forgets the signed-out user's search (NXSAT-887): the open saved search, its filters, results and
+   * any request not yet taken. This service is root-scoped and outlives a sign-out, so without this
+   * the next user would start on the previous one's saved search and criteria.
+   */
+  clearUserState(): void {
+    this.keywordRequest.set(null);
+    this.openSavedSearchRequest.set(null);
+    this.selectedSavedSearchId.set('');
+    this.selectedSavedSearchTitle.set('');
+    this.selectedSavedSearchModified.set(false);
+    this.drawerFilters.set({});
+    this.items.set([]);
+    this.aggregations.set({});
+  }
+
   markSavedSearchDirty(): void {
     this.savedSearchVersion.update((v) => v + 1);
   }

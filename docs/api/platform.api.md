@@ -6030,6 +6030,7 @@ class SearchAggregationService {
     editFilters?: boolean;
     } | null>;
     readonly selectedSavedSearchModified: import("@angular/core").WritableSignal<boolean>;
+    clearUserState(): void;
     markSavedSearchDirty(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<SearchAggregationService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;

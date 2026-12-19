@@ -27,6 +27,7 @@ import {
   type NxsSearchFilters,
 } from '@nuxeo/satori-platform/components';
 import {
+  CURRENT_USERNAME,
   DEFAULT_PAGE_SIZE,
   PageSizeService,
   SearchAggregationService,
@@ -112,6 +113,7 @@ const samePageQuery = (a: SearchPageQuery, b: SearchPageQuery) =>
 export class SearchSession {
   private readonly searchService = inject(SearchService);
   private readonly shared = inject(SearchAggregationService);
+  private readonly username = inject(CURRENT_USERNAME);
 
   /** The filters, kept in `SearchAggregationService.drawerFilters` as before. */
   readonly filters = computed<NxsSearchFilters>(() =>
@@ -263,14 +265,19 @@ export class SearchSession {
   readonly savedSearchesVersion = this.shared.savedSearchVersion;
   /** The open saved search's filters as the server holds them. */
   private readonly savedFilters = signal<NxsSearchFilters | null>(null);
-  /** The saved search being opened, while its filters are still being read; null otherwise. */
-  private readonly loadingId = signal<string | null>(null);
+  /**
+   * Counts the opens of a saved search. Only the latest open may apply its answer, handle its failure
+   * or end the loading state: opening A, then B, then A again leaves the first A's answer with the
+   * right id but an old count. Closing the search, or a change of user, counts too.
+   */
+  private openGeneration = 0;
+  private readonly loading = signal(false);
   /**
    * Whether a saved search is being opened: its id is already the open one, but the filters on screen
    * are still the previous ones. Nothing may be saved meanwhile — an Update would write those
    * previous filters into the search being opened.
    */
-  readonly savedSearchLoading = computed(() => this.loadingId() !== null);
+  readonly savedSearchLoading = this.loading.asReadonly();
   /** The params the open saved search was read with, so Save can clear the old names it carries. */
   private loadedParams: Record<string, string> = {};
 
@@ -294,6 +301,21 @@ export class SearchSession {
   private readonly publishModified = effect(() => {
     const modified = !!this.savedSearchId().trim() && this.dirty();
     untracked(() => this.shared.selectedSavedSearchModified.set(modified));
+  });
+
+  /**
+   * A change of user forgets the previous user's search: the open saved search, its filters and any
+   * open still being read, whose answer would otherwise land in the next user's session. This
+   * session is root-scoped and outlives a sign-out.
+   */
+  private lastUser: string | null | undefined;
+  private readonly forgetPreviousUser = effect(() => {
+    const user = this.username() ?? null;
+    untracked(() => {
+      const changed = this.lastUser !== undefined && this.lastUser !== user;
+      this.lastUser = user;
+      if (changed) this.reset();
+    });
   });
 
   /** A change of filters starts again from the first page: the old page may not exist any more. */
@@ -349,7 +371,8 @@ export class SearchSession {
 
   /** Forgets the open saved search, keeping the filters. */
   closeSavedSearch(): void {
-    this.loadingId.set(null);
+    this.openGeneration++;
+    this.loading.set(false);
     this.savedSearchId.set('');
     this.savedSearchTitle.set('');
     this.savedFilters.set(null);
@@ -365,7 +388,11 @@ export class SearchSession {
     this.savedSearchTitle.set(title);
     this.savedFilters.set(null);
     this.loadedParams = {};
-    this.loadingId.set(id);
+    const generation = ++this.openGeneration;
+    const owner = this.username() ?? null;
+    // Still the latest open, for the user who asked for it.
+    const latest = () => this.openGeneration === generation && (this.username() ?? null) === owner;
+    this.loading.set(true);
     const opening = this.searchService.getSavedSearchById(id).pipe(
       map((params) => {
         // `getSavedSearchById` answers a failed read with no parameters at all, and a saved
@@ -375,8 +402,8 @@ export class SearchSession {
         return params;
       }),
       map((params) => {
-        // A late answer for a search the user has already left is dropped.
-        if (this.savedSearchId() !== id) return;
+        // A late answer for a search the user has already left, or opened again since, is dropped.
+        if (!latest() || this.savedSearchId() !== id) return;
         let filesOnly = false;
         try {
           filesOnly = JSON.parse(params['contentViewData'] || '{}').nxsFilesOnly === true;
@@ -389,7 +416,7 @@ export class SearchSession {
         });
         this.loadedParams = params;
         this.savedFilters.set(filters);
-        this.loadingId.set(null);
+        this.loading.set(false);
         // Opening a search starts it from the first page, even when its filters match the ones on
         // screen, which `setFilters` alone would not reset.
         this.setPageIndex(0);
@@ -399,12 +426,12 @@ export class SearchSession {
         this.shared.keywordSyncVersion.update((version) => version + 1);
       }),
       catchError((error: unknown) => {
-        if (this.savedSearchId() === id) this.closeSavedSearch();
+        if (latest() && this.savedSearchId() === id) this.closeSavedSearch();
         throw error;
       }),
-      // Answered, failed or left for another: this search is no longer being opened.
+      // Answered, failed or left: this search is no longer being opened — unless a later open is.
       finalize(() => {
-        if (this.loadingId() === id) this.loadingId.set(null);
+        if (this.openGeneration === generation) this.loading.set(false);
       }),
       shareReplay({ bufferSize: 1, refCount: false }),
     );
