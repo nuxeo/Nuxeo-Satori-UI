@@ -175,7 +175,7 @@ export class NxsPermissionsPanelComponent {
    * The level of the section headings in the page outline. One below the page's own heading: on a
    * full screen whose title is the page's level 1, they are level 2, not 3 (WCAG 1.3.1).
    */
-  protected readonly sectionLevel = computed(() => (this.variant() === 'screen' ? 2 : 3));
+  protected readonly sectionLevel = computed<2 | 3>(() => (this.variant() === 'screen' ? 2 : 3));
 
   private readonly service = inject(NxsPermissionsService);
   private readonly translate = inject(TranslateService);

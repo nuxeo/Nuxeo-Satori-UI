@@ -6,6 +6,7 @@ import {
   SelectionService,
   BrowseContextService,
   ClipboardTargetService,
+  SearchAggregationService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { AuthService } from './auth.service';
@@ -324,6 +325,23 @@ describe('AuthService poweruser access', () => {
     expect(selection.clearOnlyMode()).toBe(false);
     expect(browseContext.contextPath()).toBe('/');
     expect(clipboardTarget.target()).toBeNull();
+  });
+
+  it('logout forgets the open saved search and its criteria, so the next user starts clean', () => {
+    const search = TestBed.inject(SearchAggregationService);
+    search.selectedSavedSearchId.set('ss-1');
+    search.selectedSavedSearchTitle.set('Alice’s search');
+    search.selectedSavedSearchModified.set(true);
+    search.drawerFilters.set({ ecm_fulltext: 'invoice' });
+    search.openSavedSearchRequest.set({ id: 'ss-2', title: 'Other' });
+
+    service.logout();
+
+    expect(search.selectedSavedSearchId()).toBe('');
+    expect(search.selectedSavedSearchTitle()).toBe('');
+    expect(search.selectedSavedSearchModified()).toBe(false);
+    expect(search.drawerFilters()).toEqual({});
+    expect(search.openSavedSearchRequest()).toBeNull();
   });
 
   it('logout closes the viewer, so the next user never sees the last one’s file', () => {

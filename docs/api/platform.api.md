@@ -6008,6 +6008,7 @@ interface SavedSearchOption {
     id: string;
     title: string;
     query?: string;
+    description?: string;
     }
 }
 class SearchAggregationService {
@@ -6023,6 +6024,13 @@ class SearchAggregationService {
     readonly selectedSavedSearchId: import("@angular/core").WritableSignal<string>;
     readonly selectedSavedSearchTitle: import("@angular/core").WritableSignal<string>;
     readonly savedSearchVersion: import("@angular/core").WritableSignal<number>;
+    readonly openSavedSearchRequest: import("@angular/core").WritableSignal<{
+    id: string;
+    title: string;
+    editFilters?: boolean;
+    } | null>;
+    readonly selectedSavedSearchModified: import("@angular/core").WritableSignal<boolean>;
+    clearUserState(): void;
     markSavedSearchDirty(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<SearchAggregationService, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
@@ -6110,10 +6118,13 @@ class SearchService {
     pageIndex?: number;
     }): Observable<NuxeoDocumentList>;
     getSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>;
+    fetchSavedSearches(pageProvider?: string): Observable<SavedSearchOption[]>;
+    canEditSavedSearch(id: string): Observable<boolean>;
     getSavedSearchById(id: string): Observable<Record<string, string>>;
     saveSavedSearch(request: SaveSavedSearchParams): Observable<unknown>;
     updateSavedSearch(id: string, request: SaveSavedSearchParams): Observable<unknown>;
     renameSavedSearch(id: string, title: string, pageProviderName?: string): Observable<unknown>;
+    setSavedSearchDescription(id: string, description: string): Observable<unknown>;
     deleteSavedSearch(id: string): Observable<unknown>;
     search(params: SearchQueryParams): Observable<SearchResponse>;
     getTagSuggestions(term: string): Observable<string[]>;
@@ -6528,7 +6539,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-91 exported symbol(s).
+98 exported symbol(s).
 
 ```ts
 class BackTitleComponent {
@@ -7211,7 +7222,57 @@ class PlatformEnglishMissingTranslationHandler implements MissingTranslationHand
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+const SAVED_SEARCH_DESCRIPTION_MAX = 250;
 const SAVED_SEARCH_DIALOG_OPTIONS: Partial<MatDialogConfig>;
+const SAVED_SEARCH_NAME_MAX = 80;
+class SaveSearchDialogComponent {
+    protected readonly data: SaveSearchDialogData;
+    protected readonly mode: SaveSearchDialogMode;
+    protected readonly titleKey: string;
+    protected readonly summary: import("@angular/core").Signal<string>;
+    protected readonly name: import("@angular/core").WritableSignal<string>;
+    protected readonly description: import("@angular/core").WritableSignal<string>;
+    protected readonly nameProblem: import("@angular/core").Signal<SaveSearchDialogProblem | null>;
+    protected readonly descriptionProblem: import("@angular/core").Signal<SaveSearchDialogProblem | null>;
+    protected readonly nameError: import("@angular/core").Signal<SaveSearchDialogProblem | null>;
+    protected readonly descriptionError: import("@angular/core").Signal<SaveSearchDialogProblem | null>;
+    protected readonly shownProblems: import("@angular/core").Signal<number>;
+    protected readonly nameMatcher: ErrorStateMatcher;
+    protected readonly descriptionMatcher: ErrorStateMatcher;
+    protected setName(value: string): void;
+    protected setDescription(value: string): void;
+    protected leaveName(): void;
+    protected leaveDescription(): void;
+    protected focusName(): void;
+    protected focusDescription(): void;
+    protected submit(): void;
+    protected saveAsNew(): void;
+    protected cancel(): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<SaveSearchDialogComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<SaveSearchDialogComponent, "lib-save-search-dialog", never, {}, {}, never, never, true, never>;
+    }
+}
+interface SaveSearchDialogData {
+    readonly mode?: SaveSearchDialogMode;
+    readonly keyword?: string;
+    readonly filterCount?: number;
+    readonly existingNames: readonly string[];
+    readonly currentName?: string;
+    readonly currentDescription?: string;
+    }
+}
+type SaveSearchDialogMode = 'new' | 'rename' | 'update';
+interface SaveSearchDialogProblem {
+    readonly key: string;
+    readonly params: Record<string, unknown>;
+    }
+}
+interface SaveSearchDialogResult {
+    readonly action: 'create' | 'rename' | 'update';
+    readonly name: string;
+    readonly description: string;
+    }
+}
 class SavedSearchDialogComponent {
     readonly dialogRef: MatDialogRef<any, any>;
     readonly data: SavedSearchDialogData;

@@ -24,6 +24,40 @@ export class SearchAggregationService {
   /** Incremented whenever a saved search is created so the drawer can refresh its list. */
   readonly savedSearchVersion = signal(0);
 
+  /**
+   * A saved search the navigation asked the search page to open (NXSAT-887). The page takes it and
+   * clears it, whether it was already open or is still being created by the navigation.
+   */
+  readonly openSavedSearchRequest = signal<{
+    id: string;
+    title: string;
+    /** Open the search page's filters, focused, once the search is open (the Edit filters action). */
+    editFilters?: boolean;
+  } | null>(null);
+
+  /**
+   * Whether the search filters differ from the open saved search's (NXSAT-887). The root-scoped
+   * search session keeps it, so it stays right after the search page is left; the navigation marks
+   * the open saved search as current only while it is false.
+   */
+  readonly selectedSavedSearchModified = signal(false);
+
+  /**
+   * Forgets the signed-out user's search (NXSAT-887): the open saved search, its filters, results and
+   * any request not yet taken. This service is root-scoped and outlives a sign-out, so without this
+   * the next user would start on the previous one's saved search and criteria.
+   */
+  clearUserState(): void {
+    this.keywordRequest.set(null);
+    this.openSavedSearchRequest.set(null);
+    this.selectedSavedSearchId.set('');
+    this.selectedSavedSearchTitle.set('');
+    this.selectedSavedSearchModified.set(false);
+    this.drawerFilters.set({});
+    this.items.set([]);
+    this.aggregations.set({});
+  }
+
   markSavedSearchDirty(): void {
     this.savedSearchVersion.update((v) => v + 1);
   }

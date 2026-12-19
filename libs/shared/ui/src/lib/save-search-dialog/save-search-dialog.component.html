@@ -1,0 +1,97 @@
+<h2 mat-dialog-title>{{ titleKey | translate }}</h2>
+<form class="nxs-save-search-dialog__form" novalidate (ngSubmit)="submit()">
+  <mat-dialog-content>
+    @if (mode !== 'rename' && summary()) {
+      <p class="nxs-save-search-dialog__summary">{{ summary() }}</p>
+    }
+
+    @if (shownProblems() > 1) {
+      <div class="nxs-save-search-dialog__banner" role="alert">
+        <p class="nxs-save-search-dialog__banner-title">
+          {{ 'search.save-dialog.banner' | translate: { count: shownProblems() } }}
+        </p>
+        <ul>
+          @if (nameError(); as problem) {
+            <li>
+              <a href="#" (click)="$event.preventDefault(); focusName()">
+                {{ problem.key | translate: problem.params }}
+              </a>
+            </li>
+          }
+          @if (descriptionError(); as problem) {
+            <li>
+              <a href="#" (click)="$event.preventDefault(); focusDescription()">
+                {{ problem.key | translate: problem.params }}
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+
+    <mat-form-field class="nxs-save-search-dialog__field" appearance="outline">
+      <mat-label>{{ 'search.save-dialog.name-label' | translate }}</mat-label>
+      <input
+        #nameField
+        matInput
+        name="name"
+        required
+        cdkFocusInitial
+        autocomplete="off"
+        [ngModel]="name()"
+        (ngModelChange)="setName($event)"
+        (blur)="leaveName()"
+        [errorStateMatcher]="nameMatcher"
+        [attr.aria-invalid]="nameError() !== null"
+      />
+      @if (nameError(); as problem) {
+        <mat-error>{{ problem.key | translate: problem.params }}</mat-error>
+      }
+    </mat-form-field>
+
+    @if (mode !== 'rename') {
+      <mat-form-field class="nxs-save-search-dialog__field" appearance="outline">
+        <mat-label>{{ 'search.save-dialog.description-label' | translate }}</mat-label>
+        <textarea
+          #descriptionField
+          matInput
+          name="description"
+          rows="3"
+          [ngModel]="description()"
+          (ngModelChange)="setDescription($event)"
+          (blur)="leaveDescription()"
+          [errorStateMatcher]="descriptionMatcher"
+          [attr.aria-invalid]="descriptionError() !== null"
+        ></textarea>
+        @if (descriptionError(); as problem) {
+          <mat-error>{{ problem.key | translate: problem.params }}</mat-error>
+        }
+      </mat-form-field>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" (click)="cancel()">
+      {{ 'search.save-dialog.cancel' | translate }}
+    </button>
+    @switch (mode) {
+      @case ('update') {
+        <button mat-stroked-button type="button" (click)="saveAsNew()">
+          {{ 'search.save-dialog.save-as-new' | translate }}
+        </button>
+        <button mat-flat-button type="submit">
+          {{ 'search.save-dialog.update' | translate }}
+        </button>
+      }
+      @case ('rename') {
+        <button mat-flat-button type="submit">
+          {{ 'search.save-dialog.rename' | translate }}
+        </button>
+      }
+      @default {
+        <button mat-flat-button type="submit">
+          {{ 'search.save-dialog.save' | translate }}
+        </button>
+      }
+    }
+  </mat-dialog-actions>
+</form>
