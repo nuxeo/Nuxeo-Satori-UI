@@ -601,6 +601,61 @@ describe('SearchSession', () => {
       expect(session.filters().fulltext).toBe('kept');
     });
 
+    describe('while a saved search is being opened', () => {
+      let read: Subject<Record<string, string>>;
+
+      beforeEach(() => {
+        shared.drawerFilters.set({ ecm_fulltext: 'previous' });
+        read = new Subject();
+        searchService.getSavedSearchById.mockReturnValueOnce(read.asObservable());
+      });
+
+      it('says so until its filters are on screen', () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe();
+        expect(session.savedSearchLoading()).toBe(true);
+        read.next({ ecm_fulltext: 'second' });
+        read.complete();
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.filters().fulltext).toBe('second');
+      });
+
+      it('refuses to write the previous filters into it, or into a new search', async () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe();
+        await expect(firstValueFrom(session.update('Second', ''))).rejects.toThrow();
+        await expect(firstValueFrom(session.saveAs('Copy'))).rejects.toThrow();
+        expect(searchService.updateSavedSearch).not.toHaveBeenCalled();
+        expect(searchService.saveSavedSearch).not.toHaveBeenCalled();
+      });
+
+      it('stops saying so when the read fails, and leaves no search open', () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe({ error: () => undefined });
+        read.error(new Error('404'));
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.savedSearchId()).toBe('');
+      });
+
+      it('finishes opening it when the caller goes first, instead of leaving the previous filters', () => {
+        const opening = session.openSavedSearch('ss-2', 'Second').subscribe();
+        opening.unsubscribe();
+        expect(session.savedSearchLoading()).toBe(true);
+        read.next({ ecm_fulltext: 'second' });
+        read.complete();
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.savedSearchId()).toBe('ss-2');
+        expect(session.filters().fulltext).toBe('second');
+      });
+
+      it('stops saying so when the search is left before it answers', () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe();
+        // As the navigation's Delete does: the id goes without the session being asked.
+        shared.selectedSavedSearchId.set('');
+        read.next({ ecm_fulltext: 'second' });
+        read.complete();
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.filters().fulltext).toBe('previous');
+      });
+    });
+
     it('drops a late answer for a search the user has left', () => {
       const late = new Subject<Record<string, string>>();
       searchService.getSavedSearchById.mockReturnValueOnce(late.asObservable());

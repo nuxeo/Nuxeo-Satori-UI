@@ -48,7 +48,8 @@ const PERMISSION_READS_AT_ONCE = 4;
  * service; Rename and Delete are sent from here and announced the same way, so an open search page
  * follows. Delete is undoable: the row goes at once and the request is sent only once the Deleted
  * message has gone without Undo being pressed, and only for the identity that asked: a sign-out or
- * another sign-in before then calls it off.
+ * another sign-in before then calls it off. A rename likewise belongs to the identity that opened its
+ * dialog.
  */
 @Injectable({ providedIn: 'root' })
 export class SavedSearchesNav {
@@ -196,10 +197,27 @@ export class SavedSearchesNav {
     });
   });
 
-  /** A change of identity calls off the previous identity's undoable deletes: nothing is sent. */
+  /** Rename dialogs still open, and who opened them: as with deletes, another identity calls them off. */
+  private readonly renames = new Set<{
+    readonly owner: string | null;
+    readonly cancel: Subject<void>;
+    readonly close: () => void;
+  }>();
+
+  /**
+   * A change of identity calls off the previous identity's undoable deletes and open renames: nothing
+   * is sent for them.
+   */
   private readonly cancelOnIdentityChange = effect(() => {
     const owner = this.username() ?? null;
     untracked(() => {
+      for (const pending of [...this.renames]) {
+        if (pending.owner === owner) continue;
+        this.renames.delete(pending);
+        pending.cancel.next();
+        pending.cancel.complete();
+        pending.close();
+      }
       for (const [id, pending] of [...this.undoable]) {
         if (pending.owner === owner) continue;
         this.undoable.delete(id);
@@ -237,21 +255,32 @@ export class SavedSearchesNav {
 
   /** Rename saved search: the name only, checked against the other searches' names. */
   rename(search: SavedSearchOption): void {
-    this.dialog
-      .open<SaveSearchDialogComponent, SaveSearchDialogData, SaveSearchDialogResult>(
-        SaveSearchDialogComponent,
-        {
-          data: {
-            mode: 'rename',
-            existingNames: this.searches().map((s) => s.title),
-            currentName: search.title,
-          },
-        },
-      )
+    const owner = this.username() ?? null;
+    const stillOwner = () => (this.username() ?? null) === owner;
+    const ref = this.dialog.open<
+      SaveSearchDialogComponent,
+      SaveSearchDialogData,
+      SaveSearchDialogResult
+    >(SaveSearchDialogComponent, {
+      data: {
+        mode: 'rename',
+        existingNames: this.searches().map((s) => s.title),
+        currentName: search.title,
+      },
+    });
+    const pending = { owner, cancel: new Subject<void>(), close: () => ref.close() };
+    this.renames.add(pending);
+    ref
       .afterClosed()
       .pipe(
-        map((result) => result?.name ?? ''),
-        filter((name) => name.length > 0),
+        // Signed out, or someone else signed in, while the dialog was open: nothing is sent.
+        takeUntil(pending.cancel),
+        map((result) => {
+          this.renames.delete(pending);
+          return result?.name ?? '';
+        }),
+        // Checked again as it is sent, in case the identity changed before the effect above ran.
+        filter((name) => name.length > 0 && stillOwner()),
         switchMap((name) =>
           name === search.title
             ? of(name)
@@ -261,6 +290,8 @@ export class SavedSearchesNav {
       )
       .subscribe({
         next: (name) => {
+          // An answer that lands after the identity changed touches nothing of the next user's.
+          if (!stillOwner()) return;
           if (this.shared.selectedSavedSearchId() === search.id)
             this.shared.selectedSavedSearchTitle.set(name);
           this.shared.markSavedSearchDirty();
@@ -272,7 +303,9 @@ export class SavedSearchesNav {
             },
           );
         },
-        error: () => this.failed('assets.message.failed-to-update-search'),
+        error: () => {
+          if (stillOwner()) this.failed('assets.message.failed-to-update-search');
+        },
       });
   }
 

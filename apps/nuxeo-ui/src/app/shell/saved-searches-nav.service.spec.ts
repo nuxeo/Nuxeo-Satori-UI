@@ -250,6 +250,82 @@ describe('SavedSearchesNav (NXSAT-887)', () => {
         { duration: 5000 },
       );
     });
+
+    describe('bound to the identity that opened it', () => {
+      let closed: Subject<unknown>;
+      let close: jasmine.Spy;
+
+      function buildWithDialog(): void {
+        build();
+        closed = new Subject();
+        close = jasmine.createSpy('close').and.callFake(() => {
+          closed.next(undefined);
+          closed.complete();
+        });
+        dialog.open.and.returnValue({ afterClosed: () => closed, close } as never);
+      }
+
+      it('closes the dialog and sends nothing when the user signs out and another signs in', () => {
+        buildWithDialog();
+        nav.rename(mine);
+        user.set(null);
+        TestBed.tick();
+        user.set('bob');
+        TestBed.tick();
+        expect(close).toHaveBeenCalled();
+        expect(searchService.renameSavedSearch).not.toHaveBeenCalled();
+      });
+
+      it('sends nothing when the dialog answers after the identity changed but before that was noticed', () => {
+        buildWithDialog();
+        nav.rename(mine);
+        user.set('bob');
+        closed.next({ action: 'rename', name: 'Renamed', description: '' });
+        closed.complete();
+        expect(searchService.renameSavedSearch).not.toHaveBeenCalled();
+      });
+
+      it('touches nothing of the next user’s when the rename answers after the identity changed', () => {
+        buildWithDialog();
+        const answer = new Subject<unknown>();
+        searchService.renameSavedSearch.and.returnValue(answer as never);
+        shared.selectedSavedSearchId.set('a');
+        shared.selectedSavedSearchTitle.set('Mine');
+        nav.rename(mine);
+        closed.next({ action: 'rename', name: 'Renamed', description: '' });
+        closed.complete();
+        expect(searchService.renameSavedSearch).toHaveBeenCalledWith('a', 'Renamed');
+        user.set('bob');
+        TestBed.tick();
+        const version = shared.savedSearchVersion();
+        answer.next({});
+        answer.complete();
+        expect(shared.selectedSavedSearchTitle()).toBe('Mine');
+        expect(shared.savedSearchVersion()).toBe(version);
+        expect(snackBar.open).not.toHaveBeenCalledWith(
+          'search.save-dialog.renamed',
+          undefined,
+          jasmine.anything(),
+        );
+      });
+
+      it('says nothing of the previous user’s failed rename to the next', () => {
+        buildWithDialog();
+        const answer = new Subject<unknown>();
+        searchService.renameSavedSearch.and.returnValue(answer as never);
+        nav.rename(mine);
+        closed.next({ action: 'rename', name: 'Renamed', description: '' });
+        closed.complete();
+        user.set('bob');
+        TestBed.tick();
+        answer.error(new Error('401'));
+        expect(snackBar.open).not.toHaveBeenCalledWith(
+          'assets.message.failed-to-update-search',
+          undefined,
+          { duration: 5000 },
+        );
+      });
+    });
   });
 
   describe('Delete, with Undo', () => {

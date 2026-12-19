@@ -3224,6 +3224,39 @@ describe('SearchComponent', () => {
         expect(toast.error).toHaveBeenCalledWith('Failed to save search.', { duration: 5000 });
       });
 
+      it('saves nothing while another saved search is being opened, before its filters are on screen', () => {
+        mockSearchService.getSavedSearchById.mockReturnValueOnce(
+          new Subject<Record<string, string>>(),
+        );
+        mockDialog.open.mockClear();
+        TestBed.inject(SearchSession).openSavedSearch('ss-2', 'Other').subscribe();
+
+        expect(component.canSaveSearch()).toBe(false);
+        component.onSaveSearch();
+
+        expect(mockDialog.open).not.toHaveBeenCalled();
+        expect(mockSearchService.updateSavedSearch).not.toHaveBeenCalled();
+        expect(mockSearchService.saveSavedSearch).not.toHaveBeenCalled();
+      });
+
+      it('opens no dialog when the open search starts loading again while the names are read', () => {
+        const names = new Subject<{ id: string; title: string }[]>();
+        mockSearchService.fetchSavedSearches.mockReturnValueOnce(names);
+        mockSearchService.getSavedSearchById.mockReturnValueOnce(
+          new Subject<Record<string, string>>(),
+        );
+        mockDialog.open.mockClear();
+
+        component.onSaveSearch();
+        // The same id: only the pending read tells the old filters from the search's own.
+        TestBed.inject(SearchSession).openSavedSearch('ss-1', 'Mine').subscribe();
+        names.next([{ id: 'ss-1', title: 'Mine' }]);
+        names.complete();
+
+        expect(mockDialog.open).not.toHaveBeenCalled();
+        expect(mockSearchService.updateSavedSearch).not.toHaveBeenCalled();
+      });
+
       it('keeps the old title and says so when the update fails', () => {
         mockDialog.open.mockReturnValue({
           afterClosed: () => of({ action: 'update', name: 'Renamed', description: '' }),

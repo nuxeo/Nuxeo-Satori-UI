@@ -4,6 +4,7 @@ import {
   type Observable,
   catchError,
   combineLatest,
+  finalize,
   identity,
   map,
   of,
@@ -262,6 +263,14 @@ export class SearchSession {
   readonly savedSearchesVersion = this.shared.savedSearchVersion;
   /** The open saved search's filters as the server holds them. */
   private readonly savedFilters = signal<NxsSearchFilters | null>(null);
+  /** The saved search being opened, while its filters are still being read; null otherwise. */
+  private readonly loadingId = signal<string | null>(null);
+  /**
+   * Whether a saved search is being opened: its id is already the open one, but the filters on screen
+   * are still the previous ones. Nothing may be saved meanwhile — an Update would write those
+   * previous filters into the search being opened.
+   */
+  readonly savedSearchLoading = computed(() => this.loadingId() !== null);
   /** The params the open saved search was read with, so Save can clear the old names it carries. */
   private loadedParams: Record<string, string> = {};
 
@@ -340,6 +349,7 @@ export class SearchSession {
 
   /** Forgets the open saved search, keeping the filters. */
   closeSavedSearch(): void {
+    this.loadingId.set(null);
     this.savedSearchId.set('');
     this.savedSearchTitle.set('');
     this.savedFilters.set(null);
@@ -355,7 +365,8 @@ export class SearchSession {
     this.savedSearchTitle.set(title);
     this.savedFilters.set(null);
     this.loadedParams = {};
-    return this.searchService.getSavedSearchById(id).pipe(
+    this.loadingId.set(id);
+    const opening = this.searchService.getSavedSearchById(id).pipe(
       map((params) => {
         // `getSavedSearchById` answers a failed read with no parameters at all, and a saved
         // search always has some: the server returns every one of its page provider's.
@@ -378,6 +389,7 @@ export class SearchSession {
         });
         this.loadedParams = params;
         this.savedFilters.set(filters);
+        this.loadingId.set(null);
         // Opening a search starts it from the first page, even when its filters match the ones on
         // screen, which `setFilters` alone would not reset.
         this.setPageIndex(0);
@@ -390,7 +402,16 @@ export class SearchSession {
         if (this.savedSearchId() === id) this.closeSavedSearch();
         throw error;
       }),
+      // Answered, failed or left for another: this search is no longer being opened.
+      finalize(() => {
+        if (this.loadingId() === id) this.loadingId.set(null);
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    // The open runs to the end even when the caller goes first (the page closing, say): left half
+    // done, the search would stay open over the previous filters, which Update would then write.
+    opening.subscribe({ error: () => undefined });
+    return opening;
   }
 
   /**
@@ -401,6 +422,7 @@ export class SearchSession {
    * the user, instead of this undoing a save that worked.
    */
   saveAs(title: string, description = ''): Observable<SaveAsResult> {
+    if (this.savedSearchLoading()) return this.refuseWhileLoading();
     const filters = this.filters();
     const params = nxsSearchFiltersToSavedParams(filters);
     const viewState: Record<string, string> = filters.filesOnly
@@ -448,6 +470,7 @@ export class SearchSession {
   save(title: string = this.savedSearchTitle()): Observable<void> {
     const id = this.savedSearchId().trim();
     if (!id) return of(undefined);
+    if (this.savedSearchLoading()) return this.refuseWhileLoading();
     const filters = this.filters();
     const params = {
       ...nxsSavedParamsToClear(this.loadedParams),
@@ -513,6 +536,11 @@ export class SearchSession {
         );
       }),
     );
+  }
+
+  /** A save while a saved search is being opened: the filters on screen are not yet its own. */
+  private refuseWhileLoading(): Observable<never> {
+    return throwError(() => new Error('A saved search is still being opened'));
   }
 
   /** Renames the open saved search; its stored filters are left as they are. */

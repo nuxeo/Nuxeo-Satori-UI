@@ -541,10 +541,13 @@ export class SearchComponent {
    * save — a keyword, a filter, or No containers — whether or not the search has run yet. Only what a
    * saved search stores counts: Most Recent and Validated are the address's quick filters, which a
    * saved search does not keep, so they alone would save a search that runs unrestricted. Reset, which
-   * clears them too, still counts them. AI mode has its own results and keeps the earlier rule.
+   * clears them too, still counts them. Not while a saved search is being opened: the filters on
+   * screen are still the previous ones. AI mode has its own results and keeps the earlier rule.
    */
   readonly canSaveSearch = computed(() =>
-    this.aiSearchMode() ? this.resultsState().status !== 'failed' : this.hasFilters(),
+    this.aiSearchMode()
+      ? this.resultsState().status !== 'failed'
+      : this.hasFilters() && !this.session.savedSearchLoading(),
   );
   readonly canReset = computed(
     () =>
@@ -1396,11 +1399,14 @@ export class SearchComponent {
    *
    * The dialog and the update belong to the search open when Save Search was pressed: when another is
    * opened while the names are being read, no dialog opens, and an Update for a search that is no
-   * longer open is refused rather than written over the one that is.
+   * longer open is refused rather than written over the one that is. Nor is anything saved while a
+   * saved search is being opened, before its filters are on screen (the session refuses it too).
    */
   onSaveSearch(): void {
+    if (this.session.savedSearchLoading()) return;
     const openId = this.selectedSavedSearchId().trim();
-    const stillOpen = () => this.selectedSavedSearchId().trim() === openId;
+    const stillOpen = () =>
+      this.selectedSavedSearchId().trim() === openId && !this.session.savedSearchLoading();
     forkJoin({
       // Not `getSavedSearches`, which turns a failed read into `[]`: the dialog would then check the
       // name against no names at all, and a duplicate would go through without a word.
