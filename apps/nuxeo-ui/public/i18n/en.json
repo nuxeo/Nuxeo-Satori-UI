@@ -27,6 +27,7 @@
     "header-actions-manage-versions": "Manage Versions",
     "header-actions-move": "Move",
     "header-actions-permissions": "Permissions",
+    "header-actions-history": "History",
     "header-actions-preview": "Preview",
     "header-actions-publish": "Publish",
     "header-actions-rename": "Rename",
@@ -1002,6 +1003,7 @@
       "back-to-collections": "Back to collections",
       "breadcrumbs": "Breadcrumbs",
       "category": "Category",
+      "close-file-properties": "Close file properties",
       "column-name": "Name",
       "column-size": "Size",
       "comment": "Comment",
@@ -1016,6 +1018,9 @@
       "empty-message": "Add files from the repository, or select files in any list and choose Add to collection. The files stay where they are.",
       "event-category": "Event Category",
       "export": "Export",
+      "file-properties": "File properties",
+      "file-tab-comments": "Comments",
+      "file-tab-properties": "Properties",
       "filter-by-username": "Filter by username",
       "from": "From",
       "granted-by": "Granted by",
@@ -3582,6 +3587,19 @@
       "undo-add-to-clipboard": "Undo adding “{{ name }}” to the clipboard",
       "removed-from-clipboard": "Removed “{{ name }}” from the clipboard.",
       "not-removed-from-clipboard": "“{{ name }}” could not be removed from the clipboard."
+    },
+    "viewer-history": {
+      "title": "History"
+    },
+    "viewer-permissions": {
+      "add-permission": "Add permission",
+      "back": "Back to “{{ name }}”",
+      "external-empty": "The file is not shared with any external user.",
+      "external-note": "Sharing with external users does not create new user accounts. External users are given a link to open this file.",
+      "inheritance-note": "To control access to this file explicitly you can block the inheritance of permissions. Changes made to a parent folder then no longer affect the access to this file. You and the administrators are added to its local permissions.",
+      "load-failed": "The file’s permissions could not be loaded.",
+      "loading": "Loading",
+      "title": "Permissions"
     }
   },
   "shell": {

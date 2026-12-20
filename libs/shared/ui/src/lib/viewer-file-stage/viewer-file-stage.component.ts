@@ -279,7 +279,7 @@ export class ViewerFileStageComponent {
         break;
       case 'office':
         request = this.detail
-          .fetchPdfRendition(doc.uid)
+          .fetchPdfRendition(doc.uid, { maxBytes: VIEWER_PDF_MAX_BYTES })
           .pipe(switchMap((blob) => this.openPdf(blob)));
         break;
       case 'picture': {

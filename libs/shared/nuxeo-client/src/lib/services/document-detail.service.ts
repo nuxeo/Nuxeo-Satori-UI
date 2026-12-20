@@ -1,6 +1,6 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEventType, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, from, of, map, catchError, throwError, toArray } from 'rxjs';
+import { Observable, filter, from, of, map, catchError, throwError, toArray } from 'rxjs';
 import { mergeMap, switchMap, tap } from 'rxjs/operators';
 
 /** How many requests a bulk action keeps in flight at once. */
@@ -22,6 +22,14 @@ import { NuxeoApiBase } from './nuxeo-api-base';
 import { SYNC_INDEXING_HEADERS } from './sync-indexing';
 import { normalizeDocumentAcls } from '../utils/ace-principal';
 import { BLOB_CLIENT_REASON_PARAM, type FetchBlobOptions } from '../utils/blob-client-reason';
+
+/** A file larger than the caller allows: its transfer was stopped before it was held in full. */
+export class BlobTooLargeError extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`The file is larger than ${maxBytes} bytes.`);
+    this.name = 'BlobTooLargeError';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class DocumentDetailService {
@@ -79,10 +87,32 @@ export class DocumentDetailService {
     });
   }
 
-  fetchPdfRendition(uid: string): Observable<Blob> {
-    return this.http.get(this.api.apiUrl(`/nuxeo/api/v1/id/${uid}/@rendition/pdf`), {
-      responseType: 'blob',
-    });
+  /**
+   * The document's PDF rendition (an Office file converted by Nuxeo). With `maxBytes`, the transfer
+   * is stopped as soon as the response says it is larger (`Content-Length`) or has delivered more
+   * (download progress, for a response that declares no length): the request is aborted and the
+   * observable errors with a {@link BlobTooLargeError}, so an oversized rendition is never held in
+   * full. The source file's size says nothing of its rendition's.
+   */
+  fetchPdfRendition(uid: string, options?: { readonly maxBytes?: number }): Observable<Blob> {
+    const url = this.api.apiUrl(`/nuxeo/api/v1/id/${uid}/@rendition/pdf`);
+    const maxBytes = options?.maxBytes;
+    if (maxBytes === undefined) return this.http.get(url, { responseType: 'blob' });
+    return this.http
+      .get(url, { responseType: 'blob', observe: 'events', reportProgress: true })
+      .pipe(
+        map((event) => {
+          if (event.type === HttpEventType.ResponseHeader) {
+            const declared = Number(event.headers.get('Content-Length'));
+            if (declared > maxBytes) throw new BlobTooLargeError(maxBytes);
+          }
+          if (event.type === HttpEventType.DownloadProgress && event.loaded > maxBytes) {
+            throw new BlobTooLargeError(maxBytes);
+          }
+          return event.type === HttpEventType.Response ? event.body : null;
+        }),
+        filter((body): body is Blob => body !== null),
+      );
   }
 
   fetchThumbnail(uid: string): Observable<Blob> {

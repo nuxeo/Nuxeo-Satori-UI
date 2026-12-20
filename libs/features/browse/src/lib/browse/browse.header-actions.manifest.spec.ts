@@ -224,6 +224,7 @@ describe('BrowseComponent — header actions from a manifest', () => {
     { id: 'information', overflow: true, group: 'manage', pressed: undefined },
     { id: 'manageVersions', overflow: true, group: 'manage', pressed: undefined },
     { id: 'permissions', overflow: true, group: 'manage', pressed: undefined },
+    { id: 'history', overflow: true, group: 'manage', pressed: undefined },
     { id: 'share', overflow: true, group: 'manage', pressed: undefined },
     { id: 'subscribe', overflow: true, group: 'manage', pressed: false },
   ];

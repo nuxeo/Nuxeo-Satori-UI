@@ -145,6 +145,14 @@ describe('ExternalSharesComponent', () => {
     expect(el().querySelectorAll('tbody tr').length).toBe(1);
   });
 
+  it('lists a version’s shares read-only: its rights are its live document’s, which the server will not change there', async () => {
+    await render({ ...docWith({ local: [share('a', 'effective')] }), isVersion: true });
+
+    expect(el().querySelector('.external-shares__new')).toBeNull();
+    expect(el().querySelector('.external-shares__edit')).toBeNull();
+    expect(el().querySelectorAll('tbody tr').length).toBe(1);
+  });
+
   it('offers the document’s own rights in New, read from the server, and says changed', async () => {
     dialogResult = true;
     await render(docWith({ local: [] }));

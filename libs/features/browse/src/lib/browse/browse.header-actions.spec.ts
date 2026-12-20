@@ -217,6 +217,7 @@ describe('BrowseComponent — header actions', () => {
       'information',
       'manageVersions',
       'permissions',
+      'history',
       'share',
       'subscribe',
     ]);
@@ -226,32 +227,58 @@ describe('BrowseComponent — header actions', () => {
     expect(fixture.nativeElement.querySelector('.header-actions__divider')).not.toBeNull();
   });
 
-  it('drops Copy link, Preview and Show details with several checked, and offers Download zip and Compare', async () => {
+  it('keeps three actions in the row with several checked: Copy link and Preview move into the menu, disabled', async () => {
     await render();
     selection.toggle(file.uid, file.title, null, file.type, false);
     selection.toggle(file2.uid, file2.title, null, file2.type, false);
     await settle();
 
-    expect(ids(inline())).toEqual(['addToCollection']);
-    const more = ids(menu());
-    expect(more).toContain('downloadZip');
-    expect(more).toContain('compare');
-    for (const single of [
-      'copyLink',
-      'preview',
-      'showDetails',
-      'download',
-      'information',
-      'edit',
-      'rename',
-      'publish',
-    ]) {
-      expect(more).not.toContain(single);
+    // Add to collection applies; the menu's first two entries take the two empty slots.
+    expect(ids(inline())).toEqual(['addToCollection', 'downloadZip', 'addToClipboard']);
+    const more = menu();
+    // The refused pair lead the menu, in their own order, drawn disabled.
+    expect(ids(more).slice(0, 2)).toEqual(['copyLink', 'preview']);
+    expect(more.slice(0, 2).every((entry) => entry.disabled)).toBe(true);
+    expect(ids(more)).toContain('compare');
+    // What moved up is no longer in the menu.
+    expect(ids(more)).not.toContain('downloadZip');
+    expect(ids(more)).not.toContain('addToClipboard');
+    // Show details is for one target, so it is not drawn.
+    expect(ids(component.headerEntries())).not.toContain('showDetails');
+    for (const single of ['download', 'information', 'edit', 'rename', 'publish']) {
+      expect(ids(more)).not.toContain(single);
     }
     // Export is for several as well, between Copy and Delete: the dialog says "Export N items".
-    expect(more).toEqual(
-      expect.arrayContaining(['addToClipboard', 'move', 'copy', 'export', 'delete']),
-    );
+    expect(ids(more)).toEqual(expect.arrayContaining(['move', 'copy', 'export', 'delete']));
+  });
+
+  it('puts the row back when one file is checked again, and the promoted actions return to the menu', async () => {
+    await render();
+    selection.toggle(file.uid, file.title, null, file.type, false);
+    selection.toggle(file2.uid, file2.title, null, file2.type, false);
+    await settle();
+    selection.toggle(file2.uid, file2.title, null, file2.type, false);
+    await settle();
+
+    expect(ids(inline())).toEqual(['copyLink', 'addToCollection', 'preview', 'showDetails']);
+    expect(ids(menu())).not.toContain('copyLink');
+    expect(ids(menu())).toContain('download');
+    expect(menu().some((entry) => entry.disabled && /copyLink|preview/.test(entry.id))).toBe(false);
+  });
+
+  it('moves the eye into the menu, disabled, for a folder, and promotes the first menu action', async () => {
+    await render();
+    selection.toggle(sub.uid, sub.title, null, sub.type, false);
+    await settle();
+
+    const row = ids(inline());
+    expect(row).not.toContain('preview');
+    // Copy link and Add to collection stay; one menu action fills the third slot, before Show details.
+    expect(row.slice(0, 2)).toEqual(['copyLink', 'addToCollection']);
+    expect(row).toHaveLength(4);
+    const first = menu()[0];
+    expect(first.id).toBe('app.headerActions.preview');
+    expect(first.disabled).toBe(true);
   });
 
   it('offers Add to collection for folders, which Nuxeo lets a collection hold', async () => {
@@ -514,7 +541,7 @@ describe('BrowseComponent — header actions', () => {
     expect(viewer.session()).toBeNull();
   });
 
-  it('opens a document’s Start Process, Permissions and versions on its page', async () => {
+  it('opens a document’s Start Process, Permissions, versions and History on its page', async () => {
     await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     component.onActiveRowChange(file.uid);
@@ -523,11 +550,13 @@ describe('BrowseComponent — header actions', () => {
     component.runHeaderEntry({ id: 'app.headerActions.startProcess', label: 'Start Process' });
     component.runHeaderEntry({ id: 'app.headerActions.permissions', label: 'Permissions' });
     component.runHeaderEntry({ id: 'app.headerActions.manageVersions', label: 'Manage Versions' });
+    component.runHeaderEntry({ id: 'app.headerActions.history', label: 'History' });
 
     expect(navigate.mock.calls.map((call) => call[1]?.queryParams?.['open'])).toEqual([
       'startProcess',
       'permissions',
       'versions',
+      'history',
     ]);
   });
 

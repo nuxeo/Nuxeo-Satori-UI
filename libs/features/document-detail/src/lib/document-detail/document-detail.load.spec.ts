@@ -1014,6 +1014,20 @@ describe('DocumentDetailComponent — load chain', () => {
       );
     });
 
+    it('opens the History tab, shown at once, then drops the parameter', async () => {
+      routeWith('history');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await build();
+
+      expect(component.activeTabId()).toBe('app.tabs.history');
+      // Load-bearing: the tab's content loads lazily, on first show.
+      expect(component.historyShown()).toBe(true);
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({ queryParams: { open: null }, replaceUrl: true }),
+      );
+    });
+
     it('opens the Start Process dialog', async () => {
       const start = vi
         .spyOn(DocumentDetailComponent.prototype, 'openStartProcess')

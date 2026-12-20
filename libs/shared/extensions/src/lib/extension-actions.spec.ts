@@ -97,6 +97,20 @@ describe('ExtensionActionRegistry', () => {
       });
     }
 
+    it('says whether a customer has replaced an id, not whether a packaged surface handles it', () => {
+      const mounted = packaged();
+      // Load-bearing negative: a packaged handler alone is not an override.
+      expect(registry.has('app.toolbar.delete')).toBe(true);
+      expect(registry.hasOverride('app.toolbar.delete')).toBe(false);
+
+      const acme = customer();
+      expect(registry.hasOverride('app.toolbar.delete')).toBe(true);
+
+      acme.unregister();
+      expect(registry.hasOverride('app.toolbar.delete')).toBe(false);
+      mounted.unregister();
+    });
+
     it('answers with the packaged handler when no customer has registered anything', () => {
       packaged();
       expect(registry.execute(descriptor({}), EMPTY_EXTENSION_RULE_CONTEXT)).toBe(true);

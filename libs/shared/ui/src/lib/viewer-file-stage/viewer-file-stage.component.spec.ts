@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NxsViewerStage, NxsViewerRotation } from '@nuxeo/satori-platform/components';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { VIEWER_MEDIA_MAX_BYTES, VIEWER_TEXT_MAX_BYTES, viewerFileKind } from './viewer-file-kind';
+import {
+  VIEWER_MEDIA_MAX_BYTES,
+  VIEWER_PDF_MAX_BYTES,
+  VIEWER_TEXT_MAX_BYTES,
+  viewerFileKind,
+} from './viewer-file-kind';
 import { type ViewerFileLayout, ViewerFileStageComponent } from './viewer-file-stage.component';
 import { VIEWER_PDF_MAX_CANVAS_PIXELS, VIEWER_PDF_MAX_PAGES } from './viewer-pdf';
 import { ViewerPageThumbnailComponent } from './viewer-page-thumbnail.component';
@@ -215,7 +220,7 @@ describe('ViewerFileStageComponent', () => {
   const priorRevoke = URL.revokeObjectURL;
   const priorRatio = globalThis.devicePixelRatio;
   const detail = {
-    fetchPdfRendition: vi.fn<(uid: string) => Observable<Blob>>(),
+    fetchPdfRendition: vi.fn<(uid: string, options?: { maxBytes?: number }) => Observable<Blob>>(),
     fetchBlob: vi.fn<(uid: string) => Observable<Blob>>(),
     fetchBlobByXpath: vi.fn<(uid: string, xpath: string) => Observable<Blob>>(),
   };
@@ -583,7 +588,10 @@ describe('ViewerFileStageComponent', () => {
       detail.fetchPdfRendition.mockReturnValue(pdfBlob());
       await render(doc(docx));
 
-      expect(detail.fetchPdfRendition).toHaveBeenCalledWith('doc-1');
+      // Load-bearing: the rendition's transfer is held to the PDF limit, not only checked once arrived.
+      expect(detail.fetchPdfRendition).toHaveBeenCalledWith('doc-1', {
+        maxBytes: VIEWER_PDF_MAX_BYTES,
+      });
       expect(detail.fetchBlob).not.toHaveBeenCalled();
       expect(pages()).toHaveLength(3);
       expect(lastLayout()).toMatchObject({ state: 'ready', paged: true, pageCount: 3 });
@@ -960,7 +968,12 @@ describe('ViewerFileStageComponent', () => {
           '<p><img alt="beacon" src="https://tracker.example/open.png">' +
             '<img alt="inline" src="data:image/png;base64,AAAA">' +
             '<img alt="set" srcset="https://tracker.example/2x.png 2x">' +
+            // A list whose first candidate is local: the remote one after it is still a fetch.
+            '<img alt="mixed" src="data:image/png;base64,BBBB" ' +
+            'srcset="data:image/png;base64,BBBB 1x, https://tracker.example/mixed.png 2x">' +
             '<a href="https://elsewhere.example/">away</a> <a href="#top">top</a></p>' +
+            // A data: link would load markup this never filtered into the frame.
+            '<a href="data:text/html,&lt;img src=https://tracker.example/x.png&gt;">inner</a>' +
             '<div style="background: url(https://tracker.example/bg.png)">styled</div>' +
             '<style>p { background: url(https://tracker.example/sheet.png) }</style>' +
             '<link rel="stylesheet" href="https://tracker.example/s.css">',
@@ -977,6 +990,7 @@ describe('ViewerFileStageComponent', () => {
       // Negative: what stays inside the markup is kept, and so is the text.
       expect(srcdoc).toContain('data:image/png;base64,AAAA');
       expect(srcdoc).toContain('href="#top"');
+      expect(srcdoc).not.toContain('href="data:');
       expect(srcdoc).toContain('away');
       expect(frame!.getAttribute('referrerpolicy')).toBe('no-referrer');
     });

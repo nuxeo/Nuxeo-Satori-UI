@@ -134,7 +134,10 @@ test.describe('after an upload in Browse', () => {
     await openCreateImport(page);
     const dialog = createImport(page);
     await dialog.getByRole('tab', { name: 'Create' }).click();
-    await dialog.getByRole('listitem').filter({ hasText: /^\s*Note\s*$/ }).click();
+    await dialog
+      .getByRole('listitem')
+      .filter({ hasText: /^\s*Note\s*$/ })
+      .click();
     await dialog.getByLabel('Title').fill(NOTE);
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 

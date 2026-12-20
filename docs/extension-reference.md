@@ -1451,7 +1451,10 @@ that ID from your library (section 14) replaces the panel in both; the external-
 under it stays packaged. The component receives `documentId`, and
 `permissionsChanged`, a callback to invoke after any write that may have changed the ACL, so the
 host reads the external-user section again. A replacement that does not declare it leaves that
-section as it was until the tab reloads. A collection's Permissions tab also passes `offer: 'type'`:
+section as it was until the tab reloads. The viewer's Permissions screen also passes
+`busyChanged`, called with `true` while a write is in flight and `false` once it is done, and waits
+for it before Back closes the screen; a replacement that does not declare it closes at once, as
+before. A collection's Permissions tab also passes `offer: 'type'`:
 offer only the type's `userVisiblePermissions`, as Web UI does. An input your component does not
 declare is not set.
 
@@ -2124,6 +2127,7 @@ In the More actions menu (`overflow: true`), with a divider between groups:
 | `app.headerActions.information`       | Information        | `info`            | 410   | `manage`   | one target, not trashed                             |
 | `app.headerActions.manageVersions`    | Manage Versions    | `restore`         | 420   | `manage`   | one target, not trashed, `Versionable`, a file      |
 | `app.headerActions.permissions`       | Permissions        | `users`           | 430   | `manage`   | one target, not trashed, not a collection           |
+| `app.headerActions.history`           | History            | `restore`         | 435   | `manage`   | one target, not trashed, not a collection           |
 | `app.headerActions.share`             | Share              | `share`           | 440   | `manage`   | one target, not trashed                             |
 | `app.headerActions.publish`           | Publish            | `publish`         | 450   | `manage`   | one target, not trashed, `canPublish`               |
 | `app.headerActions.export`            | Export             | `file_export`     | 460   | `manage`   | one target, not trashed                             |
@@ -2218,10 +2222,11 @@ targets: Add to collection, Download zip, Add to Clipboard and Compare
 (`app.bulkActions.addToCollection`, `.downloadZip`, `.addToClipboard`, `.compare`). A handler you
 register for one of those `app.bulkActions.*` IDs therefore changes both bars.
 
-Browse has no Start Process, document Permissions or versions panel of its own, so those three open
-the document page with `?open=startProcess`, `?open=permissions` or `?open=versions`; the page opens
-that dialog, tab or panel and drops the parameter. A folder's Permissions opens Browse's own
-Permissions tab. Show details and Information open the same details panel, on the target.
+Browse has no Start Process, document Permissions, History or versions panel of its own, so those
+four open the document page with `?open=startProcess`, `?open=permissions`, `?open=history` or
+`?open=versions`; the page opens that dialog, tab or panel and drops the parameter. A folder's
+Permissions and History open Browse's own Permissions and History tabs (History is the folder's own
+events, from the same `@audit` adapter as a document's). Show details and Information open the same details panel, on the target.
 
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are
@@ -2232,10 +2237,34 @@ Me, Lock and Unlock are left out until a read succeeds: a listing carries neithe
 favourite and subscription state, and a read held from before an action is out of date. The
 same rules, labels, `enabledRule`, `pressedRule` and groups apply, so a manifest change applies to
 both. Every entry the slot resolves goes in the menu, whatever its `overflow`, less Download,
-Download zip, Copy link and Preview (the viewer has its own), Add to collection (left out by
-NXSAT-872), Show details (the viewer's Properties toggle is the same thing), and any entry whose
-`action` is an `app.bulkActions.*` handler — those act on the page's selection, not on the file on
-screen. Two entries are the viewer's own, and never run their handler:
+Download zip, Copy link and Preview (the viewer has its own), Show details (the viewer's Properties
+toggle is the same thing), and any entry whose `action` is an `app.bulkActions.*` handler — those
+act on the page's selection, not on the file on screen.
+
+**Permissions** and **History** open the file's screen over the viewer, not the document page. Permissions is a
+full-window layer with Back and the screen's name, the file's name under them, Add permission in
+the bar, and the same card as a collection's Permissions screen (`NXS_PERMISSIONS_PANEL_ID`, so a
+customer's panel replaces it here too, then the external-users card). Back and Escape close it and
+return focus to More actions; the viewer is as it was underneath, on the same file, page and zoom
+(design repo, behaviours.md: "From the preview screen, Back returns to the preview"). Escape in the
+panel's own editor stays with the editor. When a permission or share changed, the viewer reads the
+file again. History is the same layer with `nxs-document-history` in its screen layout (the five
+filters over the file's events), and no primary action. Start Process and Manage Versions still open
+the document page, which closes the viewer. The viewer runs its own Permissions and History even
+while a page's packaged handlers are registered (Browse's open the document page): only a customer handler, `ExtensionActionRegistry.register`, replaces
+either there, as `ExtensionActionRegistry.hasOverride(id)` tells. Add permission shows only for a file the
+user may manage the permissions of (`WriteSecurity` or `Everything`) that is not a version.
+
+Three entries are the viewer's own, and never run their handler:
+
+- **Add to collection** (`app.bulkActions.addToCollection`) keeps the header's place, group and
+  rule, and opens the app's collection picker for the file on screen. The viewer lives in
+  `shared/ui` and cannot import the picker, so it resolves it from the component registry under
+  `VIEWER_ADD_TO_COLLECTION_DIALOG_ID` (`app.components.addToCollectionDialog`) and passes it
+  `ViewerAddToCollectionData` (`{ documents: [{ id, title }] }`); the dialog closes with `true` when
+  it changed a collection, and the viewer then reads the file again. The shipped app registers its
+  own picker there. With nothing registered the entry is left out. A file with the
+  `NotCollectionMember` facet gets the `app.message.not-collectable` note instead of the picker.
 
 - **Information** keeps the header's place, group and rule, and opens the viewer's Properties
   panel (it leaves it open when it is open; it is a command, not a toggle). Browse's handler would
