@@ -138,15 +138,20 @@ export class DetailsPanelData {
    * Takes files out of `files:files`, found by name and digest in a fresh read rather than by the
    * position the panel saw: `DocumentDetailService.removeAttachment` takes an index, and a file
    * attached or removed meanwhile (another tab, another user) would make it remove the wrong one.
-   * Each match takes out one file, the first that fits. Checked on Docker Nuxeo: sending back the kept
-   * entries as read keeps their content and digest.
+   * Each match takes out one file, the first that fits. When none fits (another tab or user took it
+   * off already) nothing is written and the answer is `null`, so the panel does not say it removed
+   * it. Checked on Docker Nuxeo: sending back the kept entries as read keeps their content and digest.
    */
-  removeAttachments(uid: string, matches: readonly AttachmentMatch[]): Observable<NuxeoDocument> {
+  removeAttachments(
+    uid: string,
+    matches: readonly AttachmentMatch[],
+  ): Observable<NuxeoDocument | null> {
     return this.api
       .get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, { properties: 'files' })
       .pipe(
         switchMap((doc) => {
           const files = [...((doc.properties?.['files:files'] as unknown[] | undefined) ?? [])];
+          const before = files.length;
           for (const match of matches) {
             const at = files.findIndex((entry) => {
               const blob = (entry as { file?: { name?: unknown; digest?: unknown } | null } | null)
@@ -155,6 +160,9 @@ export class DetailsPanelData {
             });
             if (at >= 0) files.splice(at, 1);
           }
+          // Already gone (another tab or user took it off): nothing to write, and no PUT that would
+          // move the document's modification date for no change.
+          if (files.length === before) return of(null);
           return this.api.put<NuxeoDocument>(
             `/nuxeo/api/v1/id/${uid}`,
             { 'entity-type': 'document', uid, properties: { 'files:files': files } },

@@ -149,6 +149,11 @@
   cursor: pointer;
 }
 
+// The collection's name as text, where the host gives it nowhere to go (the viewer).
+.lib-details-panel__collection-name {
+  overflow-wrap: anywhere;
+}
+
 // The collection's name is a link in the primary colour (prototype `.coll-chip`).
 .lib-details-panel__collection-open {
   padding: 0;
@@ -193,10 +198,12 @@
   margin-block-start: 8px;
 }
 
-// The prototype's `.coll-add-link`: a text button whose label lines up with the chips above it.
-// Doubled so it outranks Material's own `padding` on `.mat-mdc-button`.
-.lib-details-panel__collection-add.lib-details-panel__collection-add {
-  padding-inline-start: 0;
+// The prototype's `.coll-add-link`: a text button whose label lines up with the chips above it. The
+// prototype takes the start padding off, which leaves the hover and focus shape lopsided (flush with
+// the text on one side, 12px past it on the other). The padding stays and the button moves back by
+// it instead, so the label still lines up and the shape is even around it.
+.lib-details-panel__collection-add {
+  margin-inline-start: calc(-1 * var(--mat-button-text-horizontal-padding, 12px));
 }
 
 // Edit sits at the end of the row; "Changes saved" takes the space before it (prototype `.props-saved`).

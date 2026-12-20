@@ -2921,7 +2921,8 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     return this.dialog.open<AddToCollectionDialogComponent, AddToCollectionDialogData, boolean>(
       AddToCollectionDialogComponent,
       {
-        width: '480px',
+        // The theme's dialog width (`--nxs-dialog-width`, 480px within the screen), as the viewer's.
+        width: 'var(--nxs-dialog-width, 480px)',
         data: {
           documents: [{ id: this.docUid, title: this.doc()?.title ?? this.docUid }],
         } satisfies AddToCollectionDialogData,

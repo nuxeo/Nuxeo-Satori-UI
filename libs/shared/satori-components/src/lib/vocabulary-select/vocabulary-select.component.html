@@ -10,7 +10,7 @@
             [attr.aria-label]="
               'satori-components.pickers.remove' | translate: { name: labelOf(id) }
             "
-            (click)="remove(id)"
+            (click)="removeAbove(id, $index)"
           >
             <mat-icon aria-hidden="true" svgIcon="x_large" />
           </button>
@@ -95,6 +95,7 @@
   }
   <mat-autocomplete
     #auto="matAutocomplete"
+    class="nxs-picker__panel"
     [displayWith]="shownInField"
     (optionSelected)="choose($event.option.value)"
   >

@@ -102,8 +102,9 @@ chevron is the `chevron_down` icon from the app's icon registry.
 
 - **WAI-ARIA disclosure.** The heading holds a `button` with `aria-expanded` and `aria-controls`
   pointing at the body. Enter and Space toggle it.
-- **A labelled region.** The body is a `region` named by its button, so a screen reader can move
-  between open sections.
+- **No landmark per section.** The body is not a `region`: a panel can hold eight sections open at
+  once, and WAI-ARIA's accordion pattern advises against a landmark for each beyond about six. The
+  native heading names each section and is how a screen reader moves between them.
 - **Native heading.** The button sits inside an `<h1>`–`<h6>` at `headingLevel`, so the sections
   show in the page outline.
 - **Chevron is decoration.** It is hidden from assistive technology; the open state is in

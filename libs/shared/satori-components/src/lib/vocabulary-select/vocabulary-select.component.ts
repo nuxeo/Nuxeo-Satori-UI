@@ -3,6 +3,8 @@ import {
   Component,
   DestroyRef,
   type DoCheck,
+  ElementRef,
+  Injector,
   booleanAttribute,
   computed,
   effect,
@@ -37,7 +39,11 @@ import {
   type L10nDirectoryEntry,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsPickerControl, nxsPickerProviders } from '../pickers/picker-control';
+import {
+  NxsPickerControl,
+  nxsFocusAfterAboveRemoval,
+  nxsPickerProviders,
+} from '../pickers/picker-control';
 import { NxsVocabularyRequests } from './vocabulary-requests';
 
 let nextId = 0;
@@ -137,6 +143,8 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
   private readonly directories: Pick<DirectoryService, 'getEntries' | 'getAllL10nEntries'> =
     inject(NxsVocabularyRequests, { optional: true }) ?? inject(DirectoryService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly input = viewChild(MatInput);
   private readonly grid = viewChild(MatChipGrid);
   private readonly control = new NxsPickerControl<string | readonly string[] | null>();
@@ -292,6 +300,12 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
 
   protected remove(id: string): void {
     this.commit(this.chosen().filter((chosen) => chosen !== id));
+  }
+
+  /** An entry's remove button above the field (`chipsAbove`): focus stays in the list or the field. */
+  protected removeAbove(id: string, index: number): void {
+    this.remove(id);
+    nxsFocusAfterAboveRemoval(this.host.nativeElement, index, this.injector);
   }
 
   protected clear(): void {

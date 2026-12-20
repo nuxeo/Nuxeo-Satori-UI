@@ -121,7 +121,7 @@ describe('NxsTagInputComponent', () => {
   it('suggests existing tags from the first character, as Web UI does', async () => {
     await type('c');
     expect(suggestTags).toHaveBeenCalledExactlyOnceWith('c');
-    expect(optionTexts()).toEqual(['Add “c”', 'contract', 'claims']);
+    expect(optionTexts()).toEqual(['contract', 'claims', 'Add “c”']);
     expect(announce).toHaveBeenLastCalledWith('2 results', 'polite');
   });
 
@@ -169,7 +169,7 @@ describe('NxsTagInputComponent', () => {
     await press(ENTER, 'Enter');
     expect(host.tags.value).toEqual(['Contract']);
     await type('c');
-    expect(optionTexts()).toEqual(['Add “c”', 'claims']);
+    expect(optionTexts()).toEqual(['claims', 'Add “c”']);
   });
 
   it('puts a long tag in a truncating span and keeps it whole in the title and the remove name', async () => {
@@ -212,7 +212,7 @@ describe('NxsTagInputComponent', () => {
   it('says the search failed, and still adds what was typed', async () => {
     suggestTags.mockReturnValue(throwError(() => ({ status: 500 })));
     await type('urgent');
-    expect(optionTexts()).toEqual(['Add “urgent”', 'Search failed. Try again.']);
+    expect(optionTexts()).toEqual(['Search failed. Try again.', 'Add “urgent”']);
     await press(ENTER, 'Enter');
     expect(host.tags.value).toEqual(['urgent']);
   });
@@ -238,6 +238,28 @@ describe('NxsTagInputComponent, twice in a form', () => {
     beforeEach(async () => {
       above = TestBed.createComponent(ChipsAboveHostComponent);
       await settle();
+    });
+
+    it('keeps focus in the list when a tag is removed, then on the field once none is left', async () => {
+      document.body.appendChild(aboveRoot());
+      above.componentInstance.tags.setValue(['legal', 'brand', 'q4']);
+      await settle();
+      const removes = (): HTMLButtonElement[] => [
+        ...aboveRoot().querySelectorAll<HTMLButtonElement>('.nxs-picker__above-remove'),
+      ];
+      const press = async (index: number) => {
+        removes()[index].focus();
+        removes()[index].click();
+        await settle();
+      };
+      await press(1);
+      expect(above.componentInstance.tags.value).toEqual(['legal', 'q4']);
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove q4');
+      await press(1);
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove legal');
+      await press(0);
+      expect(document.activeElement).toBe(field());
+      aboveRoot().remove();
     });
 
     it('lists the tags above a plain field with its hint, and draws no chip grid', async () => {

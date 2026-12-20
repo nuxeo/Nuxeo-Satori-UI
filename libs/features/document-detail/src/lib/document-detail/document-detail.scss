@@ -195,14 +195,19 @@
 // panel, or the packaged one, draws its own header, tabs and sections, and fills the column.
 // `::ng-deep` because a component the outlet creates carries no `_ngcontent` attribute of this
 // template.
+// Its width is the theme's `--nxs-properties-panel-width`, as Browse's pane and the viewer's panel;
+// the panel inside fills it, so the 100% goes on the pane's children, not on the pane itself.
 .properties-panel {
-  --nxs-properties-panel-width: 100%;
   display: flex;
   flex-direction: column;
-  width: 368px;
-  flex: 0 0 368px;
+  width: var(--nxs-properties-panel-width, 368px);
+  flex: 0 0 var(--nxs-properties-panel-width, 368px);
   min-height: 0;
   border-left: 1px solid var(--mat-sys-outline-variant, #e0e0e0);
+
+  > * {
+    --nxs-properties-panel-width: 100%;
+  }
 
   > lib-extension-outlet {
     display: contents;

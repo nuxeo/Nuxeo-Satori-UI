@@ -4,6 +4,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { ScrollDispatcher } from '@angular/cdk/scrolling';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { NxsDetailsPanelComponent, type NxsDetailsPanelTab } from './details-panel.component';
@@ -92,6 +93,14 @@ describe('NxsDetailsPanelComponent', () => {
     host.label.set('Document properties');
     await render();
     expect(panel().getAttribute('aria-label')).toBe('Document properties');
+  });
+
+  it('registers its scrolling body with the CDK, so an overlay opened inside follows its scroll', () => {
+    // A suggestion list or menu opened in a section repositions only on scrolls the CDK hears.
+    const containers = [...TestBed.inject(ScrollDispatcher).scrollContainers.keys()].map(
+      (scrollable) => scrollable.getElementRef().nativeElement,
+    );
+    expect(containers).toContain(tabpanel());
   });
 
   it('shows the heading and projects the body into the tab panel', () => {

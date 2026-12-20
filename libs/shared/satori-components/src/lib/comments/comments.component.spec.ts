@@ -436,6 +436,15 @@ describe('NxsCommentsComponent', () => {
       expect(texts('.nxs-comments__text')).toEqual(['One', 'Two', 'Three']);
     });
 
+    it('takes a one-word name’s own initial, not the username’s', async () => {
+      getUser.mockImplementation((id: string) =>
+        of({ 'entity-type': 'user', id, properties: { firstName: 'Bob', lastName: '' } }),
+      );
+      await mount(list(entry('c1', 'admin', 'Hello')));
+      expect(texts('.nxs-comments__author')).toEqual(['Bob']);
+      expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['B']);
+    });
+
     it('keeps the username for a user who cannot be read', async () => {
       await mount(list(entry('c1', 'gone', 'Left the company')));
       expect(texts('.nxs-comments__author')).toEqual(['gone']);

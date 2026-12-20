@@ -1,4 +1,11 @@
-import { forwardRef, signal, type Provider, type Type } from '@angular/core';
+import {
+  afterNextRender,
+  forwardRef,
+  signal,
+  type Injector,
+  type Provider,
+  type Type,
+} from '@angular/core';
 import {
   NG_VALIDATORS,
   NG_VALUE_ACCESSOR,
@@ -115,4 +122,24 @@ export class NxsPickerControl<T> {
   missing(required: boolean, empty: boolean): boolean {
     return Boolean(this.control?.hasError('required')) || (required && empty);
   }
+}
+
+/**
+ * After an item listed above a picker's field (`chipsAbove`) is removed, its button has left the
+ * page: focus goes to the remove button that took its place, else the last one, else the field, so
+ * a keyboard user does not land back at the top of the page.
+ */
+export function nxsFocusAfterAboveRemoval(
+  host: HTMLElement,
+  index: number,
+  injector: Injector,
+): void {
+  afterNextRender(
+    () => {
+      const removes = host.querySelectorAll<HTMLElement>('.nxs-picker__above-remove');
+      const next = removes[Math.min(index, removes.length - 1)];
+      (next ?? host.querySelector<HTMLElement>('input'))?.focus();
+    },
+    { injector },
+  );
 }

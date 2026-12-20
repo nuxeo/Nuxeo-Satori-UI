@@ -169,15 +169,24 @@ describe('DetailsPanelData', () => {
       expect(put.mock.calls[0][1].properties['files:files']).toEqual([entry('a.txt', 'd1')]);
     });
 
+    it('writes nothing when no file matches: it was taken off elsewhere already', async () => {
+      const fresh = { properties: { 'files:files': [entry('b.txt', 'd2')] } };
+      get.mockReturnValue(of(fresh));
+      const answer = await firstValueFrom(
+        data.removeAttachments('doc-1', [{ name: 'a.txt', digest: 'd1' }]),
+      );
+      expect(put).not.toHaveBeenCalled();
+      // `null`: nothing was removed, so the panel does not say it was.
+      expect(answer).toBeNull();
+    });
+
     it('keeps a file of the same name whose content changed since the panel read it', async () => {
       get.mockReturnValue(
         of({ properties: { 'files:files': [entry('a.txt', 'changed'), entry('b.txt', 'd2')] } }),
       );
       await firstValueFrom(data.removeAttachments('doc-1', [{ name: 'a.txt', digest: 'd1' }]));
-      expect(put.mock.calls[0][1].properties['files:files']).toEqual([
-        entry('a.txt', 'changed'),
-        entry('b.txt', 'd2'),
-      ]);
+      // Nothing matched, so nothing is written: the changed file stays as it is.
+      expect(put).not.toHaveBeenCalled();
     });
 
     it('attaches files one after another, in order', async () => {

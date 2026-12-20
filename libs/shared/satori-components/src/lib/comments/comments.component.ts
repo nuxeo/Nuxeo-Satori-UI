@@ -300,9 +300,10 @@ export class NxsCommentsComponent {
   /** The first and last name's initials ("JD"); one letter for a single name or a username. */
   protected initial(author: string): string {
     const words = this.authorName(author).split(/\s+/).filter(Boolean);
+    // A one-word name gives its own letter, so the avatar matches the name beside it, not the username.
     return words.length > 1
       ? nxsInitial(words[0]) + nxsInitial(words[words.length - 1])
-      : nxsInitial(author);
+      : nxsInitial(this.authorName(author));
   }
 
   protected color(author: string): ReturnType<typeof avatarColor> {

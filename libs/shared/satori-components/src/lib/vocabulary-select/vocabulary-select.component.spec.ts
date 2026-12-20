@@ -454,6 +454,24 @@ describe('NxsVocabularySelectComponent, chipsAbove (the prototype’s Categories
     await render();
   });
 
+  it('keeps focus in the list when a row is removed, then on the field once none is left', async () => {
+    document.body.appendChild(root());
+    fixture.componentInstance.many.setValue(['europe/France', 'antarctica']);
+    await render();
+    const removes = (): HTMLButtonElement[] => [
+      ...root().querySelectorAll<HTMLButtonElement>('.nxs-picker__above-remove'),
+    ];
+    removes()[0].focus();
+    removes()[0].click();
+    await render();
+    expect(fixture.componentInstance.many.value).toEqual(['antarctica']);
+    expect(document.activeElement).toBe(removes()[0]);
+    removes()[0].click();
+    await render();
+    expect(document.activeElement).toBe(input());
+    root().remove();
+  });
+
   it('lists each choice as a row above a plain field, joined with the given separator', async () => {
     expect(root().querySelector('.nxs-picker__above')).toBeNull();
     fixture.componentInstance.many.setValue(['europe/France', 'antarctica']);

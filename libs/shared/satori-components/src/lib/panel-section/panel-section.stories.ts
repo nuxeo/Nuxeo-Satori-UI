@@ -79,7 +79,7 @@ export const FromTheKeyboard: Story = {
     button.focus();
     await userEvent.keyboard('{Enter}');
     await expect(button).toHaveAttribute('aria-expanded', 'true');
-    await expect(canvas.getByRole('region', { name: 'General info' })).toBeVisible();
+    await expect(canvas.getByText("The section's content, projected by the panel.")).toBeVisible();
     await userEvent.keyboard(' ');
     await expect(button).toHaveAttribute('aria-expanded', 'false');
   },

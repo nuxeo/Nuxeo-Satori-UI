@@ -37,7 +37,7 @@
             type="button"
             class="lib-details-panel__save"
             [matButton]="actionAppearance()"
-            [disabled]="saving()"
+            [disabled]="saving() || !layoutReady()"
             (click)="saveEdit()"
           >
             {{ 'details-panel.save' | translate }}
@@ -240,13 +240,20 @@
                     <ul class="lib-details-panel__chips">
                       @for (collection of collections(); track collection.uid) {
                         <li class="lib-details-panel__collection">
-                          <button
-                            type="button"
-                            class="lib-details-panel__collection-open"
-                            (click)="openCollection(collection)"
-                          >
-                            {{ collection.title }}
-                          </button>
+                          <!-- A button only where the host opens collections: the viewer does not. -->
+                          @if (onCollectionOpen()) {
+                            <button
+                              type="button"
+                              class="lib-details-panel__collection-open"
+                              (click)="openCollection(collection)"
+                            >
+                              {{ collection.title }}
+                            </button>
+                          } @else {
+                            <span class="lib-details-panel__collection-name">
+                              {{ collection.title }}
+                            </span>
+                          }
                           <button
                             type="button"
                             class="lib-details-panel__collection-remove"
@@ -383,7 +390,7 @@
                       </div>
                       <div>
                         <dt>{{ 'details-panel.field.language' | translate }}</dt>
-                        <dd>{{ languageName(core.language) || '—' }}</dd>
+                        <dd>{{ languageText() || '—' }}</dd>
                       </div>
                       <div>
                         <dt>{{ 'details-panel.field.rights' | translate }}</dt>
@@ -400,7 +407,7 @@
     } @else {
       <nxs-comments
         [documentUid]="doc.uid"
-        [inputMaxLength]="commentMaxLength"
+        [inputMaxLength]="commentLimit()"
         [primaryActions]="primaryActions()"
       />
     }

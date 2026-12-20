@@ -21,7 +21,7 @@ type PlatformEntryPoint = (typeof PLATFORM_ENTRY_POINTS)[number];
 
 ## @nuxeo/satori-platform/app-config
 
-40 exported symbol(s).
+41 exported symbol(s).
 
 ```ts
 const APP_BOOTSTRAP_CONFIG_FILE = "bootstrap.json";
@@ -51,6 +51,7 @@ interface AppBootstrapConfig {
     readonly availableLanguages: readonly string[];
     readonly integrations: AppIntegrationsConfig;
     readonly session: AppSessionConfig;
+    readonly comments: AppCommentsConfig;
     readonly sso: AppSsoConfig;
     }
 }
@@ -64,6 +65,10 @@ interface AppBrandingConfig {
 interface AppBrandingLogo {
     readonly src: string;
     readonly alt: string;
+    }
+}
+interface AppCommentsConfig {
+    readonly maxLength: number | null;
     }
 }
 interface AppConfigDiagnostics {
@@ -1307,6 +1312,7 @@ type NxsDetailsPanelInputs = {
     readonly closable?: boolean;
     readonly primaryActions?: boolean;
     readonly headingLevel?: NxsHeadingLevel;
+    readonly commentMaxLength?: number | null;
     readonly onClose?: (() => void) | null;
     readonly onEditingChange?: ((editing: boolean) => void) | null;
     readonly onCollectionOpen?: ((collectionUid: string) => void) | null;
@@ -3512,6 +3518,7 @@ class NxsTagInputComponent implements ControlValueAccessor, Validator, DoCheck {
     protected typedEnd(event: KeyboardEvent): void;
     protected add(tag: string): void;
     protected remove(tag: string): void;
+    protected removeAbove(tag: string, index: number): void;
     protected blurred(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsTagInputComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsTagInputComponent, "nxs-tag-input", never, {
@@ -4559,6 +4566,7 @@ class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, D
     protected readonly shownInField: (id: string | null) => string;
     protected choose(id: string): void;
     protected remove(id: string): void;
+    protected removeAbove(id: string, index: number): void;
     protected clear(): void;
     protected blurred(): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsVocabularySelectComponent, never>;

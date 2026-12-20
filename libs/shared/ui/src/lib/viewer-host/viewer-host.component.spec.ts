@@ -526,7 +526,7 @@ describe('ViewerHostComponent', () => {
       const answer = inputs().onAddToCollection!(a);
       await vi.waitFor(() => expect(openDialog).toHaveBeenCalled());
       expect(openDialog).toHaveBeenCalledWith(StubCollectionDialogComponent, {
-        width: '480px',
+        width: 'var(--nxs-dialog-width, 480px)',
         data: { documents: [{ id: a.uid, title: a.title }] },
       });
       closed.next(true);

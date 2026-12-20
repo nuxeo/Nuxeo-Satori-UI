@@ -85,9 +85,10 @@ describe('NxsPanelSectionComponent', () => {
     expect(body().querySelector('.body')?.textContent).toBe('General info rows');
   });
 
-  it('labels the body region by its button', () => {
-    expect(body().getAttribute('role')).toBe('region');
-    expect(body().getAttribute('aria-labelledby')).toBe(button().id);
+  it('adds no landmark of its own: a panel can open eight sections at once', () => {
+    expect(body().getAttribute('role')).toBeNull();
+    expect(body().hasAttribute('aria-labelledby')).toBe(false);
+    expect(button().getAttribute('aria-controls')).toBe(body().id);
   });
 
   it.each([1, 2, 3, 5, 6] as const)('renders an h%i at that heading level', async (level) => {

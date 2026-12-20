@@ -4,6 +4,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   type DoCheck,
+  ElementRef,
+  Injector,
   booleanAttribute,
   computed,
   effect,
@@ -28,7 +30,11 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { TagService } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsPickerControl, nxsPickerProviders } from '../pickers/picker-control';
+import {
+  NxsPickerControl,
+  nxsFocusAfterAboveRemoval,
+  nxsPickerProviders,
+} from '../pickers/picker-control';
 import { nxsSearchAsYouType } from '../pickers/search-as-you-type';
 
 /** Web UI's tag suggestion searches from the first character. */
@@ -83,6 +89,8 @@ export class NxsTagInputComponent implements ControlValueAccessor, Validator, Do
   private readonly tags = inject(TagService);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly translate = inject(TranslateService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly grid = viewChild(MatChipGrid);
   private readonly plainInput = viewChild(MatInput);
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
@@ -209,6 +217,12 @@ export class NxsTagInputComponent implements ControlValueAccessor, Validator, Do
 
   protected remove(tag: string): void {
     this.commit(this.value().filter((held) => held !== tag));
+  }
+
+  /** A tag's remove button above the field (`chipsAbove`): focus stays in the list or the field. */
+  protected removeAbove(tag: string, index: number): void {
+    this.remove(tag);
+    nxsFocusAfterAboveRemoval(this.host.nativeElement, index, this.injector);
   }
 
   protected blurred(): void {

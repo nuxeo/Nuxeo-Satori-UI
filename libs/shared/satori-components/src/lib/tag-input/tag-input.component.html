@@ -8,7 +8,7 @@
             type="button"
             class="nxs-picker__above-remove"
             [attr.aria-label]="'satori-components.pickers.remove' | translate: { name: tag }"
-            (click)="remove(tag)"
+            (click)="removeAbove(tag, $index)"
           >
             <mat-icon aria-hidden="true" svgIcon="x_large" />
           </button>
@@ -75,12 +75,11 @@
   @if (hint()) {
     <mat-hint>{{ hint() }}</mat-hint>
   }
-  <mat-autocomplete #auto="matAutocomplete" (optionSelected)="add($event.option.value)">
-    @if (addable(); as typed) {
-      <mat-option [value]="typed" class="nxs-tag-input__new">{{
-        'satori-components.tag-input.add' | translate: { tag: typed }
-      }}</mat-option>
-    }
+  <mat-autocomplete
+    #auto="matAutocomplete"
+    class="nxs-picker__panel"
+    (optionSelected)="add($event.option.value)"
+  >
     @switch (finder.state().status) {
       @case ('searching') {
         <mat-option disabled class="nxs-picker__status">{{
@@ -104,6 +103,13 @@
           <mat-option [value]="tag" [attr.data-tag]="tag">{{ tag }}</mat-option>
         }
       }
+    }
+    <!-- Last, after the matches, as the prototype's field suggestions (.fp-suggest) put it. Enter with no
+         row highlighted adds the typed text either way, so the order only moves it in the arrow keys. -->
+    @if (addable(); as typed) {
+      <mat-option [value]="typed" class="nxs-tag-input__new">{{
+        'satori-components.tag-input.add' | translate: { tag: typed }
+      }}</mat-option>
     }
   </mat-autocomplete>
 </mat-form-field>

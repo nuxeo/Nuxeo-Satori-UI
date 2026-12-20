@@ -32,8 +32,14 @@ export type NxsDetailsPanelInputs = {
    * `true`. Default `false`.
    */
   readonly primaryActions?: boolean;
-  /** The heading level of the document title. Default `3`. */
+  /** The level of the sections' headings (General info, Tags, …). Default `3`. */
   readonly headingLevel?: NxsHeadingLevel;
+  /**
+   * The most characters a comment, reply or edit may hold, counted under the box. `null` sets
+   * none. Left out, the deployment's `comments.maxLength` (bootstrap.json) applies, else `250` (the
+   * ticket's rule; Nuxeo itself sets no limit on `comment:text`).
+   */
+  readonly commentMaxLength?: number | null;
   /** The close button was pressed. */
   readonly onClose?: (() => void) | null;
   /**

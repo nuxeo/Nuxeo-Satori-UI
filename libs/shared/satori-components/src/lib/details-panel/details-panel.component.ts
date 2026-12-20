@@ -15,6 +15,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -50,7 +51,7 @@ let nextId = 0;
   standalone: true,
   templateUrl: './details-panel.component.html',
   styleUrl: './details-panel.component.scss',
-  imports: [MatButtonModule, MatIconModule, TranslatePipe],
+  imports: [CdkScrollable, MatButtonModule, MatIconModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-details-panel',

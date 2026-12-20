@@ -38,8 +38,10 @@
 
 <div class="nxs-details-panel__actions"><ng-content select="[nxsDetailsPanelActions]" /></div>
 
+<!-- A CDK scroll container, so a suggestion list or menu opened inside follows it as it scrolls. -->
 <div
   #body
+  cdkScrollable
   class="nxs-details-panel__body"
   (scroll)="syncScrolled()"
   role="tabpanel"

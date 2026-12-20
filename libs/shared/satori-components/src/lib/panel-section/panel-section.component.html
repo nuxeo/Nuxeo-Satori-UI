@@ -33,12 +33,8 @@
   }
 }
 
-<div
-  class="nxs-panel-section__body"
-  role="region"
-  [id]="bodyId"
-  [attr.aria-labelledby]="buttonId"
-  [hidden]="!expanded()"
->
+<!-- Not a region: a panel has up to eight sections open at once, and WAI-ARIA's accordion pattern
+     advises against a landmark for each beyond about six. The heading already names it. -->
+<div class="nxs-panel-section__body" [id]="bodyId" [hidden]="!expanded()">
   <ng-content />
 </div>

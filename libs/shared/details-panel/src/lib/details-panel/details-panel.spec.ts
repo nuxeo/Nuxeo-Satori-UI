@@ -33,6 +33,8 @@ import {
   type DetailsProcess,
   type DetailsSaveResult,
 } from '../details-data.service';
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+
 import { DetailsSectionState } from '../section-state.service';
 import { DetailsPanelComponent } from './details-panel';
 
@@ -70,6 +72,10 @@ class FormStub {
 }
 
 const WRITE = ['Read', 'Write', 'WriteProperties'];
+/** The deployment's bootstrap.json, as much of it as the panel reads. */
+const bootstrapConfig = signal<{ comments: { maxLength: number | null } }>({
+  comments: { maxLength: null },
+});
 
 const file = (overrides: Partial<NuxeoDocument> = {}): NuxeoDocument => ({
   uid: 'file-1',
@@ -151,6 +157,7 @@ describe('DetailsPanelComponent', () => {
     removeMembers = vi.fn(() => of(undefined));
     addToCollection = vi.fn(() => of({}));
     toast = { show: vi.fn(), error: vi.fn() };
+    bootstrapConfig.set({ comments: { maxLength: null } });
     await TestBed.configureTestingModule({
       imports: [DetailsPanelComponent],
       providers: [
@@ -167,6 +174,7 @@ describe('DetailsPanelComponent', () => {
         { provide: DetailsPanelData, useValue: data },
         { provide: CollectionService, useValue: { removeMembers } },
         { provide: NxsToastService, useValue: toast },
+        { provide: AppConfigService, useValue: { bootstrap: bootstrapConfig } },
         { provide: MatDialog, useValue: { open: dialogOpen } },
         { provide: TagService, useValue: { suggestTags: () => of([]) } },
         { provide: UserService, useValue: { getUser: () => of({ id: 'x', properties: {} }) } },
@@ -254,6 +262,35 @@ describe('DetailsPanelComponent', () => {
     expect(comments.inputMaxLength()).toBe(250);
     expect(el().querySelector('nxs-comments textarea')?.getAttribute('maxlength')).toBe('250');
     expect(el().querySelector('.nxs-comments__count')?.textContent?.trim()).toBe('0 / 250');
+  });
+
+  it('takes the deployment’s comment limit from bootstrap.json (Layer 0)', async () => {
+    bootstrapConfig.set({ comments: { maxLength: 500 } });
+    await open(file());
+    tabs()[1].click();
+    await render();
+    expect(el().querySelector('nxs-comments textarea')?.getAttribute('maxlength')).toBe('500');
+    expect(el().querySelector('.nxs-comments__count')?.textContent?.trim()).toBe('0 / 500');
+  });
+
+  it('lets the host’s limit win over the deployment’s', async () => {
+    bootstrapConfig.set({ comments: { maxLength: 500 } });
+    fixture.componentRef.setInput('commentMaxLength', 80);
+    await open(file());
+    tabs()[1].click();
+    await render();
+    expect(el().querySelector('nxs-comments textarea')?.getAttribute('maxlength')).toBe('80');
+  });
+
+  it('takes another comment limit from the host, or none', async () => {
+    fixture.componentRef.setInput('commentMaxLength', 1000);
+    await open(file());
+    tabs()[1].click();
+    await render();
+    expect(el().querySelector('nxs-comments textarea')?.getAttribute('maxlength')).toBe('1000');
+    fixture.componentRef.setInput('commentMaxLength', null);
+    await render();
+    expect(el().querySelector('nxs-comments textarea')?.hasAttribute('maxlength')).toBe(false);
   });
 
   it('shows a file every file section in order, a folder none of them (P4, V2)', async () => {
@@ -363,6 +400,24 @@ describe('DetailsPanelComponent', () => {
     expect(editing).toEqual([true, false]);
     expect(outside).not.toHaveBeenCalled();
     expect(escape.defaultPrevented).toBe(true);
+  });
+
+  it('leaves Escape to a field whose suggestion list is open: the list closes, the edit stays', async () => {
+    await open(file());
+    button('edit')?.click();
+    await render();
+    const field = el().querySelector('nxs-tag-input input') as HTMLInputElement;
+    expect(field.getAttribute('role')).toBe('combobox');
+    field.setAttribute('aria-expanded', 'true');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await render();
+    expect(button('save')).not.toBeNull();
+    expect(editing).toEqual([true]);
+    // With the list closed, the same Escape cancels.
+    field.setAttribute('aria-expanded', 'false');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await render();
+    expect(editing).toEqual([true, false]);
   });
 
   it('leaves Escape alone when not editing, so the host can use it', async () => {
@@ -587,6 +642,28 @@ describe('DetailsPanelComponent', () => {
       expect(body('categories').textContent).toContain('art/architecture');
     });
 
+    it('asks again for the next item after an empty answer, so one failed read is not for the session', async () => {
+      const categorised = (uid: string) =>
+        file({ uid, properties: { 'files:files': [], 'dc:subjects': ['art/architecture'] } });
+      await open(categorised('file-1'));
+      expect(data.subjects).toHaveBeenCalledTimes(1);
+      data.subjects.mockReturnValueOnce(
+        of([
+          { id: 'art', properties: { id: 'art', label_en: 'Art', parent: '' } },
+          {
+            id: 'architecture',
+            properties: { id: 'architecture', label_en: 'Architecture', parent: 'art' },
+          },
+        ]),
+      );
+      await open(categorised('file-2'));
+      expect(data.subjects).toHaveBeenCalledTimes(2);
+      expect(body('categories').textContent).toContain('Art / Architecture');
+      // Once it has the vocabulary, it does not ask again.
+      await open(categorised('file-3'));
+      expect(data.subjects).toHaveBeenCalledTimes(2);
+    });
+
     it('does not read the vocabulary for a document without categories', async () => {
       await open(file());
       expect(data.subjects).not.toHaveBeenCalled();
@@ -607,9 +684,11 @@ describe('DetailsPanelComponent', () => {
           } as NuxeoDocument['contextParameters'],
         });
       const chips = (): string[] =>
-        [...body('collections').querySelectorAll('.lib-details-panel__collection-open')].map(
-          (b) => b.textContent?.trim() ?? '',
-        );
+        [
+          ...body('collections').querySelectorAll(
+            '.lib-details-panel__collection-open, .lib-details-panel__collection-name',
+          ),
+        ].map((b) => b.textContent?.trim() ?? '');
 
       it('shows the collections, Favorites left out, and opens one through the host', async () => {
         const opened: string[] = [];
@@ -650,6 +729,80 @@ describe('DetailsPanelComponent', () => {
         await render();
         expect(chips()).toEqual(['Spring campaign']);
         expect(toast.error).toHaveBeenCalledWith('The change could not be made. Try again.');
+      });
+
+      it('draws a collection as text, not a button, where the host opens none (the viewer)', async () => {
+        await open(inCollection());
+        expect(chips()).toEqual(['Spring campaign']);
+        expect(body('collections').querySelector('.lib-details-panel__collection-open')).toBeNull();
+        expect(
+          body('collections')
+            .querySelector('.lib-details-panel__collection-name')
+            ?.textContent?.trim(),
+        ).toBe('Spring campaign');
+        expect(
+          body('collections').querySelector('.lib-details-panel__collection-remove'),
+        ).not.toBeNull();
+      });
+
+      it('after Add to collection, re-reads only the collections: an open edit keeps its draft', async () => {
+        fixture.componentRef.setInput('onAddToCollection', () => Promise.resolve(true));
+        await open(inCollection());
+        button('edit')?.click();
+        await render();
+        const description = el().querySelector('[data-field="description"]') as HTMLTextAreaElement;
+        description.value = 'Typed, not saved';
+        description.dispatchEvent(new Event('input'));
+        await render();
+        const before = getFullDocument.mock.calls.length;
+        button('collection-add')?.click();
+        await Promise.resolve();
+        await render();
+        expect(getFullDocument.mock.calls.length).toBe(before + 1);
+        reads.next(
+          file({
+            contextParameters: {
+              permissions: WRITE,
+              collections: [
+                { uid: 'c1', title: 'Spring campaign', type: 'Collection' },
+                { uid: 'c2', title: 'Board pack', type: 'Collection' },
+              ],
+            } as NuxeoDocument['contextParameters'],
+          }),
+        );
+        await render();
+        expect(editing).toEqual([true]);
+        expect(
+          (el().querySelector('[data-field="description"]') as HTMLTextAreaElement).value,
+        ).toBe('Typed, not saved');
+        expect(body('collections').textContent).toContain('Board pack');
+      });
+
+      it('re-reads after a host’s promise that is not the global Promise (zone.js in the app)', async () => {
+        // In the app zone.js replaces the global Promise, so a native async function's result is not
+        // an instance of it. A plain thenable stands in for that here.
+        const answer: PromiseLike<boolean> = {
+          then: (done) => Promise.resolve(done?.(true)) as never,
+        };
+        expect(answer instanceof Promise).toBe(false);
+        fixture.componentRef.setInput('onAddToCollection', () => answer);
+        await open(inCollection());
+        const before = getFullDocument.mock.calls.length;
+        button('collection-add')?.click();
+        await Promise.resolve();
+        await Promise.resolve();
+        await render();
+        expect(getFullDocument.mock.calls.length).toBe(before + 1);
+      });
+
+      it('does not re-read when the host says nothing was added', async () => {
+        fixture.componentRef.setInput('onAddToCollection', () => Promise.resolve(false));
+        await open(inCollection());
+        const before = getFullDocument.mock.calls.length;
+        button('collection-add')?.click();
+        await Promise.resolve();
+        await render();
+        expect(getFullDocument.mock.calls.length).toBe(before);
       });
 
       it('offers Add to collection only when the host can open its dialog', async () => {
@@ -873,6 +1026,65 @@ describe('DetailsPanelComponent', () => {
       expect(zone()!.disabled).toBe(false);
     });
 
+    it('an attach that went in is not called failed when the read after it fails', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      getFullDocument.mockReturnValueOnce(throwError(() => new Error('timeout')));
+      const photo = new File(['jpeg'], 'photo.jpg');
+      await add([photo]);
+      expect(el().querySelector('.nxs-attachment-list__error')?.textContent?.trim()).toBe('');
+      const [message, options] = toast.show.mock.calls.at(-1)!;
+      expect(message).toBe('Attached “photo.jpg”.');
+      // Undo cannot find what it would take off, so it is not offered.
+      expect(options).toBeUndefined();
+      // The list is read again quietly; then the same file is refused, not attached twice.
+      reads.next(withFiles([entry('a.pdf', 'd1'), entry('photo.jpg', 'p1')]));
+      await render();
+      expect(names()).toEqual(['a.pdf', 'photo.jpg']);
+      await add([new File(['jpeg'], 'photo.jpg')]);
+      expect(data.attach).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no Undo when the re-read does not show the file that went in', async () => {
+      await open(withFiles([]));
+      await add([new File(['x'], 'renamed.txt')]);
+      reads.next(withFiles([entry('renamed (1).txt', 'r1')]));
+      await render();
+      expect(toast.show.mock.calls.at(-1)![1]).toBeUndefined();
+    });
+
+    it('a removal that went in is not called failed when the read after it fails', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      getFullDocument.mockReturnValueOnce(throwError(() => new Error('timeout')));
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.show.mock.calls.at(-1)![0]).toBe('Removed “a.pdf” from the attachments.');
+    });
+
+    it('tells the host when the quiet read after a failed one brings the document', async () => {
+      const saved: string[] = [];
+      fixture.componentRef.setInput('onSaved', (doc: NuxeoDocument) => saved.push(doc.uid));
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      getFullDocument.mockReturnValueOnce(throwError(() => new Error('timeout')));
+      await add([new File(['jpeg'], 'photo.jpg')]);
+      expect(saved).toEqual([]);
+      reads.next(withFiles([entry('a.pdf', 'd1'), entry('photo.jpg', 'p1')]));
+      await render();
+      expect(saved).toEqual(['file-1']);
+    });
+
+    it('does not say it removed a file that was already gone', async () => {
+      data.removeAttachments.mockReturnValueOnce(of(null));
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      reads.next(withFiles([]));
+      await render();
+      expect(names()).toEqual([]);
+      expect(toast.show).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
     it('says so when a download fails', async () => {
       fetchBlobByXpath.mockReturnValueOnce(throwError(() => new Error('404')));
       await open(withFiles([entry('a.pdf', 'd1')]));
@@ -927,13 +1139,20 @@ describe('DetailsPanelComponent', () => {
         .spyOn(HTMLAnchorElement.prototype, 'click')
         .mockImplementation(() => undefined);
       await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+      vi.useFakeTimers();
       (el().querySelectorAll('.nxs-attachment-list__download')[1] as HTMLButtonElement).click();
       expect(fetchBlobByXpath).toHaveBeenCalledWith('file-1', 'files:files/1/file', {
         clientReason: 'download',
       });
       expect(click).toHaveBeenCalledTimes(1);
       expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('b.pdf');
+      // Not in the click's task: Safari and Firefox may start the save after it.
+      expect(revoke).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(39_999);
+      expect(revoke).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
       expect(revoke).toHaveBeenCalledWith('blob:x');
+      vi.useRealTimers();
       [create, revoke, click].forEach((spy) => spy.mockRestore());
     });
   });
@@ -1052,6 +1271,16 @@ describe('DetailsPanelComponent', () => {
       expect(data.save).not.toHaveBeenCalled();
       expect(el().querySelector('mat-error')?.textContent?.trim()).toBe('Enter a title');
       expect(editing).toEqual([true]);
+    });
+
+    it('keeps Save off until the type’s edit layout has loaded', async () => {
+      await edit();
+      stub().ready.set(false);
+      await render();
+      expect(button('save')?.disabled).toBe(true);
+      stub().ready.set(true);
+      await render();
+      expect(button('save')?.disabled).toBe(false);
     });
 
     it('does not save while the type’s own fields are invalid', async () => {

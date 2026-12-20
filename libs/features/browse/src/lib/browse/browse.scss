@@ -139,16 +139,22 @@
 
 // ── Details Side Panel ──
 // The frame only: the registered panel (or the packaged one) draws its own header, tabs and sections.
-// 368px, as the UX guide's Properties panel (layout.md) and the document page's panel.
+// `--nxs-properties-panel-width` (368px, the UX guide's Properties panel, layout.md), the token the
+// document page's pane and the viewer's panel use too, so a theme sets all three at once. The panel
+// inside fills the pane: the 100% is set on the pane's children, not on the pane, whose own width
+// would otherwise read it.
 .details-panel {
-  width: 368px;
-  flex: 0 0 368px;
+  width: var(--nxs-properties-panel-width, 368px);
+  flex: 0 0 var(--nxs-properties-panel-width, 368px);
   display: flex;
   flex-direction: column;
   background: #fff;
   border-left: 1px solid #e0e0e0;
   overflow: hidden;
-  --nxs-properties-panel-width: 100%;
+
+  > * {
+    --nxs-properties-panel-width: 100%;
+  }
 
   // The outlet draws the registered panel inside itself; `contents` makes that panel the flex
   // item, so it fills the column. `::ng-deep` because a component the outlet creates carries no

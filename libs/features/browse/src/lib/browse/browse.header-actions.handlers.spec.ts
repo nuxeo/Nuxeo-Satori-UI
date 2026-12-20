@@ -12,7 +12,7 @@ import { Clipboard } from '@angular/cdk/clipboard';
 import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
-import { EMPTY, Subject, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -36,6 +36,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import {
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
   NXS_DETAILS_PANEL_ID,
   NxsToastService,
   provideNxsViewerLauncher,
@@ -98,6 +99,14 @@ const sub: NuxeoDocument = {
   path: `${folder.path}/sub`,
 };
 
+/** What `nxs.components.addToCollectionDialog` resolves to here; the bulk handler opens it. */
+@Component({
+  selector: 'lib-picker-stub',
+  template: '',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class PickerStub {}
+
 /** A customer's details panel, registered under `nxs.components.detailsPanel`. */
 @Component({
   selector: 'lib-acme-details-panel',
@@ -148,6 +157,11 @@ describe('BrowseComponent — header action handlers', () => {
   // The dialogs open across the app, as Material's MatDialog reports them, and its all-closed stream.
   const openDialogs: unknown[] = [];
   const allClosed = new Subject<void>();
+  // Every dialog opened anywhere in the app, as MatDialog's afterOpened reports it.
+  const opened = new Subject<{
+    componentInstance: unknown;
+    afterClosed: () => Observable<unknown>;
+  }>();
   let dialogOpen: ReturnType<typeof vi.spyOn>;
 
   async function render(
@@ -214,6 +228,7 @@ describe('BrowseComponent — header action handlers', () => {
             open: vi.fn(() => ({ afterClosed: () => of(dialogResult) })),
             openDialogs: openDialogs,
             afterAllClosed: allClosed,
+            afterOpened: opened,
             // The component's own MatDialog (MatDialogModule) asks its parent through this.
             _getAfterAllClosed: () => allClosed,
           },
@@ -973,7 +988,15 @@ describe('BrowseComponent — header action handlers', () => {
   // ── The details panel by registered ID (NXSAT-912) ──
   describe('the details panel', () => {
     const registered = provideSatoriExtensions({
-      components: { [NXS_DETAILS_PANEL_ID]: AcmeDetailsPanelComponent },
+      components: {
+        [NXS_DETAILS_PANEL_ID]: AcmeDetailsPanelComponent,
+        [NXS_ADD_TO_COLLECTION_DIALOG_ID]: PickerStub,
+      },
+    });
+    /** A dialog ref as MatDialog's afterOpened reports it. */
+    const dialogRef = (instance: unknown, closed: Observable<unknown>) => ({
+      componentInstance: instance,
+      afterClosed: () => closed,
     });
     const acme = (): AcmeDetailsPanelComponent =>
       fixture.debugElement.query(By.directive(AcmeDetailsPanelComponent))
@@ -1075,22 +1098,84 @@ describe('BrowseComponent — header action handlers', () => {
 
     it('has the panel read again once the dialog the action opened closes, however it closes', async () => {
       await open();
+      const closed = new Subject<unknown>();
       vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockImplementation(() => {
-        openDialogs.push({});
+        opened.next(dialogRef(new PickerStub(), closed));
         return true;
       });
       let settled: boolean | undefined;
       void (acme().onAddToCollection()?.(file) as Promise<boolean>).then((yes) => (settled = yes));
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve));
       expect(settled).toBeUndefined();
-      openDialogs.length = 0;
-      allClosed.next();
+      closed.complete();
       await vi.waitFor(() => expect(settled).toBe(true));
     });
 
-    it('reads nothing again when the action opened no dialog', async () => {
+    it('waits for a dialog the action opens later, as the built-in one does after loading its chunk', async () => {
+      await open();
+      const closed = new Subject<unknown>();
+      vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockImplementation(() => {
+        // The real handler opens its dialog after `await import(...)`, not inside execute.
+        setTimeout(() => opened.next(dialogRef(new PickerStub(), closed)), 20);
+        return true;
+      });
+      let settled: boolean | undefined;
+      void (acme().onAddToCollection()?.(file) as Promise<boolean>).then((yes) => (settled = yes));
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(settled).toBeUndefined();
+      closed.next(undefined);
+      closed.complete();
+      await vi.waitFor(() => expect(settled).toBe(true));
+    });
+
+    it('does not take another dialog opened meanwhile for the picker', async () => {
       await open();
       vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockReturnValue(true);
+      let settled: boolean | undefined;
+      void (acme().onAddToCollection()?.(file) as Promise<boolean>).then((yes) => (settled = yes));
+      await new Promise((resolve) => setTimeout(resolve));
+      // Share, say: opened and closed while the picker's chunk still loads.
+      opened.next(dialogRef({}, of(undefined)));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(settled).toBeUndefined();
+      const closed = new Subject<unknown>();
+      opened.next(dialogRef(new PickerStub(), closed));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(settled).toBeUndefined();
+      closed.complete();
+      await vi.waitFor(() => expect(settled).toBe(true));
+    });
+
+    it('reads nothing again when the action opened no dialog; the next press ends the wait', async () => {
+      await open();
+      vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockReturnValue(true);
+      let first: boolean | undefined;
+      void (acme().onAddToCollection()?.(file) as Promise<boolean>).then((yes) => (first = yes));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(first).toBeUndefined();
+      void acme().onAddToCollection()?.(file);
+      await vi.waitFor(() => expect(first).toBe(false));
+    });
+
+    it('reads nothing again when no picker is registered to wait for', async () => {
+      await render(
+        (uid) => (uid === file.uid ? file : undefined),
+        [
+          provideSatoriExtensions({
+            components: { [NXS_DETAILS_PANEL_ID]: AcmeDetailsPanelComponent },
+          }),
+        ],
+      );
+      component.onActiveRowChange(file.uid);
+      component.panelOpen.set(true);
+      await settleOutlets();
+      vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockReturnValue(true);
+      await expect(acme().onAddToCollection()?.(file) as Promise<boolean>).resolves.toBe(false);
+    });
+
+    it('reads nothing again when the action did not run', async () => {
+      await open();
+      vi.spyOn(TestBed.inject(ExtensionActionRegistry), 'execute').mockReturnValue(false);
       await expect(acme().onAddToCollection()?.(file) as Promise<boolean>).resolves.toBe(false);
     });
 

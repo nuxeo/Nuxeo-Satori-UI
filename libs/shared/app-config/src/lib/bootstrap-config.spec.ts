@@ -1045,6 +1045,25 @@ describe('mergeBootstrapConfig', () => {
     ).toEqual(DEFAULT_APP_BOOTSTRAP_CONFIG.session);
   });
 
+  it('reads the comment limit, keeps the default for anything but a whole positive number', () => {
+    expect(DEFAULT_APP_BOOTSTRAP_CONFIG.comments).toEqual({ maxLength: null });
+    expect(
+      mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, { comments: { maxLength: 1000 } })
+        .comments,
+    ).toEqual({ maxLength: 1000 });
+    for (const maxLength of [0, -5, 2.5, '500', Number.POSITIVE_INFINITY]) {
+      expect(
+        mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, { comments: { maxLength } }).comments,
+      ).toEqual({ maxLength: null });
+    }
+    // A later fragment's null puts the compiled default back.
+    const set = mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, { comments: { maxLength: 80 } });
+    expect(mergeBootstrapConfig(set, { comments: { maxLength: null } }).comments).toEqual({
+      maxLength: null,
+    });
+    expect(mergeBootstrapConfig(set, { comments: 'long' }).comments).toEqual({ maxLength: 80 });
+  });
+
   it('keeps only SSO endpoints that can actually be navigated to', () => {
     const merged = mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, {
       sso: {

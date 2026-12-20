@@ -6,6 +6,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { EMPTY, of } from 'rxjs';
 
 import {
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
   NXS_PUBLISH_DIALOG_ID,
   NxsPublishDialogComponent,
 } from '@nuxeo/satori-platform/components';
@@ -26,6 +27,9 @@ import {
 
 @Component({ selector: 'app-custom-publish-dialog', template: '' })
 class CustomPublishDialogComponent {}
+
+@Component({ selector: 'app-custom-collection-picker', template: '' })
+class CustomCollectionPickerComponent {}
 
 describe('BulkPublishActionService', () => {
   let selected: { id: string; name: string; notCollectable?: boolean }[];
@@ -160,6 +164,24 @@ describe('BulkAddToCollectionActionService', () => {
       ],
     });
     expect(snackBar.open).not.toHaveBeenCalled();
+  });
+
+  it('opens what is registered under the add-to-collection dialog ID, as the viewer does', async () => {
+    selected = [{ id: 'doc-1', name: 'Contract.pdf' }];
+    TestBed.inject(ExtensionComponentRegistry).register({
+      [NXS_ADD_TO_COLLECTION_DIALOG_ID]: CustomCollectionPickerComponent,
+    });
+
+    TestBed.inject(BulkAddToCollectionActionService).execute();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const [component, config] = dialog.open.calls.mostRecent().args as [
+      unknown,
+      { width: string; data: unknown },
+    ];
+    expect(component).toBe(CustomCollectionPickerComponent);
+    expect(config.width).toBe('var(--nxs-dialog-width, 480px)');
+    expect(config.data).toEqual({ documents: [{ id: 'doc-1', title: 'Contract.pdf' }] });
   });
 
   it('leaves out what Nuxeo refuses, keeps folders, and says so when nothing is left', async () => {

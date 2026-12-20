@@ -140,6 +140,14 @@ export interface AppSessionConfig {
   readonly warningBeforeMs: number | null;
 }
 
+/**
+ * Comments on a document (the Properties panel's Comments tab). `null` keeps the compiled default.
+ */
+export interface AppCommentsConfig {
+  /** The most characters a comment or reply may hold, counted under the box. Default 250. */
+  readonly maxLength: number | null;
+}
+
 export interface AppSsoEndpointConfig {
   readonly id: string;
   readonly label: string;
@@ -172,6 +180,7 @@ export interface AppBootstrapConfig {
   readonly availableLanguages: readonly string[];
   readonly integrations: AppIntegrationsConfig;
   readonly session: AppSessionConfig;
+  readonly comments: AppCommentsConfig;
   readonly sso: AppSsoConfig;
 }
 
@@ -288,6 +297,9 @@ export const DEFAULT_APP_BOOTSTRAP_CONFIG: AppBootstrapConfig = {
   session: {
     idleTimeoutMs: null,
     warningBeforeMs: null,
+  },
+  comments: {
+    maxLength: null,
   },
   sso: {
     // Empty on purpose. `main` commented these same two entries out of
@@ -511,6 +523,19 @@ function mergeSession(base: AppSessionConfig, value: unknown): AppSessionConfig 
   return {
     idleTimeoutMs: readPositiveNumber(value, 'idleTimeoutMs', base.idleTimeoutMs),
     warningBeforeMs: readPositiveNumber(value, 'warningBeforeMs', base.warningBeforeMs),
+  };
+}
+
+/** A whole number of characters; anything else keeps what was there. */
+function mergeComments(base: AppCommentsConfig, value: unknown): AppCommentsConfig {
+  if (!isRecord(value)) return base;
+  const maxLength = value['maxLength'];
+  if (maxLength === null) return { maxLength: null };
+  return {
+    maxLength:
+      typeof maxLength === 'number' && Number.isInteger(maxLength) && maxLength > 0
+        ? maxLength
+        : base.maxLength,
   };
 }
 
@@ -1033,6 +1058,7 @@ export function mergeBootstrapConfig(base: AppBootstrapConfig, patch: unknown): 
     availableLanguages: readStringArray(patch, 'availableLanguages', base.availableLanguages),
     integrations: mergeIntegrations(base.integrations, patch['integrations']),
     session: mergeSession(base.session, patch['session']),
+    comments: mergeComments(base.comments, patch['comments']),
     sso: mergeSso(base.sso, patch['sso']),
   };
 }

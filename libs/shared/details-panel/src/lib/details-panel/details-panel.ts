@@ -76,6 +76,7 @@ import {
   type L10nDirectoryEntry,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 
 import { type AttachResult, DetailsPanelData, type DetailsProcess } from '../details-data.service';
 import {
@@ -132,10 +133,16 @@ const FIELD_OF: Readonly<Record<string, DetailsFieldName>> = {
 };
 
 /**
- * The most characters a comment or reply may hold (ticket C3). Nuxeo sets no limit on
- * `comment:text`, so this is the panel's own rule, counted under the box.
+ * The most characters a comment or reply may hold unless the host says otherwise (ticket C3). Nuxeo
+ * sets no limit on `comment:text`, so this is the panel's own rule, counted under the box.
  */
-const COMMENT_MAX_LENGTH = 250;
+export const DETAILS_COMMENT_MAX_LENGTH = 250;
+
+/**
+ * How long a downloaded file's object URL is kept, so a browser that starts the save late (older
+ * Safari, iOS, a large file on a busy machine) still has it. FileSaver.js keeps its URLs as long.
+ */
+const DOWNLOAD_URL_TTL_MS = 40_000;
 
 /** How long "Changes saved" stays (prototype: 3 s). */
 const SAVED_NOTICE_MS = 3000;
@@ -190,6 +197,7 @@ export class DetailsPanelComponent {
   private readonly data = inject(DetailsPanelData);
   private readonly collectionService = inject(CollectionService);
   private readonly toast = inject(NxsToastService);
+  private readonly config = inject(AppConfigService, { optional: true });
   private readonly dialog = inject(MatDialog);
   private readonly translate = inject(TranslateService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -212,6 +220,12 @@ export class DetailsPanelComponent {
   );
   /** The level of the sections' headings. */
   readonly headingLevel = input<NxsHeadingLevel>(3);
+  /**
+   * The most characters a comment, reply or edit may hold, counted under the box. `null` sets none.
+   * Left unset, the deployment's `comments.maxLength` in bootstrap.json (Layer 0) decides, and
+   * without that {@link DETAILS_COMMENT_MAX_LENGTH} (250, the ticket's rule).
+   */
+  readonly commentMaxLength = input<number | null | undefined>(undefined);
   /** Called when the close button is pressed. Closing also drops an unsaved edit. */
   readonly onClose = input<(() => void) | null>(null);
   /** Called with `true` when an edit starts and `false` when it ends, saved or not. */
@@ -373,7 +387,23 @@ export class DetailsPanelComponent {
   private savedTimer: ReturnType<typeof setTimeout> | null = null;
   /** The properties the panel's own fields write, left out of the type's layout form. */
   protected readonly editedFields = PANEL_EDITED_FIELDS;
-  protected readonly commentMaxLength = COMMENT_MAX_LENGTH;
+  /**
+   * Save waits for the type's edit layout: pressing it before the layout has loaded would check and
+   * send nothing of it.
+   */
+  /** The comment limit in force: the host's, else the deployment's, else 250. */
+  protected readonly commentLimit = computed(() => {
+    const given = this.commentMaxLength();
+    if (given !== undefined) return given;
+    return this.config?.bootstrap().comments?.maxLength ?? DETAILS_COMMENT_MAX_LENGTH;
+  });
+  protected readonly layoutReady = computed(() => this.layoutForm()?.ready() ?? true);
+  /** Dublin Core's Language as its name ("English"), worked out once per value and UI language. */
+  protected readonly languageText = computed(() => {
+    this.languageTick();
+    const core = this.dc();
+    return core ? this.languageName(core.language) : '';
+  });
   private readonly layoutForm = viewChild(DocumentLayoutFormComponent);
 
   /**
@@ -397,7 +427,15 @@ export class DetailsPanelComponent {
   private readonly languageTick = signal(0);
   private reading: Subscription | null = null;
   private processReading: string | null = null;
-  private subjectsRequested = false;
+  /** The two title controls kept equal, for the form on screen only: dropped with it. */
+  private mirrors = new Subscription();
+  /**
+   * The category vocabulary: whether it has arrived, and the item it was last asked for while it has
+   * not. An empty answer (a failed read gives one) is asked again for the next item, never in a loop
+   * for the same one.
+   */
+  private subjectsHave = false;
+  private subjectsAskedFor: string | null = null;
 
   constructor() {
     this.translate.onLangChange
@@ -433,18 +471,22 @@ export class DetailsPanelComponent {
 
     // The category vocabulary, once a section has a category to name.
     effect(() => {
+      const uid = this.uid();
       const named =
         this.sections().includes('categories') &&
         Array.isArray(this.item()?.properties?.['dc:subjects']) &&
         (this.item()?.properties?.['dc:subjects'] as unknown[]).length > 0;
-      // Asked once: an empty vocabulary is an answer too, not a reason to ask again (it looped).
-      if (named && !this.subjectsRequested) {
-        this.subjectsRequested = true;
+      // Once per item at most: re-asking on the answer itself looped (`subjectEntries` is not read here).
+      if (named && !this.subjectsHave && this.subjectsAskedFor !== uid) {
+        this.subjectsAskedFor = uid;
         untracked(() =>
           this.data
             .subjects()
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe((entries) => this.subjectEntries.set(entries)),
+            .subscribe((entries) => {
+              if (entries.length) this.subjectsHave = true;
+              this.subjectEntries.set(entries);
+            }),
         );
       }
     });
@@ -452,6 +494,7 @@ export class DetailsPanelComponent {
     this.destroyRef.onDestroy(() => {
       if (this.freshTimer) clearTimeout(this.freshTimer);
       if (this.savedTimer) clearTimeout(this.savedTimer);
+      this.mirrors.unsubscribe();
       if (this.editing()) this.onEditingChange()?.(false);
     });
   }
@@ -465,7 +508,7 @@ export class DetailsPanelComponent {
    * A language code as its name in the UI's language ("English" for `en`), as the UX prototype
    * shows Language. Anything that is not a language code is shown as it is stored.
    */
-  protected languageName(code: string): string {
+  private languageName(code: string): string {
     const value = code.trim();
     if (!/^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(value)) return value;
     try {
@@ -483,16 +526,44 @@ export class DetailsPanelComponent {
     this.onCollectionOpen()?.(collection.uid);
   }
 
-  /** A host that says the document was added (a promise of `true`) gets the panel read again. */
+  /**
+   * A host that says the document was added (a promise of `true`) gets the Collections re-read. Only
+   * the collections change, so an edit open meanwhile keeps its draft: a full read would end it.
+   *
+   * Any promise-like answer counts, not only `instanceof Promise`: with zone.js loaded the global
+   * `Promise` is zone.js's own, and a native `async` function's result is not an instance of it.
+   * Browse's and the viewer's hosts are `async`, so that test ignored their answer and nothing was
+   * re-read (seen in the app; the unit tests run without zone.js).
+   */
   protected addToCollection(): void {
     const doc = this.item();
     if (!doc) return;
     const added = this.onAddToCollection()?.(doc);
-    if (added instanceof Promise) {
-      void added.then((yes) => {
-        if (yes && this.uid() === doc.uid && !this.destroyRef.destroyed) this.read(doc.uid);
-      });
+    if (added && typeof (added as PromiseLike<boolean>).then === 'function') {
+      void Promise.resolve(added).then(
+        (yes) => {
+          if (yes === true && this.uid() === doc.uid && !this.destroyRef.destroyed) {
+            this.refreshCollections(doc.uid);
+          }
+        },
+        () => undefined,
+      );
     }
+  }
+
+  /** Reads the item again and takes only its collections, leaving the rest (and any draft) as it is. */
+  private refreshCollections(uid: string): void {
+    this.detail
+      .getFullDocument(uid, { breadcrumb: true })
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => {
+          const fresh = doc.contextParameters?.['collections'];
+          this.setCollections(uid, () => (Array.isArray(fresh) ? [...fresh] : []));
+        },
+        // The list on screen stays; the next read of the item brings the change.
+        error: () => undefined,
+      });
   }
 
   /**
@@ -581,7 +652,7 @@ export class DetailsPanelComponent {
     this.data
       .attach(uid, accepted)
       .pipe(
-        switchMap((result) => this.reread(uid).pipe(map((doc) => ({ result, doc })))),
+        switchMap((result) => this.rereadAfterWrite(uid).pipe(map((doc) => ({ result, doc })))),
         finalize(() => this.attachmentsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -597,7 +668,7 @@ export class DetailsPanelComponent {
     result: AttachResult,
     before: ReadonlySet<string>,
     refusals: readonly string[],
-    doc: NuxeoDocument,
+    doc: NuxeoDocument | null,
   ): void {
     if (result.failed) {
       const failed = this.translate.instant('details-panel.attachments.not-attached', {
@@ -607,9 +678,11 @@ export class DetailsPanelComponent {
     }
     if (result.attached.length === 0) return;
     const names = new Set(result.attached.map((file) => file.name));
-    const added = attachmentsOf(doc).filter((item) => !before.has(item.id) && names.has(item.name));
+    const added = doc
+      ? attachmentsOf(doc).filter((item) => !before.has(item.id) && names.has(item.name))
+      : [];
     this.showFresh(added.map((item) => item.id));
-    this.onSaved()?.(doc);
+    if (doc) this.onSaved()?.(doc);
     const message =
       result.attached.length === 1
         ? this.translate.instant('details-panel.attachments.attached-one', {
@@ -618,16 +691,23 @@ export class DetailsPanelComponent {
         : this.translate.instant('details-panel.attachments.attached-other', {
             count: result.attached.length,
           });
-    this.toast.show(message, {
-      action: {
-        label: this.translate.instant('details-panel.undo'),
-        run: () => this.undoAttach(uid, added),
-      },
-    });
+    // Undo only when every file that went in was found again: an Undo that takes off fewer, or
+    // nothing, would say it had.
+    const undoable = added.length === result.attached.length;
+    this.toast.show(
+      message,
+      undoable
+        ? {
+            action: {
+              label: this.translate.instant('details-panel.undo'),
+              run: () => this.undoAttach(uid, added),
+            },
+          }
+        : undefined,
+    );
   }
 
   private undoAttach(uid: string, added: readonly DetailsAttachment[]): void {
-    if (added.length === 0) return;
     this.attachmentsBusy.set(true);
     this.data
       .removeAttachments(
@@ -635,12 +715,14 @@ export class DetailsPanelComponent {
         added.map((item) => item.match),
       )
       .pipe(
-        switchMap(() => this.reread(uid)),
+        switchMap(() => this.rereadAfterWrite(uid)),
         finalize(() => this.attachmentsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (doc) => this.onSaved()?.(doc),
+        next: (doc) => {
+          if (doc) this.onSaved()?.(doc);
+        },
         error: () =>
           this.toast.error(this.translate.instant('details-panel.attachments.undo-failed')),
       });
@@ -676,16 +758,24 @@ export class DetailsPanelComponent {
     this.data
       .removeAttachments(uid, [attachment.match])
       .pipe(
-        switchMap(() => this.reread(uid)),
+        switchMap((written) =>
+          this.rereadAfterWrite(uid).pipe(map((doc) => ({ removed: written !== null, doc }))),
+        ),
         finalize(() => this.attachmentsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (doc) => {
-          this.onSaved()?.(doc);
-          this.toast.show(
-            this.translate.instant('details-panel.attachments.removed', { name: attachment.name }),
-          );
+        next: ({ removed, doc }) => {
+          if (doc) this.onSaved()?.(doc);
+          // Already gone (another tab or user): the list just catches up, with no claim to have
+          // removed it.
+          if (removed) {
+            this.toast.show(
+              this.translate.instant('details-panel.attachments.removed', {
+                name: attachment.name,
+              }),
+            );
+          }
           afterNextRender(() => this.attachmentList()?.focusAfterRemoval(position), {
             injector: this.injector,
           });
@@ -701,7 +791,7 @@ export class DetailsPanelComponent {
 
   /**
    * Saved by the browser under the file's own name, read through the authenticated API (never a
-   * Nuxeo URL in the page) and the object URL revoked straight away.
+   * Nuxeo URL in the page) and the object URL revoked {@link DOWNLOAD_URL_TTL_MS} after the click.
    */
   protected downloadAttachment(item: NxsAttachment): void {
     const uid = this.uid();
@@ -717,7 +807,8 @@ export class DetailsPanelComponent {
           link.href = url;
           link.download = attachment.name;
           link.click();
-          URL.revokeObjectURL(url);
+          // Not in the same task as the click: Safari and Firefox may start the save after it.
+          setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_TTL_MS);
         },
         error: () =>
           this.toast.error(
@@ -742,6 +833,37 @@ export class DetailsPanelComponent {
       this.freshTimer = null;
       this.freshAttachments.set([]);
     }, 2500);
+  }
+
+  /**
+   * The read after a write that went through: `null` when it fails, so the write is not reported as
+   * failed (a retry would then attach the same file twice). The list is read again quietly instead.
+   */
+  private rereadAfterWrite(uid: string): Observable<NuxeoDocument | null> {
+    return this.reread(uid).pipe(
+      catchError(() => {
+        this.refreshQuietly(uid);
+        return of(null);
+      }),
+    );
+  }
+
+  /**
+   * Reads the item once more, keeping what is on screen (and any draft) when that fails too. The
+   * host hears of it as of any other write's read, so its own copy (Browse's row) follows.
+   */
+  private refreshQuietly(uid: string): void {
+    this.detail
+      .getFullDocument(uid, { breadcrumb: true })
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (doc) => {
+          if (this.uid() !== uid) return;
+          this.loaded.set(doc);
+          this.onSaved()?.(doc);
+        },
+        error: () => undefined,
+      });
   }
 
   /** Reads the item again after a change, and shows it if it is still the one on screen. */
@@ -871,9 +993,20 @@ export class DetailsPanelComponent {
     this.onClose()?.();
   }
 
-  /** Escape inside the panel cancels an edit and goes no further, so it doesn't also close a host. */
+  /**
+   * Escape inside the panel cancels an edit and goes no further, so it doesn't also close a host.
+   * Not from a field whose suggestion list is open: that Escape closes the list (the overlay hears it
+   * on `document`, after this host), and the draft stays.
+   */
   protected onEscape(event: Event): void {
     if (!this.editing()) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (
+      target?.getAttribute('role') === 'combobox' &&
+      target.getAttribute('aria-expanded') === 'true'
+    ) {
+      return;
+    }
     event.stopPropagation();
     event.preventDefault();
     this.cancelEdit();
@@ -969,10 +1102,14 @@ export class DetailsPanelComponent {
     // Angular writes a field's value to its control only, not to another field on the same
     // control, so General info's Title and Dublin Core's are two controls kept equal (Q11).
     const { title, dcTitle } = form.controls;
+    this.mirrors.unsubscribe();
+    this.mirrors = new Subscription();
     const mirror = (from: FormControl<string>, to: FormControl<string>): void => {
-      from.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
-        if (to.value !== value) to.setValue(value, { emitEvent: false });
-      });
+      this.mirrors.add(
+        from.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
+          if (to.value !== value) to.setValue(value, { emitEvent: false });
+        }),
+      );
     };
     mirror(title, dcTitle);
     mirror(dcTitle, title);
@@ -1028,6 +1165,7 @@ export class DetailsPanelComponent {
 
   /** Leaves edit mode and drops the draft. */
   private endEdit(): void {
+    this.mirrors.unsubscribe();
     this.form.set(null);
     this.saveError.set('');
     this.setEditing(false);

@@ -47,6 +47,7 @@ import {
   type NxsShareExternalDialogData,
   type NxsToolbarAction,
   type NxsUpdatePermissionDialogData,
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
   NxsToastService,
   NxsViewerLauncher,
   nxsDocumentName,
@@ -94,7 +95,10 @@ import {
   map,
   mergeMap,
   reduce,
+  shareReplay,
   switchMap,
+  take,
+  takeUntil,
   tap,
 } from 'rxjs/operators';
 
@@ -500,19 +504,54 @@ export class BrowseComponent {
   /**
    * Runs the header's own Add to collection on the panel's document. The panel reads itself again
    * once the dialog that action opened has closed, however it closes: the picker applies each tick
-   * at once. An action that opened no dialog (a customer's replacement, say) gets no re-read.
+   * at once.
+   *
+   * The dialog is awaited, not counted straight after `execute`: the built-in handler loads its
+   * chunk first, so the dialog opens a tick or a chunk load later (counting saw none). It is told
+   * apart by its type, whatever {@link NXS_ADD_TO_COLLECTION_DIALOG_ID} resolves to, which the
+   * handler opens too: another dialog opened meanwhile (Share, say) is not taken for it, and there
+   * is no time limit for a slow chunk to miss. An action that opens no such dialog (a customer's
+   * replacement) gets no re-read; the wait ends with the page, or at the next press.
    */
   protected readonly onDetailsAddToCollection = async (): Promise<boolean> => {
     const action = this.headerActions().find(
       (candidate) => candidate.id === 'app.headerActions.addToCollection',
     );
     if (!action) return false;
-    const before = this.dialog.openDialogs.length;
-    if (!this.actionRegistry.execute(action, this.headerActionContext())) return false;
-    if (this.dialog.openDialogs.length <= before) return false;
-    await firstValueFrom(this.dialog.afterAllClosed);
+    this.addDialogWait.next();
+    // Recorded from before the action runs, and replayed: a handler may open its dialog at once,
+    // before the registered type below has resolved.
+    const opened = this.dialog.afterOpened.pipe(
+      takeUntil(this.addDialogWait),
+      takeUntilDestroyed(this.destroyRef),
+      shareReplay(),
+    );
+    opened.subscribe();
+    const picker = this.componentRegistry.has(NXS_ADD_TO_COLLECTION_DIALOG_ID)
+      ? this.componentRegistry.resolve(NXS_ADD_TO_COLLECTION_DIALOG_ID)
+      : Promise.resolve(null);
+    const found = firstValueFrom(
+      from(picker).pipe(
+        switchMap((type) =>
+          type ? opened.pipe(filter((ref) => ref.componentInstance instanceof type)) : EMPTY,
+        ),
+        take(1),
+        takeUntilDestroyed(this.destroyRef),
+      ),
+      { defaultValue: null },
+    );
+    if (!this.actionRegistry.execute(action, this.headerActionContext())) {
+      this.addDialogWait.next();
+      return false;
+    }
+    const ref = await found;
+    this.addDialogWait.next();
+    if (!ref) return false;
+    await firstValueFrom(ref.afterClosed(), { defaultValue: undefined });
     return true;
   };
+  /** Ends the previous Add to collection's wait for its dialog. */
+  private readonly addDialogWait = new Subject<void>();
   protected readonly onDetailsSaved = (saved: NuxeoDocument): void => this.applySaved(saved);
 
   // Tabs

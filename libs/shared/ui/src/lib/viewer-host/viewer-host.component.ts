@@ -383,7 +383,8 @@ export class ViewerHostComponent {
     const component = await this.components.resolve(NXS_ADD_TO_COLLECTION_DIALOG_ID);
     if (!component || this.destroyRef.destroyed || this.current()?.uid !== doc.uid) return false;
     const ref = this.dialog.open<unknown, NxsAddToCollectionDialogData, boolean>(component, {
-      width: '480px',
+      // The theme's dialog width (`--nxs-dialog-width`), as the document page's and Browse's.
+      width: 'var(--nxs-dialog-width, 480px)',
       data: { documents: [{ id: doc.uid, title: doc.title }] },
     });
     // However it closes: the picker applies each tick at once, so Escape after a tick changed it too.

@@ -7,5 +7,6 @@
 }
 
 @include picker.options;
+@include picker.suggestions-panel;
 
 @include chip-field.inline-input;
