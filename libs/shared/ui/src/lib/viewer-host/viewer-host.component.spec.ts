@@ -591,7 +591,7 @@ describe('ViewerHostComponent', () => {
       });
       const closed = new Subject<boolean | undefined>();
       const openDialog = vi
-        .spyOn(TestBed.inject(MatDialog), 'open')
+        .spyOn(fixture.debugElement.injector.get(MatDialog), 'open')
         .mockReturnValue({ afterClosed: () => closed } as never);
       const a = file('a');
       await open([a]);
@@ -620,7 +620,7 @@ describe('ViewerHostComponent', () => {
       TestBed.inject(ExtensionComponentRegistry).register({
         [NXS_ADD_TO_COLLECTION_DIALOG_ID]: () => Promise.resolve(StubCollectionDialogComponent),
       });
-      const openDialog = vi.spyOn(TestBed.inject(MatDialog), 'open');
+      const openDialog = vi.spyOn(fixture.debugElement.injector.get(MatDialog), 'open');
       await open([file('a'), file('b')], file('b'));
       await expect(inputs().onAddToCollection!(file('a'))).resolves.toBe(false);
       expect(openDialog).not.toHaveBeenCalled();
