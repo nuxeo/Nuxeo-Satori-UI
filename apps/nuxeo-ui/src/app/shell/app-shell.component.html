@@ -30,21 +30,152 @@
             [class.nav-group-divider--collapsed]="platformNavCollapsed()"
           />
         }
-        <a
-          sat-platform-nav-menu-item
-          [attr.data-nav-id]="item.id"
-          [active]="isActive(item.path)"
-          (click)="onNavClick(item, $event)"
-          [class.nav-item--clipboard-badge]="item.path === '/clipboard' && clipboardCount() > 0"
-          [style.--nav-clipboard-count]="
-            item.path === '/clipboard' ? clipboardBadgeCssContent() : null
-          "
-          [attr.aria-label]="clipboardNavAriaLabel(item)"
-        >
-          <sat-platform-nav-avatar [item]="item" />
-          {{ navText(item) }}
-        </a>
+        @if (item.id === savedSearchesNavId) {
+          @if (savedNav.count() > 0) {
+            @if (platformNavCollapsed()) {
+              <!-- NXSAT-887: on the collapsed rail the group is one search icon with the count; it
+                   opens the list beside the rail. -->
+              <button
+                type="button"
+                class="nav-saved-rail"
+                [class.nav-saved-rail--current]="savedFlyoutOpen() || savedNav.currentId() !== ''"
+                [attr.data-nav-id]="item.id"
+                cdkOverlayOrigin
+                #savedRailOrigin="cdkOverlayOrigin"
+                aria-haspopup="true"
+                [attr.aria-expanded]="savedFlyoutOpen()"
+                [attr.aria-label]="
+                  'nav.saved-searches.rail-label' | translate: { count: savedNav.count() }
+                "
+                [matTooltip]="'nav.saved-searches.group' | translate: { count: savedNav.count() }"
+                matTooltipPosition="right"
+                [matTooltipDisabled]="savedFlyoutOpen()"
+                (click)="toggleSavedFlyout()"
+              >
+                <mat-icon aria-hidden="true" svgIcon="search" />
+                <span class="nav-saved-badge" aria-hidden="true">{{ savedNav.badge() }}</span>
+              </button>
+              <ng-template
+                cdkConnectedOverlay
+                [cdkConnectedOverlayOrigin]="savedRailOrigin"
+                [cdkConnectedOverlayOpen]="savedFlyoutOpen()"
+                [cdkConnectedOverlayPositions]="savedFlyoutPositions"
+                (overlayOutsideClick)="onSavedFlyoutOutsideClick($event)"
+                (overlayKeydown)="onSavedFlyoutKeydown($event)"
+                (attach)="onSavedFlyoutAttached()"
+                (detach)="savedFlyoutOpen.set(false)"
+              >
+                <div
+                  #savedFlyout
+                  class="nav-saved-flyout"
+                  role="region"
+                  [attr.aria-label]="'nav.item.saved-searches' | translate"
+                >
+                  <p class="nav-saved-flyout-title">
+                    {{ 'nav.saved-searches.group' | translate: { count: savedNav.count() } }}
+                  </p>
+                  <ul class="nav-saved-list nav-saved-list--flyout">
+                    <ng-container [ngTemplateOutlet]="savedSearchRows" />
+                  </ul>
+                </div>
+              </ng-template>
+            } @else {
+              <div class="nav-saved" [attr.data-nav-id]="item.id">
+                <button
+                  type="button"
+                  class="nav-saved-head"
+                  [attr.aria-expanded]="savedNav.expanded()"
+                  aria-controls="nav-saved-list"
+                  (click)="savedNav.toggle()"
+                >
+                  <span>{{
+                    'nav.saved-searches.group' | translate: { count: savedNav.count() }
+                  }}</span>
+                  <mat-icon
+                    aria-hidden="true"
+                    class="nav-saved-chevron"
+                    [class.nav-saved-chevron--collapsed]="!savedNav.expanded()"
+                    svgIcon="chevron_down"
+                  />
+                </button>
+                @if (savedNav.expanded()) {
+                  <ul id="nav-saved-list" class="nav-saved-list">
+                    <ng-container [ngTemplateOutlet]="savedSearchRows" />
+                  </ul>
+                }
+              </div>
+            }
+          }
+        } @else {
+          <a
+            sat-platform-nav-menu-item
+            [attr.data-nav-id]="item.id"
+            [active]="isActive(item.path)"
+            (click)="onNavClick(item, $event)"
+            [class.nav-item--clipboard-badge]="item.path === '/clipboard' && clipboardCount() > 0"
+            [style.--nav-clipboard-count]="
+              item.path === '/clipboard' ? clipboardBadgeCssContent() : null
+            "
+            [attr.aria-label]="clipboardNavAriaLabel(item)"
+          >
+            <sat-platform-nav-avatar [item]="item" />
+            {{ navText(item) }}
+          </a>
+        }
       }
+      <!-- NXSAT-887: one row per saved search, in the group and in the rail's list. -->
+      <ng-template #savedSearchRows>
+        @for (search of savedNav.searches(); track search.id) {
+          <li class="nav-saved-item">
+            <button
+              type="button"
+              class="nav-saved-open"
+              [class.nav-saved-open--current]="savedNav.currentId() === search.id"
+              [attr.aria-current]="savedNav.currentId() === search.id ? 'page' : null"
+              [matTooltip]="
+                search.description ? search.title + ': ' + search.description : search.title
+              "
+              matTooltipPosition="right"
+              (click)="openSavedSearch(search)"
+            >
+              <mat-icon aria-hidden="true" svgIcon="search" />
+              <span class="nav-saved-name">{{ search.title }}</span>
+            </button>
+            <button
+              type="button"
+              mat-icon-button
+              class="nav-saved-more"
+              [attr.aria-label]="'nav.saved-searches.options' | translate: { name: search.title }"
+              [matMenuTriggerFor]="savedSearchMenu"
+              [matMenuTriggerData]="{ search: search }"
+              (menuClosed)="onSavedSearchMenuClosed()"
+            >
+              <mat-icon aria-hidden="true" svgIcon="more_vert" />
+            </button>
+          </li>
+        }
+      </ng-template>
+      <mat-menu #savedSearchMenu="matMenu" class="nav-saved-menu">
+        <ng-template matMenuContent let-search="search">
+          <!-- A search shared read-only offers only Edit filters: Rename and Delete would be refused. -->
+          @if (savedNav.canModify(search)) {
+            <button mat-menu-item type="button" (click)="renameSavedSearch(search)">
+              <mat-icon aria-hidden="true" svgIcon="pencil" />
+              <span>{{ 'shell.saved-searches.rename' | translate }}</span>
+            </button>
+          }
+          <button mat-menu-item type="button" (click)="editSavedSearchFilters(search)">
+            <mat-icon aria-hidden="true" svgIcon="search" />
+            <span>{{ 'nav.saved-searches.edit-filters' | translate }}</span>
+          </button>
+          @if (savedNav.canModify(search)) {
+            <button mat-menu-item type="button" (click)="removeSavedSearch(search)">
+              <mat-icon aria-hidden="true" svgIcon="trash" />
+              <span>{{ 'shell.saved-searches.delete' | translate }}</span>
+            </button>
+          }
+        </ng-template>
+      </mat-menu>
     </sat-platform-nav-menu>
   </sat-platform-nav>
 

@@ -126,6 +126,7 @@ export function navGroup(id: string): number {
       'favorites',
       'clipboard',
       'configurableView',
+      'savedSearches',
       'search',
     ].some((key) => id === 'app.navbar.' + key)
   )

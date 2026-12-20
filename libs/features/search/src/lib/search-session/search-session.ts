@@ -4,6 +4,7 @@ import {
   type Observable,
   catchError,
   combineLatest,
+  finalize,
   identity,
   map,
   of,
@@ -26,6 +27,7 @@ import {
   type NxsSearchFilters,
 } from '@nuxeo/satori-platform/components';
 import {
+  CURRENT_USERNAME,
   DEFAULT_PAGE_SIZE,
   PageSizeService,
   SearchAggregationService,
@@ -52,6 +54,12 @@ export interface SearchPageQuery {
  * filters to show search results." and lists nothing; one small request (a single result) fetches
  * only the aggregates the filter menus offer. See {@link SearchSession.showNotSearched}.
  */
+/** What saving a search as a new one did. The search is saved in every result. */
+export interface SaveAsResult {
+  /** False when a description was given and the server refused it; the search itself is saved. */
+  readonly descriptionSaved: boolean;
+}
+
 export interface SearchResultsState {
   readonly status: 'idle' | 'loading' | 'loaded' | 'failed';
   readonly items: readonly SearchResultItem[];
@@ -105,12 +113,25 @@ const samePageQuery = (a: SearchPageQuery, b: SearchPageQuery) =>
 export class SearchSession {
   private readonly searchService = inject(SearchService);
   private readonly shared = inject(SearchAggregationService);
+  private readonly username = inject(CURRENT_USERNAME);
 
   /** The filters, kept in `SearchAggregationService.drawerFilters` as before. */
   readonly filters = computed<NxsSearchFilters>(() =>
     nxsSearchFiltersFromParams(this.shared.drawerFilters()),
   );
   readonly hasFilters = computed(() => nxsHasSearchFilters(this.filters()));
+
+  /**
+   * What a saved search would hold, for the Save dialog's summary: the keyword, and how many other
+   * filters are applied. `q`, which no field edits, is not a filter the user set.
+   */
+  readonly saveSummary = computed(() => {
+    const filters = this.filters();
+    const applied = Object.keys(nxsSearchFiltersToRecord(filters)).filter(
+      (key) => key !== 'ecm_fulltext' && key !== 'q',
+    );
+    return { keyword: filters.fulltext.trim(), filterCount: applied.length };
+  });
 
   private readonly pageQuery = signal<SearchPageQuery>(EMPTY_PAGE_QUERY, { equal: samePageQuery });
   private urlFilesOnly: boolean | undefined;
@@ -244,18 +265,57 @@ export class SearchSession {
   readonly savedSearchesVersion = this.shared.savedSearchVersion;
   /** The open saved search's filters as the server holds them. */
   private readonly savedFilters = signal<NxsSearchFilters | null>(null);
+  /**
+   * Counts the opens of a saved search. Only the latest open may apply its answer, handle its failure
+   * or end the loading state: opening A, then B, then A again leaves the first A's answer with the
+   * right id but an old count. Closing the search, or a change of user, counts too.
+   */
+  private openGeneration = 0;
+  private readonly loading = signal(false);
+  /**
+   * Whether a saved search is being opened: its id is already the open one, but the filters on screen
+   * are still the previous ones. Nothing may be saved meanwhile — an Update would write those
+   * previous filters into the search being opened.
+   */
+  readonly savedSearchLoading = this.loading.asReadonly();
   /** The params the open saved search was read with, so Save can clear the old names it carries. */
   private loadedParams: Record<string, string> = {};
 
   /**
    * Whether the filters differ from the open saved search's — or, with none open, whether any is
-   * set. What Web UI calls dirty: it decides whether Save is offered.
+   * set. What Web UI calls dirty: the navigation stops marking a changed search as current.
    */
   readonly dirty = computed(() => {
     const saved = this.savedFilters();
     if (!this.savedSearchId().trim()) return this.hasFilters();
     // Still being read: nothing to compare against yet.
     return saved !== null && !nxsSameSearchFilters(saved, this.filters());
+  });
+
+  /**
+   * Tells the navigation whether the open saved search has been changed (NXSAT-887): it marks the
+   * search as current only while it has not. Kept here, beside {@link dirty}, rather than by the
+   * search page: this session outlives the page, and so do the open search and its changed filters,
+   * so leaving the page must not make a changed search look current again.
+   */
+  private readonly publishModified = effect(() => {
+    const modified = !!this.savedSearchId().trim() && this.dirty();
+    untracked(() => this.shared.selectedSavedSearchModified.set(modified));
+  });
+
+  /**
+   * A change of user forgets the previous user's search: the open saved search, its filters and any
+   * open still being read, whose answer would otherwise land in the next user's session. This
+   * session is root-scoped and outlives a sign-out.
+   */
+  private lastUser: string | null | undefined;
+  private readonly forgetPreviousUser = effect(() => {
+    const user = this.username() ?? null;
+    untracked(() => {
+      const changed = this.lastUser !== undefined && this.lastUser !== user;
+      this.lastUser = user;
+      if (changed) this.reset();
+    });
   });
 
   /** A change of filters starts again from the first page: the old page may not exist any more. */
@@ -311,6 +371,8 @@ export class SearchSession {
 
   /** Forgets the open saved search, keeping the filters. */
   closeSavedSearch(): void {
+    this.openGeneration++;
+    this.loading.set(false);
     this.savedSearchId.set('');
     this.savedSearchTitle.set('');
     this.savedFilters.set(null);
@@ -326,7 +388,12 @@ export class SearchSession {
     this.savedSearchTitle.set(title);
     this.savedFilters.set(null);
     this.loadedParams = {};
-    return this.searchService.getSavedSearchById(id).pipe(
+    const generation = ++this.openGeneration;
+    const owner = this.username() ?? null;
+    // Still the latest open, for the user who asked for it.
+    const latest = () => this.openGeneration === generation && (this.username() ?? null) === owner;
+    this.loading.set(true);
+    const opening = this.searchService.getSavedSearchById(id).pipe(
       map((params) => {
         // `getSavedSearchById` answers a failed read with no parameters at all, and a saved
         // search always has some: the server returns every one of its page provider's.
@@ -335,8 +402,8 @@ export class SearchSession {
         return params;
       }),
       map((params) => {
-        // A late answer for a search the user has already left is dropped.
-        if (this.savedSearchId() !== id) return;
+        // A late answer for a search the user has already left, or opened again since, is dropped.
+        if (!latest() || this.savedSearchId() !== id) return;
         let filesOnly = false;
         try {
           filesOnly = JSON.parse(params['contentViewData'] || '{}').nxsFilesOnly === true;
@@ -349,6 +416,7 @@ export class SearchSession {
         });
         this.loadedParams = params;
         this.savedFilters.set(filters);
+        this.loading.set(false);
         // Opening a search starts it from the first page, even when its filters match the ones on
         // screen, which `setFilters` alone would not reset.
         this.setPageIndex(0);
@@ -358,14 +426,30 @@ export class SearchSession {
         this.shared.keywordSyncVersion.update((version) => version + 1);
       }),
       catchError((error: unknown) => {
-        if (this.savedSearchId() === id) this.closeSavedSearch();
+        if (latest() && this.savedSearchId() === id) this.closeSavedSearch();
         throw error;
       }),
+      // Answered, failed or left: this search is no longer being opened — unless a later open is.
+      finalize(() => {
+        if (this.openGeneration === generation) this.loading.set(false);
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    // The open runs to the end even when the caller goes first (the page closing, say): left half
+    // done, the search would stay open over the previous filters, which Update would then write.
+    opening.subscribe({ error: () => undefined });
+    return opening;
   }
 
-  /** Saves the filters as a new saved search, and opens it. */
-  saveAs(title: string): Observable<void> {
+  /**
+   * Saves the filters as a new saved search, and opens it.
+   *
+   * A description is stored in a second request, because the create request ignores it. The search
+   * is saved either way: when only the description fails, the result says so and the caller tells
+   * the user, instead of this undoing a save that worked.
+   */
+  saveAs(title: string, description = ''): Observable<SaveAsResult> {
+    if (this.savedSearchLoading()) return this.refuseWhileLoading();
     const filters = this.filters();
     const params = nxsSearchFiltersToSavedParams(filters);
     const viewState: Record<string, string> = filters.filesOnly
@@ -389,14 +473,31 @@ export class SearchSession {
           this.savedFilters.set(id ? filters : null);
           this.loadedParams = id ? { ...params, ...viewState } : {};
           this.shared.markSavedSearchDirty();
+          return id;
+        }),
+        switchMap((id): Observable<SaveAsResult> => {
+          const text = description.trim();
+          if (!text) return of({ descriptionSaved: true });
+          if (!id) return of({ descriptionSaved: false });
+          return this.searchService.setSavedSearchDescription(id, text).pipe(
+            map(() => {
+              // The refresh announced above may have read the list before this write landed, and
+              // cached the search without its description. Announce again now it is stored; the
+              // first announcement stays so the search is listed even if the caller is gone.
+              this.shared.markSavedSearchDirty();
+              return { descriptionSaved: true };
+            }),
+            catchError(() => of({ descriptionSaved: false })),
+          );
         }),
       );
   }
 
-  /** Saves the filters into the open saved search. */
-  save(): Observable<void> {
+  /** Saves the filters into the open saved search, under `title` (by default, its own). */
+  save(title: string = this.savedSearchTitle()): Observable<void> {
     const id = this.savedSearchId().trim();
     if (!id) return of(undefined);
+    if (this.savedSearchLoading()) return this.refuseWhileLoading();
     const filters = this.filters();
     const params = {
       ...nxsSavedParamsToClear(this.loadedParams),
@@ -421,7 +522,7 @@ export class SearchSession {
       : undefined;
     return this.searchService
       .updateSavedSearch(id, {
-        title: this.savedSearchTitle(),
+        title,
         params,
         pageProviderName: SEARCH_PAGE_PROVIDER,
         ...(contentViewData !== undefined ? { contentViewData } : {}),
@@ -429,6 +530,7 @@ export class SearchSession {
       .pipe(
         map(() => {
           if (this.savedSearchId() !== id) return;
+          this.savedSearchTitle.set(title);
           this.savedFilters.set(filters);
           this.loadedParams = {
             ...this.loadedParams,
@@ -437,6 +539,35 @@ export class SearchSession {
           };
         }),
       );
+  }
+
+  /**
+   * Updates the open saved search (NXSAT-887's Update saved search): its filters, its name and, when
+   * it changed, its description. As with {@link saveAs}, the description is a second request, and the
+   * update stands when only that request fails: the result says so.
+   */
+  update(title: string, description: string, previousDescription = ''): Observable<SaveAsResult> {
+    const id = this.savedSearchId().trim();
+    if (!id) return of({ descriptionSaved: true });
+    const text = description.trim();
+    return this.save(title).pipe(
+      tap(() => this.shared.markSavedSearchDirty()),
+      switchMap((): Observable<SaveAsResult> => {
+        if (text === previousDescription.trim()) return of({ descriptionSaved: true });
+        return this.searchService.setSavedSearchDescription(id, text).pipe(
+          map(() => {
+            this.shared.markSavedSearchDirty();
+            return { descriptionSaved: true };
+          }),
+          catchError(() => of({ descriptionSaved: false })),
+        );
+      }),
+    );
+  }
+
+  /** A save while a saved search is being opened: the filters on screen are not yet its own. */
+  private refuseWhileLoading(): Observable<never> {
+    return throwError(() => new Error('A saved search is still being opened'));
   }
 
   /** Renames the open saved search; its stored filters are left as they are. */

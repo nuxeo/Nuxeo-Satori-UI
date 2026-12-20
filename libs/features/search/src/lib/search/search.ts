@@ -9,6 +9,8 @@ import {
   DestroyRef,
   ChangeDetectionStrategy,
   ElementRef,
+  Injector,
+  afterNextRender,
 } from '@angular/core';
 import {
   APP_SEARCH_QUEUE_ITEM,
@@ -24,6 +26,7 @@ import {
   type Observable,
   switchMap,
   catchError,
+  filter,
   of,
   map,
   Subject,
@@ -35,6 +38,9 @@ import {
   takeUntil,
   finalize,
   merge,
+  scan,
+  forkJoin,
+  throwError,
 } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -47,11 +53,11 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule, type MatMenuTrigger } from '@angular/material/menu';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import {
-  ConfirmDialogComponent,
   DocumentOpener,
-  ShareSavedSearchDialogComponent,
-  type ConfirmDialogData,
+  SaveSearchDialogComponent,
   type OpenableDocument,
+  type SaveSearchDialogData,
+  type SaveSearchDialogResult,
 } from '@nuxeo/satori-platform/ui';
 import {
   SelectionService,
@@ -81,7 +87,6 @@ import {
   NxsErrorStateComponent,
   NxsFavoriteToggleComponent,
   NxsPagerComponent,
-  NxsSavedSearchActionsComponent,
   NxsSavedSearchSelectComponent,
   NxsSpinnerComponent,
   NxsTagComponent,
@@ -97,11 +102,11 @@ import {
   provideNxsToast,
 } from '@nuxeo/satori-platform/components';
 
-import { askSavedSearchName } from '../search-session/saved-search-dialogs';
 import { quickFilterQuery } from '../search-session/quick-filter-query';
 import { ScopeCheckboxDirective } from './scope-checkbox.directive';
 import { SearchFiltersDrawerComponent } from '../search-filters-drawer/search-filters-drawer.component';
 import {
+  SEARCH_PAGE_PROVIDER,
   SEARCH_PAGE_SIZE,
   SearchSession,
   type SearchResultsState,
@@ -271,7 +276,6 @@ function mapToView(item: SearchResultItem): SearchResultViewModel {
     NxsErrorStateComponent,
     NxsFavoriteToggleComponent,
     NxsPagerComponent,
-    NxsSavedSearchActionsComponent,
     NxsSavedSearchSelectComponent,
     NxsSpinnerComponent,
     NxsTagComponent,
@@ -376,7 +380,7 @@ export class SearchComponent {
       });
   }
 
-  selectFilterSet(id: string, selectedTitle?: string): void {
+  selectFilterSet(id: string, selectedTitle?: string, opened?: () => void): void {
     if (!id) {
       this.resetSearch();
       return;
@@ -387,6 +391,7 @@ export class SearchComponent {
       .openSavedSearch(id, title)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
+        next: () => opened?.(),
         error: () => this.savedSearchFailed('search.message.failed-to-open-saved-search'),
       });
   }
@@ -528,9 +533,22 @@ export class SearchComponent {
   readonly favoriteIds = signal<Set<string>>(new Set());
   readonly selectedSavedSearchId = this.session.savedSearchId;
   readonly selectedSavedSearchTitle = this.session.savedSearchTitle;
-  /** Whether the filters differ from the open saved search's: Save is offered only then. */
+  /** Whether the filters differ from the open saved search's, or with none open, whether any is set. */
   readonly savedSearchDirty = this.session.dirty;
   readonly hasFilters = this.session.hasFilters;
+  /**
+   * Whether Save Search is offered (NXSAT-887, after the prototype): as soon as there is something to
+   * save — a keyword, a filter, or No containers — whether or not the search has run yet. Only what a
+   * saved search stores counts: Most Recent and Validated are the address's quick filters, which a
+   * saved search does not keep, so they alone would save a search that runs unrestricted. Reset, which
+   * clears them too, still counts them. Not while a saved search is being opened: the filters on
+   * screen are still the previous ones. AI mode has its own results and keeps the earlier rule.
+   */
+  readonly canSaveSearch = computed(() =>
+    this.aiSearchMode()
+      ? this.resultsState().status !== 'failed'
+      : this.hasFilters() && !this.session.savedSearchLoading(),
+  );
   readonly canReset = computed(
     () =>
       this.hasFilters() ||
@@ -566,6 +584,8 @@ export class SearchComponent {
    */
   private startEmptyWhenOpenedBare(bareUrl: boolean): void {
     if (!bareUrl || this.searchState.keywordRequest()) return;
+    // The navigation opened a saved search: its results are on the way, not the empty state.
+    if (this.searchState.openSavedSearchRequest()) return;
     if (this.session.hasFilters() || this.session.savedSearchId().trim()) return;
     this.session.showNotSearched();
   }
@@ -829,6 +849,7 @@ export class SearchComponent {
   // opening it; the name opens it. Escape or a click on blank space ends it, and a checked row
   // replaces it: the selection, not the active row, is what actions apply to then.
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly activeRowId = signal<string | null>(null);
   private readonly dropStaleActiveRow = effect(() => {
     const rows = this.displayResults();
@@ -1370,89 +1391,106 @@ export class SearchComponent {
     );
   }
 
-  /** Save the filters as a new saved search, under a name the user gives. */
-  onSaveAs(): void {
-    this.withSavedSearchName({ heading: this.translate.instant('ui.saved-search') }, (name) =>
-      this.session.saveAs(name).pipe(map(() => name)),
-    ).subscribe({
-      next: (name) => this.toast.show(this.translate.instant('common.search-saved', { name })),
-      error: () => this.savedSearchFailed('assets.message.failed-to-save-search'),
-    });
-  }
-
-  /** Save the filters into the open saved search. */
-  onSave(): void {
-    const name = this.selectedSavedSearchTitle().trim();
-    this.session
-      .save()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+  /**
+   * Save Search (NXSAT-887, after the prototype's one button). With no saved search open it saves the
+   * search as a new one. With one open that the user may change it asks to update it — name,
+   * description and filters — or to save the filters as a new search beside it; with one open that is
+   * read-only to them (a share), or whose permission cannot be read, it offers only to save a copy.
+   *
+   * The dialog and the update belong to the search open when Save Search was pressed: when another is
+   * opened while the names are being read, no dialog opens, and an Update for a search that is no
+   * longer open is refused rather than written over the one that is. Nor is anything saved while a
+   * saved search is being opened, before its filters are on screen (the session refuses it too).
+   */
+  onSaveSearch(): void {
+    if (this.session.savedSearchLoading()) return;
+    const openId = this.selectedSavedSearchId().trim();
+    const stillOpen = () =>
+      this.selectedSavedSearchId().trim() === openId && !this.session.savedSearchLoading();
+    forkJoin({
+      // Not `getSavedSearches`, which turns a failed read into `[]`: the dialog would then check the
+      // name against no names at all, and a duplicate would go through without a word.
+      existing: this.searchService.fetchSavedSearches(SEARCH_PAGE_PROVIDER),
+      // False, not an error, when the permission cannot be read: a copy can still be saved.
+      canUpdate: openId ? this.searchService.canEditSavedSearch(openId) : of(false),
+    })
+      .pipe(
+        // Another search was opened, or this one closed, while the names were read.
+        filter(() => stillOpen()),
+        switchMap(({ existing, canUpdate }) => {
+          const summary = this.session.saveSummary();
+          const open = openId ? existing.find((search) => search.id === openId) : undefined;
+          const previousDescription = open?.description ?? '';
+          const data: SaveSearchDialogData = {
+            keyword: summary.keyword,
+            filterCount: summary.filterCount,
+            existingNames: existing.map((search) => search.title),
+            ...(openId && canUpdate
+              ? {
+                  mode: 'update' as const,
+                  currentName: open?.title ?? this.selectedSavedSearchTitle(),
+                  currentDescription: previousDescription,
+                }
+              : {}),
+          };
+          return this.dialog
+            .open<SaveSearchDialogComponent, SaveSearchDialogData, SaveSearchDialogResult>(
+              SaveSearchDialogComponent,
+              { data },
+            )
+            .afterClosed()
+            .pipe(map((result) => ({ result, previousDescription })));
+        }),
+        filter(
+          (closed): closed is { result: SaveSearchDialogResult; previousDescription: string } =>
+            !!closed.result,
+        ),
+        switchMap(({ result, previousDescription }) => {
+          if (result.action !== 'update')
+            return this.session
+              .saveAs(result.name, result.description)
+              .pipe(map((saved) => ({ result, saved })));
+          // The update is for the search the dialog was opened on, not whichever is open now.
+          if (!stillOpen())
+            return throwError(() => new Error(`Saved search ${openId} is no longer open`));
+          return this.session
+            .update(result.name, result.description, previousDescription)
+            .pipe(map((saved) => ({ result, saved })));
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
-        next: () => this.toast.show(this.translate.instant('common.search-updated', { name })),
+        next: ({ result, saved }) => {
+          const name = result.name;
+          this.toast.show(
+            this.translate.instant(
+              result.action === 'update'
+                ? 'search.save-dialog.updated'
+                : 'search.save-dialog.saved',
+              { name },
+            ),
+          );
+          if (!saved.descriptionSaved)
+            this.toast.error(
+              this.translate.instant('search.save-dialog.description-failed', { name }),
+              { duration: 5000 },
+            );
+        },
         error: () => this.savedSearchFailed('assets.message.failed-to-save-search'),
       });
   }
 
-  /** Rename the open saved search. Its stored filters stay as they are, as in Web UI. */
-  onRename(): void {
-    this.withSavedSearchName(
-      {
-        heading: this.translate.instant('ui.edit-saved-search'),
-        initial: this.selectedSavedSearchTitle(),
+  /** Edit filters, from the navigation: the filters open, with focus on the first of them. */
+  private openFiltersForEditing(): void {
+    this.advancedFiltersOpen.set(true);
+    afterNextRender(
+      () => {
+        const first = this.host.nativeElement.querySelector<HTMLElement>(
+          '#search-advanced-filters button, #search-advanced-filters [tabindex="0"]',
+        );
+        first?.focus();
       },
-      (name) => this.session.rename(name).pipe(map(() => name)),
-    ).subscribe({
-      next: (name) => this.toast.show(this.translate.instant('common.search-updated', { name })),
-      error: () => this.savedSearchFailed('assets.message.failed-to-update-search'),
-    });
-  }
-
-  onShare(): void {
-    const id = this.selectedSavedSearchId().trim();
-    if (!id) return;
-
-    this.dialog.open(ShareSavedSearchDialogComponent, {
-      width: '95vw',
-      maxWidth: '1080px',
-      data: {
-        title: this.selectedSavedSearchTitle().trim() || this.translate.instant('ui.saved-search'),
-        id,
-      },
-    });
-  }
-
-  /** Delete the open saved search, once the user confirms. */
-  onDelete(): void {
-    const id = this.selectedSavedSearchId().trim();
-    if (!id) return;
-
-    const title =
-      this.selectedSavedSearchTitle().trim() || this.translate.instant('ui.saved-search');
-    this.dialog
-      .open(ConfirmDialogComponent, {
-        data: {
-          title: this.translate.instant('confirm.delete-saved-search'),
-          message: this.translate.instant('confirm.delete-saved-search-named', { name: title }),
-          confirmLabel: this.translate.instant('confirm.delete'),
-        } as ConfirmDialogData,
-      })
-      .afterClosed()
-      .pipe(
-        switchMap((confirmed) => (confirmed ? this.session.deleteSavedSearch() : of(null))),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        error: () => this.savedSearchFailed('search.message.failed-to-delete-saved-search'),
-      });
-  }
-
-  /** Asks for a name, then runs `run` with it; nothing happens when the dialog is dismissed. */
-  private withSavedSearchName<T>(
-    options: { heading: string; initial?: string },
-    run: (name: string) => Observable<T>,
-  ): Observable<T> {
-    return askSavedSearchName(this.dialog, this.translate, options).pipe(
-      switchMap(run),
-      takeUntilDestroyed(this.destroyRef),
+      { injector: this.injector },
     );
   }
 
@@ -1461,6 +1499,23 @@ export class SearchComponent {
   }
 
   constructor() {
+    // A saved search chosen in the navigation (NXSAT-887), on arrival or while this page is open.
+    effect(() => {
+      const request = this.searchState.openSavedSearchRequest();
+      if (!request) return;
+      untracked(() => {
+        this.searchState.openSavedSearchRequest.set(null);
+        // Edit filters: the filters open now, and take focus once the search has opened — by then
+        // the navigation's menu has given focus back to its own button, which would take it again.
+        if (request.editFilters) this.advancedFiltersOpen.set(true);
+        this.selectFilterSet(
+          request.id,
+          request.title,
+          request.editFilters ? () => this.openFiltersForEditing() : undefined,
+        );
+      });
+    });
+
     // A document changed by an action elsewhere — the full-screen viewer opened from this list,
     // most often: the search runs again, keeping the rows shown until it answers, so a new name or
     // a result gone to the trash shows here too. Whether or not it is a result on this page: a

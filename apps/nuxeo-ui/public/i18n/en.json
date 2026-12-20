@@ -1863,6 +1863,12 @@
       "hint": "Use the star icon on documents to add them to your favorites.",
       "remove": "Remove from favorites"
     },
+    "saved-searches": {
+      "group": "Saved searches ({{count}})",
+      "rail-label": "Saved searches, {{count}}",
+      "options": "Options for “{{name}}”",
+      "edit-filters": "Edit filters"
+    },
     "folders": {
       "empty": "No folders found"
     },
@@ -1878,6 +1884,7 @@
       "knowledge-discovery": "Knowledge Discovery",
       "personal-space": "Personal Space",
       "recently-viewed": "Recently viewed",
+      "saved-searches": "Saved searches",
       "search-filters": "Search Filters",
       "configurable-view": "User’s Configurable View",
       "settings": "Settings",
@@ -3036,6 +3043,33 @@
       "no-containers": "No Containers",
       "validated": "Validated"
     },
+    "save-dialog": {
+      "title": "Save this search",
+      "banner": "Fix {{count}} things to save",
+      "name-label": "Name",
+      "description-label": "Description",
+      "name-required": "Enter a name for the saved search.",
+      "name-too-long": "The name is {{count}} characters too long. Use {{max}} or fewer.",
+      "name-slash": "A name cannot contain “/”.",
+      "name-duplicate": "A saved search called “{{name}}” already exists. Choose another name.",
+      "description-too-long": "The description is {{count}} characters too long. Use {{max}} or fewer.",
+      "description-failed": "“{{name}}” was saved, but its description could not be saved.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "update-title": "Update saved search",
+      "rename-title": "Rename saved search",
+      "summary-keyword": "“{{keyword}}”",
+      "summary-filter": "{{count}} filter",
+      "summary-filters": "{{count}} filters",
+      "save-as-new": "Save as new",
+      "update": "Update",
+      "rename": "Rename",
+      "saved": "Saved “{{name}}”. It is in the navigation under Saved searches.",
+      "updated": "Updated “{{name}}”.",
+      "renamed": "Renamed to “{{name}}”.",
+      "deleted": "Deleted “{{name}}”.",
+      "undo": "Undo"
+    },
     "saved-searches": "Saved Searches",
     "search": {
       "add-to-favorites": "Add to favorites",
@@ -3535,6 +3569,10 @@
     },
     "off": "Off",
     "overdue": "Overdue",
+    "saved-searches": {
+      "delete": "Delete",
+      "rename": "Rename"
+    },
     "search": {
       "no-results": "No results found",
       "placeholder": "Search",

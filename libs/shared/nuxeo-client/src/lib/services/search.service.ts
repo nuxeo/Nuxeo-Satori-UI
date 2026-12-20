@@ -48,6 +48,8 @@ export interface SavedSearchOption {
   id: string;
   title: string;
   query?: string;
+  /** The description given when it was saved, `dc:description`; absent when there is none. */
+  description?: string;
 }
 
 export interface SaveSavedSearchParams {
@@ -301,7 +303,19 @@ export class SearchService {
       .pipe(map((res) => this.normalizePicturePickerList(res, pageSize, pageIndex)));
   }
 
+  /** The saved searches, or `[]` when the read fails. See `fetchSavedSearches` to tell the two apart. */
   getSavedSearches(pageProvider = 'default_search'): Observable<SavedSearchOption[]> {
+    return this.fetchSavedSearches(pageProvider).pipe(
+      catchError(() => of<SavedSearchOption[]>([])),
+    );
+  }
+
+  /**
+   * The saved searches for a page provider. Unlike `getSavedSearches`, an HTTP failure errors the
+   * stream instead of becoming an empty list, so a caller that keeps a list can tell "the read
+   * failed" from "there are none" and keep what it had.
+   */
+  fetchSavedSearches(pageProvider = 'default_search'): Observable<SavedSearchOption[]> {
     const params = new HttpParams().set('pageProvider', pageProvider);
 
     return this.api
@@ -324,11 +338,39 @@ export class SearchService {
                 doc['query'],
               );
 
-              return { id, title, query } satisfies SavedSearchOption;
+              const description = this.asString(props['dc:description'])?.trim();
+
+              return {
+                id,
+                title,
+                query,
+                ...(description ? { description } : {}),
+              } satisfies SavedSearchOption;
             })
             .filter((item) => item.id.length > 0),
         ),
-        catchError(() => of<SavedSearchOption[]>([])),
+      );
+  }
+
+  /**
+   * Whether the signed-in user may change this saved search (`WriteProperties`, the same test the
+   * saved-search actions on the search page apply to Rename and Delete). The saved-search list does not
+   * carry permissions, so they are asked of the document. `false` unless the server says so: a
+   * failed or malformed answer withholds the action rather than offering one that may be refused.
+   */
+  canEditSavedSearch(id: string): Observable<boolean> {
+    return this.api
+      .get<{ contextParameters?: { permissions?: unknown } }>(
+        `/nuxeo/api/v1/id/${encodeURIComponent(id)}`,
+        undefined,
+        { properties: 'dc:title', 'enrichers.document': 'permissions' },
+      )
+      .pipe(
+        map((doc) => {
+          const permissions = doc.contextParameters?.permissions;
+          return Array.isArray(permissions) && permissions.includes('WriteProperties');
+        }),
+        catchError(() => of(false)),
       );
   }
 
@@ -443,6 +485,23 @@ export class SearchService {
     return this.api.put<unknown>(
       `/nuxeo/api/v1/search/saved/${encodeURIComponent(id)}`,
       { 'entity-type': 'savedSearch', pageProviderName, title },
+      { 'Content-Type': 'application/json', accept: 'text/plain, application/json' },
+    );
+  }
+
+  /**
+   * Sets a saved search's description, `dc:description`.
+   *
+   * The saved-search endpoint ignores a `description` in the request that creates one — checked
+   * against a running server, which returned the search without it — but the search is a document
+   * like any other, so a second call to the document endpoint stores it, and the saved-search list
+   * returns it as a property. A description is optional, so a caller that fails here has still saved
+   * the search and says so rather than undoing it.
+   */
+  setSavedSearchDescription(id: string, description: string): Observable<unknown> {
+    return this.api.put<unknown>(
+      `/nuxeo/api/v1/id/${encodeURIComponent(id)}`,
+      { 'entity-type': 'document', properties: { 'dc:description': description } },
       { 'Content-Type': 'application/json', accept: 'text/plain, application/json' },
     );
   }

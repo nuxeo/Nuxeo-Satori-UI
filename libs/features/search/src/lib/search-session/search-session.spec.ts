@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 
 import { NXS_EMPTY_SEARCH_FILTERS } from '@nuxeo/satori-platform/components';
 import {
+  CURRENT_USERNAME,
   PageSizeService,
   SearchAggregationService,
   SearchService,
@@ -39,6 +40,7 @@ describe('SearchSession', () => {
     search,
     getSavedSearchById: vi.fn((_id?: string): Observable<Record<string, string>> => of({})),
     saveSavedSearch: vi.fn((_request?: unknown): Observable<unknown> => of({ id: 'ss-new' })),
+    setSavedSearchDescription: vi.fn((_id: string, _text: string): Observable<unknown> => of({})),
     updateSavedSearch: vi.fn((_id?: string, _request?: unknown): Observable<unknown> => of({})),
     renameSavedSearch: vi.fn((_id?: string, _title?: string): Observable<unknown> => of({})),
     deleteSavedSearch: vi.fn((_id?: string): Observable<unknown> => of(undefined)),
@@ -52,21 +54,27 @@ describe('SearchSession', () => {
     selectedSavedSearchId: signal(''),
     selectedSavedSearchTitle: signal(''),
     savedSearchVersion: signal(0),
+    selectedSavedSearchModified: signal(false),
     markSavedSearchDirty: vi.fn(),
   };
 
+  const user = signal<string | null>('alice');
+
   beforeEach(() => {
     vi.clearAllMocks();
+    user.set('alice');
     search.mockReturnValue(of({ items: [], aggregations: {}, totalSize: -1, hasNextPage: false }));
     shared.drawerFilters.set({});
     shared.items.set([]);
     shared.selectedSavedSearchId.set('');
     shared.selectedSavedSearchTitle.set('');
+    shared.selectedSavedSearchModified.set(false);
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
         { provide: SearchService, useValue: searchService },
         { provide: SearchAggregationService, useValue: shared },
+        { provide: CURRENT_USERNAME, useValue: () => user() },
       ],
     });
     session = TestBed.inject(SearchSession);
@@ -244,6 +252,59 @@ describe('SearchSession', () => {
       );
     },
   );
+
+  describe('Save As description (NXSAT-887)', () => {
+    it('stores the description on the new search', async () => {
+      const result = await firstValueFrom(session.saveAs('Q3', 'Quarterly'));
+      expect(searchService.setSavedSearchDescription).toHaveBeenCalledWith('ss-new', 'Quarterly');
+      expect(result.descriptionSaved).toBe(true);
+    });
+
+    it('announces the list changed again once the description is stored, not only before', () => {
+      const write = new Subject<unknown>();
+      searchService.setSavedSearchDescription.mockReturnValueOnce(write);
+      let result: { descriptionSaved: boolean } | undefined;
+      session.saveAs('Q3', 'Quarterly').subscribe((r) => (result = r));
+
+      // The create has landed and the list refresh may start, but the description is not stored.
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(1);
+      expect(result).toBeUndefined();
+
+      write.next({});
+      write.complete();
+
+      // A read started by the second announcement finds the description.
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(2);
+      expect(result?.descriptionSaved).toBe(true);
+    });
+
+    it('announces once when there is no description, or when storing it fails', async () => {
+      await firstValueFrom(session.saveAs('Q3'));
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(1);
+
+      shared.markSavedSearchDirty.mockClear();
+      searchService.setSavedSearchDescription.mockReturnValueOnce(
+        throwError(() => new Error('403')),
+      );
+      await firstValueFrom(session.saveAs('Q3', 'Quarterly'));
+      expect(shared.markSavedSearchDirty).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes no second call without a description', async () => {
+      const result = await firstValueFrom(session.saveAs('Q3'));
+      expect(searchService.setSavedSearchDescription).not.toHaveBeenCalled();
+      expect(result.descriptionSaved).toBe(true);
+    });
+
+    it('keeps the saved search and reports the description as lost when the second call fails', async () => {
+      searchService.setSavedSearchDescription.mockReturnValueOnce(
+        throwError(() => new Error('403')),
+      );
+      const result = await firstValueFrom(session.saveAs('Q3', 'Quarterly'));
+      expect(result.descriptionSaved).toBe(false);
+      expect(session.savedSearchId()).toBe('ss-new');
+    });
+  });
 
   it('preserves the source search cache when Save As fails', async () => {
     const presentation = { layout: 'grid', columns: ['title', 'type'] };
@@ -545,6 +606,131 @@ describe('SearchSession', () => {
       expect(session.filters().fulltext).toBe('kept');
     });
 
+    describe('while a saved search is being opened', () => {
+      let read: Subject<Record<string, string>>;
+
+      beforeEach(() => {
+        shared.drawerFilters.set({ ecm_fulltext: 'previous' });
+        read = new Subject();
+        searchService.getSavedSearchById.mockReturnValueOnce(read.asObservable());
+      });
+
+      it('says so until its filters are on screen', () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe();
+        expect(session.savedSearchLoading()).toBe(true);
+        read.next({ ecm_fulltext: 'second' });
+        read.complete();
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.filters().fulltext).toBe('second');
+      });
+
+      it('refuses to write the previous filters into it, or into a new search', async () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe();
+        await expect(firstValueFrom(session.update('Second', ''))).rejects.toThrow();
+        await expect(firstValueFrom(session.saveAs('Copy'))).rejects.toThrow();
+        expect(searchService.updateSavedSearch).not.toHaveBeenCalled();
+        expect(searchService.saveSavedSearch).not.toHaveBeenCalled();
+      });
+
+      it('stops saying so when the read fails, and leaves no search open', () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe({ error: () => undefined });
+        read.error(new Error('404'));
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.savedSearchId()).toBe('');
+      });
+
+      it('finishes opening it when the caller goes first, instead of leaving the previous filters', () => {
+        const opening = session.openSavedSearch('ss-2', 'Second').subscribe();
+        opening.unsubscribe();
+        expect(session.savedSearchLoading()).toBe(true);
+        read.next({ ecm_fulltext: 'second' });
+        read.complete();
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.savedSearchId()).toBe('ss-2');
+        expect(session.filters().fulltext).toBe('second');
+      });
+
+      it('stops saying so when the search is left before it answers', () => {
+        session.openSavedSearch('ss-2', 'Second').subscribe();
+        // As the navigation's Delete does: the id goes without the session being asked.
+        shared.selectedSavedSearchId.set('');
+        read.next({ ecm_fulltext: 'second' });
+        read.complete();
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.filters().fulltext).toBe('previous');
+      });
+    });
+
+    it('lets only the latest of overlapping opens of one search apply, fail, or end the loading', () => {
+      const first = new Subject<Record<string, string>>();
+      const latest = new Subject<Record<string, string>>();
+      searchService.getSavedSearchById
+        .mockReturnValueOnce(first.asObservable())
+        .mockReturnValueOnce(of({ ecm_fulltext: 'second' }))
+        .mockReturnValueOnce(latest.asObservable());
+      session.openSavedSearch('ss-1', 'First').subscribe({ error: () => undefined });
+      session.openSavedSearch('ss-2', 'Second').subscribe();
+      session.openSavedSearch('ss-1', 'First').subscribe();
+
+      first.next({ ecm_fulltext: 'stale' });
+      first.complete();
+      expect(session.savedSearchLoading()).toBe(true);
+      expect(session.filters().fulltext).toBe('second');
+
+      latest.next({ ecm_fulltext: 'first' });
+      latest.complete();
+      expect(session.savedSearchLoading()).toBe(false);
+      expect(session.filters().fulltext).toBe('first');
+    });
+
+    it('does not let an older open’s failure close the latest open of the same search', () => {
+      const first = new Subject<Record<string, string>>();
+      const latest = new Subject<Record<string, string>>();
+      searchService.getSavedSearchById
+        .mockReturnValueOnce(first.asObservable())
+        .mockReturnValueOnce(latest.asObservable());
+      session.openSavedSearch('ss-1', 'First').subscribe({ error: () => undefined });
+      session.openSavedSearch('ss-1', 'First').subscribe();
+
+      first.error(new Error('500'));
+      expect(session.savedSearchId()).toBe('ss-1');
+      expect(session.savedSearchLoading()).toBe(true);
+    });
+
+    describe('across a change of user', () => {
+      it('forgets the previous user’s search, and drops the answer to their open', () => {
+        const read = new Subject<Record<string, string>>();
+        searchService.getSavedSearchById.mockReturnValueOnce(read.asObservable());
+        shared.drawerFilters.set({ ecm_fulltext: 'alice criteria' });
+        TestBed.tick();
+        session.openSavedSearch('ss-1', 'Alice').subscribe();
+
+        user.set(null);
+        TestBed.tick();
+        user.set('bob');
+        TestBed.tick();
+        expect(session.savedSearchId()).toBe('');
+        expect(session.savedSearchLoading()).toBe(false);
+        expect(session.hasFilters()).toBe(false);
+
+        read.next({ ecm_fulltext: 'alice saved' });
+        read.complete();
+        expect(session.savedSearchId()).toBe('');
+        expect(session.hasFilters()).toBe(false);
+      });
+
+      it('drops the answer even before the change of user has been noticed', () => {
+        const read = new Subject<Record<string, string>>();
+        searchService.getSavedSearchById.mockReturnValueOnce(read.asObservable());
+        TestBed.tick();
+        session.openSavedSearch('ss-1', 'Alice').subscribe();
+        user.set('bob');
+        read.next({ ecm_fulltext: 'alice saved' });
+        read.complete();
+        expect(session.filters().fulltext).toBe('');
+      });
+    });
+
     it('drops a late answer for a search the user has left', () => {
       const late = new Subject<Record<string, string>>();
       searchService.getSavedSearchById.mockReturnValueOnce(late.asObservable());
@@ -555,6 +741,22 @@ describe('SearchSession', () => {
       late.next({ ecm_fulltext: 'first' });
       expect(session.savedSearchId()).toBe('ss-2');
       expect(session.filters().fulltext).toBe('second');
+    });
+
+    it('tells the navigation an open search was changed, with no search page there to do it', () => {
+      searchService.getSavedSearchById.mockReturnValueOnce(of({ ecm_fulltext: 'invoice' }));
+      session.openSavedSearch('ss-1', 'Mine').subscribe();
+      TestBed.tick();
+      expect(shared.selectedSavedSearchModified()).toBe(false);
+
+      shared.drawerFilters.set({ ecm_fulltext: 'invoice', size: 'tiny' });
+      TestBed.tick();
+      expect(shared.selectedSavedSearchModified()).toBe(true);
+
+      // Filters changed with no saved search open are not a changed saved search.
+      session.closeSavedSearch();
+      TestBed.tick();
+      expect(shared.selectedSavedSearchModified()).toBe(false);
     });
 
     it('with none open, is dirty exactly when a filter is set', () => {

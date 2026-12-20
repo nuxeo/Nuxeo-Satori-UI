@@ -439,6 +439,88 @@ describe('SearchService', () => {
       await result;
     });
 
+    it('sets a saved search description on the document, by id', async () => {
+      const result = firstValueFrom(service.setSavedSearchDescription('ss 1', 'Open invoices'));
+      const req = http.expectOne('/nuxeo/api/v1/id/ss%201');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({
+        'entity-type': 'document',
+        properties: { 'dc:description': 'Open invoices' },
+      });
+      req.flush({ uid: 'ss 1' });
+      await result;
+    });
+
+    it('returns each saved search with its description, when it has one', async () => {
+      const result = firstValueFrom(service.getSavedSearches());
+      const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/search/saved');
+      req.flush({
+        entries: [
+          { id: 'a', title: 'With', properties: { 'dc:description': '  Open invoices ' } },
+          { id: 'b', title: 'Without', properties: { 'dc:description': '   ' } },
+          { id: 'c', title: 'None' },
+        ],
+      });
+      const [withText, blank, none] = await result;
+      expect(withText.description).toBe('Open invoices');
+      expect(blank).not.toHaveProperty('description');
+      expect(none).not.toHaveProperty('description');
+    });
+
+    it('getSavedSearches answers [] when the read fails, as it always has', async () => {
+      const result = firstValueFrom(service.getSavedSearches());
+      http
+        .expectOne((r) => r.url === '/nuxeo/api/v1/search/saved')
+        .flush('no', { status: 500, statusText: 'Server Error' });
+      expect(await result).toEqual([]);
+    });
+
+    it('fetchSavedSearches errors when the read fails, so a failure is not an empty list', async () => {
+      const result = firstValueFrom(service.fetchSavedSearches());
+      http
+        .expectOne((r) => r.url === '/nuxeo/api/v1/search/saved')
+        .flush('no', { status: 500, statusText: 'Server Error' });
+      await expect(result).rejects.toMatchObject({ status: 500 });
+    });
+
+    it('canEditSavedSearch asks the document for its permissions and needs WriteProperties', async () => {
+      const result = firstValueFrom(service.canEditSavedSearch('ss 1'));
+      const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/id/ss%201');
+      expect(req.request.headers.get('enrichers.document')).toBe('permissions');
+      req.flush({ contextParameters: { permissions: ['Read', 'WriteProperties'] } });
+      expect(await result).toBe(true);
+    });
+
+    it.each([
+      ['read-only', { contextParameters: { permissions: ['Read', 'ReadProperties'] } }],
+      ['no permissions in the answer', {}],
+      ['a malformed answer', { contextParameters: { permissions: 'WriteProperties' } }],
+    ])('canEditSavedSearch is false for %s', async (_name, body) => {
+      const result = firstValueFrom(service.canEditSavedSearch('ss-1'));
+      http.expectOne('/nuxeo/api/v1/id/ss-1').flush(body);
+      expect(await result).toBe(false);
+    });
+
+    it('canEditSavedSearch is false, not an error, when the read fails', async () => {
+      const result = firstValueFrom(service.canEditSavedSearch('ss-1'));
+      http.expectOne('/nuxeo/api/v1/id/ss-1').flush('no', { status: 403, statusText: 'Forbidden' });
+      expect(await result).toBe(false);
+    });
+
+    it('fetchSavedSearches answers the same list as getSavedSearches on success', async () => {
+      const result = firstValueFrom(service.fetchSavedSearches('assets_search'));
+      const req = http.expectOne((r) => r.url === '/nuxeo/api/v1/search/saved');
+      expect(req.request.params.get('pageProvider')).toBe('assets_search');
+      req.flush({ entries: [{ id: 'a', title: 'One' }] });
+      expect(await result).toEqual([{ id: 'a', title: 'One', query: undefined }]);
+    });
+
+    it('passes a refused description update on, so the caller can report it', async () => {
+      const result = firstValueFrom(service.setSavedSearchDescription('ss-1', 'x'));
+      http.expectOne('/nuxeo/api/v1/id/ss-1').flush('no', { status: 403, statusText: 'Forbidden' });
+      await expect(result).rejects.toMatchObject({ status: 403 });
+    });
+
     it('saves the params given, with the highlight fields Web UI asks for', async () => {
       const result = firstValueFrom(
         service.saveSavedSearch({ title: 'Mine', params: { dc_subjects_agg: '["art"]' } }),
