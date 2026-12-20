@@ -537,17 +537,18 @@ export default async function run(page, h) {
    * Select the first two results on Search, which raises the shell's topbar. Not Browse: since
    * NXSAT-882 Browse offers a selection's actions in its own header, from the `headerActions` slot,
    * and hides this bar (the step after this one asserts that). Search and Assets keep the bar.
+   *
+   * Since NXSAT-820 a bare `/search` opens in the prototype's "not searched yet" state, with no
+   * rows, so the search is run from the header as a user runs it. A second row that never comes
+   * throws, rather than letting both checks below compare an empty bar and blame the registry.
    */
   const selectTwoRows = async () => {
     await h.goTo('/#/search');
     await page.waitForSelector('lib-search');
+    await page.locator('#global-header-search-input').press('Enter');
     const checkboxes = page.locator('lib-search .list-row mat-checkbox input[type="checkbox"]');
-    await checkboxes
-      .nth(1)
-      .waitFor({ timeout: 15_000 })
-      .catch(() => undefined);
-    const total = await checkboxes.count();
-    for (let index = 0; index < Math.min(total, 2); index += 1) {
+    await checkboxes.nth(1).waitFor({ timeout: 30_000 });
+    for (let index = 0; index < 2; index += 1) {
       await checkboxes.nth(index).click({ force: true });
     }
     await page.waitForTimeout(800);
