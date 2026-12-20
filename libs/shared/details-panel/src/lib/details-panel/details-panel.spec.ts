@@ -107,6 +107,8 @@ describe('DetailsPanelComponent', () => {
   let dialogOpen: ReturnType<typeof vi.fn>;
   let fetchBlobByXpath: ReturnType<typeof vi.fn>;
   let removeMembers: ReturnType<typeof vi.fn>;
+  /** `CollectionService.changes`: a collection changed anywhere in the app, with a growing counter. */
+  let collectionChanges: ReturnType<typeof signal<ReadonlyMap<string, number>>>;
   let addToCollection: ReturnType<typeof vi.fn>;
   let toast: { show: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
@@ -155,6 +157,7 @@ describe('DetailsPanelComponent', () => {
     dialogOpen = vi.fn(() => ({ afterClosed: () => of(dialogAnswer) }));
     fetchBlobByXpath = vi.fn(() => of(new Blob(['x'])));
     removeMembers = vi.fn(() => of(undefined));
+    collectionChanges = signal<ReadonlyMap<string, number>>(new Map());
     addToCollection = vi.fn(() => of({}));
     toast = { show: vi.fn(), error: vi.fn() };
     bootstrapConfig.set({ comments: { maxLength: null } });
@@ -172,7 +175,10 @@ describe('DetailsPanelComponent', () => {
           },
         },
         { provide: DetailsPanelData, useValue: data },
-        { provide: CollectionService, useValue: { removeMembers } },
+        {
+          provide: CollectionService,
+          useValue: { removeMembers, changes: collectionChanges.asReadonly() },
+        },
         { provide: NxsToastService, useValue: toast },
         { provide: AppConfigService, useValue: { bootstrap: bootstrapConfig } },
         { provide: MatDialog, useValue: { open: dialogOpen } },
@@ -486,6 +492,26 @@ describe('DetailsPanelComponent', () => {
     await render();
     expect(getFullDocument).toHaveBeenCalledTimes(1);
     expect(button('save')).not.toBeNull();
+  });
+
+  it('reads a copy that came in during an edit once the edit is cancelled', async () => {
+    await open(file({ lastModified: '2026-12-01T10:00:00.000Z' }));
+    button('edit')?.click();
+    await render();
+    // Someone saved the Note's content meanwhile: the host passes the newer copy. Not read yet.
+    fixture.componentRef.setInput(
+      'document',
+      file({ title: 'Newer.pdf', lastModified: '2026-12-02T10:00:00.000Z' }),
+    );
+    await render();
+    expect(getFullDocument).toHaveBeenCalledTimes(1);
+    button('cancel')?.click();
+    await render();
+    // Load-bearing: Cancel reads it, so the read-only panel is not left showing the older one.
+    expect(getFullDocument).toHaveBeenCalledTimes(2);
+    reads.next(file({ title: 'Newer.pdf', lastModified: '2026-12-02T10:00:00.000Z' }));
+    await render();
+    expect(el().querySelector('.nxs-details-panel__title')?.textContent?.trim()).toBe('Newer.pdf');
   });
 
   it('says so when the item cannot be read, and tries again on request', async () => {
@@ -805,6 +831,87 @@ describe('DetailsPanelComponent', () => {
         expect(getFullDocument.mock.calls.length).toBe(before);
       });
 
+      it('re-reads the collections when one changes elsewhere in the app, keeping an edit', async () => {
+        await open(inCollection());
+        button('edit')?.click();
+        await render();
+        const before = getFullDocument.mock.calls.length;
+        // Added from the document page's toolbar or Browse's header, not from this panel.
+        collectionChanges.set(new Map([['c2', 1]]));
+        await render();
+        expect(getFullDocument.mock.calls.length).toBe(before + 1);
+        reads.next(
+          file({
+            contextParameters: {
+              permissions: WRITE,
+              collections: [
+                { uid: 'c1', title: 'Spring campaign', type: 'Collection' },
+                { uid: 'c2', title: 'Board pack', type: 'Collection' },
+              ],
+            } as NuxeoDocument['contextParameters'],
+          }),
+        );
+        await render();
+        expect(chips()).toEqual(['Spring campaign', 'Board pack']);
+        expect(editing).toEqual([true]);
+        // Negative: the same change seen again is not read again.
+        collectionChanges.set(new Map([['c2', 1]]));
+        await render();
+        expect(getFullDocument.mock.calls.length).toBe(before + 1);
+      });
+
+      it('drops a re-read that set out before a removal, so the removed chip stays gone', async () => {
+        fixture.componentRef.setInput('onAddToCollection', () => Promise.resolve(true));
+        await open(inCollection());
+        // Its own answer: `reads` also feeds the panel's first read, still listening in this test.
+        const refresh = new Subject<NuxeoDocument>();
+        getFullDocument.mockReturnValueOnce(refresh);
+        button('collection-add')?.click();
+        await Promise.resolve();
+        await render();
+        expect(refresh.observed).toBe(true);
+        // The re-read is on its way; the user removes Spring campaign before it answers.
+        (
+          body('collections').querySelector('.lib-details-panel__collection-remove') as HTMLElement
+        ).click();
+        await render();
+        expect(chips()).toEqual([]);
+        // The answer was read before the removal reached the server.
+        refresh.next(inCollection());
+        await render();
+        expect(chips()).toEqual([]);
+      });
+
+      it('keeps keyboard focus in Collections after a removal', async () => {
+        fixture.componentRef.setInput('onAddToCollection', () => Promise.resolve(false));
+        await open(
+          file({
+            contextParameters: {
+              permissions: WRITE,
+              collections: [
+                { uid: 'c1', title: 'Spring campaign', type: 'Collection' },
+                { uid: 'c2', title: 'Board pack', type: 'Collection' },
+              ],
+            } as NuxeoDocument['contextParameters'],
+          }),
+        );
+        const removes = (): HTMLButtonElement[] => [
+          ...body('collections').querySelectorAll<HTMLButtonElement>(
+            '.lib-details-panel__collection-remove',
+          ),
+        ];
+        removes()[0].focus();
+        removes()[0].click();
+        await render();
+        // The chip that took its place.
+        expect(document.activeElement).toBe(removes()[0]);
+        expect(removes()[0].getAttribute('aria-label')).toBe('Remove from Board pack');
+        removes()[0].click();
+        await render();
+        // None left: Add to collection.
+        expect(document.activeElement).toBe(button('collection-add'));
+      });
+
       it('offers Add to collection only when the host can open its dialog', async () => {
         await open(inCollection());
         expect(button('collection-add')).toBeNull();
@@ -939,6 +1046,20 @@ describe('DetailsPanelComponent', () => {
       expect(data.removeAttachments).toHaveBeenCalledWith('file-1', [
         { name: 'photo.jpg', digest: 'p1' },
       ]);
+    });
+
+    it('finishes an upload when the panel is closed part way, and says how it went', async () => {
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      await open(withFiles([]));
+      const files = [new File(['a'], 'one.txt'), new File(['b'], 'two.txt')];
+      await add(files);
+      fixture.destroy();
+      // Load-bearing: the upload is still listened to, so the second file still goes.
+      expect(upload.observed).toBe(true);
+      upload.next({ attached: files, failed: null });
+      upload.complete();
+      expect(toast.show).toHaveBeenCalledWith('2 files attached.');
     });
 
     it('names the files it will not attach on the zone, and attaches the rest', async () => {
@@ -1504,6 +1625,59 @@ describe('DetailsPanelComponent', () => {
         [],
         [],
       );
+    });
+
+    it('finishes a Save when the panel is closed during it, and says it was saved', async () => {
+      const pending = new Subject<DetailsSaveResult>();
+      data.save.mockReturnValueOnce(pending);
+      await edit();
+      await type('rights', 'CC BY');
+      await save();
+      fixture.destroy();
+      // Load-bearing: the PUT and the tag writes after it are still under way.
+      expect(pending.observed).toBe(true);
+      pending.next({ failedTags: [] });
+      pending.complete();
+      expect(toast.show).toHaveBeenCalledWith('Changes saved');
+    });
+
+    it('says when a Save that outlived its panel failed', async () => {
+      const pending = new Subject<DetailsSaveResult>();
+      data.save.mockReturnValueOnce(pending);
+      await edit();
+      await type('rights', 'CC BY');
+      await save();
+      fixture.destroy();
+      pending.error(new HttpErrorResponse({ status: 500 }));
+      expect(toast.error).toHaveBeenCalledWith('The changes could not be saved. Try again.');
+    });
+
+    it('with a contributed form, a field error goes to that form and does not block the next Save', async () => {
+      data.save.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 422,
+              error: {
+                'entity-type': 'exception',
+                message: "Constraint violation thrown on property dc:description: 'Too long.'",
+              },
+            }),
+        ),
+      );
+      await edit();
+      stub().usesEntry.set(true);
+      await render();
+      stub().changes = { 'dc:description': 'x'.repeat(5000) };
+      stub().showServerErrors.mockReturnValueOnce([]);
+      await save();
+      // The contributed form draws Description, so it is told; the panel's hidden control is not.
+      expect(stub().showServerErrors).toHaveBeenCalledWith({ 'dc:description': 'Too long.' });
+      // Load-bearing: the user shortens it in the contributed form and saves again, and it goes.
+      stub().changes = { 'dc:description': 'Short' };
+      await save();
+      expect(data.save).toHaveBeenCalledTimes(2);
+      expect(data.save).toHaveBeenLastCalledWith('file-1', { 'dc:description': 'Short' }, [], []);
     });
 
     it('Edit is not offered on a published copy (proxy)', async () => {

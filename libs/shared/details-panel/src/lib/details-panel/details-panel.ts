@@ -100,6 +100,7 @@ import {
   sortFilesToAttach,
   tagsOf,
 } from '../details-view';
+import { DetailsPanelWrites } from '../details-writes.service';
 import { DetailsSectionState } from '../section-state.service';
 
 type DetailsTab = 'properties' | 'comments';
@@ -196,6 +197,7 @@ export class DetailsPanelComponent {
   private readonly detail = inject(DocumentDetailService);
   private readonly data = inject(DetailsPanelData);
   private readonly collectionService = inject(CollectionService);
+  private readonly writes = inject(DetailsPanelWrites);
   private readonly toast = inject(NxsToastService);
   private readonly config = inject(AppConfigService, { optional: true });
   private readonly dialog = inject(MatDialog);
@@ -456,10 +458,26 @@ export class DetailsPanelComponent {
       untracked(() => this.read(uid));
     });
 
-    // The same item, changed since the panel read it: read again, unless an edit is open.
+    // The same item, changed since the panel read it: read again, unless an edit is open. Editing
+    // is tracked, so a copy that came in during an edit is read once the edit ends (Cancel, Escape):
+    // otherwise the panel kept showing the older document until the host's copy changed again.
     effect(() => {
       const modified = this.givenModified();
+      if (this.editing()) return;
       untracked(() => this.readIfNewer(modified));
+    });
+
+    // A collection changed anywhere in the app (the document page's toolbar, Browse's header):
+    // the Collections section reads its list again. Only a change made after the panel opened.
+    let collectionsSeen = this.latestCollectionChange();
+    effect(() => {
+      const latest = this.latestCollectionChange();
+      if (latest <= collectionsSeen) return;
+      collectionsSeen = latest;
+      untracked(() => {
+        const uid = this.uid();
+        if (uid && this.loaded()?.uid === uid) this.refreshCollections(uid);
+      });
     });
 
     // A folder's Contents count, once the full read says it is one.
@@ -559,13 +577,28 @@ export class DetailsPanelComponent {
     }
   }
 
+  /** The newest change `CollectionService` has recorded, 0 before any. */
+  private latestCollectionChange(): number {
+    return Math.max(0, ...this.collectionService.changes().values());
+  }
+
+  /**
+   * Grows with every change the panel makes to the list (a removal, its Undo), so a read that set
+   * out before one cannot put back what it changed: its answer is older than the list on screen.
+   */
+  private collectionsGeneration = 0;
+  private collectionsRefresh: Subscription | null = null;
+
   /** Reads the item again and takes only its collections, leaving the rest (and any draft) as it is. */
   private refreshCollections(uid: string): void {
-    this.detail
+    this.collectionsRefresh?.unsubscribe();
+    const generation = this.collectionsGeneration;
+    this.collectionsRefresh = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (doc) => {
+          if (generation !== this.collectionsGeneration) return;
           const fresh = doc.contextParameters?.['collections'];
           this.setCollections(uid, () => (Array.isArray(fresh) ? [...fresh] : []));
         },
@@ -581,18 +614,22 @@ export class DetailsPanelComponent {
   protected removeFromCollection(collection: NxsPanelCollection): void {
     const uid = this.uid();
     if (!uid || this.collectionsBusy()) return;
+    const position = this.collections().findIndex((entry) => entry.uid === collection.uid);
     this.collectionsBusy.set(true);
-    this.collectionService
-      .removeMembers(collection.uid, [uid])
+    this.collectionsGeneration += 1;
+    this.writes
+      .run(this.collectionService.removeMembers(collection.uid, [uid]), this.destroyRef)
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: () => {
+          this.collectionsGeneration += 1;
           this.setCollections(uid, (listed) =>
             listed.filter((entry) => (entry as { uid?: string } | null)?.uid !== collection.uid),
           );
+          this.focusAfterCollectionRemoval(position);
           this.toast.show(
             this.translate.instant('details-panel.collections.removed', { name: collection.title }),
             {
@@ -610,22 +647,50 @@ export class DetailsPanelComponent {
 
   private putBackInCollection(uid: string, collection: NxsPanelCollection): void {
     this.collectionsBusy.set(true);
-    this.detail
-      .addToCollection(uid, collection.uid)
+    this.collectionsGeneration += 1;
+    this.writes
+      .run(this.detail.addToCollection(uid, collection.uid), this.destroyRef)
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () =>
+        next: () => {
+          this.collectionsGeneration += 1;
           this.setCollections(uid, (listed) =>
             listed.some((entry) => (entry as { uid?: string } | null)?.uid === collection.uid)
               ? [...listed]
               : [...listed, { uid: collection.uid, title: collection.title, type: 'Collection' }],
-          ),
+          );
+        },
         error: () =>
           this.toast.error(this.translate.instant('details-panel.collections.change-failed')),
       });
+  }
+
+  /**
+   * The Remove button pressed has gone with its chip, and focus with it. It goes to the chip that
+   * took its place, else the one before, else Add to collection, else the section's heading, as
+   * attachment removal does: a keyboard user keeps their place, and the Undo toast takes no focus.
+   */
+  private focusAfterCollectionRemoval(position: number): void {
+    afterNextRender(
+      () => {
+        const section = this.element.nativeElement.querySelector(
+          'nxs-panel-section[data-section="collections"]',
+        );
+        if (!section) return;
+        const removes = [
+          ...section.querySelectorAll<HTMLButtonElement>('.lib-details-panel__collection-remove'),
+        ];
+        const target =
+          removes[Math.min(Math.max(position, 0), removes.length - 1)] ??
+          section.querySelector<HTMLButtonElement>('.lib-details-panel__collection-add') ??
+          section.querySelector<HTMLButtonElement>('button');
+        target?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Changes the panel's copy of the enricher's list, only while that item is still the one shown. */
@@ -657,8 +722,21 @@ export class DetailsPanelComponent {
     if (accepted.length === 0) return;
     const before = new Set(this.attachments().map((item) => item.id));
     this.attachmentsBusy.set(true);
-    this.data
-      .attach(uid, accepted)
+    this.writes
+      .run(this.data.attach(uid, accepted), this.destroyRef, {
+        next: (result) => {
+          if (result.failed) {
+            this.toast.error(
+              this.translate.instant('details-panel.attachments.not-attached', {
+                name: result.failed.name,
+              }),
+            );
+          } else if (result.attached.length) {
+            this.toast.show(this.attachedMessage(result.attached));
+          }
+        },
+        error: () => this.toast.error(this.translate.instant('details-panel.attachments.failed')),
+      })
       .pipe(
         switchMap((result) => this.rereadAfterWrite(uid).pipe(map((doc) => ({ result, doc })))),
         finalize(() => this.attachmentsBusy.set(false)),
@@ -691,14 +769,7 @@ export class DetailsPanelComponent {
       : [];
     this.showFresh(added.map((item) => item.id));
     if (doc) this.onSaved()?.(doc);
-    const message =
-      result.attached.length === 1
-        ? this.translate.instant('details-panel.attachments.attached-one', {
-            name: result.attached[0].name,
-          })
-        : this.translate.instant('details-panel.attachments.attached-other', {
-            count: result.attached.length,
-          });
+    const message = this.attachedMessage(result.attached);
     // Undo only when every file that went in was found again: an Undo that takes off fewer, or
     // nothing, would say it had.
     const undoable = added.length === result.attached.length;
@@ -715,12 +786,23 @@ export class DetailsPanelComponent {
     );
   }
 
+  private attachedMessage(attached: readonly File[]): string {
+    return attached.length === 1
+      ? this.translate.instant('details-panel.attachments.attached-one', { name: attached[0].name })
+      : this.translate.instant('details-panel.attachments.attached-other', {
+          count: attached.length,
+        });
+  }
+
   private undoAttach(uid: string, added: readonly DetailsAttachment[]): void {
     this.attachmentsBusy.set(true);
-    this.data
-      .removeAttachments(
-        uid,
-        added.map((item) => item.match),
+    this.writes
+      .run(
+        this.data.removeAttachments(
+          uid,
+          added.map((item) => item.match),
+        ),
+        this.destroyRef,
       )
       .pipe(
         switchMap(() => this.rereadAfterWrite(uid)),
@@ -763,8 +845,8 @@ export class DetailsPanelComponent {
   private removeAttachment(uid: string, attachment: DetailsAttachment, position: number): void {
     this.attachmentsBusy.set(true);
     this.attachError.set('');
-    this.data
-      .removeAttachments(uid, [attachment.match])
+    this.writes
+      .run(this.data.removeAttachments(uid, [attachment.match]), this.destroyRef)
       .pipe(
         switchMap((written) =>
           this.rereadAfterWrite(uid).pipe(map((doc) => ({ removed: written !== null, doc }))),
@@ -944,12 +1026,33 @@ export class DetailsPanelComponent {
 
     this.saving.set(true);
     form.disable();
-    this.data
-      .save(
-        uid,
-        { ...layoutChanges, ...changes.properties },
-        changes.tagsAdded,
-        changes.tagsRemoved,
+    this.writes
+      .run(
+        this.data.save(
+          uid,
+          { ...layoutChanges, ...changes.properties },
+          changes.tagsAdded,
+          changes.tagsRemoved,
+        ),
+        this.destroyRef,
+        {
+          next: (result) =>
+            result.failedTags.length
+              ? this.toast.error(
+                  this.translate.instant('details-panel.editing.tags-failed', {
+                    tags: result.failedTags.join(', '),
+                  }),
+                )
+              : this.toast.show(this.translate.instant('details-panel.editing.saved')),
+          error: (failure) =>
+            this.toast.error(
+              this.translate.instant(
+                failure instanceof HttpErrorResponse && failure.status === 403
+                  ? 'details-panel.editing.save-forbidden'
+                  : 'details-panel.editing.save-failed',
+              ),
+            ),
+        },
       )
       .pipe(
         // A Save that went through is not reported as failed because the read after it did not.
@@ -1158,8 +1261,11 @@ export class DetailsPanelComponent {
     if (errors) {
       const rest: Record<string, string> = {};
       for (const [xpath, message] of Object.entries(errors)) {
+        // Only a field the panel draws: a contributed `documentEdit` form owns Title, Description and
+        // Dublin Core (D3), and an error on a hidden control could never be cleared, so every later
+        // Save stopped at `form.invalid`. The type's form reports what the panel does not draw.
         const name = FIELD_OF[xpath];
-        const control = name ? form.controls[name] : null;
+        const control = name && this.drawsField(name) ? form.controls[name] : null;
         if (control) {
           control.setErrors({ server: message });
           control.markAsTouched();
@@ -1180,6 +1286,27 @@ export class DetailsPanelComponent {
     return this.translate.instant(
       forbidden ? 'details-panel.editing.save-forbidden' : 'details-panel.editing.save-failed',
     );
+  }
+
+  /** Whether the panel's own form draws `name` in this edit, as `editScope` decides what it sends. */
+  private drawsField(name: DetailsFieldName): boolean {
+    const scope = this.editScope();
+    switch (name) {
+      case 'title':
+      case 'dcTitle':
+      case 'description':
+      case 'language':
+      case 'rights':
+        return scope.dublinCore;
+      case 'categories':
+        return scope.categories;
+      case 'width':
+      case 'height':
+      case 'dateTime':
+        return scope.image;
+      case 'tags':
+        return scope.tags;
+    }
   }
 
   /** Leaves edit mode and drops the draft. */

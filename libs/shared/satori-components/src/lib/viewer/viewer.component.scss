@@ -101,14 +101,12 @@
   // room to scroll into, so a field under the bar would still count as in view, and Tab would
   // focus it there without scrolling. The background still paints under the border.
   //
-  // Only where the bar can reach the panel. The bar is centred on the screen, so it clears a
-  // 368px panel while half the screen exceeds 368px plus half the bar: 976px for the UX guide's
-  // 240px bar, 1100px leaves room for a wider one. On a wide screen the room cut the panel's
-  // scroll area 112px short of the bottom, which the prototype does not do (NXSAT-912 ST8).
-  @media (max-width: 1100px) {
-    &--controls {
-      border-block-end: var(--nxs-viewer-stage-block-end) solid transparent;
-    }
+  // Only where the bar reaches the panel, which the component measures (`controlsReachPanel`):
+  // the bar is centred on the screen, and its width and the panel's both vary. On a wide screen
+  // the room cut the panel's scroll area 112px short of the bottom, which the prototype does not do
+  // (NXSAT-912 ST8).
+  &--controls {
+    border-block-end: var(--nxs-viewer-stage-block-end) solid transparent;
   }
 
   // Focus comes here only when the panel opens over the whole file area on a phone and the focused

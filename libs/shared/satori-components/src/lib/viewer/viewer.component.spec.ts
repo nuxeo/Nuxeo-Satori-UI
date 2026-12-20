@@ -483,6 +483,39 @@ describe('NxsViewerComponent', () => {
     expect(stageBlockEnd()).toBe('112px');
   });
 
+  it('keeps room under the controls bar in the panel exactly when the bar reaches it', async () => {
+    // A 1152px screen and the default 368px panel, from 784px. The paged bar is wider than the UX
+    // guide's 240px: centred, a 450px bar ends at 801px, over the panel. A fixed 1100px breakpoint
+    // left no room here, so a field could scroll, and take focus, under the bar.
+    let edges: Record<string, [number, number]> = {
+      '.nxs-viewer__properties': [784, 1152],
+      '.nxs-viewer__controls': [351, 801],
+    };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const found = Object.entries(edges).find(([selector]) => this.matches(selector));
+      const [left, right] = found ? found[1] : [0, 0];
+      return { left, right, top: 0, bottom: 600, width: right - left, height: 600 } as DOMRect;
+    });
+    const panel = (): HTMLElement => q('.nxs-viewer__properties') as HTMLElement;
+    host.propertiesOpen.set(true);
+    await render();
+    expect(panel().classList.contains('nxs-viewer__properties--controls')).toBe(true);
+
+    // Negative: a bar that ends before the panel leaves its scroll area whole (NXSAT-912 ST8).
+    edges = { ...edges, '.nxs-viewer__controls': [456, 696] };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(panel().classList.contains('nxs-viewer__properties--controls')).toBe(false);
+
+    // A deployment's wider panel (`--nxs-properties-panel-width`) reaches the same bar again.
+    edges = { ...edges, '.nxs-viewer__properties': [672, 1152] };
+    window.dispatchEvent(new Event('resize'));
+    await render();
+    expect(panel().classList.contains('nxs-viewer__properties--controls')).toBe(true);
+  });
+
   it('shows no controls bar for a file without pages that is not zoomable (a video)', async () => {
     host.paged.set(false);
     await render();
