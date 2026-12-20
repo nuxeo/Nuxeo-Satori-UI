@@ -427,6 +427,14 @@ export class DetailsPanelComponent {
   private readonly languageTick = signal(0);
   private reading: Subscription | null = null;
   private processReading: string | null = null;
+  /**
+   * The document the edit on screen started from (or was rebuilt from after a partial save). Save
+   * sends what differs from it, not from `item()`: an attach or removal meanwhile reads the item
+   * again, and a field another user changed since would otherwise look edited and be written back.
+   */
+  private readonly editBase = signal<NuxeoDocument | null>(null);
+  /** What the type's layout form edits: the edit's own copy while editing, else the item. */
+  protected readonly layoutDocument = computed(() => this.editBase() ?? this.item());
   /** The two title controls kept equal, for the form on screen only: dropped with it. */
   private mirrors = new Subscription();
   /**
@@ -883,6 +891,7 @@ export class DetailsPanelComponent {
   protected startEdit(): void {
     const doc = this.item();
     if (!doc || !this.canEdit() || this.editing()) return;
+    this.editBase.set(doc);
     this.form.set(this.buildForm(draftOf(doc)));
     this.saveError.set('');
     this.hideSavedNotice();
@@ -903,7 +912,7 @@ export class DetailsPanelComponent {
    * refused Save keeps the draft and puts Nuxeo's messages on the fields they name (decision Q8).
    */
   protected saveEdit(): void {
-    const doc = this.item();
+    const doc = this.editBase() ?? this.item();
     const form = this.form();
     const uid = this.uid();
     if (!doc || !form || !uid || !this.editing() || this.saving()) return;
@@ -956,6 +965,9 @@ export class DetailsPanelComponent {
       .subscribe({
         next: ({ result, saved }) => {
           if (saved) this.onSaved()?.(saved);
+          // The panel moved on meanwhile (another item, or a new edit): the host has heard, and
+          // nothing here is this save's to change.
+          if (!this.stillEditing(uid, form)) return;
           if (result.failedTags.length) {
             this.keepTagDraft(form, saved);
             this.saveError.set(
@@ -971,10 +983,16 @@ export class DetailsPanelComponent {
           this.focusEdit();
         },
         error: (failure: unknown) => {
+          if (!this.stillEditing(uid, form)) return;
           form.enable();
           this.saveError.set(this.failureMessage(form, failure));
         },
       });
+  }
+
+  /** The edit a save was sent from is still the one on screen, for the same item. */
+  private stillEditing(uid: string, form: DetailsForm): boolean {
+    return this.uid() === uid && this.form() === form;
   }
 
   /** The text under a field: why it cannot be saved, once the user has left it or pressed Save. */
@@ -1124,6 +1142,7 @@ export class DetailsPanelComponent {
     const tags = form.controls.tags.value;
     if (saved) {
       const next = this.buildForm({ ...draftOf(saved), tags });
+      this.editBase.set(saved);
       this.form.set(next);
     } else {
       form.enable();
@@ -1166,6 +1185,7 @@ export class DetailsPanelComponent {
   /** Leaves edit mode and drops the draft. */
   private endEdit(): void {
     this.mirrors.unsubscribe();
+    this.editBase.set(null);
     this.form.set(null);
     this.saveError.set('');
     this.setEditing(false);

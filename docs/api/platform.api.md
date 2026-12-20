@@ -2575,7 +2575,7 @@ class NxsPermissionsPanelComponent {
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
     readonly inheritanceNote: import("@angular/core").InputSignal<string>;
     readonly addRequest: import("@angular/core").InputSignal<number>;
-    protected readonly sectionLevel: import("@angular/core").Signal<3 | 2>;
+    protected readonly sectionLevel: import("@angular/core").Signal<2 | 3>;
     protected readonly idPrefix: string;
     protected readonly localColumns: string[];
     protected readonly inheritedColumns: string[];

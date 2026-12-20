@@ -388,8 +388,12 @@ export class ViewerHostComponent {
     return false;
   });
   private readonly onDetailsEditingChange = (editing: boolean): void => this.editing.set(editing);
-  /** A save changed the file on screen: read it again, so the title bar's name follows. */
-  private readonly onDetailsSaved = (): void => this.reread.update((count) => count + 1);
+  /**
+   * A save changed the file: said to the whole app, so the list the viewer was opened from (Search,
+   * a dashboard, a collection) shows the new title once the viewer closes. The viewer hears it too
+   * and reads the file again, so the title bar's name follows.
+   */
+  private readonly onDetailsSaved = (saved: NuxeoDocument): void => this.changes.updated(saved.uid);
   /**
    * Add to collection in the Properties panel, as the UX prototype's preview screen has it, for the
    * file on screen: through whatever {@link NXS_ADD_TO_COLLECTION_DIALOG_ID} resolves to, since the
@@ -407,8 +411,20 @@ export class ViewerHostComponent {
     );
   });
   private readonly onDetailsAddToCollection = async (doc: NuxeoDocument): Promise<boolean> => {
+    // The visit the press was made in: a uid alone matches again after closing and reopening the
+    // same file, or stepping away and back, while the picker's chunk loads.
+    const session = this.session()?.id;
+    const visit = this.fileVisits;
     const component = await this.components.resolve(NXS_ADD_TO_COLLECTION_DIALOG_ID);
-    if (!component || this.destroyRef.destroyed || this.current()?.uid !== doc.uid) return false;
+    if (
+      !component ||
+      this.destroyRef.destroyed ||
+      this.session()?.id !== session ||
+      this.fileVisits !== visit ||
+      this.current()?.uid !== doc.uid
+    ) {
+      return false;
+    }
     const ref = this.dialog.open<unknown, NxsAddToCollectionDialogData, boolean>(component, {
       // The theme's dialog width (`--nxs-dialog-width`), as the document page's and Browse's.
       width: 'var(--nxs-dialog-width, 480px)',
@@ -427,6 +443,8 @@ export class ViewerHostComponent {
   private readonly shown = signal<ShownFile | null>(null);
   /** Bumped when an action changed the file on screen, so it is read again. */
   private readonly reread = signal(0);
+  /** Counts the files shown, so a step away and back is a new visit to the same file. */
+  private fileVisits = 0;
 
   /**
    * The document the stage and the Properties panel show: the listed file when it carries what the
@@ -759,6 +777,10 @@ export class ViewerHostComponent {
     toObservable(this.printKey)
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.cancelPrint());
+
+    toObservable(this.file)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.fileVisits++);
 
     this.changes.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
       if (change.kind === 'removed') this.drop(change.uid);

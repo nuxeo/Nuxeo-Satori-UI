@@ -1232,6 +1232,49 @@ describe('DetailsPanelComponent', () => {
       expect(data.save).toHaveBeenCalledWith('file-1', { 'dc:title': 'Q4 report, final' }, [], []);
     });
 
+    it('saves what the user changed, not what a read during the edit brought', async () => {
+      await edit();
+      await type('title', 'Q4 report');
+      // An attach during the edit reads the item again; someone else had changed the Description.
+      fixture.debugElement
+        .query(By.directive(NxsAttachmentListComponent))
+        .triggerEventHandler('filesAdded', [new File(['x'], 'x.txt')]);
+      await render();
+      reads.next(doc({ 'dc:description': 'Changed by someone else' }));
+      await render();
+      expect(field('description').value).toBe('Q4 numbers');
+      await save();
+      expect(data.save).toHaveBeenCalledWith('file-1', { 'dc:title': 'Q4 report' }, [], []);
+    });
+
+    it('a save that ends after the panel moved on leaves the next item’s edit alone', async () => {
+      const pending = new Subject<DetailsSaveResult>();
+      data.save.mockReturnValueOnce(pending);
+      const reported: string[] = [];
+      fixture.componentRef.setInput('onSaved', (d: NuxeoDocument) => reported.push(d.uid));
+      await edit();
+      await type('title', 'Q4 report');
+      await save();
+      // Browse moves the panel to another file while the save is on its way, and its edit starts.
+      const other = doc({ 'dc:title': 'Other.pdf' }, { uid: 'file-2', title: 'Other.pdf' });
+      await open(other);
+      button('edit')?.click();
+      await render();
+      await type('title', 'Other, renamed');
+      // The first save ends; the read after it fails.
+      getFullDocument.mockReturnValueOnce(throwError(() => new Error('timeout')));
+      const calls = getFullDocument.mock.calls.length;
+      pending.next({ failedTags: [] });
+      pending.complete();
+      await render();
+      expect(button('save')).not.toBeNull();
+      expect(field('title').value).toBe('Other, renamed');
+      expect(saved()).toBe('');
+      // Only the save's own read: the panel is not sent back to the first file.
+      expect(getFullDocument.mock.calls.slice(calls).map(([uid]) => uid)).toEqual(['file-1']);
+      expect(reported).toEqual([]);
+    });
+
     it('saves only what changed, says "Changes saved" for 3 s and reports the document', async () => {
       const reported: string[] = [];
       fixture.componentRef.setInput('onSaved', (d: NuxeoDocument) => reported.push(d.uid));

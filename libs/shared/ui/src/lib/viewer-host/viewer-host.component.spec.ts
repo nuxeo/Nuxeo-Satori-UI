@@ -12,7 +12,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MatDialog, MatDialogState } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
-import { NEVER, Subject, finalize, of, throwError } from 'rxjs';
+import { NEVER, Subject, finalize, of, take, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -623,6 +623,45 @@ describe('ViewerHostComponent', () => {
       const openDialog = vi.spyOn(fixture.debugElement.injector.get(MatDialog), 'open');
       await open([file('a'), file('b')], file('b'));
       await expect(inputs().onAddToCollection!(file('a'))).resolves.toBe(false);
+      expect(openDialog).not.toHaveBeenCalled();
+    });
+
+    /** Registers a picker whose chunk loads only when `load()` is called. */
+    function slowPicker(): { load: () => void } {
+      let load: () => void = () => undefined;
+      const loaded = new Promise<void>((resolve) => (load = resolve));
+      TestBed.inject(ExtensionComponentRegistry).register({
+        [NXS_ADD_TO_COLLECTION_DIALOG_ID]: () => loaded.then(() => StubCollectionDialogComponent),
+      });
+      return { load: () => load() };
+    }
+
+    it('opens nothing in a new session of the same file, closed and reopened while the picker loads', async () => {
+      const picker = slowPicker();
+      const openDialog = vi.spyOn(fixture.debugElement.injector.get(MatDialog), 'open');
+      const a = file('a');
+      await open([a]);
+      const answer = inputs().onAddToCollection!(a);
+      // Closed and opened again on the very same file in one go: the file on screen never changes,
+      // only the session does.
+      launcher.close();
+      await open([a]);
+      picker.load();
+      await expect(answer).resolves.toBe(false);
+      expect(openDialog).not.toHaveBeenCalled();
+    });
+
+    it('opens nothing after stepping away and back while the picker loads', async () => {
+      const picker = slowPicker();
+      const openDialog = vi.spyOn(fixture.debugElement.injector.get(MatDialog), 'open');
+      await open([file('a'), file('b')]);
+      const answer = inputs().onAddToCollection!(file('a'));
+      button('Next file').click();
+      await settle();
+      button('Previous file').click();
+      await settle();
+      picker.load();
+      await expect(answer).resolves.toBe(false);
       expect(openDialog).not.toHaveBeenCalled();
     });
   });
@@ -1794,6 +1833,16 @@ describe('ViewerHostComponent', () => {
       await settle();
       expect(viewerOf().editing()).toBe(false);
       expect(button('Next file').disabled).toBe(false);
+    });
+
+    it('tells the app a panel save changed the file, so the list it was opened from follows', async () => {
+      await openRegistered([file('a')]);
+      const told: string[] = [];
+      TestBed.inject(DocumentChanges)
+        .changes.pipe(take(1))
+        .subscribe((change) => told.push(`${change.kind}:${change.uid}`));
+      acme()?.onSaved()?.(full('a', { title: 'Renamed.pdf' }));
+      expect(told).toEqual(['updated:a']);
     });
 
     it('reads the file again after the panel saved it, so the title bar takes the new name', async () => {
