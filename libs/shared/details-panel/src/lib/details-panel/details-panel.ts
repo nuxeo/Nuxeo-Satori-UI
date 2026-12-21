@@ -676,9 +676,7 @@ export class DetailsPanelComponent {
         );
         // Only focus the removal took with it: a removal that ends late (slow, or queued behind an
         // upload) leaves alone a user who has moved on, or another item now on screen.
-        const active = this.element.nativeElement.ownerDocument.activeElement;
-        const lost = !active || active === active.ownerDocument.body || !!section?.contains(active);
-        if (!section || this.uid() !== uid || !lost) return;
+        if (!section || this.uid() !== uid || !this.focusWasLost(section)) return;
         const removes = [
           ...section.querySelectorAll<HTMLButtonElement>('.lib-details-panel__collection-remove'),
         ];
@@ -690,6 +688,28 @@ export class DetailsPanelComponent {
       },
       { injector: this.injector },
     );
+  }
+
+  /**
+   * Back into the list after a removal, as `focusAfterRemoval` places it, but only for focus the
+   * removal took with it: one that ends late (slow, or queued behind an upload) leaves alone a user
+   * who has moved to another control, or another item now on screen.
+   */
+  private focusAfterAttachmentRemoval(uid: string, position: number): void {
+    afterNextRender(
+      () => {
+        const list = this.element.nativeElement.querySelector('nxs-attachment-list');
+        if (this.uid() !== uid || !this.focusWasLost(list)) return;
+        this.attachmentList()?.focusAfterRemoval(position);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Focus fell to `<body>` with a removed control, or is still inside `region`. */
+  private focusWasLost(region: Element | null): boolean {
+    const active = this.element.nativeElement.ownerDocument.activeElement;
+    return !active || active === active.ownerDocument.body || !!region?.contains(active);
   }
 
   /** Changes the panel's copy of the enricher's list, only while that item is still the one shown. */
@@ -889,9 +909,7 @@ export class DetailsPanelComponent {
               }),
             );
           }
-          afterNextRender(() => this.attachmentList()?.focusAfterRemoval(position), {
-            injector: this.injector,
-          });
+          this.focusAfterAttachmentRemoval(uid, position);
         },
         error: () =>
           this.toast.error(

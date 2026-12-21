@@ -235,7 +235,8 @@ export class NxsViewerComponent {
    * guessed wrong: the paged bar is wider than the UX guide's 240px, and a deployment can set
    * `--nxs-properties-panel-width`.
    */
-  protected readonly controlsReachPanel = signal(false);
+  private readonly controlsReach = signal(false);
+  protected readonly controlsReachPanel = computed(() => this.controlsReach());
 
   /**
    * The file on screen: a new session is a new file, and so is a new `fileKey` when the host gives
@@ -624,7 +625,7 @@ export class NxsViewerComponent {
     };
     const bar: HTMLElement | undefined = this.controlsBar()?.nativeElement;
     const barBox = edges && bar ? bar.getBoundingClientRect() : null;
-    this.controlsReachPanel.set(
+    this.controlsReach.set(
       !!edges && !!barBox && barBox.right > edges.left && barBox.left < edges.right,
     );
     const canvasBox = reached(canvas);

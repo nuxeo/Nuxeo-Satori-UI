@@ -4132,6 +4132,7 @@ class NxsViewerComponent {
     protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
     protected readonly properties: import("@angular/core").Signal<NxsViewerPropertiesDirective | undefined>;
     protected readonly pageThumbnail: import("@angular/core").Signal<NxsViewerPageThumbnailDirective | undefined>;
+    protected readonly controlsReachPanel: import("@angular/core").Signal<boolean>;
     protected readonly page: import("@angular/core").WritableSignal<number>;
     protected readonly zoom: import("@angular/core").WritableSignal<number>;
     protected readonly rotations: import("@angular/core").WritableSignal<NxsViewerRotations>;

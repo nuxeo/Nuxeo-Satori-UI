@@ -1325,6 +1325,25 @@ describe('DetailsPanelComponent', () => {
       el().remove();
     });
 
+    it('leaves focus alone when a removal ends after the user moved on', async () => {
+      await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+      (el().querySelectorAll('.nxs-attachment-list__remove')[0] as HTMLButtonElement).click();
+      await render();
+      const elsewhere = document.createElement('button');
+      document.body.appendChild(elsewhere);
+      try {
+        // The read after the removal is still on its way; the user goes to another control.
+        elsewhere.focus();
+        reads.next(withFiles([entry('b.pdf', 'd2')]));
+        await render();
+        expect(names()).toEqual(['b.pdf']);
+        // Load-bearing: their focus stays where they put it.
+        expect(document.activeElement).toBe(elsewhere);
+      } finally {
+        elsewhere.remove();
+      }
+    });
+
     it('says so when a removal fails, and the file stays', async () => {
       data.removeAttachments.mockReturnValueOnce(throwError(() => new Error('403')));
       await open(withFiles([entry('a.pdf', 'd1')]));
