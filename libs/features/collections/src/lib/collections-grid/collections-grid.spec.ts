@@ -81,9 +81,11 @@ const EMPTY = summary('c-empty', 'Zebra ideas', [], '2026-11-20T10:00:00Z');
 describe('CollectionsGridComponent', () => {
   let fixture: ComponentFixture<CollectionsGridComponent>;
   let changes: ReturnType<typeof signal<ReadonlyMap<string, number>>>;
+  let changedAt: ReturnType<typeof signal<ReadonlyMap<string, number>>>;
   let removed: ReturnType<typeof signal<ReadonlySet<string>>>;
   let collections: {
     changes: unknown;
+    changedAt: unknown;
     removed: unknown;
     recordRemoval: ReturnType<typeof vi.fn>;
     getSummaries: ReturnType<typeof vi.fn>;
@@ -155,9 +157,11 @@ describe('CollectionsGridComponent', () => {
 
   beforeEach(async () => {
     changes = signal<ReadonlyMap<string, number>>(new Map());
+    changedAt = signal<ReadonlyMap<string, number>>(new Map());
     removed = signal<ReadonlySet<string>>(new Set());
     collections = {
       changes,
+      changedAt,
       removed,
       recordRemoval: vi.fn((uid: string) => removed.update((set) => new Set(set).add(uid))),
       getSummaries: vi.fn(),
@@ -240,6 +244,16 @@ describe('CollectionsGridComponent', () => {
     await render();
     changes.set(new Map([['c-empty', 1]]));
     await settle();
+
+    expect(names()[0]).toBe('Zebra ideas');
+    expect(meta(cards()[0])).toBe('0 items · Updated Just now');
+  });
+
+  it('still calls a collection "Just now" when the list is opened after its change, until the server catches up', async () => {
+    // Changed on its own page, then the person went back: a new list, the change older than it.
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', Date.parse('2026-12-18T10:00:00Z')]]));
+    await render();
 
     expect(names()[0]).toBe('Zebra ideas');
     expect(meta(cards()[0])).toBe('0 items · Updated Just now');

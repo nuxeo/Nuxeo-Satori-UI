@@ -140,10 +140,18 @@ export class CollectionsGridComponent {
     const removed = this.collections.removed();
     const loaded = this.loaded()?.filter((summary) => !removed.has(summary.uid)) ?? null;
     if (loaded === null) return [];
-    // Only changes made after this list was asked for: the server's own timestamps already cover the
-    // rest, and an older change would keep ranking its collection first and calling it "Just now".
+    // A change made after this list was asked for, or one the server's own `dc:modified` has not
+    // caught up with yet (the person changed the collection and came back to the list). Older
+    // changes are covered by the server's timestamps and would keep their collection first.
+    const changedAt = this.collections.changedAt();
+    const modifiedAt = new Map(
+      loaded.map((summary) => [summary.uid, Date.parse(summary.modified ?? '') || 0]),
+    );
     const changes = new Map(
-      [...this.collections.changes()].filter(([, counter]) => counter > this.changesBefore),
+      [...this.collections.changes()].filter(
+        ([uid, counter]) =>
+          counter > this.changesBefore || (changedAt.get(uid) ?? 0) > (modifiedAt.get(uid) ?? 0),
+      ),
     );
     const deleting = this.deleting();
     const recent = (a: CollectionSummary, b: CollectionSummary): number =>

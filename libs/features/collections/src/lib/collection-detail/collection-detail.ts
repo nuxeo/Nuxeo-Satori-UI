@@ -548,6 +548,7 @@ export class CollectionDetailComponent {
       .subscribe({
         next: (doc) => {
           if (!isCurrent()) return;
+          if (this.rejectTrashed(doc)) return;
           this.collection.set(doc);
           this.loadState.set('loaded');
           this.syncActionStates(doc);
@@ -560,6 +561,7 @@ export class CollectionDetailComponent {
             .subscribe({
               next: (doc) => {
                 if (!isCurrent()) return;
+                if (this.rejectTrashed(doc)) return;
                 this.collection.set(doc);
                 this.loadState.set('loaded');
                 this.syncActionStates(doc);
@@ -578,6 +580,18 @@ export class CollectionDetailComponent {
             });
         },
       });
+  }
+
+  /**
+   * A collection in the trash is deleted as far as the person is concerned. Its link still reads,
+   * because the server serves trashed documents by id, so the page treats it as not found rather
+   * than show it as a normal, editable collection.
+   */
+  private rejectTrashed(doc: NuxeoDocument): boolean {
+    if (!doc.isTrashed && doc.state !== 'deleted') return false;
+    this.collection.set(null);
+    this.loadState.set('not-found');
+    return true;
   }
 
   private syncActionStates(doc: NuxeoDocument): void {
