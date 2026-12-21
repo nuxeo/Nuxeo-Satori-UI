@@ -270,6 +270,29 @@ describe('CollectionsGridComponent', () => {
     expect(meta(cards()[names().indexOf('Zebra ideas')])).not.toBe('0 items · Updated Just now');
   });
 
+  it('ends "Just now" on a list left open, once the change is older than the limit', async () => {
+    const timeouts = vi.spyOn(window, 'setTimeout');
+    const start = Date.now();
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', start - 5_000]]));
+    await render();
+    expect(names()[0]).toBe('Zebra ideas');
+    expect(meta(cards()[0])).toBe('0 items · Updated Just now');
+
+    // The timer the grid set for the end of the change, fired with the clock moved past it.
+    const expiry = timeouts.mock.calls.find(
+      ([, ms]) => typeof ms === 'number' && ms > 10_000 && ms <= 61_000,
+    );
+    expect(expiry).toBeDefined();
+    vi.spyOn(Date, 'now').mockReturnValue(start + 61_000);
+    (expiry?.[0] as () => void)();
+    await settle();
+
+    expect(names()[0]).not.toBe('Zebra ideas');
+    expect(meta(cards()[names().indexOf('Zebra ideas')])).not.toBe('0 items · Updated Just now');
+    vi.restoreAllMocks();
+  });
+
   it('does not rank a collection first for a change made before this list was read', async () => {
     changes.set(new Map([['c-empty', 1]]));
     await render();

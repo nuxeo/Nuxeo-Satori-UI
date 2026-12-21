@@ -4,6 +4,7 @@ import {
   DestroyRef,
   LOCALE_ID,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -132,6 +133,12 @@ export class CollectionsGridComponent {
   /** Re-read when the language changes, so the meta lines follow it. */
   private readonly language = signal(0);
 
+  /**
+   * The time the rows were last judged by. A computed value does not notice time passing, so a timer
+   * moves this on when a recent change is due to end, and the rows are worked out again.
+   */
+  private readonly clock = signal(Date.now());
+
   /** The newest change the service had recorded when the list was last asked for. */
   private changesBefore = 0;
 
@@ -149,7 +156,7 @@ export class CollectionsGridComponent {
     // taken after the server answered, so it is always later than the server's `dc:modified` and
     // could never be told to have caught up. Older changes are covered by the server's timestamps.
     const changedAt = this.collections.changedAt();
-    const now = Date.now();
+    const now = this.clock();
     const changes = new Map(
       [...this.collections.changes()].filter(
         ([uid, counter]) =>
@@ -180,6 +187,18 @@ export class CollectionsGridComponent {
   });
 
   constructor() {
+    // Ends "Just now" for a change made on the collection's page when its time is up, even on a list
+    // left alone: one timer, for the soonest one still running, cleared if the list goes first.
+    effect((onCleanup) => {
+      this.clock();
+      const now = Date.now();
+      const due = [...this.collections.changedAt().values()]
+        .map((at) => at + RECENT_CHANGE_MS)
+        .filter((end) => end > now);
+      if (due.length === 0) return;
+      const timer = setTimeout(() => this.clock.set(Date.now()), Math.min(...due) - now + 50);
+      onCleanup(() => clearTimeout(timer));
+    });
     bindPageHeader({ actions: this.headerActions });
     this.registerHandlers();
     this.load();
