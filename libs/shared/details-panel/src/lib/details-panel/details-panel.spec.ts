@@ -1348,6 +1348,32 @@ describe('DetailsPanelComponent', () => {
       expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('downloads nothing while a removal moves the files, then by the new position', async () => {
+      await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2'), entry('c.pdf', 'd3')]));
+      const removal = new Subject<object>();
+      data.removeAttachments.mockReturnValueOnce(removal);
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      // A's removal is stored; the read after it has not come back, so B is still second here.
+      removal.next({});
+      removal.complete();
+      await render();
+      const b = (list().componentInstance as NxsAttachmentListComponent).items()[1];
+      expect(b.name).toBe('b.pdf');
+      list().triggerEventHandler('download', b);
+      // Load-bearing: position 1 is now C, which would be saved under B's name.
+      expect(fetchBlobByXpath).not.toHaveBeenCalled();
+      reads.next(withFiles([entry('b.pdf', 'd2'), entry('c.pdf', 'd3')]));
+      await render();
+      const first = (list().componentInstance as NxsAttachmentListComponent).items()[0];
+      list().triggerEventHandler('download', first);
+      expect(fetchBlobByXpath).toHaveBeenCalledWith(
+        'file-1',
+        'files:files/0/file',
+        expect.anything(),
+      );
+    });
+
     it('says so when a download fails', async () => {
       fetchBlobByXpath.mockReturnValueOnce(throwError(() => new Error('404')));
       await open(withFiles([entry('a.pdf', 'd1')]));

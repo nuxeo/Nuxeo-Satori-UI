@@ -9,6 +9,7 @@
             <span class="nxs-attachment-list__size">{{ size }}</span>
           }
         </span>
+        <!-- Waits while busy too: a write in flight can move the files a row's position names. -->
         <button
           mat-icon-button
           type="button"
@@ -16,6 +17,7 @@
           [attr.aria-label]="
             'satori-components.attachment-list.download' | translate: { name: item.name }
           "
+          [disabled]="busy()"
           (click)="download.emit(item)"
         >
           <mat-icon svgIcon="download" aria-hidden="true" />

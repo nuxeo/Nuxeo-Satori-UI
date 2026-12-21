@@ -151,10 +151,14 @@ describe('NxsAttachmentListComponent', () => {
     expect(added).toEqual([]);
   });
 
-  it('while busy, Remove and the zone wait and a drop is not taken', async () => {
+  it('while busy, Download, Remove and the zone wait and a drop is not taken', async () => {
     await render({ items: [signed], busy: true });
     expect(
       (rows()[0].querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).disabled,
+    ).toBe(true);
+    // A write in flight can move the files a row's position names.
+    expect(
+      (rows()[0].querySelector('.nxs-attachment-list__download') as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(zone()!.disabled).toBe(true);
     const drop = dragEvent('drop', [new File(['x'], 'a.txt')]);

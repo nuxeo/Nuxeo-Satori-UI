@@ -947,10 +947,15 @@ export class DetailsPanelComponent {
    * Saved by the browser under the file's own name, read through the authenticated API (never a
    * Nuxeo URL in the page) and the object URL revoked {@link DOWNLOAD_URL_TTL_MS} after the click.
    */
+  /**
+   * Fetches the file by its position in `files:files`, so not while an attachment write is in
+   * flight: a removal stored and not yet read again has moved the files after it, and B's position
+   * then names C, saved under B's name.
+   */
   protected downloadAttachment(item: NxsAttachment): void {
     const uid = this.uid();
     const attachment = this.attachments().find((entry) => entry.id === item.id);
-    if (!uid || !attachment) return;
+    if (!uid || !attachment || this.attachmentsBusy()) return;
     this.detail
       .fetchBlobByXpath(uid, `files:files/${attachment.index}/file`, { clientReason: 'download' })
       .pipe(takeUntilDestroyed(this.destroyRef))

@@ -240,7 +240,7 @@
                     <ul class="lib-details-panel__chips">
                       @for (collection of collections(); track collection.uid) {
                         <li class="lib-details-panel__collection">
-                          <!-- A button only where the host opens collections: the viewer does not. -->
+                          <!-- A button only where the host opens collections (Browse, the document page, the viewer). -->
                           @if (onCollectionOpen()) {
                             <button
                               type="button"

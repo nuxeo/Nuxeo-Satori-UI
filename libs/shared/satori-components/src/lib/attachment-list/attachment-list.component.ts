@@ -63,7 +63,10 @@ export class NxsAttachmentListComponent {
   readonly items = input<readonly NxsAttachment[]>([]);
   /** Hides the zone and every Remove: for someone who may not change the document. */
   readonly readOnly = input(false, { transform: booleanAttribute });
-  /** While a change is on its way: Remove and the zone wait, so two changes never overlap. */
+  /**
+   * While a change is on its way: Remove and the zone wait, so two changes never overlap, and
+   * Download waits too, since a change in flight can move the files a row's position names.
+   */
   readonly busy = input(false, { transform: booleanAttribute });
   /** Why the last files were not attached, already translated. Shown on the zone; `''` for none. */
   readonly error = input('');
