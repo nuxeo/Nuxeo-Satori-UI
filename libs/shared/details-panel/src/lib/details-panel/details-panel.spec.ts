@@ -1275,6 +1275,31 @@ describe('DetailsPanelComponent', () => {
       expect(saved).toEqual(['file-1']);
     });
 
+    it('a quiet read that ends after a newer write does not put the older copy back', async () => {
+      const reported: NuxeoDocument[] = [];
+      fixture.componentRef.setInput('onSaved', (d: NuxeoDocument) => reported.push(d));
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      // The read after the upload fails, and the quiet one after it is slow.
+      const slow = new Subject<NuxeoDocument>();
+      getFullDocument
+        .mockReturnValueOnce(throwError(() => new Error('timeout')))
+        .mockReturnValueOnce(slow);
+      await add([new File(['jpeg'], 'photo.jpg')]);
+      // Meanwhile a newer write, the removal of a.pdf, ends and its read comes back.
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      reads.next(withFiles([entry('photo.jpg', 'p1')]));
+      await render();
+      expect(names()).toEqual(['photo.jpg']);
+      const told = reported.length;
+      // The quiet read brings the copy from before the removal.
+      slow.next(withFiles([entry('a.pdf', 'd1'), entry('photo.jpg', 'p1')]));
+      slow.complete();
+      await render();
+      expect(names()).toEqual(['photo.jpg']);
+      expect(reported.length).toBe(told);
+    });
+
     it('does not say it removed a file that was already gone', async () => {
       data.removeAttachments.mockReturnValueOnce(of(null));
       await open(withFiles([entry('a.pdf', 'd1')]));

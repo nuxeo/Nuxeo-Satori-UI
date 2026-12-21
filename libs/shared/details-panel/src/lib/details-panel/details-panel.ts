@@ -239,6 +239,13 @@ export class DetailsPanelComponent {
 
   /** The full document, once read; until then the host's copy. */
   private readonly loaded = signal<NuxeoDocument | null>(null);
+  /**
+   * Goes up each time a write that reads the whole item after it, or a read of the whole item,
+   * starts. A quiet retry shows its answer only if nothing newer started meanwhile: it runs outside
+   * the write queue, and one that ended after a newer Save put the older copy back, in the panel
+   * and in the host.
+   */
+  private documentClaims = 0;
   protected readonly loadFailed = signal(false);
   protected readonly item = computed(() => {
     const given = this.document();
@@ -741,6 +748,7 @@ export class DetailsPanelComponent {
     if (accepted.length === 0) return;
     const before = new Set(this.attachments().map((item) => item.id));
     this.attachmentWrites.update((n) => n + 1);
+    this.documentClaims++;
     const onSaved = this.onSaved();
     this.writes
       .run(uid, this.writtenThenRead(uid, this.data.attach(uid, accepted)), this.destroyRef, {
@@ -819,6 +827,7 @@ export class DetailsPanelComponent {
 
   private undoAttach(uid: string, added: readonly DetailsAttachment[]): void {
     this.attachmentWrites.update((n) => n + 1);
+    this.documentClaims++;
     const onSaved = this.onSaved();
     const undoFailed = () =>
       this.toast.error(this.translate.instant('details-panel.attachments.undo-failed'));
@@ -874,6 +883,7 @@ export class DetailsPanelComponent {
 
   private removeAttachment(uid: string, attachment: DetailsAttachment, position: number): void {
     this.attachmentWrites.update((n) => n + 1);
+    this.documentClaims++;
     this.attachError.set('');
     const onSaved = this.onSaved();
     this.writes
@@ -1000,12 +1010,13 @@ export class DetailsPanelComponent {
    * host hears of it as of any other write's read, so its own copy (Browse's row) follows.
    */
   private refreshQuietly(uid: string): void {
+    const claim = ++this.documentClaims;
     this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (doc) => {
-          if (this.uid() !== uid) return;
+          if (this.uid() !== uid || claim !== this.documentClaims) return;
           this.loaded.set(doc);
           this.onSaved()?.(doc);
         },
@@ -1073,6 +1084,7 @@ export class DetailsPanelComponent {
 
     this.saving.set(true);
     form.disable();
+    this.documentClaims++;
     const onSaved = this.onSaved();
     this.writes
       .run(
@@ -1196,6 +1208,7 @@ export class DetailsPanelComponent {
     this.loadFailed.set(false);
     if (this.loaded()?.uid !== uid) this.loaded.set(null);
     if (!uid) return;
+    this.documentClaims++;
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1217,6 +1230,7 @@ export class DetailsPanelComponent {
     const read = Date.parse(loaded.lastModified ?? '');
     if (Number.isNaN(given) || (!Number.isNaN(read) && given <= read)) return;
     this.reading?.unsubscribe();
+    this.documentClaims++;
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
