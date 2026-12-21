@@ -834,13 +834,35 @@ export class NxsPermissionsPanelComponent {
         sameEnd(entry.end, result.end),
     );
     const changes: NxsPermissionChange[] = [];
+    // The ids carry who wrote them, and the dialog does not report which entries it wrote. So when
+    // more than one entry could be this dialog's (another manager granted the same person the same
+    // right over the same time meanwhile), which one is ours cannot be told, and nothing is removed.
+    const candidates = (
+      mode: 'add' | 'edit',
+      before: NxsPermissionDialogResult['before'],
+    ): typeof written =>
+      written.filter(
+        (entry) => !known.has(entry.id) || (mode === 'edit' && entry.id === before?.id),
+      );
+    const ambiguous = (entries: typeof written): boolean =>
+      new Set(entries.map((entry) => entry.principal)).size !== entries.length;
     if (result.mode === 'add') {
-      for (const target of written.filter((entry) => !known.has(entry.id))) {
+      const added = candidates('add', undefined);
+      if (ambiguous(added)) {
+        failed();
+        return;
+      }
+      for (const target of added) {
         changes.push({ kind: 'remove', target });
       }
     } else if (result.before) {
       const before = result.before;
-      const target = written.find((entry) => !known.has(entry.id) || entry.id === before.id);
+      const options = candidates('edit', before);
+      if (options.length > 1) {
+        failed();
+        return;
+      }
+      const target = options[0];
       if (target) {
         changes.push({
           kind: 'replace',

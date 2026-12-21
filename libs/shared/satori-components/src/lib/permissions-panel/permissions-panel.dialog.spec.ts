@@ -36,7 +36,7 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
     : local;
   const ace = (a: Ace) => ({
     // Nuxeo's id carries the time frame, so two entries that differ only by it are two entries.
-    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:Administrator::${a.begin || a.end ? `${a.begin ?? ''}:${a.end ?? ''}` : ''}`,
+    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:${a.creator ?? 'Administrator'}::${a.begin || a.end ? `${a.begin ?? ''}:${a.end ?? ''}` : ''}`,
     username: a.username,
     ...(a.label ? { usernameLabel: a.label } : {}),
     permission: a.permission,
@@ -1330,6 +1330,28 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       await settle();
 
       expect(el().textContent).toContain('the panel cannot confirm them');
+    });
+
+    it('removes nothing when another manager made the same grant at the same time', async () => {
+      const mine = { ...NORA, creator: 'Administrator' };
+      const theirs = { ...NORA, creator: 'other-manager' };
+      await mount(doc([MEMBERS]), doc([MEMBERS, mine, theirs]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads.mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
     });
 
     it('takes back the manager entries a block adds when an Allow is undone', async () => {
