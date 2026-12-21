@@ -47,14 +47,25 @@ before starting.
 and run `npm run mirror:agents`. The `agent-mirror` gate fails when they drift, because three
 copies with nothing comparing them is how a wrong half survives unread.
 
-| Skill                             | Use for                                            |
-| --------------------------------- | -------------------------------------------------- |
-| `beta-phase/SKILL.md`             | Running any Beta phase end to end. **Start here.** |
-| `verify-gate/SKILL.md`            | Getting to green without churning                  |
-| `capture-phase-evidence/SKILL.md` | Producing evidence that proves something           |
-| `add-extension-point/SKILL.md`    | Making something manifest-addressable              |
-| `batch-bug-fixes/SKILL.md`        | Many bug fixes at once, one subagent per ticket    |
-| `satori-developer/SKILL.md`       | Which Satori component fits, its import and API    |
+| Skill                              | Use for                                               |
+| ---------------------------------- | ----------------------------------------------------- |
+| `beta-phase/SKILL.md`              | Running any Beta phase end to end. **Start here.**    |
+| `verify-gate/SKILL.md`             | Getting to green without churning                     |
+| `capture-phase-evidence/SKILL.md`  | Producing evidence that proves something              |
+| `add-extension-point/SKILL.md`     | Making something manifest-addressable                 |
+| `batch-bug-fixes/SKILL.md`         | Many bug fixes at once, one subagent per ticket       |
+| `satori-developer/SKILL.md`        | Which Satori component fits, its import and API       |
+| `pre-pr-review/SKILL.md`           | **Before every push to a PR**, once the gate is green |
+| `../agents/pr-review-responder.md` | A review round: reply, fix, re-verify, resolve        |
+
+Run `pre-pr-review` (`node scripts/pre-pr-review.mjs --base <the PR's base>`, then its four
+comparisons) before every push to a pull request, not only before `gh pr create`, and on each
+review round re-check that the earlier rounds' fixes still hold. Pass the PR's real base: the
+default, `origin/main`, reports every file of a PR raised against an integration branch. This
+table is the list agents work from, and a playbook missing from it goes unused: run on PR 875
+only after several review rounds, it found two stale comments and a PR description whose file
+list left out directories the diff changed. Review comments go to the
+`pr-review-responder` subagent, not the superseded `fix-pr-comments.md`.
 
 `satori-developer` is vendored unchanged from
 [`HylandSoftware/satori-skills`](https://github.com/HylandSoftware/satori-skills) (commit `ceaa31cb`).
