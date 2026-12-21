@@ -250,11 +250,20 @@ export class CollectionsGridComponent {
           // A read asked for after this one has the say; the time is up either way.
           if (generation === this.readGeneration) {
             this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
+            // The first read may have failed: the list is here now, so the error panel goes.
+            this.error.set(null);
           }
           expire();
         },
-        // The list on screen stays as it was; only the label's time is up.
-        error: expire,
+        error: (error: unknown) => {
+          // A list already on screen stays as it was; only the label's time is up. With none (the
+          // first read was still on its way and is now superseded), the failure is the answer, and
+          // Retry is offered, rather than a spinner that never ends.
+          if (generation === this.readGeneration && this.loaded() === null) {
+            this.error.set(nxsErrorStatus(error));
+          }
+          expire();
+        },
       });
   }
 

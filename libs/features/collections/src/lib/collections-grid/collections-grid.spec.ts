@@ -347,6 +347,51 @@ describe('CollectionsGridComponent', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows the error, with Retry, when the refresh fails while the first read is still on its way', async () => {
+    const timeouts = vi.spyOn(window, 'setTimeout');
+    const start = Date.now();
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', start - 5_000]]));
+    collections.getSummaries.mockReturnValue(new Subject<CollectionSummary[]>());
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    await settle();
+    const expiry = timeouts.mock.calls.find(
+      ([, ms]) => typeof ms === 'number' && ms > 10_000 && ms <= 61_000,
+    );
+    expect(el().querySelector('nxs-error-state')).toBeNull();
+
+    collections.getSummaries.mockReturnValue(throwError(() => ({ status: 500 })));
+    vi.spyOn(Date, 'now').mockReturnValue(start + 61_000);
+    (expiry?.[0] as () => void)();
+    await settle();
+
+    expect(el().querySelector('nxs-error-state')).not.toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('clears the error when the refresh succeeds after the first read failed', async () => {
+    const timeouts = vi.spyOn(window, 'setTimeout');
+    const start = Date.now();
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', start - 5_000]]));
+    collections.getSummaries.mockReturnValue(throwError(() => ({ status: 500 })));
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    await settle();
+    expect(el().querySelector('nxs-error-state')).not.toBeNull();
+    const expiry = timeouts.mock.calls.find(
+      ([, ms]) => typeof ms === 'number' && ms > 10_000 && ms <= 61_000,
+    );
+
+    collections.getSummaries.mockReturnValue(of([BRAND, LEGAL, EMPTY]));
+    vi.spyOn(Date, 'now').mockReturnValue(start + 61_000);
+    (expiry?.[0] as () => void)();
+    await settle();
+
+    expect(el().querySelector('nxs-error-state')).toBeNull();
+    expect(names().length).toBe(3);
+    vi.restoreAllMocks();
+  });
+
   it('does not rank a collection first for a change made before this list was read', async () => {
     changes.set(new Map([['c-empty', 1]]));
     await render();
