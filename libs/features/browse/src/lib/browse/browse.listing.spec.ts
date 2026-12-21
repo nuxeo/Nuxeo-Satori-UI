@@ -24,6 +24,7 @@ import {
   provideNxsComponents,
   type NxsCardInputs,
   provideNxsViewerLauncher,
+  NxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 import {
   BrowseService,
@@ -2311,6 +2312,65 @@ describe('BrowseComponent — rendered document list', () => {
       await settle();
       expect(TestBed.inject(SelectionService).selectedIds()).toEqual(new Set(['file-1']));
       expect(cards[0].classList).toContain('nxs-card--selected');
+    });
+  });
+
+  describe('a link to a file (Copy link: ?preview=<uid> on its folder)', () => {
+    const pdf = (uid: string) =>
+      doc({
+        uid,
+        title: `${uid}.pdf`,
+        path: `/default-domain/workspaces/ws-1/${uid}`,
+        properties: { 'file:content': { name: `${uid}.pdf`, 'mime-type': 'application/pdf' } },
+      });
+    const routes = { provide: ROUTES, multi: true, useValue: [{ path: '**', children: [] }] };
+
+    it('opens the file in the viewer among the folder’s files, and drops the parameter', async () => {
+      const [one, two] = [pdf('pdf-1'), pdf('pdf-2')];
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries: [one, two], totalSize: 2 }),
+      );
+      await render([routes]);
+
+      await TestBed.inject(Router).navigateByUrl(
+        '/browse/default-domain/workspaces/ws-1?preview=pdf-2',
+      );
+      await settle();
+      await settle();
+
+      // Load-bearing: the viewer, on the linked file, with its folder's files around it.
+      expect(TestBed.inject(NxsViewerLauncher).session()).toEqual({
+        id: expect.any(Number),
+        files: [one, two],
+        index: 1,
+      });
+      expect(TestBed.inject(Router).url).toBe('/browse/default-domain/workspaces/ws-1');
+    });
+
+    it('opens it when the folder is already listed, without reading it again', async () => {
+      const one = pdf('pdf-1');
+      browse.getBrowseFolderContents.mockReturnValue(of({ folder, entries: [one], totalSize: 1 }));
+      await render([routes]);
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1');
+      await settle();
+      const reads = browse.getBrowseFolderContents.mock.calls.length;
+
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1?preview=pdf-1');
+      await settle();
+
+      expect(TestBed.inject(NxsViewerLauncher).session()?.files).toEqual([one]);
+      expect(browse.getBrowseFolderContents.mock.calls.length).toBe(reads);
+    });
+
+    it('opens nothing without the parameter', async () => {
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries: [pdf('pdf-1')], totalSize: 1 }),
+      );
+      await render([routes]);
+      await TestBed.inject(Router).navigateByUrl('/browse/default-domain/workspaces/ws-1');
+      await settle();
+      expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
     });
   });
 });
