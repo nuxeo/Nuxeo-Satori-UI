@@ -73,6 +73,9 @@ interface CollectionRow {
   readonly menu: readonly NxsMenuAction[];
 }
 
+/** How long a change made on a collection's own page still counts as "Just now" on the list. */
+const RECENT_CHANGE_MS = 60_000;
+
 /**
  * The Collections landing: a grid of cards that each show what is inside, a Sort by select, a New
  * collection button, and a card that does the same.
@@ -140,17 +143,17 @@ export class CollectionsGridComponent {
     const removed = this.collections.removed();
     const loaded = this.loaded()?.filter((summary) => !removed.has(summary.uid)) ?? null;
     if (loaded === null) return [];
-    // A change made after this list was asked for, or one the server's own `dc:modified` has not
-    // caught up with yet (the person changed the collection and came back to the list). Older
-    // changes are covered by the server's timestamps and would keep their collection first.
+    // A change made after this list was asked for, or a recent one the person made on the
+    // collection's own page and came back from. The recent one lasts RECENT_CHANGE_MS, about as long
+    // as the search index takes to show it, and no longer: the time it was recorded is the browser's,
+    // taken after the server answered, so it is always later than the server's `dc:modified` and
+    // could never be told to have caught up. Older changes are covered by the server's timestamps.
     const changedAt = this.collections.changedAt();
-    const modifiedAt = new Map(
-      loaded.map((summary) => [summary.uid, Date.parse(summary.modified ?? '') || 0]),
-    );
+    const now = Date.now();
     const changes = new Map(
       [...this.collections.changes()].filter(
         ([uid, counter]) =>
-          counter > this.changesBefore || (changedAt.get(uid) ?? 0) > (modifiedAt.get(uid) ?? 0),
+          counter > this.changesBefore || now - (changedAt.get(uid) ?? 0) < RECENT_CHANGE_MS,
       ),
     );
     const deleting = this.deleting();

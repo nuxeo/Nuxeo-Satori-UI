@@ -62,10 +62,10 @@ export class CollectionService {
   private readonly changedTimes = signal<ReadonlyMap<string, number>>(new Map());
 
   /**
-   * When each changed collection was last changed, in milliseconds. A grid opened after the change
-   * (the person went back from the collection's page) compares it with the collection's own
-   * `dc:modified`: while that is older, the change has not been read back yet, so the collection is
-   * still "Just now" and still first.
+   * When each changed collection was last changed, in milliseconds by the browser's clock, taken
+   * after the server answered. A grid opened soon after the change (the person went back from the
+   * collection's page) keeps the collection "Just now" and first for a short while, then lets the
+   * server's own `dc:modified` decide.
    */
   readonly changedAt = this.changedTimes.asReadonly();
 

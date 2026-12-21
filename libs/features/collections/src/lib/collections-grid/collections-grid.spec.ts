@@ -252,11 +252,22 @@ describe('CollectionsGridComponent', () => {
   it('still calls a collection "Just now" when the list is opened after its change, until the server catches up', async () => {
     // Changed on its own page, then the person went back: a new list, the change older than it.
     changes.set(new Map([['c-empty', 1]]));
-    changedAt.set(new Map([['c-empty', Date.parse('2026-12-18T10:00:00Z')]]));
+    changedAt.set(new Map([['c-empty', Date.now() - 5_000]]));
     await render();
 
     expect(names()[0]).toBe('Zebra ideas');
     expect(meta(cards()[0])).toBe('0 items · Updated Just now');
+  });
+
+  it('stops calling a collection "Just now" once its change is older than the index lag', async () => {
+    // Changed earlier in the session: the server has long since caught up, so its own timestamp
+    // decides, and a collection changed elsewhere since ranks above it.
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', Date.now() - 10 * 60_000]]));
+    await render();
+
+    expect(names()[0]).not.toBe('Zebra ideas');
+    expect(meta(cards()[names().indexOf('Zebra ideas')])).not.toBe('0 items · Updated Just now');
   });
 
   it('does not rank a collection first for a change made before this list was read', async () => {
