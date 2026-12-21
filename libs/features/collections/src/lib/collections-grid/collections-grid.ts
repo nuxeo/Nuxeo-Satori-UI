@@ -139,6 +139,13 @@ export class CollectionsGridComponent {
    */
   private readonly clock = signal(Date.now());
 
+  /**
+   * Counts the reads of the summaries. The first read and the one that ends "Just now" can be on
+   * their way together, and whichever was asked for last is the one to show: a slower, older answer
+   * must not overwrite a newer one.
+   */
+  private readGeneration = 0;
+
   /** The newest change the service had recorded when the list was last asked for. */
   private changesBefore = 0;
 
@@ -213,27 +220,37 @@ export class CollectionsGridComponent {
     this.error.set(null);
     this.loaded.set(null);
     this.changesBefore = Math.max(0, ...this.collections.changes().values());
+    const generation = ++this.readGeneration;
     this.collections
       .getSummaries()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         // Without what was just deleted: the index may still list it, and the note about it will
         // lapse before this list is read again.
-        next: (summaries) =>
-          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid))),
-        error: (error: unknown) => this.error.set(nxsErrorStatus(error)),
+        next: (summaries) => {
+          if (generation !== this.readGeneration) return;
+          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
+        },
+        error: (error: unknown) => {
+          if (generation !== this.readGeneration) return;
+          this.error.set(nxsErrorStatus(error));
+        },
       });
   }
 
   /** Reads the summaries again without clearing the list, then lets the expired changes go. */
   private refreshThenExpire(): void {
     const expire = (): void => this.clock.set(Date.now());
+    const generation = ++this.readGeneration;
     this.collections
       .getSummaries()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (summaries) => {
-          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
+          // A read asked for after this one has the say; the time is up either way.
+          if (generation === this.readGeneration) {
+            this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
+          }
           expire();
         },
         // The list on screen stays as it was; only the label's time is up.

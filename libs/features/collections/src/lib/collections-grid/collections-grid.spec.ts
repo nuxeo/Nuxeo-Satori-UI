@@ -317,6 +317,36 @@ describe('CollectionsGridComponent', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps the newer summaries when the first read answers after the one that ends "Just now"', async () => {
+    const timeouts = vi.spyOn(window, 'setTimeout');
+    const start = Date.now();
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', start - 5_000]]));
+    // The first read is still on its way when the timer for the end of "Just now" fires.
+    const first = new Subject<CollectionSummary[]>();
+    collections.getSummaries.mockReturnValue(first);
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    await settle();
+    const expiry = timeouts.mock.calls.find(
+      ([, ms]) => typeof ms === 'number' && ms > 10_000 && ms <= 61_000,
+    );
+    expect(expiry).toBeDefined();
+
+    const caughtUp = summary('c-empty', 'Zebra ideas', [], '2026-12-19T10:00:00Z');
+    collections.getSummaries.mockReturnValue(of([BRAND, LEGAL, caughtUp]));
+    vi.spyOn(Date, 'now').mockReturnValue(start + 61_000);
+    (expiry?.[0] as () => void)();
+    await settle();
+    expect(meta(cards()[0])).toBe('0 items · Updated Dec 19, 2026');
+
+    // The slow first read, from the lagging index, answers last and must not win.
+    first.next([BRAND, LEGAL, EMPTY]);
+    await settle();
+    expect(names()[0]).toBe('Zebra ideas');
+    expect(meta(cards()[0])).toBe('0 items · Updated Dec 19, 2026');
+    vi.restoreAllMocks();
+  });
+
   it('does not rank a collection first for a change made before this list was read', async () => {
     changes.set(new Map([['c-empty', 1]]));
     await render();
