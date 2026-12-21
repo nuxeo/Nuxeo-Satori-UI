@@ -624,7 +624,7 @@ export class DetailsPanelComponent {
           this.setCollections(uid, (listed) =>
             listed.filter((entry) => (entry as { uid?: string } | null)?.uid !== collection.uid),
           );
-          this.focusAfterCollectionRemoval(position);
+          this.focusAfterCollectionRemoval(uid, position);
           this.toast.show(
             this.translate.instant('details-panel.collections.removed', { name: collection.title }),
             {
@@ -668,13 +668,17 @@ export class DetailsPanelComponent {
    * took its place, else the one before, else Add to collection, else the section's heading, as
    * attachment removal does: a keyboard user keeps their place, and the Undo toast takes no focus.
    */
-  private focusAfterCollectionRemoval(position: number): void {
+  private focusAfterCollectionRemoval(uid: string, position: number): void {
     afterNextRender(
       () => {
         const section = this.element.nativeElement.querySelector(
           'nxs-panel-section[data-section="collections"]',
         );
-        if (!section) return;
+        // Only focus the removal took with it: a removal that ends late (slow, or queued behind an
+        // upload) leaves alone a user who has moved on, or another item now on screen.
+        const active = this.element.nativeElement.ownerDocument.activeElement;
+        const lost = !active || active === active.ownerDocument.body || !!section?.contains(active);
+        if (!section || this.uid() !== uid || !lost) return;
         const removes = [
           ...section.querySelectorAll<HTMLButtonElement>('.lib-details-panel__collection-remove'),
         ];
@@ -857,7 +861,15 @@ export class DetailsPanelComponent {
         uid,
         this.writtenThenRead(uid, this.data.removeAttachments(uid, [attachment.match])),
         this.destroyRef,
-        { next: ({ doc }) => doc && onSaved?.(doc) },
+        {
+          next: ({ doc }) => doc && onSaved?.(doc),
+          error: () =>
+            this.toast.error(
+              this.translate.instant('details-panel.attachments.remove-failed', {
+                name: attachment.name,
+              }),
+            ),
+        },
       )
       .pipe(
         finalize(() => this.attachmentWrites.update((n) => n - 1)),
@@ -1314,12 +1326,15 @@ export class DetailsPanelComponent {
   private drawsField(name: DetailsFieldName): boolean {
     const scope = this.editScope();
     switch (name) {
+      // Title and Description are drawn in General info, which every item has.
       case 'title':
-      case 'dcTitle':
       case 'description':
+        return scope.dublinCore;
+      // The Dublin Core section is not shown for a folder.
+      case 'dcTitle':
       case 'language':
       case 'rights':
-        return scope.dublinCore;
+        return scope.dublinCore && this.sections().includes('dublinCore');
       case 'categories':
         return scope.categories;
       case 'width':

@@ -912,6 +912,30 @@ describe('DetailsPanelComponent', () => {
         expect(document.activeElement).toBe(button('collection-add'));
       });
 
+      it('leaves focus alone when a removal ends after the user moved on', async () => {
+        fixture.componentRef.setInput('onAddToCollection', () => Promise.resolve(false));
+        const pending = new Subject<void>();
+        removeMembers.mockReturnValueOnce(pending);
+        await open(inCollection());
+        (
+          body('collections').querySelector('.lib-details-panel__collection-remove') as HTMLElement
+        ).click();
+        await render();
+        const elsewhere = document.createElement('button');
+        document.body.appendChild(elsewhere);
+        try {
+          elsewhere.focus();
+          pending.next();
+          pending.complete();
+          await render();
+          expect(chips()).toEqual([]);
+          // Load-bearing: the user's focus stays where they put it.
+          expect(document.activeElement).toBe(elsewhere);
+        } finally {
+          elsewhere.remove();
+        }
+      });
+
       it('offers Add to collection only when the host can open its dialog', async () => {
         await open(inCollection());
         expect(button('collection-add')).toBeNull();
@@ -1102,6 +1126,21 @@ describe('DetailsPanelComponent', () => {
       expect(data.removeAttachments).toHaveBeenLastCalledWith('file-1', [
         { name: 'a.txt', digest: 'a1' },
       ]);
+      // Both ended: the zone takes files again.
+      reads.next(withFiles([entry('b.txt', 'b1')]));
+      await render();
+      expect(zone()!.disabled).toBe(false);
+    });
+
+    it('says when a removal that outlived its panel failed', async () => {
+      const pending = new Subject<NuxeoDocument | null>();
+      data.removeAttachments.mockReturnValueOnce(pending);
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      fixture.destroy();
+      pending.error(new Error('500'));
+      expect(toast.error).toHaveBeenCalledWith('“a.pdf” could not be removed. Try again.');
     });
 
     it('names the files it will not attach on the zone, and attaches the rest', async () => {
@@ -1727,6 +1766,31 @@ describe('DetailsPanelComponent', () => {
       await save();
       expect(data.save).toHaveBeenCalledTimes(2);
       expect(data.save).toHaveBeenLastCalledWith('file-1', { 'dc:description': 'Short' }, [], []);
+    });
+
+    it('on a folder, an error for a Dublin Core field it does not show does not block the next Save', async () => {
+      const folder = doc({}, { uid: 'folder-1', type: 'Folder', facets: ['Folderish'] });
+      data.save.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 422,
+              error: {
+                'entity-type': 'exception',
+                message: "Constraint violation thrown on property dc:rights: 'Not allowed.'",
+              },
+            }),
+        ),
+      );
+      await edit(folder);
+      expect(field('rights')).toBeNull();
+      await type('description', 'Changed');
+      await save();
+      expect(stub().showServerErrors).toHaveBeenCalledWith({ 'dc:rights': 'Not allowed.' });
+      // Load-bearing: the next Save goes, rather than stopping at a hidden invalid control.
+      await type('description', 'Changed again');
+      await save();
+      expect(data.save).toHaveBeenCalledTimes(2);
     });
 
     it('Edit is not offered on a published copy (proxy)', async () => {
