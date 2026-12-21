@@ -1300,6 +1300,42 @@ describe('DetailsPanelComponent', () => {
       expect(reported.length).toBe(told);
     });
 
+    it('a quiet read that started while an Undo waited does not bring the file back', async () => {
+      const reported: NuxeoDocument[] = [];
+      fixture.componentRef.setInput('onSaved', (d: NuxeoDocument) => reported.push(d));
+      await open(withFiles([]));
+      await add([new File(['a'], 'a.txt')]);
+      reads.next(withFiles([entry('a.txt', 'a1')]));
+      await render();
+      const undo = toast.show.mock.calls.at(-1)![1].action.run as () => void;
+      // B starts uploading, and A's Undo is queued behind it: it takes its claim now.
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      const b = new File(['b'], 'b.txt');
+      await add([b]);
+      undo();
+      await render();
+      // B goes in; the read after it fails, and the quiet one, started after Undo's claim, is slow.
+      const slow = new Subject<NuxeoDocument>();
+      getFullDocument
+        .mockReturnValueOnce(throwError(() => new Error('timeout')))
+        .mockReturnValueOnce(slow);
+      upload.next({ attached: [b], failed: null });
+      upload.complete();
+      await render();
+      // Undo runs, takes A off, and its read comes back.
+      reads.next(withFiles([entry('b.txt', 'b1')]));
+      await render();
+      expect(names()).toEqual(['b.txt']);
+      const told = reported.length;
+      // The quiet read's copy is from before the Undo.
+      slow.next(withFiles([entry('a.txt', 'a1'), entry('b.txt', 'b1')]));
+      slow.complete();
+      await render();
+      expect(names()).toEqual(['b.txt']);
+      expect(reported.length).toBe(told);
+    });
+
     it('does not say it removed a file that was already gone', async () => {
       data.removeAttachments.mockReturnValueOnce(of(null));
       await open(withFiles([entry('a.pdf', 'd1')]));

@@ -31,7 +31,17 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { Observable, Subscription, catchError, finalize, map, of, switchMap, take } from 'rxjs';
+import {
+  Observable,
+  Subscription,
+  catchError,
+  finalize,
+  map,
+  of,
+  switchMap,
+  take,
+  tap,
+} from 'rxjs';
 
 import {
   DocumentLayoutComponent,
@@ -240,8 +250,8 @@ export class DetailsPanelComponent {
   /** The full document, once read; until then the host's copy. */
   private readonly loaded = signal<NuxeoDocument | null>(null);
   /**
-   * Goes up each time a write that reads the whole item after it, or a read of the whole item,
-   * starts. A quiet retry shows its answer only if nothing newer started meanwhile: it runs outside
+   * Goes up each time a write that reads the whole item after it starts or ends, and each time a
+   * read of the whole item starts. A quiet retry shows its answer only if nothing newer started meanwhile: it runs outside
    * the write queue, and one that ended after a newer Save put the older copy back, in the panel
    * and in the host.
    */
@@ -767,6 +777,7 @@ export class DetailsPanelComponent {
         error: () => this.toast.error(this.translate.instant('details-panel.attachments.failed')),
       })
       .pipe(
+        tap(() => this.endWrite()),
         finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -845,6 +856,7 @@ export class DetailsPanelComponent {
         { next: ({ doc }) => doc && onSaved?.(doc), error: undoFailed },
       )
       .pipe(
+        tap(() => this.endWrite()),
         finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -902,6 +914,7 @@ export class DetailsPanelComponent {
         },
       )
       .pipe(
+        tap(() => this.endWrite()),
         finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -1009,6 +1022,15 @@ export class DetailsPanelComponent {
    * Reads the item once more, keeping what is on screen (and any draft) when that fails too. The
    * host hears of it as of any other write's read, so its own copy (Browse's row) follows.
    */
+  /**
+   * A queued write ended: it claims the item again, before its own read is shown. A retry that
+   * started while it waited in the queue (an upload's, with an Undo behind it) is older than it,
+   * and its copy would put back what the write took off.
+   */
+  private endWrite(): void {
+    this.documentClaims++;
+  }
+
   private refreshQuietly(uid: string): void {
     const claim = ++this.documentClaims;
     this.detail
@@ -1125,6 +1147,7 @@ export class DetailsPanelComponent {
         },
       )
       .pipe(
+        tap(() => this.endWrite()),
         finalize(() => this.saving.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
