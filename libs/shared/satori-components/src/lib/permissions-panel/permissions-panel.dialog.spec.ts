@@ -1295,6 +1295,20 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(String(remove.mock.calls[0][1])).toContain(':true:');
     });
 
+    it('says the change is unverified when it was written but neither read could confirm it', async () => {
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      blockButton()?.click();
+      await settle();
+
+      expect(el().textContent).toContain('the panel cannot confirm them');
+      expect(blockButton()?.disabled).toBe(false);
+    });
+
     it('takes back the manager entries a block adds when an Allow is undone', async () => {
       // Blocked, with a local manager of its own, and none of the entries a block adds.
       await mount(doc([MEMBERS, BOSS], [INHERITED], true));

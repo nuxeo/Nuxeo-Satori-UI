@@ -761,6 +761,39 @@ describe('NxsPermissionDialogComponent', () => {
       expect(primary().disabled).toBe(false);
     });
 
+    it('treats an unreadable answer like a failed read, and stays usable', async () => {
+      readBack.mockReturnValue(of({ uid: 'doc-1', contextParameters: {} }) as never);
+      await open({
+        mode: 'edit',
+        ace: ace({
+          id: 'boss:Everything:true:Administrator::',
+          username: 'boss',
+          permission: 'Everything',
+        }),
+      });
+      inside().right.set('Read');
+      await settle();
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain('Try again');
+      expect(inside().saving()).toBe(false);
+      expect(primary().disabled).toBe(false);
+    });
+
+    it('closes, leaving the panel to read again, when the read-back cannot be understood', async () => {
+      readBack.mockReturnValue(of({ uid: 'doc-1', contextParameters: {} }) as never);
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      await settle();
+
+      await press();
+
+      expect(replace).toHaveBeenCalled();
+      expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
+    });
+
     it('will not take Manage everything from the only manager in force', async () => {
       readBack.mockReturnValue(
         of(

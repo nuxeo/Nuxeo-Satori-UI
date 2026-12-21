@@ -459,10 +459,14 @@ export class NxsPermissionDialogComponent {
     // lock everyone out of changing permissions, so the rule that stops its removal applies here too.
     this.detail
       .getDocumentPermissions(this.data.documentUid)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      // Parsed here, so an answer that cannot be read takes the error path below, not a throw.
+      .pipe(
+        map((doc) => readSnapshot(doc)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
-        next: (doc) => {
-          if (this.removesLastManager(ace, readSnapshot(doc))) {
+        next: (snapshot) => {
+          if (this.removesLastManager(ace, snapshot)) {
             this.fail(null, 'satori-components.permission-dialog.error.last-manager');
             return;
           }
@@ -587,10 +591,13 @@ export class NxsPermissionDialogComponent {
     }
     this.detail
       .getDocumentPermissions(this.data.documentUid)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        map((doc) => unconfirmedChanges(readSnapshot(doc), [change]).length === 0),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
-        next: (doc) => {
-          if (unconfirmedChanges(readSnapshot(doc), [change]).length === 0) {
+        next: (confirmed) => {
+          if (confirmed) {
             done();
             return;
           }

@@ -1050,6 +1050,9 @@ export class NxsPermissionsPanelComponent {
                   this.inheritanceBusy.set(false);
                   // The entries could not be found, so they stay: say so.
                   if (block && !offerUndo) this.undoPartial(true);
+                  // A change the panel announced, whose result it cannot read back: say so, with
+                  // the reload the alert offers, rather than leave the old list as if current.
+                  if (offerUndo) this.outcome.set({ kind: 'unverified', count: 1, error: null });
                   if (!block && undoBlockGrants.size > 0 && this.editorMode() === 'dialog') {
                     this.removeBlockGrants(undoBlockGrants, scope);
                   }
