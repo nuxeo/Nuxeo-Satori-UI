@@ -679,6 +679,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.permissions-panel.dialog.removed": "Removed {{right}} for {{name}}.",
   "satori-components.permissions-panel.dialog.undo-failed": "The change could not be undone.",
   "satori-components.permissions-panel.dialog.undo-partial": "Inheritance is allowed again, but the manager entries the block added could not be removed.",
+  "satori-components.permissions-panel.dialog.undo-partial-blocked": "Inheritance is blocked again, but the manager entries that blocking added could not be removed.",
   "satori-components.permissions-panel.dialog.unread": "The permission was saved, but the list could not be refreshed. Reload to see it.",
   "satori-components.permissions-panel.dialog.updated": "Updated the permission for {{name}}.",
   "satori-components.permissions-panel.discard": "Discard",

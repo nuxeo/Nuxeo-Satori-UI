@@ -1268,6 +1268,90 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     });
   });
 
+  describe('when the second round of review asked for what is fresh and what is exact', () => {
+    const removeBtn = (who: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('Remove') &&
+          button.getAttribute('aria-label')?.endsWith(` for ${who}`),
+      );
+
+    it('refuses to remove the only manager when the fresh list shows the pending grant now in force', async () => {
+      const pending = {
+        username: 'boss',
+        label: 'Boss',
+        permission: 'Everything',
+        status: 'pending',
+      };
+      const started = { ...pending, status: 'effective' };
+      await mount(doc([pending]));
+      reads.mockReturnValueOnce(of(doc([started])));
+
+      removeBtn('boss')?.click();
+      await settle();
+
+      expect(remove).not.toHaveBeenCalled();
+      expect(show.mock.calls[0][0]).toContain('This is the last Manage everything permission');
+    });
+
+    it('does not undo an added grant that only starts the same day at another hour', async () => {
+      const mine = { ...NORA, begin: '2099-01-01T05:00:00.000Z', end: '2099-12-31T04:59:59.000Z' };
+      const theirs = {
+        ...NORA,
+        begin: '2099-01-01T11:00:00.000Z',
+        end: '2099-12-31T04:59:59.000Z',
+      };
+      await mount(doc([MEMBERS]), doc([MEMBERS, mine, theirs]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: mine.begin,
+        end: mine.end,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toContain('2099-01-01T05:00:00.000Z');
+    });
+
+    it('leaves a dated manager alone when a block is undone: only permanent entries are the block’s', async () => {
+      const INHERITED = { username: 'Administrator', permission: 'Everything' };
+      const CREATED = { username: 'administrators', permission: 'Everything' };
+      const dated = {
+        username: 'visitor',
+        permission: 'Everything',
+        creator: 'visitor',
+        end: '2099-12-31T04:59:59.000Z',
+      };
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, dated], [INHERITED], true)));
+      el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]')?.click();
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, dated], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, dated], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED, dated], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, dated], [INHERITED])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toMatch(/^administrators:/);
+    });
+  });
+
   describe('when undoing an Allow cannot find what its block adds', () => {
     const INHERITED = { username: 'Administrator', permission: 'Everything' };
     const CREATED = { username: 'administrators', permission: 'Everything' };
@@ -1322,7 +1406,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
       expect(remove).not.toHaveBeenCalled();
       expect(error.mock.calls[0][0]).toBe(
-        'Inheritance is allowed again, but the manager entries the block added could not be removed.',
+        'Inheritance is blocked again, but the manager entries that blocking added could not be removed.',
       );
     });
   });

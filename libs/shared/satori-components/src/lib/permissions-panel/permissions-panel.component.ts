@@ -825,12 +825,11 @@ export class NxsPermissionsPanelComponent {
     const names = new Set(result.principals.map((principal) => principal.id));
     // What the dialog wrote is the right, to these people, over this time frame: another manager's
     // entry for the same person and right over another window is not this Undo's to remove.
-    const begin = windowDay(result.begin, 'begin');
     const written = fresh.local.filter(
       (entry) =>
         names.has(entry.principal) &&
         entry.permission === result.permission &&
-        windowDay(entry.begin, 'begin') === begin &&
+        sameBegin(entry.begin, result.begin) &&
         sameEnd(entry.end, result.end),
     );
     const changes: NxsPermissionChange[] = [];
@@ -1039,13 +1038,13 @@ export class NxsPermissionsPanelComponent {
                   // now that the list has been read.
                   const found =
                     block && !offerUndo && baseline ? blockCreatedGrants(fresh, baseline) : null;
-                  if (found && found.size > 0) this.removeBlockGrants(found, scope);
+                  if (found && found.size > 0) this.removeBlockGrants(found, scope, true);
                 },
                 error: () => {
                   if (!scope.live()) return;
                   this.inheritanceBusy.set(false);
                   // The entries could not be found, so they stay: say so.
-                  if (block && !offerUndo) this.undoPartial();
+                  if (block && !offerUndo) this.undoPartial(true);
                 },
               });
           }
@@ -1061,7 +1060,7 @@ export class NxsPermissionsPanelComponent {
           // Undoing an Allow blocks again, and a block adds Manage everything for the user and the
           // administrators. The original ACL did not have them, so they are taken back too.
           if (block && !offerUndo && created && created.size > 0) {
-            this.removeBlockGrants(created, scope);
+            this.removeBlockGrants(created, scope, true);
           }
           setTimeout(() =>
             this.host.nativeElement
@@ -1155,6 +1154,7 @@ export class NxsPermissionsPanelComponent {
   private removeBlockGrants(
     ids: ReadonlySet<string>,
     scope: { readonly uid: string; readonly live: () => boolean },
+    blocked = false,
   ): void {
     this.saving.set(true);
     this.service
@@ -1176,7 +1176,7 @@ export class NxsPermissionsPanelComponent {
           if (leavesNoManager(fresh, changes)) {
             this.saving.set(false);
             this.snapshot.set(fresh);
-            this.undoPartial();
+            this.undoPartial(blocked);
             return;
           }
           this.service
@@ -1191,27 +1191,29 @@ export class NxsPermissionsPanelComponent {
                   this.notifyChanged();
                 } else {
                   this.reconcileAfterUndo(outcome, scope);
-                  this.undoPartial();
+                  this.undoPartial(blocked);
                 }
               },
               error: () => {
                 this.reconcileAfterUndo(null, scope);
-                this.undoPartial();
+                this.undoPartial(blocked);
               },
             });
         },
         error: () => {
           if (!scope.live()) return;
           this.saving.set(false);
-          this.undoPartial();
+          this.undoPartial(blocked);
         },
       });
   }
 
-  /** Inheritance is allowed again, but the entries the block added could not be taken back. */
-  private undoPartial(): void {
+  /** The entries the block added could not be taken back; `blocked` says inheritance is blocked, not allowed. */
+  private undoPartial(blocked: boolean): void {
     this.toast.error(
-      this.translate.instant('satori-components.permissions-panel.dialog.undo-partial'),
+      blocked
+        ? this.translate.instant('satori-components.permissions-panel.dialog.undo-partial-blocked')
+        : this.translate.instant('satori-components.permissions-panel.dialog.undo-partial'),
     );
   }
 
@@ -1253,7 +1255,13 @@ export class NxsPermissionsPanelComponent {
       .subscribe({
         next: (fresh) => {
           if (!scope.live()) return;
-          if (isInForce(row) && row.permission === 'Everything' && inForceManagers(fresh) <= 1) {
+          // The entry as it is now: a pending grant may have started since the panel read it.
+          const current = fresh.local.find((entry) => entry.id === row.id) ?? row;
+          if (
+            isInForce(current) &&
+            current.permission === 'Everything' &&
+            inForceManagers(fresh) <= 1
+          ) {
             this.saving.set(false);
             this.snapshot.set(fresh);
             this.toast.show(
@@ -1501,6 +1509,14 @@ function sameEnd(rowEnd: string | null, written: string | null): boolean {
   return windowDay(rowEnd, 'end') === windowDay(written, 'end');
 }
 
+/** Whether an entry's start is the start that was written: an instant to the second, a day to the day. */
+function sameBegin(rowBegin: string | null, written: string | null): boolean {
+  if (written && written.includes('T') && rowBegin) {
+    return Date.parse(rowBegin) === Date.parse(written);
+  }
+  return windowDay(rowBegin, 'begin') === windowDay(written, 'begin');
+}
+
 function windowDay(value: string | null, field: 'begin' | 'end'): string | null {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
 }
@@ -1563,6 +1579,8 @@ function blockCreatedGrants(
           !before.has(entry.id) &&
           entry.permission === 'Everything' &&
           isInForce(entry) &&
+          !entry.begin &&
+          !entry.end &&
           (entry.principal === ADMINISTRATORS_GROUP ||
             (entry.creator !== null && entry.creator === entry.principal)),
       )
