@@ -1242,6 +1242,59 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(removeButton('nora')?.disabled).toBe(false);
     });
 
+    it('waits for the recovery read before it takes back a Block’s entries, so that read cannot undo it', async () => {
+      const recovery = new Subject<NuxeoDocument>();
+      await mount(doc([MEMBERS], [INHERITED]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED], true)));
+      blockButton()?.click();
+      await settle();
+      reads
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(recovery as never)
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS, CREATED], [INHERITED])))
+        .mockReturnValueOnce(of(doc([MEMBERS], [INHERITED])));
+
+      toastAction().run();
+      await settle();
+      // Unblocked, but the list is not read back yet: nothing is taken back until it is.
+      expect(remove).not.toHaveBeenCalled();
+
+      recovery.next(doc([MEMBERS, CREATED], [INHERITED]));
+      recovery.complete();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toMatch(/^administrators:/);
+    });
+
+    it('does not take back a denial another manager added when an add is undone', async () => {
+      const mine = { ...NORA };
+      const theirs = { ...NORA, granted: false };
+      await mount(doc([MEMBERS]), doc([MEMBERS, mine, theirs]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toContain(':true:');
+    });
+
     it('takes back the manager entries a block adds when an Allow is undone', async () => {
       // Blocked, with a local manager of its own, and none of the entries a block adds.
       await mount(doc([MEMBERS, BOSS], [INHERITED], true));

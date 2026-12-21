@@ -828,6 +828,7 @@ export class NxsPermissionsPanelComponent {
     const written = fresh.local.filter(
       (entry) =>
         names.has(entry.principal) &&
+        entry.granted &&
         entry.permission === result.permission &&
         sameBegin(entry.begin, result.begin) &&
         sameEnd(entry.end, result.end),
@@ -1039,12 +1040,19 @@ export class NxsPermissionsPanelComponent {
                   const found =
                     block && !offerUndo && baseline ? blockCreatedGrants(fresh, baseline) : null;
                   if (found && found.size > 0) this.removeBlockGrants(found, scope, true);
+                  // Cleanup waits for this read, so its result is never overwritten by it.
+                  if (!block && undoBlockGrants.size > 0 && this.editorMode() === 'dialog') {
+                    this.removeBlockGrants(undoBlockGrants, scope);
+                  }
                 },
                 error: () => {
                   if (!scope.live()) return;
                   this.inheritanceBusy.set(false);
                   // The entries could not be found, so they stay: say so.
                   if (block && !offerUndo) this.undoPartial(true);
+                  if (!block && undoBlockGrants.size > 0 && this.editorMode() === 'dialog') {
+                    this.removeBlockGrants(undoBlockGrants, scope);
+                  }
                 },
               });
           }
@@ -1056,7 +1064,9 @@ export class NxsPermissionsPanelComponent {
           // and never one that was there before or that someone else added meanwhile.
           const created =
             block && updated && baseline ? blockCreatedGrants(updated, baseline) : null;
-          if (!block && undoBlockGrants.size > 0) this.removeBlockGrants(undoBlockGrants, scope);
+          if (!block && updated && undoBlockGrants.size > 0) {
+            this.removeBlockGrants(undoBlockGrants, scope);
+          }
           // Undoing an Allow blocks again, and a block adds Manage everything for the user and the
           // administrators. The original ACL did not have them, so they are taken back too.
           if (block && !offerUndo && created && created.size > 0) {
