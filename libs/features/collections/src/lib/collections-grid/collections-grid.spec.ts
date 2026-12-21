@@ -293,6 +293,30 @@ describe('CollectionsGridComponent', () => {
     vi.restoreAllMocks();
   });
 
+  it('reads the summaries again at the end of "Just now", so a caught-up date replaces a stale one', async () => {
+    const timeouts = vi.spyOn(window, 'setTimeout');
+    const start = Date.now();
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', start - 5_000]]));
+    // The first read came from an index that had not yet shown the change: Zebra ideas is still
+    // dated November. The second, a minute later, has it.
+    await render();
+    const expiry = timeouts.mock.calls.find(
+      ([, ms]) => typeof ms === 'number' && ms > 10_000 && ms <= 61_000,
+    );
+    const caughtUp = summary('c-empty', 'Zebra ideas', [], '2026-12-19T10:00:00Z');
+    collections.getSummaries.mockReturnValue(of([BRAND, LEGAL, caughtUp]));
+    vi.spyOn(Date, 'now').mockReturnValue(start + 61_000);
+    (expiry?.[0] as () => void)();
+    await settle();
+
+    expect(collections.getSummaries).toHaveBeenCalledTimes(2);
+    // Newest by the server's own date, not sent back to November's place.
+    expect(names()[0]).toBe('Zebra ideas');
+    expect(meta(cards()[0])).toBe('0 items · Updated Dec 19, 2026');
+    vi.restoreAllMocks();
+  });
+
   it('does not rank a collection first for a change made before this list was read', async () => {
     changes.set(new Map([['c-empty', 1]]));
     await render();

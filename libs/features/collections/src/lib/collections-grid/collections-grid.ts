@@ -188,7 +188,9 @@ export class CollectionsGridComponent {
 
   constructor() {
     // Ends "Just now" for a change made on the collection's page when its time is up, even on a list
-    // left alone: one timer, for the soonest one still running, cleared if the list goes first.
+    // left alone: one timer, for the soonest one still running, cleared if the list goes first. The
+    // summaries are read again first, because the list may have been read before the search index
+    // showed the change, and its own date would otherwise come back stale.
     effect((onCleanup) => {
       this.clock();
       const now = Date.now();
@@ -196,7 +198,7 @@ export class CollectionsGridComponent {
         .map((at) => at + RECENT_CHANGE_MS)
         .filter((end) => end > now);
       if (due.length === 0) return;
-      const timer = setTimeout(() => this.clock.set(Date.now()), Math.min(...due) - now + 50);
+      const timer = setTimeout(() => this.refreshThenExpire(), Math.min(...due) - now + 50);
       onCleanup(() => clearTimeout(timer));
     });
     bindPageHeader({ actions: this.headerActions });
@@ -220,6 +222,22 @@ export class CollectionsGridComponent {
         next: (summaries) =>
           this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid))),
         error: (error: unknown) => this.error.set(nxsErrorStatus(error)),
+      });
+  }
+
+  /** Reads the summaries again without clearing the list, then lets the expired changes go. */
+  private refreshThenExpire(): void {
+    const expire = (): void => this.clock.set(Date.now());
+    this.collections
+      .getSummaries()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (summaries) => {
+          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
+          expire();
+        },
+        // The list on screen stays as it was; only the label's time is up.
+        error: expire,
       });
   }
 
