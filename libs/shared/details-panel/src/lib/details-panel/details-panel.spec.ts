@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
-import { Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 
 import {
   DocumentLayoutComponent,
@@ -1051,6 +1051,8 @@ describe('DetailsPanelComponent', () => {
     it('finishes an upload when the panel is closed part way, and says how it went', async () => {
       const upload = new Subject<AttachResult>();
       data.attach.mockReturnValueOnce(upload);
+      const saved: NuxeoDocument[] = [];
+      fixture.componentRef.setInput('onSaved', (doc: NuxeoDocument) => saved.push(doc));
       await open(withFiles([]));
       const files = [new File(['a'], 'one.txt'), new File(['b'], 'two.txt')];
       await add(files);
@@ -1059,7 +1061,47 @@ describe('DetailsPanelComponent', () => {
       expect(upload.observed).toBe(true);
       upload.next({ attached: files, failed: null });
       upload.complete();
+      // And the read after it still runs, so the host's list shows both files.
+      const after = withFiles([entry('one.txt', 'o1'), entry('two.txt', 't1')]);
+      reads.next(after);
+      expect(saved).toEqual([after]);
       expect(toast.show).toHaveBeenCalledWith('2 files attached.');
+    });
+
+    it('runs Undo after an upload still under way, so its read sees that file and keeps it', async () => {
+      await open(withFiles([]));
+      await add([new File(['a'], 'a.txt')]);
+      reads.next(withFiles([entry('a.txt', 'a1')]));
+      await render();
+      const undo = toast.show.mock.calls.at(-1)![1].action.run as () => void;
+      // B starts uploading; A's Undo is pressed before B has gone in.
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      const b = new File(['b'], 'b.txt');
+      await add([b]);
+      // Cold, as the service's is: nothing is read or written until it is subscribed.
+      let undoStarted = false;
+      data.removeAttachments.mockImplementationOnce(
+        () =>
+          new Observable((subscriber) => {
+            undoStarted = true;
+            subscriber.next({});
+            subscriber.complete();
+          }),
+      );
+      undo();
+      await render();
+      // Load-bearing: Undo's read of `files:files` waits, or it would write back a list without B.
+      expect(undoStarted).toBe(false);
+      expect(zone()!.disabled).toBe(true);
+      upload.next({ attached: [b], failed: null });
+      upload.complete();
+      reads.next(withFiles([entry('a.txt', 'a1'), entry('b.txt', 'b1')]));
+      await render();
+      expect(undoStarted).toBe(true);
+      expect(data.removeAttachments).toHaveBeenLastCalledWith('file-1', [
+        { name: 'a.txt', digest: 'a1' },
+      ]);
     });
 
     it('names the files it will not attach on the zone, and attaches the rest', async () => {
@@ -1630,6 +1672,8 @@ describe('DetailsPanelComponent', () => {
     it('finishes a Save when the panel is closed during it, and says it was saved', async () => {
       const pending = new Subject<DetailsSaveResult>();
       data.save.mockReturnValueOnce(pending);
+      const saved: NuxeoDocument[] = [];
+      fixture.componentRef.setInput('onSaved', (d: NuxeoDocument) => saved.push(d));
       await edit();
       await type('rights', 'CC BY');
       await save();
@@ -1638,6 +1682,11 @@ describe('DetailsPanelComponent', () => {
       expect(pending.observed).toBe(true);
       pending.next({ failedTags: [] });
       pending.complete();
+      // Load-bearing: the read after it runs too, and the host hears of it (the viewer's title,
+      // the list under it), not only a toast.
+      const after = doc({ 'dc:rights': 'CC BY' });
+      reads.next(after);
+      expect(saved).toEqual([after]);
       expect(toast.show).toHaveBeenCalledWith('Changes saved');
     });
 

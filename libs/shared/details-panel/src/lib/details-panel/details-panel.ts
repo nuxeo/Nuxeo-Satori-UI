@@ -31,17 +31,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import {
-  Observable,
-  Subscription,
-  catchError,
-  finalize,
-  map,
-  of,
-  switchMap,
-  take,
-  tap,
-} from 'rxjs';
+import { Observable, Subscription, catchError, finalize, map, of, switchMap, take } from 'rxjs';
 
 import {
   DocumentLayoutComponent,
@@ -354,7 +344,12 @@ export class DetailsPanelComponent {
     const doc = this.item();
     return doc ? attachmentsOf(doc) : [];
   });
-  protected readonly attachmentsBusy = signal(false);
+  /**
+   * Attachment writes asked for and not yet ended. A count, not a flag: an Undo pressed during an
+   * upload is queued behind it, and the first to end must not mark the list idle.
+   */
+  private readonly attachmentWrites = signal(0);
+  protected readonly attachmentsBusy = computed(() => this.attachmentWrites() > 0);
   protected readonly attachError = signal('');
   /** Ids of the attachments just added, tinted for a moment. */
   protected readonly freshAttachments = signal<readonly string[]>([]);
@@ -618,7 +613,7 @@ export class DetailsPanelComponent {
     this.collectionsBusy.set(true);
     this.collectionsGeneration += 1;
     this.writes
-      .run(this.collectionService.removeMembers(collection.uid, [uid]), this.destroyRef)
+      .run(uid, this.collectionService.removeMembers(collection.uid, [uid]), this.destroyRef)
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -649,7 +644,7 @@ export class DetailsPanelComponent {
     this.collectionsBusy.set(true);
     this.collectionsGeneration += 1;
     this.writes
-      .run(this.detail.addToCollection(uid, collection.uid), this.destroyRef)
+      .run(uid, this.detail.addToCollection(uid, collection.uid), this.destroyRef)
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -721,10 +716,12 @@ export class DetailsPanelComponent {
     this.attachError.set(this.refusalText(refusals));
     if (accepted.length === 0) return;
     const before = new Set(this.attachments().map((item) => item.id));
-    this.attachmentsBusy.set(true);
+    this.attachmentWrites.update((n) => n + 1);
+    const onSaved = this.onSaved();
     this.writes
-      .run(this.data.attach(uid, accepted), this.destroyRef, {
-        next: (result) => {
+      .run(uid, this.writtenThenRead(uid, this.data.attach(uid, accepted)), this.destroyRef, {
+        next: ({ result, doc }) => {
+          if (doc) onSaved?.(doc);
           if (result.failed) {
             this.toast.error(
               this.translate.instant('details-panel.attachments.not-attached', {
@@ -738,12 +735,14 @@ export class DetailsPanelComponent {
         error: () => this.toast.error(this.translate.instant('details-panel.attachments.failed')),
       })
       .pipe(
-        switchMap((result) => this.rereadAfterWrite(uid).pipe(map((doc) => ({ result, doc })))),
-        finalize(() => this.attachmentsBusy.set(false)),
+        finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ result, doc }) => this.attached(uid, result, before, refusals, doc),
+        next: ({ result, doc }) => {
+          this.showRead(uid, doc);
+          this.attached(uid, result, before, refusals, doc);
+        },
         error: () =>
           this.attachError.set(this.translate.instant('details-panel.attachments.failed')),
       });
@@ -795,26 +794,33 @@ export class DetailsPanelComponent {
   }
 
   private undoAttach(uid: string, added: readonly DetailsAttachment[]): void {
-    this.attachmentsBusy.set(true);
+    this.attachmentWrites.update((n) => n + 1);
+    const onSaved = this.onSaved();
+    const undoFailed = () =>
+      this.toast.error(this.translate.instant('details-panel.attachments.undo-failed'));
     this.writes
       .run(
-        this.data.removeAttachments(
+        uid,
+        this.writtenThenRead(
           uid,
-          added.map((item) => item.match),
+          this.data.removeAttachments(
+            uid,
+            added.map((item) => item.match),
+          ),
         ),
         this.destroyRef,
+        { next: ({ doc }) => doc && onSaved?.(doc), error: undoFailed },
       )
       .pipe(
-        switchMap(() => this.rereadAfterWrite(uid)),
-        finalize(() => this.attachmentsBusy.set(false)),
+        finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (doc) => {
+        next: ({ doc }) => {
+          this.showRead(uid, doc);
           if (doc) this.onSaved()?.(doc);
         },
-        error: () =>
-          this.toast.error(this.translate.instant('details-panel.attachments.undo-failed')),
+        error: undoFailed,
       });
   }
 
@@ -843,19 +849,24 @@ export class DetailsPanelComponent {
   }
 
   private removeAttachment(uid: string, attachment: DetailsAttachment, position: number): void {
-    this.attachmentsBusy.set(true);
+    this.attachmentWrites.update((n) => n + 1);
     this.attachError.set('');
+    const onSaved = this.onSaved();
     this.writes
-      .run(this.data.removeAttachments(uid, [attachment.match]), this.destroyRef)
+      .run(
+        uid,
+        this.writtenThenRead(uid, this.data.removeAttachments(uid, [attachment.match])),
+        this.destroyRef,
+        { next: ({ doc }) => doc && onSaved?.(doc) },
+      )
       .pipe(
-        switchMap((written) =>
-          this.rereadAfterWrite(uid).pipe(map((doc) => ({ removed: written !== null, doc }))),
-        ),
-        finalize(() => this.attachmentsBusy.set(false)),
+        finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ removed, doc }) => {
+        next: ({ result, doc }) => {
+          const removed = result !== null;
+          this.showRead(uid, doc);
           if (doc) this.onSaved()?.(doc);
           // Already gone (another tab or user): the list just catches up, with no claim to have
           // removed it.
@@ -926,16 +937,32 @@ export class DetailsPanelComponent {
   }
 
   /**
-   * The read after a write that went through: `null` when it fails, so the write is not reported as
-   * failed (a retry would then attach the same file twice). The list is read again quietly instead.
+   * A write, then the read after it, as one piece of work for `DetailsPanelWrites`: it uses no
+   * state of the panel's, so it runs to its end, and the host hears of the result, after the panel
+   * has gone. The read is `null` when it fails: a write that went through is not reported as failed.
    */
-  private rereadAfterWrite(uid: string): Observable<NuxeoDocument | null> {
-    return this.reread(uid).pipe(
-      catchError(() => {
-        this.refreshQuietly(uid);
-        return of(null);
-      }),
+  private writtenThenRead<R>(
+    uid: string,
+    write: Observable<R>,
+  ): Observable<{ result: R; doc: NuxeoDocument | null }> {
+    return write.pipe(
+      switchMap((result) =>
+        this.detail.getFullDocument(uid, { breadcrumb: true }).pipe(
+          take(1),
+          catchError(() => of(null)),
+          map((doc) => ({ result, doc })),
+        ),
+      ),
     );
+  }
+
+  /** The read after a write, on screen while that item still is; a failed one is tried quietly. */
+  private showRead(uid: string, doc: NuxeoDocument | null): void {
+    if (!doc) {
+      this.refreshQuietly(uid);
+      return;
+    }
+    if (this.uid() === uid) this.loaded.set(doc);
   }
 
   /**
@@ -954,16 +981,6 @@ export class DetailsPanelComponent {
         },
         error: () => undefined,
       });
-  }
-
-  /** Reads the item again after a change, and shows it if it is still the one on screen. */
-  private reread(uid: string): Observable<NuxeoDocument> {
-    return this.detail.getFullDocument(uid, { breadcrumb: true }).pipe(
-      take(1),
-      tap((doc) => {
-        if (this.uid() === uid) this.loaded.set(doc);
-      }),
-    );
   }
 
   protected selectTab(id: string): void {
@@ -1026,24 +1043,35 @@ export class DetailsPanelComponent {
 
     this.saving.set(true);
     form.disable();
+    const onSaved = this.onSaved();
     this.writes
       .run(
-        this.data.save(
+        uid,
+        // A Save that went through is not reported as failed because the read after it did not.
+        // The read is part of the write, so the host still hears of it when the panel has gone.
+        this.writtenThenRead(
           uid,
-          { ...layoutChanges, ...changes.properties },
-          changes.tagsAdded,
-          changes.tagsRemoved,
+          this.data.save(
+            uid,
+            { ...layoutChanges, ...changes.properties },
+            changes.tagsAdded,
+            changes.tagsRemoved,
+          ),
         ),
         this.destroyRef,
         {
-          next: (result) =>
-            result.failedTags.length
-              ? this.toast.error(
-                  this.translate.instant('details-panel.editing.tags-failed', {
-                    tags: result.failedTags.join(', '),
-                  }),
-                )
-              : this.toast.show(this.translate.instant('details-panel.editing.saved')),
+          next: ({ result, doc }) => {
+            if (doc) onSaved?.(doc);
+            if (result.failedTags.length) {
+              this.toast.error(
+                this.translate.instant('details-panel.editing.tags-failed', {
+                  tags: result.failedTags.join(', '),
+                }),
+              );
+            } else {
+              this.toast.show(this.translate.instant('details-panel.editing.saved'));
+            }
+          },
           error: (failure) =>
             this.toast.error(
               this.translate.instant(
@@ -1055,18 +1083,12 @@ export class DetailsPanelComponent {
         },
       )
       .pipe(
-        // A Save that went through is not reported as failed because the read after it did not.
-        switchMap((result) =>
-          this.reread(uid).pipe(
-            catchError(() => of(null)),
-            map((saved) => ({ result, saved })),
-          ),
-        ),
         finalize(() => this.saving.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ result, saved }) => {
+        next: ({ result, doc: saved }) => {
+          if (saved && this.uid() === uid) this.loaded.set(saved);
           if (saved) this.onSaved()?.(saved);
           // The panel moved on meanwhile (another item, or a new edit): the host has heard, and
           // nothing here is this save's to change.
