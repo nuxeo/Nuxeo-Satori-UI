@@ -1309,6 +1309,29 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(blockButton()?.disabled).toBe(false);
     });
 
+    it('says an Undo is unverified when it was written but neither read could confirm it', async () => {
+      await mount(doc([MEMBERS]), doc([MEMBERS, NORA]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(of(doc([MEMBERS, NORA])))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      toastAction().run();
+      await settle();
+
+      expect(el().textContent).toContain('the panel cannot confirm them');
+    });
+
     it('takes back the manager entries a block adds when an Allow is undone', async () => {
       // Blocked, with a local manager of its own, and none of the entries a block adds.
       await mount(doc([MEMBERS, BOSS], [INHERITED], true));

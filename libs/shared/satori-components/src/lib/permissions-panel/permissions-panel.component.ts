@@ -1157,8 +1157,12 @@ export class NxsPermissionsPanelComponent {
           this.saving.set(false);
           this.snapshot.set(fresh);
         },
-        error: () => {
-          if (scope.live()) this.saving.set(false);
+        error: (error: unknown) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          // Written, but neither read could confirm it: say so, with the reload the alert offers,
+          // rather than leave the list from before the Undo standing as current.
+          this.outcome.set({ kind: 'unverified', count: 1, error });
         },
       });
   }
