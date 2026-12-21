@@ -918,8 +918,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       (one('[data-action-id="app.headerActions.copyLink"]') as HTMLButtonElement).click();
 
       expect(copy).toHaveBeenCalledTimes(1);
-      // The member's own link: a member with a file opens in the viewer over its folder.
-      expect(copy.mock.calls[0][0]).toMatch(/\/doc\/m-1|preview=m-1/);
+      // The member's own link: a PDF opens in the viewer over its folder, not on `/doc/m-1`.
+      const url = new URL(copy.mock.calls[0][0]);
+      expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Marketing$/);
+      expect(url.searchParams.get('preview')).toBe('m-1');
     });
 
     it('previews the ticked file on Preview', async () => {

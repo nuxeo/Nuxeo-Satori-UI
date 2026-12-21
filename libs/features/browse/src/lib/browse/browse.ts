@@ -2707,8 +2707,11 @@ export class BrowseComponent {
   private openLinkedFile(): void {
     const tree = this.router.parseUrl(this.router.url);
     const uid = tree.queryParams[BROWSE_PREVIEW_PARAM];
-    if (typeof uid !== 'string' || uid === '') return;
     const path = parseBrowseNuxeoPathFromRouterUrl(this.router.url);
+    // Leaving the linked file's folder before its listing arrived drops it: coming back to the
+    // folder without the parameter must not open it.
+    if (this.createdToOpen?.linked && this.createdToOpen.path !== path) this.createdToOpen = null;
+    if (typeof uid !== 'string' || uid === '') return;
     this.createdToOpen = { uid, path, openings: this.viewer.openings, linked: true };
     const rest = { ...tree.queryParams };
     delete rest[BROWSE_PREVIEW_PARAM];

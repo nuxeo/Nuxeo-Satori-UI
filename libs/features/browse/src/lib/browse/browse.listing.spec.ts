@@ -2363,6 +2363,36 @@ describe('BrowseComponent — rendered document list', () => {
       expect(browse.getBrowseFolderContents.mock.calls.length).toBe(reads);
     });
 
+    it('drops the link when its folder is left before its listing arrives, and comes back without it', async () => {
+      const one = pdf('pdf-1');
+      const listings: Subject<{
+        folder: NuxeoDocument;
+        entries: NuxeoDocument[];
+        totalSize: number;
+      }>[] = [];
+      browse.getBrowseFolderContents.mockImplementation(() => {
+        const listing = new Subject<{
+          folder: NuxeoDocument;
+          entries: NuxeoDocument[];
+          totalSize: number;
+        }>();
+        listings.push(listing);
+        return listing;
+      });
+      await render([routes]);
+      const router = TestBed.inject(Router);
+
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1?preview=pdf-1');
+      await router.navigateByUrl('/browse/default-domain/workspaces/other');
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1');
+      await settle();
+      listings.at(-1)?.next({ folder, entries: [one], totalSize: 1 });
+      await settle();
+
+      // Load-bearing: the address coming back has no `preview`, so nothing opens.
+      expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
+    });
+
     it('opens nothing without the parameter', async () => {
       browse.getBrowseFolderContents.mockReturnValue(
         of({ folder, entries: [pdf('pdf-1')], totalSize: 1 }),
