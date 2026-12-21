@@ -177,6 +177,21 @@
   border-radius: 50%;
   color: var(--mat-sys-on-surface-variant);
 
+  // The prototype's `.props-remove`: Satori's `x_large` cross at 20px, shaded on hover. It was
+  // `x_small` at 24px, a smaller, heavier cross than the prototype's.
+  mat-icon {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  &:hover:not(:disabled) {
+    background: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) calc(var(--nxs-state-hover-opacity) * 100%),
+      transparent
+    );
+  }
+
   &:disabled {
     cursor: default;
     opacity: 0.38;

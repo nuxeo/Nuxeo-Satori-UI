@@ -1,5 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
+import { MatIcon } from '@angular/material/icon';
+import { By } from '@angular/platform-browser';
+import { docTypeIcon } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { provideTestTranslations } from '@agentic-ui/testing/i18n';
 
@@ -68,6 +71,19 @@ describe('NxsAttachmentListComponent', () => {
     const [download, remove] = [...rows()[0].querySelectorAll('button')];
     expect(download.getAttribute('aria-label')).toBe('Download Signed copy.pdf');
     expect(remove.getAttribute('aria-label')).toBe('Remove Signed copy.pdf');
+  });
+
+  it('draws each file by its kind, and Remove with the close cross', async () => {
+    const plain = { id: 'r', name: 'README', size: 10 };
+    const unknown = { id: 'u', name: 'model.step', size: 10 };
+    await render({ items: [signed, exhibit, plain, unknown] });
+    const icons = fixture.debugElement
+      .queryAll(By.css('.nxs-attachment-list__icon'))
+      .map((icon) => (icon.componentInstance as MatIcon).svgIcon);
+    // A PDF's icon for a PDF, Excel's for a spreadsheet; the generic file icon for the rest.
+    expect(icons).toEqual(['pdf', 'excel', docTypeIcon('File'), docTypeIcon('File')]);
+    const cross = fixture.debugElement.query(By.css('.nxs-attachment-list__remove mat-icon'));
+    expect((cross.componentInstance as MatIcon).svgIcon).toBe('x_large');
   });
 
   it('reports Download and Remove for the row pressed', async () => {

@@ -109,12 +109,18 @@
   overflow-wrap: anywhere;
 }
 
+// The text keeps to the name's column, clear of the actions button: the button's 40px hover shape
+// reaches 10px past the meta line, and text running under it was drawn over when it was hovered.
+:host .nxs-comments__comment > .nxs-comments__text {
+  grid-column: 2;
+}
+
 .nxs-comments__body {
   white-space: pre-wrap;
 }
 
 .nxs-comments__replies {
-  margin-block: 8px 0;
+  margin-block: 12px 0;
   padding-inline-start: 12px;
   border-inline-start: 2px solid var(--nxs-comments-divider);
 }
@@ -193,7 +199,13 @@
   }
 }
 
+// The reply box, 20px under the last reply: the outlined field's label sits 8px above its border, so
+// 8px drew the label against the reply's text. Straight under Reply it needs only the label's room.
 .nxs-comments__replies .nxs-comments__composer {
+  margin-top: 20px;
+}
+
+.nxs-comments__replies > .nxs-comments__composer:first-child {
   margin-top: 8px;
 }
 
@@ -208,7 +220,7 @@
   }
 }
 
-// The new-comment box is the prototype's three-line textarea (`.field-area`, 106px with its 16px
+// The new-comment box, and the reply box drawn the same way, is the prototype's three-line textarea (`.field-area`, 106px with its 16px
 // padding), growing to eight lines, rather than a one-line field. Set here, not with the autosize
 // directive's row counts: it derives a line height from a one-row clone, which measured 15px here
 // (so three rows came out 45px), and a CSS floor on the textarea leaks into that clone.
@@ -217,7 +229,8 @@
   margin-block-start: 44px;
 }
 
-.nxs-comments__composer--new textarea {
+.nxs-comments__composer--new textarea,
+.nxs-comments__composer--reply textarea {
   min-block-size: 74px;
   max-block-size: 194px;
 }

@@ -11,8 +11,12 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
+import {
+  MISSING_FILE_ICON,
+  docTypeIcon,
+  fileExtensionIcon,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsDocTypeIconComponent } from '../doc-type-icon/doc-type-icon.component';
 import { fileSizeText } from '../document-list/document-list.component';
 import { NxsFileDropTracker } from '../file-drop';
 
@@ -41,7 +45,7 @@ let nextId = 0;
   standalone: true,
   templateUrl: './attachment-list.component.html',
   styleUrl: './attachment-list.component.scss',
-  imports: [MatButtonModule, MatIconModule, NxsDocTypeIconComponent, TranslatePipe],
+  imports: [MatButtonModule, MatIconModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-attachment-list',
@@ -77,6 +81,16 @@ export class NxsAttachmentListComponent {
   protected readonly zoneId = `${this.uid}-zone`;
   protected readonly errorId = `${this.uid}-error`;
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
+
+  /**
+   * The file's own kind, from its extension, as the document list draws a file (the prototype's
+   * `fileIconHtml`): a PDF's icon for a PDF. A name with no extension, or one Satori has no icon
+   * for, takes the generic file icon. It was the File type's icon for every attachment.
+   */
+  protected iconOf(item: NxsAttachment): string {
+    const icon = fileExtensionIcon(item.name);
+    return icon && icon !== MISSING_FILE_ICON ? icon : docTypeIcon('File');
+  }
 
   protected sizeText(size: number | null): string {
     return size === null ? '' : fileSizeText(size);

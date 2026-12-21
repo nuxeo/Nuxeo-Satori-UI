@@ -48,9 +48,10 @@
   }
 }
 
+// A file's kind is drawn in the primary colour, as in the document list (prototype `.row-icon`).
 .nxs-attachment-list__icon {
   flex: none;
-  color: var(--mat-sys-on-surface-variant);
+  color: var(--mat-sys-primary);
 }
 
 .nxs-attachment-list__text {

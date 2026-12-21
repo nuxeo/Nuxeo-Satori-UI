@@ -68,17 +68,17 @@
             }
             @if (!readOnly()) {
               @let reply = replyText(comment.id);
-              <div class="nxs-comments__composer nxs-comments__composer--post">
+              <!-- Drawn as the new-comment box: three lines growing to eight, its label alone. -->
+              <div
+                class="nxs-comments__composer nxs-comments__composer--post nxs-comments__composer--reply"
+              >
                 <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>{{ 'satori-components.comments.reply-label' | translate }}</mat-label>
                   <textarea
                     matInput
                     cdkTextareaAutosize
-                    cdkAutosizeMinRows="1"
-                    cdkAutosizeMaxRows="4"
                     aria-keyshortcuts="Control+Enter"
                     [id]="id + '-reply-' + comment.id"
-                    [placeholder]="'satori-components.comments.write-reply' | translate"
                     [attr.maxlength]="inputMaxLength()"
                     [value]="reply"
                     (input)="setReplyText(comment.id, textOf($event))"

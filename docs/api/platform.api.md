@@ -655,6 +655,7 @@ class NxsAttachmentListComponent {
     protected readonly drop: NxsFileDropTracker;
     protected readonly zoneId: string;
     protected readonly errorId: string;
+    protected iconOf(item: NxsAttachment): string;
     protected sizeText(size: number | null): string;
     protected isFresh(item: NxsAttachment): boolean;
     protected choose(): void;

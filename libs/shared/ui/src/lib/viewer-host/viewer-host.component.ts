@@ -472,8 +472,9 @@ export class ViewerHostComponent {
   /**
    * The registered panel's inputs. No close button: the viewer's own Properties toggle hides it.
    * Edit and Save are primary, since the viewer has no primary action of its own (UX guide).
-   * Add to collection opens the registered dialog for the file on screen; no collection navigation,
-   * as the viewer covers the page. The panel reads the full document itself from its `uid`.
+   * Add to collection opens the registered dialog for the file on screen. A collection's name opens
+   * that collection, as in Browse: the navigation closes the viewer, as Manage Versions' does. The
+   * panel reads the full document itself from its `uid`.
    */
   protected readonly detailsInputs = computed<NxsDetailsPanelInputs>(() => ({
     document: this.document() ? this.current() : null,
@@ -482,8 +483,13 @@ export class ViewerHostComponent {
     headingLevel: 2,
     onEditingChange: this.onDetailsEditingChange,
     onAddToCollection: this.canAddToCollection() ? this.onDetailsAddToCollection : null,
+    onCollectionOpen: this.onDetailsCollectionOpen,
     onSaved: this.onDetailsSaved,
   }));
+
+  private readonly onDetailsCollectionOpen = (uid: string): void => {
+    void this.router.navigate(['/collections', uid]);
+  };
 
   /**
    * Whether the file on screen is being read in full: the first read, and a read again after an

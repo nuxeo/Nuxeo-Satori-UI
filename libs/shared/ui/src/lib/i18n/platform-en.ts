@@ -421,7 +421,6 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.comments.submit-hint": "Ctrl + Enter to submit",
   "satori-components.comments.view-all-comments": "View all {{count}} comments",
   "satori-components.comments.view-all-replies": "View all {{count}} replies",
-  "satori-components.comments.write-reply": "Write a reply here",
   "satori-components.confirm-dialog.cancel": "Cancel",
   "satori-components.create-version-dialog.cancel": "Cancel",
   "satori-components.create-version-dialog.create": "Create Version",

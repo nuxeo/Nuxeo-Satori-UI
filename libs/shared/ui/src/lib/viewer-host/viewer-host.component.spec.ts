@@ -1813,7 +1813,6 @@ describe('ViewerHostComponent', () => {
       expect(acme()?.headingLevel()).toBe(2);
       expect(acme()?.onClose()).toBeNull();
       expect(acme()?.onAddToCollection()).toBeNull();
-      expect(acme()?.onCollectionOpen()).toBeNull();
 
       button('Next file').click();
       await settle();
@@ -1833,6 +1832,14 @@ describe('ViewerHostComponent', () => {
       await settle();
       expect(viewerOf().editing()).toBe(false);
       expect(button('Next file').disabled).toBe(false);
+    });
+
+    it('opens a collection from its name in the panel, closing the viewer', async () => {
+      await openRegistered([file('a')]);
+      acme()?.onCollectionOpen()?.('c1');
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/collections/c1');
+      expect(viewer()).toBeNull();
     });
 
     it('tells the app a panel save changed the file, so the list it was opened from follows', async () => {

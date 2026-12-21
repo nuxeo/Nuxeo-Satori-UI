@@ -2,7 +2,7 @@
   <ul class="nxs-attachment-list__list">
     @for (item of items(); track item.id) {
       <li class="nxs-attachment-list__row" [class.nxs-attachment-list__row--fresh]="isFresh(item)">
-        <nxs-doc-type-icon class="nxs-attachment-list__icon" type="File" />
+        <mat-icon class="nxs-attachment-list__icon" aria-hidden="true" [svgIcon]="iconOf(item)" />
         <span class="nxs-attachment-list__text">
           <span class="nxs-attachment-list__name">{{ item.name }}</span>
           @if (sizeText(item.size); as size) {
@@ -31,7 +31,8 @@
             [disabled]="busy()"
             (click)="remove.emit(item)"
           >
-            <mat-icon svgIcon="x_small" aria-hidden="true" />
+            <!-- The prototype's close cross at 24px, as the row's Download beside it. -->
+            <mat-icon svgIcon="x_large" aria-hidden="true" />
           </button>
         }
       </li>
