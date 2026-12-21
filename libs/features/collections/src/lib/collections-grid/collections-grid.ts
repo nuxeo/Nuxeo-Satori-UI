@@ -199,13 +199,16 @@ export class CollectionsGridComponent {
     // summaries are read again first, because the list may have been read before the search index
     // showed the change, and its own date would otherwise come back stale.
     effect((onCleanup) => {
-      this.clock();
+      // Judged against the time the rows were last judged by, not now: a change that ended between
+      // that and this first run has not been let go of yet, and is due at once.
+      const judged = this.clock();
       const now = Date.now();
       const due = [...this.collections.changedAt().values()]
         .map((at) => at + RECENT_CHANGE_MS)
-        .filter((end) => end > now);
+        .filter((end) => end > judged);
       if (due.length === 0) return;
-      const timer = setTimeout(() => this.refreshThenExpire(), Math.min(...due) - now + 50);
+      const wait = Math.max(0, Math.min(...due) - now) + 50;
+      const timer = setTimeout(() => this.refreshThenExpire(), wait);
       onCleanup(() => clearTimeout(timer));
     });
     bindPageHeader({ actions: this.headerActions });

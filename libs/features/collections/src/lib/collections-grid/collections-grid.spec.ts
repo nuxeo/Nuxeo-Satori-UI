@@ -392,6 +392,26 @@ describe('CollectionsGridComponent', () => {
     vi.restoreAllMocks();
   });
 
+  it('refreshes at once when a change ended between the grid being built and its first run', async () => {
+    const timeouts = vi.spyOn(window, 'setTimeout');
+    const start = Date.now();
+    changes.set(new Map([['c-empty', 1]]));
+    changedAt.set(new Map([['c-empty', start - 5_000]]));
+    collections.getSummaries.mockReturnValue(of([BRAND, LEGAL, EMPTY]));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    // The change's 60 seconds end after the grid was built and before its first effect runs.
+    clock.mockReturnValue(start + 61_000);
+    await settle();
+
+    const due = timeouts.mock.calls.find(([, ms]) => ms === 50);
+    expect(due).toBeDefined();
+    (due?.[0] as () => void)();
+    await settle();
+    expect(collections.getSummaries).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
   it('does not rank a collection first for a change made before this list was read', async () => {
     changes.set(new Map([['c-empty', 1]]));
     await render();
