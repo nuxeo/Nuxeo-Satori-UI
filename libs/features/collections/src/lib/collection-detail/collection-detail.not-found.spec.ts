@@ -2,12 +2,6 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import {
-  ActivatedRoute,
-  convertToParamMap,
-  provideRouter,
-  withDisabledInitialNavigation,
-} from '@angular/router';
 // TranslateModule removed - no longer exported in ngx-translate 18
 import { of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
@@ -20,6 +14,9 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
+import { DocumentActionsService, DocumentOpener } from '@nuxeo/satori-platform/ui';
+
+import { NO_ROUTER_PROVIDERS } from '../testing/no-router';
 import { CollectionDetailComponent } from './collection-detail';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
@@ -78,6 +75,13 @@ const mockDirectoryService = {
   getDirectoryEntries: vi.fn((): Observable<unknown[]> => of([])),
 };
 
+const documentActions = {
+  preview: vi.fn(),
+  copyText: vi.fn(() => true),
+  documentLink: vi.fn(() => 'http://localhost/link'),
+  download: vi.fn(),
+};
+
 /** Every control the page must not offer for a collection that did not load. */
 const ACTION_LABELS = ['Delete', 'Export', 'Edit', 'Refresh'];
 
@@ -92,11 +96,10 @@ describe('CollectionDetailComponent — unresolved collection', () => {
       imports: [CollectionDetailComponent, testTranslateModule()],
       providers: [
         provideZonelessChangeDetection(),
-        provideRouter([], withDisabledInitialNavigation()),
-        {
-          provide: ActivatedRoute,
-          useValue: { paramMap: of(convertToParamMap({ uid: 'collection-1' })) },
-        },
+        ...NO_ROUTER_PROVIDERS,
+        { provide: DocumentOpener, useValue: { open: vi.fn() } },
+        // The shared service that previews and links reads the router itself; it is the host's.
+        { provide: DocumentActionsService, useValue: documentActions },
         { provide: CURRENT_USERNAME, useValue: () => 'jdoe' },
         { provide: CollectionService, useValue: mockCollectionService },
         { provide: DocumentDetailService, useValue: mockDetailService },
@@ -114,6 +117,7 @@ describe('CollectionDetailComponent — unresolved collection', () => {
 
     fixture = TestBed.createComponent(CollectionDetailComponent);
     component = fixture.componentInstance;
+    fixture.componentRef.setInput('collectionId', 'collection-1');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

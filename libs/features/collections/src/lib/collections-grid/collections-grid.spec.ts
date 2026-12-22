@@ -7,7 +7,6 @@ import {
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,6 +22,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { PageHeaderService } from '@nuxeo/satori-platform/ui';
 
+import { NO_ROUTER_PROVIDERS } from '../testing/no-router';
 import { CollectionsGridComponent } from './collections-grid';
 
 const ME = 'alice';
@@ -96,7 +96,9 @@ describe('CollectionsGridComponent', () => {
   let dialogResult: unknown;
   let dialogCalls: { component: unknown; config: { data?: unknown } }[];
   let toast: { show: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
-  let navigate: ReturnType<typeof vi.fn>;
+  /** What the grid asked its host for: it navigates nowhere itself, so no Router is provided. */
+  let opened: ReturnType<typeof vi.fn>;
+  let screens: ReturnType<typeof vi.fn>;
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const cards = (): HTMLElement[] => [...el().querySelectorAll<HTMLElement>('lib-collection-card')];
@@ -147,9 +149,15 @@ describe('CollectionsGridComponent', () => {
     await fixture.whenStable();
   }
 
+  function create(): void {
+    fixture = TestBed.createComponent(CollectionsGridComponent);
+    fixture.componentInstance.collectionOpened.subscribe(opened);
+    fixture.componentInstance.screenRequested.subscribe(screens);
+  }
+
   async function render(list: readonly CollectionSummary[] = [BRAND, LEGAL, EMPTY]): Promise<void> {
     collections.getSummaries.mockReturnValue(of(list));
-    fixture = TestBed.createComponent(CollectionsGridComponent);
+    create();
     await settle();
   }
 
@@ -170,7 +178,8 @@ describe('CollectionsGridComponent', () => {
     dialogResult = undefined;
     dialogCalls = [];
     toast = { show: vi.fn(), error: vi.fn() };
-    navigate = vi.fn().mockResolvedValue(true);
+    opened = vi.fn();
+    screens = vi.fn();
 
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), CollectionsGridComponent],
@@ -183,8 +192,8 @@ describe('CollectionsGridComponent', () => {
             [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
           },
         })),
-        provideRouter([], withDisabledInitialNavigation()),
         provideNxsComponents(),
+        ...NO_ROUTER_PROVIDERS,
         { provide: CURRENT_USERNAME, useValue: () => ME },
         { provide: CollectionService, useValue: collections },
         { provide: DocumentDetailService, useValue: documents },
@@ -203,7 +212,6 @@ describe('CollectionsGridComponent', () => {
         set: { providers: [{ provide: NxsToastService, useValue: toast }] },
       })
       .compileComponents();
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate as never);
   });
 
   it('draws a card for each collection, newest change first, with no New collection card', async () => {
@@ -219,7 +227,7 @@ describe('CollectionsGridComponent', () => {
 
   it('draws no card until the collections have been read', async () => {
     collections.getSummaries.mockReturnValue(new Subject());
-    fixture = TestBed.createComponent(CollectionsGridComponent);
+    create();
     await settle();
 
     expect(cards()).toHaveLength(0);
@@ -275,16 +283,24 @@ describe('CollectionsGridComponent', () => {
     expect(names()).toEqual(['Contract review', 'Brand assets', 'Zebra ideas']);
   });
 
+  it('renders and emits with no Router or ActivatedRoute available', async () => {
+    await render();
+    expect(cards()).toHaveLength(3);
+
+    (cards()[0].querySelector('.nxs-card__open') as HTMLButtonElement).click();
+    expect(opened).toHaveBeenCalledWith('c-legal');
+  });
+
   it('opens a collection from its card', async () => {
     await render();
     (cards()[0].querySelector('.nxs-card__open') as HTMLButtonElement).click();
 
-    expect(navigate).toHaveBeenCalledWith(['/collections', 'c-legal']);
+    expect(opened).toHaveBeenCalledWith('c-legal');
   });
 
   it('says it could not load the collections, and tries again on Retry', async () => {
     collections.getSummaries.mockReturnValue(throwError(() => ({ status: 500 })));
-    fixture = TestBed.createComponent(CollectionsGridComponent);
+    create();
     await settle();
 
     expect(el().querySelector('nxs-error-state')).not.toBeNull();
@@ -319,7 +335,7 @@ describe('CollectionsGridComponent', () => {
 
       expect(documents.createCollection).toHaveBeenCalledWith('Launch plan');
       expect(toast.show).toHaveBeenCalledWith('Created “Launch plan”.');
-      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-new']);
+      expect(opened).toHaveBeenCalledWith('c-new');
     });
 
     it('creates nothing when the dialog is cancelled', async () => {
@@ -328,7 +344,7 @@ describe('CollectionsGridComponent', () => {
       press();
 
       expect(documents.createCollection).not.toHaveBeenCalled();
-      expect(navigate).not.toHaveBeenCalled();
+      expect(opened).not.toHaveBeenCalled();
     });
 
     it('reports a failure, and creates again on Retry', async () => {
@@ -338,11 +354,11 @@ describe('CollectionsGridComponent', () => {
       press();
 
       expect(toast.error).toHaveBeenCalledTimes(1);
-      expect(navigate).not.toHaveBeenCalled();
+      expect(opened).not.toHaveBeenCalled();
 
       documents.createCollection.mockReturnValue(of({ uid: 'c-new' }));
       toast.error.mock.calls[0][1].retry();
-      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-new']);
+      expect(opened).toHaveBeenCalledWith('c-new');
     });
   });
 
@@ -379,7 +395,7 @@ describe('CollectionsGridComponent', () => {
       await render();
       await choose('Contract review', 'open');
 
-      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-legal']);
+      expect(opened).toHaveBeenCalledWith('c-legal');
     });
 
     it.each(['permissions', 'history'])(
@@ -388,9 +404,8 @@ describe('CollectionsGridComponent', () => {
         await render();
         await choose('Contract review', screen);
 
-        expect(navigate).toHaveBeenCalledWith(['/collections', 'c-legal', screen], {
-          queryParams: { from: 'card' },
-        });
+        expect(screens).toHaveBeenCalledWith({ uid: 'c-legal', screen });
+        expect(opened).not.toHaveBeenCalled();
       },
     );
   });

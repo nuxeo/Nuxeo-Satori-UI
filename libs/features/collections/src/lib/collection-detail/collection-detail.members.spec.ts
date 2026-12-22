@@ -19,13 +19,7 @@ import {
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import {
-  ActivatedRoute,
-  Router,
-  convertToParamMap,
-  provideRouter,
-  withDisabledInitialNavigation,
-} from '@angular/router';
+import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,6 +51,14 @@ import { CollectionDetailComponent } from './collection-detail';
  * The title and the actions are not in the page's own markup: the page hands the app header a
  * template for each, so the host here draws them beside the page, as the shell does.
  */
+/** What the page asked its host for. It navigates nowhere itself, so no Router is provided. */
+const emitted = {
+  back: vi.fn(),
+  screen: vi.fn(),
+  location: vi.fn(),
+  deleted: vi.fn(),
+};
+
 @Component({
   standalone: true,
   imports: [CollectionDetailComponent, NgTemplateOutlet],
@@ -64,10 +66,17 @@ import { CollectionDetailComponent } from './collection-detail';
   template: `
     <div class="header"><ng-container [ngTemplateOutlet]="header.template()" /></div>
     <div class="header-actions"><ng-container [ngTemplateOutlet]="header.actions()" /></div>
-    <lib-collection-detail />
+    <lib-collection-detail
+      collectionId="collection-1"
+      (backToCollections)="emitted.back()"
+      (screenRequested)="emitted.screen($event)"
+      (locationRequested)="emitted.location($event)"
+      (deleted)="emitted.deleted()"
+    />
   `,
 })
 class HostComponent {
+  readonly emitted = emitted;
   readonly header = inject(PageHeaderService);
   @ViewChild(CollectionDetailComponent) page!: CollectionDetailComponent;
 }
@@ -141,6 +150,7 @@ function collectionDoc(
 describe('CollectionDetailComponent — the page as the prototype draws it', () => {
   let fixture: ComponentFixture<HostComponent>;
   let component: CollectionDetailComponent;
+  /** The shared viewer opener's own navigation, for Preview. */
   let navigate: ReturnType<typeof vi.fn>;
   const bulkRun = vi.fn();
   let toast: { show: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
@@ -249,11 +259,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
             'app.bulkActions.compare': { execute: bulkRun },
           },
         })),
+        // The shared services the page calls (the viewer opener, the copy link) read the router
+        // themselves; the page does not, and `collection-detail.spec.ts` proves it with none.
         provideRouter([], withDisabledInitialNavigation()),
-        {
-          provide: ActivatedRoute,
-          useValue: { paramMap: of(convertToParamMap({ uid: 'collection-1' })) },
-        },
         { provide: CURRENT_USERNAME, useValue: () => 'jdoe' },
         { provide: CollectionService, useValue: collections },
         { provide: DocumentDetailService, useValue: details },
@@ -339,7 +347,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
       (one('.header [aria-label="Back to all collections"]') as HTMLElement).click();
 
-      expect(navigate).toHaveBeenCalledWith('/collections');
+      expect(emitted.back).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -416,7 +424,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
       (rows()[1].querySelector('.location') as HTMLElement).click();
 
-      expect(navigate).toHaveBeenCalledWith(
+      expect(emitted.location).toHaveBeenCalledWith(
         '/browse/default-domain/workspaces/Marketing/Campaigns',
       );
       expect(navigate).not.toHaveBeenCalledWith(expect.stringContaining('/doc/'));
@@ -520,10 +528,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('opens Permissions and History as screens of this collection', async () => {
       await render();
       (await moreEntries())[0].click();
-      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/permissions');
+      expect(emitted.screen).toHaveBeenLastCalledWith('permissions');
 
       (await moreEntries())[1].click();
-      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/history');
+      expect(emitted.screen).toHaveBeenLastCalledWith('history');
     });
 
     it('shows and hides the collection’s details beside the list, from a toggle', async () => {
@@ -1065,7 +1073,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         .find((e) => e.textContent?.trim() === 'Open original location')
         ?.click();
 
-      expect(navigate).toHaveBeenCalledWith(
+      expect(emitted.location).toHaveBeenCalledWith(
         '/browse/default-domain/workspaces/Marketing/Campaigns',
       );
     });
@@ -1342,7 +1350,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(collections.getMemberWithLocation).toHaveBeenCalledWith('m-1');
       component.openSelectedLocation();
       // Load-bearing: the folder it is in now, not the one it was read in.
-      expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/Archive');
+      expect(emitted.location).toHaveBeenCalledWith('/browse/default-domain/workspaces/Archive');
     });
 
     it('follows a ticked member on the page renamed onto another page, for Export', async () => {

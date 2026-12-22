@@ -3,14 +3,17 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
+  input,
+  output,
   signal,
+  untracked,
   viewChild,
   type TemplateRef,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { map } from 'rxjs';
 
@@ -36,7 +39,13 @@ import {
 /** Which of the collection's screens this is: the route says. */
 export type CollectionScreenKind = 'permissions' | 'history';
 
-/** Where the screen was opened from, in the `from` query parameter. */
+/** What Back asks of the host: all collections, or the collection the screen belongs to. */
+export interface CollectionScreenBack {
+  readonly toGrid: boolean;
+  readonly uid: string;
+}
+
+/** Where the screen was opened from, in the `from` query parameter of the route host. */
 export const COLLECTION_SCREEN_FROM_CARD = 'card';
 
 /**
@@ -73,8 +82,14 @@ export const COLLECTION_SCREEN_FROM_CARD = 'card';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionScreenComponent {
-  private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  /** The collection to show. The host page says which; this component reads no route. */
+  readonly collectionId = input<string>('');
+  /** Which screen to draw. */
+  readonly screen = input<CollectionScreenKind>('permissions');
+  /** Whether it was opened from a card's menu, so Back means the grid, not the collection. */
+  readonly fromCard = input<boolean>(false);
+  /** Back was pressed. `toGrid` says whether the host returns to all collections or to this one. */
+  readonly back = output<CollectionScreenBack>();
   private readonly details = inject(DocumentDetailService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
@@ -95,22 +110,8 @@ export class CollectionScreenComponent {
     { initialValue: this.translate.getCurrentLang() ?? 'en' },
   );
 
-  protected readonly kind = toSignal(
-    this.route.data.pipe(map((data) => (data['screen'] as CollectionScreenKind) ?? 'permissions')),
-    { initialValue: 'permissions' as CollectionScreenKind },
-  );
-  private readonly uid = toSignal(
-    this.route.paramMap.pipe(map((params) => params.get('uid') ?? '')),
-    {
-      initialValue: '',
-    },
-  );
-  private readonly fromCard = toSignal(
-    this.route.queryParamMap.pipe(
-      map((params) => params.get('from') === COLLECTION_SCREEN_FROM_CARD),
-    ),
-    { initialValue: false },
-  );
+  protected readonly kind = this.screen;
+  private readonly uid = this.collectionId;
 
   protected readonly title = computed(() => {
     this.language();
@@ -131,11 +132,14 @@ export class CollectionScreenComponent {
 
   constructor() {
     bindPageHeader({ title: this.headerTitle, actions: this.headerActions });
-    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => {
+    effect(() => {
+      this.uid();
       // Another collection's name must not be shown while this one loads; a refresh of the same
       // collection keeps what it has.
-      if (this.collection()?.uid !== this.uid()) this.collection.set(null);
-      this.load();
+      untracked(() => {
+        if (this.collection()?.uid !== this.uid()) this.collection.set(null);
+        this.load();
+      });
     });
   }
 
@@ -161,6 +165,6 @@ export class CollectionScreenComponent {
   }
 
   protected goBack(): void {
-    void this.router.navigateByUrl(this.fromCard() ? '/collections' : `/collections/${this.uid()}`);
+    this.back.emit({ toGrid: this.fromCard(), uid: this.uid() });
   }
 }
