@@ -97,6 +97,8 @@ describe('BrowseComponent — row actions', () => {
   let dialogResult: unknown;
   const dialogOpen = vi.fn();
   const browse = {
+    // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+    getNavTreeBootstrap: vi.fn(() => EMPTY),
     getByPath: vi.fn(() => of(folder)),
     // Never resolves on purpose: the folder scan stays pending, so the toolbar filters fall back to
     // the loaded page exactly as they did before cross-folder filtering existed.

@@ -88,6 +88,8 @@ const emptyAuditLog = {
 };
 
 const browse = {
+  // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+  getNavTreeBootstrap: vi.fn(() => EMPTY),
   getByPath: vi.fn((): BrowseReturn<'getByPath'> => of(folder)),
   // Never resolves on purpose, so the type dropdown falls back to the types on the loaded page
   // unless a spec says otherwise.

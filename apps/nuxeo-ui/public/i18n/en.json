@@ -829,6 +829,7 @@
       "uploading-percent": "Uploading… {{ percent }}%",
       "working": "Working…"
     },
+    "description": "Browse the repository tree. Select a folder to see what it contains.",
     "details": {
       "hide": "Hide details",
       "show": "Show details",
@@ -971,6 +972,10 @@
       "permissions": "Permissions",
       "trash": "Trash",
       "view": "View"
+    },
+    "tree": {
+      "label": "Folders",
+      "root": "Repository"
     },
     "unblock": "Unblock"
   },

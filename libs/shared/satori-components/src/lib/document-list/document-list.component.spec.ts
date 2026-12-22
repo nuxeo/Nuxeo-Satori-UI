@@ -190,13 +190,35 @@ describe('NxsDocumentListComponent', () => {
           .querySelectorAll<HTMLElement>('.mat-mdc-menu-item')[index];
 
       describe('with one page', () => {
-        it('has no scope menu and no selection message, and the header checkbox is "Select all"', async () => {
+        it('has no scope menu, and the header checkbox is "Select all"', async () => {
           checkbox(0).click();
           await render();
 
           expect(scopeButton()).toBeNull();
-          expect(message()).toBeUndefined();
           expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all');
+        });
+
+        it('says only how many are selected, with Clear selection, never "on this page"', async () => {
+          checkbox(0).click();
+          await render();
+          expect(message()).toBe('1 item selected.');
+
+          checkbox(1).click();
+          await render();
+          expect(message()).toBe('2 items selected.');
+          expect(message()).not.toContain('Page');
+        });
+
+        it('leaves the shell bar’s message empty: the count of one page is said above the list only', async () => {
+          checkbox(0).click();
+          await render();
+          expect(message()).toBe('1 item selected.');
+          expect(TestBed.inject(SelectionMessageService).message()).toBeNull();
+        });
+
+        it('has no message while nothing is selected', async () => {
+          await render();
+          expect(message()).toBeUndefined();
         });
       });
 

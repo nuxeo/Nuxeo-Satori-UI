@@ -123,6 +123,8 @@ describe('BrowseComponent — header actions', () => {
         {
           provide: BrowseService,
           useValue: {
+            // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+            getNavTreeBootstrap: vi.fn(() => EMPTY),
             getByPath: vi.fn(() => of(folder)),
             getBrowseFolderTypes: vi.fn(() => EMPTY),
             getBrowseFolderContents: vi.fn(() =>

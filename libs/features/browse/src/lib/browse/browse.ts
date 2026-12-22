@@ -9,6 +9,7 @@ import {
   NxsColumnPickerComponent,
   NxsDocumentListComponent,
   NxsDocumentToolbarComponent,
+  NxsDocumentTreeComponent,
   NxsDomainHintComponent,
   NxsDriveDialogComponent,
   NxsFolderPickerDialogComponent,
@@ -65,6 +66,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
@@ -123,6 +125,7 @@ import {
   BrowseContextService,
   ClipboardTargetService,
   decodeNuxeoPathSegment,
+  documentNavigationUrl,
   nuxeoBreadcrumbTitles,
   parseBrowseNuxeoPathFromRouterUrl,
   isBrowseRouterUrl,
@@ -321,6 +324,7 @@ function documentToggleFlags(
     NxsColumnPickerComponent,
     NxsDocumentListComponent,
     NxsDocumentToolbarComponent,
+    NxsDocumentTreeComponent,
     NxsDomainHintComponent,
     NxsErrorStateComponent,
     NxsFolderHeaderComponent,
@@ -441,6 +445,9 @@ export class BrowseComponent {
    */
   private readonly pendingPasteList = signal<NuxeoDocument[]>([]);
   readonly browsePath = signal('/');
+  /** The page's folder tree. It reads the repository itself and follows `browsePath`. */
+  private readonly folderTree = viewChild(NxsDocumentTreeComponent);
+  private lastSeenTreeRefreshTick = -1;
   private readonly browsePath$ = new Subject<{
     nuxeoPath: string;
     pageIndex: number;
@@ -1171,7 +1178,7 @@ export class BrowseComponent {
     // never ends at the folder shown before it.
     const path = doc?.path ?? this.unopenedPath();
     const crumbs: NxsBreadcrumbItem[] = [
-      { label: this.translate.instant('browse.breadcrumb.root'), routerLink: '/browse' },
+      { label: this.translate.instant('browse.tree.root'), routerLink: '/browse' },
     ];
     if (!path || path === '/') return crumbs;
     // Ancestor titles as Web UI renders them, from the `breadcrumb` enricher on the same fetch that
@@ -1568,6 +1575,15 @@ export class BrowseComponent {
       });
 
     this.browsePath$.next({ nuxeoPath: initialPath, pageIndex: 0 });
+
+    // A create, move, paste or delete asks for the tree to be read again.
+    effect(() => {
+      const tick = this.browseContext.treeRefreshTick();
+      const previousTick = this.lastSeenTreeRefreshTick;
+      this.lastSeenTreeRefreshTick = tick;
+      if (previousTick < 0 || tick === previousTick) return;
+      untracked(() => this.folderTree()?.reload());
+    });
 
     effect(() => {
       const tick = this.browseContext.contentRefreshTick();
@@ -3373,6 +3389,13 @@ export class BrowseComponent {
     // Segments, not a string: a folder named with `?`, `#` or `%` would otherwise be read as part of
     // the address's query, fragment or an escape.
     void this.router.navigate(['/browse', ...doc.path.split('/').filter(Boolean)]);
+  }
+
+  /** A folder chosen in the tree opens in this page; the repository root opens plain `/browse`. */
+  onFolderTreeNavigate(doc: NuxeoDocument): void {
+    const path = doc.path || '/';
+    this.browseContext.setFromNuxeoPath(path);
+    void this.router.navigateByUrl(path === '/' ? '/browse' : documentNavigationUrl(doc));
   }
 
   /** The tab Permissions or History asked for on a folder, taken up once that folder is open. */

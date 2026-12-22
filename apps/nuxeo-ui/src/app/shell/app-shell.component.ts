@@ -529,7 +529,9 @@ export class AppShellComponent implements OnDestroy {
     } else {
       this.drawerOpen.set(false);
       this.activeDrawerItem.set(null);
-      void this.router.navigateByUrl(item.path);
+      // Browse has no drawer now, so its entry opens the folder Browse last showed, as it did.
+      if (item.path === '/browse') this.navigateToBrowse();
+      else void this.router.navigateByUrl(item.path);
     }
   }
 

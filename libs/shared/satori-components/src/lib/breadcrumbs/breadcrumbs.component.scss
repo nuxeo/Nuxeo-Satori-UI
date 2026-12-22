@@ -24,6 +24,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  height: 28px;
   white-space: nowrap;
 }
 
@@ -46,21 +47,34 @@
   min-width: min(100%, 4em);
 }
 
+// The design's crumb: 28px high with 4px 6px of padding, an 8px radius, no underline, and a pill of
+// primary at 8% under the pointer. The current page is the same box at weight 500.
+.nxs-breadcrumbs__link,
+.nxs-breadcrumbs__text {
+  padding: 4px 6px;
+}
+
 .nxs-breadcrumbs__link {
+  border-radius: 8px;
   color: var(--mat-sys-primary);
-  text-decoration: underline;
+  text-decoration: none;
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+  }
 }
 
 .nxs-breadcrumbs__text[aria-current='page'] {
   color: var(--mat-sys-on-surface);
+  font-weight: 500;
 }
 
 .nxs-breadcrumbs__separator {
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  font-size: 18px;
-  color: var(--mat-sys-outline);
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  color: var(--mat-sys-on-surface-variant);
 }
 
 :host-context([dir='rtl']) .nxs-breadcrumbs__separator {

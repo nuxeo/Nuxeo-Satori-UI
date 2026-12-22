@@ -30,7 +30,7 @@ import {
   topLevelNuxeoFolderPath,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
-import { Observable, catchError, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, concatMap, from, map, of, switchMap } from 'rxjs';
 
 import { NxsErrorStateComponent } from '../error-state/error-state.component';
 import { nxsErrorStatus, type NxsErrorStatus } from '../error-state/error-status';
@@ -93,13 +93,31 @@ interface TreeRow {
     TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'nxs-document-tree', '(focusout)': 'onFocusOut($event)' },
+  host: {
+    class: 'nxs-document-tree',
+    '[class.nxs-document-tree--expand]': "mode() === 'expand'",
+    '(focusout)': 'onFocusOut($event)',
+  },
 })
 export class NxsDocumentTreeComponent {
   /** The Nuxeo path of the folder on screen: the tree expands down to it and marks it. */
   readonly currentPath = input('/');
   /** The tree's accessible name, already translated, such as "Folders". */
   readonly label = input.required<string>();
+  /**
+   * How the tree is shown. `drill` (the default) is the nav drawer's: the folder on screen alone,
+   * with one back row for each ancestor. `expand` is the page tree of the design: the whole tree from
+   * the root, open down to the folder on screen with its siblings kept, where a click on a folder opens
+   * it and expands its next level, a second click on the open folder collapses it, and the arrow on
+   * its own only expands or collapses.
+   */
+  readonly mode = input<'drill' | 'expand'>('drill');
+  /** The root row's name, already translated. Without it the root reads as the shared "Root". */
+  readonly rootLabel = input<string | null>(null);
+  /** Draws a folder icon before each name, as the design's tree does. */
+  readonly showIcons = input(false);
+  /** The indent of each level, in pixels. */
+  readonly indent = input(16);
 
   /** A folder was chosen. The repository root arrives as a document whose path is `/`. */
   readonly navigate = output<NuxeoDocument>();
@@ -133,6 +151,8 @@ export class NxsDocumentTreeComponent {
    * the page moving on its own, never takes focus.
    */
   private pendingFocusPath: string | null = null;
+  /** The paths that were open when the tree was read again, to open once it has settled. */
+  private pendingReopen: readonly string[] = [];
 
   /** The folders from the first level down to the settled path's deepest folder the tree holds. */
   private readonly pathChain = computed<readonly TreeNode[]>(() => {
@@ -171,6 +191,7 @@ export class NxsDocumentTreeComponent {
     this.revision();
     const root = this.root;
     if (!root) return [];
+    if (this.mode() === 'expand') return [root];
     const chain = this.pathChain();
     if (chain.length > 0) return [chain[chain.length - 1]];
     const path = normalizeNuxeoPath(this.currentPath());
@@ -182,7 +203,7 @@ export class NxsDocumentTreeComponent {
 
   /** The back rows, from the repository root down to the folder above the one shown. */
   protected readonly ancestors = computed<readonly TreeNode[]>(() => {
-    if (this.status() !== 'ready') return [];
+    if (this.status() !== 'ready' || this.mode() === 'expand') return [];
     const top = this.topNodes()[0];
     if (!top || top.root) return [];
     const trail: TreeNode[] = [];
@@ -279,6 +300,8 @@ export class NxsDocumentTreeComponent {
 
   /** Reads the tree again from the repository, as after a folder is created, moved or deleted. */
   reload(): void {
+    // The page's tree keeps what the user had open, so a create or a delete does not fold it.
+    if (this.mode() === 'expand') this.pendingReopen = this.expandedPaths();
     this.root = null;
     this.settledPath.set(null);
     this.focusKey.set(null);
@@ -287,9 +310,8 @@ export class NxsDocumentTreeComponent {
   }
 
   protected nodeLabel(node: TreeNode): string {
-    return node.root
-      ? this.translate.instant('satori-components.document-tree.root')
-      : node.doc.title;
+    if (!node.root) return node.doc.title;
+    return this.rootLabel() ?? this.translate.instant('satori-components.document-tree.root');
   }
 
   /** A click on a row's arrow expands or collapses it; anywhere else on the row opens it. */
@@ -301,8 +323,24 @@ export class NxsDocumentTreeComponent {
       return;
     }
     const onArrow = (event.target as Element | null)?.closest('.nxs-document-tree__arrow');
-    if (onArrow) this.toggle(row.node);
-    else this.open(row.node);
+    if (onArrow) {
+      this.toggle(row.node);
+      return;
+    }
+    // The folder on screen folds when it is clicked again, and unfolds from the next click, without
+    // being opened again: it is already the page.
+    if (this.mode() === 'expand' && row.key === this.currentKey()) {
+      if (row.node.expanded) {
+        row.node.expanded = false;
+        this.bump();
+        return;
+      }
+      if (row.node.expandable) {
+        this.toggle(row.node);
+        return;
+      }
+    }
+    this.open(row.node);
   }
 
   protected onKeydown(event: KeyboardEvent, row: TreeRow): void {
@@ -377,10 +415,12 @@ export class NxsDocumentTreeComponent {
 
   private open(node: TreeNode): void {
     let target: NuxeoDocument;
-    if (node.root) {
+    if (node.root && this.mode() === 'drill') {
       // Web UI's shortcut: a repository with one domain opens that domain, not an empty root.
       const only = node.children.length === 1 ? node.children[0] : null;
       target = only ? only.doc : { ...node.doc, path: '/' };
+    } else if (node.root) {
+      target = { ...node.doc, path: '/' };
     } else {
       target = node.doc;
     }
@@ -425,6 +465,68 @@ export class NxsDocumentTreeComponent {
         [...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-row-key]')]
           .find((element) => element.dataset['rowKey'] === key)
           ?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The path of every folder that is open, shallowest first. */
+  private expandedPaths(): string[] {
+    const paths: string[] = [];
+    const walk = (node: TreeNode): void => {
+      if (!node.root && node.expanded) paths.push(node.doc.path ?? '');
+      for (const child of node.children) walk(child);
+    };
+    if (this.root) walk(this.root);
+    return paths
+      .filter((path) => path !== '')
+      .sort((a, b) => nuxeoPathSegments(a).length - nuxeoPathSegments(b).length);
+  }
+
+  /** Opens the folders in `paths`, parents first, loading each that is not loaded yet. */
+  private reopen(paths: readonly string[], generation: number): void {
+    const root = this.root;
+    if (!root) return;
+    from(paths)
+      .pipe(
+        concatMap((path) => {
+          if (generation !== this.syncGeneration) return of(undefined);
+          let nodes: readonly TreeNode[] = root.children;
+          let node: TreeNode | undefined;
+          for (const prefix of cumulativeNuxeoPathPrefixes(normalizeNuxeoPath(path))) {
+            const next = nodeAt(nodes, prefix);
+            if (next) {
+              node = next;
+              nodes = next.children;
+            }
+          }
+          if (!node || !nuxeoPathsEqualFlexible(node.doc.path ?? '', path) || node.expanded) {
+            return of(undefined);
+          }
+          const target = node;
+          const loaded = target.loaded && !target.error ? of(undefined) : this.loadChildren(target);
+          return loaded.pipe(
+            map(() => {
+              target.expanded = target.error !== null || target.children.length > 0;
+              this.bump();
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  /** A long tree opens scrolled to the folder on screen, not to its top. */
+  private scrollCurrentIntoView(): void {
+    afterNextRender(
+      () => {
+        const key = this.currentKey();
+        if (!key) return;
+        const row = [
+          ...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-row-key]'),
+        ].find((element) => element.dataset['rowKey'] === key);
+        if (row) scrollWithinScroller(row);
       },
       { injector: this.injector },
     );
@@ -517,6 +619,12 @@ export class NxsDocumentTreeComponent {
     const settle = (): void => {
       this.settledPath.set(normalizeNuxeoPath(path));
       this.bump();
+      if (this.pendingReopen.length > 0) {
+        const paths = this.pendingReopen;
+        this.pendingReopen = [];
+        this.reopen(paths, generation);
+      }
+      if (this.mode() === 'expand') this.scrollCurrentIntoView();
       if (this.pendingFocusPath !== null && nuxeoPathsEqualFlexible(this.pendingFocusPath, path)) {
         this.pendingFocusPath = null;
         this.focusCurrentRow(path);
@@ -529,8 +637,12 @@ export class NxsDocumentTreeComponent {
       if (!next && nodes === root.children) {
         while (!next && ++index < prefixes.length) next = nodeAt(nodes, prefixes[index]);
       }
-      for (const node of nodes) {
-        if (node !== next) collapse(node);
+      // The drawer's tree narrows to the path, so it folds the rest away; the page's tree keeps
+      // what the user has opened.
+      if (this.mode() === 'drill') {
+        for (const node of nodes) {
+          if (node !== next) collapse(node);
+        }
       }
       if (!next) {
         settle();
@@ -627,6 +739,26 @@ export class NxsDocumentTreeComponent {
   private bump(): void {
     this.revision.update((value) => value + 1);
   }
+}
+
+/**
+ * Scrolls the nearest scrolling ancestor of `row` just far enough to show it. Only that one:
+ * `scrollIntoView` would scroll the page around the tree as well.
+ */
+function scrollWithinScroller(row: HTMLElement): void {
+  let scroller: HTMLElement | null = row.parentElement;
+  while (scroller) {
+    const overflow = scroller.ownerDocument.defaultView?.getComputedStyle(scroller).overflowY;
+    // The first scroller, whether or not it overflows yet: while the tree is still loading it may
+    // not, and climbing past it would scroll the page.
+    if (overflow === 'auto' || overflow === 'scroll') break;
+    scroller = scroller.parentElement;
+  }
+  if (!scroller) return;
+  const rowBox = row.getBoundingClientRect();
+  const box = scroller.getBoundingClientRect();
+  if (rowBox.top < box.top) scroller.scrollTop -= box.top - rowBox.top;
+  else if (rowBox.bottom > box.bottom) scroller.scrollTop += rowBox.bottom - box.bottom;
 }
 
 function collapse(node: TreeNode): void {

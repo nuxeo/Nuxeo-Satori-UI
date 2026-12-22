@@ -134,25 +134,26 @@ describe('AppShellComponent — the side nav drawer follows the route (NXSAT-811
     expect(component.drawerOpen()).toBe(true);
   });
 
-  it('still opens the Browse drawer for a deep link or reload with nothing open', () => {
+  // Browse has no drawer since NXSAT-913: its folder tree is in the page.
+  it('opens no drawer for a deep link or reload into Browse', () => {
     expect(component.drawerOpen()).toBe(false);
     navigatedTo('/browse/default-domain/workspaces/QA287');
-    expect(component.activeDrawerItem()?.path).toBe('/browse');
-    expect(component.drawerOpen()).toBe(true);
+    expect(component.activeDrawerItem()).toBeNull();
+    expect(component.drawerOpen()).toBe(false);
   });
 
   it('opens a section’s drawer again on a route into it after the user closed it, as before', () => {
-    open('/browse');
+    open('/documents');
     component.onDrawerClose();
     expect(component.drawerOpen()).toBe(false);
     expect(component.activeDrawerItem()).toBeNull();
 
     // Closing clears the chosen drawer along with the open flag, so nothing is open and the next
-    // route into Browse is treated like a deep link. This did not change.
-    navigatedTo('/browse/default-domain/workspaces/QA287');
+    // route into the section is treated like a deep link. This did not change.
+    navigatedTo('/documents/abc');
 
     expect(component.drawerOpen()).toBe(true);
-    expect(component.activeDrawerItem()?.path).toBe('/browse');
+    expect(component.activeDrawerItem()?.path).toBe('/documents');
   });
 
   it('leaves an open drawer alone when history navigation lands on another drawer’s route', () => {
@@ -169,8 +170,21 @@ describe('AppShellComponent — the side nav drawer follows the route (NXSAT-811
 
   it('still switches drawers when the user picks another item in the rail', () => {
     open('/favorites');
-    component.onNavClick(navItem('/browse'), new Event('click'));
-    expect(component.activeDrawerItem()?.path).toBe('/browse');
+    component.onNavClick(navItem('/documents'), new Event('click'));
+    expect(component.activeDrawerItem()?.path).toBe('/documents');
     expect(component.drawerOpen()).toBe(true);
+  });
+
+  it('closes the open drawer and goes to the last folder when Browse is picked in the rail', () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    const item = navItem('/browse');
+    expect(item.hasDrawer).toBeFalsy();
+    open('/favorites');
+
+    component.onNavClick(item, new Event('click'));
+
+    expect(component.drawerOpen()).toBe(false);
+    expect(component.activeDrawerItem()).toBeNull();
+    expect(navigate).toHaveBeenCalledWith('/browse');
   });
 });

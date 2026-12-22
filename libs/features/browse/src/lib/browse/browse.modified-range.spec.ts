@@ -77,6 +77,8 @@ describe('BrowseComponent — Modified date range, rendered', () => {
         {
           provide: BrowseService,
           useValue: {
+            // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+            getNavTreeBootstrap: vi.fn(() => EMPTY),
             getByPath: vi.fn(() => of(folder)),
             getBrowseFolderContents: vi.fn(() => of({ folder, entries: [], totalSize: 0 })),
             getFolderContext: vi.fn(() => of(folder)),
