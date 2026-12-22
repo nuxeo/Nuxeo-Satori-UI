@@ -4,7 +4,6 @@ import {
   DestroyRef,
   LOCALE_ID,
   computed,
-  effect,
   inject,
   signal,
   viewChild,
@@ -133,19 +132,6 @@ export class CollectionsGridComponent {
   /** Re-read when the language changes, so the meta lines follow it. */
   private readonly language = signal(0);
 
-  /**
-   * The time the rows were last judged by. A computed value does not notice time passing, so a timer
-   * moves this on when a recent change is due to end, and the rows are worked out again.
-   */
-  private readonly clock = signal(Date.now());
-
-  /**
-   * Counts the reads of the summaries. The first read and the one that ends "Just now" can be on
-   * their way together, and whichever was asked for last is the one to show: a slower, older answer
-   * must not overwrite a newer one.
-   */
-  private readGeneration = 0;
-
   /** The newest change the service had recorded when the list was last asked for. */
   private changesBefore = 0;
 
@@ -159,11 +145,11 @@ export class CollectionsGridComponent {
     if (loaded === null) return [];
     // A change made after this list was asked for, or a recent one the person made on the
     // collection's own page and came back from. The recent one lasts RECENT_CHANGE_MS, about as long
-    // as the search index takes to show it, and no longer: the time it was recorded is the browser's,
-    // taken after the server answered, so it is always later than the server's `dc:modified` and
-    // could never be told to have caught up. Older changes are covered by the server's timestamps.
+    // as the search index takes to show it. It is judged when the list is drawn, not as time passes:
+    // the time recorded is the browser's, taken after the server answered, so it can never be told
+    // to have caught up with the server's `dc:modified`, and the list is read again on every visit.
     const changedAt = this.collections.changedAt();
-    const now = this.clock();
+    const now = Date.now();
     const changes = new Map(
       [...this.collections.changes()].filter(
         ([uid, counter]) =>
@@ -194,23 +180,6 @@ export class CollectionsGridComponent {
   });
 
   constructor() {
-    // Ends "Just now" for a change made on the collection's page when its time is up, even on a list
-    // left alone: one timer, for the soonest one still running, cleared if the list goes first. The
-    // summaries are read again first, because the list may have been read before the search index
-    // showed the change, and its own date would otherwise come back stale.
-    effect((onCleanup) => {
-      // Judged against the time the rows were last judged by, not now: a change that ended between
-      // that and this first run has not been let go of yet, and is due at once.
-      const judged = this.clock();
-      const now = Date.now();
-      const due = [...this.collections.changedAt().values()]
-        .map((at) => at + RECENT_CHANGE_MS)
-        .filter((end) => end > judged);
-      if (due.length === 0) return;
-      const wait = Math.max(0, Math.min(...due) - now) + 50;
-      const timer = setTimeout(() => this.refreshThenExpire(), wait);
-      onCleanup(() => clearTimeout(timer));
-    });
     bindPageHeader({ actions: this.headerActions });
     this.registerHandlers();
     this.load();
@@ -223,50 +192,15 @@ export class CollectionsGridComponent {
     this.error.set(null);
     this.loaded.set(null);
     this.changesBefore = Math.max(0, ...this.collections.changes().values());
-    const generation = ++this.readGeneration;
     this.collections
       .getSummaries()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         // Without what was just deleted: the index may still list it, and the note about it will
         // lapse before this list is read again.
-        next: (summaries) => {
-          if (generation !== this.readGeneration) return;
-          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
-        },
-        error: (error: unknown) => {
-          if (generation !== this.readGeneration) return;
-          this.error.set(nxsErrorStatus(error));
-        },
-      });
-  }
-
-  /** Reads the summaries again without clearing the list, then lets the expired changes go. */
-  private refreshThenExpire(): void {
-    const expire = (): void => this.clock.set(Date.now());
-    const generation = ++this.readGeneration;
-    this.collections
-      .getSummaries()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (summaries) => {
-          // A read asked for after this one has the say; the time is up either way.
-          if (generation === this.readGeneration) {
-            this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid)));
-            // The first read may have failed: the list is here now, so the error panel goes.
-            this.error.set(null);
-          }
-          expire();
-        },
-        error: (error: unknown) => {
-          // A list already on screen stays as it was; only the label's time is up. With none (the
-          // first read was still on its way and is now superseded), the failure is the answer, and
-          // Retry is offered, rather than a spinner that never ends.
-          if (generation === this.readGeneration && this.loaded() === null) {
-            this.error.set(nxsErrorStatus(error));
-          }
-          expire();
-        },
+        next: (summaries) =>
+          this.loaded.set(summaries.filter((item) => !this.collections.removed().has(item.uid))),
+        error: (error: unknown) => this.error.set(nxsErrorStatus(error)),
       });
   }
 

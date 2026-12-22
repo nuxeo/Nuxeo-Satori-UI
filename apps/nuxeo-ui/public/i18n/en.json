@@ -1123,9 +1123,7 @@
       "sort-recent": "Recently updated",
       "sort-size": "Most items",
       "subtitle": "Groups of content you have gathered.",
-      "today": "Today",
-      "updated": "Updated {{ when }}",
-      "yesterday": "Yesterday"
+      "updated": "Updated {{ when }}"
     },
     "lock": "Lock",
     "message": {

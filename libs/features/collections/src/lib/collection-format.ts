@@ -5,8 +5,6 @@ import type { TranslateService } from '@ngx-translate/core';
  * detail page's subtitle so both read the same.
  */
 
-const DAY_MS = 86_400_000;
-
 /** "1 item", "5 items". */
 export function itemsText(translate: TranslateService, count: number): string {
   return translate.instant(
@@ -17,25 +15,15 @@ export function itemsText(translate: TranslateService, count: number): string {
   );
 }
 
-/** "Today", "Yesterday", or the date, as the prototype words when something last changed. */
-export function whenText(
-  translate: TranslateService,
-  locale: string,
-  iso: string | undefined,
-  now: Date = new Date(),
-): string {
+/** The date a collection last changed, "Dec 4, 2026": the same on every card and page, never "Today". */
+export function whenText(locale: string, iso: string | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  const startOfDay = (d: Date): number =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
-  if (days === 0) return translate.instant('collections.collections-grid.today');
-  if (days === 1) return translate.instant('collections.collections-grid.yesterday');
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
 }
 
-/** "Updated Yesterday", or "Updated Just now" for a collection changed since the page loaded. */
+/** "Updated Dec 4, 2026", or "Updated Just now" for a collection changed a moment ago. */
 export function updatedText(
   translate: TranslateService,
   locale: string,
@@ -44,7 +32,7 @@ export function updatedText(
 ): string {
   const when = justChanged
     ? translate.instant('collections.collections-grid.just-now')
-    : whenText(translate, locale, iso);
+    : whenText(locale, iso);
   return when ? translate.instant('collections.collections-grid.updated', { when }) : '';
 }
 
