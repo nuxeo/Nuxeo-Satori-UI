@@ -47,7 +47,10 @@ export {
   type ExportType,
 } from './lib/export-dialog/export-dialog.component';
 export { ExportService, type ExportRequest } from './lib/export-dialog/export.service';
-export { DocumentActionsService } from './lib/document-actions/document-actions.service';
+export {
+  BROWSE_PREVIEW_PARAM,
+  DocumentActionsService,
+} from './lib/document-actions/document-actions.service';
 export {
   SavedSearchDialogComponent,
   SAVED_SEARCH_DIALOG_OPTIONS,

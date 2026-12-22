@@ -914,9 +914,12 @@ export class ViewerHostComponent {
     this.printing = null;
   }
 
-  /** The file on screen's address on the clipboard, said in the viewer's note. */
+  /**
+   * The file on screen's address on the clipboard, said in the viewer's note. From the file as
+   * read in full: a search result is listed without its properties, and its link depends on them.
+   */
   protected copyLink(bar: ViewerNote): void {
-    const file = this.file();
+    const file = this.current();
     if (!file) return;
     const copied = this.clipboard.copy(this.fileActions.documentLink(file));
     bar.note(
