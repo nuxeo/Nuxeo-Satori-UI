@@ -1,5 +1,10 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatIconRegistry } from '@angular/material/icon';
+import { DomSanitizer } from '@angular/platform-browser';
+import { provideSatoriIllustrations } from '@hylandsoftware/satori-ui/illustration';
 import { provideSatori } from '@hylandsoftware/satori-ui/providers';
 import { provideTranslateService } from '@ngx-translate/core';
 
@@ -55,11 +60,10 @@ describe('NxsSatoriEmptyStateComponent', () => {
     );
   });
 
-  it('draws the Satori illustration in place of the icon when one is named', () => {
+  it('names the illustration in place of the icon (loading it is the describe below)', () => {
     render({ heading: 'Empty', icon: 'bookmark', illustration: 'add-bookmark' });
 
-    const illustration = host().querySelector('sat-illustration[satEmptyStateIllustration]');
-    expect(illustration).not.toBeNull();
+    expect(host().querySelector('sat-illustration[satEmptyStateIllustration]')).not.toBeNull();
     expect(host().querySelector('mat-icon')).toBeNull();
   });
 
@@ -108,5 +112,95 @@ describe('NxsSatoriEmptyStateComponent', () => {
   it('renders the action slot even with nothing in it, so a host can project later', () => {
     render({ heading: 'No results' });
     expect(host().querySelector('[satEmptyStateAction]')).not.toBeNull();
+  });
+});
+
+/**
+ * Whether the illustration is drawn depends on loading it, so these run on the real registry:
+ * `test-setup.ts` installs `MatIconTestingModule`, whose fake answers every name with an empty SVG.
+ */
+describe('NxsSatoriEmptyStateComponent loading its illustration', () => {
+  let fixture: ComponentFixture<NxsSatoriEmptyStateComponent>;
+  let http: HttpTestingController;
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+
+  function host(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  async function settle(): Promise<void> {
+    TestBed.tick();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  async function setUp(illustrations: boolean): Promise<void> {
+    await TestBed.configureTestingModule({
+      imports: [NxsSatoriEmptyStateComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideSatori(),
+        provideTranslateService(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatIconRegistry, useClass: MatIconRegistry },
+        illustrations ? provideSatoriIllustrations() : [],
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(NxsSatoriEmptyStateComponent);
+    http = TestBed.inject(HttpTestingController);
+    fixture.componentRef.setInput('heading', 'Empty');
+    // An icon the registry already holds, so the fallback has something to draw without a request.
+    TestBed.inject(MatIconRegistry).addSvgIconLiteral(
+      'bookmark',
+      TestBed.inject(DomSanitizer).bypassSecurityTrustHtml(SVG),
+    );
+    fixture.componentRef.setInput('icon', 'bookmark');
+    fixture.componentRef.setInput('illustration', 'add-bookmark');
+    fixture.detectChanges();
+    TestBed.tick();
+    // `provideSatori()` loads its icon sprite; it is not what these tests are about.
+    http.expectOne('satori-icons/satori-icons.svg').flush(SVG);
+  }
+
+  afterEach(() => http.verify());
+
+  // `provideNxsSatoriIllustrations()` not given: `sat-illustration` would draw an empty box.
+  it('draws the icon when no resolver knows the illustration', async () => {
+    await setUp(false);
+    await settle();
+
+    expect(host().querySelector('sat-illustration')).toBeNull();
+    expect(host().querySelector('mat-icon[satEmptyStateIllustration]')).not.toBeNull();
+  });
+
+  it('draws the Satori illustration in place of the icon, with one request for the SVG', async () => {
+    await setUp(true);
+    // One request: the wrapper's check and `sat-illustration` share the registry's fetch.
+    http.expectOne('satori-svg/add-bookmark.svg').flush(SVG);
+    await settle();
+
+    expect(host().querySelector('sat-illustration[satEmptyStateIllustration] svg')).not.toBeNull();
+    expect(host().querySelector('mat-icon')).toBeNull();
+  });
+
+  it('keeps the illustration in place while the SVG loads, not the icon', async () => {
+    await setUp(true);
+    expect(host().querySelector('sat-illustration[satEmptyStateIllustration]')).not.toBeNull();
+    expect(host().querySelector('mat-icon')).toBeNull();
+    http.expectOne('satori-svg/add-bookmark.svg').flush(SVG);
+    await settle();
+  });
+
+  // The resolver given, but the package's SVGs not copied to `satori-svg/`.
+  it('draws the icon when the SVG is not where the resolver looks', async () => {
+    await setUp(true);
+    http
+      .expectOne('satori-svg/add-bookmark.svg')
+      .flush('Not found', { status: 404, statusText: 'Not Found' });
+    await settle();
+
+    expect(host().querySelector('sat-illustration')).toBeNull();
+    expect(host().querySelector('mat-icon[satEmptyStateIllustration]')).not.toBeNull();
   });
 });

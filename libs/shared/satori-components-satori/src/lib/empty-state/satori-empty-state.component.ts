@@ -2,13 +2,21 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  inject,
   input,
   type InputSignal,
   type TemplateRef,
 } from '@angular/core';
-import { MatIconModule } from '@angular/material/icon';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
 import { SatEmptyState } from '@hylandsoftware/satori-ui/empty-state';
-import { SatIllustration } from '@hylandsoftware/satori-ui/illustration';
+import {
+  SAT_ILLUSTRATION_CONFIG,
+  SAT_ILLUSTRATION_DEFAULT_CONFIG,
+  SatIllustration,
+} from '@hylandsoftware/satori-ui/illustration';
+import { catchError, map, of, take } from 'rxjs';
 import type { NxsEmptyStateInputs, NxsHeadingLevel } from '@nuxeo/satori-platform/components';
 
 /**
@@ -66,6 +74,35 @@ export class NxsSatoriEmptyStateComponent implements NxsEmptyStateInputs {
   readonly icon = input('');
   /** A Satori illustration by name, drawn medium (120px) in place of the icon. */
   readonly illustration = input('');
+
+  private readonly iconRegistry = inject(MatIconRegistry);
+  private readonly illustrationConfig = inject(SAT_ILLUSTRATION_CONFIG);
+
+  /**
+   * Whether the named illustration can be loaded, asked of the same registry `sat-illustration`
+   * reads, which shares the one request. `sat-illustration` draws nothing when it cannot load one —
+   * no resolver (`provideNxsSatoriIllustrations()` not given) or no file (the SVGs not copied) —
+   * so the icon stands in for it then, as the provider's documentation promises.
+   */
+  private readonly illustrationLoad = rxResource({
+    params: () => this.illustration() || undefined,
+    stream: ({ params }) =>
+      this.iconRegistry
+        .getNamedSvgIcon(
+          params,
+          this.illustrationConfig.namespace ?? SAT_ILLUSTRATION_DEFAULT_CONFIG.namespace,
+        )
+        .pipe(
+          take(1),
+          map(() => true),
+          catchError(() => of(false)),
+        ),
+  });
+
+  /** An illustration is named and has not failed to load: drawn while it loads, as Satori does. */
+  protected readonly drawsIllustration = computed(
+    () => !!this.illustration() && this.illustrationLoad.value() !== false,
+  );
   /** Buttons rendered under the message, such as "Create folder". */
   readonly actions = input<TemplateRef<unknown> | null>(null);
 }

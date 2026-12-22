@@ -98,10 +98,15 @@ export class TrashService {
   }
 
   /**
-   * Deletes a document for good, but only while it is still in the trash. A selection can outlive
+   * Deletes a document for good if it is still in the trash when this asks. A selection can outlive
    * the state it was made in (the document was restored in another tab, or by someone else), and
    * deleting it then would destroy a live document, so the document is read first and a document
    * that is no longer trashed is left alone and reported as an error.
+   *
+   * This narrows the window; it does not close it. The read and the `DELETE` are two requests, and
+   * a restore that lands between them is still deleted. Nuxeo's REST `DELETE` takes no condition,
+   * so only a server-side operation that checks the trash state and deletes in one transaction can
+   * make this a guarantee — not something more the client can do.
    */
   permanentlyDelete(uid: string): Observable<void> {
     const url = this.api.apiUrl(`/nuxeo/api/v1/id/${uid}`);
