@@ -56,6 +56,16 @@ note rather than passing silently. Design and controls: `a11y-check.mjs`, `npm r
 beta:a11y-check-selftest`; plan: `docs/a11y-toolkit-harness-plan.md`. The per-ticket runner
 (`scripts/collect-evidence/story-runner.mjs`) shares these helpers and renders the same line in `STORY.md`.
 
+### Deep review with the Audit CLI (optional)
+
+For a feature worth a per-flow review, `npm run a11y:audit -- check` says what is missing, `-- new`
+records and audits a flow (interactive; sign in and use the feature yourself), `-- rerun <ticket>` runs
+it again headless, and `-- export <ticket>` copies the report to
+`$AGENTIC_UI_EVIDENCE_DIR/a11y-audit/<ticket>/`. It runs the globally installed
+`@hylandsoftware/a11y-audit` under Node 26 in its own process, never inside the Node 24 harness, never
+starts the app or Nuxeo, keeps Claude steps off unless `--with-claude`, and never copies the signed-in
+session out of `.a11y-audit/`. `npm run a11y:audit-selftest` holds its controls. It is local only.
+
 ## Prerequisites
 
 Playwright and axe are deliberately **not** tracked dependencies, so they never

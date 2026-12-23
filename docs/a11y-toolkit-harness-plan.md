@@ -222,6 +222,41 @@ skill text, and nothing fails a PR for omitting it. That would be a gate, which 
 - Reports go to `~/Desktop/agentic-ui-evidence/...` like other evidence, never into the repo.
   (`.a11y-audit/` is git-ignored by the tool; confirm in a real checkout.)
 
+#### Phase 3 results (2026-12-23) — launcher built, the interactive part not run
+
+Built (uncommitted): `scripts/a11y-audit.mjs`, `scripts/a11y-audit.selftest.mjs`, `npm run a11y:audit`
+and `npm run a11y:audit-selftest`, plus a README section and one line in the evidence skill.
+
+- `check` reports Node 26, the CLI, the app and Nuxeo, with the fix for each miss. `new` launches the
+  interactive wizard. `rerun <ticket>` runs headless (`--ci`). `export <ticket>` copies the report out.
+- Decisions, each with a control that goes red when broken (two were broken on purpose): the CLI runs
+  under Node 26 found by explicit path, never the shell's `node`; Claude steps are off unless
+  `--with-claude`, and `--ai-fixes` is separate; `--mode generic --repo <root>` always; `new` passes no
+  `--feature` (the CLI would resume instead of create); ticket ids that could escape a folder are refused;
+  export copies only `report/`, never `auth.json` (the signed-in session) or the recording.
+- Starts nothing: no Docker, no dev server.
+
+Findings:
+
+- **Correction to Phase 0:** I reported that the Audit CLI's Claude steps cost about $0.40 in the demo. That
+  was wrong. The demo runs `mockClaude` with a scripted `demoScript`, so it spends nothing, and
+  `--no-claude` is forced for it anyway. Real audits do call Claude Code in the refine and troubleshoot
+  steps, so the default-off launcher stands, but the cost of a real audit is unmeasured.
+- **The replay cannot reuse our step files** in any supported way: audits are created by the wizard from a
+  hand recording, and `new` takes no flags for the URL or flow. The "generate the audit spec from the
+  step file" idea in this phase is dropped, not deferred. Our evidence steps and the Audit CLI stay
+  separate.
+- `.a11y-audit/` carries its own `.gitignore` containing `*` (seen in a real run), so audits and sessions
+  cannot be committed. The harness still depends on the tool writing it.
+
+Verified: 10 controls pass; `check` finds Node 26.15.1, the CLI, the app and Nuxeo on this machine;
+`rerun` on a missing audit starts the real CLI under Node 26, reports "No audit", creates nothing in the
+repo and exits non-zero; invalid ids and a missing report exit 2. Guardrails, the assertion audit and
+ESLint pass, and the agent mirror check passes.
+
+Not verified: `new` (needs a display and a person), a real `rerun` or `export` of a real audit through the
+launcher, and Windows (`nvm` and the CLI's location differ there; `A11Y_AUDIT_NODE` is the override).
+
 ### Phase 1b — code scan as a git pre-hook
 
 "Code scan" here means the **static template layer** (`npm run a11y`, `scripts/a11y-scan.mjs`): it is

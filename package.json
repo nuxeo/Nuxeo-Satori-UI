@@ -90,6 +90,8 @@
     "a11y:all": "node scripts/a11y-scan.mjs --all",
     "a11y:baseline": "node scripts/a11y-scan.mjs --update-baseline",
     "a11y:scan": "node a11y/run.mjs",
+    "a11y:audit": "node scripts/a11y-audit.mjs",
+    "a11y:audit-selftest": "node scripts/a11y-audit.selftest.mjs",
     "sonar:scan": "sonar-scanner",
     "sonar:scan:local": "npm run test -- --coverage && sonar-scanner",
     "review:pre-pr": "node scripts/pre-pr-review.mjs",

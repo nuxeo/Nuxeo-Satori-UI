@@ -145,6 +145,10 @@ Rules, each of which a control in `a11y-check.selftest.mjs` proves:
 
 Report the observation lines and the counts honestly, including the `_not covered:_` lines next to them.
 
+For a per-flow review of a feature (scored report, findings traced to the template line), the developer can
+run `npm run a11y:audit -- check`. It needs Node 26, a global install and a hand-driven recording, so it is
+a developer's step, not an agent's: say that it is available, do not run `new` yourself.
+
 ## 4. Run
 
 ```bash
