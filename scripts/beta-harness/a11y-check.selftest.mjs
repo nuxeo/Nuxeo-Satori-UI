@@ -28,6 +28,7 @@ import {
   PINNED_A11Y_SCOUT,
   countBySeverity,
   describeCounts,
+  describeObservation,
   loadScout,
   runA11yCheck,
 } from './a11y-check.mjs';
@@ -204,16 +205,30 @@ await control('findings are an observation: recorded on the step, never a check'
   assert.ok(step.notes.some((n) => /keyboard, focus and reflow checks not run/.test(n)));
 });
 
-await control('not installed is a note on the step, not a pass and not a failure', async () => {
-  const { h, recorder } = helpersWith({ load: async () => null, version: pinned, env: {} });
-  await h.step('browse');
-  const r = await h.a11yCheck('browse-list');
-  assert.equal(r.status, 'skipped');
-  const step = recorder.steps[0];
-  assert.equal(step.checks.length, 0);
-  assert.equal(step.a11y, undefined);
-  assert.ok(step.notes.some((n) => /did not run/.test(n)));
-});
+await control(
+  'not installed leaves a not-run entry in the manifest and a note, not a pass and not a failure',
+  async () => {
+    const { h, recorder } = helpersWith({ load: async () => null, version: pinned, env: {} });
+    await h.step('browse');
+    const r = await h.a11yCheck('browse-list');
+    assert.equal(r.status, 'skipped');
+    const step = recorder.steps[0];
+    assert.equal(step.checks.length, 0);
+    // "called but could not run" must be distinguishable from "never called" without reading notes
+    assert.equal(step.a11y.length, 1);
+    assert.equal(step.a11y[0].status, 'not-run');
+    assert.equal(step.a11y[0].name, 'browse-list');
+    assert.match(step.a11y[0].reason, /not installed/);
+    assert.ok(step.notes.some((n) => /did not run/.test(n)));
+    const never = helpersWith({ load: async () => null, version: pinned, env: {} });
+    await never.h.step('browse');
+    assert.equal(
+      never.recorder.steps[0].a11y,
+      undefined,
+      'a step that never called it has no entry',
+    );
+  },
+);
 
 await control('a scan that throws is a failed check on the step', async () => {
   const { h, recorder } = helpersWith({
@@ -228,6 +243,61 @@ await control('a scan that throws is a failed check on the step', async () => {
   assert.match(check.name, /accessibility scan "browse-list" ran/);
   assert.equal(check.detail, 'boom');
 });
+
+await control('a scan that throws also leaves an error entry carrying the cause', async () => {
+  const { h, recorder } = helpersWith({
+    load: async () => fakeScout({ throws: 'boom' }),
+    version: pinned,
+    env: {},
+  });
+  await h.step('browse');
+  await h.a11yCheck('browse-list');
+  assert.deepEqual(recorder.steps[0].a11y, [
+    { name: 'browse-list', status: 'error', error: 'boom' },
+  ]);
+});
+
+console.log('\nthe INDEX line says what was measured, not only what was found');
+
+await control('a scanned line states keyboard and AI status, both ways', () => {
+  const base = { name: 'n', status: 'scanned', total: 1, counts: { blocker: 1 }, file: 'f.json' };
+  const off = describeObservation({ ...base, keyboard: false, aiReview: false });
+  assert.match(off, /blocker 1/);
+  assert.match(off, /keyboard walk not run/);
+  assert.match(off, /AI review not run \(mock\)/);
+  const on = describeObservation({ ...base, keyboard: true, aiReview: true });
+  assert.match(on, /keyboard walk ran/);
+  assert.match(on, /AI review ran/);
+  assert.doesNotMatch(on, /not run/);
+});
+
+await control('a clean scan reads "no findings" and is still tagged with what ran', () => {
+  const line = describeObservation({
+    name: 'n',
+    status: 'scanned',
+    total: 0,
+    counts: {},
+    file: 'f.json',
+    keyboard: false,
+    aiReview: false,
+  });
+  assert.match(line, /no findings/);
+  assert.match(line, /keyboard walk not run/);
+});
+
+await control(
+  'a scan that did not run, and one that failed, each say so in their own words',
+  () => {
+    assert.equal(
+      describeObservation({ name: 'n', status: 'not-run', reason: 'not installed' }),
+      'n — scan did not run: not installed',
+    );
+    assert.equal(
+      describeObservation({ name: 'n', status: 'error', error: 'boom' }),
+      'n — scan failed: boom',
+    );
+  },
+);
 
 console.log('\na11y-check controls — the real engine');
 

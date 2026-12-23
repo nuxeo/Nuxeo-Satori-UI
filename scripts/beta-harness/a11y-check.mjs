@@ -113,6 +113,24 @@ export function describeCounts(counts) {
 }
 
 /**
+ * One line for `INDEX.md` / `STORY.md` about one observation on a step.
+ *
+ * Says what was measured as well as what was found, because "blocker 1" with no word about the
+ * keyboard walk or the AI review reads as a complete scan. A scan that did not run is a line too,
+ * so a report reader can tell "never called" from "called, could not run".
+ *
+ * @param {{ name: string, status?: string, total?: number, counts?: Record<string, number>,
+ *   file?: string, keyboard?: boolean, aiReview?: boolean, reason?: string, error?: string }} o
+ */
+export function describeObservation(o) {
+  if (o.status === 'not-run') return `${o.name} — scan did not run: ${o.reason}`;
+  if (o.status === 'error') return `${o.name} — scan failed: ${o.error}`;
+  const found = o.total === 0 ? 'no findings' : describeCounts(o.counts ?? {});
+  const measured = `keyboard walk ${o.keyboard ? 'ran' : 'not run'}, AI review ${o.aiReview ? 'ran' : 'not run (mock)'}`;
+  return `${o.name} — ${found} (${measured}) (\`${o.file}\`)`;
+}
+
+/**
  * Scan the page and write `<file>`. Pure of the harness: it takes a page, a directory and a name,
  * and returns a record, so it can be tested without a browser or a runner.
  *

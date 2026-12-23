@@ -39,7 +39,7 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 import { evidenceDirForTicket } from './evidence-path.mjs';
-import { describeCounts } from '../beta-harness/a11y-check.mjs';
+import { describeObservation } from '../beta-harness/a11y-check.mjs';
 import { createHelpers, PreconditionError } from '../beta-harness/helpers.mjs';
 
 let chromium;
@@ -943,10 +943,7 @@ function renderStory(m) {
     for (const n of s.notes ?? []) lines.push(`- _not covered:_ ${n}`);
     for (const e of s.consoleErrors ?? []) lines.push(`- _observed in the browser:_ \`${e}\``);
     // `h.a11yCheck` observations: reported, never counted as checks (docs/accessibility.md).
-    for (const o of s.a11y ?? []) {
-      const found = o.total === 0 ? 'no findings' : describeCounts(o.counts);
-      lines.push(`- _a11y observation:_ ${o.name} — ${found} (\`${o.file}\`)`);
-    }
+    for (const o of s.a11y ?? []) lines.push(`- _a11y observation:_ ${describeObservation(o)}`);
     if (
       s.checks.length ||
       (s.notes ?? []).length ||

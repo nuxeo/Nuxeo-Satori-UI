@@ -463,11 +463,15 @@ export function createHelpers(page, outDir, recorder, { identity = null, a11y = 
       const s = ensureStep();
       const slug = `${String(s.index).padStart(2, '0')}-${name}`;
       const result = await runA11yCheck({ page, outDir, slug, options, ...a11y });
+      // Every call leaves an entry on the step, so the manifest says a scan was asked for even when
+      // it could not run: "never called" and "called, could not run" must not look the same.
       if (result.status === 'skipped') {
+        (s.a11y ??= []).push({ name, status: 'not-run', reason: result.reason });
         this.note(`accessibility scan "${name}" did not run: ${result.reason}`);
         return result;
       }
       if (result.status === 'error') {
+        (s.a11y ??= []).push({ name, status: 'error', error: result.error });
         this.check(`accessibility scan "${name}" ran`, false, result.error);
         return result;
       }
