@@ -188,6 +188,30 @@ Open after Phase 1:
 - Feature definition of done in `AGENTS/05-test-standards.md`: new screens list their a11y observations
   in the PR evidence.
 
+#### Phase 2 results (2026-12-23) — done, guidance only
+
+Changed (all text or rendering; no new scan behaviour):
+
+- `.cursor/skills/capture-phase-evidence/SKILL.md`: optional install line (scout added to the single
+  `--no-save` command, which keeps the pinned axe), a new section 3 "Accessibility observation:
+  `h.a11yCheck`" with six rules, `a11yCheck` in the helper list, and a "Common problems" row. Mirrored to
+  `.claude/` and `.agent/` with `npm run mirror:agents`; `agent-mirror` check passes.
+- `.cursor/skills/build-feature/SKILL.md`: the 5b row points new surfaces at `h.a11yCheck`.
+- `AGENTS/05-test-standards.md`: "Accessibility evidence for a new screen", which puts the observation
+  lines and the `_not covered:_` lines in the PR description and forbids "no accessibility findings"
+  unless the scan ran.
+- `scripts/beta-harness/README.md`: the optional install and an "Accessibility observation" section.
+- `scripts/collect-evidence/story-runner.mjs`: the per-ticket runner already shared `createHelpers`, so
+  `h.a11yCheck` works there and `manifest.json` carries the step's observations; `STORY.md` now renders the
+  same `a11y observation` line. Only a syntax check was run on that edit, not a ticket run.
+
+Verified: `npm run mirror:agents` then `check` pass, `review:guardrails` passes, the assertion audit
+exits 0, and ESLint reports nothing in the lines this phase changed (the file has older
+`no-empty-function` errors).
+
+Not done: no real steps file uses `h.a11yCheck` yet, so nothing instructs an agent more strongly than the
+skill text, and nothing fails a PR for omitting it. That would be a gate, which Phase 2 deliberately is not.
+
 ### Phase 3 — optional deep review with the Audit CLI (shape B)
 
 - A script `npm run a11y:audit -- <ticket>` that: checks Node 26 is available via nvm, starts nothing

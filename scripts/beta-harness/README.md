@@ -44,6 +44,18 @@ The helper contract (`step`, `screenshot`, `login`, `goToDoc`, `baseUrl`) is a
 superset of the ticket runner's, so existing ticket steps files run unchanged
 under the phase runner.
 
+## Accessibility observation: `h.a11yCheck`
+
+`await h.a11yCheck('<name>', { keyboard?, ai?, level? })` scans the page a step is showing with
+a11y-scout and records the result beside the screenshot: `NN-<name>.a11y.json`, an `a11y observation`
+line in `INDEX.md`, and the findings on the step in `manifest.json`. It is an **observation**: it never
+fails a run and never counts in `totals.checks`, because `phase-6-a11y` owns the WCAG verdict
+(`docs/accessibility.md`). It uses the mock LLM unless `ai: true` / `A11Y_AI=1`, and skips the keyboard
+walk unless `keyboard: true` / `A11Y_KEYBOARD=1`. Without scout installed it leaves a `_not covered:_`
+note rather than passing silently. Design and controls: `a11y-check.mjs`, `npm run
+beta:a11y-check-selftest`; plan: `docs/a11y-toolkit-harness-plan.md`. The per-ticket runner
+(`scripts/collect-evidence/story-runner.mjs`) shares these helpers and renders the same line in `STORY.md`.
+
 ## Prerequisites
 
 Playwright and axe are deliberately **not** tracked dependencies, so they never
@@ -58,6 +70,11 @@ npx playwright install chromium
 `node_modules` against the lockfile plus `<x>`, which silently removes any _other_
 unsaved package. Installing axe on its own deleted Playwright and the next capture
 died with "Playwright is required to capture evidence but is not installed".
+
+**Optional, for `h.a11yCheck`:** add `@hylandsoftware/a11y-scout@0.5.0` to the same command. It bundles
+the same axe-core 4.14.1 as the pin below, so `phase-6-a11y` still accepts the install (the older
+`a11y/` layer's `a11y-scout@0.3.0` tarballs use 4.13.0 and still refuse it). See "Accessibility
+observation" below.
 
 **The axe engine is pinned**, in `axe-engine.mjs`, because `phase-6-a11y` publishes the WCAG
 verdict and an unpinned install changed that verdict without a commit: the 2026-10-22 capture
