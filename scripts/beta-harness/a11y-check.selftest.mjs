@@ -29,6 +29,7 @@ import {
   countBySeverity,
   describeCounts,
   describeObservation,
+  splitFindings,
   loadScout,
   runA11yCheck,
 } from './a11y-check.mjs';
@@ -269,6 +270,63 @@ await control('a scanned line states keyboard and AI status, both ways', () => {
   assert.match(on, /keyboard walk ran/);
   assert.match(on, /AI review ran/);
   assert.doesNotMatch(on, /not run/);
+});
+
+await control(
+  'needs-review findings are counted apart, so they cannot read as confirmed blockers',
+  () => {
+    // The numbers measured on /#/browse: 7 blockers that axe left incomplete, 2 confirmed `region`s.
+    const findings = [
+      ...Array.from({ length: 7 }, () => ({ severity: 'blocker', requiresHumanReview: true })),
+      { severity: 'severe' },
+      { severity: 'severe', requiresHumanReview: false },
+    ];
+    const split = splitFindings(findings);
+    assert.deepEqual(split.counts, { severe: 2 });
+    assert.equal(split.needsReview, 7);
+    assert.deepEqual(split.needsReviewCounts, { blocker: 7 });
+    const line = describeObservation({
+      name: 'browse',
+      status: 'scanned',
+      total: 9,
+      ...split,
+      file: 'f.json',
+      keyboard: false,
+      aiReview: false,
+    });
+    assert.match(line, /severe 2 confirmed/);
+    assert.match(line, /7 need review \(blocker 7\)/);
+    assert.doesNotMatch(line, /blocker 7 confirmed|^browse — blocker/);
+  },
+);
+
+await control('only needs-review findings read as no confirmed findings, not as clean', () => {
+  const line = describeObservation({
+    name: 'n',
+    status: 'scanned',
+    total: 2,
+    counts: {},
+    needsReview: 2,
+    needsReviewCounts: { blocker: 2 },
+    file: 'f.json',
+    keyboard: true,
+    aiReview: false,
+  });
+  assert.match(line, /no confirmed findings, 2 need review \(blocker 2\)/);
+  assert.doesNotMatch(line, /no findings/);
+});
+
+await control('the scan result and the JSON file both carry the split', async () => {
+  const scout = fakeScout({
+    findings: [{ severity: 'blocker', requiresHumanReview: true }, { severity: 'severe' }],
+  });
+  const r = await runA11yCheck(args({ load: async () => scout, slug: '04-split' }));
+  assert.equal(r.total, 2);
+  assert.deepEqual(r.counts, { severe: 1 });
+  assert.equal(r.needsReview, 1);
+  const file = JSON.parse(readFileSync(join(workspace, r.file), 'utf8'));
+  assert.equal(file.needsReview, 1);
+  assert.deepEqual(file.needsReviewCounts, { blocker: 1 });
 });
 
 await control('a clean scan reads "no findings" and is still tagged with what ran', () => {

@@ -101,10 +101,18 @@ Run in a scratch folder outside the repo, Node 26.15.1, `@hylandsoftware/a11y-sc
    identity, not trust a 200. Reuse `a11y/session.mjs` rather than copying it again.
 
    Not verified: the adoption and identity checks of `a11y/session.mjs` were not run, only the visible
-   text and the stored session were checked. And `/#/browse` reports `color-contrast` blockers on
-   `#mat-input-*` and `#mat-select-value-0`, while `docs/accessibility.md` records phase-6 as passing.
-   Different engine (scout 0.5.0 bundles its own axe) and different rule tags may explain it, but that is
-   untested. Per the one-owner rule it is a cross-check to triage against phase-6, not a number to quote.
+   text and the stored session were checked. These scans ran against the dev server already on :4200,
+   which the NXSAT-912 session later identified as `ng serve` of another worktree (`goofy-moore-e4859c`),
+   not of this branch and not of main, so they say nothing about either.
+
+   **Correction (same day).** This section first read `/#/browse` as `color-contrast` blockers that
+   disagreed with phase-6, and called `/#/dashboard`'s `aria-valid-attr-value` a blocker. Both were
+   misreadings. scout emits axe's `incomplete` results (axe could not decide) with the severity a
+   violation would get and `requiresHumanReview: true`. Split by that flag, on the same server:
+   `/#/dashboard` is 2 confirmed (`region`, severe) and 1 needs review (`aria-valid-attr-value`); `/#/browse`
+   is 2 confirmed (`region`, severe) and 7 need review (`color-contrast`, `aria-valid-attr-value`). That
+   explains the disagreement with phase-6, which counts violations only. It is a reading of the scout source
+   and of two scans, not a re-measurement of phase-6. `h.a11yCheck` now counts the two apart.
 
 Findings that change the plan:
 

@@ -105,6 +105,29 @@ export function countBySeverity(findings) {
   return counts;
 }
 
+/**
+ * Split findings into **confirmed** and **needs review**.
+ *
+ * scout emits axe's `incomplete` results (axe could not decide: a partly obscured background, an
+ * empty value, a fading dialog) as findings with the same severity a real violation would get and
+ * `requiresHumanReview: true`. Counted together, "blocker 7" can be seven things axe did not claim
+ * were wrong. Measured 2026-12-23 on `/#/dashboard` and `/#/browse`: every blocker was a
+ * needs-review item, and the only confirmed findings were two `region` best-practice ones.
+ * `phase-6-a11y` counts violations only, which is why the two disagreed.
+ *
+ * @param {{ severity?: string, requiresHumanReview?: boolean }[]} findings
+ * @returns {{ counts: Record<string, number>, needsReview: number, needsReviewCounts: Record<string, number> }}
+ */
+export function splitFindings(findings) {
+  const review = findings.filter((f) => f.requiresHumanReview === true);
+  const confirmed = findings.filter((f) => f.requiresHumanReview !== true);
+  return {
+    counts: countBySeverity(confirmed),
+    needsReview: review.length,
+    needsReviewCounts: countBySeverity(review),
+  };
+}
+
 /** `blocker 2, severe 1` — nothing when there are no findings. */
 export function describeCounts(counts) {
   const known = SEVERITIES.filter((s) => counts[s]);
@@ -125,7 +148,16 @@ export function describeCounts(counts) {
 export function describeObservation(o) {
   if (o.status === 'not-run') return `${o.name} — scan did not run: ${o.reason}`;
   if (o.status === 'error') return `${o.name} — scan failed: ${o.error}`;
-  const found = o.total === 0 ? 'no findings' : describeCounts(o.counts ?? {});
+  const confirmed = Object.values(o.counts ?? {}).reduce((n, c) => n + c, 0);
+  const review = o.needsReview
+    ? `${o.needsReview} need review (${describeCounts(o.needsReviewCounts ?? {})})`
+    : '';
+  const found =
+    confirmed === 0
+      ? o.needsReview
+        ? `no confirmed findings, ${review}`
+        : 'no findings'
+      : `${describeCounts(o.counts ?? {})} confirmed${review ? `, ${review}` : ''}`;
   const measured = `keyboard walk ${o.keyboard ? 'ran' : 'not run'}, AI review ${o.aiReview ? 'ran' : 'not run (mock)'}`;
   return `${o.name} — ${found} (${measured}) (\`${o.file}\`)`;
 }
@@ -146,6 +178,7 @@ export function describeObservation(o) {
  *   | { status: 'skipped', reason: string }
  *   | { status: 'error', error: string }
  *   | { status: 'scanned', file: string, url: string, total: number, counts: Record<string, number>,
+ *       needsReview: number, needsReviewCounts: Record<string, number>,
  *       keyboard: boolean, aiReview: boolean, scout: string, node: string }
  * >}
  */
@@ -193,7 +226,7 @@ export async function runA11yCheck({
       aiFix: false,
     });
 
-    const counts = countBySeverity(result.findings);
+    const { counts, needsReview, needsReviewCounts } = splitFindings(result.findings);
     const file = `${slug}.a11y.json`;
     await writeFile(
       resolve(outDir, file),
@@ -206,6 +239,8 @@ export async function runA11yCheck({
           node: process.version,
           scout: installed,
           counts,
+          needsReview,
+          needsReviewCounts,
           findings: result.findings,
           passes: result.passes.length,
           inapplicable: result.inapplicable.length,
@@ -221,6 +256,8 @@ export async function runA11yCheck({
       url: page.url(),
       total: result.findings.length,
       counts,
+      needsReview,
+      needsReviewCounts,
       keyboard,
       aiReview,
       scout: installed,

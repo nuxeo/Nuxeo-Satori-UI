@@ -14,7 +14,7 @@
  */
 
 import { resolve } from 'node:path';
-import { runA11yCheck, describeCounts } from './a11y-check.mjs';
+import { runA11yCheck, describeObservation } from './a11y-check.mjs';
 import { PINNED_AXE, PINNED_AXE_INSTALL } from './axe-engine.mjs';
 import { requireNuxeoCredentials } from './nuxeo-credentials.mjs';
 import { sameUser, strayRequests } from './identity-guard.mjs';
@@ -476,8 +476,7 @@ export function createHelpers(page, outDir, recorder, { identity = null, a11y = 
         return result;
       }
       (s.a11y ??= []).push({ name, ...result });
-      const summary = result.total === 0 ? 'no findings' : describeCounts(result.counts);
-      console.log(`  [a11y] ${name}: ${summary} (${result.file})`);
+      console.log(`  [a11y] ${describeObservation({ name, ...result })}`);
       if (!result.aiReview) {
         this.note(`accessibility scan "${name}": AI content review not run (mock provider), so empty means not measured`);
       }

@@ -131,6 +131,10 @@ Rules, each of which a control in `a11y-check.selftest.mjs` proves:
 1. **An observation, not a verdict.** Findings never fail the run and never count in `totals.checks`.
    `phase-6-a11y` owns the WCAG verdict (`docs/accessibility.md`: one owning layer per concern). Do not
    quote a finding count as conformance. A finding that disagrees with phase-6 is triaged against it.
+   The line reports **confirmed** findings apart from **need review** ones: scout turns axe's
+   `incomplete` results (axe could not decide, such as a partly obscured background or a dialog still
+   fading in) into findings with a violation's severity. Do not call a need-review item a blocker, and do
+   not add the two together; say "N confirmed, M need review".
 2. **Mock AI.** The helper sets the mock provider itself, because a11y-scout otherwise picks Bedrock
    whenever `AWS_PROFILE` is set and sends page content to a paid model. Pass `{ ai: true }` only when
    asked. The step records "AI content review not run": an empty content-quality list is not measured.
