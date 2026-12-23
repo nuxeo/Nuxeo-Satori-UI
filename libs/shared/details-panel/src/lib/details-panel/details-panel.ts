@@ -35,12 +35,14 @@ import {
   Observable,
   Subscription,
   catchError,
+  defer,
   finalize,
   map,
   of,
   switchMap,
   take,
   tap,
+  throwError,
 } from 'rxjs';
 
 import {
@@ -251,9 +253,10 @@ export class DetailsPanelComponent {
   private readonly loaded = signal<NuxeoDocument | null>(null);
   /**
    * Goes up each time a write that reads the whole item after it starts or ends, and each time a
-   * read of the whole item starts. A quiet retry shows its answer only if nothing newer started meanwhile: it runs outside
-   * the write queue, and one that ended after a newer Save put the older copy back, in the panel
-   * and in the host.
+   * read of the whole item starts. A read outside the write queue (the first read of an item, a
+   * newer copy the host passed, a quiet retry) shows its answer only if nothing newer started
+   * meanwhile: one that ended after a newer write put the older copy back, a removed attachment
+   * among it, in the panel and in the host.
    */
   private documentClaims = 0;
   protected readonly loadFailed = signal(false);
@@ -653,13 +656,17 @@ export class DetailsPanelComponent {
   /**
    * One collection change, queued behind the document's other writes. One at a time
    * ({@link collectionsBusy}), and each start and end moves the generation on, so a collections read
-   * that started before it cannot put the old list back. `done` updates the list on screen.
+   * that started before it cannot put the old list back. `done` updates the list on screen; a
+   * failure is a toast, whether or not the panel is still open by then.
    */
   private runCollectionWrite(uid: string, write: Observable<unknown>, done: () => void): void {
     this.collectionsBusy.set(true);
     this.collectionsGeneration += 1;
+    const failed = () =>
+      this.toast.error(this.translate.instant('details-panel.collections.change-failed'));
     this.writes
-      .run(uid, write, this.destroyRef)
+      // A change that fails after the panel has closed (an Undo pressed on the toast) still says so.
+      .run(uid, write, this.destroyRef, { error: failed })
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -669,8 +676,7 @@ export class DetailsPanelComponent {
           this.collectionsGeneration += 1;
           done();
         },
-        error: () =>
-          this.toast.error(this.translate.instant('details-panel.collections.change-failed')),
+        error: failed,
       });
   }
 
@@ -929,23 +935,39 @@ export class DetailsPanelComponent {
    * Saved by the browser under the file's own name, read through the authenticated API (never a
    * Nuxeo URL in the page) and the object URL revoked {@link DOWNLOAD_URL_TTL_MS} after the click.
    *
-   * Fetches the file by its position in `files:files`, so not while an attachment write is in
-   * flight: a removal stored and not yet read again has moved the files after it, and B's position
-   * then names C, saved under B's name.
+   * The file is fetched by its position in `files:files`, and the list on screen may not have it
+   * right: a removal moves the files after it, and B's position then names C, saved under B's name.
+   * That list can be behind for longer than this panel's own writes: a write queued by a panel that
+   * has since closed (or by the other panel on the same document) is not in this panel's count, and
+   * a write whose read failed leaves the old list on screen. So the download takes its turn in the
+   * application's queue for the document, behind every write to it, and reads the position afresh
+   * when its turn comes, finding the file by its id (digest and name), not by where it was drawn.
    */
   protected downloadAttachment(item: NxsAttachment): void {
     const uid = this.uid();
-    const attachment = this.attachments().find((entry) => entry.id === item.id);
-    if (!uid || !attachment || this.attachmentsBusy()) return;
-    this.detail
-      .fetchBlobByXpath(uid, `files:files/${attachment.index}/file`, { clientReason: 'download' })
+    const shown = this.attachments().find((entry) => entry.id === item.id);
+    if (!uid || !shown || this.attachmentsBusy()) return;
+    // Deferred: the read is made when the turn comes, not when Download is pressed.
+    const fetch = defer(() => this.detail.getFullDocument(uid)).pipe(
+      take(1),
+      switchMap((doc) => {
+        const current = attachmentsOf(doc).find((entry) => entry.id === shown.id);
+        return current
+          ? this.detail.fetchBlobByXpath(uid, `files:files/${current.index}/file`, {
+              clientReason: 'download',
+            })
+          : throwError(() => new Error(`${shown.name} is no longer attached`));
+      }),
+    );
+    this.writes
+      .run(uid, fetch, this.destroyRef)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = attachment.name;
+          link.download = shown.name;
           link.click();
           // Not in the same task as the click: Safari and Firefox may start the save after it.
           setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_TTL_MS);
@@ -953,7 +975,7 @@ export class DetailsPanelComponent {
         error: () =>
           this.toast.error(
             this.translate.instant('details-panel.attachments.download-failed', {
-              name: attachment.name,
+              name: shown.name,
             }),
           ),
       });
@@ -1210,20 +1232,41 @@ export class DetailsPanelComponent {
     this.read(this.uid());
   }
 
+  /**
+   * What the panel said about the item it showed (an attachment refused, "Changes saved", a Save
+   * that failed, the files just added) does not follow it to the next item.
+   */
+  private clearItemFeedback(): void {
+    this.attachError.set('');
+    this.saveError.set('');
+    this.hideSavedNotice();
+    if (this.freshTimer) clearTimeout(this.freshTimer);
+    this.freshTimer = null;
+    this.freshAttachments.set([]);
+  }
+
   private read(uid: string | null): void {
     this.reading?.unsubscribe();
     this.reading = null;
     if (this.editing()) this.endEdit();
     this.loadFailed.set(false);
-    if (this.loaded()?.uid !== uid) this.loaded.set(null);
+    if (this.loaded()?.uid !== uid) {
+      this.loaded.set(null);
+      this.clearItemFeedback();
+    }
     if (!uid) return;
-    this.documentClaims++;
+    const claim = ++this.documentClaims;
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (doc) => this.loaded.set(doc),
-        error: () => this.loadFailed.set(true),
+        // A write or read that started after this one has the item now (see documentClaims).
+        next: (doc) => {
+          if (claim === this.documentClaims) this.loaded.set(doc);
+        },
+        error: () => {
+          if (claim === this.documentClaims) this.loadFailed.set(true);
+        },
       });
   }
 
@@ -1239,13 +1282,15 @@ export class DetailsPanelComponent {
     const read = Date.parse(loaded.lastModified ?? '');
     if (Number.isNaN(given) || (!Number.isNaN(read) && given <= read)) return;
     this.reading?.unsubscribe();
-    this.documentClaims++;
+    const claim = ++this.documentClaims;
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
+        // Not once a write or read that started after it has claimed the item: an attachment
+        // removal and its read can end first, and this older copy would put the file back.
         next: (doc) => {
-          if (this.uid() === uid) this.loaded.set(doc);
+          if (this.uid() === uid && claim === this.documentClaims) this.loaded.set(doc);
         },
         // The copy on screen stays: it was right a moment ago, and the next change reads again.
         error: () => undefined,

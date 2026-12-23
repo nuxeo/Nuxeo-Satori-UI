@@ -292,9 +292,14 @@ export class NxsCommentsComponent {
     return (!!user && comment.author === user) || this.admin.isAdministrator();
   }
 
-  /** The author's name, or their username until it is read or when they have none. */
+  /**
+   * The author's name, or their username until it is read or when they have none. Only a name this
+   * component stored counts: a username such as `constructor` or `toString` would otherwise read the
+   * object's inherited member, and the initials would split a function.
+   */
   protected authorName(author: string): string {
-    return this.names()[author] || author;
+    const names = this.names();
+    return (Object.hasOwn(names, author) && names[author]) || author;
   }
 
   /** The first and last name's initials ("JD"); one letter for a single name or a username. */

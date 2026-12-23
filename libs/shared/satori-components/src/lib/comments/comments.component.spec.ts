@@ -450,6 +450,18 @@ describe('NxsCommentsComponent', () => {
       expect(texts('.nxs-comments__author')).toEqual(['gone']);
       expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['G']);
     });
+
+    it('shows a username that names an object member as itself (review 5034009473)', async () => {
+      await mount(
+        list(
+          entry('c1', 'constructor', 'One'),
+          entry('c2', 'toString', 'Two'),
+          entry('c3', 'gone', 'Three'),
+        ),
+      );
+      expect(texts('.nxs-comments__author')).toEqual(['constructor', 'toString', 'gone']);
+      expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['C', 'T', 'G']);
+    });
   });
 
   describe('writing', () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Component, forwardRef, input, signal } from '@angular/core';
+import { Component, DestroyRef, forwardRef, input, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgControl } from '@angular/forms';
@@ -36,6 +36,7 @@ import {
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 
 import { DetailsSectionState } from '../section-state.service';
+import { DetailsPanelWrites } from '../details-writes.service';
 import { DetailsPanelComponent } from './details-panel';
 
 /** The type's metadata layout reads layouts and extensions; here it only records what it was given. */
@@ -746,6 +747,19 @@ describe('DetailsPanelComponent', () => {
         expect(chips()).toEqual(['Spring campaign']);
       });
 
+      it('says so when an Undo pressed after the panel closed fails (review 5034009528)', async () => {
+        await open(inCollection());
+        (
+          body('collections').querySelector('.lib-details-panel__collection-remove') as HTMLElement
+        ).click();
+        await render();
+        const undo = toast.show.mock.calls[0][1].action.run as () => void;
+        fixture.destroy();
+        addToCollection.mockReturnValueOnce(throwError(() => new Error('403')));
+        undo();
+        expect(toast.error).toHaveBeenCalledWith('The change could not be made. Try again.');
+      });
+
       it('keeps the chip and says so when the removal fails', async () => {
         removeMembers.mockReturnValueOnce(throwError(() => new Error('403')));
         await open(inCollection());
@@ -1367,6 +1381,7 @@ describe('DetailsPanelComponent', () => {
       await render();
       const first = (list().componentInstance as NxsAttachmentListComponent).items()[0];
       list().triggerEventHandler('download', first);
+      reads.next(withFiles([entry('b.pdf', 'd2'), entry('c.pdf', 'd3')]));
       expect(fetchBlobByXpath).toHaveBeenCalledWith(
         'file-1',
         'files:files/0/file',
@@ -1378,7 +1393,85 @@ describe('DetailsPanelComponent', () => {
       fetchBlobByXpath.mockReturnValueOnce(throwError(() => new Error('404')));
       await open(withFiles([entry('a.pdf', 'd1')]));
       (el().querySelector('.nxs-attachment-list__download') as HTMLButtonElement).click();
+      reads.next(withFiles([entry('a.pdf', 'd1')]));
       expect(toast.error).toHaveBeenCalledWith('“a.pdf” could not be downloaded. Try again.');
+    });
+
+    it('downloads by where the file is now when the read after a removal failed (review 5034009308)', async () => {
+      await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2'), entry('c.pdf', 'd3')]));
+      // A's removal is stored, but the read after it fails: the old list stays on screen.
+      getFullDocument.mockReturnValueOnce(throwError(() => new Error('timeout')));
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      const b = (list().componentInstance as NxsAttachmentListComponent).items()[1];
+      expect(b.name).toBe('b.pdf');
+      list().triggerEventHandler('download', b);
+      reads.next(withFiles([entry('b.pdf', 'd2'), entry('c.pdf', 'd3')]));
+      // Load-bearing: B is first now; position 1 is C, which would be saved under B's name.
+      expect(fetchBlobByXpath).toHaveBeenCalledTimes(1);
+      expect(fetchBlobByXpath).toHaveBeenCalledWith('file-1', 'files:files/0/file', {
+        clientReason: 'download',
+      });
+    });
+
+    it('downloads nothing, and says so, when the file has gone meanwhile', async () => {
+      await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+      (el().querySelectorAll('.nxs-attachment-list__download')[1] as HTMLButtonElement).click();
+      reads.next(withFiles([entry('a.pdf', 'd1')]));
+      expect(fetchBlobByXpath).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('“b.pdf” could not be downloaded. Try again.');
+    });
+
+    it('waits for a write this panel did not start, then reads the position (review 5034009232)', async () => {
+      await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+      // A write to the same document from a panel that has since closed, still under way.
+      const elsewhere = new Subject<void>();
+      TestBed.inject(DetailsPanelWrites).run('file-1', elsewhere, TestBed.inject(DestroyRef));
+      const calls = getFullDocument.mock.calls.length;
+      (el().querySelectorAll('.nxs-attachment-list__download')[1] as HTMLButtonElement).click();
+      // Load-bearing: nothing is read or fetched while that write may still move the files.
+      expect(getFullDocument.mock.calls.length).toBe(calls);
+      expect(fetchBlobByXpath).not.toHaveBeenCalled();
+      elsewhere.complete();
+      expect(getFullDocument.mock.calls.length).toBe(calls + 1);
+      reads.next(withFiles([entry('b.pdf', 'd2')]));
+      expect(fetchBlobByXpath).toHaveBeenCalledWith('file-1', 'files:files/0/file', {
+        clientReason: 'download',
+      });
+    });
+
+    it('a read of a newer copy that ends after a removal does not bring the file back (review 5034009372)', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')], { lastModified: '2026-12-01T10:00:00.000Z' }));
+      // The host passes a newer copy; its read is slow.
+      const slow = new Subject<NuxeoDocument>();
+      getFullDocument.mockReturnValueOnce(slow);
+      fixture.componentRef.setInput(
+        'document',
+        withFiles([entry('a.pdf', 'd1')], { lastModified: '2026-12-02T10:00:00.000Z' }),
+      );
+      await render();
+      // Meanwhile a.pdf is removed, and the read after the removal comes back first.
+      (el().querySelector('.nxs-attachment-list__remove') as HTMLButtonElement).click();
+      await render();
+      reads.next(withFiles([], { lastModified: '2026-12-02T10:05:00.000Z' }));
+      await render();
+      expect(names()).toEqual([]);
+      // The slow read's copy is from before the removal.
+      slow.next(withFiles([entry('a.pdf', 'd1')], { lastModified: '2026-12-02T10:00:00.000Z' }));
+      slow.complete();
+      await render();
+      expect(names()).toEqual([]);
+    });
+
+    it('does not carry an attachment error over to the next item (review 5034009592)', async () => {
+      data.attach.mockReturnValueOnce(throwError(() => new Error('413')));
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      await add([new File(['x'], 'big.bin')]);
+      const error = () =>
+        el().querySelector('.nxs-attachment-list__error')?.textContent?.trim() ?? '';
+      expect(error()).not.toBe('');
+      await open(withFiles([], { uid: 'file-2', title: 'Other.pdf' }));
+      expect(error()).toBe('');
     });
 
     it('asks before removing, and does nothing when the answer is no', async () => {
@@ -1449,6 +1542,7 @@ describe('DetailsPanelComponent', () => {
       await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
       vi.useFakeTimers();
       (el().querySelectorAll('.nxs-attachment-list__download')[1] as HTMLButtonElement).click();
+      reads.next(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
       expect(fetchBlobByXpath).toHaveBeenCalledWith('file-1', 'files:files/1/file', {
         clientReason: 'download',
       });
@@ -1613,6 +1707,17 @@ describe('DetailsPanelComponent', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('does not say "Changes saved" about the next item (review 5034009592)', async () => {
+      await edit();
+      await type('description', 'Q4 numbers, final');
+      await save();
+      reads.next(doc({ 'dc:description': 'Q4 numbers, final' }));
+      await render();
+      expect(saved()).toBe('Changes saved');
+      await open(file({ uid: 'file-2', title: 'Other.pdf' }));
+      expect(saved()).toBe('');
     });
 
     it('a Title left empty is not saved, and says why', async () => {
