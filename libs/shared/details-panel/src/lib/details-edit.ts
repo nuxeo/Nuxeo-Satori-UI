@@ -158,6 +158,30 @@ export function draftChanges(
   return { properties, tagsAdded: [...added.values()], tagsRemoved };
 }
 
+/**
+ * The document as a Save left it, from what it wrote: for when the read after the Save fails. The
+ * properties PUT went through, and so did every tag write not in `failedTags`. A retry diffs the
+ * draft against this, so it sends only what failed, not again what is stored: a property resent
+ * would overwrite a change someone made to it meanwhile.
+ */
+export function writtenOnto(
+  doc: NuxeoDocument,
+  properties: Readonly<Record<string, unknown>>,
+  changes: DetailsChanges,
+  failedTags: readonly string[],
+): NuxeoDocument {
+  const failed = new Set(failedTags.map(key));
+  const removed = new Set(changes.tagsRemoved.filter((tag) => !failed.has(key(tag))).map(key));
+  const tags = [
+    ...draftOf(doc).tags.filter((tag) => !removed.has(key(tag))),
+    ...changes.tagsAdded.filter((tag) => !failed.has(key(tag))),
+  ];
+  return {
+    ...doc,
+    properties: { ...doc.properties, ...properties, 'nxtag:tags': tags },
+  };
+}
+
 /** Whether a Save would change anything. */
 export function hasChanges(
   changes: DetailsChanges,

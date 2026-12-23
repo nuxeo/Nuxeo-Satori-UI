@@ -1829,6 +1829,28 @@ describe('DetailsPanelComponent', () => {
       expect(data.save).toHaveBeenCalledWith('file-1', {}, ['urgent'], []);
     });
 
+    it('retries only the failed tags when the read after the Save fails too (review 5039320728)', async () => {
+      data.save.mockReturnValueOnce(of<DetailsSaveResult>({ failedTags: ['urgent'] }));
+      await edit();
+      fixture.debugElement
+        .query(By.css('nxs-tag-input'))
+        .injector.get(NgControl)
+        .control?.setValue(['urgent']);
+      await type('rights', 'CC BY');
+      getFullDocument.mockReturnValueOnce(throwError(() => new Error('timeout')));
+      await save();
+      await render();
+      expect(editing).toEqual([true]);
+      expect(el().querySelector('.lib-details-panel__save-error')?.textContent).toBe(
+        'Your other changes were saved, but these tags could not be changed: urgent. Try again.',
+      );
+      expect(field('rights').value).toBe('CC BY');
+      data.save.mockClear();
+      await save();
+      // Load-bearing: not the rights again, and not the removal of "finance", which went in.
+      expect(data.save).toHaveBeenCalledWith('file-1', {}, ['urgent'], []);
+    });
+
     it('without Write, tags stay as chips: WriteProperties alone cannot tag', async () => {
       await edit(
         doc(

@@ -87,6 +87,7 @@ import {
   PANEL_EDITED_FIELDS,
   draftChanges,
   draftOf,
+  writtenOnto,
   hasChanges,
 } from '../details-edit';
 import { type DetailsSectionId, detailsSections } from '../details-sections';
@@ -1179,7 +1180,17 @@ export class DetailsPanelComponent {
           // nothing here is this save's to change.
           if (!this.stillEditing(uid, form)) return;
           if (result.failedTags.length) {
-            this.keepTagDraft(form, saved);
+            this.keepTagDraft(
+              form,
+              // No read: what the Save wrote is known, so the retry sends only the failed tags.
+              saved ??
+                writtenOnto(
+                  doc,
+                  { ...layoutChanges, ...changes.properties },
+                  changes,
+                  result.failedTags,
+                ),
+            );
             this.saveError.set(
               this.translate.instant('details-panel.editing.tags-failed', {
                 tags: result.failedTags.join(', '),
@@ -1370,18 +1381,14 @@ export class DetailsPanelComponent {
   }
 
   /**
-   * The properties went in and some tags did not: the draft becomes the document as saved, with
-   * the user's tag list kept, so a second Save sends only the tags that failed.
+   * The properties went in and some tags did not: the draft becomes the document as saved (as read
+   * after the Save, or as written when that read failed), with the user's tag list kept, so a
+   * second Save sends only the tags that failed.
    */
-  private keepTagDraft(form: DetailsForm, saved: NuxeoDocument | null): void {
+  private keepTagDraft(form: DetailsForm, saved: NuxeoDocument): void {
     const tags = form.controls.tags.value;
-    if (saved) {
-      const next = this.buildForm({ ...draftOf(saved), tags });
-      this.editBase.set(saved);
-      this.form.set(next);
-    } else {
-      form.enable();
-    }
+    this.editBase.set(saved);
+    this.form.set(this.buildForm({ ...draftOf(saved), tags }));
   }
 
   /** Nuxeo's messages on the fields they name; what is left, or why, for the line above the sections. */

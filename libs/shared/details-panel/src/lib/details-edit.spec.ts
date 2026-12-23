@@ -7,6 +7,7 @@ import {
   hasChanges,
   isoDateTime,
   localDateTime,
+  writtenOnto,
 } from './details-edit';
 
 const ALL: DetailsEditScope = { dublinCore: true, tags: true, categories: true, image: true };
@@ -171,5 +172,29 @@ describe('local and ISO date-times', () => {
     expect(localDateTime('')).toBe('');
     expect(localDateTime('not a date')).toBe('');
     expect(isoDateTime('')).toBeNull();
+  });
+});
+
+describe('writtenOnto (review 5039320728)', () => {
+  it('applies the properties and the tag writes that went in, and leaves the failed ones', () => {
+    const doc = picture({ 'nxtag:tags': ['site', 'draft', 'old'] });
+    const after = writtenOnto(
+      doc,
+      { 'dc:rights': 'CC BY' },
+      {
+        properties: { 'dc:rights': 'CC BY' },
+        tagsAdded: ['North', 'urgent'],
+        tagsRemoved: ['draft', 'old'],
+      },
+      ['urgent', 'old'],
+    );
+    expect(draftOf(after)).toMatchObject({ rights: 'CC BY', tags: ['site', 'old', 'North'] });
+    // Load-bearing: a retry from the same draft sends only what failed.
+    const draft = { ...draftOf(doc), rights: 'CC BY', tags: ['site', 'North', 'urgent'] };
+    expect(draftChanges(after, draft, ALL)).toEqual({
+      properties: {},
+      tagsAdded: ['urgent'],
+      tagsRemoved: ['old'],
+    });
   });
 });
