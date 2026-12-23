@@ -85,6 +85,10 @@ class HostComponent {
 };
 
 const TODAY = new Date().toISOString();
+/** TODAY as every page writes a date. */
+const TODAY_TEXT = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(
+  new Date(TODAY),
+);
 
 function member(
   uid: string,
@@ -348,7 +352,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
 
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
-        '2 items · Updated Today · Shared with members',
+        `2 items · Updated ${TODAY_TEXT} · Shared with members`,
       );
     });
 
@@ -356,7 +360,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render(collectionDoc(['m-1', 'm-2'], { contextParameters: { acls: [] } }));
 
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
-        '2 items · Updated Today · Only you',
+        `2 items · Updated ${TODAY_TEXT} · Only you`,
       );
     });
 
@@ -396,7 +400,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(rows()[1].querySelector('.location')?.textContent?.trim()).toBe(
         'Workspaces / Marketing / Campaigns',
       );
-      expect(rows()[0].querySelector('td.mat-column-modified')?.textContent?.trim()).toBe('Today');
+      expect(rows()[0].querySelector('td.mat-column-modified')?.textContent?.trim()).toBe(
+        TODAY_TEXT,
+      );
       expect(rows()[0].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('8.1 MB');
       expect(rows()[1].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('1.8 MB');
     });
@@ -469,7 +475,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(empty.querySelector('button')).toBeNull();
       expect(one('nxs-document-list')).toBeNull();
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
-        '0 items · Updated Today · Shared with members',
+        `0 items · Updated ${TODAY_TEXT} · Shared with members`,
       );
     });
 

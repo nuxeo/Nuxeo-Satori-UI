@@ -115,6 +115,34 @@ export class AppShellComponent implements OnDestroy {
   @ViewChild('globalSearchContainer')
   private globalSearchContainer?: ElementRef<HTMLElement>;
 
+  /**
+   * How tall the page's actions are, in px. On a narrow header they sit on rows of their own, take
+   * as many rows as they need to fit, and are out of the header's flow, so the header's own height
+   * has to follow them or the last rows fall below it, under the page. Null until they are drawn.
+   */
+  protected readonly pageActionsHeight = signal<number | null>(null);
+  private pageActionsObserver?: ResizeObserver;
+
+  @ViewChild('pageActions')
+  private set pageActionsElement(ref: ElementRef<HTMLElement> | undefined) {
+    this.pageActionsObserver?.disconnect();
+    this.pageActionsObserver = undefined;
+    if (!ref || typeof ResizeObserver === 'undefined') {
+      this.pageActionsHeight.set(null);
+      return;
+    }
+    // The new size comes with the entry, so no layout is forced to read it. The border box is the
+    // whole height the header has to make room for; `contentRect` stands in where a browser has no
+    // `borderBoxSize`.
+    this.pageActionsObserver = new ResizeObserver((entries) => {
+      const entry = entries.at(-1);
+      if (!entry) return;
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+      this.pageActionsHeight.set(Math.ceil(height));
+    });
+    this.pageActionsObserver.observe(ref.nativeElement);
+  }
+
   private readonly settingsDrawerItem: AppNavItem = {
     id: 'app.navbar.settings',
     labelKey: 'nav.item.settings',
@@ -441,6 +469,7 @@ export class AppShellComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.pageActionsObserver?.disconnect();
     this.sessionTimeout.stop();
     window.removeEventListener('storage', this.storageListener);
     window.removeEventListener('clipboard-changed', this.clipboardChangedListener);

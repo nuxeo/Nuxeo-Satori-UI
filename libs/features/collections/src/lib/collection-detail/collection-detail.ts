@@ -548,6 +548,7 @@ export class CollectionDetailComponent {
       .subscribe({
         next: (doc) => {
           if (!isCurrent()) return;
+          if (this.rejectTrashed(doc)) return;
           this.collection.set(doc);
           this.loadState.set('loaded');
           this.syncActionStates(doc);
@@ -560,6 +561,7 @@ export class CollectionDetailComponent {
             .subscribe({
               next: (doc) => {
                 if (!isCurrent()) return;
+                if (this.rejectTrashed(doc)) return;
                 this.collection.set(doc);
                 this.loadState.set('loaded');
                 this.syncActionStates(doc);
@@ -578,6 +580,18 @@ export class CollectionDetailComponent {
             });
         },
       });
+  }
+
+  /**
+   * A collection in the trash is deleted as far as the person is concerned. Its link still reads,
+   * because the server serves trashed documents by id, so the page treats it as not found rather
+   * than show it as a normal, editable collection.
+   */
+  private rejectTrashed(doc: NuxeoDocument): boolean {
+    if (!doc.isTrashed && doc.state !== 'deleted') return false;
+    this.collection.set(null);
+    this.loadState.set('not-found');
+    return true;
   }
 
   private syncActionStates(doc: NuxeoDocument): void {
@@ -865,7 +879,7 @@ export class CollectionDetailComponent {
   });
 
   /**
-   * The line under the title: "6 items · Updated Yesterday · Shared with members", or "· Only you".
+   * The line under the title: "6 items · Updated Dec 3, 2026 · Shared with members", or "· Only you".
    * The count is what the user can see, which is every member unless some are hidden from them.
    */
   readonly subtitle = computed(() => {
@@ -926,11 +940,10 @@ export class CollectionDetailComponent {
     return `${this.translate.instant('collections.collection-detail.about-intro')}\n${access}`;
   });
 
-  /** The member's last change as the prototype writes it: "Today", "Yesterday" or the date. */
+  /** The member's last change as a date, "Dec 4, 2026". */
   modifiedText(doc: NuxeoDocument): string {
     this.currentLang();
     return whenText(
-      this.translate,
       this.locale,
       (doc.properties?.['dc:modified'] as string | undefined) ?? doc.lastModified,
     );

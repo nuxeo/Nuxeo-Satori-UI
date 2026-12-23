@@ -991,7 +991,9 @@ $ai-radius: 14px;
   // A page's actions (Add items, the collection's icons) take a row of their own under the search,
   // at the end, rather than sitting over the title, which has the width up to the settings button.
   sat-app-header.has-page-title.has-page-actions:not(.search-expanded) {
-    min-height: 168px;
+    // 116px for the title and Search, the actions as tall as they are (one row, 40px, by default; more
+    // when they wrap on a phone), and 12px under them.
+    min-height: max(168px, calc(116px + var(--shell-page-actions-height, 40px) + 12px));
 
     .app-shell-page-actions {
       position: absolute;
@@ -1008,7 +1010,7 @@ $ai-radius: 14px;
 // sitting under the search field where they cannot be reached.
 @container shell-workspace (max-width: 700px) {
   sat-app-header.has-page-actions:not(.has-page-title):not(.search-expanded) {
-    min-height: 112px;
+    min-height: max(112px, calc(64px + var(--shell-page-actions-height, 40px) + 8px));
 
     .app-shell-page-actions {
       position: absolute;

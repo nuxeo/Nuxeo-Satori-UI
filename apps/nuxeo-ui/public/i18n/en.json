@@ -1123,9 +1123,7 @@
       "sort-recent": "Recently updated",
       "sort-size": "Most items",
       "subtitle": "Groups of content you have gathered.",
-      "today": "Today",
-      "updated": "Updated {{ when }}",
-      "yesterday": "Yesterday"
+      "updated": "Updated {{ when }}"
     },
     "lock": "Lock",
     "message": {
@@ -1150,7 +1148,6 @@
       "name": "Name",
       "name-required": "Enter a name for the collection.",
       "name-taken": "A collection with this name already exists.",
-      "name-taken-named": "A collection called “{{ name }}” already exists. Choose a different name.",
       "name-too-long": "The name is {{ count }} characters too long. Use {{ max }} or fewer.",
       "title": "New collection"
     },

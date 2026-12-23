@@ -266,3 +266,11 @@ nxs-details-panel.details {
   margin-inline: 4px;
   background: var(--mat-sys-outline-variant);
 }
+
+// On a phone the actions wrap onto two rows, and the divider would be left hanging at the end of the
+// first one, dividing nothing from nothing.
+@media (max-width: 480px) {
+  .header-divider {
+    display: none;
+  }
+}
