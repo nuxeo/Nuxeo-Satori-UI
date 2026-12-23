@@ -1,6 +1,5 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Clipboard } from '@angular/cdk/clipboard';
@@ -28,6 +27,7 @@ import {
 import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
+import { mountHeaderActions } from './browse.spec-host';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= class {
@@ -99,6 +99,7 @@ const domain: NuxeoDocument = {
  */
 describe('BrowseComponent — header actions', () => {
   let fixture: ComponentFixture<BrowseComponent>;
+  let headerHost: ReturnType<typeof mountHeaderActions>;
   let component: BrowseComponent;
   let selection: SelectionService;
   let getFullDocument: ReturnType<typeof vi.fn>;
@@ -168,6 +169,7 @@ describe('BrowseComponent — header actions', () => {
     selection = TestBed.inject(SelectionService);
     selection.resetUiState();
     fixture = TestBed.createComponent(BrowseComponent);
+    headerHost = mountHeaderActions(fixture);
     component = fixture.componentInstance;
     await settle();
     component.entries.set([file, file2, sub]);
@@ -176,8 +178,10 @@ describe('BrowseComponent — header actions', () => {
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
+    headerHost.detect();
     await fixture.whenStable();
     fixture.detectChanges();
+    headerHost.detect();
   }
 
   afterEach(() => {
@@ -361,9 +365,13 @@ describe('BrowseComponent — header actions', () => {
   describe('the target’s name in the labels (NXSAT-879)', () => {
     /** What the header passes the bar rendered by ID, as the registered implementation gets it. */
     const outletInputs = (): Readonly<Record<string, unknown>> => {
-      const outlet = fixture.debugElement
-        .queryAll(By.directive(ExtensionOutletComponent))
-        .map((debug) => debug.componentInstance as ExtensionOutletComponent)
+      // The bar is in the header template, which the spec mounts beside the page, so it is read off
+      // the element rather than from the fixture's debug tree.
+      const ng = (globalThis as unknown as { ng: { getComponent(el: Element): unknown } }).ng;
+      const outlet = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll('lib-extension-outlet'),
+      ]
+        .map((element) => ng.getComponent(element) as ExtensionOutletComponent)
         .find((candidate) => candidate.componentId() === 'nxs.primitives.actionBar');
       if (!outlet) throw new Error('no action bar outlet');
       return outlet.componentInputs() ?? {};

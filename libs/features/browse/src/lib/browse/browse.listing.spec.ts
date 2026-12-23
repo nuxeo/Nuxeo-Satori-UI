@@ -1,17 +1,8 @@
-import {
-  Component,
-  input,
-  provideZonelessChangeDetection,
-  signal,
-  ChangeDetectionStrategy,
-  type TemplateRef,
-} from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { Component, input, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ROUTES, Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import { EMPTY, Subject, of, throwError } from 'rxjs';
@@ -22,7 +13,6 @@ import { provideSatoriExtensions } from '@nuxeo/satori-platform/extensions';
 import {
   NXS_PRIMITIVE_IDS,
   provideNxsComponents,
-  type NxsCardInputs,
   provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 import {
@@ -165,44 +155,6 @@ class AcmeAvatarComponent {
 }
 
 /** A customer's permissions panel, registered under the packaged panel's ID. */
-@Component({
-  standalone: true,
-  selector: 'lib-test-custom-permissions',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  template: '<p class="custom-permissions">CUSTOM PERMISSIONS for {{ documentId() }}</p>',
-})
-class CustomPermissionsComponent {
-  readonly documentId = input('');
-  readonly permissionsChanged = input<(() => void) | null>(null);
-}
-
-/** A card registered under the packaged card's ID, which shows what browse passed it. */
-@Component({
-  standalone: true,
-  selector: 'lib-test-probe-card',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [NgTemplateOutlet],
-  template: `
-    <p class="probe-heading">{{ heading() }}</p>
-    <p class="probe-subheading">{{ subheading() }}</p>
-    <p class="probe-selected">{{ selected() }}</p>
-    <p class="probe-selection-label">{{ selectionLabel() }}</p>
-    <div class="probe-media"><ng-container [ngTemplateOutlet]="media()" /></div>
-    <div class="probe-header-action"><ng-container [ngTemplateOutlet]="headerAction()" /></div>
-  `,
-})
-class ProbeCardComponent implements NxsCardInputs {
-  readonly heading = input('');
-  readonly subheading = input('');
-  readonly selected = input(false, { transform: (value: unknown) => value === true });
-  readonly selectionLabel = input('');
-  readonly selectionHandler = input<((selected: boolean) => void) | null>(null);
-  readonly openHandler = input<(() => void) | null>(null);
-  readonly media = input<TemplateRef<unknown> | null>(null);
-  readonly headerAction = input<TemplateRef<unknown> | null>(null);
-  readonly actions = input<TemplateRef<unknown> | null>(null);
-}
-
 describe('BrowseComponent — rendered document list', () => {
   let fixture: ComponentFixture<BrowseComponent>;
   let createdObjectUrls: string[];
@@ -444,15 +396,6 @@ describe('BrowseComponent — rendered document list', () => {
     ) as string[];
   }
 
-  /** The column headers, without the selection and actions columns, which have no label of their own. */
-  function headerLabels(): string[] {
-    return [
-      ...fixture.nativeElement.querySelectorAll(
-        'nxs-document-list thead th:not(.nxs-document-list__select):not(.nxs-document-list__actions)',
-      ),
-    ].map((el) => (el as HTMLElement).textContent?.trim()) as string[];
-  }
-
   function sortControl(label: string): HTMLElement {
     const header = [...fixture.nativeElement.querySelectorAll('nxs-document-list thead th')].find(
       (el) => (el as HTMLElement).textContent?.trim() === label,
@@ -477,7 +420,7 @@ describe('BrowseComponent — rendered document list', () => {
     expect(rowTitles()).toEqual([]);
   });
 
-  it('renders one row per child, with the title and the result count', async () => {
+  it('renders one row per child, with no folder header, tab strip or filter row above them', async () => {
     browse.getBrowseFolderContents.mockReturnValue(
       of({
         folder,
@@ -493,7 +436,10 @@ describe('BrowseComponent — rendered document list', () => {
 
     expect(component.loading()).toBe(false);
     expect(rowTitles()).toEqual(['Budget.xlsx', 'Notes.txt']);
-    expect(query('.result-count')?.textContent).toContain('2 results');
+    // The design's page: breadcrumb, then the list. No header, tabs or filter fields between them.
+    expect(query('nxs-folder-header')).toBeNull();
+    expect(query('mat-tab-group')).toBeNull();
+    expect(query('.view-toolbar')).toBeNull();
     expect(query('nxs-document-list nxs-empty-state')).toBeNull();
     expect(query('nxs-document-list table')?.getAttribute('aria-label')).toBe(
       'Contents of Workspace',
@@ -583,9 +529,11 @@ describe('BrowseComponent — rendered document list', () => {
     const component = await render();
 
     expect(component.entries()).toEqual([]);
-    expect(query('nxs-document-list nxs-empty-state')?.textContent).toContain(
-      'This folder is empty',
+    // The design's strip: one plain sentence, not the centred picture.
+    expect(query('nxs-document-list .nxs-document-list__empty-strip')?.textContent?.trim()).toBe(
+      'This folder is empty.',
     );
+    expect(query('nxs-document-list nxs-empty-state')).toBeNull();
     expect(query('nxs-document-list table')).toBeNull();
   });
 
@@ -734,15 +682,13 @@ describe('BrowseComponent — rendered document list', () => {
       };
     }
 
-    it('keeps nothing of the folder before: not its title, count, actions or place in the trail', async () => {
+    it('keeps nothing of the folder before: not its actions, rows or place in the trail', async () => {
       browse.getBrowseFolderContents.mockReturnValue(
         of({ folder, entries: [doc({ uid: 'c-1', title: 'Report.pdf' })], totalSize: 1 }),
       );
       const component = await render([anyUrl]);
       await settleOutlets();
-      expect(query('nxs-folder-header .nxs-folder-header__heading')?.textContent?.trim()).toBe(
-        'Workspace',
-      );
+      expect(component.currentDoc()?.title).toBe('Workspace');
       expect(component.canCreateContentHere()).toBe(true);
 
       browse.getBrowseFolderContents.mockReturnValue(throwError(() => ({ status: 403 })));
@@ -754,9 +700,7 @@ describe('BrowseComponent — rendered document list', () => {
       expect(lastRequest().path).toBe('/default-domain/workspaces/Secret files');
       expect(query('nxs-error-state')?.getAttribute('data-status')).toBe('403');
       expect(component.currentDoc()).toBeNull();
-      expect(query('nxs-folder-header .nxs-folder-header__heading')).toBeNull();
       expect(component.canCreateContentHere()).toBe(false);
-      expect(query('.result-count')).toBeNull();
       expect(rowTitles()).toEqual([]);
       expect(trail()).toEqual({
         links: ['/browse', '/browse/default-domain', '/browse/default-domain/workspaces'],
@@ -1010,57 +954,12 @@ describe('BrowseComponent — rendered document list', () => {
     expect(sortControl('Name')).toBeTruthy();
   });
 
-  it('filters the rendered rows by title and reports the filtered count', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({
-        folder,
-        entries: [
-          doc({ uid: 'c-1', title: 'Q1 Report' }),
-          doc({ uid: 'c-2', title: 'Q2 Report' }),
-          doc({ uid: 'c-3', title: 'Invoice' }),
-        ],
-        totalSize: 3,
-      }),
-    );
-
-    const component = await render();
-    component.filterText.set('report');
-    await settle();
-
-    expect(rowTitles()).toEqual(['Q1 Report', 'Q2 Report']);
-    expect(query('.result-count')?.textContent).toContain('2 results');
-  });
-
   /**
    * The defect, and the reason the filters moved to the server: a filter sifted only the rows
    * already fetched, so a document further down the folder could not be found by typing its exact
    * title. Measured against a live Nuxeo on `/default-domain/workspaces` — 66 children, 50
    * rendered — "Project Reports" gave "0 results" while sitting in the folder.
    */
-  it('finds a document that is in the folder but not on the loaded page', async () => {
-    const onPage = [doc({ uid: 'c-1', title: 'Q1 Report' }), doc({ uid: 'c-2', title: 'Invoice' })];
-    const offPage = doc({ uid: 'c-99', title: 'Project Reports' });
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: onPage, totalSize: -1, hasNextPage: true }),
-    );
-
-    const component = await render();
-    expect(rowTitles()).toEqual(['Q1 Report', 'Invoice']);
-
-    // The server answers the filtered query with the match, and with a real count of it.
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: [offPage], totalSize: 1, hasNextPage: false, serverFiltered: true }),
-    );
-    component.filterText.set('project reports');
-    await settleFilter();
-
-    expect(rowTitles()).toEqual(['Project Reports']);
-    expect(query('.result-count')?.textContent).toContain('1 result');
-    // From the server, so the pager describes the filtered listing rather than the unfiltered one.
-    expect(component.listHasNextPage()).toBe(false);
-    expect(component.listTotalSize()).toBe(1);
-  });
-
   it('sends the filters to the server, from the first page', async () => {
     browse.getBrowseFolderContents.mockReturnValue(
       of({ folder, entries: [], totalSize: 0, serverFiltered: true }),
@@ -1117,24 +1016,6 @@ describe('BrowseComponent — rendered document list', () => {
    * document list draw its own loading state *instead of* the table, which at a 250ms debounce
    * against a ~30ms query is a spinner flashing over every pause in typing.
    */
-  it('keeps the rows on screen while a changed filter is being applied', async () => {
-    const rows = [doc({ uid: 'c-1', title: 'Q1 Report' }), doc({ uid: 'c-2', title: 'Invoice' })];
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: rows, totalSize: 2, serverFiltered: true }),
-    );
-    const component = await render();
-
-    const pending = new Subject<never>();
-    browse.getBrowseFolderContents.mockReturnValue(pending);
-    component.filterText.set('report');
-    await settleFilter();
-
-    expect(component.loading()).toBe(false);
-    expect(component.filtering()).toBe(true);
-    expect(rowTitles()).toEqual(['Q1 Report', 'Invoice']);
-    expect(query('.filter-progress')).not.toBeNull();
-  });
-
   it('withdraws the progress indicator once the filtered listing lands', async () => {
     browse.getBrowseFolderContents.mockReturnValue(
       of({ folder, entries: [], totalSize: 0, serverFiltered: true }),
@@ -1168,53 +1049,6 @@ describe('BrowseComponent — rendered document list', () => {
    * page belongs to the unfiltered listing, which is what once left the control enabled beside
    * zero filtered rows.
    */
-  it('narrows a listing the server did not filter, and withholds its pager', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({
-        folder,
-        entries: [
-          doc({ uid: 'c-1', title: 'Q1 Report' }),
-          doc({ uid: 'c-2', title: 'Q2 Report' }),
-          doc({ uid: 'c-3', title: 'Invoice' }),
-        ],
-        totalSize: -1,
-        hasNextPage: true,
-        serverFiltered: false,
-      }),
-    );
-
-    const component = await render();
-    component.filterText.set('report');
-    await settleFilter();
-
-    expect(rowTitles()).toEqual(['Q1 Report', 'Q2 Report']);
-    expect(query('.result-count')?.textContent).toContain('2 results');
-    expect(component.listHasNextPage()).toBe(false);
-    expect(component.listTotalSize()).toBe(2);
-    expect(component.listPageIndex()).toBe(0);
-  });
-
-  it('keeps the server’s own count and pager for a listing it did filter', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({
-        folder,
-        entries: [doc({ uid: 'c-1', title: 'Q1 Report' })],
-        totalSize: 66,
-        hasNextPage: true,
-        serverFiltered: true,
-      }),
-    );
-
-    const component = await render();
-    component.filterText.set('report');
-    await settleFilter();
-
-    // Not `filteredEntries().length`: the server counted every match, across pages.
-    expect(component.listTotalSize()).toBe(66);
-    expect(component.listHasNextPage()).toBe(true);
-    expect(query('.result-count')?.textContent).toContain('66 results');
-  });
-
   // ── The type dropdown, whose options cannot come from the filtered rows ──
 
   it('collects the folder’s types when the dropdown opens, and offers them with the page’s', async () => {
@@ -1383,41 +1217,6 @@ describe('BrowseComponent — rendered document list', () => {
    * the one row the filtered listing checks here. Without that, pasting into a filtered folder put
    * a document that does not match the filter straight into the filtered rows.
    */
-  it('keeps a pasted document that does not match the filter out of the rows', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({
-        folder,
-        entries: [doc({ uid: 'c-1', title: 'Q1 Report' })],
-        totalSize: 1,
-        serverFiltered: true,
-      }),
-    );
-    const component = await render();
-    component.filterText.set('report');
-    await settleFilter();
-    expect(rowTitles()).toEqual(['Q1 Report']);
-
-    TestBed.inject(BrowseContextService).notifyClipboardPasteComplete({
-      targetUid: folder.uid,
-      action: 'copy',
-      documents: [doc({ uid: 'p-1', title: 'Invoice' })],
-    });
-    await settle();
-
-    expect(rowTitles()).toEqual(['Q1 Report']);
-    // And the count agrees with the rows. It used to say "2 results" beside the one row, because
-    // the paste raised the total while `filteredEntries` correctly left the document out.
-    expect(query('.result-count')?.textContent).toContain('1 result');
-    expect(component.listTotalSize()).toBe(1);
-
-    // Every filtered refresh used to add it again: the query never returns its uid, so nothing
-    // cleared it from the pending map that the total was derived from.
-    component.loadContent();
-    await settle();
-    expect(rowTitles()).toEqual(['Q1 Report']);
-    expect(component.listTotalSize()).toBe(1);
-  });
-
   /**
    * The progress indicator must not survive the request it describes being superseded.
    *
@@ -1557,43 +1356,6 @@ describe('BrowseComponent — rendered document list', () => {
    * left out of both the rows and the total, so the two counts diverged by one and never met
    * again — and the next paste, one the filter *does* match, could then never raise the total.
    */
-  it('still counts a matching paste after a non-matching one', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({
-        folder,
-        entries: [doc({ uid: 'c-1', title: 'Q1 Report' })],
-        totalSize: 1,
-        serverFiltered: true,
-      }),
-    );
-    const component = await render();
-    component.filterText.set('report');
-    await settleFilter();
-    const context = TestBed.inject(BrowseContextService);
-
-    // First paste: excluded by the filter, so neither a row nor part of the count.
-    context.notifyClipboardPasteComplete({
-      targetUid: folder.uid,
-      action: 'copy',
-      documents: [doc({ uid: 'p-1', title: 'Invoice' })],
-    });
-    await settle();
-    expect(rowTitles()).toEqual(['Q1 Report']);
-    expect(component.listTotalSize()).toBe(1);
-
-    // Second paste: matches, so it is both.
-    context.notifyClipboardPasteComplete({
-      targetUid: folder.uid,
-      action: 'copy',
-      documents: [doc({ uid: 'p-2', title: 'Q2 Report' })],
-    });
-    await settle();
-
-    expect(rowTitles()).toEqual(['Q1 Report', 'Q2 Report']);
-    expect(component.listTotalSize()).toBe(2);
-    expect(query('.result-count')?.textContent).toContain('2 results');
-  });
-
   /**
    * The other half of carrying optimistic rows under a server-side filter: retracting them.
    *
@@ -1729,107 +1491,6 @@ describe('BrowseComponent — rendered document list', () => {
     expect(browse.getBrowseFolderContents.mock.calls.length).toBe(afterNavigation);
   });
 
-  it('offers one control that clears both ends of the Modified range', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: [doc({ uid: 'c-1', title: 'Q1 Report' })], totalSize: 1 }),
-    );
-
-    const component = await render();
-    expect(query('.filter-clear-btn--standalone')).toBeNull();
-
-    component.filterModifiedFrom.set(new Date('2026-10-21T00:00:00Z'));
-    component.filterModifiedTo.set(new Date('2026-10-29T00:00:00Z'));
-    await settle();
-
-    const clear = query('.filter-clear-btn--standalone') as HTMLButtonElement | null;
-    expect(clear).not.toBeNull();
-    expect(clear?.getAttribute('aria-label')).toBe('Clear the modified date range');
-
-    clear!.click();
-    await settle();
-
-    expect(component.filterModifiedFrom()).toBeNull();
-    expect(component.filterModifiedTo()).toBeNull();
-    // And it withdraws once there is nothing to clear.
-    expect(query('.filter-clear-btn--standalone')).toBeNull();
-  });
-
-  /** A checkbox in the open column picker, by its visible label. */
-  function pickerCheckbox(label: string): HTMLInputElement {
-    const option = [
-      ...fixture.nativeElement.querySelectorAll('nxs-column-picker mat-checkbox'),
-    ].find((el) => (el as HTMLElement).textContent?.trim() === label) as HTMLElement | undefined;
-    const input = option?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-    if (!input) throw new Error(`no picker checkbox labelled ${label}`);
-    return input;
-  }
-
-  function pickerButton(text: string): HTMLButtonElement {
-    const button = [...fixture.nativeElement.querySelectorAll('nxs-column-picker button')].find(
-      (el) => (el as HTMLElement).textContent?.trim() === text,
-    ) as HTMLButtonElement;
-    if (!button) throw new Error(`no picker button reading ${text}`);
-    return button;
-  }
-
-  it('adds a column to the rendered header when the user switches it on in the picker', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: [doc({ uid: 'c-1', title: 'Readme.md' })], totalSize: 1 }),
-    );
-
-    await render();
-    expect(headerLabels()).toEqual(['Name', 'Modified', 'Size']);
-
-    (query('.gear-btn') as HTMLButtonElement).click();
-    await settle();
-    expect(query('nxs-column-picker [role="dialog"]')).not.toBeNull();
-
-    pickerCheckbox('Type').click();
-    await settle();
-    pickerButton('Done').click();
-    await settle();
-
-    expect(query('nxs-column-picker')).toBeNull();
-    expect(headerLabels()).toEqual(['Name', 'Type', 'Modified', 'Size']);
-    expect(JSON.parse(localStorage.getItem('browse_column_settings') ?? '[]')).toContain('type');
-  });
-
-  it('closes the column picker on Escape without applying the pending change', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: [doc({ uid: 'c-1', title: 'Readme.md' })], totalSize: 1 }),
-    );
-
-    const component = await render();
-    (query('.gear-btn') as HTMLButtonElement).click();
-    await settle();
-    pickerCheckbox('Type').click();
-    await settle();
-
-    pickerCheckbox('Type').dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-    );
-    await settle();
-
-    expect(component.columnPanelOpen()).toBe(false);
-    expect(headerLabels()).not.toContain('Type');
-    expect(localStorage.getItem('browse_column_settings')).toBeNull();
-  });
-
-  it('refuses to switch off the Title column, which every row is keyed on', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: [doc({ uid: 'c-1', title: 'Readme.md' })], totalSize: 1 }),
-    );
-
-    await render();
-    (query('.gear-btn') as HTMLButtonElement).click();
-    await settle();
-
-    expect(pickerCheckbox('Name').disabled).toBe(true);
-    pickerButton('Done').click();
-    await settle();
-    expect(headerLabels()).toContain('Name');
-  });
-
   it('publishes the browsed folder as the clipboard paste target', async () => {
     const enriched = doc({ ...folder, uid: 'ws-1', title: 'Workspace (enriched)' });
     browse.getFolderContext.mockReturnValue(of(enriched));
@@ -1946,13 +1607,12 @@ describe('BrowseComponent — rendered document list', () => {
       .map((th) => (th as HTMLElement).className || '<no class>');
   }
 
-  it('gives every document-list header cell text, including the selection and actions columns', async () => {
+  it('gives every document-list header cell text, and draws no actions column: the design has no row menu', async () => {
     browse.getBrowseFolderContents.mockReturnValue(
       of({
         folder,
         entries: [
           doc({ uid: 'c-1', title: 'Budget.xlsx' }),
-          // A collection entry, so the otherwise-hidden actions header renders too.
           doc({ uid: 'c-2', title: 'Q3 Collection', type: 'Collection' }),
         ],
         totalSize: 2,
@@ -1962,90 +1622,9 @@ describe('BrowseComponent — rendered document list', () => {
     await render();
 
     expect(query('nxs-document-list thead th.nxs-document-list__select')).not.toBeNull();
-    expect(query('nxs-document-list thead th.nxs-document-list__actions')).not.toBeNull();
+    expect(query('nxs-document-list thead th.nxs-document-list__actions')).toBeNull();
+    expect(query('nxs-document-list tbody nxs-action-menu')).toBeNull();
     expect(unlabelledHeaders('nxs-document-list')).toEqual([]);
-  });
-
-  it('gives every local-permissions header cell text, including the actions column', async () => {
-    // `Everything` is what makes the actions column render at all, and one granted local ACE
-    // is what makes the table render instead of the empty-state message.
-    const withLocalAce = doc({
-      uid: 'ws-1',
-      title: 'Workspace',
-      type: 'Workspace',
-      path: '/default-domain/workspaces/ws-1',
-      facets: ['Folderish'],
-      contextParameters: {
-        permissions: ['Everything'],
-        acls: [
-          {
-            name: 'local',
-            aces: [
-              {
-                id: 'l-1',
-                username: 'members',
-                externalUser: false,
-                permission: 'Read',
-                granted: true,
-                creator: 'Administrator',
-                begin: null,
-                end: null,
-                status: 'effective',
-              },
-            ],
-          },
-        ],
-      },
-    });
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder: withLocalAce, entries: [], totalSize: 0 }),
-    );
-    // Selecting the tab makes the component load permissions; the default `EMPTY` stub never
-    // emits, which leaves the tab on its spinner branch and renders no table at all.
-    detail.getDocumentPermissions.mockReturnValue(of(withLocalAce));
-
-    const component = await render([provideNoopAnimations()]);
-    component.activeTabIndex.set(1);
-    await settle();
-
-    // The local table is the library panel's now; its actions column is labelled for screen
-    // readers only, which still counts as text.
-    const localTable = 'nxs-permissions-panel .nxs-permissions-panel__table';
-    expect(component.canManageCurrentPermissions()).toBe(true);
-    expect(query(localTable)).not.toBeNull();
-    expect(unlabelledHeaders(localTable)).toEqual([]);
-  });
-
-  it('renders a permissions panel a customer registered under the panel ID instead', async () => {
-    const folder = doc({
-      uid: 'ws-1',
-      title: 'Workspace',
-      type: 'Workspace',
-      path: '/default-domain/workspaces/ws-1',
-      facets: ['Folderish'],
-      contextParameters: { permissions: ['Everything'], acls: [{ name: 'local', aces: [] }] },
-    });
-    browse.getBrowseFolderContents.mockReturnValue(of({ folder, entries: [], totalSize: 0 }));
-    detail.getDocumentPermissions.mockReturnValue(of(folder));
-
-    const component = await render([
-      provideNoopAnimations(),
-      provideSatoriExtensions({
-        components: { 'nxs.components.permissionsPanel': CustomPermissionsComponent },
-      }),
-    ]);
-    component.activeTabIndex.set(1);
-    await settle();
-
-    expect(query('nxs-permissions-panel')).toBeNull();
-    expect(query('.custom-permissions')?.textContent).toContain('CUSTOM PERMISSIONS for ws-1');
-
-    // The panel's writes can change the external-user shares the host reads itself.
-    const custom = fixture.debugElement.query(By.directive(CustomPermissionsComponent))
-      .componentInstance as CustomPermissionsComponent;
-    const reads = detail.getDocumentPermissions.mock.calls.length;
-    custom.permissionsChanged()?.();
-    expect(detail.getDocumentPermissions).toHaveBeenCalledTimes(reads + 1);
   });
 
   /**
@@ -2128,191 +1707,9 @@ describe('BrowseComponent — rendered document list', () => {
       await settleOutlets();
       expect(texts('.details-panel nxs-tag-editor mat-chip-row')).toEqual(['urgent', 'q3']);
     });
-
-    it('renders a trashed child type through nxs.primitives.tag', async () => {
-      browse.getTrashedChildren.mockReturnValue(
-        of({
-          entries: [doc({ uid: 'trash-1', title: 'Old', type: 'File' })],
-          totalSize: 1,
-          currentPageSize: 1,
-          currentPageIndex: 0,
-          numberOfPages: 1,
-        }),
-      );
-
-      const component = await render([provideNoopAnimations(), overrides]);
-      component.onTabChange(3);
-      await settleOutlets();
-
-      expect(texts('.browse-table .acme-tag')).toEqual(['File']);
-      expect(query('.browse-table nxs-tag')).toBeNull();
-    });
   });
   /**
    * The card view renders each document's card by `nxs.primitives.card`, so whatever is registered
    * under it — the library's card, a customer's, Satori's later — is what the user sees.
    */
-  describe('card view', () => {
-    const entries = [
-      doc({ uid: 'file-1', title: 'Readme.md', type: 'File' }),
-      doc({
-        uid: 'sub-1',
-        title: 'Sub',
-        type: 'Folder',
-        path: '/default-domain/workspaces/ws-1/sub',
-        facets: ['Folderish'],
-      }),
-      doc({
-        uid: 'coll-1',
-        title: 'Q3 claims',
-        type: 'Collection',
-        facets: ['Collection'],
-        contextParameters: { permissions: ['Read', 'Write', 'Remove'] },
-      }),
-    ];
-
-    async function renderCards(extraProviders: unknown[] = []): Promise<void> {
-      browse.getBrowseFolderContents.mockReturnValue(of({ folder, entries, totalSize: 3 }));
-      await render(extraProviders);
-      (query('button[aria-label="Card view"]') as HTMLButtonElement).click();
-      await settleOutlets();
-    }
-
-    /**
-     * The card view reads `filteredEntries()`, the same source as the list, so a filter whose only
-     * match is beyond the loaded page reaches it too. Asserted rather than reasoned about, because
-     * the last review asked whether a filtered card view could come out blank.
-     */
-    it('renders the filtered set, off-page documents included', async () => {
-      const page = [doc({ uid: 'c-1', title: 'Q1 Report' })];
-      browse.getBrowseFolderContents.mockReturnValue(
-        of({ folder, entries: page, totalSize: -1, hasNextPage: true }),
-      );
-
-      await render([provideNxsComponents()]);
-      (query('button[aria-label="Card view"]') as HTMLButtonElement).click();
-      await settleOutlets();
-      expect(fixture.nativeElement.querySelectorAll('.card-grid nxs-card').length).toBe(1);
-
-      // The server answers the filter with a document that was never on the loaded page.
-      browse.getBrowseFolderContents.mockReturnValue(
-        of({
-          folder,
-          entries: [doc({ uid: 'c-99', title: 'Project Reports' })],
-          totalSize: 1,
-          serverFiltered: true,
-        }),
-      );
-      fixture.componentInstance.filterText.set('project');
-      await settleFilter();
-      await settleOutlets();
-
-      const cards = fixture.nativeElement.querySelectorAll('.card-grid nxs-card');
-      expect(cards.length).toBe(1);
-      expect(cards[0].textContent).toContain('Project Reports');
-    });
-
-    // The heading is the name of the control that opens the card, so it is never blank.
-    it('names an untitled document by its path, on the card and on its checkbox', async () => {
-      browse.getBrowseFolderContents.mockReturnValue(
-        of({
-          folder,
-          entries: [
-            doc({ uid: 'untitled-1', title: '  ', path: '/default-domain/workspaces/ws-1/x' }),
-          ],
-          totalSize: 1,
-        }),
-      );
-      await render([provideNxsComponents()]);
-      (query('button[aria-label="Card view"]') as HTMLButtonElement).click();
-      await settleOutlets();
-
-      const card = query('.card-grid nxs-card') as HTMLElement;
-      expect(card.querySelector('button.nxs-card__open')?.textContent?.trim()).toBe(
-        '/default-domain/workspaces/ws-1/x',
-      );
-      expect(card.querySelector('mat-checkbox input')?.getAttribute('aria-label')).toBe(
-        'Select /default-domain/workspaces/ws-1/x',
-      );
-    });
-
-    it('renders every card by its registered ID, with what browse passes it', async () => {
-      await renderCards([
-        provideNxsComponents(),
-        provideSatoriExtensions({ components: { [NXS_PRIMITIVE_IDS.card]: ProbeCardComponent } }),
-      ]);
-      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
-
-      const probes = fixture.nativeElement.querySelectorAll(
-        '.card-grid lib-extension-outlet lib-test-probe-card',
-      ) as NodeListOf<HTMLElement>;
-      expect(probes).toHaveLength(3);
-      expect(query('nxs-card')).toBeNull();
-      const text = (selector: string) =>
-        [...probes].map((probe) => probe.querySelector(selector)?.textContent?.trim());
-      expect(text('.probe-heading')).toEqual(['Readme.md', 'Sub', 'Q3 claims']);
-      expect(text('.probe-subheading')).toEqual(['File', 'Folder', 'Collection']);
-      expect(text('.probe-selection-label')).toEqual([
-        'Select Readme.md',
-        'Select Sub',
-        'Select Q3 claims',
-      ]);
-      expect(text('.probe-selected')).toEqual(['false', 'false', 'false']);
-      // The templates render where browse declared them, so they read browse's own document.
-      expect(probes[0].querySelector('.probe-media nxs-thumbnail mat-icon')).not.toBeNull();
-      expect(probes[0].querySelector('.probe-header-action button')).toBeNull();
-      expect(
-        probes[2]
-          .querySelector('.probe-header-action button[mat-icon-button]')
-          ?.getAttribute('aria-label'),
-      ).toBe('Collection actions');
-
-      const [file, sub] = fixture.debugElement
-        .queryAll(By.directive(ProbeCardComponent))
-        .map((probe) => probe.componentInstance as ProbeCardComponent);
-      file.openHandler()?.();
-      expect(navigate).toHaveBeenCalledWith('/doc/file-1');
-      sub.openHandler()?.();
-      expect(navigate).toHaveBeenCalledWith('/browse/default-domain/workspaces/ws-1/sub');
-
-      file.selectionHandler()?.(true);
-      await settle();
-      expect(TestBed.inject(SelectionService).selectedIds()).toEqual(new Set(['file-1']));
-      expect(text('.probe-selected')).toEqual(['true', 'false', 'false']);
-    });
-
-    it('renders the library card through the outlet, with no fallback beside it', async () => {
-      await renderCards([provideNxsComponents()]);
-
-      const cards = fixture.nativeElement.querySelectorAll(
-        '.card-grid nxs-card',
-      ) as NodeListOf<HTMLElement>;
-      expect(cards).toHaveLength(3);
-      expect(
-        fixture.nativeElement.querySelectorAll('.card-grid lib-extension-outlet nxs-card'),
-      ).toHaveLength(3);
-      expect(cards[0].querySelector('button.nxs-card__open')?.textContent?.trim()).toBe(
-        'Readme.md',
-      );
-      expect(cards[0].querySelector('.nxs-card__media nxs-thumbnail')).not.toBeNull();
-      expect(cards[2].querySelector('.nxs-card__header-action button')).not.toBeNull();
-    });
-
-    it('falls back to the built-in card when nothing is registered under the ID', async () => {
-      await renderCards();
-      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
-
-      const cards = fixture.nativeElement.querySelectorAll(
-        '.card-grid nxs-card',
-      ) as NodeListOf<HTMLElement>;
-      expect(cards).toHaveLength(3);
-      expect(query('.card-grid lib-extension-outlet nxs-card')).toBeNull();
-      cards[0].querySelector<HTMLElement>('button.nxs-card__open')?.click();
-      expect(navigate).toHaveBeenCalledWith('/doc/file-1');
-      cards[0].querySelector<HTMLInputElement>('.nxs-card__select input')?.click();
-      await settle();
-      expect(TestBed.inject(SelectionService).selectedIds()).toEqual(new Set(['file-1']));
-      expect(cards[0].classList).toContain('nxs-card--selected');
-    });
-  });
 });

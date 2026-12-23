@@ -20,6 +20,7 @@ import { provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
 import { BrowseComponent } from './browse';
+import { mountHeaderActions } from './browse.spec-host';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= class {
   observe(): void {
@@ -66,6 +67,7 @@ describe('BrowseComponent — folder tree', () => {
   let fixture: ComponentFixture<BrowseComponent>;
   let getNavTreeBootstrap: ReturnType<typeof vi.fn>;
   let navigateByUrl: ReturnType<typeof vi.fn>;
+  let headerHost: ReturnType<typeof mountHeaderActions>;
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const tree = (): HTMLElement => el().querySelector('nxs-document-tree') as HTMLElement;
@@ -76,9 +78,11 @@ describe('BrowseComponent — folder tree', () => {
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
+    headerHost.detect();
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
+    headerHost.detect();
   }
 
   beforeEach(async () => {
@@ -133,6 +137,7 @@ describe('BrowseComponent — folder tree', () => {
     }).compileComponents();
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(BrowseComponent);
+    headerHost = mountHeaderActions(fixture);
     await settle();
   });
 
@@ -162,6 +167,49 @@ describe('BrowseComponent — folder tree', () => {
     await settle();
     rowOf('Repository').click();
     expect(navigateByUrl).toHaveBeenLastCalledWith('/browse');
+  });
+
+  it('says an empty folder is empty in a plain strip, not a centred picture', () => {
+    const strip = el().querySelector('.nxs-document-list__empty-strip');
+    expect(strip?.textContent?.trim()).toBe('This folder is empty.');
+    expect(el().querySelector('nxs-empty-state')).toBeNull();
+  });
+
+  it('offers the Upload and Create menus only where the user can add to the folder', async () => {
+    const menuButton = (label: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button.header-menu-button')].find((button) =>
+        button.textContent?.includes(label),
+      );
+    // This folder grants Read only.
+    expect(menuButton('Upload')).toBeUndefined();
+    expect(menuButton('Create')).toBeUndefined();
+
+    fixture.componentInstance.currentDoc.set({
+      ...folder,
+      contextParameters: { permissions: ['Read', 'AddChildren'] },
+    } as NuxeoDocument);
+    await settle();
+    expect(menuButton('Upload')).toBeDefined();
+    expect(menuButton('Create')).toBeDefined();
+  });
+
+  it('opens the Create / Import dialog on the tab and type its menu entry names', async () => {
+    fixture.componentInstance.currentDoc.set({
+      ...folder,
+      contextParameters: { permissions: ['Read', 'AddChildren'] },
+    } as NuxeoDocument);
+    await settle();
+    const open = vi
+      .spyOn(fixture.componentInstance['dialog'], 'open')
+      .mockReturnValue({ afterClosed: () => of(undefined) } as never);
+
+    fixture.componentInstance.openCreateImportDialog({ tab: 'import' });
+    fixture.componentInstance.openCreateImportDialog({ tab: 'create', type: 'Folder' });
+
+    const data = open.mock.calls.map((call) => (call[1] as { data: Record<string, unknown> }).data);
+    expect(data[0]).toMatchObject({ initialTab: 'import' });
+    expect(data[0]).not.toHaveProperty('initialType');
+    expect(data[1]).toMatchObject({ initialTab: 'create', initialType: 'Folder' });
   });
 
   it('reads the tree again when something asks for it, and not before', async () => {

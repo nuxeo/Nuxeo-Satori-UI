@@ -1,3 +1,4 @@
+import { PageActionsWidthDirective } from './page-actions-width.directive';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -78,6 +79,7 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
 @Component({
   selector: 'app-shell',
   imports: [
+    PageActionsWidthDirective,
     NgTemplateOutlet,
     RouterOutlet,
     SatPlatformNavModule,

@@ -737,6 +737,7 @@
       "the-document-is-not-shared-with": "The document is not shared with any external user.",
       "there-are-no-local-permissions": "There are no local permissions.",
       "this-folder-is-empty": "This folder is empty",
+      "folder-is-empty": "This folder is empty.",
       "back-to-shared-document": "Back to shared document",
       "time-frame": "Time Frame",
       "title": "Title",
@@ -870,6 +871,13 @@
       "up": "Up",
       "up-one-level": "Up one level",
       "use-this-folder": "Use this folder"
+    },
+    "header": {
+      "create": "Create",
+      "create-document": "Create Document…",
+      "create-folder": "Create Folder",
+      "upload": "Upload",
+      "upload-file": "Upload File"
     },
     "header-actions": {
       "added-to-favorites": "Added \"{{ name }}\" to favorites",
@@ -2207,7 +2215,8 @@
       "sort-by": "Sort by {{ column }}",
       "sort-cleared": "Sort cleared, showing the default order",
       "sorted-ascending": "Sorted by {{ column }}, ascending",
-      "sorted-descending": "Sorted by {{ column }}, descending"
+      "sorted-descending": "Sorted by {{ column }}, descending",
+      "unknown-file-type": "Unknown file type"
     },
     "document-tree": {
       "children-failed": "The folders in {{ name }} could not be loaded",

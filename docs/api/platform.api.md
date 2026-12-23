@@ -1328,6 +1328,7 @@ class NxsDocumentListComponent {
     readonly error: import("@angular/core").InputSignal<NxsErrorStatus | null>;
     readonly errorHeading: import("@angular/core").InputSignal<string>;
     readonly emptyHeading: import("@angular/core").InputSignal<string>;
+    readonly emptyVariant: import("@angular/core").InputSignal<"illustrated" | "plain">;
     readonly emptyMessage: import("@angular/core").InputSignal<string>;
     readonly stateHeadingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
     readonly rowActions: import("@angular/core").InputSignal<Readonly<Record<string, readonly NxsMenuAction[]>>>;
@@ -1513,6 +1514,11 @@ class NxsDocumentListComponent {
     };
     "emptyHeading": {
     "alias": "emptyHeading";
+    "required": false;
+    "isSignal": true;
+    };
+    "emptyVariant": {
+    "alias": "emptyVariant";
     "required": false;
     "isSignal": true;
     };

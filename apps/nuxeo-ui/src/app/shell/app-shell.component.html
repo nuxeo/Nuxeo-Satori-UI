@@ -189,7 +189,7 @@
 
       @if (pageHeader.actions(); as pageActionsTemplate) {
         <!-- A page's own actions, drawn in the page's context: New collection, Add items. -->
-        <div satAppHeaderActions class="app-shell-page-actions">
+        <div satAppHeaderActions appPageActionsWidth class="app-shell-page-actions">
           <ng-container [ngTemplateOutlet]="pageActionsTemplate" />
         </div>
       }

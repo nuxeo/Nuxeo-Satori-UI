@@ -6,7 +6,7 @@
   height: 100%;
   // The design's page: the tree and contents sit in a card inset from the page edges, the page
   // surface showing around it, under a line saying what the page is.
-  padding: 0 32px 24px;
+  padding: 0 0 24px;
   // The design's Browse box: one `surface-container-lowest` surface for the folder tree and the contents,
   // on a `surface` page (validation finding 6). The tree is painted by the shell drawer in the same token.
   background: var(--mat-sys-surface);
@@ -14,20 +14,15 @@
 
 // The design's text has the browser's own line height and no tracking; the app's typography tokens
 // add a 20-24px line and up to 0.5px of tracking, so the description and the card say so again.
-.browse-description,
+.browse-intro,
 .browse-layout {
   line-height: normal;
   letter-spacing: normal;
 }
 
-.browse-description {
-  flex: 0 0 64px;
-  display: flex;
-  align-items: center;
-  margin: 0;
-  font: var(--mat-sys-body-medium);
-  line-height: normal;
-  color: var(--mat-sys-on-surface-variant);
+// The intro row has its own 32px at the sides; the card sits under it with the same 32px.
+.browse-intro {
+  flex: 0 0 auto;
 }
 
 .browse-container {
@@ -48,6 +43,7 @@
   grid-template-columns: 300px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
+  margin: 0 32px;
   border-radius: 12px;
   overflow: clip;
   background: var(--mat-sys-surface-container-lowest);
@@ -83,8 +79,32 @@
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  // The design's icon buttons are 4px apart, and the primary action is 8px from the first of them.
+  gap: 4px;
   flex-shrink: 0;
+
+  > button[mat-flat-button] {
+    margin-inline-end: 4px;
+  }
+
+  // The design's Upload and Create: 40px pills, the label and a 24px arrow 8px apart.
+  > button.header-menu-button {
+    height: 40px;
+    padding-inline: 18px 8px;
+    gap: 8px;
+
+    .mat-icon {
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      font-size: 24px;
+    }
+  }
+
+  // The icon grey of the guide's icon button, as the action bar's own buttons have it.
+  > button[mat-icon-button] {
+    color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+  }
 }
 
 // UX guide, Layout, "App header": the 1px divider between the create and upload actions and the
@@ -93,7 +113,7 @@
 .header-actions__divider {
   width: 1px;
   height: 32px;
-  margin: 0 6px;
+  margin: 0 8px;
   background: var(--mat-sys-outline-variant);
   flex-shrink: 0;
 }
@@ -577,7 +597,9 @@
 }
 
 .browse-document-list {
-  flex: 1;
+  // The pager sits under the last row, as the design has it, and the rows scroll inside the list
+  // once the page is full.
+  flex: 0 1 auto;
   min-height: 0;
 }
 

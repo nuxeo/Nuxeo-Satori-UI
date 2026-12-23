@@ -238,6 +238,11 @@ export class NxsDocumentListComponent {
   readonly errorHeading = input('');
   /** The empty state's heading, already translated. Blank says "Nothing here yet". */
   readonly emptyHeading = input('');
+  /**
+   * How an empty list says so. `illustrated` (the default) is the centred icon and heading. `plain`
+   * is the design's Browse strip: one line of text on the low surface, 12px radius.
+   */
+  readonly emptyVariant = input<'illustrated' | 'plain'>('illustrated');
   /** An optional second line for the empty state, already translated. */
   readonly emptyMessage = input('');
   /** The level of the empty and error states' headings in the page outline. */

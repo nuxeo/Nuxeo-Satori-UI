@@ -67,6 +67,7 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [error]="error()"
       errorHeading="The folder could not be loaded"
       [emptyHeading]="emptyHeading()"
+      [emptyVariant]="emptyVariant()"
       [rowActions]="rowActions()"
       [dropEnabled]="dropEnabled()"
       [activeRow]="activeRow()"
@@ -100,6 +101,7 @@ class HostComponent {
   readonly loading = signal(false);
   readonly error = signal<NxsErrorStatus | null>(null);
   readonly emptyHeading = signal('');
+  readonly emptyVariant = signal<'illustrated' | 'plain'>('illustrated');
   readonly rowActions = signal<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
   readonly dropEnabled = signal(false);
   readonly activeRow = signal(false);
@@ -809,13 +811,12 @@ describe('NxsDocumentListComponent', () => {
         expect(iconOf(5)).toBe('excel');
       });
 
-      it('shows a dashed "missing" icon, named for the gap, for an extension Satori has no icon for', () => {
+      it('shows the design’s "missing" icon, a page with a question mark, named for the gap, for an extension Satori has no icon for', () => {
         const missing = missingIn(2);
         expect(missing).not.toBeNull();
-        expect(missing?.querySelector('title')?.textContent?.trim()).toBe(
-          'No Satori icon for this file type',
-        );
-        expect(missing?.querySelector('path[stroke-dasharray]')).not.toBeNull();
+        expect(missing?.querySelector('title')?.textContent?.trim()).toBe('Unknown file type');
+        expect(missing?.querySelectorAll('path').length).toBeGreaterThan(2);
+        expect(missing?.querySelector('path[stroke-dasharray]')).toBeNull();
         expect(rows()[2].querySelector('.nxs-document-list__title mat-icon')).toBeNull();
         expect(missingIn(0)).toBeNull();
       });
@@ -1345,6 +1346,23 @@ describe('NxsDocumentListComponent', () => {
       await render();
       expect(el().querySelector('nxs-empty-state h2')?.textContent?.trim()).toBe(
         'This folder is empty',
+      );
+    });
+
+    it('says it plainly, in a strip with no picture, when asked for the plain variant', async () => {
+      host.documents.set([]);
+      host.emptyHeading.set('This folder is empty.');
+      host.emptyVariant.set('plain');
+      await render();
+      expect(el().querySelector('.nxs-document-list__empty-strip')?.textContent?.trim()).toBe(
+        'This folder is empty.',
+      );
+      expect(el().querySelector('nxs-empty-state')).toBeNull();
+
+      host.emptyHeading.set('');
+      await render();
+      expect(el().querySelector('.nxs-document-list__empty-strip')?.textContent?.trim()).toBe(
+        'Nothing here yet',
       );
     });
 

@@ -10,6 +10,16 @@
   color: var(--mat-sys-on-surface);
 }
 
+// The design's empty Browse: a line of text on the low surface, not a centred picture.
+.nxs-document-list__empty-strip {
+  margin: 0;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 14px;
+}
+
 .nxs-document-list__state {
   display: flex;
   justify-content: center;

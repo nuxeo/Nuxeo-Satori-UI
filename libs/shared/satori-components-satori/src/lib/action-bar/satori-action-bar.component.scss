@@ -20,6 +20,18 @@
   background-color: transparent;
 }
 
+// The design's icon buttons are 40px circles with a 24px icon, where Satori's action-bar button is a
+// 48px by 40px rounded rectangle. A text entry (Restore) keeps its own width.
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+.nxs-satori-action-bar__action:has(> .mat-icon),
+.nxs-satori-action-bar__more {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+
 // The icon grey of the guide's icon button, set once by the app (`--nxs-icon-button-color`); Satori's
 // own is Material's on-surface-variant, a shade darker.
 .nxs-satori-action-bar__action:not(.nxs-satori-action-bar__action--active),

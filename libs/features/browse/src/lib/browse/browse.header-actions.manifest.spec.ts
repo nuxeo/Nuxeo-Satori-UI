@@ -24,6 +24,7 @@ import {
 import { provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
+import { mountHeaderActions } from './browse.spec-host';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= class {
@@ -92,6 +93,7 @@ const favourite: NuxeoDocument = {
  */
 describe('BrowseComponent — header actions from a manifest', () => {
   let fixture: ComponentFixture<BrowseComponent>;
+  let headerHost: ReturnType<typeof mountHeaderActions>;
   let component: BrowseComponent;
   let selection: SelectionService;
   let manifest: WritableSignal<{ extensionLayers: readonly unknown[] }>;
@@ -157,6 +159,7 @@ describe('BrowseComponent — header actions from a manifest', () => {
     selection = TestBed.inject(SelectionService);
     selection.resetUiState();
     fixture = TestBed.createComponent(BrowseComponent);
+    headerHost = mountHeaderActions(fixture);
     component = fixture.componentInstance;
     await settle();
     component.entries.set([file, file2, sub]);
@@ -166,8 +169,10 @@ describe('BrowseComponent — header actions from a manifest', () => {
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
+    headerHost.detect();
     await fixture.whenStable();
     fixture.detectChanges();
+    headerHost.detect();
   }
 
   afterEach(() => {

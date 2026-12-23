@@ -1,28 +1,19 @@
 import {
-  NxsDateInputComponent,
   NXS_PERMISSIONS_PANEL_ID,
   NXS_PRIMITIVE_IDS,
-  NxsActionMenuComponent,
   NxsAvatarComponent,
   NxsBreadcrumbsComponent,
-  NxsCardComponent,
-  NxsColumnPickerComponent,
   NxsDocumentListComponent,
   NxsDocumentToolbarComponent,
   NxsDocumentTreeComponent,
-  NxsDomainHintComponent,
   NxsDriveDialogComponent,
   NxsFolderPickerDialogComponent,
   NxsRenameDialogComponent,
   NxsErrorStateComponent,
-  NxsFolderHeaderComponent,
-  NxsPagerComponent,
-  NxsPermissionsPanelComponent,
   NxsShareExternalDialogComponent,
   NxsSpinnerComponent,
   NxsTagComponent,
   NxsTagEditorComponent,
-  NxsThumbnailComponent,
   NxsUpdatePermissionDialogComponent,
   NxsUploadQueue,
   NxsUploadQueueComponent,
@@ -67,6 +58,7 @@ import {
   signal,
   untracked,
   viewChild,
+  type TemplateRef,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
@@ -190,6 +182,9 @@ import {
   DocumentActionsService,
   DocumentOpener,
   viewerShowsFile,
+  PageIntroComponent,
+  SelectionClearComponent,
+  bindPageHeader,
 } from '@nuxeo/satori-platform/ui';
 
 import {
@@ -316,23 +311,17 @@ function documentToggleFlags(
     provideNxsThumbnailCache(),
   ],
   imports: [
-    NxsDateInputComponent,
-    NxsActionMenuComponent,
     NxsAvatarComponent,
     NxsBreadcrumbsComponent,
-    NxsCardComponent,
-    NxsColumnPickerComponent,
     NxsDocumentListComponent,
     NxsDocumentToolbarComponent,
     NxsDocumentTreeComponent,
-    NxsDomainHintComponent,
+    PageIntroComponent,
+    SelectionClearComponent,
     NxsErrorStateComponent,
-    NxsFolderHeaderComponent,
-    NxsPagerComponent,
     NxsSpinnerComponent,
     NxsTagComponent,
     NxsTagEditorComponent,
-    NxsThumbnailComponent,
     NxsUploadQueueComponent,
     DocTypeLabelPipe,
     TranslatePipe,
@@ -354,7 +343,6 @@ function documentToggleFlags(
     MatSelectModule,
     MatChipsModule,
     ExtensionOutletComponent,
-    NxsPermissionsPanelComponent,
   ],
   templateUrl: './browse.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -447,6 +435,8 @@ export class BrowseComponent {
   readonly browsePath = signal('/');
   /** The page's folder tree. It reads the repository itself and follows `browsePath`. */
   private readonly folderTree = viewChild(NxsDocumentTreeComponent);
+  /** The page's actions, which the app header draws (the design keeps them there). */
+  private readonly headerActionsTemplate = viewChild<TemplateRef<unknown>>('headerActions');
   private lastSeenTreeRefreshTick = -1;
   private readonly browsePath$ = new Subject<{
     nuxeoPath: string;
@@ -1402,6 +1392,8 @@ export class BrowseComponent {
   }
 
   constructor() {
+    // The actions go in the app header, and the page says the selection itself in its intro row.
+    bindPageHeader({ actions: this.headerActionsTemplate, ownsSelection: true });
     this.registerContextMenuHandlers();
     this.trackHeaderTargets();
     const initialPath = parseBrowseNuxeoPathFromRouterUrl(this.router.url);
@@ -2594,7 +2586,7 @@ export class BrowseComponent {
     return this.isBrowseFolderish(this.currentDoc());
   }
 
-  openCreateImportDialog(): void {
+  openCreateImportDialog(options?: { tab?: 'create' | 'import'; type?: string }): void {
     const doc = this.currentDoc();
     if (!doc || !this.isBrowseFolderish(doc)) {
       this.toast.show(this.translate.instant('browse.message.open-a-folder-to-create-or-import'));
@@ -2614,7 +2606,12 @@ export class BrowseComponent {
         height: '680px',
         maxWidth: '95vw',
         maxHeight: '95vh',
-        data: { parentPath: doc.path, parentTitle: doc.title },
+        data: {
+          parentPath: doc.path,
+          parentTitle: doc.title,
+          ...(options?.tab ? { initialTab: options.tab } : {}),
+          ...(options?.type ? { initialType: options.type } : {}),
+        },
       })
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))

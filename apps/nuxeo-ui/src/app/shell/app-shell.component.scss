@@ -798,6 +798,14 @@ $ai-radius: 14px;
   display: none;
 }
 
+// Actions wider than the room beside the centred search (Browse's Upload, Create and item actions)
+// push the search left, as the design's does, instead of running under it. The width is measured by
+// `appPageActionsWidth`; 100px is the avatar, its inset and the air before the actions, and 214px is
+// half the search group. Where the actions are narrow the search keeps the middle.
+sat-app-header.has-page-actions:not(.search-expanded) .header-search {
+  left: min(50%, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px));
+}
+
 .nav-group-divider {
   margin: 12px 16px;
   border: 0;

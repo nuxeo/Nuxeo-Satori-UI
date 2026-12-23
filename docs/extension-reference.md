@@ -354,8 +354,8 @@ carry packaged entries.
 | `sidebar`              | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
 | `routes`               | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
 | `toolbar`              | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
-| `contextMenu`          | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
-| `rowActions`           | The menu on each row of browse's list                                | **Populated** — 5 packaged actions, section 10a    |
+| `contextMenu`          | The browse "More actions" menu (not drawn since NXSAT-913)           | **Populated** — 4 packaged actions, section 10     |
+| `rowActions`           | The menu on each row of browse's list (not drawn since NXSAT-913)    | **Populated** — 5 packaged actions, section 10a    |
 | `headerActions`        | Browse's and the Trash's header actions on the checked or active row | **Populated** — 26 packaged actions, section 10b   |
 | `tabs`                 | Document-detail tab children                                         | **Populated** — 6 packaged tabs, section 9         |
 | `documentList`         | Document list columns                                                | **Populated** — 12 packaged columns, section 7     |
@@ -1995,8 +1995,10 @@ What these slots do **not** do:
 ## 10. `contextMenu` — the browse "More actions" menu
 
 Registered by `PACKAGED_BROWSE_CONTEXT_MENU` in
-`libs/shared/extensions/src/lib/packaged-actions.ts`, rendered by the browse
-header. The actions apply to the folder or document currently open.
+`libs/shared/extensions/src/lib/packaged-actions.ts`. **Browse does not draw it since NXSAT-913**: the
+design's page has no More menu in its header while nothing is selected, so an entry added here shows
+nowhere. The slot still resolves, so a page that draws its own menu can read it. The actions apply to
+the folder or document currently open.
 
 | ID                            | Label       | Icon                | Order | Shown when     |
 | ----------------------------- | ----------- | ------------------- | ----- | -------------- |
@@ -2012,8 +2014,10 @@ is a separate slot, `rowActions` — section 10a.
 
 ## 10a. `rowActions` — the menu on each row of browse's list
 
-Registered by `PACKAGED_ROW_ACTIONS` in `libs/shared/extensions/src/lib/packaged-actions.ts`,
-rendered as the "Actions for …" menu at the end of each row of browse's document list.
+Registered by `PACKAGED_ROW_ACTIONS` in `libs/shared/extensions/src/lib/packaged-actions.ts`. It was
+the "Actions for …" menu at the end of each row of browse's document list; **Browse does not draw it
+since NXSAT-913**, because the design's rows have no menu and the header acts on the selected or
+active row instead (`headerActions`, section 10b). The slot still resolves.
 
 Each row resolves the slot with **that row's document in focus**, so `rule`, `enabledRule` and the
 document rules of section 4 read the row's own permissions and properties, not the folder's. A
