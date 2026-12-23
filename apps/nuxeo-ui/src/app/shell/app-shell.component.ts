@@ -131,11 +131,16 @@ export class AppShellComponent implements OnDestroy {
       this.pageActionsHeight.set(null);
       return;
     }
-    const element = ref.nativeElement;
-    this.pageActionsObserver = new ResizeObserver(() =>
-      this.pageActionsHeight.set(Math.ceil(element.getBoundingClientRect().height)),
-    );
-    this.pageActionsObserver.observe(element);
+    // The new size comes with the entry, so no layout is forced to read it. The border box is the
+    // whole height the header has to make room for; `contentRect` stands in where a browser has no
+    // `borderBoxSize`.
+    this.pageActionsObserver = new ResizeObserver((entries) => {
+      const entry = entries.at(-1);
+      if (!entry) return;
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+      this.pageActionsHeight.set(Math.ceil(height));
+    });
+    this.pageActionsObserver.observe(ref.nativeElement);
   }
 
   private readonly settingsDrawerItem: AppNavItem = {
