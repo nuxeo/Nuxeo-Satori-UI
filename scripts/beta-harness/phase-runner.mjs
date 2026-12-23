@@ -47,6 +47,7 @@ import { createHash } from 'node:crypto';
 import { resolve, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EVIDENCE_ROOT } from '../collect-evidence/evidence-path.mjs';
+import { describeObservation } from './a11y-check.mjs';
 import { installedAxe, installedVersion } from './axe-engine.mjs';
 import { createHelpers } from './helpers.mjs';
 import { createIdentityMonitor, describeReport } from './identity-guard.mjs';
@@ -587,7 +588,9 @@ function renderIndex(m) {
     }
     // Stated limitations, deliberately not counted as checks.
     for (const n of s.notes ?? []) lines.push(`- _not covered:_ ${n}`);
-    if (s.checks.length || (s.notes ?? []).length) lines.push('');
+    // Accessibility observations (`h.a11yCheck`): reported, never counted as checks.
+    for (const o of s.a11y ?? []) lines.push(`- _a11y observation:_ ${describeObservation(o)}`);
+    if (s.checks.length || (s.notes ?? []).length || (s.a11y ?? []).length) lines.push('');
     for (const shot of s.screenshots) {
       lines.push(`![${s.label} — ${shot}](./${shot})`, '');
     }

@@ -14,6 +14,7 @@
  */
 
 import { resolve } from 'node:path';
+import { runA11yCheck, describeObservation } from './a11y-check.mjs';
 import { PINNED_AXE, PINNED_AXE_INSTALL } from './axe-engine.mjs';
 import { requireNuxeoCredentials } from './nuxeo-credentials.mjs';
 import { sameUser, strayRequests } from './identity-guard.mjs';
@@ -29,6 +30,7 @@ const SIGNED_OUT_KEY = 'agentic_ui_signed_out';
  * @property {string[]} screenshots
  * @property {{ name: string, passed: boolean, detail?: string }[]} checks
  * @property {string[]} [notes] stated limitations, not assertions
+ * @property {object[]} [a11y] accessibility observations from `h.a11yCheck`; never assertions
  */
 
 /**
@@ -77,8 +79,10 @@ export function requireStepCredentials(purpose) {
  * @param {ReturnType<import('./identity-guard.mjs').createIdentityMonitor> | null} [options.identity]
  *   the identity guard (`phase-runner.mjs` passes one whenever the run sends credentials). With
  *   it, every step boundary asks Nuxeo who the previous step ran as; see `step`.
+ * @param {Partial<Pick<Parameters<typeof runA11yCheck>[0], 'load' | 'version' | 'env'>>} [options.a11y]
+ *   replaces how `a11yCheck` finds scout; the self-test uses it, a steps file never should
  */
-export function createHelpers(page, outDir, recorder, { identity = null } = {}) {
+export function createHelpers(page, outDir, recorder, { identity = null, a11y = {} } = {}) {
   const baseUrl = process.env['APP_URL'] ?? DEFAULT_BASE_URL;
   let current = null;
   /**
@@ -437,6 +441,49 @@ export function createHelpers(page, outDir, recorder, { identity = null } = {}) 
       s.screenshots.push(`${slug}.png`);
       console.log(`  [shot] ${slug}.png`);
       return file;
+    },
+
+    /**
+     * Scan the page this step is showing for accessibility problems and record what was found
+     * beside the screenshot. **An observation, not an assertion**: findings never fail the run and
+     * are not counted in `totals.checks`; `phase-6-a11y` owns the WCAG verdict
+     * (`docs/accessibility.md`). See `a11y-check.mjs` for what it does and why.
+     *
+     * Call it where the screenshot is taken, and after the page has settled. Not installed, or the
+     * wrong scout version, is a visible note in the step ("not covered"), never a silent pass. A
+     * scan that starts and then throws is a failed check, because the author asked for it.
+     *
+     * The keyboard walk is off by default: it presses keys and can close the dialog the next
+     * screenshot should show. Pass `{ keyboard: true }` on the step that ends a flow.
+     *
+     * @param {string} name same slug style as `screenshot`, e.g. "browse-list"
+     * @param {{ level?: 'A' | 'AA' | 'AAA', keyboard?: boolean, ai?: boolean }} [options]
+     */
+    async a11yCheck(name, options) {
+      const s = ensureStep();
+      const slug = `${String(s.index).padStart(2, '0')}-${name}`;
+      const result = await runA11yCheck({ page, outDir, slug, options, ...a11y });
+      // Every call leaves an entry on the step, so the manifest says a scan was asked for even when
+      // it could not run: "never called" and "called, could not run" must not look the same.
+      if (result.status === 'skipped') {
+        (s.a11y ??= []).push({ name, status: 'not-run', reason: result.reason });
+        this.note(`accessibility scan "${name}" did not run: ${result.reason}`);
+        return result;
+      }
+      if (result.status === 'error') {
+        (s.a11y ??= []).push({ name, status: 'error', error: result.error });
+        this.check(`accessibility scan "${name}" ran`, false, result.error);
+        return result;
+      }
+      (s.a11y ??= []).push({ name, ...result });
+      console.log(`  [a11y] ${describeObservation({ name, ...result })}`);
+      if (!result.aiReview) {
+        this.note(`accessibility scan "${name}": AI content review not run (mock provider), so empty means not measured`);
+      }
+      if (!result.keyboard) {
+        this.note(`accessibility scan "${name}": keyboard, focus and reflow checks not run (keyboard: false)`);
+      }
+      return result;
     },
 
     /**

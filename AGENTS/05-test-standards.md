@@ -146,6 +146,19 @@ For every component with state:
 
 ---
 
+## Accessibility evidence for a new screen
+
+A feature that adds a screen, dialog or state records an accessibility observation with its Playwright
+evidence: `await h.a11yCheck('<name>')` next to the `h.screenshot('<name>')` call
+(`.cursor/skills/capture-phase-evidence/SKILL.md`, section 3). Put the `INDEX.md` observation lines, and
+the `_not covered:_` lines beside them, in the PR description.
+
+This is an observation, not a pass: it does not replace the unit-level checks above, `npm run a11y`
+(static templates) or `phase-6-a11y`, which owns the WCAG verdict (`docs/accessibility.md`). Never state
+"no accessibility findings" unless the scan ran, and say whether the keyboard walk and AI review did.
+
+---
+
 ## Coverage Requirements
 
 Aim for:

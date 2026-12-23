@@ -51,6 +51,7 @@
  *   h.screenshot(name, locator?)         capture into the phase folder
  *   h.check(name, condition, detail?)    record an arbitrary assertion
  *   h.note(text)                         record what this run does NOT cover
+ *   await h.a11yCheck(name, opts?)       observe accessibility on the page shown (never a check)
  *   h.requirePrecondition(n, cond, d)    abort if the environment does not apply
  *   h.expectVisible(name, selector)      assert a selector becomes visible
  *   h.expectText(name, selector, text)   assert a selector contains text

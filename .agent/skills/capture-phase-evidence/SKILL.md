@@ -20,6 +20,10 @@ node -e "require.resolve('@playwright/test')" 2>/dev/null && echo available || e
 # later --no-save install removes an earlier one; the axe pair is pinned (scripts/beta-harness/axe-engine.mjs):
 npm install --no-save @playwright/test @axe-core/playwright@4.14.0 axe-core@4.14.1 && npx playwright install chromium
 
+# optional, only to use h.a11yCheck (section 3). Same single command plus scout, which bundles the same
+# axe-core 4.14.1, so phase-6-a11y still accepts the install:
+npm install --no-save @playwright/test @axe-core/playwright@4.14.0 axe-core@4.14.1 @hylandsoftware/a11y-scout@0.5.0
+
 export NUXEO_USER=<user> NUXEO_PASS=<password>   # required — there is no default
 npm run beta:backend     # start nuxeo + nuxeo-opensearch, wait for the REST API
 npx nx serve nuxeo-ui    # separate terminal, must be running
@@ -66,7 +70,7 @@ export default async function run(page, h) {
 ```
 
 Helpers: `step`, `screenshot`, `check`, `note`, `requirePrecondition`,
-`expectVisible`, `expectText`, `expectNoConsoleErrors`, `goTo`, `goToDoc`,
+`expectVisible`, `expectText`, `expectNoConsoleErrors`, `a11yCheck`, `goTo`, `goToDoc`,
 `login`, `baseUrl`.
 
 If the steps file only makes sense in a particular environment, say so in the first
@@ -109,7 +113,47 @@ total; notes render as `_not covered:_` and stay out of the count.
    is on screen before capturing, or rename the shot to what it really depicts and
    let the DOM check carry the claim.
 
-## 3. Run
+## 3. Accessibility observation: `h.a11yCheck`
+
+Every screen or state a feature **adds** gets one, where its screenshot is taken:
+
+```js
+await h.screenshot('create-dialog-open');
+await h.a11yCheck('create-dialog-open');
+// the step that ends a flow can also walk the keyboard: await h.a11yCheck('final', { keyboard: true });
+```
+
+It scans the page the step is showing and writes `NN-<name>.a11y.json` beside the screenshot. `INDEX.md`
+gets an `_a11y observation:_` line, and `manifest.json` keeps the findings on the step.
+
+Rules, each of which a control in `a11y-check.selftest.mjs` proves:
+
+1. **An observation, not a verdict.** Findings never fail the run and never count in `totals.checks`.
+   `phase-6-a11y` owns the WCAG verdict (`docs/accessibility.md`: one owning layer per concern). Do not
+   quote a finding count as conformance. A finding that disagrees with phase-6 is triaged against it.
+   The line reports **confirmed** findings apart from **need review** ones: scout turns axe's
+   `incomplete` results (axe could not decide, such as a partly obscured background or a dialog still
+   fading in) into findings with a violation's severity. Do not call a need-review item a blocker, and do
+   not add the two together; say "N confirmed, M need review".
+2. **Mock AI.** The helper sets the mock provider itself, because a11y-scout otherwise picks Bedrock
+   whenever `AWS_PROFILE` is set and sends page content to a paid model. Pass `{ ai: true }` only when
+   asked. The step records "AI content review not run": an empty content-quality list is not measured.
+3. **Keyboard walk is off by default.** It presses real keys and can close the dialog the next screenshot
+   should show. Turn it on only for the step that ends a flow.
+4. **Settle first.** Call it after the screenshot's wait, not before: a scan of a loading spinner
+   reports the spinner.
+5. **Not installed is not a pass.** Without scout (or with another version than `0.5.0`) the step carries
+   a `_not covered:_` note with the install line. Say so in your report; do not write "no a11y findings".
+6. **Never `h.check` on the result.** Asserting `total === 0` turns an unowned, baseline-less number
+   into a gate. If a finding is real, fix it or raise it; if it needs a gate, that is a separate decision.
+
+Report the observation lines and the counts honestly, including the `_not covered:_` lines next to them.
+
+For a per-flow review of a feature (scored report, findings traced to the template line), the developer can
+run `npm run a11y:audit -- check`. It needs Node 26, a global install and a hand-driven recording, so it is
+a developer's step, not an agent's: say that it is available, do not run `new` yourself.
+
+## 4. Run
 
 ```bash
 npm run beta:evidence -- <phase-id>
@@ -134,7 +178,7 @@ use it when each step claims a distinct visual observation.
 Useful variables: `EVIDENCE_HEADLESS=1` for CI-style runs, `EVIDENCE_SLOWMO=600`
 to make a recording easier to follow, `NUXEO_DOC_UID` for doc-specific steps.
 
-## 4. Report it
+## 5. Report it
 
 Give the user the `INDEX.md` path and **inline the key screenshots** in your
 response using their absolute paths, so they can see the result without opening
@@ -152,6 +196,7 @@ files. Quote the verdict line verbatim.
 | Verdict `fail` with 0 checks              | The steps file captured screenshots but asserted nothing. Add checks.                                     |
 | Screenshots blank at the top of the run   | Add a short wait after `login()`; the shell needs a beat to hydrate.                                      |
 | Screenshot audit check failed             | Every shot in the run is the same image. The visual record proves nothing — fix the steps.                |
+| Note: accessibility scan did not run      | Scout is missing or not `0.5.0`. Use the optional install line under Prerequisites.                       |
 
 ## Never
 
