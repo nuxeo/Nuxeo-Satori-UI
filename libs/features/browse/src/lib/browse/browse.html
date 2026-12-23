@@ -880,12 +880,12 @@
         @if (detailsPanelOutlet.unresolved()) {
           <lib-details-panel
             [document]="details.document"
-            [headingLevel]="details.headingLevel ?? 2"
-            [onClose]="details.onClose ?? null"
-            [onEditingChange]="details.onEditingChange ?? null"
-            [onCollectionOpen]="details.onCollectionOpen ?? null"
-            [onAddToCollection]="details.onAddToCollection ?? null"
-            [onSaved]="details.onSaved ?? null"
+            [headingLevel]="details.headingLevel"
+            [onClose]="details.onClose"
+            [onEditingChange]="details.onEditingChange"
+            [onCollectionOpen]="details.onCollectionOpen"
+            [onAddToCollection]="details.onAddToCollection"
+            [onSaved]="details.onSaved"
           />
         }
       </aside>

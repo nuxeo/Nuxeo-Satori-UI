@@ -480,11 +480,12 @@ export class BrowseComponent {
    * shows the one target and the header offers the action for it: the header's handler acts on
    * the targets, so for the folder it would have nothing to add.
    */
-  readonly detailsInputs = computed<NxsDetailsPanelInputs>(() => {
+  readonly detailsInputs = computed(() => {
     const doc = this.detailsDoc();
-    const target = doc !== null && this.targetCount() === 1 && doc.uid === this.singleTargetId();
+    const isSingleTarget =
+      doc !== null && this.targetCount() === 1 && doc.uid === this.singleTargetId();
     const collectable =
-      target &&
+      isSingleTarget &&
       this.headerActions().some((action) => action.id === 'app.headerActions.addToCollection');
     return {
       document: doc,
@@ -494,7 +495,7 @@ export class BrowseComponent {
       onCollectionOpen: this.onDetailsCollectionOpen,
       onAddToCollection: collectable ? this.onDetailsAddToCollection : null,
       onSaved: this.onDetailsSaved,
-    };
+    } satisfies NxsDetailsPanelInputs;
   });
 
   protected readonly onDetailsClose = (): void => this.closePanel();
@@ -549,7 +550,9 @@ export class BrowseComponent {
     const ref = await found;
     this.addDialogWait.next();
     if (!ref) return false;
-    await firstValueFrom(ref.afterClosed(), { defaultValue: undefined });
+    await firstValueFrom(ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)), {
+      defaultValue: undefined,
+    });
     return true;
   };
   /** Ends the previous Add to collection's wait for its dialog. */

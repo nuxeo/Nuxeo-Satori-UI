@@ -3504,14 +3504,17 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
 
   /** The panel's inputs, one object per document so the outlet does not set them on every pass. */
-  readonly detailsInputs = computed<NxsDetailsPanelInputs>(() => ({
-    document: this.doc(),
-    headingLevel: 2,
-    onClose: this.onDetailsClose,
-    onCollectionOpen: this.onDetailsCollectionOpen,
-    onAddToCollection: this.onDetailsAddToCollection,
-    onSaved: this.onDetailsSaved,
-  }));
+  readonly detailsInputs = computed(
+    () =>
+      ({
+        document: this.doc(),
+        headingLevel: 2,
+        onClose: this.onDetailsClose,
+        onCollectionOpen: this.onDetailsCollectionOpen,
+        onAddToCollection: this.onDetailsAddToCollection,
+        onSaved: this.onDetailsSaved,
+      }) satisfies NxsDetailsPanelInputs,
+  );
 
   protected readonly onDetailsClose = (): void => this.closePropertiesPanel();
   protected readonly onDetailsCollectionOpen = (uid: string): void => {

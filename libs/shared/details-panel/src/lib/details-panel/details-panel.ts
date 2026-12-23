@@ -100,7 +100,7 @@ import {
   sortFilesToAttach,
   tagsOf,
 } from '../details-view';
-import { DetailsPanelWrites } from '../details-writes.service';
+import { DetailsPanelWrites, type DetailsOrphanedWrite } from '../details-writes.service';
 import { DetailsSectionState } from '../section-state.service';
 
 type DetailsTab = 'properties' | 'comments';
@@ -374,19 +374,11 @@ export class DetailsPanelComponent {
   private readonly attachmentList = viewChild(NxsAttachmentListComponent);
 
   /**
-   * Attachments save at once, outside Edit (decision Q1), so they have their own rule: someone who may
-   * change the document, on the document itself, not a version or a published copy.
+   * Whether this user may change the document, on the document itself: not a version, and not a
+   * published copy. One rule for Edit and for attachments, which save at once, outside Edit
+   * (decision Q1).
    */
-  protected readonly canChangeAttachments = computed(() => {
-    const doc = this.item();
-    return this.fullyLoaded() && !!doc && !doc.isVersion && !doc.isProxy && canWriteDocument(doc);
-  });
-
-  /**
-   * Edit is offered only to someone who may change the document, on the document itself: not a
-   * version, and not a published copy, the same rule as attachments.
-   */
-  protected readonly canEdit = computed(() => {
+  protected readonly canWrite = computed(() => {
     const doc = this.item();
     return this.fullyLoaded() && !!doc && !doc.isVersion && !doc.isProxy && canWriteDocument(doc);
   });
@@ -401,16 +393,16 @@ export class DetailsPanelComponent {
   private savedTimer: ReturnType<typeof setTimeout> | null = null;
   /** The properties the panel's own fields write, left out of the type's layout form. */
   protected readonly editedFields = PANEL_EDITED_FIELDS;
-  /**
-   * Save waits for the type's edit layout: pressing it before the layout has loaded would check and
-   * send nothing of it.
-   */
   /** The comment limit in force: the host's, else the deployment's, else 250. */
   protected readonly commentLimit = computed(() => {
     const given = this.commentMaxLength();
     if (given !== undefined) return given;
     return this.config?.bootstrap().comments?.maxLength ?? DETAILS_COMMENT_MAX_LENGTH;
   });
+  /**
+   * Save waits for the type's edit layout: pressing it before the layout has loaded would check and
+   * send nothing of it.
+   */
   protected readonly layoutReady = computed(() => this.layoutForm()?.ready() ?? true);
   /** Dublin Core's Language as its name ("English"), worked out once per value and UI language. */
   protected readonly languageText = computed(() => {
@@ -627,41 +619,47 @@ export class DetailsPanelComponent {
     const uid = this.uid();
     if (!uid || this.collectionsBusy()) return;
     const position = this.collections().findIndex((entry) => entry.uid === collection.uid);
-    this.collectionsBusy.set(true);
-    this.collectionsGeneration += 1;
-    this.writes
-      .run(uid, this.collectionService.removeMembers(collection.uid, [uid]), this.destroyRef)
-      .pipe(
-        finalize(() => this.collectionsBusy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: () => {
-          this.collectionsGeneration += 1;
-          this.setCollections(uid, (listed) =>
-            listed.filter((entry) => (entry as { uid?: string } | null)?.uid !== collection.uid),
-          );
-          this.focusAfterCollectionRemoval(uid, position);
-          this.toast.show(
-            this.translate.instant('details-panel.collections.removed', { name: collection.title }),
-            {
-              action: {
-                label: this.translate.instant('details-panel.undo'),
-                run: () => this.putBackInCollection(uid, collection),
-              },
+    this.runCollectionWrite(
+      uid,
+      this.collectionService.removeMembers(collection.uid, [uid]),
+      () => {
+        this.setCollections(uid, (listed) =>
+          listed.filter((entry) => (entry as { uid?: string } | null)?.uid !== collection.uid),
+        );
+        this.focusAfterCollectionRemoval(uid, position);
+        this.toast.show(
+          this.translate.instant('details-panel.collections.removed', { name: collection.title }),
+          {
+            action: {
+              label: this.translate.instant('details-panel.undo'),
+              run: () => this.putBackInCollection(uid, collection),
             },
-          );
-        },
-        error: () =>
-          this.toast.error(this.translate.instant('details-panel.collections.change-failed')),
-      });
+          },
+        );
+      },
+    );
   }
 
   private putBackInCollection(uid: string, collection: NxsPanelCollection): void {
+    this.runCollectionWrite(uid, this.detail.addToCollection(uid, collection.uid), () =>
+      this.setCollections(uid, (listed) =>
+        listed.some((entry) => (entry as { uid?: string } | null)?.uid === collection.uid)
+          ? [...listed]
+          : [...listed, { uid: collection.uid, title: collection.title, type: 'Collection' }],
+      ),
+    );
+  }
+
+  /**
+   * One collection change, queued behind the document's other writes. One at a time
+   * ({@link collectionsBusy}), and each start and end moves the generation on, so a collections read
+   * that started before it cannot put the old list back. `done` updates the list on screen.
+   */
+  private runCollectionWrite(uid: string, write: Observable<unknown>, done: () => void): void {
     this.collectionsBusy.set(true);
     this.collectionsGeneration += 1;
     this.writes
-      .run(uid, this.detail.addToCollection(uid, collection.uid), this.destroyRef)
+      .run(uid, write, this.destroyRef)
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -669,11 +667,7 @@ export class DetailsPanelComponent {
       .subscribe({
         next: () => {
           this.collectionsGeneration += 1;
-          this.setCollections(uid, (listed) =>
-            listed.some((entry) => (entry as { uid?: string } | null)?.uid === collection.uid)
-              ? [...listed]
-              : [...listed, { uid: collection.uid, title: collection.title, type: 'Collection' }],
-          );
+          done();
         },
         error: () =>
           this.toast.error(this.translate.instant('details-panel.collections.change-failed')),
@@ -749,7 +743,7 @@ export class DetailsPanelComponent {
    */
   protected attachFiles(files: readonly File[]): void {
     const uid = this.uid();
-    if (!uid || !this.canChangeAttachments() || this.attachmentsBusy()) return;
+    if (!uid || !this.canWrite() || this.attachmentsBusy()) return;
     const { accepted, refused } = sortFilesToAttach(files, this.attachments());
     const refusals = refused.map(
       ({ file, problem }) => `${file.name}: ${this.translate.instant(problem)}`,
@@ -757,38 +751,25 @@ export class DetailsPanelComponent {
     this.attachError.set(this.refusalText(refusals));
     if (accepted.length === 0) return;
     const before = new Set(this.attachments().map((item) => item.id));
-    this.attachmentWrites.update((n) => n + 1);
-    this.documentClaims++;
-    const onSaved = this.onSaved();
-    this.writes
-      .run(uid, this.writtenThenRead(uid, this.data.attach(uid, accepted)), this.destroyRef, {
-        next: ({ result, doc }) => {
-          if (doc) onSaved?.(doc);
-          if (result.failed) {
-            this.toast.error(
-              this.translate.instant('details-panel.attachments.not-attached', {
-                name: result.failed.name,
-              }),
-            );
-          } else if (result.attached.length) {
-            this.toast.show(this.attachedMessage(result.attached));
-          }
-        },
-        error: () => this.toast.error(this.translate.instant('details-panel.attachments.failed')),
-      })
-      .pipe(
-        tap(() => this.endWrite()),
-        finalize(() => this.attachmentWrites.update((n) => n - 1)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: ({ result, doc }) => {
-          this.showRead(uid, doc);
-          this.attached(uid, result, before, refusals, doc);
-        },
-        error: () =>
-          this.attachError.set(this.translate.instant('details-panel.attachments.failed')),
-      });
+    this.runAttachmentWrite(uid, this.data.attach(uid, accepted), {
+      done: ({ result, doc }) => this.attached(uid, result, before, refusals, doc),
+      failed: () =>
+        this.attachError.set(this.translate.instant('details-panel.attachments.failed')),
+      // Closed by then: the zone is gone, so the outcome is said in a toast.
+      orphanedDone: ({ result }) => {
+        if (result.failed) {
+          this.toast.error(
+            this.translate.instant('details-panel.attachments.not-attached', {
+              name: result.failed.name,
+            }),
+          );
+        } else if (result.attached.length) {
+          this.toast.show(this.attachedMessage(result.attached));
+        }
+      },
+      orphanedFailed: () =>
+        this.toast.error(this.translate.instant('details-panel.attachments.failed')),
+    });
   }
 
   private attached(
@@ -810,7 +791,6 @@ export class DetailsPanelComponent {
       ? attachmentsOf(doc).filter((item) => !before.has(item.id) && names.has(item.name))
       : [];
     this.showFresh(added.map((item) => item.id));
-    if (doc) this.onSaved()?.(doc);
     const message = this.attachedMessage(result.attached);
     // Undo only when every file that went in was found again: an Undo that takes off fewer, or
     // nothing, would say it had.
@@ -837,43 +817,23 @@ export class DetailsPanelComponent {
   }
 
   private undoAttach(uid: string, added: readonly DetailsAttachment[]): void {
-    this.attachmentWrites.update((n) => n + 1);
-    this.documentClaims++;
-    const onSaved = this.onSaved();
     const undoFailed = () =>
       this.toast.error(this.translate.instant('details-panel.attachments.undo-failed'));
-    this.writes
-      .run(
+    this.runAttachmentWrite(
+      uid,
+      this.data.removeAttachments(
         uid,
-        this.writtenThenRead(
-          uid,
-          this.data.removeAttachments(
-            uid,
-            added.map((item) => item.match),
-          ),
-        ),
-        this.destroyRef,
-        { next: ({ doc }) => doc && onSaved?.(doc), error: undoFailed },
-      )
-      .pipe(
-        tap(() => this.endWrite()),
-        finalize(() => this.attachmentWrites.update((n) => n - 1)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: ({ doc }) => {
-          this.showRead(uid, doc);
-          if (doc) this.onSaved()?.(doc);
-        },
-        error: undoFailed,
-      });
+        added.map((item) => item.match),
+      ),
+      { done: () => undefined, failed: undoFailed },
+    );
   }
 
   /** Remove asks first and cannot be undone (decision, 2026-12-15: "Confirm, no Undo"). */
   protected confirmRemoveAttachment(item: NxsAttachment): void {
     const uid = this.uid();
     const attachment = this.attachments().find((entry) => entry.id === item.id);
-    if (!uid || !attachment || !this.canChangeAttachments() || this.attachmentsBusy()) return;
+    if (!uid || !attachment || !this.canWrite() || this.attachmentsBusy()) return;
     const position = this.attachments().indexOf(attachment);
     this.dialog
       .open<NxsConfirmDialogComponent, NxsConfirmDialogData, true>(NxsConfirmDialogComponent, {
@@ -894,60 +854,81 @@ export class DetailsPanelComponent {
   }
 
   private removeAttachment(uid: string, attachment: DetailsAttachment, position: number): void {
+    this.attachError.set('');
+    const removeFailed = () =>
+      this.toast.error(
+        this.translate.instant('details-panel.attachments.remove-failed', {
+          name: attachment.name,
+        }),
+      );
+    this.runAttachmentWrite(uid, this.data.removeAttachments(uid, [attachment.match]), {
+      done: ({ result }) => {
+        // Already gone (another tab or user): the list just catches up, with no claim to have
+        // removed it.
+        if (result !== null) {
+          this.toast.show(
+            this.translate.instant('details-panel.attachments.removed', {
+              name: attachment.name,
+            }),
+          );
+        }
+        this.focusAfterAttachmentRemoval(uid, position);
+      },
+      failed: removeFailed,
+    });
+  }
+
+  /**
+   * One attachment write (an upload, its Undo, a removal), queued behind the document's other
+   * writes, counted in {@link attachmentsBusy}, and claiming the item until it ends. Its read is
+   * shown and the host told (`onSaved`), then `done` runs.
+   *
+   * The host hears once. `DetailsPanelWrites.run` hands the outcome to the `orphaned` handlers only
+   * when the panel has closed by the time the write ends; while it is open the subscription below
+   * hears it instead. So `orphaned` tells the host (with `onSaved` read now, while the panel is
+   * alive) and says the outcome in a toast, `orphanedFailed` defaulting to `failed`.
+   */
+  private runAttachmentWrite<R>(
+    uid: string,
+    write: Observable<R>,
+    handlers: {
+      readonly done: (written: { result: R; doc: NuxeoDocument | null }) => void;
+      readonly failed: () => void;
+      readonly orphanedDone?: (written: { result: R; doc: NuxeoDocument | null }) => void;
+      readonly orphanedFailed?: () => void;
+    },
+  ): void {
     this.attachmentWrites.update((n) => n + 1);
     this.documentClaims++;
-    this.attachError.set('');
     const onSaved = this.onSaved();
+    const orphaned: DetailsOrphanedWrite<{ result: R; doc: NuxeoDocument | null }> = {
+      next: (written) => {
+        if (written.doc) onSaved?.(written.doc);
+        handlers.orphanedDone?.(written);
+      },
+      error: handlers.orphanedFailed ?? handlers.failed,
+    };
     this.writes
-      .run(
-        uid,
-        this.writtenThenRead(uid, this.data.removeAttachments(uid, [attachment.match])),
-        this.destroyRef,
-        {
-          next: ({ doc }) => doc && onSaved?.(doc),
-          error: () =>
-            this.toast.error(
-              this.translate.instant('details-panel.attachments.remove-failed', {
-                name: attachment.name,
-              }),
-            ),
-        },
-      )
+      .run(uid, this.writtenThenRead(uid, write), this.destroyRef, orphaned)
       .pipe(
         tap(() => this.endWrite()),
         finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ result, doc }) => {
-          const removed = result !== null;
-          this.showRead(uid, doc);
-          if (doc) this.onSaved()?.(doc);
-          // Already gone (another tab or user): the list just catches up, with no claim to have
-          // removed it.
-          if (removed) {
-            this.toast.show(
-              this.translate.instant('details-panel.attachments.removed', {
-                name: attachment.name,
-              }),
-            );
-          }
-          this.focusAfterAttachmentRemoval(uid, position);
+        next: (written) => {
+          this.showRead(uid, written.doc);
+          if (written.doc) this.onSaved()?.(written.doc);
+          handlers.done(written);
         },
-        error: () =>
-          this.toast.error(
-            this.translate.instant('details-panel.attachments.remove-failed', {
-              name: attachment.name,
-            }),
-          ),
+        error: handlers.failed,
       });
   }
 
   /**
    * Saved by the browser under the file's own name, read through the authenticated API (never a
    * Nuxeo URL in the page) and the object URL revoked {@link DOWNLOAD_URL_TTL_MS} after the click.
-   */
-  /**
+   *
    * Fetches the file by its position in `files:files`, so not while an attachment write is in
    * flight: a removal stored and not yet read again has moved the files after it, and B's position
    * then names C, saved under B's name.
@@ -1024,10 +1005,6 @@ export class DetailsPanelComponent {
   }
 
   /**
-   * Reads the item once more, keeping what is on screen (and any draft) when that fails too. The
-   * host hears of it as of any other write's read, so its own copy (Browse's row) follows.
-   */
-  /**
    * A queued write ended: it claims the item again, before its own read is shown. A retry that
    * started while it waited in the queue (an upload's, with an Undo behind it) is older than it,
    * and its copy would put back what the write took off.
@@ -1036,6 +1013,10 @@ export class DetailsPanelComponent {
     this.documentClaims++;
   }
 
+  /**
+   * Reads the item once more, keeping what is on screen (and any draft) when that fails too. The
+   * host hears of it as of any other write's read, so its own copy (Browse's row) follows.
+   */
   private refreshQuietly(uid: string): void {
     const claim = ++this.documentClaims;
     this.detail
@@ -1057,7 +1038,7 @@ export class DetailsPanelComponent {
 
   protected startEdit(): void {
     const doc = this.item();
-    if (!doc || !this.canEdit() || this.editing()) return;
+    if (!doc || !this.canWrite() || this.editing()) return;
     this.editBase.set(doc);
     this.form.set(this.buildForm(draftOf(doc)));
     this.saveError.set('');

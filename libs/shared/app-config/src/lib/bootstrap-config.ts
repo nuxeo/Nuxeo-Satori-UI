@@ -526,16 +526,21 @@ function mergeSession(base: AppSessionConfig, value: unknown): AppSessionConfig 
   };
 }
 
-/** A whole number of characters; anything else keeps what was there. */
+const isPositiveInteger = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0;
+
+/**
+ * A whole number of characters; anything else keeps what was there. Spread from `base`, so a field
+ * `AppCommentsConfig` gains later is kept, and only what this fragment sets validly is replaced.
+ */
 function mergeComments(base: AppCommentsConfig, value: unknown): AppCommentsConfig {
   if (!isRecord(value)) return base;
-  const maxLength = value['maxLength'];
-  if (maxLength === null) return { maxLength: null };
+  const { maxLength } = value;
   return {
+    ...base,
+    // `null` puts the compiled default back; anything else invalid keeps what was there.
     maxLength:
-      typeof maxLength === 'number' && Number.isInteger(maxLength) && maxLength > 0
-        ? maxLength
-        : base.maxLength,
+      maxLength === null ? null : isPositiveInteger(maxLength) ? maxLength : base.maxLength,
   };
 }
 

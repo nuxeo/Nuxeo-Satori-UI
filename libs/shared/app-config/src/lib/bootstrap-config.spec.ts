@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AppBootstrapConfig,
   type AppBrandingConfig,
+  type AppCommentsConfig,
   DEFAULT_APP_BOOTSTRAP_CONFIG,
   describeBrandingLogoRefusal,
   describeSsoEndpointPathForm,
@@ -1062,6 +1063,26 @@ describe('mergeBootstrapConfig', () => {
       maxLength: null,
     });
     expect(mergeBootstrapConfig(set, { comments: 'long' }).comments).toEqual({ maxLength: 80 });
+  });
+
+  it('keeps the rest of the comments config when it merges the limit (review 5032835979)', () => {
+    // A field AppCommentsConfig does not have yet, standing for one it gains later.
+    const base = {
+      ...DEFAULT_APP_BOOTSTRAP_CONFIG,
+      comments: { maxLength: 80, later: 'kept' } as AppCommentsConfig,
+    };
+    expect(mergeBootstrapConfig(base, { comments: { maxLength: 40 } }).comments).toEqual({
+      maxLength: 40,
+      later: 'kept',
+    });
+    expect(mergeBootstrapConfig(base, { comments: { maxLength: null } }).comments).toEqual({
+      maxLength: null,
+      later: 'kept',
+    });
+    expect(mergeBootstrapConfig(base, { comments: { maxLength: -1 } }).comments).toEqual({
+      maxLength: 80,
+      later: 'kept',
+    });
   });
 
   it('keeps only SSO endpoints that can actually be navigated to', () => {

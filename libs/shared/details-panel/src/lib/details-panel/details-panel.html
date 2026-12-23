@@ -15,7 +15,7 @@
   >
     <nxs-doc-type-icon nxsDetailsPanelIcon [type]="doc.type" />
 
-    @if (shownTab() === 'properties' && canEdit()) {
+    @if (shownTab() === 'properties' && canWrite()) {
       <div nxsDetailsPanelActions class="lib-details-panel__actions">
         <!-- Always in the page, so the message is announced when it appears. -->
         <span class="lib-details-panel__saved" role="status">
@@ -288,7 +288,7 @@
                 @case ('attachments') {
                   <nxs-attachment-list
                     [items]="attachments()"
-                    [readOnly]="!canChangeAttachments()"
+                    [readOnly]="!canWrite()"
                     [busy]="attachmentsBusy()"
                     [error]="attachError()"
                     [fresh]="freshAttachments()"

@@ -200,8 +200,10 @@
 .properties-panel {
   display: flex;
   flex-direction: column;
-  width: var(--nxs-properties-panel-width, 368px);
-  flex: 0 0 var(--nxs-properties-panel-width, 368px);
+  // Read once, so width and flex cannot disagree.
+  --_panel-width: var(--nxs-properties-panel-width, 368px);
+  width: var(--_panel-width);
+  flex: 0 0 var(--_panel-width);
   min-height: 0;
   border-left: 1px solid var(--mat-sys-outline-variant, #e0e0e0);
 

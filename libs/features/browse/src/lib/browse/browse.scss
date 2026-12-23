@@ -144,8 +144,10 @@
 // inside fills the pane: the 100% is set on the pane's children, not on the pane, whose own width
 // would otherwise read it.
 .details-panel {
-  width: var(--nxs-properties-panel-width, 368px);
-  flex: 0 0 var(--nxs-properties-panel-width, 368px);
+  // Read once, so width and flex cannot disagree.
+  --_panel-width: var(--nxs-properties-panel-width, 368px);
+  width: var(--_panel-width);
+  flex: 0 0 var(--_panel-width);
   display: flex;
   flex-direction: column;
   background: #fff;

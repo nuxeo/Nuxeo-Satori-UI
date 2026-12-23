@@ -211,13 +211,10 @@
 
 .lib-details-panel__collection-add {
   margin-block-start: 8px;
-}
-
-// The prototype's `.coll-add-link`: a text button whose label lines up with the chips above it. The
-// prototype takes the start padding off, which leaves the hover and focus shape lopsided (flush with
-// the text on one side, 12px past it on the other). The padding stays and the button moves back by
-// it instead, so the label still lines up and the shape is even around it.
-.lib-details-panel__collection-add {
+  // The prototype's `.coll-add-link`: a text button whose label lines up with the chips above it.
+  // The prototype takes the start padding off, which leaves the hover and focus shape lopsided
+  // (flush with the text on one side, 12px past it on the other). The padding stays and the button
+  // moves back by it instead, so the label still lines up and the shape is even around it.
   margin-inline-start: calc(-1 * var(--mat-button-text-horizontal-padding, 12px));
 }
 
@@ -246,14 +243,17 @@
   margin-block-start: 12px;
 }
 
-// General info in edit mode (prototype `.field-area`): the Description box is 106px, three 24px
-// lines in 16px of padding, and the read-only rows start 23px under it.
+// General info in edit mode (prototype `.field-area`): the Description box is 106px tall, three
+// 24px lines (72px) in 16px of padding and a 1px border. Material draws the outlined border as an
+// overlay that takes no height, so the textarea makes up those 2px: 72 + 2 = 74, and 74 + 2 * 16 =
+// 106 (measured). The read-only rows start 24px under it, on the 8px spacing scale (the prototype
+// has 23px).
 .lib-details-panel__fields--general textarea {
   min-block-size: 74px;
 }
 
 .lib-details-panel__fields--general + .lib-details-panel__rows {
-  margin-block-start: 23px;
+  margin-block-start: 24px;
 }
 
 // The Tags and Categories editors: 12px under the section head, as the prototype's first field.
