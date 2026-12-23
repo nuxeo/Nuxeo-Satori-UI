@@ -248,6 +248,29 @@ describe('CollectionScreenComponent', () => {
       expect(el().querySelector('lib-page-intro')?.textContent).toContain('Second');
     });
 
+    it('does not bring a collection back when the host cleared the id before its answer', async () => {
+      const late = new Subject<NuxeoDocument>();
+      details.getFullDocument.mockImplementation(() => late);
+      await render('permissions', null, 'first');
+
+      goTo('');
+      await fixture.whenStable();
+      late.next({ ...DOC, uid: 'first', title: 'First' });
+      fixture.detectChanges();
+
+      expect(el().querySelector('lib-page-intro')?.textContent ?? '').not.toContain('First');
+    });
+
+    it('clears the collection shown when the host clears the id', async () => {
+      await render('permissions', null, 'c-1');
+      expect(el().querySelector('lib-page-intro')?.textContent).toContain('Brand assets');
+
+      goTo('');
+      await fixture.whenStable();
+
+      expect(el().querySelector('lib-page-intro')?.textContent ?? '').not.toContain('Brand assets');
+    });
+
     it('does not show an error from the collection it left', async () => {
       const late = new Subject<NuxeoDocument>();
       details.getFullDocument.mockImplementation((uid: string) =>

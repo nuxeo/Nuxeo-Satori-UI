@@ -148,9 +148,14 @@ export class CollectionScreenComponent {
 
   protected load(): void {
     const uid = this.uid();
-    if (!uid) return;
+    // Counted before the empty check: a cleared id must also invalidate a read still in flight, or
+    // its answer would put the collection the host just cleared back on screen.
     const id = ++this.loadId;
     this.error.set(null);
+    if (!uid) {
+      this.collection.set(null);
+      return;
+    }
     this.details
       .getFullDocument(uid)
       .pipe(takeUntilDestroyed(this.destroyRef))

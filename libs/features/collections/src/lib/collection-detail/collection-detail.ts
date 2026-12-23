@@ -481,7 +481,30 @@ export class CollectionDetailComponent {
       this.loadCollection();
       this.loadMembers();
       this.loadOtherNames(this.collectionUid);
+    } else {
+      this.showNothing();
     }
+  }
+
+  /**
+   * The host cleared the collection id: drop the collection, its members and its action state, and
+   * invalidate any read still in flight (both generations move, and the uid they were requested
+   * for no longer matches), so nothing of the last collection stays on screen or comes back.
+   */
+  private showNothing(): void {
+    this.collectionGeneration += 1;
+    this.memberGeneration += 1;
+    this.collection.set(null);
+    this.loadState.set('loading');
+    this.members.set([]);
+    this.totalSize.set(0);
+    this.membersHaveNextPage.set(false);
+    this.error.set(null);
+    this.loading.set(false);
+    this.isLocked.set(false);
+    this.lockOwner.set(null);
+    this.lockCreated.set(null);
+    this.isSubscribed.set(false);
   }
 
   /** Retry after a transport or permission failure. Not offered for `not-found`, which retrying cannot change. */

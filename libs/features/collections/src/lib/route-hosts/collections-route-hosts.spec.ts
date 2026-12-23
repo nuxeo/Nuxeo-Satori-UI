@@ -1,5 +1,6 @@
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { Component, input, output, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,13 +14,31 @@ import {
   CollectionsGridRouteComponent,
 } from './collections-route-hosts';
 
-/** Stands in for a page: the host's job is the wiring, which the pages' own specs do not cover. */
+/*
+ * Stand in for the pages with the same inputs and outputs, so the host's TEMPLATE is what runs:
+ * dropping a binding from a host template makes these fail, which calling the host's methods
+ * directly would not.
+ */
 @Component({ selector: 'lib-collections-grid', standalone: true, template: '' })
-class GridStub {}
+class GridStub {
+  readonly collectionOpened = output<string>();
+  readonly screenRequested = output<{ uid: string; screen: string }>();
+}
 @Component({ selector: 'lib-collection-detail', standalone: true, template: '' })
-class DetailStub {}
+class DetailStub {
+  readonly collectionId = input<string>('');
+  readonly backToCollections = output<void>();
+  readonly screenRequested = output<string>();
+  readonly locationRequested = output<string>();
+  readonly deleted = output<void>();
+}
 @Component({ selector: 'lib-collection-screen', standalone: true, template: '' })
-class ScreenStub {}
+class ScreenStub {
+  readonly collectionId = input<string>('');
+  readonly screen = input<string>('permissions');
+  readonly fromCard = input<boolean>(false);
+  readonly back = output<{ toGrid: boolean; uid: string }>();
+}
 
 describe('collections route hosts — the only place that reads the route', () => {
   let navigate: ReturnType<typeof vi.fn>;
@@ -44,69 +63,71 @@ describe('collections route hosts — the only place that reads the route', () =
     });
   });
 
-  it('opens a collection, and a card’s screen with Back returning to the grid', () => {
+  it('opens a collection, and a card’s screen with Back returning to the grid', async () => {
     TestBed.overrideComponent(CollectionsGridRouteComponent, {
       remove: { imports: [CollectionsGridComponent] },
       add: { imports: [GridStub] },
     });
-    const host = TestBed.createComponent(CollectionsGridRouteComponent)
-      .componentInstance as never as {
-      open(uid: string): void;
-      openScreen(request: { uid: string; screen: string }): void;
-    };
+    const fixture = TestBed.createComponent(CollectionsGridRouteComponent);
+    await fixture.whenStable();
+    const grid = fixture.debugElement.query(By.directive(GridStub)).componentInstance as GridStub;
 
-    host.open('c-1');
+    grid.collectionOpened.emit('c-1');
     expect(navigate).toHaveBeenCalledWith(['/collections', 'c-1']);
 
-    host.openScreen({ uid: 'c-1', screen: 'permissions' });
+    grid.screenRequested.emit({ uid: 'c-1', screen: 'permissions' });
     expect(navigate).toHaveBeenCalledWith(['/collections', 'c-1', 'permissions'], {
       queryParams: { from: 'card' },
     });
   });
 
-  it('gives the collection page the id in the address, and turns its events into navigation', () => {
+  it('gives the collection page the id in the address, and turns its events into navigation', async () => {
     TestBed.overrideComponent(CollectionDetailRouteComponent, {
       remove: { imports: [CollectionDetailComponent] },
       add: { imports: [DetailStub] },
     });
-    const host = TestBed.createComponent(CollectionDetailRouteComponent)
-      .componentInstance as never as {
-      uid(): string;
-      toCollections(): void;
-      openScreen(screen: string): void;
-      openLocation(url: string): void;
-    };
+    const fixture = TestBed.createComponent(CollectionDetailRouteComponent);
+    await fixture.whenStable();
+    const detail = fixture.debugElement.query(By.directive(DetailStub))
+      .componentInstance as DetailStub;
 
-    expect(host.uid()).toBe('c-1');
-    host.toCollections();
+    expect(detail.collectionId()).toBe('c-1');
+
+    detail.backToCollections.emit();
     expect(navigateByUrl).toHaveBeenLastCalledWith('/collections');
-    host.openScreen('history');
+    detail.screenRequested.emit('history');
     expect(navigateByUrl).toHaveBeenLastCalledWith('/collections/c-1/history');
-    host.openLocation('/browse/default-domain/workspaces/Marketing');
+    detail.locationRequested.emit('/browse/default-domain/workspaces/Marketing');
     expect(navigateByUrl).toHaveBeenLastCalledWith('/browse/default-domain/workspaces/Marketing');
+    // Deleting the collection returns to the grid, like Back.
+    navigateByUrl.mockClear();
+    detail.deleted.emit();
+    expect(navigateByUrl).toHaveBeenCalledExactlyOnceWith('/collections');
 
     params.next(convertToParamMap({ uid: 'c-2' }));
-    expect(host.uid()).toBe('c-2');
+    await fixture.whenStable();
+    expect(detail.collectionId()).toBe('c-2');
   });
 
-  it('gives the screen its id, kind and origin, and sends Back to the grid or the collection', () => {
+  it('gives the screen its id, kind and origin, and sends Back to the grid or the collection', async () => {
     TestBed.overrideComponent(CollectionScreenRouteComponent, {
       remove: { imports: [CollectionScreenComponent] },
       add: { imports: [ScreenStub] },
     });
     query.next(convertToParamMap({ from: 'card' }));
-    const host = TestBed.createComponent(CollectionScreenRouteComponent)
-      .componentInstance as never as {
-      uid(): string;
-      screen(): string;
-      fromCard(): boolean;
-      back(back: { toGrid: boolean; uid: string }): void;
-    };
+    const fixture = TestBed.createComponent(CollectionScreenRouteComponent);
+    await fixture.whenStable();
+    const screen = fixture.debugElement.query(By.directive(ScreenStub))
+      .componentInstance as ScreenStub;
 
-    expect([host.uid(), host.screen(), host.fromCard()]).toEqual(['c-1', 'history', true]);
-    host.back({ toGrid: true, uid: 'c-1' });
+    expect([screen.collectionId(), screen.screen(), screen.fromCard()]).toEqual([
+      'c-1',
+      'history',
+      true,
+    ]);
+    screen.back.emit({ toGrid: true, uid: 'c-1' });
     expect(navigateByUrl).toHaveBeenLastCalledWith('/collections');
-    host.back({ toGrid: false, uid: 'c-1' });
+    screen.back.emit({ toGrid: false, uid: 'c-1' });
     expect(navigateByUrl).toHaveBeenLastCalledWith('/collections/c-1');
   });
 });

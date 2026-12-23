@@ -361,6 +361,35 @@ describe('CollectionDetailComponent', () => {
 
       expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('collection-2');
     });
+
+    it('shows nothing of the last collection when the host clears the id', () => {
+      component.collection.set(docWith({ uid: 'collection-1' }));
+      component.loadState.set('loaded');
+      component.members.set([docWith({ uid: 'doc-1' })]);
+      component.totalSize.set(1);
+
+      fixture.componentRef.setInput('collectionId', '');
+      fixture.detectChanges();
+
+      expect(component.collection()).toBeNull();
+      expect(component.members()).toEqual([]);
+      expect(component.totalSize()).toBe(0);
+      expect(component.loadState()).not.toBe('loaded');
+    });
+
+    it('ignores a read that answers after the host cleared the id', () => {
+      const late = new Subject<NuxeoDocument>();
+      mockDetailService.getFullDocument.mockReturnValueOnce(late);
+      fixture.componentRef.setInput('collectionId', 'collection-3');
+      fixture.detectChanges();
+
+      fixture.componentRef.setInput('collectionId', '');
+      fixture.detectChanges();
+      late.next(docWith({ uid: 'collection-3' }));
+
+      expect(component.collection()).toBeNull();
+      expect(component.loadState()).not.toBe('loaded');
+    });
   });
 
   describe('onRowClick', () => {
