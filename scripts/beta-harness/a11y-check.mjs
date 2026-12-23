@@ -206,7 +206,12 @@ export async function runA11yCheck({
   version = installedScoutVersion,
   env = process.env,
 }) {
-  const scout = await load();
+  let scout;
+  try {
+    scout = await load();
+  } catch (err) {
+    return { status: 'error', error: err instanceof Error ? err.message : String(err) };
+  }
   if (!scout) {
     return {
       status: 'skipped',
