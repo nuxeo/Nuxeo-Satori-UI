@@ -52,3 +52,27 @@ export function drawerToOpenForRoute(
   const owner = drawerItemForPath(navItems, path);
   return owner && active?.path !== owner.path ? owner : null;
 }
+
+/**
+ * Whether a drawer that a ROUTE opened should close now that the route is `path`.
+ *
+ * `drawerToOpenForRoute` opens Browse for a route into `/browse/...` when nothing is open, which
+ * is right for "Open original location" from a collection. That drawer is the route's, not the
+ * user's, and nothing closed it when the route moved on: Back to the collection page, or a
+ * changed URL, left the Browse tree beside it with Browse still highlighted and the page squeezed
+ * (NXSAT-920 item 9).
+ *
+ * It closes when `path` belongs to a DIFFERENT nav section than the drawer the route opened. A
+ * route in no nav section (a document opened from the tree) leaves it open, so the tree the user
+ * is working from stays, as NXSAT-811 intends. A drawer the user opened is never passed here:
+ * the shell only records a drawer as route-opened when the route opened it.
+ */
+export function routeOpenedDrawerShouldClose(
+  navItems: readonly Pick<AppNavItem, 'path'>[],
+  path: string,
+  routeOpenedPath: string | null,
+): boolean {
+  if (routeOpenedPath === null) return false;
+  const section = navItems.find((item) => path === item.path || path.startsWith(`${item.path}/`));
+  return section !== undefined && section.path !== routeOpenedPath;
+}

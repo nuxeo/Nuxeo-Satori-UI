@@ -68,7 +68,7 @@ import { SessionTimeoutService } from '../auth/session-timeout.service';
 import { BrandLogoFallbackDirective } from '../config/brand-logo-fallback.directive';
 import { AppNavItem, SETTINGS_DRAWER_ITEMS, navGroup, toAppNavItem } from '../platform-nav-items';
 import { AppThemeService } from '../theme/app-theme.service';
-import { drawerToOpenForRoute } from './drawer-route-match';
+import { drawerToOpenForRoute, routeOpenedDrawerShouldClose } from './drawer-route-match';
 import { NavDrawerComponent } from './nav-drawer/nav-drawer.component';
 import { PresetBadgeComponent } from './preset-badge/preset-badge.component';
 import { profileDisplayName, profileInitials } from './profile-identity';
@@ -240,6 +240,12 @@ export class AppShellComponent implements OnDestroy {
   );
   readonly drawerOpen = signal(false);
   readonly activeDrawerItem = signal<AppNavItem | null>(null);
+  /**
+   * The path of the drawer the ROUTE opened (a deep link, a reload, "Open original location"), or
+   * `null` when the user opened, or closed, it. Only a route-opened drawer closes again when the
+   * route moves to another nav section (NXSAT-920 item 9).
+   */
+  private routeOpenedDrawerPath: string | null = null;
   readonly clipboardCount = signal(this.readClipboardCount());
   readonly clipboardBadgeLabel = computed(() => {
     const count = this.clipboardCount();
@@ -488,6 +494,7 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onNavClick(item: AppNavItem, event: Event): void {
+    this.routeOpenedDrawerPath = null;
     this.refreshClipboardCount();
     this.clearGlobalSearch();
 
@@ -560,6 +567,7 @@ export class AppShellComponent implements OnDestroy {
    */
   private syncDrawerToRoute(currentPath: string): void {
     if (this.router.parseUrl(this.router.url).queryParams['searchQueue'] === 'true') {
+      this.routeOpenedDrawerPath = null;
       const searchItem = this.searchQueueDescriptor();
       this.activeDrawerItem.set(searchItem ? toAppNavItem(searchItem) : null);
       this.drawerOpen.set(searchItem !== null);
@@ -570,6 +578,13 @@ export class AppShellComponent implements OnDestroy {
       this.drawerOpen.set(false);
       return;
     }
+    if (
+      this.drawerOpen() &&
+      routeOpenedDrawerShouldClose(this.navItems(), currentPath, this.routeOpenedDrawerPath)
+    ) {
+      this.drawerOpen.set(false);
+      this.activeDrawerItem.set(null);
+    }
     const drawer = drawerToOpenForRoute(
       this.navItems(),
       currentPath,
@@ -579,6 +594,7 @@ export class AppShellComponent implements OnDestroy {
     if (drawer) {
       this.activeDrawerItem.set(drawer);
       this.drawerOpen.set(true);
+      this.routeOpenedDrawerPath = drawer.path;
     }
 
     // Navigating away deliberately does not close it: the drawer is the list or tree the user
@@ -591,6 +607,7 @@ export class AppShellComponent implements OnDestroy {
    * of closing it, as the old sidebar button's toggle did.
    */
   openSettingsDrawer(): void {
+    this.routeOpenedDrawerPath = null;
     if (!this.platformNavState.collapsed()) {
       this.platformNavState.toggleCollapsed();
     }
@@ -609,6 +626,7 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onDrawerClose(): void {
+    this.routeOpenedDrawerPath = null;
     this.drawerOpen.set(false);
     this.activeDrawerItem.set(null);
     this.refreshClipboardCount();
