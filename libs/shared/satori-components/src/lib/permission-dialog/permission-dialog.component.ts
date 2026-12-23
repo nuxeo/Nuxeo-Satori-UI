@@ -204,6 +204,15 @@ export class NxsPermissionDialogComponent {
    */
   protected readonly submitted = signal(false);
 
+  /** The days the time frame names: none when the grant is permanent, whatever was typed. */
+  private readonly days = computed(() => {
+    const dated = this.dated();
+    return {
+      begin: dated ? toDay(this.begin()) : null,
+      end: dated ? toDay(this.end()) : null,
+    };
+  });
+
   /** Every problem with the form as it stands now. */
   private readonly problems = computed<readonly Problem[]>(() => {
     const found: Problem[] = [];
@@ -216,8 +225,7 @@ export class NxsPermissionDialogComponent {
         found.push({ field: 'principals', key: 'principals' });
     }
     if (this.dated()) {
-      const begin = toDay(this.begin());
-      const end = toDay(this.end());
+      const { begin, end } = this.days();
       // An entry that never had a start may stay without one; every other needs it.
       if (!begin && (!this.editing || this.ace?.begin)) found.push({ field: 'from', key: 'from' });
       // An entry that has a start and no end is a valid open-ended range, and keeps it.
@@ -278,9 +286,7 @@ export class NxsPermissionDialogComponent {
   /** The message for one field, or an empty string. */
   protected errorOf(field: Field): string {
     const problem = this.shown().find((item) => item.field === field);
-    return problem
-      ? this.translate.instant(`satori-components.permission-dialog.error.${problem.key}`)
-      : '';
+    return problem ? this.messageOf(problem) : '';
   }
 
   protected messageOf(problem: Problem): string {
@@ -375,8 +381,7 @@ export class NxsPermissionDialogComponent {
    */
   private written() {
     const dated = this.dated();
-    const beginDay = dated ? toDay(this.begin()) : null;
-    const endDay = dated ? toDay(this.end()) : null;
+    const { begin: beginDay, end: endDay } = this.days();
     return {
       begin: dated ? beginToWrite(beginDay, this.ace?.begin ?? null) : null,
       end: dated ? endToWrite(endDay, this.ace?.end ?? null) : null,
@@ -421,7 +426,7 @@ export class NxsPermissionDialogComponent {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((committed) => {
               if (committed) {
-                advance(mailFailureKey ?? NOT_NOTIFIED);
+                advance(mailFailureKey ?? (this.notify() ? NOT_NOTIFIED : undefined));
                 return;
               }
               // Nothing saved: stay open and keep what was typed. Some saved: the host must read
@@ -489,9 +494,7 @@ export class NxsPermissionDialogComponent {
     const row = fresh.local.find((entry) => entry.id === ace.id);
     if (!row || row.permission !== 'Everything' || !isInForce(row)) return false;
     const todayDay = toDay(today()) ?? '';
-    const dated = this.dated();
-    const begin = dated ? toDay(this.begin()) : null;
-    const end = dated ? toDay(this.end()) : null;
+    const { begin, end } = this.days();
     const stillManager =
       this.right() === 'Everything' && !(begin && begin > todayDay) && !(end && end < todayDay);
     return !stillManager && inForceManagers(fresh) <= 1;
@@ -544,7 +547,7 @@ export class NxsPermissionDialogComponent {
                 begin,
                 end,
                 before: ace,
-                mailFailureKey: NOT_NOTIFIED,
+                ...(this.notify() ? { mailFailureKey: NOT_NOTIFIED } : {}),
               });
             });
         },
@@ -553,9 +556,7 @@ export class NxsPermissionDialogComponent {
 
   /** The replacement the form describes, and whether it changes nothing. */
   private editChange(ace: NuxeoAce): { change: NxsPermissionChange; unchanged: boolean } {
-    const dated = this.dated();
-    const begin = dated ? toDay(this.begin()) : null;
-    const end = dated ? toDay(this.end()) : null;
+    const { begin, end } = this.days();
     const target: NxsAceRow = {
       id: ace.id,
       principal: ace.username,

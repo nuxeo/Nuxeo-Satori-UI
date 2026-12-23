@@ -110,12 +110,9 @@
   margin-inline-start: -3px;
 }
 
-:host ::ng-deep .nxs-permission-dialog__notify .mdc-label {
-  padding-inline-start: 1px;
-}
-
-// The same for the radios: the design's text is 21px from the circle's centre, Material's 24px (its
-// label has 4px of padding; the design's has 1px).
+// The same for the checkbox's label and the radios': the design's text is 21px from the circle's
+// centre, Material's 24px (its label has 4px of padding; the design's has 1px).
+:host ::ng-deep .nxs-permission-dialog__notify .mdc-label,
 :host ::ng-deep .nxs-permission-dialog__radios .mdc-label {
   padding-inline-start: 1px;
 }

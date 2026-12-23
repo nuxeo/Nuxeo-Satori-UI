@@ -435,6 +435,25 @@ describe('NxsPermissionDialogComponent', () => {
       );
     });
 
+    it('does not say an email failed when none was asked for', async () => {
+      add.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            { id: 'nora:Read:true:Administrator::', username: 'nora', permission: 'Read' },
+          ]),
+        ),
+      );
+      await open();
+      inside().setPrincipals([nora]);
+      await settle();
+
+      await press();
+
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(close.mock.calls[0][0].mailFailureKey).toBeUndefined();
+    });
+
     it('cancels without writing', async () => {
       await open();
       inside().setPrincipals([nora]);
@@ -923,6 +942,23 @@ describe('NxsPermissionDialogComponent', () => {
           mailFailureKey: 'satori-components.permission-dialog.error.not-notified',
         }),
       );
+    });
+
+    it('does not say an email failed on an edit when none was asked for', async () => {
+      replace.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValue(
+        of(
+          docHolding([{ id: 'members:Everything:true:Administrator::', permission: 'Everything' }]),
+        ),
+      );
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      await settle();
+
+      await press();
+
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(close.mock.calls[0][0].mailFailureKey).toBeUndefined();
     });
 
     it('saves a right-only change to an entry that has a start and no end', async () => {
