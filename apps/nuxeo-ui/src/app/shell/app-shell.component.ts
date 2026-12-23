@@ -617,6 +617,9 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onNavigateKeepDrawer(path: string): void {
+    // Choosing something in the drawer makes it the person's: it stays whatever the route does
+    // next, as before NXSAT-920 (a favorite collection, a folder, a document).
+    this.routeOpenedDrawerPath = null;
     this.clearGlobalSearch();
     const base = path.split('?')[0];
     if (base === '/browse' || base.startsWith('/browse/')) {

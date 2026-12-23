@@ -122,6 +122,13 @@ describe('routeOpenedDrawerShouldClose (NXSAT-920 item 9)', () => {
     expect(routeOpenedDrawerShouldClose(items, '/documents/uid-1', '/browse')).toBe(false);
   });
 
+  it('keeps Personal Space when its route redirects into Browse', () => {
+    expect(
+      routeOpenedDrawerShouldClose(items, '/browse/UserWorkspaces/me', '/personal-space'),
+    ).toBe(false);
+    expect(routeOpenedDrawerShouldClose(items, '/collections/abc', '/personal-space')).toBe(true);
+  });
+
   it('never closes a drawer the route did not open', () => {
     expect(routeOpenedDrawerShouldClose(items, '/collections/abc', null)).toBe(false);
   });

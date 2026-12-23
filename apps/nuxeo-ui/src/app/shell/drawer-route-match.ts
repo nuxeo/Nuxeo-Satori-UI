@@ -74,5 +74,16 @@ export function routeOpenedDrawerShouldClose(
 ): boolean {
   if (routeOpenedPath === null) return false;
   const section = navItems.find((item) => path === item.path || path.startsWith(`${item.path}/`));
-  return section !== undefined && section.path !== routeOpenedPath;
+  if (section === undefined || section.path === routeOpenedPath) return false;
+  // The route redirects into another section's URL and still belongs to this drawer.
+  return !(ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? []).includes(section.path);
 }
+
+/**
+ * Sections a drawer's own route redirects into. Personal Space's route lands on the user's
+ * workspace under `/browse/...`; that is the drawer's own page, not the route leaving it, and the
+ * Browse tree must not replace it (NXSAT-811).
+ */
+const ROUTE_REDIRECTS_INTO: Readonly<Record<string, readonly string[]>> = {
+  '/personal-space': ['/browse'],
+};
