@@ -476,7 +476,7 @@ describe('BrowseComponent — header actions', () => {
     expect(selection.pageActions()).toBe(false);
   });
 
-  it('Copy link copies the address the row opens at', async () => {
+  it('Copy link copies the address the row opens at: a file in the viewer over its folder', async () => {
     await render();
     const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
     component.onActiveRowChange(file.uid);
@@ -486,7 +486,9 @@ describe('BrowseComponent — header actions', () => {
 
     expect(copy).toHaveBeenCalledTimes(1);
     const url = new URL(copy.mock.calls[0][0] as string);
-    expect(url.pathname.endsWith('/doc/file-1') || url.hash.endsWith('/doc/file-1')).toBe(true);
+    // Load-bearing: `/doc/file-1` is the old document page, not where a click on the row opens it.
+    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/ws-1$/);
+    expect(url.searchParams.get('preview')).toBe('file-1');
     expect(component.documentLink(sub)).toMatch(/\/browse\/default-domain\/workspaces\/ws-1\/sub$/);
   });
 

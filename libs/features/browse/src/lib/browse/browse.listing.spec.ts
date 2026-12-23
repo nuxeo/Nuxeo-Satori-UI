@@ -14,6 +14,7 @@ import {
   NXS_PRIMITIVE_IDS,
   provideNxsComponents,
   provideNxsViewerLauncher,
+  NxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 import {
   BrowseService,
@@ -1712,4 +1713,92 @@ describe('BrowseComponent — rendered document list', () => {
    * The card view renders each document's card by `nxs.primitives.card`, so whatever is registered
    * under it — the library's card, a customer's, Satori's later — is what the user sees.
    */
+  describe('a link to a file (Copy link: ?preview=<uid> on its folder)', () => {
+    const pdf = (uid: string) =>
+      doc({
+        uid,
+        title: `${uid}.pdf`,
+        path: `/default-domain/workspaces/ws-1/${uid}`,
+        properties: { 'file:content': { name: `${uid}.pdf`, 'mime-type': 'application/pdf' } },
+      });
+    const routes = { provide: ROUTES, multi: true, useValue: [{ path: '**', children: [] }] };
+
+    it('opens the file in the viewer among the folder’s files, and drops the parameter', async () => {
+      const [one, two] = [pdf('pdf-1'), pdf('pdf-2')];
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries: [one, two], totalSize: 2 }),
+      );
+      await render([routes]);
+
+      await TestBed.inject(Router).navigateByUrl(
+        '/browse/default-domain/workspaces/ws-1?preview=pdf-2',
+      );
+      await settle();
+      await settle();
+
+      // Load-bearing: the viewer, on the linked file, with its folder's files around it.
+      expect(TestBed.inject(NxsViewerLauncher).session()).toEqual({
+        id: expect.any(Number),
+        files: [one, two],
+        index: 1,
+      });
+      expect(TestBed.inject(Router).url).toBe('/browse/default-domain/workspaces/ws-1');
+    });
+
+    it('opens it when the folder is already listed, without reading it again', async () => {
+      const one = pdf('pdf-1');
+      browse.getBrowseFolderContents.mockReturnValue(of({ folder, entries: [one], totalSize: 1 }));
+      await render([routes]);
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1');
+      await settle();
+      const reads = browse.getBrowseFolderContents.mock.calls.length;
+
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1?preview=pdf-1');
+      await settle();
+
+      expect(TestBed.inject(NxsViewerLauncher).session()?.files).toEqual([one]);
+      expect(browse.getBrowseFolderContents.mock.calls.length).toBe(reads);
+    });
+
+    it('drops the link when its folder is left before its listing arrives, and comes back without it', async () => {
+      const one = pdf('pdf-1');
+      const listings: Subject<{
+        folder: NuxeoDocument;
+        entries: NuxeoDocument[];
+        totalSize: number;
+      }>[] = [];
+      browse.getBrowseFolderContents.mockImplementation(() => {
+        const listing = new Subject<{
+          folder: NuxeoDocument;
+          entries: NuxeoDocument[];
+          totalSize: number;
+        }>();
+        listings.push(listing);
+        return listing;
+      });
+      await render([routes]);
+      const router = TestBed.inject(Router);
+
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1?preview=pdf-1');
+      await router.navigateByUrl('/browse/default-domain/workspaces/other');
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1');
+      await settle();
+      listings.at(-1)?.next({ folder, entries: [one], totalSize: 1 });
+      await settle();
+
+      // Load-bearing: the address coming back has no `preview`, so nothing opens.
+      expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
+    });
+
+    it('opens nothing without the parameter', async () => {
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries: [pdf('pdf-1')], totalSize: 1 }),
+      );
+      await render([routes]);
+      await TestBed.inject(Router).navigateByUrl('/browse/default-domain/workspaces/ws-1');
+      await settle();
+      expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
+    });
+  });
 });

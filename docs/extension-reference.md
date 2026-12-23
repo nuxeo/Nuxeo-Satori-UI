@@ -2216,6 +2216,14 @@ four open the document page with `?open=startProcess`, `?open=permissions`, `?op
 Permissions and History open Browse's own Permissions and History tabs (History is the folder's own
 events, from the same `@audit` adapter as a document's). Show details and Information open the same details panel, on the target.
 
+Copy link copies where a click on the target opens it: a folder's Browse address, a collection's,
+and for a file the viewer can show, its folder's Browse address with `?preview=<uid>`
+(`BROWSE_PREVIEW_PARAM`). Browse takes the parameter off the address and opens the full-screen
+viewer on that file among the folder's files, reading it on its own when it is not on the page
+listed. A file the viewer has nothing to show for, a version and a trashed file keep their document
+page, `/doc/<uid>`, which still opens as before. The viewer's own Copy link, Share's address and a
+collection's Copy link use the same address.
+
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are
 the ones Browse publishes for its target (`favorite`, `subscribed`, `locked`, `busy.target`).
