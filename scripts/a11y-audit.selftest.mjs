@@ -69,7 +69,8 @@ const io = (over = {}) => ({
   env: { NVM_DIR: '/nvm' },
   version: 'v24.22.1',
   execPath: '/n24',
-  pathNodeVersion: () => null,
+  nodeVersion: () => null,
+  exe: 'node',
   ...over,
 });
 
@@ -83,7 +84,7 @@ control('Node 26 is found: the running one, then nvm (highest), then PATH; never
     io({
       readDir: () => ['v24.22.1'],
       isFile: () => false,
-      pathNodeVersion: (d) => (d === '/p' ? 'v26.2.0' : 'v24.1.0'),
+      nodeVersion: (p) => (p === '/p/node' ? 'v26.2.0' : 'v24.1.0'),
       env: { NVM_DIR: '/nvm', PATH: '/q:/p' },
     }),
   );
@@ -94,20 +95,89 @@ control('Node 26 is found: the running one, then nvm (highest), then PATH; never
   );
 });
 
-control('an override must exist, and is not silently replaced by another Node', () => {
-  assert.equal(findNode26(io({ env: { A11Y_AUDIT_NODE: '/x/node' }, isFile: () => false })), null);
-  assert.equal(
-    findNode26(io({ env: { A11Y_AUDIT_NODE: '/x/node' }, isFile: () => true })).node,
-    '/x/node',
-  );
+control('an override must exist and must itself report Node 26', () => {
+  const env = { A11Y_AUDIT_NODE: '/x/node' };
+  assert.equal(findNode26(io({ env, isFile: () => false, nodeVersion: () => 'v26.1.0' })), null);
+  const ok = findNode26(io({ env, isFile: () => true, nodeVersion: () => 'v26.1.0' }));
+  assert.equal(ok.node, '/x/node');
+  assert.equal(ok.how, 'A11Y_AUDIT_NODE');
 });
 
-control('the CLI is looked for next to that Node, and not found elsewhere', () => {
-  assert.equal(
-    findCli('/p/bin/node', { isFile: (f) => f === '/p/bin/a11y-audit', real: (f) => `${f}.real` }),
-    '/p/bin/a11y-audit.real',
+control('an override that exists but is the wrong Node, or will not run, is refused', () => {
+  const env = { A11Y_AUDIT_NODE: '/x/node' };
+  for (const reported of ['v24.22.1', 'v25.2.0', 'v27.0.0', null, 'garbage']) {
+    assert.equal(
+      findNode26(io({ env, isFile: () => true, nodeVersion: () => reported })),
+      null,
+      String(reported),
+    );
+  }
+});
+
+control('on Windows the PATH lookup asks for node.exe, not node', () => {
+  const asked = [];
+  findNode26(
+    io({
+      readDir: () => [],
+      env: { NVM_DIR: '/nvm', PATH: 'C:\\a' },
+      exe: 'node.exe',
+      nodeVersion: (p) => (asked.push(p), null),
+    }),
   );
+  assert.ok(asked.length && asked.every((p) => p.endsWith('node.exe')), asked.join(','));
+});
+
+const unixDir = '/p/lib/node_modules/@hylandsoftware/a11y-audit';
+const winDir = '/p/bin/node_modules/@hylandsoftware/a11y-audit';
+const have =
+  (...files) =>
+  (f) =>
+    files.includes(f);
+const manifest = (bin) => () => ({ bin });
+
+control('the CLI entry comes from the package bin field, not the shim next to Node', () => {
+  // macOS / Linux layout: <prefix>/lib/node_modules/<pkg>
+  assert.equal(
+    findCli('/p/bin/node', {
+      isFile: have(`${unixDir}/package.json`, `${unixDir}/bin/a11y-audit.mjs`),
+      readJson: manifest({ 'a11y-audit': 'bin/a11y-audit.mjs' }),
+    }),
+    `${unixDir}/bin/a11y-audit.mjs`,
+  );
+  // Windows layout: <prefix>/node_modules/<pkg>, with a shim named a11y-audit beside node.exe that
+  // must never be returned
+  const shim = '/p/bin/a11y-audit';
+  const win = findCli('/p/bin/node.exe', {
+    isFile: have(shim, `${winDir}/package.json`, `${winDir}/bin/a11y-audit.mjs`),
+    readJson: manifest('bin/a11y-audit.mjs'),
+  });
+  assert.equal(win, `${winDir}/bin/a11y-audit.mjs`);
+  assert.notEqual(win, shim);
+});
+
+control('no CLI is returned when the package, its bin or the file is missing or unreadable', () => {
   assert.equal(findCli('/p/bin/node', { isFile: () => false }), null);
+  assert.equal(
+    findCli('/p/bin/node', { isFile: have(`${unixDir}/package.json`), readJson: manifest({}) }),
+    null,
+  );
+  assert.equal(
+    findCli('/p/bin/node', {
+      isFile: have(`${unixDir}/package.json`),
+      readJson: manifest('bin/a11y-audit.mjs'),
+    }),
+    null,
+    'the bin file does not exist',
+  );
+  assert.equal(
+    findCli('/p/bin/node', {
+      isFile: have(`${unixDir}/package.json`),
+      readJson: () => {
+        throw new Error('bad json');
+      },
+    }),
+    null,
+  );
 });
 
 control('every missing precondition is reported with its fix, and none when all is well', () => {

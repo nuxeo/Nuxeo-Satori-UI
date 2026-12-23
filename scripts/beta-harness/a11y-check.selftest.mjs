@@ -27,6 +27,7 @@ import { join } from 'node:path';
 import {
   PINNED_A11Y_SCOUT,
   countBySeverity,
+  isPackageMissing,
   describeCounts,
   describeObservation,
   splitFindings,
@@ -51,13 +52,16 @@ async function control(name, fn) {
 }
 
 /** A scout that records how it was called, so the controls can inspect the decisions. */
-function fakeScout({ findings = [], throws = null } = {}) {
+function fakeScout({ findings = [], throws = null, envProvider = 'real' } = {}) {
   const calls = { provider: [], scan: [] };
   return {
     calls,
+    // Like scout: an explicit provider wins; otherwise the environment decides, and `envProvider:
+    // 'mock'` is what A11Y_LLM_PROVIDER=mock or missing credentials produce.
     createLlmProvider: (opts) => {
       calls.provider.push(opts);
-      return { kind: opts.provider ?? 'from-environment' };
+      const kind = opts.provider ?? envProvider;
+      return { kind, isMock: kind === 'mock' };
     },
     createPlaywrightPageDriver: (page) => ({ page }),
     scanPage: async (opts) => {
@@ -160,6 +164,65 @@ await control(
     assert.equal(file.findings.length, 4);
   },
 );
+
+await control('AI coverage is what the provider is, not what was asked for', async () => {
+  // asked for AI and got it
+  const real = fakeScout();
+  const ran = await runA11yCheck(args({ load: async () => real, options: { ai: true }, env: {} }));
+  assert.equal(ran.aiReview, true);
+  // asked for AI, but the environment resolves to the mock (A11Y_LLM_PROVIDER=mock, no credentials)
+  const fallback = fakeScout({ envProvider: 'mock' });
+  const fell = await runA11yCheck(
+    args({ load: async () => fallback, options: { ai: true }, env: {}, slug: '05-fallback' }),
+  );
+  assert.equal(fell.aiReview, false, 'a mock provider must not be reported as AI review');
+  assert.equal(JSON.parse(readFileSync(join(workspace, fell.file), 'utf8')).aiReview, false);
+  // never asked: mock
+  const none = await runA11yCheck(args({ load: async () => fakeScout(), env: {} }));
+  assert.equal(none.aiReview, false);
+  // a provider that does not say what it is is not claimed as AI
+  const unknown = {
+    ...fakeScout(),
+    createLlmProvider: () => ({}),
+  };
+  const u = await runA11yCheck(args({ load: async () => unknown, options: { ai: true }, env: {} }));
+  assert.equal(u.aiReview, false);
+});
+
+await control(
+  'the helper notes "AI content review not run" when the provider fell back to mock',
+  async () => {
+    const { h, recorder } = helpersWith({
+      load: async () => fakeScout({ envProvider: 'mock' }),
+      version: pinned,
+      env: {},
+    });
+    await h.step('browse');
+    await h.a11yCheck('browse-list', { ai: true });
+    assert.ok(recorder.steps[0].notes.some((n) => /AI content review not run/.test(n)));
+  },
+);
+
+await control('only the scout itself being absent counts as not installed', () => {
+  const missing = (name, from) =>
+    Object.assign(new Error(`Cannot find package '${name}' imported from ${from}`), {
+      code: 'ERR_MODULE_NOT_FOUND',
+    });
+  assert.equal(
+    isPackageMissing(missing('@hylandsoftware/a11y-scout', '/repo/a11y-check.mjs')),
+    true,
+  );
+  // a missing dependency of an INSTALLED scout: the scout's name is in the importing path
+  assert.equal(
+    isPackageMissing(
+      missing('axe-core', '/repo/node_modules/@hylandsoftware/a11y-scout/dist/index.js'),
+    ),
+    false,
+  );
+  assert.equal(isPackageMissing(new Error('boom')), false);
+  assert.equal(isPackageMissing(Object.assign(new Error('x'), { code: 'ERR_REQUIRE_ESM' })), false);
+  assert.equal(isPackageMissing(undefined), false);
+});
 
 await control('zero findings is a scan with no findings, not a skip', async () => {
   const r = await runA11yCheck(args({ load: async () => fakeScout(), slug: '03-clean' }));
@@ -359,12 +422,14 @@ await control(
 
 console.log('\na11y-check controls — the real engine');
 
-const realScout = await loadScout().catch(() => null);
+// `loadScout` already returns null when scout is absent; anything else it throws is a broken install
+// and must fail this run, not be reported as "not installed" and skipped.
+const realScout = await loadScout();
 let playwright = null;
 try {
   playwright = await import('@playwright/test');
-} catch {
-  /* not installed */
+} catch (err) {
+  if (!isPackageMissing(err, '@playwright/test')) throw err;
 }
 
 /** A browser that cannot launch is a skip with its reason, not an uncaught crash. */

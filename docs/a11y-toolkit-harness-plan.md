@@ -1,13 +1,17 @@
 # Plan — run the Hyland a11y-toolkit alongside our Playwright evidence capture
 
-Status: **proposal, not started.** Nothing here is implemented. Facts marked _(verify)_ were not
-checked and are what Phase 0 exists to settle.
+Status (2026-12-24): **Phases 0 to 3 are built and in PR 882; Phase 1b (git hooks) is not built; CI is out
+of scope.** Everything is **opt-in**: no git hook runs an accessibility scan, and no steps file calls
+`h.a11yCheck` yet, so nothing runs automatically today. Each phase's section ends with what was and was not
+verified; no evidence run has reached `verdict pass` on the author's machine. Text below the results blocks
+is the original proposal and may describe intent rather than what exists.
 
 ## Goal
 
 Whenever a feature is developed and its Playwright evidence is captured (`npm run beta:evidence`,
 `scripts/collect-evidence/`), an accessibility check of **the same screens, in the same run** is
-produced as well. The developer or AI agent does not run a separate tool by hand.
+produced as well, so that the developer or AI agent does not run a separate tool by hand. **Today** that
+holds only for a steps file that calls `h.a11yCheck` (opt-in; none does yet).
 
 ## What already exists (this changes the plan)
 
@@ -50,9 +54,9 @@ and they differ a lot:
 | Tool used                               | a11y-scout core / axe (programmatic)                                                                                 | Audit CLI                                                       |
 | Verdict risk                            | Must respect the one-owner rule                                                                                      | Observation only                                                |
 
-**Recommendation: A for the automatic, per-feature check; B kept as an optional deeper review a
-developer runs for a feature, with its replay fed from our step file rather than a fresh recording
-(Phase 3).** Do not try to make the Audit CLI the per-run harness; its design is interactive.
+**Recommendation: A for the per-feature check; B kept as an optional deeper review a developer runs for
+a feature (Phase 3). Feeding B's replay from our step files was dropped: the CLI only creates audits from
+its own recording.** Do not try to make the Audit CLI the per-run harness; its design is interactive.
 
 ## Phases
 
@@ -267,6 +271,10 @@ launcher, and Windows (`nvm` and the CLI's location differ there; `A11Y_AUDIT_NO
 
 ### Phase 1b — code scan as a git pre-hook
 
+> **Status: not implemented.** `.husky/pre-commit` still only runs `npx lint-staged` (formatting) and
+> `.husky/pre-push` still only runs `npm run review:guardrails`. No hook runs `npm run a11y` or any
+> accessibility scan. What follows is the proposal, kept so the decision can be made.
+
 "Code scan" here means the **static template layer** (`npm run a11y`, `scripts/a11y-scan.mjs`): it is
 the only layer that needs no browser, backend or Node 26, so it is the only one that can run before a
 commit. It judges against `tools/a11y/baseline.json` ("no new violations"), exits 0/1/2, and takes
@@ -296,13 +304,14 @@ observation-to-gate promotion (per rule class, with a baseline, as phase-6 did) 
 
 ### Local setup for every developer
 
-What is automatic once merged, because it is tracked in the repo:
+What reaches every developer once merged, because it is tracked in the repo (all of it opt-in):
 
 - Git hooks: `package.json` has `"prepare": "husky"`, so `npm install` wires `.husky/pre-commit` and
-  `.husky/pre-push` for everyone. The static template scan (Phase 1b) therefore reaches every developer
-  with no extra step.
-- The evidence-harness helper (Phase 1) ships in `scripts/beta-harness/`, so any developer running
-  `npm run beta:evidence` gets the a11y observations with the screenshots.
+  `.husky/pre-push` for everyone. **Neither runs a scan today** (see Phase 1b), so this is the route a
+  hook would take if Phase 1b is built, not coverage that exists.
+- The evidence-harness helper (Phase 1) ships in `scripts/beta-harness/`. A developer gets observations
+  with the screenshots **only when the steps file calls `await h.a11yCheck(...)`**; none does yet, and the
+  scan is skipped with a visible note unless scout is installed with `--no-save`.
 
 What needs a one-time install per machine, and why it cannot be automatic:
 
@@ -314,11 +323,11 @@ What needs a one-time install per machine, and why it cannot be automatic:
 | Chromium for the CLI                  | first use downloads it                                                      | `a11y-audit doctor`                                                                                                                    |
 | Claude Code CLI                       | used by the CLI's refine and fix steps                                      | already part of this team's tooling; `--no-claude` otherwise                                                                           |
 
-Deliver this as one command, `npm run a11y:setup`, that **checks and reports, installs only what the
+Deliver this as one command, `npm run a11y:setup` (**not built**; `npm run a11y:audit -- check` covers the Audit CLI half), that **checks and reports, installs only what the
 developer confirms**: Node 26 present, the CLI installed and at the expected version, token able to
 read the package, `a11y-audit doctor` green, and prints the exact fix for each miss. It must not store
-or echo a token. Missing optional pieces (the Audit CLI) must **not** block commits or pushes: hooks
-only need the static scan, which uses repo dependencies.
+or echo a token. Missing optional pieces (the Audit CLI) must **not** block commits or pushes: any hook (not built,
+Phase 1b) would need only the static scan, which uses repo dependencies.
 
 Failure modes to design out:
 

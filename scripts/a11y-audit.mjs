@@ -35,7 +35,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,15 +84,20 @@ export function findNode26({
   version = process.version,
   readDir = (d) => readdirSync(d),
   isFile = (p) => existsSync(p),
-  pathNodeVersion = (dir) => {
-    const r = spawnSync(join(dir, 'node'), ['--version'], { encoding: 'utf8' });
+  exe = process.platform === 'win32' ? 'node.exe' : 'node',
+  nodeVersion = (nodePath) => {
+    const r = spawnSync(nodePath, ['--version'], { encoding: 'utf8' });
     return r.status === 0 ? r.stdout.trim() : null;
   },
 } = {}) {
   const major = (v) => Number(String(v).replace(/^v/, '').split('.')[0]);
   if (env['A11Y_AUDIT_NODE']) {
-    return isFile(env['A11Y_AUDIT_NODE'])
-      ? { node: env['A11Y_AUDIT_NODE'], how: 'A11Y_AUDIT_NODE' }
+    // An override is trusted only after it says it is Node 26. Existing is not enough: pointing it at
+    // Node 24 would label that "Node 26" and run the CLI on a runtime it does not support.
+    const given = env['A11Y_AUDIT_NODE'];
+    if (!isFile(given)) return null;
+    return major(nodeVersion(given) ?? '') === REQUIRED_MAJOR
+      ? { node: given, how: 'A11Y_AUDIT_NODE' }
       : null;
   }
   if (major(version) === REQUIRED_MAJOR) return { node: execPath, how: 'the running Node' };
@@ -109,19 +114,49 @@ export function findNode26({
     /* no nvm */
   }
   for (const dir of (env['PATH'] ?? '').split(delimiter).filter(Boolean)) {
-    const v = pathNodeVersion(dir);
-    if (v && major(v) === REQUIRED_MAJOR) return { node: join(dir, 'node'), how: 'PATH' };
+    const candidate = join(dir, exe);
+    const v = nodeVersion(candidate);
+    if (v && major(v) === REQUIRED_MAJOR) return { node: candidate, how: 'PATH' };
   }
   return null;
 }
 
-/** The CLI's script next to a Node: `<prefix>/bin/a11y-audit` resolved to its real file. */
+/**
+ * The CLI's JavaScript entry, from the installed package's own `bin` field.
+ *
+ * Not the extensionless `a11y-audit` next to Node: that is a symlink to the script on macOS and
+ * Linux but a shell shim on Windows (with `a11y-audit.cmd`), and running a shim as JavaScript fails
+ * to parse. The package sits under the global prefix, at `<prefix>/lib/node_modules` on macOS and
+ * Linux and `<prefix>/node_modules` on Windows, where Node lives in the prefix itself. The Windows
+ * layout is from npm's documentation and has not been run.
+ *
+ * @param {string} node
+ * @param {object} [io] replaced by the self-test
+ * @returns {string | null}
+ */
 export function findCli(
   node,
-  { isFile = (p) => existsSync(p), real = (p) => realpathSync(p) } = {},
+  { isFile = (p) => existsSync(p), readJson = (p) => JSON.parse(readFileSync(p, 'utf8')) } = {},
 ) {
-  const bin = join(dirname(node), 'a11y-audit');
-  return isFile(bin) ? real(bin) : null;
+  const prefixBin = dirname(node);
+  const packageDirs = [
+    join(dirname(prefixBin), 'lib', 'node_modules', PACKAGE),
+    join(prefixBin, 'node_modules', PACKAGE),
+  ];
+  for (const dir of packageDirs) {
+    const manifest = join(dir, 'package.json');
+    if (!isFile(manifest)) continue;
+    try {
+      const bin = readJson(manifest).bin;
+      const rel = typeof bin === 'string' ? bin : bin?.['a11y-audit'];
+      if (typeof rel !== 'string') continue;
+      const entry = resolve(dir, rel);
+      if (isFile(entry)) return entry;
+    } catch {
+      /* unreadable manifest: try the next prefix layout */
+    }
+  }
+  return null;
 }
 
 /**

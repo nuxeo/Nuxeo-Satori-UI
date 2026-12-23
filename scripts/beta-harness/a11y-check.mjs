@@ -50,19 +50,34 @@ export const A11Y_SCOUT_INSTALL = `npm install --no-save @playwright/test @axe-c
 /** Severity buckets scout reports, in the order they are shown. */
 export const SEVERITIES = ['blocker', 'severe', 'major', 'minor', 'review'];
 
+/**
+ * Is `err` Node saying that *the package itself* is not installed?
+ *
+ * Node words it `Cannot find package '<name>' imported from <importing file>`. Matching the name
+ * anywhere in the message is wrong: a missing transitive dependency of an installed scout reads
+ * `Cannot find package 'axe-core' imported from …/@hylandsoftware/a11y-scout/dist/index.js`, which
+ * contains the scout's name in the importing path. That would turn a broken install into the
+ * optional "not installed" skip and send the developer to reinstall what is already there. So only
+ * the quoted package name counts.
+ *
+ * @param {unknown} err
+ * @param {string} [name]
+ */
+export function isPackageMissing(err, name = '@hylandsoftware/a11y-scout') {
+  const e = /** @type {{ code?: string, message?: unknown }} */ (err ?? {});
+  if (e.code !== 'ERR_MODULE_NOT_FOUND') return false;
+  const quoted = String(e.message).match(/Cannot find package '([^']+)'/);
+  return quoted?.[1] === name;
+}
+
 /** @returns {Promise<any | null>} the scout module, or `null` when it is not installed */
 export async function loadScout() {
   try {
     return await import('@hylandsoftware/a11y-scout');
   } catch (err) {
-    // Only "not installed" is a skip. A scout that is installed but fails to load is broken, and
-    // reporting that as "not installed" would send the developer to reinstall what is already there.
-    if (
-      err?.code === 'ERR_MODULE_NOT_FOUND' &&
-      /@hylandsoftware\/a11y-scout/.test(String(err.message))
-    ) {
-      return null;
-    }
+    // Only "not installed" is a skip. Anything else, including a scout whose own dependency is
+    // missing or whose code fails to load, is a broken install and propagates.
+    if (isPackageMissing(err)) return null;
     throw err;
   }
 }
@@ -210,12 +225,16 @@ export async function runA11yCheck({
   }
 
   const keyboard = options.keyboard ?? env['A11Y_KEYBOARD'] === '1';
-  const aiReview = options.ai ?? env['A11Y_AI'] === '1';
+  const wantAi = options.ai ?? env['A11Y_AI'] === '1';
   const level = options.level ?? 'AA';
 
   try {
     // Explicit, never `createLlmProvider({})`: that reads AWS_PROFILE and may choose Bedrock.
-    const llm = scout.createLlmProvider(aiReview ? {} : { provider: 'mock' });
+    const llm = scout.createLlmProvider(wantAi ? {} : { provider: 'mock' });
+    // What was measured is what the provider actually is, not what was asked for: `ai: true` with
+    // `A11Y_LLM_PROVIDER=mock` (or no credentials) still yields the mock, and claiming AI coverage
+    // then would put a false "AI review ran" in the evidence. Unknown counts as not run.
+    const aiReview = llm?.isMock === false;
     const result = await scout.scanPage({
       page: scout.createPlaywrightPageDriver(page),
       url: page.url(),
