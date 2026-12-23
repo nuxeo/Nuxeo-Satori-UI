@@ -447,8 +447,28 @@ describe('ViewerHostComponent', () => {
     action('viewer.copyLink').click();
     await settle();
     expect(copy).toHaveBeenCalledTimes(1);
-    expect(new URL(copy.mock.calls[0][0] as string).pathname).toMatch(/\/doc\/b$/);
+    // The file in the viewer over its folder, where a click on it in Browse opens it.
+    const url = new URL(copy.mock.calls[0][0] as string);
+    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
+    expect(url.searchParams.get('preview')).toBe('b');
     expect(el().querySelector('[role="status"]')?.textContent).toContain('Link copied');
+  });
+
+  it('copies the link of a search result as read in full, which a sparse listing cannot decide', async () => {
+    const full = file('s');
+    // As Search lists it: no properties, so whether the viewer can show it is not known yet.
+    const sparse = { ...full, properties: {} };
+    detail.getFullDocument.mockReturnValue(of(full));
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+    await open([sparse]);
+
+    action('viewer.copyLink').click();
+    await settle();
+
+    // Load-bearing: from the sparse file this would be `/doc/s`.
+    const url = new URL(copy.mock.calls[0][0] as string);
+    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
+    expect(url.searchParams.get('preview')).toBe('s');
   });
 
   it('reads a document listed without the stage’s schemas in full, and drops an answer for a file stepped past', async () => {

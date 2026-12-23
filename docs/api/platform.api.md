@@ -6727,9 +6727,10 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-91 exported symbol(s).
+92 exported symbol(s).
 
 ```ts
+const BROWSE_PREVIEW_PARAM = "preview";
 class BackTitleComponent {
     readonly title: import("@angular/core").InputSignal<string>;
     readonly backLabel: import("@angular/core").InputSignal<string>;

@@ -188,6 +188,7 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
   DocumentActionsService,
+  BROWSE_PREVIEW_PARAM,
   DocumentOpener,
   viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
@@ -429,6 +430,11 @@ export class BrowseComponent {
     readonly path: string;
     /** The launcher's openings then: any later opening drops this one. */
     readonly openings: number;
+    /**
+     * Named by a link (`?preview=<uid>`, Copy link's address for a file) rather than created: a
+     * file the viewer cannot show opens on its plain document page, not one waiting for a new file.
+     */
+    readonly linked?: boolean;
   } | null = null;
   /** Skips the initial contentRefreshTick effect run to avoid duplicate folder loads. */
   private lastSeenContentRefreshTick = -1;
@@ -1486,6 +1492,15 @@ export class BrowseComponent {
     const initialPath = parseBrowseNuxeoPathFromRouterUrl(this.router.url);
     this.currentNuxeoPath = initialPath;
     this.browsePath.set(initialPath);
+    // A link to a file (Copy link) names it on its folder's address: open it in the viewer, as a
+    // click on it would. On this page's first address and on any later one, the same folder's too.
+    this.openLinkedFile();
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.openLinkedFile());
     if (isBrowseRouterUrl(this.router.url)) {
       this.browseContext.setFromRouterUrl(this.router.url);
     }
@@ -1541,7 +1556,7 @@ export class BrowseComponent {
         if ('error' in payload) {
           // A document just created still opens, on its page, when its folder cannot be read.
           const created = this.takeCreatedToOpen(payload.nuxeoPath);
-          if (created) this.goToFreshDocument(created.uid, false);
+          if (created) this.openOnItsPage(created);
           this.errorStatus.set(payload.error);
           this.error.set(this.translate.instant('browse.message.failed-to-load-folder-contents'));
           this.loading.set(false);
@@ -2698,7 +2713,9 @@ export class BrowseComponent {
    * the viewer opened meanwhile (from the Clipboard, say), even if it has closed again since, so a
    * slow listing never replaces what the user opened after the upload.
    */
-  private takeCreatedToOpen(nuxeoPath: string): { readonly uid: string } | null {
+  private takeCreatedToOpen(
+    nuxeoPath: string,
+  ): { readonly uid: string; readonly linked?: boolean } | null {
     const created = this.createdToOpen;
     this.createdToOpen = null;
     if (!created || created.path !== nuxeoPath) return null;
@@ -2717,7 +2734,34 @@ export class BrowseComponent {
       return;
     }
     if (viewerShowsFile(doc)) this.openInViewer(doc, this.rowFocusTargets(doc));
-    else this.goToFreshDocument(doc.uid, false);
+    else this.openOnItsPage(created);
+  }
+
+  /**
+   * The file a link names (`?preview=<uid>`): taken off the address at once, so a reload or Back
+   * does not open it again, then opened once this folder's listing has arrived, among its files.
+   * A folder already listed opens it now.
+   */
+  private openLinkedFile(): void {
+    const tree = this.router.parseUrl(this.router.url);
+    const uid = tree.queryParams[BROWSE_PREVIEW_PARAM];
+    const path = parseBrowseNuxeoPathFromRouterUrl(this.router.url);
+    // Leaving the linked file's folder before its listing arrived drops it: coming back to the
+    // folder without the parameter must not open it.
+    if (this.createdToOpen?.linked && this.createdToOpen.path !== path) this.createdToOpen = null;
+    if (typeof uid !== 'string' || uid === '') return;
+    this.createdToOpen = { uid, path, openings: this.viewer.openings, linked: true };
+    const rest = { ...tree.queryParams };
+    delete rest[BROWSE_PREVIEW_PARAM];
+    tree.queryParams = rest;
+    void this.router.navigateByUrl(tree, { replaceUrl: true });
+    if (this.openedPath === path && !this.loading()) this.openCreatedDocument(path);
+  }
+
+  /** A document the viewer cannot show: its page, waiting for its file only when just created. */
+  private openOnItsPage(target: { readonly uid: string; readonly linked?: boolean }): void {
+    if (target.linked) void this.router.navigate(['/doc', target.uid]);
+    else this.goToFreshDocument(target.uid, false);
   }
 
   /** The document page of one just created, which waits for its file to be readable. */

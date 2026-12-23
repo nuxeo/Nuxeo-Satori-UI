@@ -47,7 +47,7 @@ describe('DocumentActionsService', () => {
     service = TestBed.inject(DocumentActionsService);
   });
 
-  it('links a file to its document page, a folder to Browse and a collection to Collections', () => {
+  it('links a document without a file to its page, a folder to Browse and a collection to Collections', () => {
     expect(service.documentLink(doc({}))).toMatch(/\/app\/doc\/u-1$/);
     expect(
       service.documentLink(doc({ type: 'Folder', path: '/default-domain/workspaces/Legal' })),
@@ -55,6 +55,35 @@ describe('DocumentActionsService', () => {
     expect(service.documentLink(doc({ type: 'Collection', uid: 'c-1' }))).toMatch(
       /\/app\/collections\/c-1$/,
     );
+  });
+
+  describe('a file the viewer can show', () => {
+    const pdf = (overrides: Partial<NuxeoDocument> = {}): NuxeoDocument =>
+      doc({
+        properties: { 'file:content': { name: 'Contract.pdf', 'mime-type': 'application/pdf' } },
+        ...overrides,
+      });
+
+    it('links it to the viewer over its folder in Browse, where a click on it opens it', () => {
+      const url = new URL(service.documentLink(pdf()));
+      // Load-bearing: `/doc/u-1` is the old document page.
+      expect(url.pathname).toBe('/app/browse/default-domain/workspaces/Legal');
+      expect(url.searchParams.get('preview')).toBe('u-1');
+    });
+
+    it('keeps the document page for a version or a trashed file, which no folder lists', () => {
+      expect(service.documentLink(pdf({ isVersion: true }))).toMatch(/\/app\/doc\/u-1$/);
+      expect(service.documentLink(pdf({ isTrashed: true }))).toMatch(/\/app\/doc\/u-1$/);
+    });
+
+    it('keeps its folder’s name readable and its own name out of the address', () => {
+      const url = new URL(
+        service.documentLink(pdf({ path: '/default-domain/workspaces/Legal & Tax/Contract' })),
+      );
+      expect(decodeURIComponent(url.pathname)).toBe(
+        '/app/browse/default-domain/workspaces/Legal & Tax',
+      );
+    });
   });
 
   it('links a Favorites document to Browse, as every list opens it', () => {
