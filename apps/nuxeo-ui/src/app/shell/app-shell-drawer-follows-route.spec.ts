@@ -210,6 +210,19 @@ describe('AppShellComponent — the side nav drawer follows the route (NXSAT-811
       expect(component.drawerOpen()).toBe(true);
     });
 
+    it('keeps a route-opened Tasks inbox when a task is selected and its breadcrumb leads into Browse', () => {
+      spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      navigatedTo('/tasks');
+      expect(component.activeDrawerItem()?.path).toBe('/tasks');
+
+      component.onDrawerItemSelected('/tasks/task-1');
+      navigatedTo('/tasks/task-1');
+      navigatedTo('/browse/default-domain/workspaces/QA287');
+
+      expect(component.activeDrawerItem()?.path).toBe('/tasks');
+      expect(component.drawerOpen()).toBe(true);
+    });
+
     it('keeps a route-opened Personal Space when its route redirects into Browse', () => {
       navigatedTo('/personal-space');
       expect(component.activeDrawerItem()?.path).toBe('/personal-space');

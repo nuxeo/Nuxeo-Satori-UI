@@ -541,6 +541,8 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onDrawerItemSelected(path: string): void {
+    // Selecting an item in the drawer makes it the person's (Tasks stays open for the task's page).
+    this.routeOpenedDrawerPath = null;
     this.clearGlobalSearch();
     const base = path.split('?')[0];
     if (base === '/browse' || base.startsWith('/browse/')) {
