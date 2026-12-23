@@ -14,20 +14,34 @@
 .nxs-permission-dialog__content {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  // 12px between the last field and the buttons, as the design has it (the actions add 1px).
-  padding-bottom: 11px;
+  // The design's tightest gap, Right to Time frame. Every other gap is this plus a margin below, so
+  // nothing needs a negative one.
+  gap: 8px;
+  // 12px between the last field and the buttons, as the design has it.
+  padding-bottom: 12px;
 }
 
-// The design's measures, gap to gap: the first field is 44px under the intro (12px gap and 32px
-// more), the checkbox 28px under the row above it and its message 32px under the checkbox.
+// Material's dialog actions draw a 1px transparent top border; the design's buttons sit 12px under
+// the last field with nothing between.
+mat-dialog-actions {
+  border-top-width: 0;
+}
+
+// The design's measures, gap to gap: the first field is 44px under the intro (8px gap and 36px
+// more), a field or row 12px under the one above it (8px and 4px), the dates 32px under the time
+// frame, the checkbox 28px under the row above it and its message 32px under the checkbox.
 .nxs-permission-dialog__first {
-  margin-top: 32px;
+  margin-top: 36px;
 }
 
-// After a banner the banner's own gap does the work: the design has the field 20px under it.
+// After a banner the field is 32px under it, as the design has it.
 .nxs-permission-dialog__banner + .nxs-permission-dialog__first {
-  margin-top: 20px;
+  margin-top: 24px;
+}
+
+.nxs-permission-dialog__banner,
+.nxs-permission-dialog__right {
+  margin-top: 4px;
 }
 
 // The guide's error line is 12px/16px, 4px under the field: 20px with its gap, not Material's 21.
@@ -99,26 +113,23 @@
   width: 100%;
 }
 
-.nxs-permission-dialog__time-frame {
-  margin-top: -4px;
-}
-
 .nxs-permission-dialog__notify {
-  margin-top: 16px;
-  // The design's box starts 8px in and its text 38px in; Material's 40px target starts the box at
-  // 11px and the text at 44px.
-  margin-inline-start: -3px;
+  margin-top: 20px;
+  // The design's box starts 8px in and its text 38px in. Material's state layer is 40px, which
+  // starts the box at 11px and the text at 44px; at 34px they are 8px and 38px. The 3px of padding
+  // above and below keep the row 40px tall with the box where it was.
+  --mat-checkbox-state-layer-size: 34px;
+  padding-block: 3px;
 }
 
-// The same for the checkbox's label and the radios': the design's text is 21px from the circle's
-// centre, Material's 24px (its label has 4px of padding; the design's has 1px).
-:host ::ng-deep .nxs-permission-dialog__notify .mdc-label,
+// The radios: the design's text is 21px from the circle's centre, Material's 24px (its label has
+// 4px of padding; the design's has 1px).
 :host ::ng-deep .nxs-permission-dialog__radios .mdc-label {
   padding-inline-start: 1px;
 }
 
 .nxs-permission-dialog__message {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 // `:host p`, because the theme's `.mat-typography p` margin has more specificity than a class.
@@ -165,7 +176,8 @@
   text-decoration: underline;
 }
 
-// Time frame: the label and the two choices on one line, as the design has them.
+// Time frame: the label and the two choices on one line, as the design has them. It is 8px under
+// Right, which is the column's gap.
 .nxs-permission-dialog__time-frame {
   display: flex;
   flex-wrap: wrap;
@@ -193,7 +205,7 @@
 .nxs-permission-dialog__dates {
   // The design's inputs sit 32px under the time-frame row and 28px above the email box, with the
   // error line below them taking its own height, not a reserved one.
-  margin-top: 20px;
+  margin-top: 24px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: 0 16px;
