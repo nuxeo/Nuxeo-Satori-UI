@@ -1358,7 +1358,11 @@ describe('CreateImportDialogComponent location, vocabularies and file handling',
   }
 
   async function createDialog(
-    data: { parentPath?: string | null } = { parentPath: WS_PATH },
+    data: {
+      parentPath?: string | null;
+      initialTab?: 'create' | 'import';
+      initialType?: string;
+    } = { parentPath: WS_PATH },
     tweak: (mocks: LocalMocks) => void = () => undefined,
   ): Promise<void> {
     TestBed.resetTestingModule();
@@ -1409,6 +1413,50 @@ describe('CreateImportDialogComponent location, vocabularies and file handling',
     Object.defineProperty(event, 'dataTransfer', { value: { files: fileList(files) } });
     return event;
   }
+
+  describe('opened from the header’s Upload and Create menus', () => {
+    it('opens on the Create tab unless the opener asks for Import', async () => {
+      await createDialog({ parentPath: WS_PATH });
+      expect(component.activeTab()).toBe('create');
+      await createDialog({ parentPath: WS_PATH, initialTab: 'import' });
+      expect(component.activeTab()).toBe('import');
+    });
+
+    it('starts the form for the type the opener names, once the folder allows it', async () => {
+      await createDialog({ parentPath: WS_PATH, initialTab: 'create', initialType: 'Scan' });
+      // The folder does not list that type yet.
+      expect(component.selectedDocType()).toBeNull();
+
+      component.creatableTypes.set([
+        { type: 'Note', label: 'Note' },
+        { type: 'Scan', label: 'Scan' },
+      ]);
+      fixture.detectChanges();
+
+      expect(component.selectedDocType()).toEqual({ type: 'Scan', label: 'Scan' });
+      expect(component.view()).toBe('templateForm');
+    });
+
+    it('starts nothing when the folder does not allow that type, and applies it only once', async () => {
+      await createDialog({ parentPath: WS_PATH, initialType: 'Scan' });
+      component.creatableTypes.set([{ type: 'Note', label: 'Note' }]);
+      fixture.detectChanges();
+      expect(component.selectedDocType()).toBeNull();
+
+      component.creatableTypes.set([{ type: 'Scan', label: 'Scan' }]);
+      fixture.detectChanges();
+      expect(component.selectedDocType()?.type).toBe('Scan');
+
+      // Back to the type list: the opener's choice is not applied a second time.
+      component.selectedDocType.set(null);
+      component.creatableTypes.set([
+        { type: 'Scan', label: 'Scan' },
+        { type: 'Note', label: 'Note' },
+      ]);
+      fixture.detectChanges();
+      expect(component.selectedDocType()).toBeNull();
+    });
+  });
 
   describe('startup failures', () => {
     it('surfaces a path error and stops the spinner when the default folder cannot be resolved', async () => {

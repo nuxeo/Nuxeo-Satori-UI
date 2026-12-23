@@ -1,1028 +1,365 @@
-<div class="browse-container">
-  <!-- Header row: doc icon/title + actions -->
-  <nxs-folder-header
-    class="browse-header"
-    [heading]="currentDoc()?.title ?? ''"
-    [subheading]="currentDoc()?.type | docTypeLabel"
-    [documentType]="currentDoc()?.type ?? ''"
-  >
-    <div class="header-actions">
-      @if (canCreateContentHere()) {
-        <button
-          mat-flat-button
-          color="primary"
-          [matTooltip]="'browse.browse.create-folder-upload-files-or-import' | translate"
-          [disabled]="!isCurrentFolderish()"
-          (click)="openCreateImportDialog()"
-        >
-          <mat-icon svgIcon="plus_large" />
-          {{ 'browse.browse.create-import' | translate }}
-        </button>
-      }
+<!--
+  The design's Browse: the repository tree on the left, open down to the folder on screen with its
+  siblings kept, and the folder's header, breadcrumb and contents on the right (NXSAT-913).
+-->
+<!-- The page's actions are in the app header, as the design has them, and the selection is said in
+     the intro row: Clear selection at its end. There is no folder header, tab strip or filter row. -->
+<ng-template #headerActions>
+  <div class="header-actions">
+    <!-- The design's two menu buttons, Upload and Create, stay in the header with or without a
+         selection. They are offered where the user can add to this folder. -->
+    @if (canCreateContentHere()) {
       <button
-        mat-icon-button
-        [matTooltip]="'browse.browse.upload-with-nuxeo-drive' | translate"
-        [attr.aria-label]="'browse.browse.upload-with-nuxeo-drive' | translate"
-        (click)="openDriveDialog()"
+        mat-stroked-button
+        type="button"
+        class="header-menu-button"
+        [matMenuTriggerFor]="uploadMenu"
       >
-        <mat-icon svgIcon="cloud_upload" />
+        {{ 'browse.header.upload' | translate }}
+        <mat-icon iconPositionEnd svgIcon="arrow_submenu_down" />
       </button>
-      @if (hasHeaderTargets()) {
-        <!--
+      <mat-menu #uploadMenu="matMenu" class="header-menu-panel">
+        <button mat-menu-item type="button" (click)="openCreateImportDialog({ tab: 'import' })">
+          <mat-icon svgIcon="cloud_upload" />
+          <span>{{ 'browse.header.upload-file' | translate }}</span>
+        </button>
+        <button mat-menu-item type="button" (click)="openDriveDialog()">
+          <mat-icon svgIcon="cloud_upload" />
+          <span>{{ 'browse.browse.upload-with-nuxeo-drive' | translate }}</span>
+        </button>
+      </mat-menu>
+      <button
+        mat-flat-button
+        type="button"
+        class="header-menu-button"
+        [matMenuTriggerFor]="createMenu"
+      >
+        {{ 'browse.header.create' | translate }}
+        <mat-icon iconPositionEnd svgIcon="arrow_submenu_down" />
+      </button>
+      <mat-menu #createMenu="matMenu" class="header-menu-panel">
+        <button
+          mat-menu-item
+          type="button"
+          (click)="openCreateImportDialog({ tab: 'create', type: 'Folder' })"
+        >
+          <mat-icon svgIcon="folder" />
+          <span>{{ 'browse.header.create-folder' | translate }}</span>
+        </button>
+        <button mat-menu-item type="button" (click)="openCreateImportDialog({ tab: 'create' })">
+          <mat-icon svgIcon="page" />
+          <span>{{ 'browse.header.create-document' | translate }}</span>
+        </button>
+      </mat-menu>
+    }
+    @if (hasHeaderTargets()) {
+      <!--
           UX guide, Layout, "App header": with a selection or an active row, a divider, then the
           item actions — Copy link, Add to collection, Preview | Show details — and More actions,
           which replace the shell's selection bar and the folder's own actions (NXSAT-882). Rendered
           by ID, so whatever is registered as the action bar draws it: Satori's in our app.
         -->
-        <span class="header-actions__divider" aria-hidden="true"></span>
-        <lib-extension-outlet
-          #headerBarOutlet
-          class="header-actions__bar"
-          [componentId]="actionBarId"
-          [componentInputs]="{
-            actions: headerEntries(),
-            label: ('browse.header-actions.label' | translate),
-            moreLabel: ('browse.browse.more-actions' | translate),
-            actionHandler: headerActionHandler,
-            targetName: headerTargetName(),
-          }"
-        />
-        @if (headerBarOutlet.unresolved()) {
-          <nxs-document-toolbar
-            class="header-actions__bar"
-            [actions]="headerEntries()"
-            [label]="'browse.header-actions.label' | translate"
-            [moreLabel]="'browse.browse.more-actions' | translate"
-            [targetName]="headerTargetName()"
-            (selected)="runHeaderEntry($event)"
-          />
-        }
-      } @else {
-        <!-- Nothing targeted: the actions on the folder open. -->
-        @if (canWriteCurrentDoc()) {
-          <button
-            mat-icon-button
-            [matTooltip]="'browse.browse.edit' | translate"
-            [attr.aria-label]="'browse.browse.edit' | translate"
-            (click)="openEditDialog()"
-          >
-            <mat-icon svgIcon="pencil" />
-          </button>
-        }
-        @if (canRemoveCurrentDoc()) {
-          <button
-            mat-icon-button
-            [matTooltip]="'browse.browse.delete' | translate"
-            [attr.aria-label]="'browse.browse.delete' | translate"
-            (click)="deleteDocument()"
-          >
-            <mat-icon svgIcon="trash" />
-          </button>
-        }
-        <button
-          mat-icon-button
-          [matTooltip]="'browse.browse.download-all' | translate"
-          [attr.aria-label]="'browse.browse.download-all' | translate"
-          (click)="downloadAll()"
-        >
-          <mat-icon svgIcon="download" />
-        </button>
-        <nxs-action-menu
-          [actions]="contextMenuItems()"
-          [label]="'browse.browse.more-actions' | translate"
-          (selected)="runContextMenuItem($event)"
-        />
-      }
-    </div>
-  </nxs-folder-header>
-
-  <!-- Breadcrumbs -->
-  @if (showBreadcrumbs()) {
-    @let trailLabel = 'browse.breadcrumb.label' | translate;
-    <div class="browse-breadcrumbs">
+      <span class="header-actions__divider" aria-hidden="true"></span>
       <lib-extension-outlet
-        #breadcrumbsOutlet
-        [componentId]="breadcrumbsId"
-        [componentInputs]="{ items: breadcrumbs(), label: trailLabel }"
+        #headerBarOutlet
+        class="header-actions__bar"
+        [componentId]="actionBarId"
+        [componentInputs]="{
+          actions: headerEntries(),
+          label: ('browse.header-actions.label' | translate),
+          moreLabel: ('browse.browse.more-actions' | translate),
+          actionHandler: headerActionHandler,
+          targetName: headerTargetName(),
+        }"
       />
-      @if (breadcrumbsOutlet.unresolved()) {
-        <nxs-breadcrumbs [items]="breadcrumbs()" [label]="trailLabel" />
+      @if (headerBarOutlet.unresolved()) {
+        <nxs-document-toolbar
+          class="header-actions__bar"
+          [actions]="headerEntries()"
+          [label]="'browse.header-actions.label' | translate"
+          [moreLabel]="'browse.browse.more-actions' | translate"
+          [targetName]="headerTargetName()"
+          (selected)="runHeaderEntry($event)"
+        />
       }
-    </div>
-  }
+    }
+  </div>
+</ng-template>
+<lib-page-intro class="browse-intro" [subtitle]="'browse.description' | translate">
+  <lib-selection-clear pageIntroTools />
+</lib-page-intro>
+<div class="browse-layout">
+  <aside class="browse-tree-pane">
+    <nxs-document-tree
+      mode="expand"
+      [showIcons]="true"
+      [indent]="24"
+      [label]="'browse.tree.label' | translate"
+      [rootLabel]="'browse.tree.root' | translate"
+      [currentPath]="browsePath()"
+      (navigate)="onFolderTreeNavigate($event)"
+    />
+  </aside>
+  <div class="browse-container">
+    <!-- Breadcrumbs -->
+    @if (showBreadcrumbs()) {
+      @let trailLabel = 'browse.breadcrumb.label' | translate;
+      <div class="browse-breadcrumbs">
+        <lib-extension-outlet
+          #breadcrumbsOutlet
+          [componentId]="breadcrumbsId"
+          [componentInputs]="{ items: breadcrumbs(), label: trailLabel }"
+        />
+        @if (breadcrumbsOutlet.unresolved()) {
+          <nxs-breadcrumbs [items]="breadcrumbs()" [label]="trailLabel" />
+        }
+      </div>
+    }
 
-  <nxs-domain-hint [documentType]="currentDoc()?.type" [path]="browsePath()" />
-
-  <!-- Main body: tabs on left, details panel on right -->
-  <div class="browse-body">
-    <!-- Left: Tabs + content -->
-    <div class="browse-main">
-      <div class="tabs-header-row">
-        <mat-tab-group
-          class="browse-tabs"
-          [selectedIndex]="activeTabIndex()"
-          (selectedIndexChange)="onTabChange($event)"
-        >
-          <!-- ═══════ VIEW TAB ═══════ -->
-          <mat-tab [label]="'browse.tab.view' | translate">
-            <!-- Toolbar: result count + filters + view toggle + column settings + export CSV -->
-            <div class="view-toolbar">
-              @let count = resultCount();
-              @if (count !== null) {
-                <span class="result-count">{{
-                  (count === 1 ? 'common.count.result-one' : 'common.count.result-many')
-                    | translate: { count }
-                }}</span>
-              }
-              <!--
-                The filters run on the server, so a changed one replaces the rows rather than
-                re-sifting them. This says so where the count is, instead of `loading` taking the
-                table away and flashing a spinner on every pause in typing.
-              -->
-              @if (filtering()) {
-                <mat-progress-spinner
-                  class="filter-progress"
-                  mode="indeterminate"
-                  diameter="14"
-                  [attr.aria-label]="'browse.browse.filtering' | translate"
-                />
-              }
-              <div class="toolbar-spacer"></div>
-
-              <mat-form-field
-                class="toolbar-filter-field"
-                appearance="outline"
-                subscriptSizing="dynamic"
-              >
-                <mat-label>{{ 'browse.browse.filter-by-title' | translate }}</mat-label>
-                <input matInput [ngModel]="filterText()" (ngModelChange)="filterText.set($event)" />
-                @if (filterText()) {
-                  <button
-                    matSuffix
-                    mat-icon-button
-                    [attr.aria-label]="'browse.browse.clear' | translate"
-                    (click)="filterText.set('')"
-                    class="filter-clear-btn"
-                  >
-                    <mat-icon svgIcon="x_large" />
-                  </button>
-                }
-              </mat-form-field>
-              <nxs-date-input
-                class="toolbar-filter-field toolbar-filter-date"
+    <!-- Main body: tabs on left, details panel on right -->
+    <div class="browse-body">
+      <!-- Left: Tabs + content -->
+      <div class="browse-main">
+        <div class="tabs-header-row">
+          @if (!isForbidden()) {
+            <div class="browse-list-container">
+              <nxs-document-list
+                class="browse-document-list"
+                [documents]="filteredEntries()"
+                [columns]="listColumns()"
                 [label]="
-                  ('browse.browse.modified' | translate) +
-                  ' — ' +
-                  ('browse.browse.from' | translate)
+                  'browse.browse.contents-of' | translate: { name: currentDoc()?.title ?? '' }
                 "
-                [max]="filterModifiedTo()"
-                [ngModel]="filterModifiedFrom()"
-                (ngModelChange)="filterModifiedFrom.set($event)"
-              />
-              <nxs-date-input
-                class="toolbar-filter-field toolbar-filter-date"
-                [label]="
-                  ('browse.browse.modified' | translate) + ' — ' + ('browse.browse.to' | translate)
-                "
-                [min]="filterModifiedFrom()"
-                [ngModel]="filterModifiedTo()"
-                (ngModelChange)="filterModifiedTo.set($event)"
-              />
-              <!--
-                One clear control for the pair, outside both fields.
-
-                `main` replaced the single `mat-date-range-input` with two `nxs-date-input`s, and
-                that component exposes no suffix slot, so the clear cannot sit inside a field the
-                way it did before. One button for the whole range also reads better than two, since
-                the From/To inputs are a single filter.
-              -->
-              @if (filterModifiedFrom() || filterModifiedTo()) {
-                <button
-                  mat-icon-button
-                  type="button"
-                  class="filter-clear-btn filter-clear-btn--standalone"
-                  [attr.aria-label]="'browse.browse.clear-modified' | translate"
-                  (click)="clearModifiedRange()"
-                >
-                  <mat-icon svgIcon="x_large" />
-                </button>
-              }
-              <mat-form-field
-                class="toolbar-filter-field"
-                appearance="outline"
-                subscriptSizing="dynamic"
-              >
-                <mat-label>{{ 'browse.browse.last-contributor' | translate }}</mat-label>
-                <input
-                  matInput
-                  [ngModel]="filterContributor()"
-                  (ngModelChange)="filterContributor.set($event)"
-                />
-                @if (filterContributor()) {
-                  <button
-                    matSuffix
-                    mat-icon-button
-                    [attr.aria-label]="'browse.browse.clear' | translate"
-                    (click)="filterContributor.set('')"
-                    class="filter-clear-btn"
-                  >
-                    <mat-icon svgIcon="x_large" />
-                  </button>
-                }
-              </mat-form-field>
-              <mat-form-field
-                class="toolbar-filter-select"
-                appearance="outline"
-                subscriptSizing="dynamic"
-              >
-                <mat-label>{{ 'browse.browse.all-types' | translate }}</mat-label>
-                <mat-select
-                  [ngModel]="filterType()"
-                  (ngModelChange)="filterType.set($event)"
-                  (openedChange)="$event && loadFolderTypes()"
-                >
-                  <mat-option value="">{{ 'browse.browse.all-types' | translate }}</mat-option>
-                  @for (t of distinctTypes(); track t) {
-                    <mat-option [value]="t">{{ t }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-
-              <div class="toolbar-actions">
-                @if (viewMode() === 'list') {
-                  <button
-                    mat-icon-button
-                    class="gear-btn"
-                    [matTooltip]="'browse.browse.manage-columns' | translate"
-                    [attr.aria-label]="'browse.browse.manage-columns' | translate"
-                    (click)="openColumnPanel()"
-                  >
-                    <mat-icon svgIcon="settings" />
-                  </button>
-                }
-                <button
-                  mat-icon-button
-                  [matTooltip]="'browse.browse.export-csv' | translate"
-                  [attr.aria-label]="'browse.browse.export-csv' | translate"
-                  (click)="exportCsv()"
-                  [disabled]="csvExporting()"
-                >
-                  @if (csvExporting()) {
-                    <mat-spinner
-                      diameter="18"
-                      [attr.aria-label]="'browse.browse.loading' | translate"
-                    />
-                  } @else {
-                    <mat-icon svgIcon="download" />
-                  }
-                </button>
-                <button
-                  mat-icon-button
-                  [matTooltip]="'browse.browse.list-view' | translate"
-                  [attr.aria-label]="'browse.browse.list-view' | translate"
-                  [class.active-view]="viewMode() === 'list'"
-                  (click)="setViewMode('list')"
-                >
-                  <mat-icon svgIcon="bullet_list" />
-                </button>
-                <button
-                  mat-icon-button
-                  [matTooltip]="'browse.browse.card-view' | translate"
-                  [attr.aria-label]="'browse.browse.card-view' | translate"
-                  [class.active-view]="viewMode() === 'card'"
-                  (click)="setViewMode('card')"
-                >
-                  <mat-icon svgIcon="grid_view" />
-                </button>
-              </div>
-            </div>
-
-            @if (viewMode() === 'list' && !isForbidden()) {
-              <div class="browse-list-container">
-                @if (columnPanelOpen()) {
-                  <nxs-column-picker
-                    [columns]="pickerColumns()"
-                    [required]="requiredColumnKeys"
-                    [defaults]="defaultColumnKeys()"
-                    (apply)="applyColumns($event)"
-                    (dismiss)="closeColumnPanel()"
-                  />
-                }
-                <nxs-document-list
-                  class="browse-document-list"
-                  [documents]="filteredEntries()"
-                  [columns]="listColumns()"
-                  [label]="
-                    'browse.browse.contents-of' | translate: { name: currentDoc()?.title ?? '' }
-                  "
-                  [sort]="listSort()"
-                  [activeRow]="true"
-                  [showSelectionMessage]="true"
-                  [selectAllItems]="selectEveryItem"
-                  [selectedIds]="listSelectedIds()"
-                  [pageIndex]="listPageIndex()"
-                  [pageSize]="pageSize()"
-                  [pageSizeOptions]="pageSizeOptions"
-                  [totalSize]="listTotalSize()"
-                  [hasNextPage]="listHasNextPage()"
-                  [loading]="loading()"
-                  [error]="error() ? errorStatus() : null"
-                  [errorHeading]="error() ?? ''"
-                  [emptyHeading]="'browse.browse.this-folder-is-empty' | translate"
-                  [rowActions]="rowMenus()"
-                  (activeRowChange)="onActiveRowChange($event?.uid ?? null)"
-                  (selectedIdsChange)="onListSelectionChange($event)"
-                  (sortChange)="onListSortChange($event)"
-                  (pageChange)="goToPage($event)"
-                  (pageSizeChange)="setPageSize($event)"
-                  (open)="onRowClick($event)"
-                  (rowAction)="onRowAction($event)"
-                  (retry)="loadContent()"
-                  [dropEnabled]="canCreateContentHere()"
-                  [dropLabel]="
-                    'browse.browse.drop-to-upload' | translate: { name: currentDoc()?.title ?? '' }
-                  "
-                  (filesDropped)="uploadDropped($event)"
-                />
-              </div>
-            } @else if (loading()) {
-              <div class="browse-loading">
-                <nxs-spinner diameter="36" [label]="'browse.browse.loading' | translate" />
-              </div>
-            } @else if (error(); as message) {
-              <nxs-error-state
-                [status]="errorStatus()"
-                [heading]="errorStatus() === 500 ? message : ''"
-                retryable
-                (retry)="loadContent()"
-              >
-                @if (errorStatus() === 403 && sharedDocumentLink(); as sharedLink) {
-                  <a mat-stroked-button color="primary" [routerLink]="sharedLink">
-                    {{ 'browse.browse.back-to-shared-document' | translate }}
-                  </a>
-                }
-              </nxs-error-state>
-            } @else {
-              @if (filteredEntries().length === 0 && pageIndex() === 0) {
-                <div class="browse-empty">
-                  <mat-icon class="empty-icon" svgIcon="folder_open" />
-                  <p>{{ 'browse.browse.this-folder-is-empty' | translate }}</p>
-                </div>
-              }
-              <!-- Card view -->
-              <!--
-                The header has the selection's actions and the shell's selection bar is hidden here,
-                so the cards say what is selected, and offer Clear selection, as the list does
-                (NXSAT-865): a selection can hold cards from other pages.
-              -->
-              @let checkedCount = selectionService.selectedCount();
-              @if (checkedCount > 0) {
-                <div class="card-selection" role="status">
-                  <span>{{
-                    (checkedCount === 1
-                      ? 'satori-components.document-list.selected-n-one'
-                      : 'satori-components.document-list.selected-n-other'
-                    ) | translate: { count: checkedCount }
-                  }}</span>
-                  <button
-                    type="button"
-                    class="card-selection__clear"
-                    (click)="selectionService.clear()"
-                  >
-                    {{ 'satori-components.document-list.clear-selection' | translate }}
-                  </button>
-                </div>
-              }
-              <!-- Each card renders by ID, with the built-in card as the fallback. -->
-              <div class="card-grid">
-                @for (card of cards(); track card.doc.uid) {
-                  @let doc = card.doc;
-                  <ng-template #cardThumbnail>
-                    <nxs-thumbnail class="card-thumb-img" [documentId]="doc.uid">
-                      <mat-icon class="card-thumb-icon" [svgIcon]="docIcon(doc)" />
-                    </nxs-thumbnail>
-                  </ng-template>
-                  <ng-template #collectionMenu>
-                    <button
-                      mat-icon-button
-                      type="button"
-                      [matMenuTriggerFor]="collectionCardMenu"
-                      [attr.aria-label]="'browse.browse.collection-actions' | translate"
-                    >
-                      <mat-icon svgIcon="more_vert" />
-                    </button>
-                    <mat-menu #collectionCardMenu="matMenu">
-                      @if (canEditCollectionEntry(doc)) {
-                        <button mat-menu-item (click)="openEditCollectionDialog(doc)">
-                          <mat-icon svgIcon="pencil" />
-                          <span>{{ 'browse.browse.edit' | translate }}</span>
-                        </button>
-                      }
-                      @if (canDeleteCollectionEntry(doc)) {
-                        <button mat-menu-item (click)="deleteCollectionEntry(doc)">
-                          <mat-icon svgIcon="trash" />
-                          <span>{{ 'browse.browse.delete' | translate }}</span>
-                        </button>
-                      }
-                    </mat-menu>
-                  </ng-template>
-                  @let cardInputs =
-                    {
-                      heading: card.name,
-                      subheading: doc.type | docTypeLabel,
-                      selected: isSelected(doc.uid),
-                      selectionLabel: selectionAriaLabel(doc),
-                      selectionHandler: card.select,
-                      openHandler: card.open,
-                      media: cardThumbnail,
-                      headerAction:
-                        isCollectionEntry(doc) && hasCollectionEntryActions(doc)
-                          ? collectionMenu
-                          : null,
-                      actions: null,
-                    };
-                  <lib-extension-outlet
-                    #cardOutlet
-                    class="card-outlet"
-                    [componentId]="cardId"
-                    [componentInputs]="cardInputs"
-                  />
-                  @if (cardOutlet.unresolved()) {
-                    <nxs-card
-                      [heading]="cardInputs.heading"
-                      [subheading]="cardInputs.subheading"
-                      [selected]="cardInputs.selected"
-                      [selectionLabel]="cardInputs.selectionLabel"
-                      [selectionHandler]="cardInputs.selectionHandler"
-                      [openHandler]="cardInputs.openHandler"
-                      [media]="cardInputs.media"
-                      [headerAction]="cardInputs.headerAction"
-                    />
-                  }
-                }
-              </div>
-              <nxs-pager
+                [sort]="listSort()"
+                [activeRow]="true"
+                [showSelectionMessage]="false"
+                [selectAllItems]="selectEveryItem"
+                [selectedIds]="listSelectedIds()"
                 [pageIndex]="listPageIndex()"
                 [pageSize]="pageSize()"
                 [pageSizeOptions]="pageSizeOptions"
-                [itemCount]="filteredEntries().length"
                 [totalSize]="listTotalSize()"
                 [hasNextPage]="listHasNextPage()"
+                [loading]="loading()"
+                [error]="error() ? errorStatus() : null"
+                [errorHeading]="error() ?? ''"
+                emptyVariant="plain"
+                [emptyHeading]="'browse.browse.folder-is-empty' | translate"
+                (activeRowChange)="onActiveRowChange($event?.uid ?? null)"
+                (selectedIdsChange)="onListSelectionChange($event)"
+                (sortChange)="onListSortChange($event)"
                 (pageChange)="goToPage($event)"
                 (pageSizeChange)="setPageSize($event)"
+                (open)="onRowClick($event)"
+                (retry)="loadContent()"
+                [dropEnabled]="canCreateContentHere()"
+                [dropLabel]="
+                  'browse.browse.drop-to-upload' | translate: { name: currentDoc()?.title ?? '' }
+                "
+                (filesDropped)="uploadDropped($event)"
               />
-            }
-            @if (droppedUploads.items().length > 0) {
-              <section
-                class="browse-uploads"
-                [attr.aria-label]="'browse.browse.uploads' | translate"
-              >
-                <div class="browse-uploads__header">
-                  <span class="browse-uploads__title">{{
-                    'browse.browse.uploads' | translate
-                  }}</span>
-                  <button
-                    mat-button
-                    type="button"
-                    [disabled]="droppedUploads.busy()"
-                    (click)="droppedUploads.clear()"
-                  >
-                    {{ 'browse.browse.clear-uploads' | translate }}
-                  </button>
-                </div>
-                <nxs-upload-queue
-                  [items]="droppedUploads.items()"
-                  [label]="'browse.browse.uploads' | translate"
-                  (remove)="droppedUploads.remove($event)"
-                  (retry)="runDroppedUploads()"
-                />
-              </section>
-            }
-          </mat-tab>
+            </div>
+          } @else if (loading()) {
+            <div class="browse-loading">
+              <nxs-spinner diameter="36" [label]="'browse.browse.loading' | translate" />
+            </div>
+          } @else if (error(); as message) {
+            <nxs-error-state
+              [status]="errorStatus()"
+              [heading]="errorStatus() === 500 ? message : ''"
+              retryable
+              (retry)="loadContent()"
+            >
+              @if (errorStatus() === 403 && sharedDocumentLink(); as sharedLink) {
+                <a mat-stroked-button color="primary" [routerLink]="sharedLink">
+                  {{ 'browse.browse.back-to-shared-document' | translate }}
+                </a>
+              }
+            </nxs-error-state>
+          }
+          @if (droppedUploads.items().length > 0) {
+            <section class="browse-uploads" [attr.aria-label]="'browse.browse.uploads' | translate">
+              <div class="browse-uploads__header">
+                <span class="browse-uploads__title">{{ 'browse.browse.uploads' | translate }}</span>
+                <button
+                  mat-button
+                  type="button"
+                  [disabled]="droppedUploads.busy()"
+                  (click)="droppedUploads.clear()"
+                >
+                  {{ 'browse.browse.clear-uploads' | translate }}
+                </button>
+              </div>
+              <nxs-upload-queue
+                [items]="droppedUploads.items()"
+                [label]="'browse.browse.uploads' | translate"
+                (remove)="droppedUploads.remove($event)"
+                (retry)="runDroppedUploads()"
+              />
+            </section>
+          }
+        </div>
+      </div>
 
-          <!-- ═══════ PERMISSIONS TAB ═══════ -->
-          <mat-tab [label]="'browse.tab.permissions' | translate">
-            <div class="permissions-container">
-              <!-- Local and inherited permissions: the nxs- panel, resolved by its registered ID so a
-                   customer library can re-register a replacement. -->
-              @if (currentDoc(); as folder) {
-                <lib-extension-outlet
-                  #permissionsPanelOutlet
-                  [componentId]="permissionsPanelId"
-                  [componentInputs]="{
-                    documentId: folder.uid,
-                    permissionsChanged: onPermissionsChanged,
-                  }"
+      <!-- Right: Details Side Panel -->
+      @if (panelOpen() && detailsDoc(); as doc) {
+        <aside class="details-panel">
+          <div class="panel-header">
+            <span class="panel-title">{{ doc.title }}</span>
+            <button
+              mat-icon-button
+              (click)="closePanel()"
+              [attr.aria-label]="'browse.browse.close-panel' | translate"
+            >
+              <mat-icon svgIcon="x_large" />
+            </button>
+          </div>
+
+          <div class="panel-sub-tabs">
+            <button
+              class="sub-tab"
+              [class.sub-tab--active]="panelSubTab() === 'info'"
+              (click)="switchPanelSubTab('info')"
+            >
+              {{ 'browse.browse.info' | translate }}
+            </button>
+            <button
+              class="sub-tab"
+              [class.sub-tab--active]="panelSubTab() === 'tags'"
+              (click)="switchPanelSubTab('tags')"
+            >
+              {{ 'browse.browse.tags' | translate }}
+            </button>
+            <button
+              class="sub-tab"
+              [class.sub-tab--active]="panelSubTab() === 'activity'"
+              (click)="switchPanelSubTab('activity')"
+            >
+              {{ 'browse.browse.activity' | translate }}
+            </button>
+          </div>
+
+          <!-- Info sub-tab -->
+          @if (panelSubTab() === 'info') {
+            <div class="panel-body">
+              <div class="panel-info-section">
+                <div class="panel-section-title" role="heading" aria-level="4">
+                  {{ 'browse.browse.info' | translate }}
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.state' | translate }}</span>
+                  <span class="info-value">
+                    <lib-extension-outlet
+                      #docStateOutlet
+                      [componentId]="statusTagId"
+                      [componentInputs]="{ label: docState(), status: 'info', hideIcon: true }"
+                    />
+                    @if (docStateOutlet.unresolved()) {
+                      {{ docState() }}
+                    }
+                  </span>
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.last-modified' | translate }}</span>
+                  <span class="info-value">{{ doc.lastModified | date: 'mediumDate' }}</span>
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.created' | translate }}</span>
+                  <span class="info-value">{{
+                    $any(doc.properties['dc:created']) | date: 'mediumDate'
+                  }}</span>
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.by' | translate }}</span>
+                  <span class="info-value avatar-value">
+                    <ng-container
+                      *ngTemplateOutlet="
+                        primitiveAvatar;
+                        context: { $implicit: docCreator(doc), size: '24' }
+                      "
+                    />
+                    {{ docCreator(doc) }}
+                  </span>
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.contributors' | translate }}</span>
+                  <span class="info-value avatar-value">
+                    <ng-container
+                      *ngTemplateOutlet="
+                        primitiveAvatar;
+                        context: { $implicit: lastContributor(doc), size: '24' }
+                      "
+                    />
+                    {{ lastContributor(doc) }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="panel-info-section">
+                <div class="panel-section-title" role="heading" aria-level="4">
+                  {{ 'browse.browse.properties' | translate }}
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.title' | translate }}</span>
+                  <span class="info-value">{{ doc.title }}</span>
+                </div>
+                <div class="panel-info-row">
+                  <span class="info-label">{{ 'browse.browse.type' | translate }}</span>
+                  <span class="info-value">{{ doc.type | docTypeLabel }}</span>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- Tags sub-tab -->
+          @if (panelSubTab() === 'tags') {
+            <div class="panel-body">
+              <div class="panel-section-title" role="heading" aria-level="4">
+                {{ 'browse.browse.tags' | translate }}
+              </div>
+              @if (detailsDoc(); as doc) {
+                <nxs-tag-editor
+                  [documentUid]="doc.uid"
+                  [tags]="tags()"
+                  [readOnly]="!canTag()"
+                  (tagsChange)="onTagsChange(doc.uid, $event)"
                 />
-                @if (permissionsPanelOutlet.unresolved()) {
-                  <nxs-permissions-panel
-                    [documentId]="folder.uid"
-                    [permissionsChanged]="onPermissionsChanged"
-                  />
+              }
+            </div>
+          }
+
+          <!-- Activity sub-tab -->
+          @if (panelSubTab() === 'activity') {
+            <div class="panel-body">
+              @if (activityLoading()) {
+                <div class="panel-loading">
+                  <nxs-spinner diameter="20" [label]="'browse.browse.loading' | translate" />
+                </div>
+              } @else {
+                @for (entry of activityEntries(); track entry.id) {
+                  <div class="activity-item">
+                    <ng-container
+                      *ngTemplateOutlet="
+                        primitiveAvatar;
+                        context: { $implicit: entry.principalName, size: '28' }
+                      "
+                    />
+                    <div class="activity-text">
+                      <span class="activity-user">{{ entry.principalName }}</span>
+                      <span class="activity-action">{{ activityLabel(entry) }}</span>
+                      <span class="activity-time">{{ relativeTime(entry.eventDate) }}</span>
+                    </div>
+                  </div>
+                }
+                @if (activityEntries().length === 0) {
+                  <span class="no-data">{{ 'browse.browse.no-recent-activity' | translate }}</span>
                 }
               }
-              @if (permissionsLoading()) {
-                <div class="browse-loading">
-                  <nxs-spinner diameter="24" [label]="'browse.browse.loading' | translate" />
-                </div>
-              } @else {
-                <!-- Permissions Assigned to External Users -->
-                <section class="perm-section">
-                  <div class="perm-section-header">
-                    <div class="perm-section-title" role="heading" aria-level="3">
-                      {{ 'browse.browse.permissions-assigned-to-external-users' | translate }}
-                    </div>
-                    @if (canManageCurrentPermissions()) {
-                      <button
-                        mat-button
-                        color="primary"
-                        class="perm-action-btn"
-                        (click)="shareWithExternal()"
-                      >
-                        {{ 'browse.browse.new' | translate }}
-                      </button>
-                    }
-                  </div>
-                  <div class="perm-info-bar">
-                    <span class="perm-info-accent"></span>
-                    <p>
-                      {{ 'browse.browse.sharing-to-external-users-does-not' | translate }}
-                    </p>
-                  </div>
-                  @if (externalAces().length === 0) {
-                    <div class="perm-empty">
-                      {{ 'browse.browse.the-document-is-not-shared-with' | translate }}
-                    </div>
-                  } @else {
-                    <table class="perm-table">
-                      <thead>
-                        <tr>
-                          <th>{{ 'browse.browse.user' | translate }}</th>
-                          <th>{{ 'browse.browse.right' | translate }}</th>
-                          <th>{{ 'browse.browse.time-frame' | translate }}</th>
-                          <th>{{ 'browse.browse.granted-by' | translate }}</th>
-                          @if (canManageCurrentPermissions()) {
-                            <th>{{ 'browse.browse.actions' | translate }}</th>
-                          }
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (ace of externalAces(); track ace.id) {
-                          <tr>
-                            <td>{{ displayUsername(ace) }}</td>
-                            <td>{{ permissionLabel(ace.permission) }}</td>
-                            <td>{{ aceTimeFrame(ace) }}</td>
-                            <td>{{ aceGrantedBy(ace) }}</td>
-                            @if (canManageCurrentPermissions()) {
-                              <td class="perm-row-actions">
-                                <button
-                                  mat-icon-button
-                                  [matTooltip]="'browse.browse.edit' | translate"
-                                  [attr.aria-label]="'browse.browse.edit' | translate"
-                                  type="button"
-                                  (click)="editExternalPermission(ace)"
-                                >
-                                  <mat-icon svgIcon="pencil" />
-                                </button>
-                                <button
-                                  mat-icon-button
-                                  [matTooltip]="'browse.browse.send-notification-email' | translate"
-                                  [attr.aria-label]="
-                                    'browse.browse.send-notification-email' | translate
-                                  "
-                                  type="button"
-                                  [disabled]="actionInProgress() === 'notify-' + ace.id"
-                                  (click)="sendNotificationEmail(ace)"
-                                >
-                                  <mat-icon svgIcon="emails" />
-                                </button>
-                                <button
-                                  mat-icon-button
-                                  [matTooltip]="'browse.browse.delete' | translate"
-                                  [attr.aria-label]="'browse.browse.delete' | translate"
-                                  type="button"
-                                  (click)="deletePermission(ace)"
-                                >
-                                  <mat-icon svgIcon="trash" />
-                                </button>
-                              </td>
-                            }
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  }
-                </section>
-              }
             </div>
-          </mat-tab>
-
-          <!-- ═══════ HISTORY TAB ═══════ -->
-          <mat-tab [label]="'browse.tab.history' | translate">
-            <div class="history-container">
-              <div class="history-filters">
-                <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
-                  <mat-label>{{ 'browse.browse.username' | translate }}</mat-label>
-                  <input
-                    matInput
-                    [ngModel]="filterUsername()"
-                    (ngModelChange)="filterUsername.set($event)"
-                  />
-                  <mat-icon matPrefix svgIcon="user" />
-                </mat-form-field>
-                <nxs-date-input
-                  class="filter-field"
-                  [label]="'browse.browse.from' | translate"
-                  [ngModel]="filterDateFrom()"
-                  (ngModelChange)="filterDateFrom.set($event)"
-                />
-                <nxs-date-input
-                  class="filter-field"
-                  [label]="'browse.browse.to' | translate"
-                  [ngModel]="filterDateTo()"
-                  (ngModelChange)="filterDateTo.set($event)"
-                />
-                <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
-                  <mat-label>{{ 'browse.browse.action' | translate }}</mat-label>
-                  <mat-select [ngModel]="filterAction()" (ngModelChange)="filterAction.set($event)">
-                    <mat-option value="">{{ 'browse.browse.all' | translate }}</mat-option>
-                    @for (a of availableActions(); track a.id) {
-                      <mat-option [value]="a.id">{{ a.label }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
-                <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
-                  <mat-label>{{ 'browse.browse.category' | translate }}</mat-label>
-                  <mat-select
-                    [ngModel]="filterCategory()"
-                    (ngModelChange)="filterCategory.set($event)"
-                  >
-                    <mat-option value="">{{ 'browse.browse.all' | translate }}</mat-option>
-                    @for (c of availableCategories(); track c.id) {
-                      <mat-option [value]="c.id">{{ c.label }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
-              </div>
-
-              @if (auditLoading()) {
-                <div class="browse-loading">
-                  <nxs-spinner diameter="24" [label]="'browse.browse.loading' | translate" />
-                </div>
-              } @else if (filteredAuditEntries().length === 0) {
-                <div class="history-empty">
-                  {{ 'browse.browse.no-audit-entries-found' | translate }}
-                </div>
-              } @else {
-                <div class="history-table-wrapper">
-                  <table
-                    mat-table
-                    [dataSource]="filteredAuditEntries()"
-                    matSort
-                    [matSortActive]="sortActive()"
-                    [matSortDirection]="sortDirection()"
-                    (matSortChange)="onAuditSort($event)"
-                    class="history-table"
-                  >
-                    <ng-container matColumnDef="eventId">
-                      <th mat-header-cell *matHeaderCellDef mat-sort-header>
-                        {{ 'browse.browse.performed-action' | translate }}
-                      </th>
-                      <td mat-cell *matCellDef="let row">{{ eventLabel(row.eventId) }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="eventDate">
-                      <th mat-header-cell *matHeaderCellDef mat-sort-header>
-                        {{ 'browse.browse.date' | translate }}
-                      </th>
-                      <td mat-cell *matCellDef="let row">{{ row.eventDate | date: 'medium' }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="principalName">
-                      <th mat-header-cell *matHeaderCellDef mat-sort-header>
-                        {{ 'browse.browse.username' | translate }}
-                      </th>
-                      <td mat-cell *matCellDef="let row">
-                        <span class="user-cell">
-                          <ng-container
-                            *ngTemplateOutlet="
-                              primitiveAvatar;
-                              context: { $implicit: row.principalName, size: '24' }
-                            "
-                          />
-                          {{ row.principalName }}
-                        </span>
-                      </td>
-                    </ng-container>
-                    <ng-container matColumnDef="category">
-                      <th mat-header-cell *matHeaderCellDef mat-sort-header>
-                        {{ 'browse.browse.category' | translate }}
-                      </th>
-                      <td mat-cell *matCellDef="let row">{{ categoryLabel(row.category) }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="comment">
-                      <th mat-header-cell *matHeaderCellDef>
-                        {{ 'browse.browse.comment' | translate }}
-                      </th>
-                      <td mat-cell *matCellDef="let row">{{ row.comment }}</td>
-                    </ng-container>
-                    <ng-container matColumnDef="docLifeCycle">
-                      <th mat-header-cell *matHeaderCellDef>
-                        {{ 'browse.browse.state' | translate }}
-                      </th>
-                      <td mat-cell *matCellDef="let row">
-                        @if (row.docLifeCycle) {
-                          <lib-extension-outlet
-                            #docLifeCycleOutlet
-                            [componentId]="statusTagId"
-                            [componentInputs]="{
-                              label: row.docLifeCycle,
-                              status: 'info',
-                              hideIcon: true,
-                            }"
-                          />
-                          @if (docLifeCycleOutlet.unresolved()) {
-                            {{ row.docLifeCycle }}
-                          }
-                        }
-                      </td>
-                    </ng-container>
-
-                    <tr
-                      mat-header-row
-                      *matHeaderRowDef="[
-                        'eventId',
-                        'eventDate',
-                        'principalName',
-                        'category',
-                        'comment',
-                        'docLifeCycle',
-                      ]"
-                    ></tr>
-                    <tr
-                      mat-row
-                      *matRowDef="
-                        let row;
-                        columns: [
-                          'eventId',
-                          'eventDate',
-                          'principalName',
-                          'category',
-                          'comment',
-                          'docLifeCycle',
-                        ]
-                      "
-                    ></tr>
-                  </table>
-                </div>
-
-                <nxs-pager
-                  [pageIndex]="auditPageIndex()"
-                  [pageSize]="auditPageSize()"
-                  [pageSizeOptions]="[10, 20, 50]"
-                  [totalSize]="auditTotalSize()"
-                  (pageSizeChange)="onAuditPageSize($event)"
-                  (pageChange)="onAuditPageChange($event)"
-                />
-              }
-            </div>
-          </mat-tab>
-
-          <!-- ═══════ TRASH TAB ═══════ -->
-          <mat-tab [label]="'browse.tab.trash' | translate">
-            <div class="trash-container">
-              @if (trashLoading()) {
-                <div class="browse-loading">
-                  <mat-spinner
-                    diameter="24"
-                    [attr.aria-label]="'browse.browse.loading' | translate"
-                  />
-                </div>
-              } @else if (trashedDocs().length === 0) {
-                <div class="browse-empty">
-                  <mat-icon class="empty-icon" svgIcon="trash" />
-                  <p>{{ 'browse.browse.trash-is-empty' | translate }}</p>
-                </div>
-              } @else {
-                <div class="browse-table-wrapper">
-                  <table class="browse-table">
-                    <thead>
-                      <tr>
-                        <th>{{ 'browse.browse.name' | translate }}</th>
-                        <th>{{ 'browse.browse.type' | translate }}</th>
-                        <th>{{ 'browse.browse.last-modified' | translate }}</th>
-                        <th>{{ 'browse.browse.actions' | translate }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (doc of trashedDocs(); track doc.uid) {
-                        <tr class="browse-row">
-                          <td class="cell-name-inner">
-                            <nxs-thumbnail class="doc-thumb" [documentId]="doc.uid">
-                              <mat-icon class="doc-icon" [svgIcon]="docIcon(doc)" />
-                            </nxs-thumbnail>
-                            <span class="doc-title">{{ doc.title }}</span>
-                          </td>
-                          <td>
-                            <ng-container
-                              *ngTemplateOutlet="
-                                primitiveTag;
-                                context: { $implicit: (doc.type | docTypeLabel) }
-                              "
-                            />
-                          </td>
-                          <td>{{ doc.lastModified | date: 'mediumDate' }}</td>
-                          <td>
-                            <button
-                              mat-stroked-button
-                              class="restore-btn"
-                              (click)="restoreDocument(doc)"
-                            >
-                              <mat-icon svgIcon="restore" />
-                              {{ 'browse.browse.restore' | translate }}
-                            </button>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-            </div>
-          </mat-tab>
-        </mat-tab-group>
-
-        <!-- Panel toggle button -->
-        <button
-          mat-icon-button
-          class="panel-toggle-btn"
-          (click)="togglePanel()"
-          [matTooltip]="
-            panelOpen() ? ('browse.hide-details' | translate) : ('browse.show-details' | translate)
-          "
-          [attr.aria-label]="'browse.browse.toggle-details-panel' | translate"
-        >
-          <mat-icon [svgIcon]="panelOpen() ? 'info' : 'info'" />
-        </button>
-      </div>
+          }
+        </aside>
+      }
     </div>
-
-    <!-- Right: Details Side Panel -->
-    @if (panelOpen() && detailsDoc(); as doc) {
-      <aside class="details-panel">
-        <div class="panel-header">
-          <span class="panel-title">{{ doc.title }}</span>
-          <button
-            mat-icon-button
-            (click)="closePanel()"
-            [attr.aria-label]="'browse.browse.close-panel' | translate"
-          >
-            <mat-icon svgIcon="x_large" />
-          </button>
-        </div>
-
-        <div class="panel-sub-tabs">
-          <button
-            class="sub-tab"
-            [class.sub-tab--active]="panelSubTab() === 'info'"
-            (click)="switchPanelSubTab('info')"
-          >
-            {{ 'browse.browse.info' | translate }}
-          </button>
-          <button
-            class="sub-tab"
-            [class.sub-tab--active]="panelSubTab() === 'tags'"
-            (click)="switchPanelSubTab('tags')"
-          >
-            {{ 'browse.browse.tags' | translate }}
-          </button>
-          <button
-            class="sub-tab"
-            [class.sub-tab--active]="panelSubTab() === 'activity'"
-            (click)="switchPanelSubTab('activity')"
-          >
-            {{ 'browse.browse.activity' | translate }}
-          </button>
-        </div>
-
-        <!-- Info sub-tab -->
-        @if (panelSubTab() === 'info') {
-          <div class="panel-body">
-            <div class="panel-info-section">
-              <div class="panel-section-title" role="heading" aria-level="4">
-                {{ 'browse.browse.info' | translate }}
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.state' | translate }}</span>
-                <span class="info-value">
-                  <lib-extension-outlet
-                    #docStateOutlet
-                    [componentId]="statusTagId"
-                    [componentInputs]="{ label: docState(), status: 'info', hideIcon: true }"
-                  />
-                  @if (docStateOutlet.unresolved()) {
-                    {{ docState() }}
-                  }
-                </span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.last-modified' | translate }}</span>
-                <span class="info-value">{{ doc.lastModified | date: 'mediumDate' }}</span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.created' | translate }}</span>
-                <span class="info-value">{{
-                  $any(doc.properties['dc:created']) | date: 'mediumDate'
-                }}</span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.by' | translate }}</span>
-                <span class="info-value avatar-value">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      primitiveAvatar;
-                      context: { $implicit: docCreator(doc), size: '24' }
-                    "
-                  />
-                  {{ docCreator(doc) }}
-                </span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.contributors' | translate }}</span>
-                <span class="info-value avatar-value">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      primitiveAvatar;
-                      context: { $implicit: lastContributor(doc), size: '24' }
-                    "
-                  />
-                  {{ lastContributor(doc) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="panel-info-section">
-              <div class="panel-section-title" role="heading" aria-level="4">
-                {{ 'browse.browse.properties' | translate }}
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.title' | translate }}</span>
-                <span class="info-value">{{ doc.title }}</span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.type' | translate }}</span>
-                <span class="info-value">{{ doc.type | docTypeLabel }}</span>
-              </div>
-            </div>
-          </div>
-        }
-
-        <!-- Tags sub-tab -->
-        @if (panelSubTab() === 'tags') {
-          <div class="panel-body">
-            <div class="panel-section-title" role="heading" aria-level="4">
-              {{ 'browse.browse.tags' | translate }}
-            </div>
-            @if (detailsDoc(); as doc) {
-              <nxs-tag-editor
-                [documentUid]="doc.uid"
-                [tags]="tags()"
-                [readOnly]="!canTag()"
-                (tagsChange)="onTagsChange(doc.uid, $event)"
-              />
-            }
-          </div>
-        }
-
-        <!-- Activity sub-tab -->
-        @if (panelSubTab() === 'activity') {
-          <div class="panel-body">
-            @if (activityLoading()) {
-              <div class="panel-loading">
-                <nxs-spinner diameter="20" [label]="'browse.browse.loading' | translate" />
-              </div>
-            } @else {
-              @for (entry of activityEntries(); track entry.id) {
-                <div class="activity-item">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      primitiveAvatar;
-                      context: { $implicit: entry.principalName, size: '28' }
-                    "
-                  />
-                  <div class="activity-text">
-                    <span class="activity-user">{{ entry.principalName }}</span>
-                    <span class="activity-action">{{ activityLabel(entry) }}</span>
-                    <span class="activity-time">{{ relativeTime(entry.eventDate) }}</span>
-                  </div>
-                </div>
-              }
-              @if (activityEntries().length === 0) {
-                <span class="no-data">{{ 'browse.browse.no-recent-activity' | translate }}</span>
-              }
-            }
-          </div>
-        }
-      </aside>
-    }
   </div>
 </div>
 

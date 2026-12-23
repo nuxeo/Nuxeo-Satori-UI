@@ -798,6 +798,24 @@ $ai-radius: 14px;
   display: none;
 }
 
+// Actions wider than the room beside the centred search (Browse's Upload, Create and item actions)
+// push the search left, as the design's does, instead of running under it. The width is measured by
+// `appPageActionsWidth`; 100px is the avatar, its inset and the air before the actions, and 214px is
+// half the search group. Where the actions are narrow the search keeps the middle. Only while the
+// actions share the search's row: once they have a row of their own (up to 700px without a title of
+// the page's own, up to 1000px with one) their measured width would push the search out of view.
+@container shell-workspace (min-width: 701px) {
+  sat-app-header.has-page-actions:not(.has-page-title):not(.search-expanded) .header-search {
+    left: min(50%, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px));
+  }
+}
+
+@container shell-workspace (min-width: 1001px) {
+  sat-app-header.has-page-actions.has-page-title:not(.search-expanded) .header-search {
+    left: min(50%, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px));
+  }
+}
+
 .nav-group-divider {
   margin: 12px 16px;
   border: 0;

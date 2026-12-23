@@ -1,3 +1,4 @@
+import { PageActionsWidthDirective } from './page-actions-width.directive';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -78,6 +79,7 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
 @Component({
   selector: 'app-shell',
   imports: [
+    PageActionsWidthDirective,
     NgTemplateOutlet,
     RouterOutlet,
     SatPlatformNavModule,
@@ -529,7 +531,9 @@ export class AppShellComponent implements OnDestroy {
     } else {
       this.drawerOpen.set(false);
       this.activeDrawerItem.set(null);
-      void this.router.navigateByUrl(item.path);
+      // Browse has no drawer now, so its entry opens the folder Browse last showed, as it did.
+      if (item.path === '/browse') this.navigateToBrowse();
+      else void this.router.navigateByUrl(item.path);
     }
   }
 

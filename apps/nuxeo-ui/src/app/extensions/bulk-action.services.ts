@@ -10,6 +10,7 @@ import {
   SelectionService,
   addClipboardDocs,
   clipboardAddedMessageKey,
+  removeClipboardDoc,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   ConfirmDialogComponent,
@@ -141,12 +142,16 @@ const STANDARD_RENDITIONS = [
   { name: 'xmlExport', labelKey: 'rendition.xml-export' },
 ] as const;
 
-/** Add the selection to the local clipboard, skipping items already there. */
+/**
+ * Add the selection to the local clipboard, skipping items already there. One document added says
+ * its name and offers Undo, as the design's snackbar does; several say how many.
+ */
 @Injectable({ providedIn: 'root' })
 export class BulkAddToClipboardActionService implements ExtensionActionHandler {
   private readonly selection = inject(SelectionService);
   private readonly translate = inject(TranslateService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
 
   execute(): void {
     const selected = this.selection.targets();
@@ -159,6 +164,21 @@ export class BulkAddToClipboardActionService implements ExtensionActionHandler {
         ...(item.type ? { type: item.type } : {}),
       })),
     );
+
+    const [only] = selected;
+    if (selected.length === 1 && added === 1 && only) {
+      // The name goes through a translation parameter, so the snackbar shows it as text.
+      this.snackBar
+        .open(
+          this.translate.instant('shared-ui.viewer-host.added-to-clipboard', { name: only.name }),
+          this.translate.instant('shared-ui.viewer-host.undo'),
+          { duration: 5000 },
+        )
+        .onAction()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => removeClipboardDoc(only.id));
+      return;
+    }
 
     this.snackBar.open(
       this.translate.instant(clipboardAddedMessageKey(added), { count: added }),

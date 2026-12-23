@@ -12,6 +12,7 @@
   "include": ["src/**/*.ts"],
   "exclude": [
     "src/**/*.spec.ts",
+    "src/**/*.spec-host.ts",
     "src/**/*.test.ts",
     "vite.config.ts",
     "vite.config.mts",

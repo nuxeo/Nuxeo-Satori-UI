@@ -31,6 +31,7 @@ import {
 import { NxsToastService, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 import { BrowseComponent } from './browse';
+import { mountHeaderActions } from './browse.spec-host';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= class {
@@ -106,6 +107,7 @@ const domain: NuxeoDocument = {
  */
 describe('BrowseComponent — header action handlers', () => {
   let fixture: ComponentFixture<BrowseComponent>;
+  let headerHost: ReturnType<typeof mountHeaderActions>;
   let component: BrowseComponent;
   let selection: SelectionService;
   let getFullDocument: ReturnType<typeof vi.fn>;
@@ -130,6 +132,8 @@ describe('BrowseComponent — header action handlers', () => {
         {
           provide: BrowseService,
           useValue: {
+            // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+            getNavTreeBootstrap: vi.fn(() => EMPTY),
             getByPath: vi.fn(() => of(folder)),
             getBrowseFolderTypes: vi.fn(() => EMPTY),
             getBrowseFolderContents: vi.fn(() =>
@@ -181,6 +185,7 @@ describe('BrowseComponent — header action handlers', () => {
     selection = TestBed.inject(SelectionService);
     selection.resetUiState();
     fixture = TestBed.createComponent(BrowseComponent);
+    headerHost = mountHeaderActions(fixture);
     component = fixture.componentInstance;
     await settle();
     component.entries.set([file, file2, sub]);
@@ -193,8 +198,10 @@ describe('BrowseComponent — header action handlers', () => {
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
+    headerHost.detect();
     await fixture.whenStable();
     fixture.detectChanges();
+    headerHost.detect();
   }
 
   afterEach(() => {
@@ -239,37 +246,31 @@ describe('BrowseComponent — header action handlers', () => {
     }
   });
 
-  it('offers the open folder its own Edit and Delete with nothing targeted, and not with a target', async () => {
+  it('offers the design’s Upload and Create with nothing targeted, and keeps them beside a target’s actions', async () => {
     await render();
     component.currentDoc.set(folder);
     await settle();
     const header = (): HTMLElement =>
       (fixture.nativeElement as HTMLElement).querySelector('.header-actions') as HTMLElement;
     const named = (name: string) => header().querySelector(`button[aria-label="${name}"]`);
-    expect(named('Edit')).not.toBeNull();
-    expect(named('Delete')).not.toBeNull();
-    const edit = vi.spyOn(component, 'openEditDialog').mockImplementation(() => undefined);
-    (named('Edit') as HTMLButtonElement).click();
-    expect(edit).toHaveBeenCalled();
+    const menus = () =>
+      [...header().querySelectorAll('button.header-menu-button')].map((button) =>
+        button.textContent?.trim(),
+      );
+    // Nothing targeted: Upload and Create, and nothing else, as in the design. The folder's own Edit,
+    // Delete, Download all and More menu are not in the header; they are its row's actions.
+    expect(menus()).toEqual(['Upload', 'Create']);
+    expect(named('Edit')).toBeNull();
+    expect(named('Delete')).toBeNull();
+    expect(named('Download all')).toBeNull();
+    expect(header().querySelector('nxs-action-menu')).toBeNull();
+    expect(named('More actions')).toBeNull();
 
     component.onActiveRowChange(file.uid);
     await settle();
-    expect(named('Edit')).toBeNull();
-    expect(named('Delete')).toBeNull();
-  });
-
-  it('says what is selected in Card view, and clears it, as the list does', async () => {
-    await render();
-    component.setViewMode('card');
-    component.onListSelectionChange([file.uid, file2.uid]);
-    await settle();
-    const summary = (fixture.nativeElement as HTMLElement).querySelector('.card-selection');
-    expect(summary?.getAttribute('role')).toBe('status');
-    expect(summary?.textContent).toContain('2 items selected.');
-    (summary?.querySelector('.card-selection__clear') as HTMLButtonElement).click();
-    await settle();
-    expect(selection.selectedCount()).toBe(0);
-    expect((fixture.nativeElement as HTMLElement).querySelector('.card-selection')).toBeNull();
+    expect(menus()).toEqual(['Upload', 'Create']);
+    expect(header().querySelector('nxs-action-menu')).toBeNull();
+    expect(header().querySelector('.header-actions__bar')).not.toBeNull();
   });
 
   it('Information opens the details panel', async () => {
@@ -810,63 +811,24 @@ describe('BrowseComponent — header action handlers', () => {
     });
   });
 
-  describe('Permissions on a folder', () => {
-    it('opens the Permissions tab here when the folder is the one open', async () => {
+  describe('Permissions and History on a folder', () => {
+    it('opens the folder’s own page at Permissions, as Browse has no such tab', async () => {
       await render();
-      const tab = vi.spyOn(component, 'onTabChange').mockImplementation(() => undefined);
-      component.openPermissions({ ...folder, path: component.currentDoc()?.path ?? folder.path });
-      expect(tab).toHaveBeenCalledWith(1);
-    });
-
-    it('goes to another folder in Browse to show its tab', async () => {
-      await render();
-      const router = TestBed.inject(Router);
-      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      run('permissions');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       component.openPermissions(sub);
-      expect(navigate).toHaveBeenCalledWith([
-        '/browse',
-        'default-domain',
-        'workspaces',
-        'ws-1',
-        'sub',
-      ]);
+      expect(navigate).toHaveBeenCalledWith(['/doc', sub.uid], {
+        queryParams: { open: 'permissions' },
+      });
     });
 
-    it('keeps ?, # and % in a folder’s name as part of its path', async () => {
-      await render();
-      const router = TestBed.inject(Router);
-      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      component.openPermissions({ ...sub, path: `${folder.path}/Q1 #2? 50%` });
-      const commands = navigate.mock.calls[0][0] as string[];
-      expect(commands.at(-1)).toBe('Q1 #2? 50%');
-      const url = router.serializeUrl(router.createUrlTree(commands));
-      expect(router.parseUrl(url).root.children['primary'].segments.at(-1)?.path).toBe(
-        'Q1 #2? 50%',
-      );
-    });
-  });
-
-  describe('History on a folder', () => {
-    it('opens the History tab here when the folder is the one open', async () => {
-      await render();
-      const tab = vi.spyOn(component, 'onTabChange').mockImplementation(() => undefined);
-      component.openHistory({ ...folder, path: component.currentDoc()?.path ?? folder.path });
-      // Load-bearing: History's tab, not Permissions'.
-      expect(tab).toHaveBeenCalledWith(2);
-    });
-
-    it('goes to another folder in Browse to show its History tab', async () => {
+    it('opens the folder’s own page at History', async () => {
       await render();
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       component.openHistory(sub);
-      expect(navigate).toHaveBeenCalledWith([
-        '/browse',
-        'default-domain',
-        'workspaces',
-        'ws-1',
-        'sub',
-      ]);
+      // Load-bearing: History, not Permissions.
+      expect(navigate).toHaveBeenCalledWith(['/doc', sub.uid], {
+        queryParams: { open: 'history' },
+      });
     });
   });
 
@@ -930,17 +892,21 @@ describe('BrowseComponent — header action handlers', () => {
     expect(component.canTag()).toBe(false);
   });
 
-  it('keeps the selection across pages (NXSAT-865) and shows its count and Clear in the list', async () => {
+  it('keeps the selection across pages (NXSAT-865) and leaves Clear selection to the intro row', async () => {
     await render();
     component.onListSelectionChange([file.uid, file2.uid]);
     component.goToPage(1);
     component.onListSortChange({ key: 'title', direction: 'asc' } as never);
     await settle();
     expect(selection.selectedCount()).toBe(2);
-    // The header replaces the shell's selection bar here, so the list shows the message itself.
+    // The page's intro row says it, with Clear selection at its end, as the design has it, so the
+    // list does not say it a second time.
     const list = fixture.debugElement.query((el) => el.name === 'nxs-document-list')
       ?.componentInstance as { showSelectionMessage: () => boolean } | undefined;
-    expect(list?.showSelectionMessage()).toBe(true);
+    expect(list?.showSelectionMessage()).toBe(false);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('lib-selection-clear'),
+    ).not.toBeNull();
   });
 
   it('clears one document’s activity before showing another’s, even when that read fails', async () => {

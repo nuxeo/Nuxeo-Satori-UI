@@ -67,6 +67,7 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [error]="error()"
       errorHeading="The folder could not be loaded"
       [emptyHeading]="emptyHeading()"
+      [emptyVariant]="emptyVariant()"
       [rowActions]="rowActions()"
       [dropEnabled]="dropEnabled()"
       [activeRow]="activeRow()"
@@ -100,6 +101,7 @@ class HostComponent {
   readonly loading = signal(false);
   readonly error = signal<NxsErrorStatus | null>(null);
   readonly emptyHeading = signal('');
+  readonly emptyVariant = signal<'illustrated' | 'plain'>('illustrated');
   readonly rowActions = signal<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
   readonly dropEnabled = signal(false);
   readonly activeRow = signal(false);
@@ -190,13 +192,35 @@ describe('NxsDocumentListComponent', () => {
           .querySelectorAll<HTMLElement>('.mat-mdc-menu-item')[index];
 
       describe('with one page', () => {
-        it('has no scope menu and no selection message, and the header checkbox is "Select all"', async () => {
+        it('has no scope menu, and the header checkbox is "Select all"', async () => {
           checkbox(0).click();
           await render();
 
           expect(scopeButton()).toBeNull();
-          expect(message()).toBeUndefined();
           expect(pageCheckbox().getAttribute('aria-label')).toBe('Select all');
+        });
+
+        it('says only how many are selected, with Clear selection, never "on this page"', async () => {
+          checkbox(0).click();
+          await render();
+          expect(message()).toBe('1 item selected.');
+
+          checkbox(1).click();
+          await render();
+          expect(message()).toBe('2 items selected.');
+          expect(message()).not.toContain('Page');
+        });
+
+        it('leaves the shell bar’s message empty: the count of one page is said above the list only', async () => {
+          checkbox(0).click();
+          await render();
+          expect(message()).toBe('1 item selected.');
+          expect(TestBed.inject(SelectionMessageService).message()).toBeNull();
+        });
+
+        it('has no message while nothing is selected', async () => {
+          await render();
+          expect(message()).toBeUndefined();
         });
       });
 
@@ -787,13 +811,12 @@ describe('NxsDocumentListComponent', () => {
         expect(iconOf(5)).toBe('excel');
       });
 
-      it('shows a dashed "missing" icon, named for the gap, for an extension Satori has no icon for', () => {
+      it('shows the design’s "missing" icon, a page with a question mark, named for the gap, for an extension Satori has no icon for', () => {
         const missing = missingIn(2);
         expect(missing).not.toBeNull();
-        expect(missing?.querySelector('title')?.textContent?.trim()).toBe(
-          'No Satori icon for this file type',
-        );
-        expect(missing?.querySelector('path[stroke-dasharray]')).not.toBeNull();
+        expect(missing?.querySelector('title')?.textContent?.trim()).toBe('Unknown file type');
+        expect(missing?.querySelectorAll('path').length).toBeGreaterThan(2);
+        expect(missing?.querySelector('path[stroke-dasharray]')).toBeNull();
         expect(rows()[2].querySelector('.nxs-document-list__title mat-icon')).toBeNull();
         expect(missingIn(0)).toBeNull();
       });
@@ -1323,6 +1346,23 @@ describe('NxsDocumentListComponent', () => {
       await render();
       expect(el().querySelector('nxs-empty-state h2')?.textContent?.trim()).toBe(
         'This folder is empty',
+      );
+    });
+
+    it('says it plainly, in a strip with no picture, when asked for the plain variant', async () => {
+      host.documents.set([]);
+      host.emptyHeading.set('This folder is empty.');
+      host.emptyVariant.set('plain');
+      await render();
+      expect(el().querySelector('.nxs-document-list__empty-strip')?.textContent?.trim()).toBe(
+        'This folder is empty.',
+      );
+      expect(el().querySelector('nxs-empty-state')).toBeNull();
+
+      host.emptyHeading.set('');
+      await render();
+      expect(el().querySelector('.nxs-document-list__empty-strip')?.textContent?.trim()).toBe(
+        'Nothing here yet',
       );
     });
 

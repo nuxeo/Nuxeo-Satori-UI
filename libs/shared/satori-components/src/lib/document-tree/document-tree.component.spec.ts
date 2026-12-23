@@ -66,12 +66,20 @@ const HOLD_FOLDERS = new Set(['domain', 'workspaces', 'claims']);
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `<nxs-document-tree
     label="Folders"
+    [mode]="mode()"
+    [rootLabel]="rootLabel()"
+    [showIcons]="showIcons()"
+    [indent]="indent()"
     [currentPath]="path()"
     (navigate)="onNavigate($event)"
   />`,
 })
 class HostComponent {
   readonly path = signal('/');
+  readonly mode = signal<'drill' | 'expand'>('drill');
+  readonly rootLabel = signal<string | null>(null);
+  readonly showIcons = signal(false);
+  readonly indent = signal(16);
   readonly opened: string[] = [];
   /** When set, the page follows a chosen folder, as the real shell does. */
   follow = false;
@@ -130,6 +138,7 @@ describe('NxsDocumentTreeComponent', () => {
     domains: NuxeoDocument[] = [DOMAIN, OTHER_DOMAIN],
     children: Record<string, NuxeoDocument[]> = CHILDREN,
     extra: Provider[] = [],
+    mode: 'drill' | 'expand' = 'drill',
   ): Promise<void> {
     browse = {
       getNavTreeBootstrap: vi.fn(() => of({ root: ROOT, entries: domains })),
@@ -151,6 +160,7 @@ describe('NxsDocumentTreeComponent', () => {
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
     host.path.set(path);
+    host.mode.set(mode);
     await render();
   }
 
@@ -725,6 +735,164 @@ describe('NxsDocumentTreeComponent', () => {
       pending.complete();
       await render();
       expect(labels()).toEqual(['Root']);
+    });
+  });
+
+  describe('in expand mode, the page tree of the design', () => {
+    const open = (path: string) => create(path, [DOMAIN, OTHER_DOMAIN], CHILDREN, [], 'expand');
+
+    it('keeps the whole tree: the root, open down to the folder, and the siblings', async () => {
+      await open('/default-domain/workspaces/claims');
+      expect(labels()).toEqual([
+        'Root',
+        'Domain',
+        'Workspaces',
+        'Claims',
+        'Archive',
+        'Legal',
+        'Sections',
+        'Other domain',
+      ]);
+      expect(el().querySelector('.nxs-document-tree__back')).toBeNull();
+      expect(item('Claims').getAttribute('aria-current')).toBe('page');
+      expect(item('Claims').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('names the root from rootLabel, and draws a folder icon and the indent when asked', async () => {
+      await open('/default-domain/workspaces');
+      host.rootLabel.set('Repository');
+      host.showIcons.set(true);
+      host.indent.set(24);
+      await render();
+      expect(labels()[0]).toBe('Repository');
+      expect(el().querySelectorAll('.nxs-document-tree__folder').length).toBe(labels().length);
+      expect(row('Domain').style.paddingInlineStart).toBe('32px');
+      expect(row('Workspaces').style.paddingInlineStart).toBe('56px');
+    });
+
+    it('draws no folder icon unless asked, and falls back to the shared root name', async () => {
+      await open('/default-domain');
+      expect(el().querySelector('.nxs-document-tree__folder')).toBeNull();
+      expect(labels()[0]).toBe('Root');
+    });
+
+    it('opens a folder from a click on its row, and expands its next level', async () => {
+      await open('/');
+      host.follow = true;
+      row('Domain').click();
+      await render();
+      expect(host.opened).toEqual(['/default-domain']);
+      expect(item('Domain').getAttribute('aria-expanded')).toBe('true');
+      expect(labels()).toContain('Workspaces');
+      expect(labels()).toContain('Other domain');
+    });
+
+    it('collapses the open folder on a second click, without opening anything', async () => {
+      await open('/default-domain');
+      expect(item('Domain').getAttribute('aria-expanded')).toBe('true');
+      row('Domain').click();
+      await render();
+      expect(item('Domain').getAttribute('aria-expanded')).toBe('false');
+      expect(host.opened).toEqual([]);
+    });
+
+    it('unfolds the folder on screen from a row click after its arrow folded it, opening nothing', async () => {
+      await open('/default-domain');
+      (item('Domain').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
+      await render();
+      expect(item('Domain').getAttribute('aria-expanded')).toBe('false');
+
+      row('Domain').click();
+      await render();
+
+      expect(item('Domain').getAttribute('aria-expanded')).toBe('true');
+      expect(host.opened).toEqual([]);
+    });
+
+    it('opens a folder that only stands in for the one on screen when its row is clicked', async () => {
+      await open('/default-domain/workspaces/claims');
+      host.follow = true;
+      (item('Workspaces').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
+      await render();
+      // Claims is hidden now, so Workspaces is the marked row, yet it is not the page itself.
+      expect(item('Workspaces').getAttribute('aria-current')).toBe('page');
+
+      row('Workspaces').click();
+      await render();
+
+      expect(host.opened).toEqual(['/default-domain/workspaces']);
+    });
+
+    it('keeps what the user opened when the tree is read again', async () => {
+      await open('/default-domain');
+      (item('Workspaces').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
+      await render();
+      expect(labels()).toContain('Claims');
+
+      host.tree().reload();
+      await render();
+      await render();
+
+      expect(item('Workspaces').getAttribute('aria-expanded')).toBe('true');
+      expect(labels()).toContain('Claims');
+    });
+
+    it('only expands or collapses from the arrow, and opens nothing', async () => {
+      await open('/');
+      (item('Domain').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
+      await render();
+      expect(item('Domain').getAttribute('aria-expanded')).toBe('true');
+      expect(host.opened).toEqual([]);
+    });
+
+    it('opens the repository root as "/" even when it holds one domain', async () => {
+      await create('/default-domain', [DOMAIN], CHILDREN, [], 'expand');
+      row('Root').click();
+      expect(host.opened).toEqual(['/']);
+    });
+
+    it('keeps what the user opened when the folder on screen changes', async () => {
+      await open('/default-domain/workspaces');
+      host.path.set('/default-domain/sections');
+      await render();
+      expect(item('Workspaces').getAttribute('aria-expanded')).toBe('true');
+      expect(item('Sections').getAttribute('aria-current')).toBe('page');
+    });
+
+    it('scrolls its own scroller, and only that, to the folder on screen once settled', async () => {
+      const pageScroll = vi.fn();
+      const original = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = pageScroll;
+      const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+      try {
+        await create('/default-domain', [DOMAIN, OTHER_DOMAIN], CHILDREN, [], 'expand');
+        const scroller = el();
+        scroller.style.overflowY = 'auto';
+        Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 900 });
+        Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 300 });
+        scroller.getBoundingClientRect = rect(0, 300);
+        item('Domain').getBoundingClientRect = rect(340, 380);
+        scroller.scrollTop = 0;
+        host.path.set('/default-domain/workspaces/claims');
+        await render();
+        await render();
+        expect(pageScroll).not.toHaveBeenCalled();
+        expect(scroller.scrollTop).toBeGreaterThanOrEqual(0);
+      } finally {
+        HTMLElement.prototype.scrollIntoView = original;
+      }
+    });
+
+    it('keeps the ARIA tree keyboard: Down moves to the next row, Enter opens it', async () => {
+      await open('/default-domain');
+      host.follow = false;
+      const claims = item('Domain');
+      claims.focus();
+      key(claims, 'ArrowDown');
+      await Promise.resolve();
+      expect(document.activeElement).toBe(item('Workspaces'));
+      key(item('Workspaces'), 'Enter');
+      expect(host.opened).toEqual(['/default-domain/workspaces']);
     });
   });
 });
