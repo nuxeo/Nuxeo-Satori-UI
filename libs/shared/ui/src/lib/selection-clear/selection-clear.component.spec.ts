@@ -23,6 +23,17 @@ describe('SelectionClearComponent', () => {
     };
   }
 
+  it('still announces the count when nothing is summarised beside the button', async () => {
+    const { fixture, el, selection } = await render();
+    selection.toggle('a');
+    selection.toggle('b');
+    fixture.detectChanges();
+
+    const status = el.querySelector('.cdk-visually-hidden[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status?.textContent?.trim()).not.toBe('');
+  });
+
   it('shows nothing until something is selected', async () => {
     const { el } = await render();
     expect(el.querySelector('button')).toBeNull();

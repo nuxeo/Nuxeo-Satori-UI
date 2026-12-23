@@ -809,6 +809,20 @@ describe('NxsDocumentTreeComponent', () => {
       expect(host.opened).toEqual([]);
     });
 
+    it('opens a folder that only stands in for the one on screen when its row is clicked', async () => {
+      await open('/default-domain/workspaces/claims');
+      host.follow = true;
+      (item('Workspaces').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
+      await render();
+      // Claims is hidden now, so Workspaces is the marked row, yet it is not the page itself.
+      expect(item('Workspaces').getAttribute('aria-current')).toBe('page');
+
+      row('Workspaces').click();
+      await render();
+
+      expect(host.opened).toEqual(['/default-domain/workspaces']);
+    });
+
     it('keeps what the user opened when the tree is read again', async () => {
       await open('/default-domain');
       (item('Workspaces').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();

@@ -329,7 +329,11 @@ export class NxsDocumentTreeComponent {
     }
     // The folder on screen folds when it is clicked again, and unfolds from the next click, without
     // being opened again: it is already the page.
-    if (this.mode() === 'expand' && row.key === this.currentKey()) {
+    if (
+      this.mode() === 'expand' &&
+      row.key === this.currentKey() &&
+      this.isCurrentFolder(row.node)
+    ) {
       if (row.node.expanded) {
         row.node.expanded = false;
         this.bump();
@@ -517,15 +521,26 @@ export class NxsDocumentTreeComponent {
       .subscribe();
   }
 
+  /**
+   * The folder on screen itself, not just its nearest shown ancestor: with the current folder hidden
+   * under a collapsed one, that ancestor is the marked row, and clicking it must still open it.
+   */
+  private isCurrentFolder(node: TreeNode): boolean {
+    const path = node.root ? '/' : (node.doc.path ?? '');
+    return nuxeoPathsEqualFlexible(path, this.currentPath());
+  }
+
   /** A long tree opens scrolled to the folder on screen, not to its top. */
   private scrollCurrentIntoView(): void {
     afterNextRender(
       () => {
         const key = this.currentKey();
         if (!key) return;
-        const row = [
+        const item = [
           ...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-row-key]'),
         ].find((element) => element.dataset['rowKey'] === key);
+        // The row itself: the item also holds its children, so its box would span the whole branch.
+        const row = item?.querySelector<HTMLElement>(':scope > .nxs-document-tree__row') ?? item;
         if (row) scrollWithinScroller(row);
       },
       { injector: this.injector },

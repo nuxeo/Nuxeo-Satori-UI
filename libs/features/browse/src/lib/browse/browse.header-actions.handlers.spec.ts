@@ -811,63 +811,24 @@ describe('BrowseComponent — header action handlers', () => {
     });
   });
 
-  describe('Permissions on a folder', () => {
-    it('opens the Permissions tab here when the folder is the one open', async () => {
+  describe('Permissions and History on a folder', () => {
+    it('opens the folder’s own page at Permissions, as Browse has no such tab', async () => {
       await render();
-      const tab = vi.spyOn(component, 'onTabChange').mockImplementation(() => undefined);
-      component.openPermissions({ ...folder, path: component.currentDoc()?.path ?? folder.path });
-      expect(tab).toHaveBeenCalledWith(1);
-    });
-
-    it('goes to another folder in Browse to show its tab', async () => {
-      await render();
-      const router = TestBed.inject(Router);
-      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      run('permissions');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       component.openPermissions(sub);
-      expect(navigate).toHaveBeenCalledWith([
-        '/browse',
-        'default-domain',
-        'workspaces',
-        'ws-1',
-        'sub',
-      ]);
+      expect(navigate).toHaveBeenCalledWith(['/doc', sub.uid], {
+        queryParams: { open: 'permissions' },
+      });
     });
 
-    it('keeps ?, # and % in a folder’s name as part of its path', async () => {
-      await render();
-      const router = TestBed.inject(Router);
-      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      component.openPermissions({ ...sub, path: `${folder.path}/Q1 #2? 50%` });
-      const commands = navigate.mock.calls[0][0] as string[];
-      expect(commands.at(-1)).toBe('Q1 #2? 50%');
-      const url = router.serializeUrl(router.createUrlTree(commands));
-      expect(router.parseUrl(url).root.children['primary'].segments.at(-1)?.path).toBe(
-        'Q1 #2? 50%',
-      );
-    });
-  });
-
-  describe('History on a folder', () => {
-    it('opens the History tab here when the folder is the one open', async () => {
-      await render();
-      const tab = vi.spyOn(component, 'onTabChange').mockImplementation(() => undefined);
-      component.openHistory({ ...folder, path: component.currentDoc()?.path ?? folder.path });
-      // Load-bearing: History's tab, not Permissions'.
-      expect(tab).toHaveBeenCalledWith(2);
-    });
-
-    it('goes to another folder in Browse to show its History tab', async () => {
+    it('opens the folder’s own page at History', async () => {
       await render();
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       component.openHistory(sub);
-      expect(navigate).toHaveBeenCalledWith([
-        '/browse',
-        'default-domain',
-        'workspaces',
-        'ws-1',
-        'sub',
-      ]);
+      // Load-bearing: History, not Permissions.
+      expect(navigate).toHaveBeenCalledWith(['/doc', sub.uid], {
+        queryParams: { open: 'history' },
+      });
     });
   });
 

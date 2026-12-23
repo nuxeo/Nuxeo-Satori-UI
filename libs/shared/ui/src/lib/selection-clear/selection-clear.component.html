@@ -4,6 +4,16 @@
   <span class="selection-clear__message" role="status">{{ text }}</span>
 }
 @if (selection.selectedCount() > 0) {
+  <!-- Nothing summarised beside the button (one page, as in the design): the count is still announced. -->
+  @if (!shown()) {
+    <span class="cdk-visually-hidden" role="status">{{
+      (selection.selectedCount() === 1
+        ? 'satori-components.document-list.selected-n-one'
+        : 'satori-components.document-list.selected-n-other'
+      ) | translate: { count: selection.selectedCount() }
+    }}</span>
+  }
+
   <button mat-button type="button" class="selection-clear__button" (click)="selection.clear()">
     {{ 'shared-ui.selection-topbar.clear' | translate }}
   </button>

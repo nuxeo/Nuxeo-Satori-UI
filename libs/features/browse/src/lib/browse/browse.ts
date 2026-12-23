@@ -252,10 +252,6 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
   author: 'dc:creator',
 };
 
-/** The Permissions tab's place in the tab group: View, Permissions, History, Trash. */
-const PERMISSIONS_TAB_INDEX = 1;
-const HISTORY_TAB_INDEX = 2;
-
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
  * literal in apps/nuxeo-ui/src/app/auth/share-token.util.ts because a feature library cannot import the
@@ -1504,8 +1500,6 @@ export class BrowseComponent {
         this.currentDoc.set(folder);
         this.openedPath = payload.nuxeoPath;
         if (folderChanged && this.activeTabIndex() === 1) this.loadPermissions();
-        // Permissions or History on a folder row opens that folder at that tab.
-        this.showWantedTab();
         this.unopenedPath.set(null);
         this.browseContext.setFromNuxeoPath(folder.path);
         this.entries.set(entries);
@@ -3402,34 +3396,14 @@ export class BrowseComponent {
     void this.router.navigate(['/doc', doc.uid], { queryParams: { open } });
   }
 
-  /** Permissions: a folder's in Browse's own Permissions tab, a document's on its page. */
+  /** Permissions: Browse has no Permissions tab any more, so the item's own page opens at it. */
   openPermissions(doc: NuxeoDocument): void {
-    this.openFolderTab(doc, 'permissions');
+    this.openOnDocumentPage(doc, 'permissions');
   }
 
-  /** History: a folder's in Browse's own History tab, a document's on its page. */
+  /** History: Browse has no History tab any more, so the item's own page opens at it. */
   openHistory(doc: NuxeoDocument): void {
-    this.openFolderTab(doc, 'history');
-  }
-
-  /**
-   * A folder's Permissions or History tab in Browse, opening the folder first when it is not the
-   * one shown; a document has neither tab here, so its page opens at it.
-   */
-  private openFolderTab(doc: NuxeoDocument, tab: 'permissions' | 'history'): void {
-    if (!this.isFolderish(doc) || !doc.path) {
-      this.openOnDocumentPage(doc, tab);
-      return;
-    }
-    this.tabWanted = tab === 'permissions' ? PERMISSIONS_TAB_INDEX : HISTORY_TAB_INDEX;
-    if (nuxeoPathsEqualFlexible(doc.path, this.currentDoc()?.path ?? '')) {
-      this.showWantedTab();
-      return;
-    }
-    this.browseContext.setFromNuxeoPath(doc.path);
-    // Segments, not a string: a folder named with `?`, `#` or `%` would otherwise be read as part of
-    // the address's query, fragment or an escape.
-    void this.router.navigate(['/browse', ...doc.path.split('/').filter(Boolean)]);
+    this.openOnDocumentPage(doc, 'history');
   }
 
   /** A folder chosen in the tree opens in this page; the repository root opens plain `/browse`. */
@@ -3437,16 +3411,6 @@ export class BrowseComponent {
     const path = doc.path || '/';
     this.browseContext.setFromNuxeoPath(path);
     void this.router.navigateByUrl(path === '/' ? '/browse' : documentNavigationUrl(doc));
-  }
-
-  /** The tab Permissions or History asked for on a folder, taken up once that folder is open. */
-  private tabWanted: number | null = null;
-
-  private showWantedTab(): void {
-    if (this.tabWanted === null) return;
-    const index = this.tabWanted;
-    this.tabWanted = null;
-    this.onTabChange(index);
   }
 
   /** Edit: a collection's own dialog, else the metadata dialog, for a target or the folder open. */
