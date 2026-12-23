@@ -413,13 +413,16 @@ describe('NxsPermissionDialogComponent', () => {
 
     it('keeps a permission that was saved when only the email about it failed', async () => {
       add.mockReturnValue(throwError(() => ({ status: 403 })));
-      readBack.mockReturnValue(
-        of(
-          docHolding([
-            { id: 'nora:Read:true:Administrator::', username: 'nora', permission: 'Read' },
-          ]),
-        ),
-      );
+      // Nobody holds it when the dialog first looks; after the failed request somebody does.
+      readBack
+        .mockReturnValueOnce(of(docHolding([])))
+        .mockReturnValue(
+          of(
+            docHolding([
+              { id: 'nora:Read:true:Administrator::', username: 'nora', permission: 'Read' },
+            ]),
+          ),
+        );
       await open();
       inside().setPrincipals([nora]);
       inside().notify.set(true);
@@ -435,15 +438,49 @@ describe('NxsPermissionDialogComponent', () => {
       );
     });
 
-    it('does not say an email failed when none was asked for', async () => {
+    it('does not take another manager’s matching grant for its own when its request is refused', async () => {
       add.mockReturnValue(throwError(() => ({ status: 403 })));
+      // Somebody else already granted Nora the same right while the dialog was open.
       readBack.mockReturnValue(
         of(
           docHolding([
-            { id: 'nora:Read:true:Administrator::', username: 'nora', permission: 'Read' },
+            { id: 'nora:Read:true:Someone-else::', username: 'nora', permission: 'Read' },
           ]),
         ),
       );
+      await open();
+      inside().setPrincipals([nora]);
+      await settle();
+
+      await press();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(inside().saving()).toBe(false);
+    });
+
+    it('stays failed when the list could not be read before the write and the request is refused', async () => {
+      add.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValue(throwError(() => ({ status: 500 })));
+      await open();
+      inside().setPrincipals([nora]);
+      await settle();
+
+      await press();
+
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it('does not say an email failed when none was asked for', async () => {
+      add.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack
+        .mockReturnValueOnce(of(docHolding([])))
+        .mockReturnValue(
+          of(
+            docHolding([
+              { id: 'nora:Read:true:Administrator::', username: 'nora', permission: 'Read' },
+            ]),
+          ),
+        );
       await open();
       inside().setPrincipals([nora]);
       await settle();
@@ -635,6 +672,59 @@ describe('NxsPermissionDialogComponent', () => {
       expect(primary().disabled).toBe(false);
     });
 
+    it('does not accept an entry that ends the same day at another time as the one written', async () => {
+      // A stale replacement answered 200 and changed nothing, and someone's entry ends at 09:00 that day.
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            {
+              id: 'members:Everything:true:Someone-else::',
+              permission: 'Everything',
+              begin: null,
+              end: new Date(2099, 11, 31, 9, 0, 0).toISOString(),
+            },
+          ]),
+        ),
+      );
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      inside().dated.set(true);
+      inside().endForm.setValue(new Date(2099, 11, 31));
+      await settle();
+
+      await press();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain(
+        'The change was not applied.',
+      );
+    });
+
+    it('accepts an entry that ends at the instant that was written', async () => {
+      readBack.mockReturnValue(
+        of(
+          docHolding([
+            {
+              id: 'members:Everything:true:Administrator::',
+              permission: 'Everything',
+              begin: null,
+              end: new Date(2099, 11, 31, 23, 59, 59).toISOString(),
+            },
+          ]),
+        ),
+      );
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      inside().dated.set(true);
+      inside().endForm.setValue(new Date(2099, 11, 31));
+      await settle();
+
+      await press();
+
+      expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
+      expect(close.mock.calls[0][0].unverified).toBeUndefined();
+    });
+
     it('closes, leaving the panel to read again, when the read-back itself fails', async () => {
       readBack.mockReturnValue(throwError(() => ({ status: 500 })));
       await open({ mode: 'edit', ace: ace() });
@@ -643,7 +733,9 @@ describe('NxsPermissionDialogComponent', () => {
 
       await press();
 
-      expect(close).toHaveBeenCalledWith(expect.objectContaining({ mode: 'edit' }));
+      expect(close).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: 'edit', unverified: true }),
+      );
     });
 
     it('reads nothing back after the write when nothing was changed', async () => {

@@ -103,6 +103,8 @@ export interface NxsPermissionDialogResult {
   readonly before?: NuxeoAce;
   /** The key of the message to show when the notification email could not be sent. */
   readonly mailFailureKey?: string;
+  /** `edit`: Nuxeo answered the write but the read-back failed, so the host must check the entry. */
+  readonly unverified?: boolean;
   /** `add`, when the dialog stopped partway: the person Nuxeo refused, and why. */
   readonly refused?: { readonly label: string; readonly error: unknown };
 }
@@ -367,7 +369,49 @@ export class NxsPermissionDialogComponent {
     this.saving.set(true);
     this.dialogRef.disableClose = true;
     if (this.editing) this.update();
-    else this.add(0, []);
+    else this.beforeAdd();
+  }
+
+  /**
+   * The people who already hold what is about to be added, read just before the first write. A
+   * matching entry seen after a failed request proves the request committed only when it was not
+   * there before: another manager may have granted the same meanwhile. When the list cannot be
+   * read, nobody can be told apart, so a failed request is a failure.
+   */
+  private beforeAdd(): void {
+    const { beginDay, endDay } = this.written();
+    this.detail
+      .getDocumentPermissions(this.data.documentUid)
+      .pipe(
+        map((doc) => readSnapshot(doc)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (snapshot) => {
+          this.heldBefore = new Set(
+            this.principals()
+              .filter(
+                (person) =>
+                  unconfirmedChanges(snapshot, [
+                    {
+                      kind: 'add',
+                      key: `add-${person.id}`,
+                      principal: person.id,
+                      permission: this.right(),
+                      begin: beginDay,
+                      end: endDay,
+                    },
+                  ]).length === 0,
+              )
+              .map((person) => person.id),
+          );
+          this.add(0, []);
+        },
+        error: () => {
+          this.heldBefore = new Set(this.principals().map((person) => person.id));
+          this.add(0, []);
+        },
+      });
   }
 
   protected cancel(): void {
@@ -390,6 +434,9 @@ export class NxsPermissionDialogComponent {
       comment: this.notify() ? this.comment().trim() : '',
     };
   }
+
+  /** The people who held the grant being added before the first write; see `beforeAdd`. */
+  private heldBefore: ReadonlySet<string> = new Set();
 
   private add(index: number, done: readonly NxsPrincipal[], mailFailureKey?: string): void {
     const principals = this.principals();
@@ -415,14 +462,17 @@ export class NxsPermissionDialogComponent {
         error: (error: unknown) => {
           // The email goes after the write, so an error may come from a permission that was
           // committed; the ACL says which, and a committed one is not lost from the result.
-          this.applied({
-            kind: 'add',
-            key: `add-${principal.id}`,
-            principal: principal.id,
-            permission: this.right(),
-            begin: beginDay,
-            end: endDay,
-          })
+          (this.heldBefore.has(principal.id)
+            ? of(false)
+            : this.applied({
+                kind: 'add',
+                key: `add-${principal.id}`,
+                principal: principal.id,
+                permission: this.right(),
+                begin: beginDay,
+                end: endDay,
+              })
+          )
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((committed) => {
               if (committed) {
@@ -515,7 +565,7 @@ export class NxsPermissionDialogComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
-          const done = () =>
+          const done = (unverified = false) =>
             this.dialogRef.close({
               mode: 'edit',
               principals: [{ id: ace.username, label: this.principalName }],
@@ -526,6 +576,7 @@ export class NxsPermissionDialogComponent {
               ...(result.notificationErrorKey
                 ? { mailFailureKey: result.notificationErrorKey }
                 : {}),
+              ...(unverified ? { unverified: true } : {}),
             });
           this.confirmEdit(ace, done);
         },
@@ -557,6 +608,7 @@ export class NxsPermissionDialogComponent {
   /** The replacement the form describes, and whether it changes nothing. */
   private editChange(ace: NuxeoAce): { change: NxsPermissionChange; unchanged: boolean } {
     const { begin, end } = this.days();
+    const written = this.written();
     const target: NxsAceRow = {
       id: ace.id,
       principal: ace.username,
@@ -570,7 +622,16 @@ export class NxsPermissionDialogComponent {
       acl: 'local',
     };
     return {
-      change: { kind: 'replace', target, permission: this.right(), begin, end },
+      change: {
+        kind: 'replace',
+        target,
+        permission: this.right(),
+        begin,
+        end,
+        // Confirmed to the second: another session may have left an entry ending the same day.
+        exactBegin: written.begin,
+        exactEnd: written.end,
+      },
       unchanged:
         this.right() === ace.permission &&
         begin === instantToDay(ace.begin, 'begin') &&
@@ -584,7 +645,7 @@ export class NxsPermissionDialogComponent {
    * not as it was set, the dialog stays open with what was entered. An unchanged entry has nothing to
    * confirm, and when the read itself fails the panel, which reads again, reports what it finds.
    */
-  private confirmEdit(ace: NuxeoAce, done: () => void): void {
+  private confirmEdit(ace: NuxeoAce, done: (unverified?: boolean) => void): void {
     const { change, unchanged } = this.editChange(ace);
     if (unchanged) {
       done();
@@ -608,7 +669,8 @@ export class NxsPermissionDialogComponent {
             this.translate.instant('satori-components.permission-dialog.error.not-applied'),
           );
         },
-        error: () => done(),
+        // The write was answered but cannot be confirmed: the host checks its own fresh read.
+        error: () => done(true),
       });
   }
 

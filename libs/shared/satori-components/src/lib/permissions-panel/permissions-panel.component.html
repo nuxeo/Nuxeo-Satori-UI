@@ -482,6 +482,7 @@
                       | translate: { principal: item.principal }
                   "
                   [attr.data-edit-principal]="item.principal"
+                  [attr.data-ace-id]="item.row?.id ?? null"
                   [disabled]="!editable()"
                   (click)="openEdit(item)"
                 >

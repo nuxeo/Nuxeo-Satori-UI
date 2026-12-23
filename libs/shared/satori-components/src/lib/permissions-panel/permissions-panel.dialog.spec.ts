@@ -1464,6 +1464,64 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     });
   });
 
+  describe('when the dialog reports an edit it could not read back, or a person holds several entries', () => {
+    const before = {
+      id: 'nora:Read:true:Administrator::',
+      username: 'nora',
+      permission: 'Read',
+      granted: true,
+      externalUser: false,
+      creator: 'Administrator',
+      begin: null,
+      end: null,
+      status: 'effective',
+    };
+    const edited: NxsPermissionDialogResult = {
+      mode: 'edit',
+      principals: [{ id: 'nora', label: 'Nora Ellis' }],
+      permission: 'ReadWrite',
+      begin: null,
+      end: null,
+      before,
+    };
+
+    it('does not announce an update the fresh list does not hold', async () => {
+      await mount(doc([NORA]), doc([NORA]));
+      closeWith({ ...edited, unverified: true });
+
+      fixture.componentInstance.request.set(1);
+      await settle();
+
+      expect(show).not.toHaveBeenCalled();
+      expect(el().textContent).toContain('the panel cannot confirm them');
+    });
+
+    it('announces the update when the fresh list does hold it', async () => {
+      await mount(doc([NORA]), doc([{ ...NORA, permission: 'ReadWrite' }]));
+      closeWith({ ...edited, unverified: true });
+
+      fixture.componentInstance.request.set(1);
+      await settle();
+
+      expect(show.mock.calls[0][0]).toContain('Updated');
+      expect(el().textContent).not.toContain('the panel cannot confirm them');
+    });
+
+    it('focuses the entry that was written, not the first one the person holds', async () => {
+      const first = { ...NORA, permission: 'Read' };
+      const second = { ...NORA, permission: 'ReadWrite' };
+      await mount(doc([first]), doc([first, second]));
+      closeWith(edited);
+
+      fixture.componentInstance.request.set(1);
+      await settle();
+
+      expect(document.activeElement?.getAttribute('data-ace-id')).toBe(
+        'nora:ReadWrite:true:Administrator::',
+      );
+    });
+  });
+
   describe('when undoing an Allow cannot find what its block adds', () => {
     const INHERITED = { username: 'Administrator', permission: 'Everything' };
     const CREATED = { username: 'administrators', permission: 'Everything' };

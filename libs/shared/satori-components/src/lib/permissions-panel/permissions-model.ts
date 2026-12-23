@@ -318,20 +318,33 @@ function sameDay(instant: string | null, day: string | null, field: AceDateField
   return instantToDay(instant, field) === day;
 }
 
+/** Whether a row's instant is the one written: to the second when the exact one is given, else by day. */
+function sameMoment(
+  rowValue: string | null,
+  day: string | null,
+  exact: string | null | undefined,
+  field: AceDateField,
+): boolean {
+  if (exact === undefined) return sameDay(rowValue, day, field);
+  if (exact === null || rowValue === null) return exact === rowValue;
+  return rowValue === exact || Date.parse(rowValue) === Date.parse(exact);
+}
+
 function holds(
   rows: readonly NxsAceRow[],
   principal: string,
   permission: string,
   begin: string | null,
   end: string | null,
+  exact: { readonly begin?: string | null; readonly end?: string | null } = {},
 ): boolean {
   return rows.some(
     (row) =>
       row.granted &&
       row.principal === principal &&
       row.permission === permission &&
-      sameDay(row.begin, begin, 'begin') &&
-      sameDay(row.end, end, 'end'),
+      sameMoment(row.begin, begin, exact.begin, 'begin') &&
+      sameMoment(row.end, end, exact.end, 'end'),
   );
 }
 
@@ -360,6 +373,7 @@ export function unconfirmedChanges(
               change.permission,
               change.begin,
               change.end,
+              { begin: change.exactBegin, end: change.exactEnd },
             );
     if (!confirmed) {
       const principal = change.kind === 'add' ? change.principal : change.target.principal;

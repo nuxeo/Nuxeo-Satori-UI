@@ -730,8 +730,14 @@ export class NxsPermissionsPanelComponent {
           if (!scope.live()) return;
           this.saving.set(false);
           this.snapshot.set(fresh);
+          // An edit the dialog could not read back is shown only if the fresh list holds it.
+          const written = this.writtenEntry(result, fresh, known);
+          if (result.unverified && !written) {
+            this.outcome.set({ kind: 'unverified', count: 1, error: null });
+            return;
+          }
           this.say(result, fresh, known, scope);
-          this.focusEntry(result.principals[0]?.id);
+          this.focusEntry(result.principals[0]?.id, written?.id);
         },
         // The write succeeded; only the re-read failed, so say so rather than show a stale list.
         error: () => {
@@ -936,13 +942,35 @@ export class NxsPermissionsPanelComponent {
   }
 
   /** Moves focus to the Edit button of the person just added or changed, as the design does. */
-  private focusEntry(principal: string | undefined): void {
+  private focusEntry(principal: string | undefined, entryId?: string): void {
     if (!principal) return;
     setTimeout(() => {
-      const buttons =
-        this.host.nativeElement.querySelectorAll<HTMLElement>('[data-edit-principal]');
-      [...buttons].find((button) => button.dataset['editPrincipal'] === principal)?.focus();
+      const buttons = [
+        ...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-edit-principal]'),
+      ].filter((button) => button.dataset['editPrincipal'] === principal);
+      // A person can hold several entries: the one just written, not their first.
+      (
+        buttons.find((button) => entryId && button.dataset['aceId'] === entryId) ?? buttons[0]
+      )?.focus();
     });
+  }
+
+  /** The entry a dialog result wrote, as the fresh list holds it: for an add, a new one. */
+  private writtenEntry(
+    result: NxsPermissionDialogResult,
+    fresh: NxsPermissionsSnapshot,
+    known: ReadonlySet<string>,
+  ): NxsAceRow | undefined {
+    const names = new Set(result.principals.map((principal) => principal.id));
+    return fresh.local.find(
+      (entry) =>
+        entry.granted &&
+        names.has(entry.principal) &&
+        entry.permission === result.permission &&
+        sameBegin(entry.begin, result.begin) &&
+        sameEnd(entry.end, result.end) &&
+        (result.mode === 'edit' || !known.has(entry.id)),
+    );
   }
 
   // ── Writes ──────────────────────────────────────────────────────────────────────────────────

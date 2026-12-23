@@ -2507,6 +2507,7 @@ interface NxsPermissionDialogResult {
     readonly end: string | null;
     readonly before?: NuxeoAce;
     readonly mailFailureKey?: string;
+    readonly unverified?: boolean;
     readonly refused?: {
     readonly label: string;
     readonly error: unknown;
