@@ -252,13 +252,15 @@ export class DetailsPanelComponent {
   /** The full document, once read; until then the host's copy. */
   private readonly loaded = signal<NuxeoDocument | null>(null);
   /**
-   * Goes up each time a write that reads the whole item after it starts or ends, and each time a
-   * read of the whole item starts. A read outside the write queue (the first read of an item, a
-   * newer copy the host passed, a quiet retry) shows its answer only if nothing newer started
-   * meanwhile: one that ended after a newer write put the older copy back, a removed attachment
-   * among it, in the panel and in the host.
+   * Per document, goes up each time a write to it that reads it after starts or ends, and each
+   * time a read of it starts (see {@link claim}). A read outside the write queue (the first read of
+   * an item, a newer copy the host passed, a quiet retry) shows its answer only if nothing newer
+   * started on that document meanwhile: one that ended after a newer write put the older copy
+   * back, a removed attachment among it, in the panel and in the host. Per document, because a
+   * write to A ending after Browse moved on to B must not drop B's first read: the panel would
+   * say "Loading" for good.
    */
-  private documentClaims = 0;
+  private readonly documentClaims = new Map<string, number>();
   protected readonly loadFailed = signal(false);
   protected readonly item = computed(() => {
     const given = this.document();
@@ -905,7 +907,7 @@ export class DetailsPanelComponent {
     },
   ): void {
     this.attachmentWrites.update((n) => n + 1);
-    this.documentClaims++;
+    this.claim(uid);
     const onSaved = this.onSaved();
     const orphaned: DetailsOrphanedWrite<{ result: R; doc: NuxeoDocument | null }> = {
       next: (written) => {
@@ -917,7 +919,7 @@ export class DetailsPanelComponent {
     this.writes
       .run(uid, this.writtenThenRead(uid, write), this.destroyRef, orphaned)
       .pipe(
-        tap(() => this.endWrite()),
+        tap(() => this.endWrite(uid)),
         finalize(() => this.attachmentWrites.update((n) => n - 1)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -941,7 +943,8 @@ export class DetailsPanelComponent {
    * has since closed (or by the other panel on the same document) is not in this panel's count, and
    * a write whose read failed leaves the old list on screen. So the download takes its turn in the
    * application's queue for the document, behind every write to it, and reads the position afresh
-   * when its turn comes, finding the file by its id (digest and name), not by where it was drawn.
+   * when its turn comes, finding the file by its id (digest, name and which repeat), not by where
+   * it was drawn. Closing the panel does not drop it: the file is still saved, or the failure said.
    */
   protected downloadAttachment(item: NxsAttachment): void {
     const uid = this.uid();
@@ -959,26 +962,24 @@ export class DetailsPanelComponent {
           : throwError(() => new Error(`${shown.name} is no longer attached`));
       }),
     );
+    const save = (blob: Blob): void => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = shown.name;
+      link.click();
+      // Not in the same task as the click: Safari and Firefox may start the save after it.
+      setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_TTL_MS);
+    };
+    const failed = (): void =>
+      this.toast.error(
+        this.translate.instant('details-panel.attachments.download-failed', { name: shown.name }),
+      );
     this.writes
-      .run(uid, fetch, this.destroyRef)
+      // A download asked for is still saved, or said to have failed, when the panel closes first.
+      .run(uid, fetch, this.destroyRef, { next: save, error: failed })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (blob) => {
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = shown.name;
-          link.click();
-          // Not in the same task as the click: Safari and Firefox may start the save after it.
-          setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_TTL_MS);
-        },
-        error: () =>
-          this.toast.error(
-            this.translate.instant('details-panel.attachments.download-failed', {
-              name: shown.name,
-            }),
-          ),
-      });
+      .subscribe({ next: save, error: failed });
   }
 
   private refusalText(refusals: readonly string[]): string {
@@ -1031,8 +1032,19 @@ export class DetailsPanelComponent {
    * started while it waited in the queue (an upload's, with an Undo behind it) is older than it,
    * and its copy would put back what the write took off.
    */
-  private endWrite(): void {
-    this.documentClaims++;
+  private endWrite(uid: string): void {
+    this.claim(uid);
+  }
+
+  /** Claims document `uid`, for {@link documentClaims}; the claim holds until the next one. */
+  private claim(uid: string): number {
+    const claim = (this.documentClaims.get(uid) ?? 0) + 1;
+    this.documentClaims.set(uid, claim);
+    return claim;
+  }
+
+  private holds(uid: string, claim: number): boolean {
+    return this.documentClaims.get(uid) === claim;
   }
 
   /**
@@ -1040,13 +1052,13 @@ export class DetailsPanelComponent {
    * host hears of it as of any other write's read, so its own copy (Browse's row) follows.
    */
   private refreshQuietly(uid: string): void {
-    const claim = ++this.documentClaims;
+    const claim = this.claim(uid);
     this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (doc) => {
-          if (this.uid() !== uid || claim !== this.documentClaims) return;
+          if (this.uid() !== uid || !this.holds(uid, claim)) return;
           this.loaded.set(doc);
           this.onSaved()?.(doc);
         },
@@ -1114,7 +1126,7 @@ export class DetailsPanelComponent {
 
     this.saving.set(true);
     form.disable();
-    this.documentClaims++;
+    this.claim(uid);
     const onSaved = this.onSaved();
     this.writes
       .run(
@@ -1155,7 +1167,7 @@ export class DetailsPanelComponent {
         },
       )
       .pipe(
-        tap(() => this.endWrite()),
+        tap(() => this.endWrite(uid)),
         finalize(() => this.saving.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -1255,17 +1267,17 @@ export class DetailsPanelComponent {
       this.clearItemFeedback();
     }
     if (!uid) return;
-    const claim = ++this.documentClaims;
+    const claim = this.claim(uid);
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         // A write or read that started after this one has the item now (see documentClaims).
         next: (doc) => {
-          if (claim === this.documentClaims) this.loaded.set(doc);
+          if (this.holds(uid, claim)) this.loaded.set(doc);
         },
         error: () => {
-          if (claim === this.documentClaims) this.loadFailed.set(true);
+          if (this.holds(uid, claim)) this.loadFailed.set(true);
         },
       });
   }
@@ -1282,7 +1294,7 @@ export class DetailsPanelComponent {
     const read = Date.parse(loaded.lastModified ?? '');
     if (Number.isNaN(given) || (!Number.isNaN(read) && given <= read)) return;
     this.reading?.unsubscribe();
-    const claim = ++this.documentClaims;
+    const claim = this.claim(uid);
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1290,7 +1302,7 @@ export class DetailsPanelComponent {
         // Not once a write or read that started after it has claimed the item: an attachment
         // removal and its read can end first, and this older copy would put the file back.
         next: (doc) => {
-          if (this.uid() === uid && claim === this.documentClaims) this.loaded.set(doc);
+          if (this.uid() === uid && this.holds(uid, claim)) this.loaded.set(doc);
         },
         // The copy on screen stays: it was right a moment ago, and the next change reads again.
         error: () => undefined,

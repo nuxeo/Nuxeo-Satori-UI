@@ -176,12 +176,13 @@ export function attachmentsOf(doc: NuxeoDocument): readonly DetailsAttachment[] 
     const name = nxsPropertyText(blob['name']);
     const digest = nxsPropertyText(blob['digest']);
     const length = Number(blob['length']);
-    const key = `${digest}:${name}`;
+    // A tuple, not joined text: `a.txt` twice and `a.txt#1` would otherwise share an id.
+    const key = JSON.stringify([digest, name]);
     const repeat = seen.get(key) ?? 0;
     seen.set(key, repeat + 1);
     return [
       {
-        id: repeat ? `${key}#${repeat}` : key,
+        id: JSON.stringify([digest, name, repeat]),
         name,
         size:
           blob['length'] !== null && blob['length'] !== undefined && Number.isFinite(length)

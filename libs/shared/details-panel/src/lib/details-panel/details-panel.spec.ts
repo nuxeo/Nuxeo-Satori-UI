@@ -1440,6 +1440,59 @@ describe('DetailsPanelComponent', () => {
       });
     });
 
+    it('still saves a download, or says it failed, when the panel closes first (review 5039088258)', async () => {
+      const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      try {
+        await open(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+        const elsewhere = new Subject<void>();
+        TestBed.inject(DetailsPanelWrites).run('file-1', elsewhere, TestBed.inject(DestroyRef));
+        const downloads = el().querySelectorAll<HTMLButtonElement>(
+          '.nxs-attachment-list__download',
+        );
+        downloads[1].click();
+        fetchBlobByXpath
+          .mockReturnValueOnce(of(new Blob(['b'])))
+          .mockReturnValueOnce(throwError(() => new Error('404')));
+        downloads[0].click();
+        fixture.destroy();
+        elsewhere.complete();
+        reads.next(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+        reads.next(withFiles([entry('a.pdf', 'd1'), entry('b.pdf', 'd2')]));
+        // Load-bearing: B is saved, under its name, and A's failure is said, after the close.
+        expect(click).toHaveBeenCalledTimes(1);
+        expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('b.pdf');
+        expect(toast.error).toHaveBeenCalledWith('“a.pdf” could not be downloaded. Try again.');
+      } finally {
+        [create, click].forEach((spy) => spy.mockRestore());
+      }
+    });
+
+    it('a write to one item ending does not drop the next item’s first read (review 5039088304)', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      const photo = new File(['jpeg'], 'photo.jpg');
+      await add([photo]);
+      // Browse moves on to B while A's upload is under way; B's read is slow.
+      const readOfB = new Subject<NuxeoDocument>();
+      getFullDocument.mockReturnValueOnce(readOfB);
+      fixture.componentRef.setInput('document', file({ uid: 'file-2', title: 'Other.pdf' }));
+      await render();
+      // A's upload ends, and the read after it comes back.
+      upload.next({ attached: [photo], failed: null });
+      upload.complete();
+      reads.next(withFiles([entry('a.pdf', 'd1'), entry('photo.jpg', 'p1')]));
+      await render();
+      readOfB.next(file({ uid: 'file-2', title: 'Other.pdf' }));
+      await render();
+      // Load-bearing: B's properties are shown, not "Loading the properties" for good. (The title
+      // alone would not tell: it is the host's copy until the read comes.)
+      expect(el().querySelector('.lib-details-panel__loading')).toBeNull();
+    });
+
     it('a read of a newer copy that ends after a removal does not bring the file back (review 5034009372)', async () => {
       await open(withFiles([entry('a.pdf', 'd1')], { lastModified: '2026-12-01T10:00:00.000Z' }));
       // The host passes a newer copy; its read is slow.

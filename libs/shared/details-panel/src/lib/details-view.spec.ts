@@ -199,9 +199,17 @@ describe('attachmentsOf', () => {
     const list = attachmentsOf(
       doc({}, { 'files:files': [blob('a.txt', 'd1'), { file: null }, blob('a.txt', 'd1', null)] }),
     );
-    expect(list.map((item) => item.id)).toEqual(['d1:a.txt', 'd1:a.txt#1']);
+    expect(list.map((item) => item.id)).toEqual(['["d1","a.txt",0]', '["d1","a.txt",1]']);
     expect(list[1]).toMatchObject({ index: 2, size: null });
     expect(attachmentsOf(doc())).toEqual([]);
+  });
+
+  it('gives a repeat and a file named like one different ids (review 5039088204)', () => {
+    const list = attachmentsOf(
+      doc({}, { 'files:files': [blob('a.txt', 'd1'), blob('a.txt', 'd1'), blob('a.txt#1', 'd1')] }),
+    );
+    expect(new Set(list.map((item) => item.id)).size).toBe(3);
+    expect(list[2].match).toEqual({ name: 'a.txt#1', digest: 'd1' });
   });
 });
 
