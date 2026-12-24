@@ -156,7 +156,8 @@ For **every `subscribe`, `effect`, `setTimeout`, promise and write you added or 
 
 1. **A later answer wins (§36).** Can an older or slower answer arrive after a newer one, after a
    write's own re-read, or after the item changed? Is the request claimed per item (a token,
-   a generation or `switchMap`) rather than by a UID check or one counter shared by every item?
+   a generation or `switchMap`), not by one counter shared by every item, and is the answer also
+   dropped when its item is no longer the one shown? Neither check alone is enough.
 2. **The view closes (§35).** If the component is destroyed mid-way, does a write the _user_
    asked for still finish, and does its failure still reach the user? `takeUntilDestroyed` on a
    write cancels it. Can Back, Escape or `closeOnNavigation` close the view while it runs?

@@ -664,8 +664,13 @@ function prototypeLookup(file) {
   )) {
     dictionaries.add(m[1]);
   }
-  // A null-prototype declaration is the fix; do not report its reads.
-  for (const m of code.matchAll(/\b([A-Za-z_$][\w$]*)\b[^;\n]*=\s*Object\.create\(\s*null\s*\)/g)) {
+  // A null-prototype declaration is the fix; do not report its reads. The binding is the name
+  // right before the optional type annotation and the `=`: capturing the first word on the line
+  // removed `const` or `private` instead, so the recommended fix still failed the rule. The
+  // annotation may not cross a bracket, or `f(a: string) { const names: … =` captures `a`.
+  for (const m of code.matchAll(
+    /\b([A-Za-z_$][\w$]*)\s*[?!]?\s*(?::[^=;\n(){}]*)?=\s*Object\.create\(\s*null\s*\)/g,
+  )) {
     dictionaries.delete(m[1]);
   }
   if (!dictionaries.size) return;
@@ -714,7 +719,8 @@ function prototypeLookup(file) {
  * Flagged: a template literal that is only interpolations and short separators, or an array
  * literal `.join('<sep>')`, in an id or key position — after `id:`/`key =`/`…Key:`, as the
  * argument to `.set/.get/.has/.add/.delete(`, or returned from a function named `…Key`/`…Id`.
- * `JSON.stringify([a, b])` or `encodeURIComponent` on each part is the fix.
+ * `JSON.stringify([a, b])` is the fix. Encoding each part is only a fix when the encoding escapes
+ * the separator, so it needs the rationale comment too.
  */
 function joinedId(file) {
   if (!RUNTIME_SOURCE.test(file) || NOT_RUNTIME.test(file)) return;
@@ -736,7 +742,10 @@ function joinedId(file) {
     if (code[index] !== text[index]) continue;
     const line = lineOf(text, index);
     if (!isAdded(file, line)) continue;
-    if (/encodeURIComponent|JSON\.stringify|escape\w*\(/.test(parts)) continue;
+    // Whole-tuple serialisation is unambiguous. Encoding each part is not exempt on sight:
+    // `encodeURIComponent` leaves `-`, `.`, `_`, `~`, `!`, `*`, `'`, `(` and `)` alone, so
+    // `${enc(a)}-${enc(b)}` still collides. That case needs the rationale comment below.
+    if (/JSON\.stringify/.test(parts)) continue;
     const before = rawLines[line - 1].slice(0, index - text.lastIndexOf('\n', index - 1) - 1);
     const keyPosition =
       /\b(?:id|key|uid|\w+(?:Id|Key|ID))\s*[?!]?\s*[:=]/.test(before) ||
@@ -758,8 +767,8 @@ function joinedId(file) {
       line,
       'joined-id',
       'an id or key joined with a separator its parts may contain — two different tuples can ' +
-        'produce one string. Use `JSON.stringify([...])`, encode each part, or a nested Map — ' +
-        'or say in a comment why no part can contain the separator.',
+        'produce one string. Use `JSON.stringify([...])` or a nested Map — or say in a comment why ' +
+        'no part can contain the separator (an encoding that escapes it counts).',
     );
   }
 }

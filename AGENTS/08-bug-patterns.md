@@ -1490,8 +1490,10 @@ return { id: JSON.stringify([digest, name, occurrence]), … };
   An index is an id only until the list changes, and a pending write is exactly when it changes.
 
 **Fix:** use the server's identity when there is one (uid, ACE id, file digest plus a stable
-occurrence). Otherwise use a tuple the parts cannot forge: `JSON.stringify([...])`, each part
-encoded, or a nested `Map`. Address rows by that id and resolve the position at the moment of the
+occurrence). Otherwise use a tuple the parts cannot forge: `JSON.stringify([...])` or a nested `Map`.
+Encoding each part is not enough on its own: `encodeURIComponent` leaves `-`, `.`, `_`, `~`, `!`,
+`*`, `'`, `(` and `)` alone, so `${enc(a)}-${enc(b)}` gives `a-b-c` for both `['a-b', 'c']` and
+`['a', 'b-c']`. It works only with a separator the encoding escapes, and then say so in a comment. Address rows by that id and resolve the position at the moment of the
 write, never from a cached index.
 
 `pre-pr-review.mjs` rule `joined-id`: flags an added template literal made only of interpolations
@@ -1575,10 +1577,12 @@ this.read(uid).subscribe((doc) => {
   if (doc.uid === this.uid()) this.loaded.set(doc);
 });
 
-// GOOD ✅ — claim the context when you ask; drop the answer if the claim was superseded.
+// GOOD ✅ — claim the context when you ask; drop the answer if the claim was superseded *or* the
+// document is no longer shown. Both checks: starting B leaves A's claim current, so a late
+// answer for A passes the claim alone and overwrites B.
 const claim = this.claims.next(uid); // a per-document Map of generations, never one counter
 this.read(uid).subscribe((doc) => {
-  if (this.claims.isCurrent(uid, claim)) this.loaded.set(doc);
+  if (uid === this.uid() && this.claims.isCurrent(uid, claim)) this.loaded.set(doc);
 });
 ```
 
@@ -1600,7 +1604,8 @@ Ask what can change between the request and the answer, for every subscribe you 
   stale ACE, so read back and compare before reporting success.
 
 **Fix:** `switchMap` from the input signal where one answer replaces another. Otherwise use a
-request token or generation captured at the start and compared on arrival. A claim counter must
+request token or generation captured at the start and compared on arrival, **together with** a
+check that the item is still the one shown. A claim counter must
 be keyed per document, never shared across documents (PR 875: a write on A failed B's claim check
 and left B on "Loading" forever). Bind user-initiated deferred work to the identity that started
 it.
@@ -1796,7 +1801,7 @@ Fix proactively to avoid a review cycle:
 - "Inherited property / prototype key" → `Object.hasOwn`, a `Map` or `Object.create(null)` (§33)
 - "IDs can collide" / "index can point at a different item" → an unambiguous tuple or the server's id, resolved at write time (§34)
 - "Closing cancels the write" → let the write finish in a root owner with an orphaned handler, or block closing (§35)
-- "A late response can overwrite newer state" → a per-request claim or `switchMap`, keyed per item (§36)
+- "A late response can overwrite newer state" → a per-request claim keyed per item plus a check that the item is still shown, or `switchMap` (§36)
 - "State carries over to the next item" → one reset for every per-item field; deferred actions capture their item (§37)
 - "Retry resends what already succeeded" → record each step, retry the remainder, report partial success (§38)
 - "Leaves the spinner forever" → every subscribe's `next`, `error` and superseded paths leave a way out (§39)
