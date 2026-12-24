@@ -21,7 +21,16 @@
  *   broken-reference  a link or path that does not resolve
  *   false-claim       (partly) docs naming a command or file that does not exist
  *
- * The other classes — `proxy-check`, `unenforced-guarantee`, `stale-prose` — need judgement and
+ * Three runtime constructions are checked as well, on the lines a branch adds. They were found
+ * by mining every Copilot inline review comment on the repository's pull requests, and are
+ * described above `prototypeLookup` below:
+ *
+ *   prototype-lookup  a plain-object dictionary read with a key the program did not choose
+ *   joined-id         an id joined from parts that may contain its separator
+ *   write-cut-off     a user-requested write piped through `takeUntilDestroyed`
+ *
+ * The other classes — `proxy-check`, `unenforced-guarantee`, `stale-prose`, and the runtime
+ * bug hunt (late answers, per-item state, partial failure, …) — need judgement and
  * live in `.cursor/skills/pre-pr-review/SKILL.md`. They are the majority, which is worth
  * stating plainly: **a green run here is not a review.** It clears the floor so a reader spends
  * their attention on the three classes a grep cannot see.
@@ -54,7 +63,9 @@ const report = (file, line, rule, message) => findings.push({ file, line, rule, 
  */
 function git(args) {
   try {
-    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
+    // A large branch's `diff -U0` runs to tens of megabytes; the default 1 MB buffer made it
+    // fail with ENOBUFS, which this function then reported as a git failure.
+    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 30 });
   } catch (error) {
     const detail = String(error.stderr ?? '').trim() || error.message;
     console.error(`\ngit ${args.join(' ')} failed:\n  ${detail}\n`);
@@ -550,10 +561,348 @@ function falseClaim(file) {
   }
 }
 
+// ---------------------------------------------------------------- runtime patterns
+
+/**
+ * Three runtime-bug shapes that Copilot review kept finding after every local gate was green,
+ * mined from its inline comments across the repository (`AGENTS/08-bug-patterns.md` §33–§35
+ * has the examples and the fix shapes). Each is a grep for a construction, not a proof of a bug,
+ * so each one accepts a comment saying why the construction is safe here, the same way the empty
+ * `.catch()` rule does: a decision written down is not an oversight.
+ *
+ *   prototype-lookup  a plain-object dictionary read with a key the program did not choose
+ *   joined-id         an id or key built by joining values with a separator they may contain
+ *   write-cut-off     a user-requested write piped through `takeUntilDestroyed`
+ *
+ * Only **added** lines are judged in the diff modes. These patterns already exist in older
+ * code, and blaming a branch for a line it did not write is how a checker becomes noise; a
+ * file the branch touched is not an invitation to audit all of it. `--all` judges every line.
+ */
+const RUNTIME_SOURCE = /\.(ts|mts|mjs|js)$/;
+const NOT_RUNTIME = /(\.spec\.|\.test\.|\.stories\.|selftest|\.d\.ts$|(^|\/)e2e\/|-e2e\/)/;
+
+/** Added line numbers per file since the merge base, or `null` (every line) for `--all`. */
+const addedLines = (() => {
+  if (all) return null;
+  const map = new Map();
+  let file = null;
+  // The prefixes are forced because the parser below needs `+++ b/…`. Left to the user's
+  // config, `diff.noprefix` or `diff.mnemonicPrefix` changed the header, no file was recorded,
+  // and every rule judging added lines skipped every line of every tracked file.
+  const diff = git([
+    'diff',
+    '-U0',
+    '--no-color',
+    '--no-ext-diff',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+    '--no-renames',
+    mergeBase,
+    '--',
+  ]);
+  for (const line of diff.split('\n')) {
+    const header = /^\+\+\+ (?:b\/(.*)|\/dev\/null)$/.exec(line);
+    if (header) {
+      file = header[1] ?? null;
+      if (file && !map.has(file)) map.set(file, new Set());
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (hunk && file) {
+      const start = Number(hunk[1]);
+      const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+      for (let n = start; n < start + count; n += 1) map.get(file).add(n);
+    }
+  }
+  // Fail closed: a file git says gained lines must have had its header parsed, or it would be
+  // judged as unchanged. `--numstat` is the reference because it also lists the entries that
+  // legitimately have no `+++` header — a binary update (`-`), and a mode-only change, pure
+  // rename or empty new file (0 added) — and those must not abort the review. Both commands use
+  // `--no-renames`, so a moved file is a deletion plus an addition in each.
+  for (const row of git(['diff', '--numstat', '--no-renames', mergeBase, '--']).split('\n')) {
+    const [added, , file] = row.split('\t');
+    if (!file || !/^\d+$/.test(added) || Number(added) === 0) continue;
+    if (existsSync(resolve(repoRoot, file)) && !map.has(file)) {
+      console.error(
+        `\npre-pr-review: the diff header for ${file} was not parsed; refusing to judge it.\n`,
+      );
+      process.exit(1);
+    }
+  }
+  return map;
+})();
+const untrackedSet = new Set(untracked().map((f) => f.trim()));
+/** Is this line one the change added? Untracked files are added whole. */
+const isAdded = (file, line) =>
+  addedLines === null || untrackedSet.has(file) || (addedLines.get(file)?.has(line) ?? false);
+
+/** The comment text in the `count` lines above `line` (1-based), and on it. */
+function commentsNear(prose, code, line, count) {
+  const from = Math.max(0, line - 1 - count);
+  const codeLines = code.split('\n').slice(from, line);
+  return (
+    prose
+      .split('\n')
+      .slice(from, line)
+      // Comment text is what `prose` kept and `code` blanked.
+      // A space is the same in both views, so keep it as a space rather than dropping it:
+      // filtering it out turned "own key" into "ownkey" and no rationale ever matched.
+      .map((text, i) => [...text].map((c, j) => ((codeLines[i] ?? '')[j] !== c ? c : ' ')).join(''))
+      .join(' ')
+  );
+}
+
+/**
+ * A dictionary read with a key the program did not choose.
+ *
+ * `{}` inherits from `Object.prototype`, so `names[author]` for an author called `constructor`
+ * is a function, `toString` is a function, and `__proto__` is an object — none of which is
+ * `undefined`, so a `?? fallback` never runs. Seven PRs shipped this; on PR 875 a user named
+ * `constructor` broke the comment thread's avatar initials.
+ *
+ * Collected: names declared as `Record<string, …>` or `{ [k: string]: … }` (including inside
+ * `signal<…>`), and names initialised to `{}` — directly or as a signal's or input's initial
+ * value. Flagged: a read of one of them with a
+ * non-literal index, or a `key in name` test, on a line with no `Object.hasOwn` or
+ * `hasOwnProperty`. A `Map`, or `Object.create(null)` at the declaration, is the fix. A member
+ * read counts too (`config.labels[key]`), matched by the property name.
+ *
+ * It sees declarations **in the same file only**. PR 317 read `presales.presets[name]` in a
+ * service whose `Record<string, …>` type was declared in another module, and this rule does not
+ * flag it — the checklist item in the skill is what covers that case.
+ */
+function prototypeLookup(file) {
+  if (!RUNTIME_SOURCE.test(file) || NOT_RUNTIME.test(file)) return;
+  const text = read(file);
+  const { code, prose } = maskSource(text);
+  const dictionaries = new Set();
+  for (const m of code.matchAll(
+    /\b([A-Za-z_$][\w$]*)\s*[?!]?\s*(?::|=\s*(?:signal|computed|input|model)\s*)\s*<?\s*(?:Readonly\s*<\s*|Partial\s*<\s*)?(?:Record\s*<\s*string\b|\{\s*(?:readonly\s+)?\[\s*\w+\s*:\s*string\s*\])/g,
+  )) {
+    dictionaries.add(m[1]);
+  }
+  for (const m of code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\{\s*\}/g)) {
+    dictionaries.add(m[1]);
+  }
+  // A signal or input whose initial value is `{}`, whatever its named type (PR 422:
+  // `optionLabels = input<NxsFacetLabels>({})`).
+  for (const m of code.matchAll(
+    /\b([A-Za-z_$][\w$]*)\s*=\s*(?:signal|input|model)\s*(?:<[^;\n]*>)?\s*\(\s*\{\s*\}/g,
+  )) {
+    dictionaries.add(m[1]);
+  }
+  // A null-prototype declaration is the fix; do not report its reads. The binding is the name
+  // right before the optional type annotation and the `=`: capturing the first word on the line
+  // removed `const` or `private` instead, so the recommended fix still failed the rule. The
+  // annotation may not cross a bracket, or `f(a: string) { const names: … =` captures `a`.
+  for (const m of code.matchAll(
+    /\b([A-Za-z_$][\w$]*)\s*[?!]?\s*(?::[^=;\n(){}]*)?=\s*Object\.create\(\s*null\s*\)/g,
+  )) {
+    dictionaries.delete(m[1]);
+  }
+  if (!dictionaries.size) return;
+  const names = [...dictionaries].map((n) => n.replace(/\$/g, '\\$')).join('|');
+  const lines = code.split('\n');
+  const reads = new RegExp(
+    `(?<![\\w$])(${names})(?:\\(\\))?(?:\\?\\.)?\\[(?!\\s*['"\`\\d])([^\\]\\n]+)\\](?!\\s*(?:=(?!=)|\\?\\?=|\\|\\|=))`,
+    'g',
+  );
+  const inTest = new RegExp(
+    `\\b([\\w$.]+)\\s+in\\s+(?:this\\.)?(${names})(?:\\(\\))?(?![\\w$])`,
+    'g',
+  );
+  for (const [index, lineText] of lines.entries()) {
+    const line = index + 1;
+    if (!isAdded(file, line)) continue;
+    if (/Object\.hasOwn\s*\(|hasOwnProperty/.test(lineText)) continue;
+    const hits = [...lineText.matchAll(reads), ...lineText.matchAll(inTest)];
+    if (!hits.length) continue;
+    if (
+      /prototype|own (key|propert)|closed (set|vocabulary)/i.test(
+        commentsNear(prose, code, line, 3),
+      )
+    )
+      continue;
+    const hit = hits[0];
+    report(
+      file,
+      line,
+      'prototype-lookup',
+      `\`${hit[0].trim()}\` reads a plain-object dictionary with a key the program did not choose; ` +
+        '`constructor`, `toString` and `__proto__` resolve through Object.prototype. Use a Map, ' +
+        '`Object.create(null)`, or guard with `Object.hasOwn` — or say in a comment why the keys are closed.',
+    );
+  }
+}
+
+/**
+ * An id or key made by joining values with a separator they may themselves contain.
+ *
+ * `${name}#${n}` gives `a.txt#1` for the second `a.txt` *and* for a file called `a.txt#1`
+ * (PR 875: removing one attachment removed the other); `${file}:${line}:${project}` merged
+ * two parameterised tests registered at one line (PR 450). The id looks unique in every example
+ * its author tried, because the examples did not contain the separator.
+ *
+ * Flagged: a template literal that is only interpolations and short separators, or an array
+ * literal `.join('<sep>')`, in an id or key position — after `id:`/`key =`/`…Key:`, as the
+ * argument to `.set/.get/.has/.add/.delete(`, or returned from a function named `…Key`/`…Id`.
+ * `JSON.stringify([a, b])` is the fix. Encoding each part is only a fix when the encoding escapes
+ * the separator, so it needs the rationale comment too.
+ */
+function joinedId(file) {
+  if (!RUNTIME_SOURCE.test(file) || NOT_RUNTIME.test(file)) return;
+  const text = read(file);
+  const { code, prose } = maskSource(text);
+  const rawLines = text.split('\n');
+  // Separators are short runs of punctuation or `_`. `\w` includes `_`, so excluding it as a
+  // word character missed `${a}_${b}`, which collides for `['a_b', 'c']` and `['a', 'b_c']`.
+  const candidates = [
+    ...[...text.matchAll(/`((?:\$\{[^{}`]+\}(?:_|[^\s\w`${}]){1,3})+\$\{[^{}`]+\})`/g)].map(
+      (m) => ({
+        index: m.index,
+      }),
+    ),
+    ...[...text.matchAll(/\[[^\]\n]+\]\.join\(\s*(['"])(?:_|[^'"\w\s]){1,3}\1\s*\)/g)].map((m) => ({
+      index: m.index,
+    })),
+  ];
+  for (const { index } of candidates) {
+    // A template literal or array inside a comment is prose, not code.
+    if (code[index] !== text[index]) continue;
+    const line = lineOf(text, index);
+    if (!isAdded(file, line)) continue;
+    // Nothing is exempt for what it contains. Whole-tuple `JSON.stringify([a, b])` is not a
+    // candidate at all; a part serialised inside a join is (`${JSON.stringify(s)}:${a}:${b}` still
+    // collides on `a` and `b`), and so is a part encoded with `encodeURIComponent`, which leaves
+    // `-`, `.`, `_`, `~`, `!`, `*`, `'`, `(` and `)` alone. Those need the rationale comment below.
+    const before = rawLines[line - 1].slice(0, index - text.lastIndexOf('\n', index - 1) - 1);
+    const keyPosition =
+      /\b(?:id|key|uid|\w+(?:Id|Key|ID))\s*[?!]?\s*[:=]/.test(before) ||
+      /\.(?:set|get|has|add|delete)\(\s*$/.test(before) ||
+      /\btrack\s/.test(before) ||
+      (/\breturn\s*$/.test(before) &&
+        /\b(?:function\s+\w*(?:Key|Id)\b|\w*(?:Key|Id)\s*\([^)]*\)\s*(?::[^{]+)?\{)/.test(
+          rawLines.slice(Math.max(0, line - 12), line).join('\n'),
+        ));
+    if (!keyPosition) continue;
+    if (
+      /collision|collid|unambiguous|cannot contain|never contain|can.?t contain|separator/i.test(
+        commentsNear(prose, code, line, 3),
+      )
+    )
+      continue;
+    report(
+      file,
+      line,
+      'joined-id',
+      'an id or key joined with a separator its parts may contain — two different tuples can ' +
+        'produce one string. Use `JSON.stringify([...])` or a nested Map — or say in a comment why ' +
+        'no part can contain the separator (an encoding that escapes it counts).',
+    );
+  }
+}
+
+/**
+ * A write the user asked for, cancelled because the component that asked for it went away.
+ *
+ * `takeUntilDestroyed` is the repo's convention for every subscription, and it is right for a
+ * read: nobody needs the answer once the view has gone. On a write it unsubscribes the chain —
+ * a Save that stored its properties but never sent its tags, a multi-file upload that stopped
+ * part way, a permission write whose confirming read never ran — and the error handler that
+ * would have said so is detached with it. PR 875 (Properties panel), 871 (permissions screen),
+ * 558 (publish dialog).
+ *
+ * Flagged: a statement whose observable source calls a write-named method (`save`, `update`,
+ * `create`, `delete`, `remove`, `upload`, `add…`, `move`, `rename`, `replace`, `post`, `put`, …)
+ * and pipes it through `takeUntilDestroyed`. The fix is to let the write run to its end — owned
+ * by a root service, with a handler for the outcome once the view has gone — or to block
+ * closing while it runs. A chain whose source hands the work to such an owner, passing it the
+ * view's `destroyRef` or an `orphan…` handler, passes; so does a comment above the statement
+ * that says how closing is handled (`destroy`, `close`, `cancel`, `outlive`, `orphan`).
+ *
+ * What it cannot see: writes owned by a child component that closing destroys (PR 871), and a
+ * comment that is wrong — PR 558 explained `disableClose`, which browser navigation bypasses.
+ */
+const WRITE_CALL =
+  /\.(?:save|update|create|delete|remove|upload|add[A-Z]\w*|add|attach|detach|trash|untrash|restore|purge|move|copy|replace|rename|publish|submit|send|post|put|patch|lock|unlock|grant|revoke|write|import|set[A-Z]\w*|block|unblock|share|unshare|approve|reject|follow|unfollow|subscribe[A-Z]\w*)\w*\s*\(/;
+
+function writeCutOff(file) {
+  if (!RUNTIME_SOURCE.test(file) || NOT_RUNTIME.test(file)) return;
+  const text = read(file);
+  const { code, prose } = maskSource(text);
+  for (const m of code.matchAll(/\btakeUntilDestroyed\s*\(/g)) {
+    // Walk back to the start of the chain: a `;` or a block brace at depth 0, an opening brace
+    // that encloses us, or the second unmatched `(`/`[`. The first unmatched one is the `pipe(`
+    // we are inside and is crossed; the next encloses the whole chain (`subs.add(x.pipe(…))`,
+    // `switchMap(() => inner.pipe(…))`), so what precedes it is not this chain's source.
+    let depth = 0;
+    let start = 0;
+    let crossed = 0;
+    for (let i = m.index - 1; i >= 0; i -= 1) {
+      const c = code[i];
+      if (c === ')' || c === ']') depth += 1;
+      else if (c === '(' || c === '[') {
+        if (depth > 0) depth -= 1;
+        else if (++crossed === 2) {
+          start = i + 1;
+          break;
+        }
+      } else if (c === '}') {
+        if (depth === 0) {
+          start = i + 1;
+          break;
+        }
+        depth += 1;
+      } else if (c === '{') {
+        if (depth === 0) {
+          start = i + 1;
+          break;
+        }
+        depth -= 1;
+      } else if (c === ';' && depth === 0) {
+        start = i + 1;
+        break;
+      }
+    }
+    const head = code.slice(start, m.index);
+    // Only the source of the chain: what comes before its first `.pipe(`.
+    const source = head.slice(
+      0,
+      head.search(/\.pipe\s*\(/) === -1 ? head.length : head.search(/\.pipe\s*\(/),
+    );
+    const inner = head.slice(source.length);
+    // A write can also be the inner observable of a flattening operator inside the pipe.
+    const writes =
+      WRITE_CALL.test(source) ||
+      (/(?:switchMap|concatMap|mergeMap|exhaustMap)\s*\([^]*?=>[^]*?/.test(inner) &&
+        WRITE_CALL.test(inner));
+    if (!writes) continue;
+    // Handed to an owner that is told the view's lifetime — `run(uid, work, this.destroyRef,
+    // orphaned)` — is the fix itself: the view's subscription to the result is a read.
+    if (/\bdestroyRef\b|orphan/i.test(source)) continue;
+    const line = lineOf(code, m.index);
+    if (!isAdded(file, line)) continue;
+    const statementLine = lineOf(code, start + (head.length - head.trimStart().length));
+    if (
+      /destroy|outliv|cancel|clos|orphan|surviv/i.test(commentsNear(prose, code, statementLine, 4))
+    )
+      continue;
+    report(
+      file,
+      line,
+      'write-cut-off',
+      'a user-requested write is piped through takeUntilDestroyed: closing the view cancels it ' +
+        'part way and detaches its error handler. Let the write finish (owned by a root service, ' +
+        'with a handler for the outcome after the view has gone) or block closing while it runs — ' +
+        'and say in a comment above which.',
+    );
+  }
+}
+
 // ---------------------------------------------------------------- run
 
 const scanned = files.filter(
-  (f) => /\.(mjs|js|ts|sh|md|mdc)$/.test(f) && !f.startsWith('node_modules/'),
+  (f) => /\.(mjs|mts|js|ts|sh|md|mdc)$/.test(f) && !f.startsWith('node_modules/'),
 );
 
 // `brokenReference` runs over its own file set, because a deletion breaks links in files the
@@ -562,6 +911,9 @@ const RUNS = [
   { check: silentFailure, over: scanned },
   { check: falseClaim, over: scanned },
   { check: brokenReference, over: linkScanFiles.filter((f) => !f.startsWith('node_modules/')) },
+  { check: prototypeLookup, over: scanned },
+  { check: joinedId, over: scanned },
+  { check: writeCutOff, over: scanned },
 ];
 
 for (const { check, over } of RUNS) {
@@ -601,8 +953,8 @@ console.log(
 console.log(
   '  This clears the floor; it is not a review. The three largest classes — proxy-check,\n' +
     '  unenforced-guarantee and stale-prose — need judgement, and are the majority of\n' +
-    '  everything recorded. Work through\n' +
-    '  .cursor/skills/pre-pr-review/SKILL.md before opening the PR.\n',
+    '  everything recorded. Work through the comparisons and the runtime bug hunt in\n' +
+    '  .cursor/skills/pre-pr-review/SKILL.md on the diff against the PR base, before every push.\n',
 );
 
 process.exit(findings.length ? 1 : 0);

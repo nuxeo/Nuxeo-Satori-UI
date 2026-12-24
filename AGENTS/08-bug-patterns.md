@@ -1402,6 +1402,380 @@ came from it. Without that case, a branch that stops reading its input still pas
 
 ---
 
+## Mined from Copilot review: the runtime classes local gates miss
+
+Sections 33–44 come from classifying every Copilot inline review comment on this repository's
+pull requests, not one PR's. That was 3,843 top-level comments on 537 PRs, mined in December 2026.
+Each comment was sorted into one root-cause class and then marked fixed or declined from its
+author's reply and the thread state, and declined comments were treated as noise. The largest
+classes are prose and gates (a comment or description contradicting the code, a check that tests
+a proxy, a test that passes without the fix), and `pre-pr-review/SKILL.md` already compares those
+artifacts. What follows is the runtime half: bugs that passed lint, unit tests, build and the
+author's own review, and were found only by a reader asking _what else could be true when this
+line runs?_
+
+The tell they share is **time**. An async step starts in one world and finishes in another: the
+document changed, the panel closed, the user signed out, a newer request answered first, the list
+was re-sorted, half the batch failed. Code written for the world in which it started is correct in
+every test that does not move the world in between.
+
+`node scripts/pre-pr-review.mjs` finds three of these by construction (§33–§35). It judges only
+the lines a branch adds, so older code in a touched file is not blamed for them. The rest are
+judgement, and the skill's runtime checklist walks them on the diff before every push.
+
+---
+
+## 33. A dictionary read with a key the program did not choose
+
+```typescript
+// BAD ❌ — `{}` inherits from Object.prototype. An author named `constructor` reads a function,
+// which is truthy, so the fallback never runs and `initial()` calls `.split()` on it.
+private readonly names = signal<Readonly<Record<string, string>>>({});
+protected authorName(author: string): string {
+  return this.names()[author] || author;
+}
+
+// GOOD ✅ — own keys only (or a Map, or Object.create(null) at the declaration).
+protected authorName(author: string): string {
+  const names = this.names();
+  return (Object.hasOwn(names, author) && names[author]) || author;
+}
+```
+
+PR 875 (comment avatars), PR 317 (`?preset=toString` was treated as a real preset and persisted),
+PR 422 (a facet bucket named `constructor` displayed native function text), PR 522
+(`canFormatDatesIn('constructor')` returned `true`), PRs 614 and 615 (studio-migration
+dictionaries). Seven comments on six PRs (six fixed), all on product or shipped tooling code. Every key came
+from a user, a server, a URL or a file name.
+
+- **Reads:** `obj[key]`, `obj[key] ?? fallback` and `key in obj` all see inherited members. `??`
+  does not help, because the inherited value is not `undefined`.
+- **Writes:** `obj['__proto__'] = value` replaces the prototype instead of storing an entry, so
+  the key silently disappears from `Object.keys` and from JSON.
+- **Fix:** `new Map()` for a cache keyed by external input. `Object.create(null)` where a plain
+  object must cross an API. `Object.hasOwn(obj, key)` at each read when the type is fixed.
+
+`pre-pr-review.mjs` rule `prototype-lookup`: flags an added non-literal read, or an `in` test, on
+a name declared `Record<string, …>`, `{ [k: string]: … }` or `= {}`, unless the line uses
+`Object.hasOwn` or `hasOwnProperty`. Against each PR's own added lines it flags the buggy commit
+and passes the PR's final head on PRs 875, 422, 522 and 614. It does **not** flag PR 317. That
+read was `presales.presets[name]` in a service, and the `Record` type was declared in another
+module; the rule only sees declarations in the same file.
+
+Regression test pattern: the three keys `constructor`, `toString` and `__proto__`, each with the
+fallback case (lookup failed or still pending), because that is when the inherited value is read.
+
+---
+
+## 34. An id joined from parts that can contain the separator, or a row addressed by position
+
+```typescript
+// BAD ❌ — the second `a.txt` and a file named `a.txt#1` both become `digest:a.txt#1`;
+// removing one row removed the other.
+return { id: repeat ? `${key}#${repeat}` : key, … };
+
+// GOOD ✅ — an unambiguous tuple.
+return { id: JSON.stringify([digest, name, occurrence]), … };
+```
+
+28 comments on 15 PRs, 23 of them fixed. Two shapes:
+
+- **Joined strings.** PR 875 (attachment ids, above). PR 450 `specKey(file, line, project)`
+  merged two parameterised Playwright tests registered at one `test()` call. PR 874: ACE matching
+  by principal, right and time frame matched another manager's identical grant, so Undo removed
+  it. The id is unique in every example its author tried, because none of those examples
+  contained the separator or a duplicate.
+- **Positional addressing.** PR 875: Download used the row's cached array index. After A was
+  removed from `[A, B, C]` but before the re-read, downloading B fetched C under B's filename.
+  An index is an id only until the list changes, and a pending write is exactly when it changes.
+
+**Fix:** use the server's identity when there is one (uid, ACE id, file digest plus a stable
+occurrence). Otherwise use a tuple the parts cannot forge: `JSON.stringify([...])` or a nested `Map`.
+Encoding each part is not enough on its own: `encodeURIComponent` leaves `-`, `.`, `_`, `~`, `!`,
+`*`, `'`, `(` and `)` alone, so `${enc(a)}-${enc(b)}` gives `a-b-c` for both `['a-b', 'c']` and
+`['a', 'b-c']`. It works only with a separator the encoding escapes, and then say so in a comment. Address rows by that id and resolve the position at the moment of the
+write, never from a cached index.
+
+`pre-pr-review.mjs` rule `joined-id`: flags an added template literal made only of interpolations
+and short separators (punctuation or `_`, and a part serialised inside the join still counts), or an array `.join('<sep>')`, in an id or key position. That means after
+`id:` or `key =`, as an argument to `.set/.get/.has/.add/.delete(`, or returned from a function
+named `…Key` or `…Id`. It flags the buggy commits of PRs 875 and 450, and PR 875's final head
+passes. PR 450's final head is still flagged, correctly: its last Copilot comment (`basename()`
+gives two `smoke.spec.ts` files one key) was never answered, and `specKey` on `main` still has
+it.
+
+Regression test pattern: two items whose parts differ but whose join is equal (the file `a.txt#1`
+and the second `a.txt`), and the list mutated (one item removed) while an action on another item
+is pending.
+
+---
+
+## 35. A user-requested write cancelled because the view that asked for it closed
+
+```typescript
+// BAD ❌ — closing the panel destroys it, unsubscribes the chain and detaches its handlers. The
+// properties are stored, the tags are never sent, and nothing says so.
+this.tags
+  .saveAll(uid, changes)
+  .pipe(
+    switchMap(() => this.reread(uid)),
+    takeUntilDestroyed(this.destroyRef),
+  )
+  .subscribe({ next: (doc) => this.apply(doc), error: () => this.say('failed') });
+
+// GOOD ✅ — the write belongs to a root service and runs to its end. The view only listens, and
+// an "orphaned" handler reports the outcome once the view has gone.
+this.writes
+  .run(uid, this.tags.saveAll(uid, changes), this.destroyRef, {
+    error: () => this.toast.error('details-panel.save-failed'),
+  })
+  .pipe(takeUntilDestroyed(this.destroyRef))
+  .subscribe(/* view updates only */);
+```
+
+`takeUntilDestroyed()` on every subscription is a rule here (§1), and it is right for a **read**:
+nobody needs the answer once the view has gone. On a **write** it is a cancellation the user did
+not ask for. PR 875: Save cut off between its property PUT and its tag writes, a multi-file upload
+stopped part way, and a download vanished when Properties closed. PR 871: Back or Escape during a
+permission save cancelled the sequential writes and the confirming read. PR 558: browser Back
+closed the publish dialog mid-publication (`closeOnNavigation` defaults to `true`, and
+`disableClose` does not block it).
+
+**Fix, one of two, stated in a comment:**
+
+1. **Let it finish.** Hand the write to a root-provided owner and keep `takeUntilDestroyed` only
+   on the view's subscription to its result. Give it a handler for the outcome after the view has
+   gone. PR 875's `DetailsPanelWrites.run(uid, work, owner, orphaned)` does this and also
+   serialises writes per document.
+2. **Do not let the view close.** Disable the close control, Escape and `closeOnNavigation` while
+   the write runs, and say so in the UI.
+
+Once a write outlives its view, the view's own state needs the same thought: a busy counter or
+claim held by one panel instance is wrong for the next instance (§37).
+
+`pre-pr-review.mjs` rule `write-cut-off`: flags an added `takeUntilDestroyed` whose chain is
+sourced by a write-named call (`save`, `update`, `create`, `delete`, `remove`, `upload`, `add…`,
+`move`, `rename`, `replace`, `post`, `put`, …), including one inside a flattening operator in the
+pipe. It passes when the source hands the work to an owner given the view's `destroyRef` or an
+`orphan…` handler, or when a comment above the statement says how closing is handled. It flags
+six chains in PR 875's first commit (`0c128586d`), and the PR's final head passes. It does
+**not** catch PR 871, whose writes ran in a child component that closing destroyed, or PR 558,
+where a comment explained `disableClose` and browser navigation closed the dialog anyway.
+Checklist item 2 in the skill covers both.
+
+Regression test pattern: start the write, destroy the fixture before the fake responds, then
+respond. Assert that the write's later steps still ran and that the failure path still reached
+the user.
+
+---
+
+## 36. An async answer applied after its context changed
+
+```typescript
+// BAD ❌ — a slower, older GET lands after a removal's own re-read and restores the removed row.
+this.read(uid).subscribe((doc) => {
+  if (doc.uid === this.uid()) this.loaded.set(doc);
+});
+
+// GOOD ✅ — claim the context when you ask; drop the answer if the claim was superseded *or* the
+// document is no longer shown. Both checks: starting B leaves A's claim current, so a late
+// answer for A passes the claim alone and overwrites B.
+const claim = this.claims.next(uid); // a per-document Map of generations, never one counter
+this.read(uid).subscribe((doc) => {
+  if (uid === this.uid() && this.claims.isCurrent(uid, claim)) this.loaded.set(doc);
+});
+```
+
+The largest runtime class: 141 comments on 48 PRs, 134 of them fixed. It recurred on almost every stateful
+PR in December (874, 875, 877, 879). A UID check is not enough, because the same document can
+have two requests in flight. What has to match is _this request is still the newest one that
+counts_.
+
+Ask what can change between the request and the answer, for every subscribe you add:
+
+- **A newer request for the same thing.** PR 877: an expiry refresh and the initial `load()`
+  overlapped, and the slower initial answer overwrote caught-up summaries. PR 875: a full refresh
+  ignored the claims its quiet sibling respected.
+- **The item.** PR 879: A → B → back to A with slow listings opened A's stale `?preview=`. PR 875:
+  Save for A completed after the panel switched to B.
+- **The user.** PR 849: a deferred DELETE queued by A was sent with B's credentials after a
+  sign-out and sign-in. A root-scoped subscription outlives the session as well as the view.
+- **The server's own staleness.** PR 874: Nuxeo can answer 200 to a replace without applying a
+  stale ACE, so read back and compare before reporting success.
+
+**Fix:** `switchMap` from the input signal where one answer replaces another. Otherwise use a
+request token or generation captured at the start and compared on arrival, **together with** a
+check that the item is still the one shown. A claim counter must
+be keyed per document, never shared across documents (PR 875: a write on A failed B's claim check
+and left B on "Loading" forever). Bind user-initiated deferred work to the identity that started
+it.
+
+Regression test pattern: a deferred fake (`Subject`) for each request, answered **out of order**,
+with an assertion that the newer state wins. Then the same with the item or user switched between
+request and answer.
+
+---
+
+## 37. Per-item state that survives the item
+
+```typescript
+// BAD ❌ — selecting B reuses the panel; `read()` resets the form but not the error, so B shows
+// A's "a.txt is already attached".
+read(uid: string) { this.loaded.set(null); this.form.reset(); /* attachError untouched */ }
+
+// GOOD ✅ — one reset, listing every field that belongs to the item.
+private resetForItem() { this.form.reset(); this.attachError.set(null); this.busy.set(0); … }
+```
+
+61 comments on 41 PRs (56 fixed), mostly in components reused across inputs: panels, dialogs and
+routed pages (§4 is the route-param case). PR 875: the attachment error, a panel-wide busy count
+and the claim counter all crossed from document A to B. PR 874: a snackbar's Undo used the
+_current_ UID, so Undo after switching documents changed permissions on the wrong document.
+
+**Fix:** collect every signal and field that describes _the item_ into one reset that runs when
+the input changes, and read that list against the class's fields. A deferred action, such as an
+Undo, a toast action or a retry, captures its item's id when it is created, never when it runs.
+
+Regression test pattern: put item A into each non-default state (error shown, busy, dirty, Undo
+offered), switch the input to B, and assert B starts clean and A's action cannot touch B.
+
+---
+
+## 38. A multi-step write that fails part way
+
+```typescript
+// BAD ❌ — the PUT succeeded, one tag failed, the re-read failed: the dirty form is kept whole,
+// so Retry re-sends stored properties and tags that already succeeded.
+error: () => this.saving.set(false)
+
+// GOOD ✅ — record each step's outcome; retry only what did not land; tell the host what did.
+error: (failure: PartialSave) => { this.editBase = failure.applied; this.pending = failure.remaining; … }
+```
+
+25 comments on 12 PRs (22 fixed), concentrated in batch actions: tags, members, permissions and
+uploads. PR 875: a retry after a partial Save re-sent everything. PR 824: removing `[a, b]` where
+`b` failed meant the `changes()` notification after `toArray()` never ran, so consumers missed
+that `a` was gone. PR 874: a grant committed but its notification failed, and the dialog reported
+neither outcome correctly.
+
+**Fix:** for every `forkJoin`, `concat`, `toArray` or loop of writes, decide what the user sees
+when write _k_ of _n_ fails. Report the successes that did land (notify, update local state),
+retry only the remainder, and word the message as partial. An all-or-nothing operator over
+independent writes is a claim that they are atomic, and they are not.
+
+Regression test pattern: n = 3 with the middle write failing; assert what the server holds, what
+the UI shows, and exactly which requests Retry sends.
+
+---
+
+## 39. A failure path that leaves the view stuck, or reports success
+
+```typescript
+// BAD ❌ — a throw inside `next` is not delivered to `error`; Edit stays busy, Escape is disabled.
+.subscribe({ next: (r) => this.apply(readSnapshot(r)), error: () => this.busy.set(false) });
+
+// GOOD ✅ — parse in the pipe, so a bad response is an error like any other.
+.pipe(map(readSnapshot)).subscribe({ next: (s) => this.apply(s), error: () => this.fail() });
+```
+
+104 comments on 68 PRs, 87 fixed (§5 is the loading-flag case). The recurring shapes:
+
+- Work done in `next` that can throw: parsing, `.split()` on a missing field (PR 874).
+- A request superseded and then failing, so neither `loaded` nor `error` is ever set and the
+  spinner is permanent (PR 877). The failure handler has to own the state that its request's
+  supersession left behind.
+- A verification read that fails being treated as success (PR 874: "Updated" announced when the
+  write was never confirmed).
+- §35's orphaned write with no handler for after the view has gone (PR 875 Undo of a collection
+  membership).
+
+**Fix:** for every `subscribe` you add, write down the state each of `next`, `error` and _never
+answers_ leaves behind, and check that each one has a way out for the user (Retry, Cancel, an
+error message).
+
+---
+
+## 40. "All" that means one page
+
+`Select all items` requested page zero, capped at 1,000 entries, while the list reported scope
+`all` (PR 831). Bulk Restore and Purge acted on `selectedDocuments()`, filtered to the current
+page's rows (PR 831). The viewer kept files a re-sort had moved off the visible page, so Move used
+stale paths (PR 864). A collection read stopped at the first 200 because `nxqlSearch` does not
+paginate (PR 824). 39 comments on 23 PRs, 33 of them fixed.
+
+**Fix:** a claim of "every" or "all" in a name, label or count needs a loop to the last page, or
+an honest bound in the UI ("first 1,000"). A cache of one page is not a source of truth for an
+action on items outside it.
+
+Related, from the same PRs: **a list mutated locally must keep its paging consistent.** Removing
+the only row on the last page must clamp the page index (PR 865). Restoring one of 51 matches on a
+50-row page must not hide Next while unvisited rows remain (PR 557). Re-read the page, or
+recompute the total and page index from the server's answer.
+
+---
+
+## 41. Two surfaces for one action, with different rules
+
+The header offered Move and Delete for a read-only target that the same row's menu hid, because
+only the row checked `canRemove` (PR 836). "Select all" was honoured by one bulk action and not
+its sibling (PR 831). Create / Import recorded the folder being browsed instead of the location
+the user chose (PR 854). This is §28 applied to behaviour: when two entry points reach one
+operation, **diff their guards**, not their templates. Permission checks, disabled states, target
+resolution and the post-action refresh should be the same function, called from both.
+
+---
+
+## 42. A translated string that does not follow the language, or has no fallback
+
+`translate.instant()` inside a `computed()` or `effect()` reads no signal, so the value is
+computed once. A catalogue that loads later, or a language switch, leaves the raw key or the old
+language on screen (PRs 829, 831). New keys added to the app catalogue but not to
+`en-fallback.ts` or the platform English map show as keys when the catalogue fetch fails, and
+that includes accessible names (PRs 841, 874). 68 comments on 27 PRs, 53 of them fixed.
+
+**Fix:** derive translated text from the existing `translations` or language signal (or use the
+`translate` pipe in the template). Add every new key to each fallback map in the same commit. The
+guardrails check some fallback maps (`checkPlatformEnglishFallback`,
+`checkAccessibleNameFallbacks` in `scripts/review-guardrails.mjs`); check the rest by hand.
+
+---
+
+## 43. Focus left where the action happened
+
+After removing a chip or a row, focus fell to `<body>` (PR 875; attachments already used
+`focusAfterRemoval`, collection chips did not). After editing a principal's second permission
+row, focus returned to their first Edit button (PR 874). A flyout opened with Enter left focus on
+the rail button, so Tab walked the whole page before reaching it (PR 849). And the inverse: focus
+moved unconditionally when an async step finished, even though the user had moved on or switched
+documents (PR 875).
+
+**Fix:** every action that removes, replaces or opens something names where focus goes next: the
+neighbouring item, the restored element by its id (§34), or the opened surface. An async refocus
+runs only if focus is still where the action left it and the item is still shown.
+
+---
+
+## 44. A test or story that passes without the code it covers
+
+386 comments on 184 PRs (362 fixed) make this the largest class after prose and gates, and it is how
+every class above got past CI. The recurring shapes in product code:
+
+- **The fake lags the service.** A story's fake lacks a method that `update()` now calls, or
+  returns an id the real server would change, so the story exercises the error path while
+  claiming the happy one (PR 874).
+- **State set directly instead of through the binding.** A test that sets `active` itself still
+  passes if the parent binding is removed (PR 872).
+- **A method only mocked, never tested where it lives.** A new service method is covered only as
+  a mock in its consumer's spec (PR 860).
+- **The interaction test assumes the old DOM.** A menu gained disabled first entries and the
+  focus assertion timed out (PR 873).
+
+**Fix:** for each behaviour the PR adds, name the test that fails if the behaviour is reverted,
+and revert it once to see that test go red (CLAUDE.md, "a gate is not evidence until you have seen
+it fail"). For §33–§43 the regression-test patterns above are the minimum.
+
+---
+
 ## Copilot Flags These on PRs
 
 If you write any of the above, GitHub Copilot will leave a review comment.
@@ -1424,3 +1798,13 @@ Fix proactively to avoid a review cycle:
 - "Host comparison may be bypassed by equivalent forms" → canonicalise before comparing (strip a trailing dot, alias the loopback spellings); the URL parser normalises case and IPv4 but not those
 - "Silent rejection" → return the reason and derive the boolean from it, then log it once from the service; a bare `null` makes a refusal look like nothing was configured
 - "Open redirect / unvalidated redirect" → resolve the value and compare `url.origin` against the origin it must stay on; a prefix check loses to the tab, newline and backslash forms the parser rewrites
+- "Inherited property / prototype key" → `Object.hasOwn`, a `Map` or `Object.create(null)` (§33)
+- "IDs can collide" / "index can point at a different item" → an unambiguous tuple or the server's id, resolved at write time (§34)
+- "Closing cancels the write" → let the write finish in a root owner with an orphaned handler, or block closing (§35)
+- "A late response can overwrite newer state" → a per-request claim keyed per item plus a check that the item is still shown, or `switchMap` (§36)
+- "State carries over to the next item" → one reset for every per-item field; deferred actions capture their item (§37)
+- "Retry resends what already succeeded" → record each step, retry the remainder, report partial success (§38)
+- "Leaves the spinner forever" → every subscribe's `next`, `error` and superseded paths leave a way out (§39)
+- "Only the current page" → loop to the last page or label the bound; clamp paging after local removal (§40)
+- "Not reactive to language changes" → derive from the language signal; add keys to every fallback (§42)
+- "Focus is lost after removal" → name the next focus target; refocus only if focus has not moved (§43)
