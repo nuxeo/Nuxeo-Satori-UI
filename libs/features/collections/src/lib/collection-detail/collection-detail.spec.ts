@@ -7,18 +7,12 @@ import {
   provideSatoriExtensions,
 } from '@nuxeo/satori-platform/extensions';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { DocumentOpener } from '@nuxeo/satori-platform/ui';
+import { DocumentActionsService, DocumentOpener } from '@nuxeo/satori-platform/ui';
+import { NO_ROUTER_PROVIDERS } from '../testing/no-router';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideZonelessChangeDetection } from '@angular/core';
-import {
-  ActivatedRoute,
-  convertToParamMap,
-  provideRouter,
-  Router,
-  withDisabledInitialNavigation,
-} from '@angular/router';
 import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { type Mock, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
@@ -175,10 +169,24 @@ function docWith(overrides: Partial<NuxeoDocument>): NuxeoDocument {
   return { ...mockCollection, ...overrides };
 }
 
+const documentActions = {
+  preview: vi.fn(),
+  copyText: vi.fn(() => true),
+  documentLink: vi.fn(() => 'http://localhost/link'),
+  download: vi.fn(),
+};
+
 describe('CollectionDetailComponent', () => {
   let component: CollectionDetailComponent;
   let fixture: ComponentFixture<CollectionDetailComponent>;
-  let router: Router;
+  /** What the page asked its host for. It navigates nowhere itself, so no Router is provided. */
+  let emitted: {
+    back: Mock;
+    screen: Mock;
+    location: Mock;
+    deleted: Mock;
+  };
+  let opener: { open: Mock };
 
   /**
    * jsdom implements neither `URL.createObjectURL` nor `revokeObjectURL`, so the thumbnail path
@@ -223,6 +231,7 @@ describe('CollectionDetailComponent', () => {
     mockDetailService.fetchThumbnail.mockReturnValue(of(null));
 
     TestBed.overrideProvider(NxsToastService, { useValue: toast });
+    opener = { open: vi.fn() };
 
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), CollectionDetailComponent],
@@ -235,13 +244,10 @@ describe('CollectionDetailComponent', () => {
             [EXTENSION_SLOTS['collection-card-menu']]: PACKAGED_COLLECTION_CARD_ACTIONS,
           },
         })),
-        provideRouter([], withDisabledInitialNavigation()),
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            paramMap: of(convertToParamMap({ uid: 'collection-1' })),
-          },
-        },
+        ...NO_ROUTER_PROVIDERS,
+        { provide: DocumentOpener, useFactory: () => opener },
+        // The shared service that previews and links reads the router itself; it is the host's.
+        { provide: DocumentActionsService, useValue: documentActions },
         // The token defaults to `() => null`, so without this the lock-owner assertions
         // below would pass against null whether the component read the acting user or not.
         { provide: CURRENT_USERNAME, useValue: () => TEST_USERNAME },
@@ -265,7 +271,14 @@ describe('CollectionDetailComponent', () => {
 
     fixture = TestBed.createComponent(CollectionDetailComponent);
     component = fixture.componentInstance;
-    router = TestBed.inject(Router);
+    emitted = { back: vi.fn(), screen: vi.fn(), location: vi.fn(), deleted: vi.fn() };
+    component.backToCollections.subscribe(emitted.back);
+    component.screenRequested.subscribe(emitted.screen);
+    component.locationRequested.subscribe(emitted.location);
+    component.deleted.subscribe(emitted.deleted);
+    // The host says which collection; the page reads no route.
+    fixture.componentRef.setInput('collectionId', 'collection-1');
+    fixture.detectChanges();
   });
 
   it('should create', () => {
@@ -329,21 +342,59 @@ describe('CollectionDetailComponent', () => {
   });
 
   describe('goToCollections', () => {
-    it('should navigate to collections list', () => {
-      const navigateSpy = vi.spyOn(router, 'navigateByUrl');
-
+    it('asks its host for the list of collections, and navigates nowhere itself', () => {
       component.goToCollections();
 
-      expect(navigateSpy).toHaveBeenCalledWith('/collections');
+      expect(emitted.back).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('with no router', () => {
+    it('loads the collection it is given and stands on its own', () => {
+      expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('collection-1');
+    });
+
+    it('loads the other collection when the host gives it another id', () => {
+      mockDetailService.getFullDocument.mockClear();
+      fixture.componentRef.setInput('collectionId', 'collection-2');
+      fixture.detectChanges();
+
+      expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('collection-2');
+    });
+
+    it('shows nothing of the last collection when the host clears the id', () => {
+      component.collection.set(docWith({ uid: 'collection-1' }));
+      component.loadState.set('loaded');
+      component.members.set([docWith({ uid: 'doc-1' })]);
+      component.totalSize.set(1);
+
+      fixture.componentRef.setInput('collectionId', '');
+      fixture.detectChanges();
+
+      expect(component.collection()).toBeNull();
+      expect(component.members()).toEqual([]);
+      expect(component.totalSize()).toBe(0);
+      expect(component.loadState()).not.toBe('loaded');
+    });
+
+    it('ignores a read that answers after the host cleared the id', () => {
+      const late = new Subject<NuxeoDocument>();
+      mockDetailService.getFullDocument.mockReturnValueOnce(late);
+      fixture.componentRef.setInput('collectionId', 'collection-3');
+      fixture.detectChanges();
+
+      fixture.componentRef.setInput('collectionId', '');
+      fixture.detectChanges();
+      late.next(docWith({ uid: 'collection-3' }));
+
+      expect(component.collection()).toBeNull();
+      expect(component.loadState()).not.toBe('loaded');
     });
   });
 
   describe('onRowClick', () => {
     it("opens a member in the full-screen viewer among the page's members, not on its page", () => {
-      const navigateSpy = vi.spyOn(router, 'navigateByUrl');
-      const open = vi
-        .spyOn(TestBed.inject(DocumentOpener), 'open')
-        .mockImplementation(() => undefined);
+      const open = opener.open;
       const doc = docWith({ uid: 'doc-123', type: 'File' });
       const other = docWith({ uid: 'doc-456', type: 'File' });
       component.members.set([doc, other]);
@@ -351,7 +402,6 @@ describe('CollectionDetailComponent', () => {
       component.onRowClick(doc);
 
       expect(open).toHaveBeenCalledWith(doc, { among: [doc, other] });
-      expect(navigateSpy).not.toHaveBeenCalledWith('/doc/doc-123');
     });
   });
 
@@ -1024,8 +1074,6 @@ describe('CollectionDetailComponent', () => {
       component.actionInProgress.set(null);
       mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
       mockDetailService.trashDocument.mockReturnValue(of(undefined));
-      const navigateSpy = vi.spyOn(router, 'navigateByUrl');
-
       component.deleteCollection();
 
       // Wait for async operations
@@ -1036,7 +1084,7 @@ describe('CollectionDetailComponent', () => {
       // Back to the grid, as the design has it. NXSAT-204 sent the person to the collection's
       // parent folder because `/collections` once 404ed for a personal collection; it is the grid
       // now, and lists every collection the person can see, personal ones included.
-      expect(navigateSpy).toHaveBeenCalledWith('/collections');
+      expect(emitted.deleted).toHaveBeenCalledTimes(1);
     });
 
     it('asks in the design’s words, saying the files stay, then says it is deleting and when it is done', async () => {
@@ -1456,7 +1504,6 @@ describe('CollectionDetailComponent', () => {
     });
 
     it('runs each entry it is given', () => {
-      const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
       const spies = {
         notify: vi.spyOn(component, 'toggleSubscription').mockImplementation(() => undefined),
         lock: vi.spyOn(component, 'toggleLock').mockImplementation(() => undefined),
@@ -1485,18 +1532,17 @@ describe('CollectionDetailComponent', () => {
       expect(spies.location).toHaveBeenCalledTimes(1);
 
       component.runToolbarEntry(entry('app.collectionActions.permissions'));
-      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/permissions');
+      expect(emitted.screen).toHaveBeenLastCalledWith('permissions');
       component.runToolbarEntry(entry('app.collectionActions.history'));
-      expect(navigate).toHaveBeenLastCalledWith('/collections/collection-1/history');
+      expect(emitted.screen).toHaveBeenLastCalledWith('history');
     });
 
     it('opens no screen when no collection is on show', () => {
-      const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
       component['collectionUid'] = '';
 
       component.runToolbarEntry(entry('app.collectionActions.permissions'));
 
-      expect(navigate).not.toHaveBeenCalled();
+      expect(emitted.screen).not.toHaveBeenCalled();
     });
 
     it('offers nothing until the collection has loaded', () => {

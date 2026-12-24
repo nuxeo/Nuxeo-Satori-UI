@@ -5,6 +5,7 @@ import {
   LOCALE_ID,
   computed,
   inject,
+  output,
   signal,
   viewChild,
   type TemplateRef,
@@ -14,7 +15,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -45,6 +45,7 @@ import {
 } from '@nuxeo/satori-platform/extensions';
 import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
+import type { CollectionScreenKind } from '../collection-screen-kind';
 import { CollectionCardComponent } from '../collection-card/collection-card';
 import { confirmCollectionDelete } from '../collection-delete';
 import { itemsText, updatedText } from '../collection-format';
@@ -86,6 +87,12 @@ interface CollectionRow {
  * Deleting moves the collection to the trash, as the rest of the application deletes, and its files
  * are not touched. The card stays, greyed and named "Deleting…", until the server answers.
  */
+/** A full screen of one collection asked for from its card's menu. */
+export interface CollectionGridScreenRequest {
+  readonly uid: string;
+  readonly screen: CollectionScreenKind;
+}
+
 @Component({
   selector: 'lib-collections-grid',
   standalone: true,
@@ -111,7 +118,10 @@ export class CollectionsGridComponent {
   private readonly collections = inject(CollectionService);
   private readonly documents = inject(DocumentDetailService);
   private readonly dialog = inject(MatDialog);
-  private readonly router = inject(Router);
+  /** A collection was chosen, or has just been created: the host opens it. */
+  readonly collectionOpened = output<string>();
+  /** Permissions or History was chosen on a card: the host opens that screen, Back returning here. */
+  readonly screenRequested = output<CollectionGridScreenRequest>();
   private readonly toast = inject(NxsToastService);
   private readonly translate = inject(TranslateService);
   private readonly currentUser = inject(CURRENT_USERNAME);
@@ -198,7 +208,7 @@ export class CollectionsGridComponent {
   }
 
   protected openCollection(uid: string): void {
-    void this.router.navigate(['/collections', uid]);
+    this.collectionOpened.emit(uid);
   }
 
   /** What a card's menu offers, as the `collection-card-menu` slot resolves it for that collection. */
@@ -238,12 +248,9 @@ export class CollectionsGridComponent {
         if (summary) fn(summary);
       },
     });
-    // `from=card` sends Back to this grid rather than to the collection.
-    const screen = (summary: CollectionSummary, name: 'permissions' | 'history'): void => {
-      void this.router.navigate(['/collections', summary.uid, name], {
-        queryParams: { from: 'card' },
-      });
-    };
+    // The host sends Back to this grid, rather than to the collection, for a screen opened here.
+    const screen = (summary: CollectionSummary, name: CollectionScreenKind): void =>
+      this.screenRequested.emit({ uid: summary.uid, screen: name });
     const registration = this.actionRegistry.registerPackaged({
       [COLLECTION_CARD_ACTIONS.open]: onCard((summary) => this.openCollection(summary.uid)),
       [COLLECTION_CARD_ACTIONS.permissions]: onCard((summary) => screen(summary, 'permissions')),

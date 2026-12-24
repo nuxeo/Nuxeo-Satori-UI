@@ -29,13 +29,14 @@ import {
   ElementRef,
   effect,
   inject,
+  input,
+  output,
   signal,
   computed,
   untracked,
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -114,6 +115,7 @@ import {
   AddItemsDialogComponent,
   type AddItemsDialogData,
 } from '../add-items-dialog/add-items-dialog';
+import type { CollectionScreenKind } from '../collection-screen-kind';
 import { CollectionTitleComponent } from '../collection-title/collection-title';
 import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
 import { sharedWith } from '../collection-shared';
@@ -182,8 +184,18 @@ const COLLECTION_ACTION_GROUPS: Readonly<Record<string, string>> = {
 export class CollectionDetailComponent {
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
-  private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  /** The collection to show. The page that hosts this component says which; it reads no route. */
+  readonly collectionId = input<string>('');
+  /** Back to the list of all collections was asked for. */
+  readonly backToCollections = output<void>();
+  /** Permissions or History, a full screen of this collection, was asked for. */
+  readonly screenRequested = output<CollectionScreenKind>();
+  /** A member's folder (a Browse address) was asked for. */
+  readonly locationRequested = output<string>();
+  /** The collection was deleted; the host decides where to go next. */
+  readonly deleted = output<void>();
+  /** Set once the collection is deleted, so the refresh that follows does not reload members. */
+  private leaving = false;
   private readonly opener = inject(DocumentOpener);
   private readonly documentChanges = inject(DocumentChanges);
   private readonly collectionService = inject(CollectionService);
@@ -419,7 +431,7 @@ export class CollectionDetailComponent {
       untracked(() => {
         if (tick === this.lastTreeRefresh) return;
         this.lastTreeRefresh = tick;
-        if (!this.collectionUid || this.router.getCurrentNavigation()) return;
+        if (!this.collectionUid || this.leaving) return;
         this.loadMembers();
       });
     });
@@ -444,23 +456,53 @@ export class CollectionDetailComponent {
       ruleContext.flags.update(({ 'page.collection': _gone, ...rest }) => rest),
     );
 
-    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      this.releaseLockRequest();
-      this.detailsSave += 1;
-      this.savingDetails.set(false);
-      this.collectionUid = params.get('uid') ?? '';
-      this.requestedUid.set(this.collectionUid);
-      this.selection.clear();
-      this.editingDetails.set(false);
-      this.detailsSaved.set(false);
-      this.memberCache.set(new Map());
-      this.memberPageIndex.set(0);
-      if (this.collectionUid) {
-        this.loadCollection();
-        this.loadMembers();
-        this.loadOtherNames(this.collectionUid);
-      }
+    effect(() => {
+      const uid = this.collectionId();
+      untracked(() => this.collectionChanged(uid));
     });
+  }
+
+  /** The collection asked for changed: drop what belongs to the last one and load the new one. */
+  private collectionChanged(uid: string): void {
+    this.leaving = false;
+    this.releaseLockRequest();
+    this.detailsSave += 1;
+    this.savingDetails.set(false);
+    this.collectionUid = uid;
+    this.requestedUid.set(this.collectionUid);
+    this.selection.clear();
+    this.editingDetails.set(false);
+    this.detailsSaved.set(false);
+    this.memberCache.set(new Map());
+    this.memberPageIndex.set(0);
+    if (this.collectionUid) {
+      this.loadCollection();
+      this.loadMembers();
+      this.loadOtherNames(this.collectionUid);
+    } else {
+      this.showNothing();
+    }
+  }
+
+  /**
+   * The host cleared the collection id: drop the collection, its members and its action state, and
+   * invalidate any read still in flight (both generations move, and the uid they were requested
+   * for no longer matches), so nothing of the last collection stays on screen or comes back.
+   */
+  private showNothing(): void {
+    this.collectionGeneration += 1;
+    this.memberGeneration += 1;
+    this.collection.set(null);
+    this.loadState.set('loading');
+    this.members.set([]);
+    this.totalSize.set(0);
+    this.membersHaveNextPage.set(false);
+    this.error.set(null);
+    this.loading.set(false);
+    this.isLocked.set(false);
+    this.lockOwner.set(null);
+    this.lockCreated.set(null);
+    this.isSubscribed.set(false);
   }
 
   /** Retry after a transport or permission failure. Not offered for `not-found`, which retrying cannot change. */
@@ -524,13 +566,12 @@ export class CollectionDetailComponent {
   }
 
   /** Permissions or History: a full screen of this collection, Back returning here. */
-  private openScreen(screen: 'permissions' | 'history'): void {
-    if (this.collectionUid)
-      void this.router.navigateByUrl(`/collections/${this.collectionUid}/${screen}`);
+  private openScreen(screen: CollectionScreenKind): void {
+    if (this.collectionUid) this.screenRequested.emit(screen);
   }
 
   goToCollections(): void {
-    void this.router.navigateByUrl('/collections');
+    this.backToCollections.emit();
   }
 
   private loadCollection(): void {
@@ -964,7 +1005,7 @@ export class CollectionDetailComponent {
 
   openLocation(doc: NuxeoDocument): void {
     const url = this.locationUrl(doc);
-    if (url) void this.router.navigateByUrl(url);
+    if (url) this.locationRequested.emit(url);
   }
 
   /** "Open original location": the folder of the one member ticked. */
@@ -1685,8 +1726,9 @@ export class CollectionDetailComponent {
               this.actionInProgress.set(null);
               this.collectionService.recordRemoval(uid);
               this.toast.show(t('deleted'));
+              this.leaving = true;
               this.browseContext.requestTreeRefresh();
-              void this.router.navigateByUrl('/collections');
+              this.deleted.emit();
             },
             error: (err) => {
               this.actionInProgress.set(null);
