@@ -73,6 +73,16 @@
   color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
 }
 
+// The grey above is more specific than Material's disabled colour, so a disabled Previous or Next
+// (the first or last file, or the Properties panel in edit mode) looked as live as an enabled one.
+.nxs-viewer-title-bar__previous:disabled,
+.nxs-viewer-title-bar__next:disabled {
+  color: var(
+    --mat-icon-button-disabled-icon-color,
+    color-mix(in srgb, var(--mat-sys-on-surface) 38%, transparent)
+  );
+}
+
 // Previous and Next point the way the files run, which turns with the writing direction.
 :host-context([dir='rtl']) .nxs-viewer-title-bar__previous mat-icon,
 :host-context([dir='rtl']) .nxs-viewer-title-bar__next mat-icon {

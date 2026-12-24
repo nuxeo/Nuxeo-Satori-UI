@@ -39,6 +39,26 @@ export function nuxeoBreadcrumbTitles(
   return titles;
 }
 
+/**
+ * The folders a document is in, outermost first: each ancestor's title from the `breadcrumb`
+ * enricher when the document carries it, else the path segment's name. The repository root is left
+ * out. The full-screen viewer's title bar and the Properties panel's Location row both read it.
+ */
+export function documentLocation(
+  doc: Pick<NuxeoDocument, 'path' | 'contextParameters'> | null | undefined,
+): readonly string[] {
+  const segments = (doc?.path ?? '').split('/').filter(Boolean);
+  segments.pop();
+  const titles = nuxeoBreadcrumbTitles(doc);
+  const location: string[] = [];
+  let path = '';
+  for (const segment of segments) {
+    path += `/${segment}`;
+    location.push(titles.get(normalizeNuxeoPath(path)) ?? decodeNuxeoPathSegment(segment));
+  }
+  return location;
+}
+
 /** True when the router URL is a browse main-view route. */
 export function isBrowseRouterUrl(routerUrl: string): boolean {
   const withoutQuery = routerUrl.split('?')[0];

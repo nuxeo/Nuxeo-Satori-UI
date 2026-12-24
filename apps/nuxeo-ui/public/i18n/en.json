@@ -1295,6 +1295,89 @@
     "recently-viewed": "Recently Viewed",
     "tasks": "Tasks"
   },
+  "details-panel": {
+    "label": "Details of {{name}}",
+    "properties": "Properties",
+    "comments": "Comments",
+    "edit": "Edit",
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close details",
+    "loading": "Loading the properties",
+    "load-failed": "The properties could not be loaded.",
+    "retry": "Try again",
+    "undo": "Undo",
+    "loading-processes": "Loading the processes",
+    "field": {
+      "title": "Title",
+      "description": "Description",
+      "type": "Type",
+      "size": "Size",
+      "contents": "Contents",
+      "no-items": "No items",
+      "item-one": "1 item",
+      "item-other": "{{ count }} items",
+      "modified": "Modified",
+      "created-by": "Created by",
+      "location": "Location",
+      "contributors": "Contributors",
+      "image-width": "Image width",
+      "image-height": "Image height",
+      "date-time": "Date and time",
+      "language": "Language",
+      "rights": "Rights"
+    },
+    "empty": {
+      "tags": "There are currently no tags added",
+      "categories": "There are currently no categories added",
+      "collections": "This file is not in any collection"
+    },
+    "attachments": {
+      "empty-file": "The file is empty.",
+      "duplicate": "Already attached. Rename the file or remove the old one.",
+      "failed": "The files could not be attached. Try again.",
+      "not-attached": "“{{ name }}” could not be attached. Try again.",
+      "attached-one": "Attached “{{ name }}”.",
+      "attached-other": "{{ count }} files attached.",
+      "undo-failed": "The files could not be taken off again. Remove them from the list.",
+      "remove-title": "Remove attachment",
+      "remove-question": "Remove “{{ name }}”? This cannot be undone.",
+      "remove": "Remove",
+      "removed": "Removed “{{ name }}” from the attachments.",
+      "remove-failed": "“{{ name }}” could not be removed. Try again.",
+      "download-failed": "“{{ name }}” could not be downloaded. Try again.",
+      "some-refused": "{{ count }} files were not attached."
+    },
+    "collections": {
+      "add": "Add to collection",
+      "remove": "Remove from {{ name }}",
+      "removed": "Removed from “{{ name }}”. The file is not deleted.",
+      "change-failed": "The change could not be made. Try again."
+    },
+    "section": {
+      "general": "General info",
+      "tags": "Tags",
+      "categories": "Categories",
+      "collections": "Collections",
+      "attachments": "Attachments",
+      "processes": "Linked processes",
+      "image": "Image info",
+      "dublinCore": "Dublin Core"
+    },
+    "editing": {
+      "saved": "Changes saved",
+      "add-tag": "Add a tag",
+      "add-tag-hint": "Type a tag and press Enter",
+      "add-category": "Add a category",
+      "choose-category": "Choose a category",
+      "title-required": "Enter a title",
+      "whole-number": "Enter a whole number",
+      "tags-failed": "Your other changes were saved, but these tags could not be changed: {{ tags }}. Try again.",
+      "not-accepted": "This value was not accepted.",
+      "save-forbidden": "You do not have permission to change this document.",
+      "save-failed": "The changes could not be saved. Try again."
+    }
+  },
   "doc-type": {
     "audio": "Audio",
     "collection": "Collection",
@@ -1533,7 +1616,6 @@
       "all-publications-removed": "All publications removed",
       "cannot-upload-image-parent-folder-is-unknown": "Cannot upload image: parent folder is unknown",
       "classification-failed": "Classification failed",
-      "collection-change-failed": "The change could not be made. Try again.",
       "comment-deleted": "Comment deleted",
       "document-locked": "Document locked",
       "document-moved-to-trash": "Document moved to trash",
@@ -1584,7 +1666,6 @@
       "permission-inheritance-blocked": "Permission inheritance blocked",
       "permission-inheritance-unblocked": "Permission inheritance unblocked",
       "publication-removed": "Publication removed",
-      "removed-from-collection": "Removed from “{{ name }}”. The file is not deleted.",
       "removed-from-favorites": "Removed from favorites",
       "reply-deleted": "Reply deleted",
       "restore-version-conflict": "This version can't be restored because of a conflict with the document's current state. Reload the page and try again.",
@@ -1595,7 +1676,6 @@
       "similar-doc-search-failed": "Similar doc search failed",
       "summary-generation-failed": "Summary generation failed",
       "tag-suggestion-failed": "Tag suggestion failed",
-      "undo": "Undo",
       "uploaded-image-has-no-display-url-yet": "Uploaded image has no display URL yet",
       "workflow-abandoned": "Workflow abandoned.",
       "workflow-started-successfully": "Workflow started successfully"
@@ -2081,7 +2161,10 @@
       "cancel": "Cancel",
       "clear": "Clear",
       "comment-actions": "Actions for the comment by {{author}}",
-      "comment-label": "Comment",
+      "comment-label": "Add a comment",
+      "post": "Post",
+      "post-reply": "Post reply",
+      "count": "{{ count }} / {{ max }}",
       "delete": "Delete",
       "delete-comment-message": "Are you sure you want to delete this comment?",
       "delete-comment-title": "Delete comment",
@@ -2092,7 +2175,7 @@
       "edit-comment": "Edit comment",
       "edit-reply": "Edit reply",
       "edited": "{{time}} (edited)",
-      "empty": "No comments yet",
+      "empty": "There are no comments yet",
       "error": {
         "add-comment": "The comment could not be added.",
         "add-reply": "The reply could not be added.",
@@ -2495,6 +2578,21 @@
       },
       "unverified": {
         "heading": "The changes were sent, but reading the permissions back failed, so the panel cannot confirm them. Reload to see what the server holds."
+      }
+    },
+    "attachment-list": {
+      "download": "Download {{ name }}",
+      "drop-hint": "or drop files here",
+      "empty": "There are no attachments",
+      "remove": "Remove {{ name }}",
+      "upload": "Upload attachment"
+    },
+    "process-list": {
+      "empty": "No processes are linked to this file",
+      "status": {
+        "canceled": "Canceled",
+        "done": "Completed",
+        "running": "In progress"
       }
     },
     "properties-panel": {

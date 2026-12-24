@@ -227,6 +227,16 @@ export class NxsViewerComponent {
   private readonly noteBox = viewChild.required<ElementRef<HTMLElement>>('note');
   private readonly propertiesPanel = viewChild<ElementRef<HTMLElement>>('propertiesPanel');
   private readonly pagesColumn = viewChild('pagesColumn', { read: ElementRef });
+  private readonly controlsBar = viewChild(NxsViewerControlsComponent, { read: ElementRef });
+  /**
+   * Whether the floating controls bar reaches across into the Properties panel, measured with what
+   * the panel hides. Only then does the panel keep room under the bar, so a field can't scroll or
+   * take focus underneath it. A fixed breakpoint guessed the bar's width and the panel's, and
+   * guessed wrong: the paged bar is wider than the UX guide's 240px, and a deployment can set
+   * `--nxs-properties-panel-width`.
+   */
+  private readonly controlsReach = signal(false);
+  protected readonly controlsReachPanel = computed(() => this.controlsReach());
 
   /**
    * The file on screen: a new session is a new file, and so is a new `fileKey` when the host gives
@@ -613,6 +623,11 @@ export class NxsViewerComponent {
         edges.bottom > box.top;
       return overlaps ? box : null;
     };
+    const bar: HTMLElement | undefined = this.controlsBar()?.nativeElement;
+    const barBox = edges && bar ? bar.getBoundingClientRect() : null;
+    this.controlsReach.set(
+      !!edges && !!barBox && barBox.right > edges.left && barBox.left < edges.right,
+    );
     const canvasBox = reached(canvas);
     const pagesBox = reached(pages);
     // Hidden when the panel covers all of it, or every control in it: at 375px a 7px strip of the

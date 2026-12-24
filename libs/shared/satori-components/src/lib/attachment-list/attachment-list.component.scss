@@ -1,0 +1,153 @@
+// The prototype's Attachments section: keyline-separated rows, then a dashed zone that also takes drops.
+:host {
+  display: block;
+  color: var(--mat-sys-on-surface);
+}
+
+.nxs-attachment-list__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nxs-attachment-list__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 56px;
+  padding-block: 4px;
+
+  & + & {
+    box-shadow: inset 0 1px 0 var(--mat-sys-outline-variant);
+  }
+}
+
+// A file just attached tints for a moment, so the confirmation is in the list itself.
+.nxs-attachment-list__row--fresh {
+  // Rounded only while tinted: on every row it bent the divider between rows.
+  border-radius: 8px;
+  animation: nxs-attachment-list-fresh 2.5s ease-out;
+}
+
+@keyframes nxs-attachment-list-fresh {
+  0%,
+  60% {
+    background: color-mix(in srgb, var(--mat-sys-primary) 12%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nxs-attachment-list__row--fresh {
+    animation: none;
+    background: color-mix(in srgb, var(--mat-sys-primary) 12%, transparent);
+  }
+}
+
+// A file's kind is drawn in the primary colour, as in the document list (prototype `.row-icon`).
+.nxs-attachment-list__icon {
+  flex: none;
+  color: var(--mat-sys-primary);
+}
+
+.nxs-attachment-list__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.nxs-attachment-list__name {
+  overflow: hidden;
+  font: var(--mat-sys-body-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nxs-attachment-list__size {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.nxs-attachment-list__download,
+.nxs-attachment-list__remove {
+  flex: none;
+}
+
+// `:host` so it outranks the app's `html[data-app-theme] .mat-typography p` margin, as in comments.
+:host .nxs-attachment-list__empty {
+  margin: 12px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.nxs-attachment-list__zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  inline-size: 100%;
+  margin-block-start: 12px;
+  padding: 16px;
+  border: 1px dashed var(--mat-sys-outline);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+// IBM Equal Access `style_focus_visible` reads `:focus` only, so the ring is a standalone `:focus` rule.
+.nxs-attachment-list__zone:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.nxs-attachment-list__zone--over {
+  border-color: var(--mat-sys-primary);
+  background: color-mix(in srgb, var(--mat-sys-primary) 12%, transparent);
+}
+
+.nxs-attachment-list__zone--error {
+  border-color: var(--mat-sys-error);
+  color: var(--mat-sys-error);
+}
+
+.nxs-attachment-list__zone-icon {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.nxs-attachment-list__hint {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+// `:host` so it outranks the app's `html[data-app-theme] .mat-typography p` margin, as in comments.
+:host .nxs-attachment-list__error {
+  margin: 4px 0 0;
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-small);
+
+  // Kept in the accessibility tree while empty, so text put into it is announced; it only takes no room.
+  &:empty {
+    margin: 0;
+  }
+}
+
+.nxs-attachment-list__input {
+  display: none;
+}

@@ -1,9 +1,25 @@
+// stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
 :host {
   --nxs-details-panel-surface: var(--mat-sys-surface);
   --nxs-details-panel-text: var(--mat-sys-on-surface);
   --nxs-details-panel-divider: var(--mat-sys-outline-variant);
   --nxs-details-panel-muted: var(--mat-sys-on-surface-variant);
   --nxs-details-panel-accent: var(--mat-sys-primary);
+  --nxs-details-panel-title-size: 14px;
+  --nxs-details-panel-title-line-height: 20px;
+  --nxs-details-panel-title-weight: 600;
+  --nxs-details-panel-title-wrap: nowrap;
+  // The UX guide sets body text at 14/20 and captions at 12/16; Satori's theme loosens them to 22
+  // and 18. Inside the panel the guide's leading holds, so every row, chip and empty state lines up
+  // with the prototype's 4px grid. Only the line height changes: size, weight and family are read
+  // from the theme's own tokens, so a theme that changes them still does inside the panel. A component
+  // a customer puts in a panel slot inherits this leading too.
+  --mat-sys-body-medium: var(--mat-sys-body-medium-weight) var(--mat-sys-body-medium-size) / 1.25rem
+    var(--mat-sys-body-medium-font);
+  --mat-sys-body-medium-line-height: 1.25rem;
+  --mat-sys-body-small: var(--mat-sys-body-small-weight) var(--mat-sys-body-small-size) / 1rem
+    var(--mat-sys-body-small-font);
+  --mat-sys-body-small-line-height: 1rem;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -11,26 +27,64 @@
   background: var(--nxs-details-panel-surface);
 }
 
-// The title leads and the close button trails, so the wider inset belongs at the inline start:
-// physical values put the 8px against the title and the 16px against the button once mirrored.
+// The UX guide's Properties panel head (prototype `.props-head`): 12px above, 8px below, 24px before
+// the icon and 12px after the close button, which carries its own 8px of touch target. Without a
+// close button the end inset is 24px, as on the preview screen. No keyline: the tab row's border
+// is the only line under the head.
 .nxs-details-panel__header {
   display: flex;
   align-items: center;
-  padding: 12px 0;
-  padding-inline: 16px 8px;
-  border-bottom: 1px solid var(--nxs-details-panel-divider);
+  gap: 12px;
+  padding-block: 12px 8px;
+  padding-inline: 24px 12px;
   flex-shrink: 0;
+}
+
+.nxs-details-panel__header--no-close {
+  padding-inline-end: 24px;
+}
+
+// The file icon is drawn in the primary colour (prototype `.props-file-icon`).
+.nxs-details-panel__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--nxs-details-panel-accent);
+
+  &:empty {
+    display: none;
+  }
 }
 
 .nxs-details-panel__title {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--nxs-details-panel-title-size);
+  line-height: var(--nxs-details-panel-title-line-height);
+  font-weight: var(--nxs-details-panel-title-weight);
   color: var(--nxs-details-panel-text);
   overflow: hidden;
+  overflow-wrap: anywhere;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: var(--nxs-details-panel-title-wrap);
+}
+
+// The UX guide's icon button colour (components.md, Icon button).
+.nxs-details-panel__close {
+  flex-shrink: 0;
+  color: var(--sat-sys-on-neutral-container, var(--mat-sys-on-surface-variant));
+}
+
+.nxs-details-panel__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  flex-shrink: 0;
+
+  &:empty {
+    display: none;
+  }
 }
 
 // IBM Equal Access `style_focus_visible` reads `:focus` only, so each ring is a standalone `:focus`
@@ -40,50 +94,77 @@
   outline-offset: -2px;
 }
 
+// Tabs as the UX guide draws them (prototype `.props-tabs`, `.props-tab`): a 41px row inset 16px with a
+// 1px keyline, two equal 40px tabs with 14px/500 labels, a hover wash, and a 2px indicator under the
+// active label that stops 8px short of each end.
 .nxs-details-panel__tabs {
   display: flex;
+  padding-inline: 16px;
   border-bottom: 1px solid var(--nxs-details-panel-divider);
   flex-shrink: 0;
 }
 
 .nxs-details-panel__tab {
   flex: 1;
-  padding: 10px 16px;
+  block-size: 40px;
+  padding-block: 0;
+  padding-inline: 12px;
   border: none;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
+  letter-spacing: normal;
   color: var(--nxs-details-panel-muted);
   cursor: pointer;
   text-align: center;
   position: relative;
 
-  &:hover {
-    color: var(--nxs-details-panel-text);
+  &:hover:not(:disabled) {
+    background: color-mix(
+      in srgb,
+      var(--nxs-details-panel-text) calc(var(--nxs-state-hover-opacity) * 100%),
+      transparent
+    );
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: var(--nxs-state-disabled-opacity);
   }
 
   &--active {
     color: var(--nxs-details-panel-accent);
 
-    // The active tab's underline spans the whole tab, so this was already direction-neutral as
-    // `left: 0; right: 0`. `inset-inline` says that in one declaration instead of relying on the
-    // reader to notice the pair, which is what lets `checkSatoriStylesheetsAreLogical` be an
-    // absolute rule rather than one with a symmetry heuristic in it.
     &::after {
       content: '';
       position: absolute;
       bottom: 0;
-      inset-inline: 0;
+      inset-inline: 8px;
       height: 2px;
+      border-radius: 2px 2px 0 0;
       background: var(--nxs-details-panel-accent);
     }
   }
 }
 
+// The ring stays in the muted colour (NXENG-776/792), not the guide's primary: those tickets set it.
 .nxs-details-panel__tab:focus {
   outline: 2px solid var(--nxs-details-panel-muted);
   outline-offset: -2px;
+}
+
+// Once the body has scrolled, the pinned block's last row (the action row, or the tabs when there is
+// none) casts the prototype's soft shadow over it (`.is-scrolled > .props-sticky`), so content
+// sliding under Edit reads as passing beneath it. Raised so the body, later in the page, does not
+// paint over the shadow.
+:host(.nxs-details-panel--scrolled) .nxs-details-panel__actions,
+:host(.nxs-details-panel--scrolled)
+  .nxs-details-panel__tabs:has(+ .nxs-details-panel__actions:empty) {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 6px 6px -4px color-mix(in srgb, var(--mat-sys-shadow) 14%, transparent);
 }
 
 .nxs-details-panel__body {
@@ -91,6 +172,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 16px;
+  padding-block-start: var(--nxs-details-panel-body-padding-top, 16px);
 }
 
 .nxs-details-panel__body:focus {

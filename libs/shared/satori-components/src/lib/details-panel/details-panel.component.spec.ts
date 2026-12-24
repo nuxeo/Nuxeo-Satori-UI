@@ -4,6 +4,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { ScrollDispatcher } from '@angular/cdk/scrolling';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { NxsDetailsPanelComponent, type NxsDetailsPanelTab } from './details-panel.component';
@@ -24,9 +25,17 @@ const TABS: readonly NxsDetailsPanelTab[] = [
       [label]="label()"
       [tabs]="tabs()"
       [closeLabel]="closeLabel()"
+      [closable]="closable()"
+      [tabsDisabled]="tabsDisabled()"
       [(selected)]="selected"
       (closed)="closes = closes + 1"
     >
+      @if (withSlots()) {
+        <span nxsDetailsPanelIcon class="icon">icon</span>
+      }
+      @if (withSlots()) {
+        <button nxsDetailsPanelActions class="edit" type="button">Edit</button>
+      }
       <p class="body">{{ selected() }} body</p>
     </nxs-details-panel>
   `,
@@ -37,6 +46,9 @@ class HostComponent {
   readonly tabs = signal<readonly NxsDetailsPanelTab[]>(TABS);
   readonly closeLabel = signal('');
   readonly selected = signal('properties');
+  readonly closable = signal(true);
+  readonly tabsDisabled = signal(false);
+  readonly withSlots = signal(false);
   closes = 0;
 }
 
@@ -81,6 +93,14 @@ describe('NxsDetailsPanelComponent', () => {
     host.label.set('Document properties');
     await render();
     expect(panel().getAttribute('aria-label')).toBe('Document properties');
+  });
+
+  it('registers its scrolling body with the CDK, so an overlay opened inside follows its scroll', () => {
+    // A suggestion list or menu opened in a section repositions only on scrolls the CDK hears.
+    const containers = [...TestBed.inject(ScrollDispatcher).scrollContainers.keys()].map(
+      (scrollable) => scrollable.getElementRef().nativeElement,
+    );
+    expect(containers).toContain(tabpanel());
   });
 
   it('shows the heading and projects the body into the tab panel', () => {
@@ -154,5 +174,60 @@ describe('NxsDetailsPanelComponent', () => {
     host.closeLabel.set('Close panel');
     await render();
     expect(close().getAttribute('aria-label')).toBe('Close panel');
+  });
+
+  it('has no close button when the host has its own toggle', async () => {
+    host.closable.set(false);
+    await render();
+    expect(close()).toBeNull();
+  });
+
+  it('pins the icon before the heading and the actions above the tab panel', async () => {
+    const icon = (): HTMLElement => el().querySelector('.nxs-details-panel__icon') as HTMLElement;
+    const actions = (): HTMLElement =>
+      el().querySelector('.nxs-details-panel__actions') as HTMLElement;
+    expect(icon().children.length).toBe(0);
+    expect(actions().children.length).toBe(0);
+    host.withSlots.set(true);
+    await render();
+    expect(icon().querySelector('.icon')).not.toBeNull();
+    expect(actions().querySelector('.edit')).not.toBeNull();
+    expect(tabpanel().querySelector('.edit')).toBeNull();
+    expect(
+      icon().compareDocumentPosition(el().querySelector('.nxs-details-panel__title') as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('disables every tab, keeping the selection, and ignores clicks and keys meanwhile', async () => {
+    host.tabsDisabled.set(true);
+    await render();
+    expect(tabs().every((tab) => tab.disabled)).toBe(true);
+    tabs()[1].click();
+    press(tabs()[0], 'ArrowRight');
+    await render();
+    expect(host.selected()).toBe('properties');
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    host.tabsDisabled.set(false);
+    await render();
+    tabs()[1].click();
+    await render();
+    expect(host.selected()).toBe('comments');
+  });
+
+  it('marks itself scrolled while the body is scrolled, and reads it again on a view change', async () => {
+    expect(panel().classList).not.toContain('nxs-details-panel--scrolled');
+    tabpanel().scrollTop = 40;
+    // jsdom has no layout, so the scroll position is set by hand and stays set.
+    Object.defineProperty(tabpanel(), 'scrollTop', { configurable: true, get: () => 40 });
+    tabpanel().dispatchEvent(new Event('scroll'));
+    await render();
+    expect(panel().classList).toContain('nxs-details-panel--scrolled');
+    Object.defineProperty(tabpanel(), 'scrollTop', { configurable: true, get: () => 0 });
+    tabs()[1].click();
+    await render();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await render();
+    expect(panel().classList).not.toContain('nxs-details-panel--scrolled');
   });
 });

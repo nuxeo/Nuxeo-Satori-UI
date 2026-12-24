@@ -1,0 +1,30 @@
+{
+  "name": "details-panel",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/details-panel/src",
+  "prefix": "lib",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:ui"],
+  "targets": {
+    "test": {
+      "executor": "@nx/vitest:test",
+      "outputs": ["{options.reportsDirectory}"],
+      "options": {
+        "reportsDirectory": "coverage/libs/shared/details-panel"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "outputs": ["{workspaceRoot}/dist/out-tsc/libs/shared/details-panel"],
+      "options": {
+        "command": "ngc -p libs/shared/details-panel/tsconfig.lib.json --outDir dist/out-tsc/libs/shared/details-panel"
+      },
+      "$comment": "Nothing in the app imports this library until NXSAT-912 ST7, so no build compiles it; without this target the gate's typecheck skipped it, and a type error from ST3 sat unseen until a hand-run tsc found it."
+    }
+  }
+}

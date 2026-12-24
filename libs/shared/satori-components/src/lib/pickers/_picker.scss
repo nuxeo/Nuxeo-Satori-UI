@@ -6,6 +6,124 @@
   .nxs-picker__field {
     inline-size: 100%;
   }
+
+  // A chip no wider than the field. Material caps the chip at 100%, but its label cells keep their
+  // min-content width, so one long unbreakable value (an AI tag such as
+  // `whatthesiegeofgondorteachesusaboutawssqs`) pushed the remove button out of the details panel
+  // and scrolled it sideways (NXSAT-912 ST7). The cells may now shrink, and the text truncates in
+  // our own span: the cells keep the `overflow: visible` Material gives them so the strong focus
+  // indicator is not clipped. The full value stays in the DOM, in the remove button's accessible
+  // name and in the chip's title.
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  ::ng-deep .mat-mdc-chip-row .mdc-evolution-chip__cell--primary,
+  ::ng-deep .mat-mdc-chip-row .mdc-evolution-chip__action--primary,
+  ::ng-deep .mat-mdc-chip-row .mdc-evolution-chip__text-label {
+    min-inline-size: 0;
+  }
+
+  .nxs-picker__chip-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// The "chips above" layout (`chipsAbove`), as the UX prototype's properties panel draws its Tags and
+// Categories editors: what is chosen sits above the field as outlined chips (or, for `rows`, as a
+// list), each with its own remove button, and the field below is a plain 56px input with a hint
+// inside. 20px between the list and the field leaves room for the field's label on its border.
+@mixin above {
+  .nxs-picker__above {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nxs-picker__above + .nxs-picker__field {
+    margin-block-start: 20px;
+  }
+
+  .nxs-picker__above-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    box-sizing: border-box;
+    padding-block: 4px;
+    padding-inline: 12px;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: 16px;
+    background: var(--mat-sys-surface-container-lowest);
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-body-medium);
+    line-height: 20px;
+    letter-spacing: normal;
+  }
+
+  .nxs-picker__above--rows {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin-block-start: 4px;
+  }
+
+  .nxs-picker__above-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block: 12px;
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-body-medium);
+    line-height: 20px;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .nxs-picker__above-remove {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 24px;
+    margin-inline-end: -6px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--mat-sys-on-surface-variant);
+    cursor: pointer;
+
+    mat-icon {
+      inline-size: 20px;
+      block-size: 20px;
+      font-size: 20px;
+    }
+
+    &:hover {
+      background: color-mix(
+        in srgb,
+        var(--mat-sys-on-surface) calc(var(--nxs-state-hover-opacity) * 100%),
+        transparent
+      );
+    }
+  }
+
+  .nxs-picker__above-row .nxs-picker__above-remove {
+    margin-inline-end: 0;
+  }
+
+  // IBM Equal Access `style_focus_visible` reads `:focus` only, so the ring is a standalone `:focus` rule.
+  .nxs-picker__above-remove:focus {
+    outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+    outline-offset: 0;
+  }
 }
 
 // The options render in the overlay, outside the host, but are declared in the picker's template,
@@ -25,5 +143,52 @@
     font: var(--mat-sys-body-small);
     color: var(--mat-sys-on-surface-variant);
     overflow-wrap: anywhere;
+  }
+}
+
+// The suggestion list under a picker's field is drawn as the prototype's field suggestions
+// (`.fp-suggest`, styles.css:8860) and the UX guide's Menu are: white (`surface-container-lowest`),
+// not Material's grey `surface-container`, which read as a second panel over the Properties panel's
+// grey sections; 2px below the field; 8px corners all round, where Material squares the top two; a
+// soft 16px shadow; 4px padding; 40px rows of 14px text, a hovered or highlighted row at 8% on-surface
+// and the highlighted one outlined in primary. It is drawn in the overlay, so the rule is global,
+// scoped by the panel class the picker sets; `.cdk-overlay-pane div` outranks Material's corner rule.
+@mixin suggestions-panel {
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  ::ng-deep .cdk-overlay-pane div.mat-mdc-autocomplete-panel.nxs-picker__panel {
+    --mat-autocomplete-background-color: var(--mat-sys-surface-container-lowest);
+    --mat-autocomplete-container-elevation-shadow: 0 4px 16px
+      color-mix(in srgb, var(--mat-sys-shadow) 24%, transparent);
+    --mat-option-label-text-size: var(--mat-sys-body-medium-size);
+    --mat-option-focus-state-layer-color: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) 8%,
+      transparent
+    );
+    --mat-option-hover-state-layer-color: color-mix(
+      in srgb,
+      var(--mat-sys-on-surface) 8%,
+      transparent
+    );
+
+    max-height: 240px;
+    margin-block-start: 2px;
+    padding-block: 4px;
+    border-radius: 8px;
+
+    .mat-mdc-option {
+      min-height: 40px;
+    }
+
+    .mat-mdc-option.mat-mdc-option-active {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: -2px;
+    }
+  }
+
+  // Opened above the field (no room below), the 2px goes between the list and the field's top.
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  ::ng-deep .mat-mdc-autocomplete-panel-above div.mat-mdc-autocomplete-panel.nxs-picker__panel {
+    margin-block: 0 2px;
   }
 }

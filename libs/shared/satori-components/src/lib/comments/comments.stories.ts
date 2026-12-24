@@ -12,6 +12,7 @@ import {
   type NuxeoComment,
   type NuxeoDocument,
   type NuxeoDocumentList,
+  UserService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { NxsCommentsComponent } from './comments.component';
@@ -167,12 +168,27 @@ function logged<A extends unknown[], R>(
   };
 }
 
+/** The people in these threads. `mlopez` has no name on file, so the username shows. */
+const NAMES: Readonly<Record<string, readonly [string, string]>> = {
+  jdoe: ['Jane', 'Doe'],
+  asmith: ['Alex', 'Smith'],
+  Administrator: ['', ''],
+};
+
+const storyUser = (id: string) =>
+  of({
+    'entity-type': 'user',
+    id,
+    properties: { firstName: NAMES[id]?.[0] ?? '', lastName: NAMES[id]?.[1] ?? '' },
+  });
+
 /** A factory, so each render starts from the declared thread rather than the last render's edits. */
 const withThread = (fixture: Fixture) =>
   applicationConfig({
     providers: [
       { provide: DocumentDetailService, useFactory: () => inMemoryComments(fixture) },
       { provide: CURRENT_USERNAME, useValue: () => fixture.username },
+      { provide: UserService, useValue: { getUser: storyUser } },
       {
         provide: ADMIN_ACCESS_CHECKS,
         useValue: {
@@ -204,6 +220,7 @@ const meta: Meta<NxsCommentsComponent> = {
           [readOnly]="readOnly"
           [pageSize]="pageSize"
           [maxChars]="maxChars"
+          [inputMaxLength]="inputMaxLength"
           (threadChange)="threadChange($event)"
         />
       </div>
@@ -214,6 +231,7 @@ const meta: Meta<NxsCommentsComponent> = {
     readOnly: false,
     pageSize: 10,
     maxChars: 256,
+    inputMaxLength: null,
   },
   argTypes: {
     documentUid: { control: 'text', description: 'The commented document. Required.' },
@@ -228,6 +246,11 @@ const meta: Meta<NxsCommentsComponent> = {
     maxChars: {
       control: { type: 'number', min: 10 },
       description: 'Longer comments are cut short behind "Show all".',
+    },
+    inputMaxLength: {
+      control: { type: 'number', min: 1 },
+      description:
+        'The most characters a comment, reply or edit may hold, counted under the box. None by default.',
     },
     threadChange: {
       action: 'threadChange',
@@ -252,6 +275,9 @@ export const Thread: Story = {
     await expect(
       await canvas.findAllByRole('button', { name: /^Actions for the comment by/ }),
     ).toHaveLength(1);
+    // Authors by name, with their initials (C1); one without a name keeps the username.
+    await expect(await canvas.findAllByText('Jane Doe')).not.toHaveLength(0);
+    await expect(await canvas.findAllByText('mlopez')).not.toHaveLength(0);
     const replies = await canvas.findByRole('button', { name: /2 replies/ });
     await expect(replies).toHaveAttribute('aria-expanded', 'false');
     replies.focus();
@@ -296,4 +322,26 @@ export const WritesRefused: Story = {
 /** The thread is still loading. */
 export const Loading: Story = {
   decorators: [withThread({ ...AS_JDOE, readsHang: true })],
+};
+
+/**
+ * The Properties panel's box: at most 250 characters, counted under it. Post stays disabled
+ * until the box holds text, and past the limit.
+ */
+export const WithLimit: Story = {
+  decorators: [withThread(AS_JDOE)],
+  args: { inputMaxLength: 250 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = await canvas.findByLabelText('Add a comment');
+    const post = await canvas.findByRole('button', { name: 'Post' });
+    await expect(post).toBeDisabled();
+    await expect(box).toHaveAttribute('maxlength', '250');
+    await expect(await canvas.findByText('0 / 250')).toBeVisible();
+    await userEvent.type(box, '   ');
+    await expect(post).toBeDisabled();
+    await userEvent.type(box, 'Looks right.');
+    await expect(post).toBeEnabled();
+    await expect(await canvas.findByText('15 / 250')).toBeVisible();
+  },
 };

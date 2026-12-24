@@ -865,161 +865,28 @@
       </div>
     </div>
 
-    <!-- Right: Details Side Panel -->
-    @if (panelOpen() && detailsDoc(); as doc) {
+    <!--
+      Right: the details panel, by registered ID so a customer library can replace it (NXSAT-912).
+      The packaged panel is the fallback for a host that registers nothing under the ID.
+    -->
+    @if (panelOpen() && detailsDoc()) {
+      @let details = detailsInputs();
       <aside class="details-panel">
-        <div class="panel-header">
-          <span class="panel-title">{{ doc.title }}</span>
-          <button
-            mat-icon-button
-            (click)="closePanel()"
-            [attr.aria-label]="'browse.browse.close-panel' | translate"
-          >
-            <mat-icon svgIcon="x_large" />
-          </button>
-        </div>
-
-        <div class="panel-sub-tabs">
-          <button
-            class="sub-tab"
-            [class.sub-tab--active]="panelSubTab() === 'info'"
-            (click)="switchPanelSubTab('info')"
-          >
-            {{ 'browse.browse.info' | translate }}
-          </button>
-          <button
-            class="sub-tab"
-            [class.sub-tab--active]="panelSubTab() === 'tags'"
-            (click)="switchPanelSubTab('tags')"
-          >
-            {{ 'browse.browse.tags' | translate }}
-          </button>
-          <button
-            class="sub-tab"
-            [class.sub-tab--active]="panelSubTab() === 'activity'"
-            (click)="switchPanelSubTab('activity')"
-          >
-            {{ 'browse.browse.activity' | translate }}
-          </button>
-        </div>
-
-        <!-- Info sub-tab -->
-        @if (panelSubTab() === 'info') {
-          <div class="panel-body">
-            <div class="panel-info-section">
-              <div class="panel-section-title" role="heading" aria-level="4">
-                {{ 'browse.browse.info' | translate }}
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.state' | translate }}</span>
-                <span class="info-value">
-                  <lib-extension-outlet
-                    #docStateOutlet
-                    [componentId]="statusTagId"
-                    [componentInputs]="{ label: docState(), status: 'info', hideIcon: true }"
-                  />
-                  @if (docStateOutlet.unresolved()) {
-                    {{ docState() }}
-                  }
-                </span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.last-modified' | translate }}</span>
-                <span class="info-value">{{ doc.lastModified | date: 'mediumDate' }}</span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.created' | translate }}</span>
-                <span class="info-value">{{
-                  $any(doc.properties['dc:created']) | date: 'mediumDate'
-                }}</span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.by' | translate }}</span>
-                <span class="info-value avatar-value">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      primitiveAvatar;
-                      context: { $implicit: docCreator(doc), size: '24' }
-                    "
-                  />
-                  {{ docCreator(doc) }}
-                </span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.contributors' | translate }}</span>
-                <span class="info-value avatar-value">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      primitiveAvatar;
-                      context: { $implicit: lastContributor(doc), size: '24' }
-                    "
-                  />
-                  {{ lastContributor(doc) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="panel-info-section">
-              <div class="panel-section-title" role="heading" aria-level="4">
-                {{ 'browse.browse.properties' | translate }}
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.title' | translate }}</span>
-                <span class="info-value">{{ doc.title }}</span>
-              </div>
-              <div class="panel-info-row">
-                <span class="info-label">{{ 'browse.browse.type' | translate }}</span>
-                <span class="info-value">{{ doc.type | docTypeLabel }}</span>
-              </div>
-            </div>
-          </div>
-        }
-
-        <!-- Tags sub-tab -->
-        @if (panelSubTab() === 'tags') {
-          <div class="panel-body">
-            <div class="panel-section-title" role="heading" aria-level="4">
-              {{ 'browse.browse.tags' | translate }}
-            </div>
-            @if (detailsDoc(); as doc) {
-              <nxs-tag-editor
-                [documentUid]="doc.uid"
-                [tags]="tags()"
-                [readOnly]="!canTag()"
-                (tagsChange)="onTagsChange(doc.uid, $event)"
-              />
-            }
-          </div>
-        }
-
-        <!-- Activity sub-tab -->
-        @if (panelSubTab() === 'activity') {
-          <div class="panel-body">
-            @if (activityLoading()) {
-              <div class="panel-loading">
-                <nxs-spinner diameter="20" [label]="'browse.browse.loading' | translate" />
-              </div>
-            } @else {
-              @for (entry of activityEntries(); track entry.id) {
-                <div class="activity-item">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      primitiveAvatar;
-                      context: { $implicit: entry.principalName, size: '28' }
-                    "
-                  />
-                  <div class="activity-text">
-                    <span class="activity-user">{{ entry.principalName }}</span>
-                    <span class="activity-action">{{ activityLabel(entry) }}</span>
-                    <span class="activity-time">{{ relativeTime(entry.eventDate) }}</span>
-                  </div>
-                </div>
-              }
-              @if (activityEntries().length === 0) {
-                <span class="no-data">{{ 'browse.browse.no-recent-activity' | translate }}</span>
-              }
-            }
-          </div>
+        <lib-extension-outlet
+          #detailsPanelOutlet
+          [componentId]="detailsPanelId"
+          [componentInputs]="details"
+        />
+        @if (detailsPanelOutlet.unresolved()) {
+          <lib-details-panel
+            [document]="details.document"
+            [headingLevel]="details.headingLevel"
+            [onClose]="details.onClose"
+            [onEditingChange]="details.onEditingChange"
+            [onCollectionOpen]="details.onCollectionOpen"
+            [onAddToCollection]="details.onAddToCollection"
+            [onSaved]="details.onSaved"
+          />
         }
       </aside>
     }

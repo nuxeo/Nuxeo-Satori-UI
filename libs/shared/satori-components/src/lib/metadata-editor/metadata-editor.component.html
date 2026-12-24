@@ -214,16 +214,17 @@
               </button>
             </mat-chip-row>
           }
-          <input
-            [id]="id + '-' + path + '-input'"
-            [type]="inputType(definition)"
-            [matChipInputFor]="grid"
-            [matChipInputAddOnBlur]="true"
-            (matChipInputTokenEnd)="addItem(control, definition, $event)"
-            [attr.data-xpath]="path"
-            [attr.data-nxs-invalid]="showError(control) ? 'true' : null"
-          />
         </mat-chip-grid>
+        <!-- A sibling of the grid, not inside it: a grid may hold only rows (axe aria-required-children). -->
+        <input
+          [id]="id + '-' + path + '-input'"
+          [type]="inputType(definition)"
+          [matChipInputFor]="grid"
+          [matChipInputAddOnBlur]="true"
+          (matChipInputTokenEnd)="addItem(control, definition, $event)"
+          [attr.data-xpath]="path"
+          [attr.data-nxs-invalid]="showError(control) ? 'true' : null"
+        />
         @if (error) {
           <mat-error>{{ errorText(error, label) }}</mat-error>
         }

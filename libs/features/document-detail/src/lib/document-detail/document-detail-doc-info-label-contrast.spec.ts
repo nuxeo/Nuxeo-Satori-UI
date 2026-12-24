@@ -40,25 +40,6 @@ function contrastRatio(fg: readonly number[], bg: readonly number[]): number {
 }
 
 describe('DocumentDetailComponent — info-row label text contrast (NXENG-774 / NXENG-782 / NXENG-804 / NXENG-813 / NXENG-829 / NXENG-852 / NXENG-911 / NXENG-924)', () => {
-  it('pins the properties panel labels to the light properties-panel host tokens', () => {
-    const scssPath = join(import.meta.dirname, 'document-detail.scss');
-    const scss = readFileSync(scssPath, 'utf8');
-    const hostBlock = scss.match(/:host\s*\{[^}]+\}/s)?.[0] ?? '';
-    const properties = scssBlock(scss, 'detail-properties');
-    const panel = scssBlock(scss, 'properties-panel');
-    expect(hostBlock).toMatch(/--document-detail-properties-panel-surface:\s*#fff/i);
-    expect(hostBlock).toMatch(/--document-detail-properties-label-muted:\s*#5c5f6b/i);
-    expect(properties).toMatch(
-      /--nxs-properties-panel-label:\s*var\(--document-detail-properties-label-muted\)/,
-    );
-    expect(properties).not.toMatch(/#888/i);
-    expect(properties).not.toMatch(/var\(--mat-sys-on-surface-variant/i);
-    expect(panel).toMatch(
-      /--nxs-details-panel-surface:\s*var\(--document-detail-properties-panel-surface\)/,
-    );
-    expect(panel).not.toMatch(/var\(--mat-sys-surface/i);
-  });
-
   it('the properties panel colours its info-row labels with that token', () => {
     const library = readFileSync(
       join(

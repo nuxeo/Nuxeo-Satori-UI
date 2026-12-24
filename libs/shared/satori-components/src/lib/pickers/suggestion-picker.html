@@ -12,9 +12,10 @@
         <mat-chip-row
           [attr.data-principal]="pickerKind === 'principal' ? item.key : null"
           [attr.data-document]="pickerKind === 'document' ? item.key : null"
+          [attr.title]="item.label"
           (removed)="remove(item.value)"
         >
-          {{ item.label }}
+          <span class="nxs-picker__chip-text">{{ item.label }}</span>
           <button
             matChipRemove
             type="button"

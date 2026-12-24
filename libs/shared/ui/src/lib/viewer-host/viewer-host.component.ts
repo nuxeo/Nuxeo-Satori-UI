@@ -17,6 +17,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   type Subscription,
   catchError,
+  firstValueFrom,
   filter,
   map,
   merge,
@@ -27,6 +28,8 @@ import {
 } from 'rxjs';
 
 import {
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
+  NXS_DETAILS_PANEL_ID,
   NxsPropertiesPanelComponent,
   NxsSpinnerComponent,
   NxsViewerComponent,
@@ -40,6 +43,8 @@ import {
   nxsHeaderActionPressed,
   nxsVersionLabel,
   provideNxsToast,
+  type NxsAddToCollectionDialogData,
+  type NxsDetailsPanelInputs,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
 } from '@nuxeo/satori-platform/components';
@@ -47,6 +52,8 @@ import {
   AppExtensionsService,
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
+  ExtensionComponentRegistry,
+  ExtensionOutletComponent,
   ExtensionRuleContextService,
   descriptorLabel,
   type ExtensionActionDescriptor,
@@ -271,7 +278,9 @@ function urlPath(url: string): string {
  * - **File**: `lib-viewer-file-stage`. Its `layoutChange` gives the viewer `paged` and `pageCount`
  *   and the Pages column its thumbnails, and marks a shown picture `zoomable`; all go back to a
  *   single unpaged page each time the file changes, so a page count never outlives its file.
- * - **Properties**: `nxs-properties-panel`.
+ * - **Properties**: the panel registered as `nxs.components.detailsPanel` (NXSAT-912), without a
+ *   close button and with grey sections; `nxs-properties-panel`, read-only, when nothing resolves
+ *   that ID. While it edits, Previous and Next are off, so the edit stays on its file.
  *
  * A document read without the stage's schemas (`file:content`, a picture's views, a video's
  * transcodings) is read again in full first, with a spinner meanwhile; an answer for a file
@@ -281,6 +290,7 @@ function urlPath(url: string): string {
   selector: 'lib-viewer-host',
   standalone: true,
   imports: [
+    ExtensionOutletComponent,
     NxsPropertiesPanelComponent,
     NxsSpinnerComponent,
     NxsViewerComponent,
@@ -319,6 +329,8 @@ export class ViewerHostComponent {
   private readonly changes = inject(DocumentChanges);
   private readonly printer = inject(ViewerPrint);
   private readonly documentActions = inject(ViewerDocumentActions);
+  private readonly components = inject(ExtensionComponentRegistry);
+  private readonly dialog = inject(MatDialog);
 
   /**
    * The uids on the clipboard, read again whenever it changes here (`clipboard-changed`: the
@@ -365,6 +377,64 @@ export class ViewerHostComponent {
     return true;
   });
 
+  /** The registered Properties panel's ID (NXSAT-912). */
+  protected readonly detailsPanelId = NXS_DETAILS_PANEL_ID;
+  /**
+   * The registered panel is editing: Previous and Next are off meanwhile, and stepping by key too,
+   * so the edit stays on the file it was started on. Back to `false` for each session.
+   */
+  protected readonly editing = linkedSignal(() => {
+    this.session();
+    return false;
+  });
+  private readonly onDetailsEditingChange = (editing: boolean): void => this.editing.set(editing);
+  /**
+   * A save changed the file: said to the whole app, so the list the viewer was opened from (Search,
+   * a dashboard, a collection) shows the new title once the viewer closes. The viewer hears it too
+   * and reads the file again, so the title bar's name follows.
+   */
+  private readonly onDetailsSaved = (saved: NuxeoDocument): void => this.changes.updated(saved.uid);
+  /**
+   * Add to collection in the Properties panel, as the UX prototype's preview screen has it, for the
+   * file on screen: through whatever {@link NXS_ADD_TO_COLLECTION_DIALOG_ID} resolves to, since the
+   * app's dialog lives in a feature this library cannot import. Only for a file Nuxeo would accept
+   * (not trashed, no `NotCollectionMember` facet), and only while the ID is registered. The More
+   * menu still leaves Browse's header action out (NXSAT-872): that one adds the page's selection.
+   */
+  private readonly canAddToCollection = computed(() => {
+    const doc = this.current();
+    return (
+      !!doc &&
+      this.components.has(NXS_ADD_TO_COLLECTION_DIALOG_ID) &&
+      !doc.isTrashed &&
+      !(doc.facets ?? []).includes('NotCollectionMember')
+    );
+  });
+  private readonly onDetailsAddToCollection = async (doc: NuxeoDocument): Promise<boolean> => {
+    // The visit the press was made in: a uid alone matches again after closing and reopening the
+    // same file, or stepping away and back, while the picker's chunk loads.
+    const session = this.session()?.id;
+    const visit = this.fileVisits;
+    const component = await this.components.resolve(NXS_ADD_TO_COLLECTION_DIALOG_ID);
+    if (
+      !component ||
+      this.destroyRef.destroyed ||
+      this.session()?.id !== session ||
+      this.fileVisits !== visit ||
+      this.current()?.uid !== doc.uid
+    ) {
+      return false;
+    }
+    const ref = this.dialog.open<unknown, NxsAddToCollectionDialogData, boolean>(component, {
+      // The theme's dialog width (`--nxs-dialog-width`), as the document page's and Browse's.
+      width: 'var(--nxs-dialog-width, 480px)',
+      data: { documents: [{ id: doc.uid, title: doc.title }] },
+    });
+    // However it closes: the picker applies each tick at once, so Escape after a tick changed it too.
+    await firstValueFrom(ref.afterClosed());
+    return true;
+  };
+
   /** The file at `index`, as the page listed it. */
   protected readonly file = computed<NuxeoDocument | null>(
     () => this.files()[this.index()] ?? null,
@@ -373,6 +443,8 @@ export class ViewerHostComponent {
   private readonly shown = signal<ShownFile | null>(null);
   /** Bumped when an action changed the file on screen, so it is read again. */
   private readonly reread = signal(0);
+  /** Counts the files shown, so a step away and back is a new visit to the same file. */
+  private fileVisits = 0;
 
   /**
    * The document the stage and the Properties panel show: the listed file when it carries what the
@@ -396,6 +468,28 @@ export class ViewerHostComponent {
     if (!file) return null;
     return (shown && shown.file === file ? (shown.full ?? shown.doc) : null) ?? file;
   });
+
+  /**
+   * The registered panel's inputs. No close button: the viewer's own Properties toggle hides it.
+   * Edit and Save are primary, since the viewer has no primary action of its own (UX guide).
+   * Add to collection opens the registered dialog for the file on screen. A collection's name opens
+   * that collection, as in Browse: the navigation closes the viewer, as Manage Versions' does. The
+   * panel reads the full document itself from its `uid`.
+   */
+  protected readonly detailsInputs = computed<NxsDetailsPanelInputs>(() => ({
+    document: this.document() ? this.current() : null,
+    closable: false,
+    primaryActions: true,
+    headingLevel: 2,
+    onEditingChange: this.onDetailsEditingChange,
+    onAddToCollection: this.canAddToCollection() ? this.onDetailsAddToCollection : null,
+    onCollectionOpen: this.onDetailsCollectionOpen,
+    onSaved: this.onDetailsSaved,
+  }));
+
+  private readonly onDetailsCollectionOpen = (uid: string): void => {
+    void this.router.navigate(['/collections', uid]);
+  };
 
   /**
    * Whether the file on screen is being read in full: the first read, and a read again after an
@@ -689,6 +783,10 @@ export class ViewerHostComponent {
     toObservable(this.printKey)
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.cancelPrint());
+
+    toObservable(this.file)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.fileVisits++);
 
     this.changes.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
       if (change.kind === 'removed') this.drop(change.uid);

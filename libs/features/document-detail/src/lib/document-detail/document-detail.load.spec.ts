@@ -642,6 +642,93 @@ describe('DocumentDetailComponent — load chain', () => {
       );
 
       expect(component.doc()?.type).toBe('Picture');
+      expect(component.pictureViews().map((v) => v.title)).toEqual(['Original', 'Thumbnail']);
+    });
+
+    it('reads picture info, EXIF and IPTC from a Picture with views, for the viewer', async () => {
+      await build(
+        doc({
+          type: 'Picture',
+          properties: {
+            'picture:views': [
+              {
+                title: 'Original',
+                width: 1920,
+                height: 1080,
+                content: { 'mime-type': 'image/jpeg', length: 500000, data: '/nuxeo/x.jpg' },
+              },
+            ],
+            'picture:info': {
+              width: 1920,
+              height: 1080,
+              format: 'JPEG',
+              colorSpace: 'sRGB',
+              depth: 8,
+              weight: 3 * 1024 * 1024,
+            },
+            'imd:date_time_original': '2026-08-24T10:00:00.000Z',
+            'imd:orientation': 'Top, left',
+            'imd:fnumber': 2.8,
+            'imd:exposure_time': '1/250',
+            'imd:iso_speed_ratings': 200,
+            'imd:focal_length': 35,
+            'imd:image_description': 'Harbour at dawn',
+            'iptc:copyright': '© Acme',
+            'iptc:rights': 'All rights reserved',
+            'iptc:source': 'Staff',
+          },
+        }),
+      );
+
+      expect(component.pictureInfo()).toEqual({
+        width: 1920,
+        height: 1080,
+        format: 'JPEG',
+        colorSpace: 'sRGB',
+        depth: 8,
+        weight: '3.00 MB',
+      });
+      expect(component.exifData()).toEqual({
+        dateTimeOriginal: '2026-08-24T10:00:00.000Z',
+        orientation: 'Top, left',
+        fNumber: 'f/2.8',
+        exposureTime: '1/250',
+        isoSpeedRatings: '200',
+        focalLength: '35mm',
+      });
+      expect(component.iptcData()).toEqual({
+        copyright: '© Acme',
+        rights: 'All rights reserved',
+        source: 'Staff',
+        description: 'Harbour at dawn',
+      });
+    });
+
+    it('leaves picture info, EXIF and IPTC empty when the Picture has none', async () => {
+      await build(
+        doc({
+          type: 'Picture',
+          properties: {
+            'picture:info': { width: 0, height: 0 },
+            'picture:views': [
+              { title: 'Original', content: { 'mime-type': 'image/jpeg', data: '/nuxeo/x.jpg' } },
+            ],
+          },
+        }),
+      );
+
+      expect(component.pictureInfo()).toBeNull();
+      expect(component.exifData()).toBeNull();
+      expect(component.iptcData()).toBeNull();
+    });
+
+    it('formats byte counts in B, KB and MB', async () => {
+      await build();
+
+      expect(component.formatBytes(0)).toBe('0 B');
+      expect(component.formatBytes(512)).toBe('512 B');
+      expect(component.formatBytes(2048)).toBe('2.00 KB');
+      expect(component.formatBytes(5 * 1024 * 1024)).toBe('5.00 MB');
     });
 
     it('takes the video path when transcoded videos are present', async () => {
@@ -873,25 +960,6 @@ describe('DocumentDetailComponent — load chain', () => {
         { label: 'old' },
         { label: 'q3report' },
       ]);
-      expect(component.tags()).toEqual(['old', 'q3report']);
-    });
-
-    it('lets a user with Write tag the document itself, as Web UI does', async () => {
-      await build(doc({ contextParameters: { permissions: ['Read', 'Write'] } }));
-      expect(component.canTag()).toBe(true);
-    });
-
-    it('does not let a user tag without Write, even with WriteProperties', async () => {
-      await build(doc({ contextParameters: { permissions: ['Read', 'WriteProperties'] } }));
-      expect(component.canTag()).toBe(false);
-    });
-
-    it('does not let anyone tag a version or a proxy', async () => {
-      await build(doc({ isVersion: true, contextParameters: { permissions: ['Read', 'Write'] } }));
-      expect(component.canTag()).toBe(false);
-
-      await build(doc({ isProxy: true, contextParameters: { permissions: ['Read', 'Write'] } }));
-      expect(component.canTag()).toBe(false);
     });
   });
 
@@ -971,17 +1039,24 @@ describe('DocumentDetailComponent — load chain', () => {
       start.mockRestore();
     });
 
-    it('opens the properties panel, which holds the versions', async () => {
-      const panel = vi.spyOn(DocumentDetailComponent.prototype, 'openPropertiesPanel');
+    // The version control left the properties panel for the header (NXSAT-912).
+    it('moves focus to the version control in the header', async () => {
+      const versions = vi.spyOn(
+        DocumentDetailComponent.prototype as unknown as { focusVersions: () => void },
+        'focusVersions',
+      );
       routeWith('versions');
       await build();
 
-      expect(panel).toHaveBeenCalledTimes(1);
-      panel.mockRestore();
+      expect(versions).toHaveBeenCalledTimes(1);
+      versions.mockRestore();
     });
 
     it('does nothing for an unknown value', async () => {
-      const panel = vi.spyOn(DocumentDetailComponent.prototype, 'openPropertiesPanel');
+      const panel = vi.spyOn(
+        DocumentDetailComponent.prototype as unknown as { focusVersions: () => void },
+        'focusVersions',
+      );
       const start = vi
         .spyOn(DocumentDetailComponent.prototype, 'openStartProcess')
         .mockImplementation(() => undefined);

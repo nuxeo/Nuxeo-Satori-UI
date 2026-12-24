@@ -1,0 +1,40 @@
+<ng-template #button>
+  <button
+    type="button"
+    class="nxs-panel-section__button"
+    [id]="buttonId"
+    [attr.aria-expanded]="expanded()"
+    [attr.aria-controls]="bodyId"
+    (click)="toggle()"
+  >
+    <mat-icon class="nxs-panel-section__chevron" aria-hidden="true" svgIcon="chevron_down" />
+    <span class="nxs-panel-section__label">{{ heading() }}</span>
+  </button>
+</ng-template>
+
+@switch (headingLevel()) {
+  @case (1) {
+    <h1 class="nxs-panel-section__heading"><ng-container *ngTemplateOutlet="button" /></h1>
+  }
+  @case (2) {
+    <h2 class="nxs-panel-section__heading"><ng-container *ngTemplateOutlet="button" /></h2>
+  }
+  @case (3) {
+    <h3 class="nxs-panel-section__heading"><ng-container *ngTemplateOutlet="button" /></h3>
+  }
+  @case (5) {
+    <h5 class="nxs-panel-section__heading"><ng-container *ngTemplateOutlet="button" /></h5>
+  }
+  @case (6) {
+    <h6 class="nxs-panel-section__heading"><ng-container *ngTemplateOutlet="button" /></h6>
+  }
+  @default {
+    <h4 class="nxs-panel-section__heading"><ng-container *ngTemplateOutlet="button" /></h4>
+  }
+}
+
+<!-- Not a region: a panel has up to eight sections open at once, and WAI-ARIA's accordion pattern
+     advises against a landmark for each beyond about six. The heading already names it. -->
+<div class="nxs-panel-section__body" [id]="bodyId" [hidden]="!expanded()">
+  <ng-content />
+</div>

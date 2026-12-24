@@ -506,18 +506,22 @@ describe('DocumentDetailComponent — versions (NXSAT-332)', () => {
       fixture.detectChanges();
 
       expect(el('nxs-manage-versions')).toBeNull();
-      expect(el('nxs-properties-panel [nxsVersion] nxs-tag')?.textContent?.trim()).toBe('1.0');
+      expect(el('.header-version nxs-tag')?.textContent?.trim()).toBe('1.0');
     });
 
     it('keeps the versions control on the live document and on a version', async () => {
       await render(live());
-      expect(el('nxs-manage-versions .nxs-manage-versions__trigger')).not.toBeNull();
-      expect(el('nxs-properties-panel [nxsVersion] nxs-tag')).toBeNull();
+      expect(
+        el('.header-version nxs-manage-versions .nxs-manage-versions__trigger'),
+      ).not.toBeNull();
+      expect(el('.header-version nxs-tag')).toBeNull();
 
       fixture.destroy();
       await render(version(1));
-      expect(el('nxs-manage-versions .nxs-manage-versions__trigger')).not.toBeNull();
-      expect(el('nxs-properties-panel [nxsVersion] nxs-tag')).toBeNull();
+      expect(
+        el('.header-version nxs-manage-versions .nxs-manage-versions__trigger'),
+      ).not.toBeNull();
+      expect(el('.header-version nxs-tag')).toBeNull();
     });
   });
 
@@ -551,7 +555,7 @@ describe('DocumentDetailComponent — versions (NXSAT-332)', () => {
 
       expect(mockDetailService.getPublishedVersions).toHaveBeenCalledWith('doc-live');
       expect(mockDetailService.getPublishedVersions).not.toHaveBeenCalledWith('v-0-1');
-      expect(fixture.componentInstance.publicationCount()).toBe(1);
+      expect(fixture.componentInstance.publishedDocs().map((d) => d.uid)).toEqual([proxy.uid]);
     });
 
     it('does not offer Publish on a version to a user without WriteVersion', async () => {
@@ -569,7 +573,8 @@ describe('DocumentDetailComponent — versions (NXSAT-332)', () => {
 
   describe("the Publishing tab's own actions", () => {
     async function openPublishingTab(): Promise<HTMLElement> {
-      fixture.componentInstance.goToPublishingTab();
+      const page = fixture.componentInstance;
+      page.onTabChange(page.detailTabs().findIndex((tab) => tab.id === 'app.tabs.publishing'));
       await settle();
       return fixture.nativeElement as HTMLElement;
     }

@@ -67,7 +67,7 @@
         #propertiesPanel
         class="nxs-viewer__properties"
         tabindex="-1"
-        [class.nxs-viewer__properties--controls]="showControls()"
+        [class.nxs-viewer__properties--controls]="showControls() && controlsReachPanel()"
         [style.--nxs-viewer-stage-block-end]="stageBlockEnd()"
         [attr.aria-label]="'satori-components.viewer.properties' | translate"
       >
