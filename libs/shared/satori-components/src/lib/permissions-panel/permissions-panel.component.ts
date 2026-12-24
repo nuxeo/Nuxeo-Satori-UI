@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   LOCALE_ID,
   computed,
   effect,
@@ -17,6 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -26,7 +28,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { Subject, catchError, debounceTime, defer, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, debounceTime, defer, map, of, switchMap } from 'rxjs';
 
 import {
   formatAceDateRange,
@@ -37,17 +39,39 @@ import {
 
 import { provideNxsDateAdapter } from '../date-input/locale-date';
 import {
+  aceOf,
+  blockCreatedGrants,
   dayToDate,
   instantToDay,
+  leavesNoManager,
   offeredPermissions,
+  sameBegin,
+  sameEnd,
   toDay,
+  windowDay,
   type NxsAceRow,
   type NxsPermissionChange,
   type NxsPermissionRefusal,
   type NxsPermissionsSnapshot,
 } from './permissions-model';
 import { nxsOfferedRights } from '../permission-dialog-support';
+import {
+  NxsPermissionDialogComponent,
+  type NxsPermissionDialogData,
+  type NxsPermissionDialogNoun,
+  type NxsPermissionDialogResult,
+} from '../permission-dialog/permission-dialog.component';
+import { NXS_UNDO_TOAST_DURATION, NxsToastService, provideNxsToast } from '../toast/toast.service';
 import { NxsPermissionsService, type NxsSaveOutcome } from './permissions-panel.service';
+
+/**
+ * The document an asynchronous action belongs to, and whether the panel still shows it: a dialog,
+ * a snackbar's Undo or a write in flight answers nothing once `live()` is false.
+ */
+interface PanelScope {
+  readonly uid: string;
+  readonly live: () => boolean;
+}
 
 /** The ID the panel is registered under, so a customer library can re-register a replacement. */
 export const NXS_PERMISSIONS_PANEL_ID = 'nxs.components.permissionsPanel';
@@ -122,7 +146,7 @@ interface EditorState {
     MatTableModule,
     MatTooltipModule,
   ],
-  providers: [NxsPermissionsService, provideNxsDateAdapter()],
+  providers: [NxsPermissionsService, provideNxsDateAdapter(), provideNxsToast()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-permissions-panel',
@@ -172,6 +196,19 @@ export class NxsPermissionsPanelComponent {
    */
   readonly addRequest = input(0);
   /**
+   * How Add and Edit open. `inline`, the default, is a form in the section, its change staged until
+   * the panel's Save. `dialog` is the design's Add permission and Edit permission dialog: it saves
+   * to Nuxeo when its primary button is pressed, and the panel then offers Undo.
+   */
+  readonly editorMode = input<'inline' | 'dialog'>('inline');
+  /** What the document is, for the dialog's sentences. */
+  readonly documentNoun = input<NxsPermissionDialogNoun>('collection');
+  /**
+   * The rights the dialog offers, when they are not the document type's list: a collection offers
+   * Read, Edit and Manage everything. Only the dialog reads it.
+   */
+  readonly dialogRights = input<readonly string[] | null>(null);
+  /**
    * The level of the section headings in the page outline. One below the page's own heading: on a
    * full screen whose title is the page's level 1, they are level 2, not 3 (WCAG 1.3.1).
    */
@@ -181,6 +218,9 @@ export class NxsPermissionsPanelComponent {
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(NxsToastService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Starts every id the template sets, so two panels on one page never share one. */
   protected readonly idPrefix = `nxs-permissions-${nextId++}`;
 
@@ -203,6 +243,20 @@ export class NxsPermissionsPanelComponent {
   protected readonly inheritanceError = signal<string | null>(null);
 
   /** Staged changes: by ACE id for an existing entry, by a generated key for an addition. */
+  /**
+   * The inherited entries last seen while inheritance was on. Nuxeo lists none once it is blocked,
+   * and the design keeps showing what the entries were, dimmed, so the panel remembers them.
+   */
+  private readonly rememberedInherited = signal<readonly NxsAceRow[]>([]);
+  /** What the inherited table lists: the server's entries, or, while blocked, those remembered. */
+  protected readonly inheritedRows = computed<readonly NxsAceRow[]>(() => {
+    const snapshot = this.snapshot();
+    if (!snapshot) return [];
+    return snapshot.inheritanceBlocked && snapshot.inherited.length === 0
+      ? this.rememberedInherited()
+      : snapshot.inherited;
+  });
+
   protected readonly staged = signal<ReadonlyMap<string, NxsPermissionChange>>(new Map());
   private addCounter = 0;
   /** Display names of staged additions, from the search suggestion the user picked. */
@@ -357,6 +411,12 @@ export class NxsPermissionsPanelComponent {
   });
 
   constructor() {
+    effect(() => {
+      const snapshot = this.snapshot();
+      if (snapshot && !snapshot.inheritanceBlocked) {
+        untracked(() => this.rememberedInherited.set(snapshot.inherited));
+      }
+    });
     this.loads
       .pipe(
         // `defer`, so even a synchronous throw ends this load rather than the whole stream —
@@ -430,6 +490,7 @@ export class NxsPermissionsPanelComponent {
       untracked(() => {
         this.generation += 1;
         this.snapshot.set(null);
+        this.rememberedInherited.set([]);
         this.allPermissions.set(false);
         this.clearStaged();
         this.outcome.set(null);
@@ -524,6 +585,10 @@ export class NxsPermissionsPanelComponent {
 
   protected openAdd(): void {
     if (!this.editable()) return;
+    if (this.editorMode() === 'dialog') {
+      this.openDialog('add', null);
+      return;
+    }
     this.outcome.set(null);
     this.editor.set({ mode: 'add', item: null });
     this.editorPrincipal.set(null);
@@ -538,6 +603,10 @@ export class NxsPermissionsPanelComponent {
 
   protected openEdit(item: LocalItem): void {
     if (!this.editable()) return;
+    if (this.editorMode() === 'dialog' && item.row) {
+      this.openDialog('edit', item.row);
+      return;
+    }
     this.outcome.set(null);
     this.editor.set({ mode: 'edit', item });
     this.editorPermission.set(item.permission);
@@ -594,6 +663,325 @@ export class NxsPermissionsPanelComponent {
     this.editor.set(null);
   }
 
+  // ── Dialog ──────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Opens the Add or Edit permission dialog. It writes to Nuxeo itself and closes with what it
+   * wrote, so the panel only reads the ACL again, says what happened and offers Undo.
+   */
+  /**
+   * The document an asynchronous action belongs to, with a way to ask whether the panel still shows
+   * it. A dialog, a snackbar's Undo and a write in flight can all outlive a change of `documentId`
+   * on a panel that survives it; each keeps its own document's uid for what it writes, and answers
+   * nothing once `live()` is false, so a result is never shown against, or written to, another
+   * document's ACL.
+   */
+  private scope(): PanelScope {
+    const uid = this.documentId();
+    const generation = this.generation;
+    return { uid, live: () => generation === this.generation };
+  }
+
+  private openDialog(mode: 'add' | 'edit', row: NxsAceRow | null): void {
+    const snapshot = this.snapshot();
+    const scope = this.scope();
+    const known = new Set((snapshot?.local ?? []).map((entry) => entry.id));
+    const base = {
+      documentUid: scope.uid,
+      noun: this.documentNoun(),
+      permissions: this.dialogRights() ?? this.snapshot()?.catalogue.suggested,
+    };
+    // An edit names its entry, and an add names the people who already hold one, so each is built
+    // as the kind it is.
+    const data: NxsPermissionDialogData =
+      mode === 'edit' && row
+        ? { ...base, mode: 'edit', ace: aceOf(row) }
+        : {
+            ...base,
+            mode: 'add',
+            // People who already hold a local entry are not offered again; edit that entry instead.
+            exclude: (snapshot?.local ?? []).flatMap((entry) => [
+              `user:${entry.principal}`,
+              `group:${entry.principal}`,
+            ]),
+          };
+    this.dialog
+      .open<NxsPermissionDialogComponent, NxsPermissionDialogData, NxsPermissionDialogResult>(
+        NxsPermissionDialogComponent,
+        {
+          data,
+          autoFocus: 'first-tabbable',
+          width: 'min(480px, calc(100vw - 32px))',
+          maxWidth: 'none',
+        },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        // The dialog wrote to its own document; if the panel has moved to another, that result is
+        // not this panel's to show, read or undo.
+        if (result && scope.live()) this.afterDialog(result, known, scope);
+      });
+  }
+
+  private afterDialog(
+    result: NxsPermissionDialogResult,
+    known: ReadonlySet<string>,
+    scope: PanelScope,
+  ): void {
+    this.outcome.set(null);
+    this.notifyChanged();
+    // The panel is not editable until the list has been read again, so a removal or an inheritance
+    // change started now cannot be overwritten by this older read when it arrives late.
+    this.saving.set(true);
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.snapshot.set(fresh);
+          // An edit the dialog could not read back is shown only if the fresh list holds it.
+          const written = this.writtenEntry(result, fresh, known);
+          if (result.unverified && !written) {
+            this.outcome.set({ kind: 'unverified', count: 1, error: null });
+            return;
+          }
+          this.say(result, fresh, known, scope);
+          this.focusEntry(result.principals[0]?.id, written?.id);
+        },
+        // The write succeeded; only the re-read failed, so say so rather than show a stale list.
+        error: () => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.toast.error(
+            this.translate.instant('satori-components.permissions-panel.dialog.unread'),
+          );
+        },
+      });
+  }
+
+  /** The confirmation under the page, with Undo, as the design's snackbar has it. */
+  private say(
+    result: NxsPermissionDialogResult,
+    fresh: NxsPermissionsSnapshot,
+    known: ReadonlySet<string>,
+    scope: PanelScope,
+  ): void {
+    const right = this.permissionLabel(result.permission);
+    if (result.refused) {
+      const partial = this.translate.instant('satori-components.permissions-panel.dialog.partial', {
+        right,
+        done: result.principals.map((principal) => principal.label).join(', '),
+        name: result.refused.label,
+        reason: this.serverMessage(result.refused.error),
+      });
+      this.toast.error(
+        result.mailFailureKey
+          ? `${partial} ${this.translate.instant(result.mailFailureKey)}`
+          : partial,
+        { duration: 7000 },
+      );
+      return;
+    }
+    const added =
+      result.mode === 'add'
+        ? result.principals.length === 1
+          ? this.translate.instant('satori-components.permissions-panel.dialog.added-one', {
+              right,
+              name: result.principals[0].label,
+            })
+          : this.translate.instant('satori-components.permissions-panel.dialog.added-many', {
+              right,
+              count: result.principals.length,
+            })
+        : this.translate.instant('satori-components.permissions-panel.dialog.updated', {
+            name: result.principals[0]?.label,
+          });
+    const message = result.mailFailureKey
+      ? `${added} ${this.translate.instant(result.mailFailureKey)}`
+      : added;
+    // An Edit that changed nothing has nothing to undo: putting the entry back would write it as it is.
+    const before = result.before;
+    const unchangedEdit =
+      result.mode === 'edit' &&
+      !!before &&
+      result.permission === before.permission &&
+      windowDay(result.begin, 'begin') === windowDay(before.begin, 'begin') &&
+      windowDay(result.end, 'end') === windowDay(before.end, 'end');
+    this.toast.show(message, {
+      dismissible: false,
+      duration: NXS_UNDO_TOAST_DURATION,
+      ...(unchangedEdit
+        ? {}
+        : {
+            action: {
+              label: this.translate.instant('satori-components.permissions-panel.undo'),
+              run: () => this.undo(result, fresh, known, scope),
+            },
+          }),
+    });
+  }
+
+  /** Puts the ACL back as it was before the dialog: removes what it added, or restores the entry. */
+  private undo(
+    result: NxsPermissionDialogResult,
+    fresh: NxsPermissionsSnapshot,
+    known: ReadonlySet<string>,
+    scope: PanelScope,
+  ): void {
+    const failed = () =>
+      this.toast.error(
+        this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
+      );
+    // An Undo for a document the panel no longer shows must not write to it, or to the new one.
+    if (!scope.live() || this.saving() || this.inheritanceBusy()) {
+      failed();
+      return;
+    }
+    const names = new Set(result.principals.map((principal) => principal.id));
+    // What the dialog wrote is the right, to these people, over this time frame: another manager's
+    // entry for the same person and right over another window is not this Undo's to remove.
+    const written = fresh.local.filter(
+      (entry) =>
+        names.has(entry.principal) &&
+        entry.granted &&
+        entry.permission === result.permission &&
+        sameBegin(entry.begin, result.begin) &&
+        sameEnd(entry.end, result.end),
+    );
+    const changes: NxsPermissionChange[] = [];
+    // The ids carry who wrote them, and the dialog does not report which entries it wrote. So when
+    // more than one entry could be this dialog's (another manager granted the same person the same
+    // right over the same time meanwhile), which one is ours cannot be told, and nothing is removed.
+    const candidates = (
+      mode: 'add' | 'edit',
+      before: NxsPermissionDialogResult['before'],
+    ): typeof written =>
+      written.filter(
+        (entry) => !known.has(entry.id) || (mode === 'edit' && entry.id === before?.id),
+      );
+    const ambiguous = (entries: typeof written): boolean =>
+      new Set(entries.map((entry) => entry.principal)).size !== entries.length;
+    if (result.mode === 'add') {
+      const added = candidates('add', undefined);
+      if (ambiguous(added)) {
+        failed();
+        return;
+      }
+      for (const target of added) {
+        changes.push({ kind: 'remove', target });
+      }
+    } else if (result.before) {
+      const before = result.before;
+      const options = candidates('edit', before);
+      if (options.length > 1) {
+        failed();
+        return;
+      }
+      const target = options[0];
+      if (target) {
+        changes.push({
+          kind: 'replace',
+          target,
+          permission: before.permission,
+          begin: instantToDay(before.begin, 'begin'),
+          end: instantToDay(before.end, 'end'),
+          // The instants Nuxeo held, not the days they fall on here.
+          exactBegin: before.begin,
+          exactEnd: before.end,
+        });
+      }
+    }
+    if (changes.length === 0) {
+      failed();
+      return;
+    }
+    this.saving.set(true);
+    // The list is read again and the last-manager rule applied to it first: another session may have
+    // removed the other manager since, and putting things back must not leave nobody in charge.
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (current) => {
+          if (!scope.live()) return;
+          if (leavesNoManager(current, changes)) {
+            this.saving.set(false);
+            this.snapshot.set(current);
+            this.lastManagerBlocked();
+            return;
+          }
+          this.performUndo(changes, scope, failed);
+        },
+        error: () => {
+          if (scope.live()) this.saving.set(false);
+          failed();
+        },
+      });
+  }
+
+  private performUndo(
+    changes: readonly NxsPermissionChange[],
+    scope: PanelScope,
+    failed: () => void,
+  ): void {
+    this.service
+      .save(scope.uid, changes)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outcome) => {
+          if (!scope.live()) return;
+          if (outcome.kind === 'saved') {
+            this.saving.set(false);
+            this.snapshot.set(outcome.snapshot);
+            this.notifyChanged();
+          } else {
+            // The panel stays busy until the recovery has finished.
+            this.reconcileAfterUndo(outcome, scope);
+            failed();
+          }
+        },
+        error: () => {
+          this.reconcileAfterUndo(null, scope);
+          failed();
+        },
+      });
+  }
+
+  /** Moves focus to the Edit button of the person just added or changed, as the design does. */
+  private focusEntry(principal: string | undefined, entryId?: string): void {
+    if (!principal) return;
+    setTimeout(() => {
+      const buttons = [
+        ...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-edit-principal]'),
+      ].filter((button) => button.dataset['editPrincipal'] === principal);
+      // A person can hold several entries: the one just written, not their first.
+      (
+        buttons.find((button) => entryId && button.dataset['aceId'] === entryId) ?? buttons[0]
+      )?.focus();
+    });
+  }
+
+  /** The entry a dialog result wrote, as the fresh list holds it: for an add, a new one. */
+  private writtenEntry(
+    result: NxsPermissionDialogResult,
+    fresh: NxsPermissionsSnapshot,
+    known: ReadonlySet<string>,
+  ): NxsAceRow | undefined {
+    const names = new Set(result.principals.map((principal) => principal.id));
+    return fresh.local.find(
+      (entry) =>
+        entry.granted &&
+        names.has(entry.principal) &&
+        entry.permission === result.permission &&
+        sameBegin(entry.begin, result.begin) &&
+        sameEnd(entry.end, result.end) &&
+        (result.mode === 'edit' || !known.has(entry.id)),
+    );
+  }
+
   // ── Writes ──────────────────────────────────────────────────────────────────────────────────
 
   protected save(): void {
@@ -640,28 +1028,427 @@ export class NxsPermissionsPanelComponent {
 
   protected toggleInheritance(): void {
     const snapshot = this.snapshot();
-    if (!snapshot || this.inheritanceBusy() || this.pendingCount() > 0) return;
+    if (snapshot) this.setInheritance(!snapshot.inheritanceBlocked, true);
+  }
+
+  /**
+   * Blocks or allows inheritance. In dialog mode, as in the design, a snackbar says which it did
+   * and offers Undo, and focus stays on the button; the table of inherited entries stays, dimmed.
+   */
+  private setInheritance(
+    block: boolean,
+    offerUndo: boolean,
+    undoBlockGrants: ReadonlySet<string> = new Set(),
+  ): void {
+    const snapshot = this.snapshot();
+    if (!snapshot || this.inheritanceBusy() || this.saving() || this.pendingCount() > 0) return;
     this.inheritanceBusy.set(true);
     this.inheritanceError.set(null);
     this.outcome.set(null);
-    const generation = this.generation;
-    this.service
-      .setInheritanceBlocked(this.documentId(), !snapshot.inheritanceBlocked)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    const scope = this.scope();
+    // Which entries a block creates is told by reading the list just before it, not by what the
+    // panel last showed, which another session may have changed since.
+    const baseline$: Observable<ReadonlySet<string> | null> =
+      block && this.editorMode() === 'dialog'
+        ? this.service.load(scope.uid).pipe(
+            map(
+              (before): ReadonlySet<string> | null =>
+                new Set(before.local.map((entry) => entry.id)),
+            ),
+            catchError(() => of(null)),
+          )
+        : of(null);
+    baseline$
+      .pipe(
+        switchMap((baseline) => {
+          // Undoing an Allow blocks again, and what that adds can only be taken back if the list
+          // before it is known: without it nothing is written.
+          if (block && !offerUndo && this.editorMode() === 'dialog' && baseline === null) {
+            return of({ updated: null, baseline, refused: true });
+          }
+          return this.service
+            .setInheritanceBlocked(scope.uid, block)
+            .pipe(map((updated) => ({ updated, baseline, refused: false })));
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
-        next: (updated) => {
-          if (generation !== this.generation) return;
-          this.inheritanceBusy.set(false);
-          if (updated) this.snapshot.set(updated);
-          else this.load(this.documentId());
+        next: ({ updated, baseline, refused }) => {
+          if (!scope.live()) return;
+          if (refused) {
+            this.inheritanceBusy.set(false);
+            this.undoFailed();
+            return;
+          }
+          if (updated) {
+            this.inheritanceBusy.set(false);
+            this.snapshot.set(updated);
+          } else {
+            // The change was written but its re-read failed: the panel stays busy until the list
+            // has been read again, so a change started meanwhile is not overwritten by that read.
+            this.service
+              .load(scope.uid)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe({
+                next: (fresh) => {
+                  if (!scope.live()) return;
+                  this.inheritanceBusy.set(false);
+                  this.snapshot.set(fresh);
+                  // An Undo that re-blocked still has the block's own entries to take back, found
+                  // now that the list has been read.
+                  const found =
+                    block && !offerUndo && baseline ? blockCreatedGrants(fresh, baseline) : null;
+                  if (found && found.size > 0) this.removeBlockGrants(found, scope, true);
+                  // Cleanup waits for this read, so its result is never overwritten by it.
+                  if (!block && undoBlockGrants.size > 0 && this.editorMode() === 'dialog') {
+                    this.removeBlockGrants(undoBlockGrants, scope);
+                  }
+                },
+                error: () => {
+                  if (!scope.live()) return;
+                  this.inheritanceBusy.set(false);
+                  // The entries could not be found, so they stay: say so.
+                  if (block && !offerUndo) this.undoPartial(true);
+                  // A change the panel announced, whose result it cannot read back: say so, with
+                  // the reload the alert offers, rather than leave the old list as if current.
+                  if (offerUndo) this.outcome.set({ kind: 'unverified', count: 1, error: null });
+                  if (!block && undoBlockGrants.size > 0 && this.editorMode() === 'dialog') {
+                    this.removeBlockGrants(undoBlockGrants, scope);
+                  }
+                },
+              });
+          }
           this.notifyChanged();
+          if (this.editorMode() !== 'dialog') return;
+          // Blocking adds Manage everything for the person who did it and for the administrators,
+          // as local entries. Allowing again only lifts the block, so undoing a block also takes
+          // back those entries. They are the new ones written by whoever wrote the block marker,
+          // and never one that was there before or that someone else added meanwhile.
+          const created =
+            block && updated && baseline ? blockCreatedGrants(updated, baseline) : null;
+          if (!block && updated && undoBlockGrants.size > 0) {
+            this.removeBlockGrants(undoBlockGrants, scope);
+          }
+          // Undoing an Allow blocks again, and a block adds Manage everything for the user and the
+          // administrators. The original ACL did not have them, so they are taken back too.
+          if (block && !offerUndo && created && created.size > 0) {
+            this.removeBlockGrants(created, scope, true);
+          }
+          setTimeout(() =>
+            this.host.nativeElement
+              .querySelector<HTMLElement>('[data-inheritance-toggle]')
+              ?.focus(),
+          );
+          if (!offerUndo) return;
+          const message = block
+            ? this.translate.instant(
+                'satori-components.permissions-panel.dialog.inheritance-blocked',
+                { name: snapshot.title },
+              )
+            : this.translate.instant(
+                'satori-components.permissions-panel.dialog.inheritance-allowed',
+                { name: snapshot.title },
+              );
+          // A block whose own entries cannot be identified cannot be undone cleanly, so it offers no Undo.
+          const undoable = !block || created !== null;
+          this.toast.show(message, {
+            dismissible: false,
+            duration: NXS_UNDO_TOAST_DURATION,
+            ...(undoable
+              ? {
+                  action: {
+                    label: this.translate.instant('satori-components.permissions-panel.undo'),
+                    run: () => {
+                      // Undo belongs to the document it was offered for.
+                      if (scope.live() && !this.saving() && !this.inheritanceBusy()) {
+                        this.setInheritance(!block, false, created ?? new Set());
+                      } else {
+                        this.undoFailed();
+                      }
+                    },
+                  },
+                }
+              : {}),
+          });
         },
         error: (error: unknown) => {
-          if (generation !== this.generation) return;
+          if (!scope.live()) return;
           this.inheritanceBusy.set(false);
           this.inheritanceError.set(this.serverMessage(error));
         },
       });
+  }
+
+  /**
+   * An Undo that did not finish may still have changed the ACL: a batch can stop after its first
+   * removal, or its writes can be answered and the re-read lost. What is known is shown, the host
+   * is told, and where nothing is known the list is read again. Nothing is done after a refusal
+   * or an unreadable list, since nothing was written.
+   */
+  private reconcileAfterUndo(outcome: NxsSaveOutcome | null, scope: PanelScope): void {
+    if (!scope.live()) return;
+    // Nothing was written after a refusal or an unreadable list: only the busy flag to clear.
+    if (outcome && (outcome.kind === 'refused' || outcome.kind === 'unread')) {
+      this.saving.set(false);
+      return;
+    }
+    const known =
+      outcome && (outcome.kind === 'failed' || outcome.kind === 'unconfirmed')
+        ? outcome.snapshot
+        : null;
+    this.notifyChanged();
+    if (known) {
+      this.snapshot.set(known);
+      this.saving.set(false);
+      return;
+    }
+    // Nothing is known, so the list is read again, and the panel stays busy until that read ends:
+    // a removal or inheritance change started meanwhile could otherwise be overwritten by it.
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.snapshot.set(fresh);
+        },
+        error: (error: unknown) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          // Written, but neither read could confirm it: say so, with the reload the alert offers,
+          // rather than leave the list from before the Undo standing as current.
+          this.outcome.set({ kind: 'unverified', count: 1, error });
+        },
+      });
+  }
+
+  /** Takes back the entries a block created, once inheritance is allowed again and so supplies managers. */
+  private removeBlockGrants(ids: ReadonlySet<string>, scope: PanelScope, blocked = false): void {
+    this.saving.set(true);
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          const targets = fresh.local.filter((entry) => ids.has(entry.id));
+          const changes: NxsPermissionChange[] = targets.map((target) => ({
+            kind: 'remove',
+            target,
+          }));
+          if (changes.length === 0) {
+            this.saving.set(false);
+            this.snapshot.set(fresh);
+            return;
+          }
+          if (leavesNoManager(fresh, changes)) {
+            this.saving.set(false);
+            this.snapshot.set(fresh);
+            this.undoPartial(blocked);
+            return;
+          }
+          this.service
+            .save(scope.uid, changes)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (outcome) => {
+                if (!scope.live()) return;
+                if (outcome.kind === 'saved') {
+                  this.saving.set(false);
+                  this.snapshot.set(outcome.snapshot);
+                  this.notifyChanged();
+                } else {
+                  this.reconcileAfterUndo(outcome, scope);
+                  this.undoPartial(blocked);
+                }
+              },
+              error: () => {
+                this.reconcileAfterUndo(null, scope);
+                this.undoPartial(blocked);
+              },
+            });
+        },
+        error: () => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.undoPartial(blocked);
+        },
+      });
+  }
+
+  /** The entries the block added could not be taken back; `blocked` says inheritance is blocked, not allowed. */
+  private undoPartial(blocked: boolean): void {
+    this.toast.error(
+      blocked
+        ? this.translate.instant('satori-components.permissions-panel.dialog.undo-partial-blocked')
+        : this.translate.instant('satori-components.permissions-panel.dialog.undo-partial'),
+    );
+  }
+
+  private undoFailed(): void {
+    this.toast.error(
+      this.translate.instant('satori-components.permissions-panel.dialog.undo-failed'),
+    );
+  }
+
+  /** The trash button: staged for the panel's Save, or, in dialog mode, done at once with Undo. */
+  protected remove(item: LocalItem): void {
+    if (this.editorMode() === 'dialog') this.removeNow(item);
+    else this.toggleRemove(item);
+  }
+
+  /** Says why the last Manage everything cannot be taken away or put out of force. */
+  private lastManagerBlocked(): void {
+    this.toast.show(
+      this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
+      { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
+    );
+  }
+
+  private removeNow(item: LocalItem): void {
+    const row = item.row;
+    const snapshot = this.snapshot();
+    if (!row || !snapshot || !this.editable()) return;
+    // The last Manage everything cannot go, or nobody could change the permissions again. Only an
+    // entry that is itself in force counts, and only those in force are counted: a denial, or a
+    // grant that has not started or has ended, protects nobody.
+    const removal: NxsPermissionChange = { kind: 'remove', target: row };
+    if (leavesNoManager(snapshot, [removal])) {
+      this.lastManagerBlocked();
+      return;
+    }
+    const index = snapshot.local.findIndex((entry) => entry.id === row.id);
+    this.saving.set(true);
+    this.outcome.set(null);
+    const scope = this.scope();
+    // The check above used what the panel last read; another session may have removed one of two
+    // managers since. The list is read again, and the same rule applied to it, before anything is sent.
+    this.service
+      .load(scope.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (fresh) => {
+          if (!scope.live()) return;
+          // The entry as the fresh list holds it: a pending grant may have started since.
+          if (leavesNoManager(fresh, [removal])) {
+            this.saving.set(false);
+            this.snapshot.set(fresh);
+            this.lastManagerBlocked();
+            return;
+          }
+          this.performRemoval(row, index, scope);
+        },
+        error: (error: unknown) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.outcome.set({ kind: 'unread', error });
+        },
+      });
+  }
+
+  private performRemoval(row: NxsAceRow, index: number, scope: PanelScope): void {
+    this.service
+      .save(scope.uid, [{ kind: 'remove', target: row }])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outcome) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          if (outcome.kind === 'saved') {
+            this.snapshot.set(outcome.snapshot);
+            this.notifyChanged();
+            const message = this.translate.instant(
+              'satori-components.permissions-panel.dialog.removed',
+              {
+                right: this.permissionLabel(row.permission),
+                name: row.principalLabel || row.principal,
+              },
+            );
+            // A removed denial cannot be put back: adding it again would grant the right, not deny
+            // it, so no Undo is offered for one.
+            this.toast.show(message, {
+              dismissible: false,
+              duration: NXS_UNDO_TOAST_DURATION,
+              ...(row.granted
+                ? {
+                    action: {
+                      label: this.translate.instant('satori-components.permissions-panel.undo'),
+                      run: () => this.restore(row, scope),
+                    },
+                  }
+                : {}),
+            });
+            this.focusAfterRemove(index);
+            return;
+          }
+          // Refused, unread, failed: the panel's own alert says why, as for any other write.
+          this.outcome.set(outcome);
+          if (outcome.kind === 'unread') return;
+          if (outcome.kind !== 'unverified' && outcome.snapshot)
+            this.snapshot.set(outcome.snapshot);
+          if (outcome.kind !== 'refused') this.notifyChanged();
+        },
+        error: (error: unknown) => {
+          if (!scope.live()) return;
+          this.saving.set(false);
+          this.outcome.set({ kind: 'unverified', count: 1, error });
+          this.notifyChanged();
+        },
+      });
+  }
+
+  /** Undo of a removal: writes the entry back as it was, instants and all. */
+  private restore(row: NxsAceRow, scope: PanelScope): void {
+    if (!scope.live() || this.saving() || this.inheritanceBusy()) {
+      this.undoFailed();
+      return;
+    }
+    this.saving.set(true);
+    this.service
+      .save(scope.uid, [
+        {
+          kind: 'add',
+          key: `restore-${++this.addCounter}`,
+          principal: row.principal,
+          permission: row.permission,
+          begin: instantToDay(row.begin, 'begin'),
+          end: instantToDay(row.end, 'end'),
+          exactBegin: row.begin,
+          exactEnd: row.end,
+        },
+      ])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outcome) => {
+          if (!scope.live()) return;
+          if (outcome.kind === 'saved') {
+            this.saving.set(false);
+            this.snapshot.set(outcome.snapshot);
+            this.notifyChanged();
+          } else {
+            this.reconcileAfterUndo(outcome, scope);
+            this.undoFailed();
+          }
+        },
+        error: () => {
+          this.reconcileAfterUndo(null, scope);
+          this.undoFailed();
+        },
+      });
+  }
+
+  /** After a removal, focus goes to the Edit button that took its place, or to Add. */
+  private focusAfterRemove(index: number): void {
+    setTimeout(() => {
+      const edits = [
+        ...this.host.nativeElement.querySelectorAll<HTMLElement>('[data-edit-principal]'),
+      ];
+      (
+        edits[Math.min(index, edits.length - 1)] ??
+        this.host.nativeElement.querySelector<HTMLElement>('[data-add-permission]')
+      )?.focus();
+    });
   }
 
   protected refusalReasonKey(refusal: NxsPermissionRefusal): string {

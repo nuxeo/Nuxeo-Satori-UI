@@ -7,7 +7,9 @@ import {
   dateToWrite,
   dayToDate,
   instantToDay,
+  blockCreatedGrants,
   isInheritanceMarker,
+  leavesNoManager,
   offeredPermissions,
   permissionCatalogue,
   readSnapshot,
@@ -17,6 +19,7 @@ import {
   type NxsAceRow,
   type NxsPermissionChange,
   type NxsPermissionsSnapshot,
+  windowInForce,
 } from './permissions-model';
 
 /** The 33 permissions a stock 2025.26.16 server reports to an `Everything` holder. */
@@ -698,5 +701,136 @@ describe('dateToWrite', () => {
     expect(dateToWrite('2030-01-02', null, 'begin')).toBe('2030-01-02');
     expect(dateToWrite(null, cetMidnight, 'begin')).toBeNull();
     expect(dateToWrite(null, null, 'begin')).toBeNull();
+  });
+});
+
+describe('leavesNoManager', () => {
+  const boss = row({ principal: 'boss', permission: 'Everything' });
+  const deputy = row({ principal: 'deputy', permission: 'Everything' });
+  const replaceOf = (
+    target: NxsAceRow,
+    patch: Partial<Extract<NxsPermissionChange, { kind: 'replace' }>> = {},
+  ): NxsPermissionChange => ({
+    kind: 'replace',
+    target,
+    permission: 'Everything',
+    begin: null,
+    end: null,
+    ...patch,
+  });
+
+  it('is true when the only manager in force is removed', () => {
+    expect(leavesNoManager(snapshot([boss]), [{ kind: 'remove', target: boss }])).toBe(true);
+  });
+
+  it('is false while another manager stays in force', () => {
+    expect(leavesNoManager(snapshot([boss, deputy]), [{ kind: 'remove', target: boss }])).toBe(
+      false,
+    );
+  });
+
+  it('is true when the only manager is given a lower right', () => {
+    expect(leavesNoManager(snapshot([boss]), [replaceOf(boss, { permission: 'Read' })])).toBe(true);
+  });
+
+  it('is true when the only manager is given an end that has passed, to the second', () => {
+    const earlierToday = new Date(Date.now() - 60_000).toISOString();
+    expect(leavesNoManager(snapshot([boss]), [replaceOf(boss, { exactEnd: earlierToday })])).toBe(
+      true,
+    );
+  });
+
+  it('is false when the only manager is given an end later today', () => {
+    const laterToday = new Date(Date.now() + 60_000).toISOString();
+    expect(leavesNoManager(snapshot([boss]), [replaceOf(boss, { exactEnd: laterToday })])).toBe(
+      false,
+    );
+  });
+
+  it('does not count an entry that is not in force', () => {
+    const pending = row({ principal: 'later', permission: 'Everything', status: 'pending' });
+    expect(leavesNoManager(snapshot([pending]), [{ kind: 'remove', target: pending }])).toBe(false);
+  });
+});
+
+describe('windowInForce', () => {
+  const change = (
+    patch: Partial<Extract<NxsPermissionChange, { kind: 'replace' }>>,
+  ): Extract<NxsPermissionChange, { kind: 'replace' }> => ({
+    kind: 'replace',
+    target: row(),
+    permission: 'Everything',
+    begin: null,
+    end: null,
+    ...patch,
+  });
+
+  it('is in force with no dates, and when today is the last day', () => {
+    const today = toDay(new Date());
+    expect(windowInForce(change({}))).toBe(true);
+    expect(windowInForce(change({ end: today }))).toBe(true);
+  });
+
+  it('is not in force before its start or after its end', () => {
+    expect(windowInForce(change({ begin: '2099-01-01' }))).toBe(false);
+    expect(windowInForce(change({ end: '2020-01-01' }))).toBe(false);
+  });
+
+  it('reads exact instants over the days when both are given', () => {
+    expect(windowInForce(change({ end: '2099-01-01', exactEnd: '2020-01-01T00:00:00.000Z' }))).toBe(
+      false,
+    );
+  });
+});
+
+describe('blockCreatedGrants', () => {
+  const blocked = (local: NxsAceRow[]): NxsPermissionsSnapshot => ({
+    ...snapshot(local),
+    inheritanceBlocked: true,
+  });
+  /** What Nuxeo's block writes: the person who pressed it, and the administrators group, which has no author. */
+  const blockUser = row({ principal: 'me', permission: 'Everything', creator: 'me' });
+  const blockAdmins = row({ principal: 'administrators', permission: 'Everything', creator: null });
+  const none = new Set<string>();
+
+  it('takes the blocking user’s entry and the administrators group’s', () => {
+    const found = blockCreatedGrants(blocked([blockUser, blockAdmins]), none);
+    expect([...(found ?? [])].sort()).toEqual([blockAdmins.id, blockUser.id].sort());
+  });
+
+  it('is null when inheritance is not blocked', () => {
+    expect(blockCreatedGrants(snapshot([blockUser, blockAdmins]), none)).toBeNull();
+  });
+
+  it('leaves alone entries that were there before the block', () => {
+    const found = blockCreatedGrants(blocked([blockUser, blockAdmins]), new Set([blockUser.id]));
+    expect([...(found ?? [])]).toEqual([blockAdmins.id]);
+  });
+
+  it('takes neither self-grant when two managers each granted themselves, since the blocker cannot be told', () => {
+    const other = row({ principal: 'other', permission: 'Everything', creator: 'other' });
+    const found = blockCreatedGrants(blocked([blockUser, other, blockAdmins]), none);
+    // Only the authorless administrators entry can only have come from the block.
+    expect([...(found ?? [])]).toEqual([blockAdmins.id]);
+  });
+
+  it('leaves alone an administrators entry a manager wrote', () => {
+    const written = row({
+      principal: 'administrators',
+      permission: 'Everything',
+      creator: 'other',
+    });
+    const found = blockCreatedGrants(blocked([blockUser, written]), none);
+    expect([...(found ?? [])]).toEqual([blockUser.id]);
+  });
+
+  it('leaves alone a dated grant, however it was written', () => {
+    const dated = row({
+      principal: 'me2',
+      permission: 'Everything',
+      creator: 'me2',
+      end: '2099-01-01T00:00:00Z',
+    });
+    expect([...(blockCreatedGrants(blocked([dated]), none) ?? [])]).toEqual([]);
   });
 });

@@ -63,6 +63,35 @@ class HostComponent {
   readonly principal = new FormControl<NxsPrincipal | null>(null, Validators.required);
 }
 
+/** A picker whose host can ask it to stay quiet, as a form does before its primary button is pressed. */
+@Component({
+  standalone: true,
+  imports: [NxsUserGroupPickerComponent, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `<nxs-user-group-picker
+    label="Grant to"
+    [quiet]="quiet()"
+    [error]="message()"
+    [formControl]="principal"
+  />`,
+})
+class QuietHostComponent {
+  readonly quiet = signal(true);
+  readonly message = signal('');
+  readonly principal = new FormControl<NxsPrincipal | null>(null, Validators.required);
+}
+
+/** A picker bound to a form whose only validator is the picker's own: nothing else asks for a value. */
+@Component({
+  standalone: true,
+  imports: [NxsUserGroupPickerComponent, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: `<nxs-user-group-picker label="Grant to" [formControl]="principal" />`,
+})
+class PlainHostComponent {
+  readonly principal = new FormControl<NxsPrincipal | null>(null);
+}
+
 const JANE: NxsPrincipal = { id: 'jdoe', label: 'Jane Doe', kind: 'user', prefixedId: 'user:jdoe' };
 const SALES: NxsPrincipal = {
   id: 'sales',
@@ -131,7 +160,7 @@ describe('NxsUserGroupPickerComponent', () => {
     users = { searchUsers: vi.fn(), searchGroups: vi.fn() };
     announce = vi.fn(() => Promise.resolve());
     await TestBed.configureTestingModule({
-      imports: [HostComponent, BlurHostComponent],
+      imports: [HostComponent, BlurHostComponent, QuietHostComponent, PlainHostComponent],
       providers: [
         provideZonelessChangeDetection(),
         { provide: DocumentDetailService, useValue: { searchUsersGroups: suggestions } },
@@ -210,6 +239,65 @@ describe('NxsUserGroupPickerComponent', () => {
     leave();
     await render();
     expect(text('mat-error')).toBe('Choose an entry from the list');
+  });
+
+  it('does not call the text refused while the user is still typing it, even for a form', async () => {
+    const plain = TestBed.createComponent(PlainHostComponent);
+    fixture = plain as never;
+    plain.detectChanges();
+    await plain.whenStable();
+    const field = (): HTMLInputElement => root().querySelector('input') as HTMLInputElement;
+    const typeIn = async (value: string): Promise<void> => {
+      field().focus();
+      field().value = value;
+      field().dispatchEvent(new Event('input'));
+      plain.detectChanges();
+      await plain.whenStable();
+    };
+    const leaveField = async (): Promise<void> => {
+      field().blur();
+      vi.advanceTimersByTime(0);
+      plain.detectChanges();
+      await plain.whenStable();
+    };
+
+    await typeIn('adm');
+    await leaveField();
+    expect(text('mat-error')).toBe('Choose an entry from the list');
+
+    // Back in the field and typing again: the form's validator already says the text is not a
+    // choice, but it is not refused while it is still being typed.
+    await typeIn('admi');
+    expect(plain.componentInstance.principal.hasError('nxsChooseFromList')).toBe(true);
+    expect(root().querySelector('mat-error')).toBeNull();
+
+    await leaveField();
+    expect(text('mat-error')).toBe('Choose an entry from the list');
+  });
+
+  it('shows only the host’s message while the host asks for quiet', async () => {
+    const quiet = TestBed.createComponent(QuietHostComponent);
+    quiet.detectChanges();
+    const nested = quiet.nativeElement as HTMLElement;
+    const field = nested.querySelector('input') as HTMLInputElement;
+    field.focus();
+    field.blur();
+    vi.advanceTimersByTime(0);
+    quiet.detectChanges();
+    await quiet.whenStable();
+    expect(nested.querySelector('mat-error')).toBeNull();
+
+    quiet.componentInstance.message.set('Choose at least one user or group.');
+    quiet.detectChanges();
+    expect(nested.querySelector('mat-error')?.textContent?.trim()).toBe(
+      'Choose at least one user or group.',
+    );
+
+    quiet.componentInstance.message.set('');
+    quiet.componentInstance.quiet.set(false);
+    quiet.detectChanges();
+    await quiet.whenStable();
+    expect(nested.querySelector('mat-error')?.textContent?.trim()).toBe('Required');
   });
 
   it('keeps only the answer for the latest term', async () => {
