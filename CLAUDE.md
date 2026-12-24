@@ -47,14 +47,15 @@ before starting.
 and run `npm run mirror:agents`. The `agent-mirror` gate fails when they drift, because three
 copies with nothing comparing them is how a wrong half survives unread.
 
-| Skill                             | Use for                                            |
-| --------------------------------- | -------------------------------------------------- |
-| `beta-phase/SKILL.md`             | Running any Beta phase end to end. **Start here.** |
-| `verify-gate/SKILL.md`            | Getting to green without churning                  |
-| `capture-phase-evidence/SKILL.md` | Producing evidence that proves something           |
-| `add-extension-point/SKILL.md`    | Making something manifest-addressable              |
-| `batch-bug-fixes/SKILL.md`        | Many bug fixes at once, one subagent per ticket    |
-| `satori-developer/SKILL.md`       | Which Satori component fits, its import and API    |
+| Skill                             | Use for                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `beta-phase/SKILL.md`             | Running any Beta phase end to end. **Start here.**                                                      |
+| `verify-gate/SKILL.md`            | Getting to green without churning                                                                       |
+| `capture-phase-evidence/SKILL.md` | Producing evidence that proves something                                                                |
+| `add-extension-point/SKILL.md`    | Making something manifest-addressable                                                                   |
+| `batch-bug-fixes/SKILL.md`        | Many bug fixes at once, one subagent per ticket                                                         |
+| `satori-developer/SKILL.md`       | Which Satori component fits, its import and API                                                         |
+| `pre-pr-review/SKILL.md`          | **Before every push to a PR**: script, then the runtime bug hunt on the diff against the PR's real base |
 
 `satori-developer` is vendored unchanged from
 [`HylandSoftware/satori-skills`](https://github.com/HylandSoftware/satori-skills) (commit `ceaa31cb`).
