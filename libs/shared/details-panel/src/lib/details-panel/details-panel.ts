@@ -82,11 +82,13 @@ import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 
 import { type AttachResult, DetailsPanelData, type DetailsProcess } from '../details-data.service';
 import {
+  type DetailsChanges,
   type DetailsDraft,
   type DetailsEditScope,
   PANEL_EDITED_FIELDS,
   draftChanges,
   draftOf,
+  retryTags,
   writtenOnto,
   hasChanges,
 } from '../details-edit';
@@ -625,6 +627,16 @@ export class DetailsPanelComponent {
     const uid = this.uid();
     if (!uid || this.collectionsBusy()) return;
     const position = this.collections().findIndex((entry) => entry.uid === collection.uid);
+    const removed = () =>
+      this.toast.show(
+        this.translate.instant('details-panel.collections.removed', { name: collection.title }),
+        {
+          action: {
+            label: this.translate.instant('details-panel.undo'),
+            run: () => this.putBackInCollection(uid, collection),
+          },
+        },
+      );
     this.runCollectionWrite(
       uid,
       this.collectionService.removeMembers(collection.uid, [uid]),
@@ -633,16 +645,10 @@ export class DetailsPanelComponent {
           listed.filter((entry) => (entry as { uid?: string } | null)?.uid !== collection.uid),
         );
         this.focusAfterCollectionRemoval(uid, position);
-        this.toast.show(
-          this.translate.instant('details-panel.collections.removed', { name: collection.title }),
-          {
-            action: {
-              label: this.translate.instant('details-panel.undo'),
-              run: () => this.putBackInCollection(uid, collection),
-            },
-          },
-        );
+        removed();
       },
+      // Closed by then: no list or focus to put right, but the removal is still said, with Undo.
+      removed,
     );
   }
 
@@ -659,17 +665,22 @@ export class DetailsPanelComponent {
   /**
    * One collection change, queued behind the document's other writes. One at a time
    * ({@link collectionsBusy}), and each start and end moves the generation on, so a collections read
-   * that started before it cannot put the old list back. `done` updates the list on screen; a
-   * failure is a toast, whether or not the panel is still open by then.
+   * that started before it cannot put the old list back. `done` updates the list on screen, and
+   * `orphanedDone` runs instead when the panel has closed by then; a failure is a toast either way.
    */
-  private runCollectionWrite(uid: string, write: Observable<unknown>, done: () => void): void {
+  private runCollectionWrite(
+    uid: string,
+    write: Observable<unknown>,
+    done: () => void,
+    orphanedDone?: () => void,
+  ): void {
     this.collectionsBusy.set(true);
     this.collectionsGeneration += 1;
     const failed = () =>
       this.toast.error(this.translate.instant('details-panel.collections.change-failed'));
     this.writes
       // A change that fails after the panel has closed (an Undo pressed on the toast) still says so.
-      .run(uid, write, this.destroyRef, { error: failed })
+      .run(uid, write, this.destroyRef, { next: () => orphanedDone?.(), error: failed })
       .pipe(
         finalize(() => this.collectionsBusy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -884,6 +895,13 @@ export class DetailsPanelComponent {
         this.focusAfterAttachmentRemoval(uid, position);
       },
       failed: removeFailed,
+      orphanedDone: ({ result }) => {
+        if (result !== null) {
+          this.toast.show(
+            this.translate.instant('details-panel.attachments.removed', { name: attachment.name }),
+          );
+        }
+      },
     });
   }
 
@@ -895,7 +913,9 @@ export class DetailsPanelComponent {
    * The host hears once. `DetailsPanelWrites.run` hands the outcome to the `orphaned` handlers only
    * when the panel has closed by the time the write ends; while it is open the subscription below
    * hears it instead. So `orphaned` tells the host (with `onSaved` read now, while the panel is
-   * alive) and says the outcome in a toast, `orphanedFailed` defaulting to `failed`.
+   * alive) and says the outcome in a toast, `orphanedFailed` defaulting to `failed`. The same
+   * toast-only handlers run when the panel is open but shows another item by then (Browse moved
+   * on): the zone's error line and the new-file tint belong to the item they are about.
    */
   private runAttachmentWrite<R>(
     uid: string,
@@ -909,13 +929,14 @@ export class DetailsPanelComponent {
   ): void {
     this.attachmentWrites.update((n) => n + 1);
     this.claim(uid);
+    const orphanedFailed = handlers.orphanedFailed ?? handlers.failed;
     const onSaved = this.onSaved();
     const orphaned: DetailsOrphanedWrite<{ result: R; doc: NuxeoDocument | null }> = {
       next: (written) => {
         if (written.doc) onSaved?.(written.doc);
         handlers.orphanedDone?.(written);
       },
-      error: handlers.orphanedFailed ?? handlers.failed,
+      error: () => orphanedFailed(),
     };
     this.writes
       .run(uid, this.writtenThenRead(uid, write), this.destroyRef, orphaned)
@@ -928,9 +949,11 @@ export class DetailsPanelComponent {
         next: (written) => {
           this.showRead(uid, written.doc);
           if (written.doc) this.onSaved()?.(written.doc);
-          handlers.done(written);
+          // Another item is on screen now: what this write says goes in a toast, not on its zone.
+          if (this.uid() === uid) handlers.done(written);
+          else handlers.orphanedDone?.(written);
         },
-        error: handlers.failed,
+        error: () => (this.uid() === uid ? handlers.failed : orphanedFailed)(),
       });
   }
 
@@ -1181,7 +1204,6 @@ export class DetailsPanelComponent {
           if (!this.stillEditing(uid, form)) return;
           if (result.failedTags.length) {
             this.keepTagDraft(
-              form,
               // No read: what the Save wrote is known, so the retry sends only the failed tags.
               saved ??
                 writtenOnto(
@@ -1190,6 +1212,8 @@ export class DetailsPanelComponent {
                   changes,
                   result.failedTags,
                 ),
+              changes,
+              result.failedTags,
             );
             this.saveError.set(
               this.translate.instant('details-panel.editing.tags-failed', {
@@ -1239,6 +1263,9 @@ export class DetailsPanelComponent {
    */
   protected onEscape(event: Event): void {
     if (!this.editing()) return;
+    // An Escape that ends an IME composition (Japanese, Chinese, Korean input) is the input
+    // method's: it dismisses the candidates, and the draft stays.
+    if (event instanceof KeyboardEvent && event.isComposing) return;
     const target = event.target instanceof Element ? event.target : null;
     if (
       target?.getAttribute('role') === 'combobox' &&
@@ -1382,13 +1409,18 @@ export class DetailsPanelComponent {
 
   /**
    * The properties went in and some tags did not: the draft becomes the document as saved (as read
-   * after the Save, or as written when that read failed), with the user's tag list kept, so a
-   * second Save sends only the tags that failed.
+   * after the Save, or as written when that read failed), with only the failed tag changes kept on
+   * it, so a second Save sends those and leaves alone a tag someone else changed meanwhile.
    */
-  private keepTagDraft(form: DetailsForm, saved: NuxeoDocument): void {
-    const tags = form.controls.tags.value;
+  private keepTagDraft(
+    saved: NuxeoDocument,
+    changes: DetailsChanges,
+    failedTags: readonly string[],
+  ): void {
     this.editBase.set(saved);
-    this.form.set(this.buildForm({ ...draftOf(saved), tags }));
+    this.form.set(
+      this.buildForm({ ...draftOf(saved), tags: retryTags(saved, changes, failedTags) }),
+    );
   }
 
   /** Nuxeo's messages on the fields they name; what is left, or why, for the line above the sections. */

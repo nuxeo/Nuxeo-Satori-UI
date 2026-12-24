@@ -182,6 +182,27 @@ export function writtenOnto(
   };
 }
 
+/**
+ * The tag list to retry after a partial Save, on the document as it now is: its tags, with the
+ * failed additions put back and the failed removals taken off. Not the user's whole list from
+ * before the Save: a tag someone else added meanwhile is in `saved` and not in that list, and a
+ * retry from it would take their tag off.
+ */
+export function retryTags(
+  saved: NuxeoDocument,
+  changes: DetailsChanges,
+  failedTags: readonly string[],
+): string[] {
+  const failed = new Set(failedTags.map(key));
+  const removeAgain = new Set(changes.tagsRemoved.filter((tag) => failed.has(key(tag))).map(key));
+  const tags = draftOf(saved).tags.filter((tag) => !removeAgain.has(key(tag)));
+  const has = new Set(tags.map(key));
+  for (const tag of changes.tagsAdded) {
+    if (failed.has(key(tag)) && !has.has(key(tag))) tags.push(tag);
+  }
+  return tags;
+}
+
 /** Whether a Save would change anything. */
 export function hasChanges(
   changes: DetailsChanges,

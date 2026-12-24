@@ -409,6 +409,23 @@ describe('DetailsPanelComponent', () => {
     expect(escape.defaultPrevented).toBe(true);
   });
 
+  it('leaves an Escape that ends an IME composition to the input method (review 5039696943)', async () => {
+    await open(file());
+    button('edit')?.click();
+    await render();
+    const composing = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    el().querySelector<HTMLElement>('[data-field="description"]')?.dispatchEvent(composing);
+    await render();
+    expect(editing).toEqual([true]);
+    expect(button('save')).not.toBeNull();
+    expect(composing.defaultPrevented).toBe(false);
+  });
+
   it('leaves Escape to a field whose suggestion list is open: the list closes, the edit stays', async () => {
     await open(file());
     button('edit')?.click();
@@ -758,6 +775,24 @@ describe('DetailsPanelComponent', () => {
         addToCollection.mockReturnValueOnce(throwError(() => new Error('403')));
         undo();
         expect(toast.error).toHaveBeenCalledWith('The change could not be made. Try again.');
+      });
+
+      it('says a removal that ends after the panel closed, with Undo (review 5039696831)', async () => {
+        const removal = new Subject<void>();
+        removeMembers.mockReturnValueOnce(removal);
+        await open(inCollection());
+        (
+          body('collections').querySelector('.lib-details-panel__collection-remove') as HTMLElement
+        ).click();
+        await render();
+        fixture.destroy();
+        expect(toast.show).not.toHaveBeenCalled();
+        removal.next();
+        removal.complete();
+        const [message, options] = toast.show.mock.calls[0];
+        expect(message).toBe('Removed from “Spring campaign”. The file is not deleted.');
+        options.action.run();
+        expect(addToCollection).toHaveBeenCalledWith('file-1', 'c1');
       });
 
       it('keeps the chip and says so when the removal fails', async () => {
@@ -1516,6 +1551,42 @@ describe('DetailsPanelComponent', () => {
       expect(names()).toEqual([]);
     });
 
+    it('says an upload that ends after Browse moved on in a toast, not on the next item (review 5039696899)', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      const one = new File(['1'], 'one.txt');
+      const two = new File(['2'], 'two.txt');
+      await add([one, two]);
+      // B's read answers on its own, so A's read below reaches only A's write.
+      const b = withFiles([entry('b.pdf', 'd2')], { uid: 'file-2', title: 'Other.pdf' });
+      getFullDocument.mockReturnValueOnce(of(b));
+      fixture.componentRef.setInput('document', b);
+      await render();
+      // A's upload: one file goes in, the second does not.
+      upload.next({ attached: [one], failed: two });
+      upload.complete();
+      reads.next(withFiles([entry('a.pdf', 'd1'), entry('one.txt', 'o1')]));
+      await render();
+      // Load-bearing: B's zone says nothing about A's files, and B's rows are not tinted.
+      expect(el().querySelector('.nxs-attachment-list__error')?.textContent?.trim() ?? '').toBe('');
+      expect(names()).toEqual(['b.pdf']);
+      expect(el().querySelector('.nxs-attachment-list__row--fresh')).toBeNull();
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('two.txt'));
+    });
+
+    it('says a failed upload for an item no longer on screen in a toast', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      await add([new File(['1'], 'one.txt')]);
+      await open(withFiles([], { uid: 'file-2', title: 'Other.pdf' }));
+      upload.error(new Error('500'));
+      await render();
+      expect(el().querySelector('.nxs-attachment-list__error')?.textContent?.trim() ?? '').toBe('');
+      expect(toast.error).toHaveBeenCalledWith('The files could not be attached. Try again.');
+    });
+
     it('does not carry an attachment error over to the next item (review 5034009592)', async () => {
       data.attach.mockReturnValueOnce(throwError(() => new Error('413')));
       await open(withFiles([entry('a.pdf', 'd1')]));
@@ -1826,6 +1897,23 @@ describe('DetailsPanelComponent', () => {
       expect(field('rights').value).toBe('CC BY');
       data.save.mockClear();
       await save();
+      expect(data.save).toHaveBeenCalledWith('file-1', {}, ['urgent'], []);
+    });
+
+    it('a retry keeps a tag someone else added meanwhile (review 5039696734)', async () => {
+      data.save.mockReturnValueOnce(of<DetailsSaveResult>({ failedTags: ['urgent'] }));
+      await edit();
+      fixture.debugElement
+        .query(By.css('nxs-tag-input'))
+        .injector.get(NgControl)
+        .control?.setValue(['urgent']);
+      await save();
+      // "finance" came off; "urgent" did not go on; someone else added "legal" meanwhile.
+      reads.next(doc({ 'nxtag:tags': ['legal'] }));
+      await render();
+      data.save.mockClear();
+      await save();
+      // Load-bearing: "legal" is not taken off, and "finance" is not sent again.
       expect(data.save).toHaveBeenCalledWith('file-1', {}, ['urgent'], []);
     });
 

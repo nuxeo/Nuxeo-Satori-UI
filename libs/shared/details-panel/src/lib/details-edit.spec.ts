@@ -7,6 +7,7 @@ import {
   hasChanges,
   isoDateTime,
   localDateTime,
+  retryTags,
   writtenOnto,
 } from './details-edit';
 
@@ -196,5 +197,18 @@ describe('writtenOnto (review 5039320728)', () => {
       tagsAdded: ['urgent'],
       tagsRemoved: ['old'],
     });
+  });
+});
+
+describe('retryTags (review 5039696734)', () => {
+  it('is the tags as they are now, with only the failed changes put on them', () => {
+    const now = picture({ 'nxtag:tags': ['site', 'old', 'legal'] });
+    expect(
+      retryTags(
+        now,
+        { properties: {}, tagsAdded: ['North', 'urgent'], tagsRemoved: ['draft', 'old'] },
+        ['urgent', 'old'],
+      ),
+    ).toEqual(['site', 'legal', 'urgent']);
   });
 });
