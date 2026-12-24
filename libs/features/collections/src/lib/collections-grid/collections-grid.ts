@@ -45,6 +45,7 @@ import {
 } from '@nuxeo/satori-platform/extensions';
 import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
+import type { CollectionScreenKind } from '../collection-screen-kind';
 import { CollectionCardComponent } from '../collection-card/collection-card';
 import { confirmCollectionDelete } from '../collection-delete';
 import { itemsText, updatedText } from '../collection-format';
@@ -89,7 +90,7 @@ interface CollectionRow {
 /** A full screen of one collection asked for from its card's menu. */
 export interface CollectionGridScreenRequest {
   readonly uid: string;
-  readonly screen: 'permissions' | 'history';
+  readonly screen: CollectionScreenKind;
 }
 
 @Component({
@@ -248,7 +249,7 @@ export class CollectionsGridComponent {
       },
     });
     // The host sends Back to this grid, rather than to the collection, for a screen opened here.
-    const screen = (summary: CollectionSummary, name: 'permissions' | 'history'): void =>
+    const screen = (summary: CollectionSummary, name: CollectionScreenKind): void =>
       this.screenRequested.emit({ uid: summary.uid, screen: name });
     const registration = this.actionRegistry.registerPackaged({
       [COLLECTION_CARD_ACTIONS.open]: onCard((summary) => this.openCollection(summary.uid)),

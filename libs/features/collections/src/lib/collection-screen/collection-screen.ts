@@ -36,8 +36,10 @@ import {
   bindPageHeader,
 } from '@nuxeo/satori-platform/ui';
 
+import type { CollectionScreenKind } from '../collection-screen-kind';
+
 /** Which of the collection's screens this is: the route says. */
-export type CollectionScreenKind = 'permissions' | 'history';
+export type { CollectionScreenKind };
 
 /** What Back asks of the host: all collections, or the collection the screen belongs to. */
 export interface CollectionScreenBack {

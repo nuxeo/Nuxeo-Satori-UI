@@ -115,6 +115,7 @@ import {
   AddItemsDialogComponent,
   type AddItemsDialogData,
 } from '../add-items-dialog/add-items-dialog';
+import type { CollectionScreenKind } from '../collection-screen-kind';
 import { CollectionTitleComponent } from '../collection-title/collection-title';
 import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
 import { sharedWith } from '../collection-shared';
@@ -155,9 +156,6 @@ const COLLECTION_ACTION_GROUPS: Readonly<Record<string, string>> = {
   [COLLECTION_ACTIONS.delete]: 'danger',
 };
 
-/** Which full screen of a collection the detail asks its host to open. */
-export type CollectionDetailScreen = 'permissions' | 'history';
-
 @Component({
   selector: 'lib-collection-detail',
   standalone: true,
@@ -191,7 +189,7 @@ export class CollectionDetailComponent {
   /** Back to the list of all collections was asked for. */
   readonly backToCollections = output<void>();
   /** Permissions or History, a full screen of this collection, was asked for. */
-  readonly screenRequested = output<CollectionDetailScreen>();
+  readonly screenRequested = output<CollectionScreenKind>();
   /** A member's folder (a Browse address) was asked for. */
   readonly locationRequested = output<string>();
   /** The collection was deleted; the host decides where to go next. */
@@ -568,7 +566,7 @@ export class CollectionDetailComponent {
   }
 
   /** Permissions or History: a full screen of this collection, Back returning here. */
-  private openScreen(screen: 'permissions' | 'history'): void {
+  private openScreen(screen: CollectionScreenKind): void {
     if (this.collectionUid) this.screenRequested.emit(screen);
   }
 

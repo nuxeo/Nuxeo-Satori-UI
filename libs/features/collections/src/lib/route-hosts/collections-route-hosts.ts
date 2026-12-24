@@ -3,15 +3,13 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 
-import {
-  CollectionDetailComponent,
-  type CollectionDetailScreen,
-} from '../collection-detail/collection-detail';
+import { CollectionDetailComponent } from '../collection-detail/collection-detail';
+import type { CollectionScreenKind } from '../collection-screen-kind';
+import { routeUid } from './route-uid';
 import {
   COLLECTION_SCREEN_FROM_CARD,
   CollectionScreenComponent,
   type CollectionScreenBack,
-  type CollectionScreenKind,
 } from '../collection-screen/collection-screen';
 import {
   CollectionsGridComponent,
@@ -56,19 +54,15 @@ export class CollectionsGridRouteComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionDetailRouteComponent {
-  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  protected readonly uid = toSignal(
-    this.route.paramMap.pipe(map((params) => params.get('uid') ?? '')),
-    { initialValue: '' },
-  );
+  protected readonly uid = routeUid();
 
   protected toCollections(): void {
     void this.router.navigateByUrl('/collections');
   }
 
-  protected openScreen(screen: CollectionDetailScreen): void {
+  protected openScreen(screen: CollectionScreenKind): void {
     void this.router.navigateByUrl(`/collections/${this.uid()}/${screen}`);
   }
 
@@ -89,10 +83,7 @@ export class CollectionScreenRouteComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  protected readonly uid = toSignal(
-    this.route.paramMap.pipe(map((params) => params.get('uid') ?? '')),
-    { initialValue: '' },
-  );
+  protected readonly uid = routeUid();
   protected readonly screen = toSignal(
     this.route.data.pipe(map((data) => (data['screen'] as CollectionScreenKind) ?? 'permissions')),
     { initialValue: 'permissions' as CollectionScreenKind },
