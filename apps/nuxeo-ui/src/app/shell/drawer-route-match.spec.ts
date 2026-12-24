@@ -129,6 +129,15 @@ describe('routeOpenedDrawerShouldClose (NXSAT-920 item 9)', () => {
     expect(routeOpenedDrawerShouldClose(items, '/collections/abc', '/personal-space')).toBe(true);
   });
 
+  it('picks the longest matching section, whatever order the items are in', () => {
+    const overlapping = [{ path: '/browse' }, { path: '/browse/shared' }];
+    const reversed = [...overlapping].reverse();
+    for (const list of [overlapping, reversed]) {
+      expect(routeOpenedDrawerShouldClose(list, '/browse/shared/x', '/browse')).toBe(true);
+      expect(routeOpenedDrawerShouldClose(list, '/browse/other', '/browse')).toBe(false);
+    }
+  });
+
   it('never closes a drawer the route did not open', () => {
     expect(routeOpenedDrawerShouldClose(items, '/collections/abc', null)).toBe(false);
   });

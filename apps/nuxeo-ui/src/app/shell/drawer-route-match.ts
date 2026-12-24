@@ -73,7 +73,14 @@ export function routeOpenedDrawerShouldClose(
   routeOpenedPath: string | null,
 ): boolean {
   if (routeOpenedPath === null) return false;
-  const section = navItems.find((item) => path === item.path || path.startsWith(`${item.path}/`));
+  // The longest matching path wins, so overlapping sections (/browse and /browse/shared) give the
+  // same answer whatever order the items are listed in.
+  const section = navItems
+    .filter((item) => path === item.path || path.startsWith(`${item.path}/`))
+    .reduce<Pick<AppNavItem, 'path'> | undefined>(
+      (best, item) => (best === undefined || item.path.length > best.path.length ? item : best),
+      undefined,
+    );
   if (section === undefined || section.path === routeOpenedPath) return false;
   // The route redirects into another section's URL and still belongs to this drawer.
   return !(ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? []).includes(section.path);
