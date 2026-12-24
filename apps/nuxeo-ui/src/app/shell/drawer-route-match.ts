@@ -52,3 +52,45 @@ export function drawerToOpenForRoute(
   const owner = drawerItemForPath(navItems, path);
   return owner && active?.path !== owner.path ? owner : null;
 }
+
+/**
+ * Whether a drawer that a ROUTE opened should close now that the route is `path`.
+ *
+ * `drawerToOpenForRoute` opens Browse for a route into `/browse/...` when nothing is open, which
+ * is right for "Open original location" from a collection. That drawer is the route's, not the
+ * user's, and nothing closed it when the route moved on: Back to the collection page, or a
+ * changed URL, left the Browse tree beside it with Browse still highlighted and the page squeezed
+ * (NXSAT-920 item 9).
+ *
+ * It closes when `path` belongs to a DIFFERENT nav section than the drawer the route opened. A
+ * route in no nav section (a document opened from the tree) leaves it open, so the tree the user
+ * is working from stays, as NXSAT-811 intends. A drawer the user opened is never passed here:
+ * the shell only records a drawer as route-opened when the route opened it.
+ */
+export function routeOpenedDrawerShouldClose(
+  navItems: readonly Pick<AppNavItem, 'path'>[],
+  path: string,
+  routeOpenedPath: string | null,
+): boolean {
+  if (routeOpenedPath === null) return false;
+  // The longest matching path wins, so overlapping sections (/browse and /browse/shared) give the
+  // same answer whatever order the items are listed in.
+  const section = navItems
+    .filter((item) => path === item.path || path.startsWith(`${item.path}/`))
+    .reduce<Pick<AppNavItem, 'path'> | undefined>(
+      (best, item) => (best === undefined || item.path.length > best.path.length ? item : best),
+      undefined,
+    );
+  if (section === undefined || section.path === routeOpenedPath) return false;
+  // The route redirects into another section's URL and still belongs to this drawer.
+  return !(ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? []).includes(section.path);
+}
+
+/**
+ * Sections a drawer's own route redirects into. Personal Space's route lands on the user's
+ * workspace under `/browse/...`; that is the drawer's own page, not the route leaving it, and the
+ * Browse tree must not replace it (NXSAT-811).
+ */
+const ROUTE_REDIRECTS_INTO: Readonly<Record<string, readonly string[]>> = {
+  '/personal-space': ['/browse'],
+};

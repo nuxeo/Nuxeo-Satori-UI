@@ -1,5 +1,9 @@
 import type { AppNavItem } from '../platform-nav-items';
-import { drawerItemForPath, drawerToOpenForRoute } from './drawer-route-match';
+import {
+  drawerItemForPath,
+  drawerToOpenForRoute,
+  routeOpenedDrawerShouldClose,
+} from './drawer-route-match';
 
 function item(path: string, hasDrawer: boolean): AppNavItem {
   return { id: `app.navbar.${path.slice(1)}`, label: path, icon: 'folder', path, hasDrawer };
@@ -102,5 +106,43 @@ describe('drawerToOpenForRoute', () => {
     it('opens the drawer a route belongs to when another drawer was the one chosen', () => {
       expect(drawerToOpenForRoute(ITEMS, '/browse/some/folder', FAVORITES, false)).toBe(BROWSE);
     });
+  });
+});
+
+describe('routeOpenedDrawerShouldClose (NXSAT-920 item 9)', () => {
+  const items = [{ path: '/browse' }, { path: '/collections' }, { path: '/favorites' }];
+
+  it('closes a route-opened Browse when the route moves to another nav section', () => {
+    expect(routeOpenedDrawerShouldClose(items, '/collections/abc', '/browse')).toBe(true);
+    expect(routeOpenedDrawerShouldClose(items, '/favorites', '/browse')).toBe(true);
+  });
+
+  it('keeps it inside its own section and on routes in no section (a document opened from the tree)', () => {
+    expect(routeOpenedDrawerShouldClose(items, '/browse/some/folder', '/browse')).toBe(false);
+    expect(routeOpenedDrawerShouldClose(items, '/documents/uid-1', '/browse')).toBe(false);
+  });
+
+  it('keeps Personal Space when its route redirects into Browse', () => {
+    expect(
+      routeOpenedDrawerShouldClose(items, '/browse/UserWorkspaces/me', '/personal-space'),
+    ).toBe(false);
+    expect(routeOpenedDrawerShouldClose(items, '/collections/abc', '/personal-space')).toBe(true);
+  });
+
+  it('picks the longest matching section, whatever order the items are in', () => {
+    const overlapping = [{ path: '/browse' }, { path: '/browse/shared' }];
+    const reversed = [...overlapping].reverse();
+    for (const list of [overlapping, reversed]) {
+      expect(routeOpenedDrawerShouldClose(list, '/browse/shared/x', '/browse')).toBe(true);
+      expect(routeOpenedDrawerShouldClose(list, '/browse/other', '/browse')).toBe(false);
+    }
+  });
+
+  it('never closes a drawer the route did not open', () => {
+    expect(routeOpenedDrawerShouldClose(items, '/collections/abc', null)).toBe(false);
+  });
+
+  it('does not match a sibling that only shares a prefix', () => {
+    expect(routeOpenedDrawerShouldClose(items, '/browse-adf-hx', '/browse')).toBe(false);
   });
 });
