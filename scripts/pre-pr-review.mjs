@@ -596,6 +596,7 @@ const addedLines = (() => {
     '--no-ext-diff',
     '--src-prefix=a/',
     '--dst-prefix=b/',
+    '--no-renames',
     mergeBase,
     '--',
   ]);
@@ -613,10 +614,15 @@ const addedLines = (() => {
       for (let n = start; n < start + count; n += 1) map.get(file).add(n);
     }
   }
-  // Fail closed: a changed file the parse did not see would be judged as having no added lines.
-  for (const f of git(['diff', '--name-only', '--no-renames', mergeBase, '--']).split('\n')) {
-    const file = f.trim();
-    if (file && existsSync(resolve(repoRoot, file)) && !map.has(file)) {
+  // Fail closed: a file git says gained lines must have had its header parsed, or it would be
+  // judged as unchanged. `--numstat` is the reference because it also lists the entries that
+  // legitimately have no `+++` header — a binary update (`-`), and a mode-only change, pure
+  // rename or empty new file (0 added) — and those must not abort the review. Both commands use
+  // `--no-renames`, so a moved file is a deletion plus an addition in each.
+  for (const row of git(['diff', '--numstat', '--no-renames', mergeBase, '--']).split('\n')) {
+    const [added, , file] = row.split('\t');
+    if (!file || !/^\d+$/.test(added) || Number(added) === 0) continue;
+    if (existsSync(resolve(repoRoot, file)) && !map.has(file)) {
       console.error(
         `\npre-pr-review: the diff header for ${file} was not parsed; refusing to judge it.\n`,
       );
