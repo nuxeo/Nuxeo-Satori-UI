@@ -4,7 +4,7 @@ import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter, withDisabledInitialNavigation } from '@angular/router';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, firstValueFrom, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -19,6 +19,7 @@ import {
   PERMISSION_DENIED_KEY,
   SelectionService,
   TagService,
+  UserService,
   type AuditEntry,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -57,10 +58,19 @@ const emptyAuditLog = {
 /** The filters argument of a load with nothing filtered: every field present and empty. */
 const NO_FILTERS = {
   text: '',
-  type: '',
+  types: [],
   modifiedFrom: null,
   modifiedTo: null,
-  contributor: '',
+  createdFrom: null,
+  createdTo: null,
+  authors: [],
+  contributors: [],
+  states: [],
+  natures: [],
+  coverages: [],
+  subjects: [],
+  sizes: [],
+  flags: [],
 };
 
 type BrowseReturn<K extends keyof BrowseService> = ReturnType<BrowseService[K]>;
@@ -73,6 +83,7 @@ const browse = {
   // loaded page exactly as they did before cross-folder filtering existed. A spec that wants the
   // whole-folder behaviour overrides this with its own `of({ entries, truncated })`.
   getBrowseFolderTypes: vi.fn((): BrowseReturn<'getBrowseFolderTypes'> => EMPTY),
+  getBrowseFolderContributors: vi.fn((): BrowseReturn<'getBrowseFolderContributors'> => EMPTY),
   getFolderContext: vi.fn((): BrowseReturn<'getFolderContext'> => EMPTY),
   getChildren: vi.fn((): BrowseReturn<'getChildren'> => EMPTY),
   hasChildCollections: vi.fn((): BrowseReturn<'hasChildCollections'> => of(false)),
@@ -91,6 +102,9 @@ const detail = {
 };
 
 const manifest = signal<{ extensionLayers: readonly unknown[] }>({ extensionLayers: [] });
+const directoryEntries = vi.fn((_name: string, _lang?: string) => of([] as unknown[]));
+const l10nEntries = vi.fn((_name: string) => of([] as unknown[]));
+const searchUsers = vi.fn((_query: string, _size?: number) => of({ entries: [] as unknown[] }));
 
 /**
  * The filtering, sorting, cell-rendering and folder-navigation state this
@@ -156,8 +170,14 @@ describe('BrowseComponent — listing state', () => {
         { provide: DocumentDetailService, useValue: detail },
         {
           provide: DirectoryService,
-          useValue: { getEventTypes: vi.fn(() => of([])), getEventCategories: vi.fn(() => of([])) },
+          useValue: {
+            getEventTypes: vi.fn(() => of([])),
+            getEventCategories: vi.fn(() => of([])),
+            getEntries: directoryEntries,
+            getAllL10nEntries: l10nEntries,
+          },
         },
+        { provide: UserService, useValue: { searchUsersPaged: searchUsers } },
         { provide: TagService, useValue: { searchTags: vi.fn(() => of([])) } },
         { provide: CURRENT_USERNAME, useValue: () => 'jdoe' },
         {
@@ -206,28 +226,156 @@ describe('BrowseComponent — listing state', () => {
       }),
     ]);
 
-    component.filterType.set('Note');
+    component.columnFilters.set({ type: ['Note'] });
     expect(component.filteredEntries().map((d) => d.uid)).toEqual(['b']);
-    component.filterType.set('');
 
-    component.filterContributor.set('JDO');
+    component.columnFilters.set({ contributor: ['jdoe'] });
     expect(component.filteredEntries().map((d) => d.uid)).toEqual(['a']);
-    component.filterContributor.set('');
 
-    component.filterModifiedFrom.set(new Date('2026-02-01T00:00:00.000Z'));
+    component.columnFilters.set({ modified: { from: '2026-02-01', to: null } });
     expect(component.filteredEntries().map((d) => d.uid)).toEqual(['b']);
 
-    component.filterModifiedFrom.set(null);
-    component.filterModifiedTo.set(new Date('2026-01-10T00:00:00.000Z'));
+    component.columnFilters.set({ modified: { from: null, to: '2026-01-10' } });
     expect(component.filteredEntries().map((d) => d.uid)).toEqual(['a']);
   });
 
   it('excludes an entry with no contributor from a contributor filter', () => {
     component.entries.set([doc({ uid: 'a', title: 'Alpha', properties: {} })]);
 
-    component.filterContributor.set('jdoe');
+    component.columnFilters.set({ contributor: ['jdoe'] });
 
     expect(component.filteredEntries()).toEqual([]);
+  });
+
+  describe('what the column filters offer', () => {
+    const loaded = async (key: string): Promise<{ value: string; label: string }[]> =>
+      (await firstValueFrom(component.loadFilterOptions(key))) as {
+        value: string;
+        label: string;
+      }[];
+
+    it('gives the name a text filter and a Type button, and the date columns a date range', () => {
+      const byKey = Object.fromEntries(component.listColumns().map((c) => [c.key, c]));
+      expect(byKey['title'].filters?.map((f) => [f.key, f.kind, f.buttonLabel ?? null])).toEqual([
+        ['title', 'text', null],
+        ['type', 'options', 'Type'],
+      ]);
+      expect(byKey['title'].filters?.[0].fieldLabel).toBe('Enter the name');
+    });
+
+    it('has a filter for every optional column but Version, and none on the Type column', () => {
+      component.applyColumns(component.columns().map((c) => c.key));
+      const filtered = component
+        .listColumns()
+        .filter((c) => c.filters?.length)
+        .map((c) => c.key);
+      expect(filtered).toEqual([
+        'title',
+        'modified',
+        'size',
+        'lastContributor',
+        'state',
+        'created',
+        'author',
+        'nature',
+        'coverage',
+        'subjects',
+        'flags',
+      ]);
+    });
+
+    it('offers fixed lifecycle states, size bands and flags, in words', async () => {
+      expect((await loaded('state')).map((o) => o.value)).toEqual([
+        'project',
+        'approved',
+        'obsolete',
+        'deleted',
+      ]);
+      expect(await loaded('size')).toEqual([
+        { value: 'small', label: 'Small (under 1 MB)' },
+        { value: 'medium', label: 'Medium (1 to 10 MB)' },
+        { value: 'large', label: 'Large (10 to 100 MB)' },
+        { value: 'huge', label: 'Huge (over 100 MB)' },
+      ]);
+      expect(await loaded('flags')).toEqual([
+        { value: 'locked', label: 'Locked' },
+        { value: 'favorite', label: 'Favorite' },
+      ]);
+    });
+
+    it('offers the users, by id, named by their own name or else their id', async () => {
+      searchUsers.mockReturnValueOnce(
+        of({
+          entries: [
+            { id: 'sam', properties: { firstName: 'Sam', lastName: 'Patel' } },
+            { id: 'qa-admin', properties: { firstName: '', lastName: '' } },
+          ],
+        }),
+      );
+      expect(await loaded('author')).toEqual([
+        { value: 'sam', label: 'Sam Patel' },
+        { value: 'qa-admin', label: 'qa-admin' },
+      ]);
+      expect(searchUsers).toHaveBeenCalledWith('', 100);
+    });
+
+    it('offers the people who last changed what is in the folder', async () => {
+      browse.getBrowseFolderContributors.mockReturnValueOnce(of(['alex', 'sam']));
+      expect(await loaded('contributor')).toEqual([
+        { value: 'alex', label: 'alex' },
+        { value: 'sam', label: 'sam' },
+      ]);
+    });
+
+    it('offers the nature vocabulary, labelled as the directory labels it', async () => {
+      directoryEntries.mockReturnValueOnce(
+        of([
+          { id: 'a/b', displayLabel: 'A > B', label: 'b' },
+          { id: 'c', displayLabel: '', label: 'C' },
+          { id: 'd', displayLabel: '', label: '' },
+        ]),
+      );
+      expect(await loaded('nature')).toEqual([
+        { value: 'a/b', label: 'A > B' },
+        { value: 'c', label: 'C' },
+        { value: 'd', label: 'd' },
+      ]);
+      expect(directoryEntries.mock.calls.at(-1)?.[0]).toBe('nature');
+    });
+
+    it.each([
+      ['coverage', 'l10ncoverage'],
+      ['subjects', 'l10nsubjects'],
+    ])(
+      'offers the %s vocabulary, a child as parent/child as a document stores it',
+      async (key, directory) => {
+        l10nEntries.mockReturnValueOnce(
+          of([
+            { id: 'france', properties: { parent: 'europe', label_en: 'France' } },
+            { id: 'europe', properties: { label_en: 'Europe' } },
+            { id: 'africa', properties: { label_en: 'Africa' } },
+          ]),
+        );
+        expect(await loaded(key)).toEqual([
+          { value: 'africa', label: 'Africa' },
+          { value: 'europe', label: 'Europe' },
+          { value: 'europe/france', label: 'Europe/France' },
+        ]);
+        expect(l10nEntries).toHaveBeenLastCalledWith(directory);
+      },
+    );
+
+    it('offers the types on the page at once, and the folder’s as they arrive', async () => {
+      component.entries.set([doc({ uid: 'a', type: 'Note' }), doc({ uid: 'b', type: 'File' })]);
+      expect(await loaded('type')).toEqual([
+        { value: 'File', label: 'File' },
+        { value: 'Note', label: 'Note' },
+      ]);
+    });
+
+    it('offers nothing for a filter it does not know', async () => {
+      expect(await loaded('mystery')).toEqual([]);
+    });
   });
 
   it('clearFilters restores the full listing', () => {
@@ -235,30 +383,148 @@ describe('BrowseComponent — listing state', () => {
       doc({ uid: 'a', title: 'Alpha', type: 'File' }),
       doc({ uid: 'b', title: 'Beta', type: 'Note' }),
     ]);
-    component.filterText.set('alpha');
-    component.filterType.set('File');
-    component.filterContributor.set('jdoe');
-    component.filterModifiedFrom.set(new Date('2026-01-01T00:00:00.000Z'));
-    component.filterModifiedTo.set(new Date('2026-12-31T00:00:00.000Z'));
+    component.columnFilters.set({
+      title: 'alpha',
+      type: ['File'],
+      contributor: ['jdoe'],
+      modified: { from: '2026-01-01', to: '2026-12-31' },
+    });
     expect(component.filteredEntries()).toEqual([]);
 
     component.clearFilters();
 
     expect(component.filteredEntries().map((d) => d.uid)).toEqual(['a', 'b']);
-    expect(component.filterText()).toBe('');
-    expect(component.filterType()).toBe('');
-    expect(component.filterContributor()).toBe('');
-    expect(component.filterModifiedFrom()).toBeNull();
-    expect(component.filterModifiedTo()).toBeNull();
+    expect(component.columnFilters()).toEqual({});
+  });
+
+  describe('the column filters, judged in the browser where no query reproduces the listing', () => {
+    const uids = (): string[] => component.filteredEntries().map((d) => d.uid);
+
+    beforeEach(() => {
+      component.entries.set([
+        doc({
+          uid: 'a',
+          title: 'Alpha plan',
+          type: 'File',
+          state: 'project',
+          lastModified: '2026-01-10T00:00:00.000Z',
+          properties: {
+            'dc:created': '2025-06-15T10:00:00.000Z',
+            'dc:creator': 'sam',
+            'dc:lastContributor': 'sam',
+            'dc:nature': 'article',
+            'dc:coverage': 'europe',
+            'dc:subjects': ['art/cinema', 'sciences'],
+            'file:content': { length: 500 },
+          },
+        }),
+        doc({
+          uid: 'b',
+          title: 'Beta report',
+          type: 'Note',
+          state: 'approved',
+          lastModified: '2026-03-10T00:00:00.000Z',
+          properties: {
+            'dc:created': '2026-02-01T10:00:00.000Z',
+            'dc:creator': 'alex',
+            'dc:lastContributor': 'nora',
+            'dc:nature': 'memo',
+            'dc:coverage': 'africa',
+            'dc:subjects': ['art'],
+            'file:content': { length: 5 * 1_048_576 },
+          },
+        }),
+        doc({ uid: 'c', title: 'Gamma folder', type: 'Folder', state: 'project', properties: {} }),
+      ]);
+    });
+
+    it('matches the name by substring, ignoring case', () => {
+      component.columnFilters.set({ title: 'PLAN' });
+      expect(uids()).toEqual(['a']);
+    });
+
+    it('matches any of several types', () => {
+      component.columnFilters.set({ type: ['File', 'Folder'] });
+      expect(uids()).toEqual(['a', 'c']);
+    });
+
+    it('matches the creation date range, the whole last day included', () => {
+      component.columnFilters.set({ created: { from: '2026-01-01', to: null } });
+      expect(uids()).toEqual(['b']);
+      component.columnFilters.set({ created: { from: null, to: '2025-06-15' } });
+      expect(uids()).toEqual(['a']);
+    });
+
+    it('leaves out a document with no creation date from a creation range', () => {
+      component.columnFilters.set({ created: { from: '2000-01-01', to: null } });
+      expect(uids()).not.toContain('c');
+    });
+
+    it('matches the creator and the last contributor', () => {
+      component.columnFilters.set({ author: ['alex'] });
+      expect(uids()).toEqual(['b']);
+      component.columnFilters.set({ contributor: ['sam', 'nora'] });
+      expect(uids()).toEqual(['a', 'b']);
+    });
+
+    it('matches the lifecycle state', () => {
+      component.columnFilters.set({ state: ['approved'] });
+      expect(uids()).toEqual(['b']);
+    });
+
+    it('matches the nature and the coverage', () => {
+      component.columnFilters.set({ nature: ['memo'] });
+      expect(uids()).toEqual(['b']);
+      component.columnFilters.set({ coverage: ['europe'] });
+      expect(uids()).toEqual(['a']);
+    });
+
+    it('matches a document holding any of the chosen subjects', () => {
+      component.columnFilters.set({ subjects: ['sciences'] });
+      expect(uids()).toEqual(['a']);
+      component.columnFilters.set({ subjects: ['art', 'sciences'] });
+      expect(uids()).toEqual(['a', 'b']);
+    });
+
+    it('matches size bands from the content length, and leaves out what has none', () => {
+      component.columnFilters.set({ size: ['small'] });
+      expect(uids()).toEqual(['a']);
+      component.columnFilters.set({ size: ['medium'] });
+      expect(uids()).toEqual(['b']);
+      component.columnFilters.set({ size: ['large', 'huge'] });
+      expect(uids()).toEqual([]);
+    });
+
+    it('requires every filter to match', () => {
+      component.columnFilters.set({
+        type: ['File', 'Note'],
+        state: ['approved'],
+        author: ['alex'],
+      });
+      expect(uids()).toEqual(['b']);
+      component.columnFilters.set({ type: ['File'], state: ['approved'] });
+      expect(uids()).toEqual([]);
+    });
+
+    it('does not judge the Flags filter here: a favourite needs the user’s collection', () => {
+      component.columnFilters.set({ flags: ['favorite'] });
+      expect(uids()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('ignores a filter value of the wrong shape', () => {
+      component.columnFilters.set({ type: 'File', modified: ['x'], created: 'oops' });
+      expect(uids()).toEqual(['a', 'b', 'c']);
+    });
   });
 
   it('navigating to a new folder clears filters and selection', () => {
     component.entries.set([doc({ uid: 'a', title: 'Alpha' }), doc({ uid: 'b', title: 'Beta' })]);
-    component.filterText.set('alpha');
-    component.filterType.set('File');
-    component.filterContributor.set('jdoe');
-    component.filterModifiedFrom.set(new Date('2026-01-01'));
-    component.filterModifiedTo.set(new Date('2026-12-31'));
+    component.columnFilters.set({
+      title: 'alpha',
+      type: ['File'],
+      contributor: ['jdoe'],
+      modified: { from: '2026-01-01', to: '2026-12-31' },
+    });
     selection.toggle('a', 'Alpha');
 
     expect(component.filteredEntries().length).toBe(0);
@@ -267,11 +533,7 @@ describe('BrowseComponent — listing state', () => {
     // Simulate what the NavigationEnd handler does
     component['resetBrowseTabState']();
 
-    expect(component.filterText()).toBe('');
-    expect(component.filterType()).toBe('');
-    expect(component.filterContributor()).toBe('');
-    expect(component.filterModifiedFrom()).toBeNull();
-    expect(component.filterModifiedTo()).toBeNull();
+    expect(component.columnFilters()).toEqual({});
     expect(selection.selectedCount()).toBe(0);
   });
 
@@ -571,7 +833,7 @@ describe('BrowseComponent — listing state', () => {
     component.entries.set([doc({ uid: 'c', type: 'Collection' })]);
     expect(component.rowMenus()['c']?.map((entry) => entry.id)).toContain('collection.edit');
 
-    component.filterType.set('File');
+    component.columnFilters.set({ type: ['File'] });
     expect(component.rowMenus()['c']).toBeUndefined();
   });
 

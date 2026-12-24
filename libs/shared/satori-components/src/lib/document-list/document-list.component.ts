@@ -1,5 +1,7 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
+import { Overlay, type OverlayRef } from '@angular/cdk/overlay';
+import { ComponentPortal } from '@angular/cdk/portal';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -21,14 +23,15 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { outputToObservable, takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule, type MatCheckboxChange } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatSortModule, type Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { merge, type Observable, type Subscription } from 'rxjs';
+import { merge, Subject, takeUntil, type Observable, type Subscription } from 'rxjs';
 import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import {
   DocTypeLabelPipe,
@@ -43,6 +46,17 @@ import {
 
 import { NxsActionMenuComponent, type NxsMenuAction } from '../action-menu/action-menu.component';
 import { NxsAvatarComponent } from '../avatar/avatar.component';
+import { NxsColumnFilterComponent } from '../column-filter/column-filter.component';
+import {
+  nxsColumnFilterActive,
+  type NxsColumnFilterDefinition,
+  type NxsColumnFilterOption,
+  type NxsColumnFilterValue,
+} from '../column-filter/column-filter.model';
+import {
+  NxsColumnPickerComponent,
+  type NxsPickableColumn,
+} from '../column-picker/column-picker.component';
 import { NxsEmptyStateComponent } from '../empty-state/empty-state.component';
 import { NxsErrorStateComponent } from '../error-state/error-state.component';
 import type { NxsErrorStatus } from '../error-state/error-status';
@@ -71,6 +85,12 @@ export interface NxsDocumentListColumn {
    * the list never sorts a page itself. A column that cannot sort has a plain header.
    */
   readonly sortable?: boolean;
+  /**
+   * The filters the column's header offers, each a funnel beside the label. The table shows the box
+   * and reports the values in `filters`; the host filters the rows, because the table holds one
+   * page of them and does not know the endpoint they come from.
+   */
+  readonly filters?: readonly NxsColumnFilterDefinition[];
 }
 
 /** The server-side order a list is in: a column's key and a direction. */
@@ -115,7 +135,9 @@ export const SELECT_ALL_STALE_ERROR = 'SelectAllStaleError';
  */
 const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
   __select: '40px',
-  title: 'minmax(0, 1fr)',
+  // Never narrower than the name's header holds: the label, a funnel and the Type button (UX guide
+  // v130, 144px). When the columns do not fit, the list scrolls sideways rather than squeeze it.
+  title: 'minmax(144px, 1fr)',
   type: '120px',
   modified: '140px',
   created: '140px',
@@ -125,6 +147,11 @@ const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
   __actions: '40px',
 };
 const OTHER_COLUMN_WIDTH = 'minmax(96px, 1fr)';
+/** The smallest a grid track gets: `40px` is 40, `minmax(144px, 1fr)` is 144. */
+function trackMinimum(track: string): number {
+  const match = /^(?:minmax\()?(\d+(?:\.\d+)?)px/.exec(track);
+  return match ? Number(match[1]) : 0;
+}
 /** The columns a narrow list drops first: every one but the checkbox, the name, the size and the row menu. */
 const DROPPED_FIRST = (key: string): boolean =>
   key !== '__select' && key !== 'title' && key !== 'size' && key !== '__actions';
@@ -163,6 +190,7 @@ let nextId = 0;
     DatePipe,
     DocTypeLabelPipe,
     ExtensionOutletComponent,
+    MatButtonModule,
     MatCheckboxModule,
     MatIconModule,
     MatMenuModule,
@@ -171,6 +199,7 @@ let nextId = 0;
     NgTemplateOutlet,
     NxsActionMenuComponent,
     NxsAvatarComponent,
+    NxsColumnPickerComponent,
     NxsEmptyStateComponent,
     NxsErrorStateComponent,
     NxsPagerComponent,
@@ -198,6 +227,32 @@ export class NxsDocumentListComponent {
   readonly columns = input.required<readonly NxsDocumentListColumn[]>();
   /** The table's accessible name, already translated, such as "Contents of Invoices". */
   readonly label = input.required<string>();
+  /**
+   * The filters applied, by filter key (a column's `filters[].key`). Two-way: Apply and Clear in a
+   * header's box change it, and the host reads it to narrow the rows. A host that changes folders
+   * or lists sets it back to `{}`, because filters belong to the list on screen.
+   */
+  readonly filters = model<Readonly<Record<string, NxsColumnFilterValue>>>({});
+  /**
+   * Fetches the choices of a checkbox-list filter, by the filter's key. It is a function the host
+   * supplies, so the table never names an endpoint and every host asks its own. Without it a
+   * checkbox-list filter shows no options.
+   */
+  readonly loadFilterOptions = input<
+    ((key: string) => Observable<readonly NxsColumnFilterOption[]>) | null
+  >(null);
+  /**
+   * Every column the user may show, with whether each is shown now. When set, the header ends with
+   * a Choose visible columns button; without it there is none. The host decides what `columns`
+   * holds from the keys {@link columnsChange} reports, and where the choice is kept.
+   */
+  readonly pickableColumns = input<readonly NxsPickableColumn[] | null>(null);
+  /** The columns that cannot be switched off: the name, so no row is left unlabelled. */
+  readonly requiredColumns = input<readonly string[]>(['title']);
+  /** The keys Reset in the column chooser returns to. */
+  readonly defaultColumns = input<readonly string[]>([]);
+  /** Apply in the column chooser: the keys to show, in the columns' own order. */
+  readonly columnsChange = output<readonly string[]>();
   /** The order the page is in, or `null` for the source's own order. */
   readonly sort = input<NxsDocumentListSort | null>(null);
   /** The selected documents' ids, on every page. Two-way: `[(selectedIds)]`. */
@@ -449,15 +504,25 @@ export class NxsDocumentListComponent {
   private shiftHeld = false;
 
   protected readonly selected = computed(() => new Set(this.selectedIds()));
-  protected readonly sortableColumns = computed(() => this.columns().filter((c) => c.sortable));
+  /** Sorted by Material's own header. A header with filters sorts through a button of its own, below. */
+  protected readonly sortableColumns = computed(() =>
+    this.columns().filter((c) => c.sortable && !c.filters?.length),
+  );
+  /** Sortable and filterable: the sort control and the funnels are siblings, not nested buttons. */
+  protected readonly filteredSortableColumns = computed(() =>
+    this.columns().filter((c) => c.sortable && !!c.filters?.length),
+  );
   protected readonly plainColumns = computed(() => this.columns().filter((c) => !c.sortable));
+  protected readonly filtersActive = computed(() =>
+    Object.values(this.filters()).some((value) => nxsColumnFilterActive(value)),
+  );
   protected readonly hasRowActions = computed(() =>
     this.documents().some((doc) => this.actionsFor(doc).length > 0),
   );
   protected readonly displayedColumns = computed(() => [
     ...(this.selectable() ? [SELECT_COLUMN] : []),
     ...this.columns().map((column) => column.key),
-    ...(this.hasRowActions() ? [ACTIONS_COLUMN] : []),
+    ...(this.hasRowActions() || this.pickableColumns() !== null ? [ACTIONS_COLUMN] : []),
   ]);
   /** The grid the header and every row share: one track per column shown. */
   protected readonly gridTemplate = computed(() => this.gridFor(this.displayedColumns()));
@@ -472,6 +537,19 @@ export class NxsDocumentListComponent {
   protected readonly gridTemplateNarrowest = computed(() =>
     this.gridFor(this.displayedColumns().filter((key) => !DROPPED_FIRST(key) && key !== 'size')),
   );
+
+  /**
+   * The width the columns need, so the rows keep it and the list scrolls sideways when the room
+   * runs out: each track's smallest width, 16px between them and 20px at both ends.
+   */
+  protected readonly gridMinWidth = computed(() => {
+    const keys = this.displayedColumns();
+    const tracks = keys.reduce(
+      (sum, key) => sum + trackMinimum(COLUMN_WIDTHS[key] ?? OTHER_COLUMN_WIDTH),
+      0,
+    );
+    return `${tracks + 16 * Math.max(keys.length - 1, 0) + 40}px`;
+  });
 
   private gridFor(keys: readonly string[]): string {
     return keys.map((key) => COLUMN_WIDTHS[key] ?? OTHER_COLUMN_WIDTH).join(' ');
@@ -503,6 +581,7 @@ export class NxsDocumentListComponent {
       untracked(() => this.selectionMessages.message.set(text));
     });
     this.destroyRef.onDestroy(() => this.selectionMessages.message.set(null));
+    this.destroyRef.onDestroy(() => this.filterOverlay?.dispose());
     // Nothing selected, however it was cleared, leaves no scope behind, and no answer still on its
     // way is allowed to select into the new context (the page clears the selection when it moves).
     effect(() => {
@@ -732,6 +811,167 @@ export class NxsDocumentListComponent {
         ? 'satori-components.document-list.sorted-ascending'
         : 'satori-components.document-list.sorted-descending';
     void this.announcer.announce(this.translate.instant(key, { column }), 'polite');
+  }
+
+  private readonly overlay = inject(Overlay);
+  private filterOverlay: OverlayRef | null = null;
+  private filterOpener: HTMLElement | null = null;
+  private readonly filterClosed = new Subject<void>();
+  /** The key of the filter whose box is open. */
+  protected readonly openFilterKey = signal<string | null>(null);
+  protected readonly chooserOpen = signal(false);
+
+  protected filterOn(key: string): boolean {
+    return nxsColumnFilterActive(this.filters()[key]);
+  }
+
+  /** A column's label is underlined while its first filter is on (design `.head-label.is-filtered`). */
+  protected labelFiltered(column: NxsDocumentListColumn): boolean {
+    const first = column.filters?.[0];
+    return !!first && this.filterOn(first.key);
+  }
+
+  protected filterLabel(
+    column: NxsDocumentListColumn,
+    definition: NxsColumnFilterDefinition,
+  ): string {
+    return this.translate.instant(
+      this.filterOn(definition.key)
+        ? 'satori-components.document-list.filter-by-on'
+        : 'satori-components.document-list.filter-by',
+      { column: definition.buttonLabel ?? column.label },
+    );
+  }
+
+  protected ariaSort(column: NxsDocumentListColumn): 'ascending' | 'descending' | 'none' {
+    const sort = this.sort();
+    if (sort?.key !== column.key) return 'none';
+    return sort.direction === 'asc' ? 'ascending' : 'descending';
+  }
+
+  /** The cycle Material's header runs: ascending, then descending, then the source's own order. */
+  protected sortBy(column: NxsDocumentListColumn): void {
+    const sort = this.sort();
+    const direction = sort?.key !== column.key ? 'asc' : sort.direction === 'asc' ? 'desc' : '';
+    this.onSortChange({ active: column.key, direction });
+  }
+
+  protected openFilter(
+    event: Event,
+    column: NxsDocumentListColumn,
+    definition: NxsColumnFilterDefinition,
+  ): void {
+    event.stopPropagation();
+    const opener = event.currentTarget as HTMLElement;
+    const same = this.openFilterKey() === definition.key;
+    this.closeFilter(false);
+    this.chooserOpen.set(false);
+    if (same) return;
+
+    this.filterOpener = opener;
+    this.openFilterKey.set(definition.key);
+    const reference = this.overlay.create({
+      positionStrategy: this.overlay
+        .position()
+        .flexibleConnectedTo(opener)
+        .withPositions([
+          { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
+          { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
+          { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
+        ])
+        // The box shrinks to the room under (or over) its funnel and scrolls inside, as the design's
+        // `maxHeight` does, rather than being pushed over the header or off the window.
+        .withViewportMargin(16)
+        .withFlexibleDimensions(true)
+        .withPush(false),
+      scrollStrategy: this.overlay.scrollStrategies.reposition(),
+      hasBackdrop: true,
+      backdropClass: 'cdk-overlay-transparent-backdrop',
+      maxHeight: 'calc(100vh - 16px)',
+    });
+    this.filterOverlay = reference;
+    const box = reference.attach(new ComponentPortal(NxsColumnFilterComponent));
+    box.setInput('definition', definition);
+    box.setInput('value', this.filters()[definition.key] ?? null);
+
+    outputToObservable(box.instance.apply)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => this.applyFilter(definition.key, value));
+    outputToObservable(box.instance.clear)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.applyFilter(definition.key, null));
+    outputToObservable(box.instance.dismiss)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.closeFilter(true));
+    reference
+      .backdropClick()
+      .pipe(takeUntil(this.filterClosed), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.closeFilter(false));
+
+    const load = this.loadFilterOptions();
+    if (definition.kind === 'options' && load) {
+      box.setInput('loading', true);
+      load(definition.key)
+        .pipe(takeUntil(this.filterClosed), takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (options) => {
+            box.setInput('options', options);
+            box.setInput('loading', false);
+          },
+          error: () => {
+            box.setInput('failed', true);
+            box.setInput('loading', false);
+          },
+        });
+    }
+  }
+
+  protected closeFilter(restoreFocus: boolean): void {
+    this.filterClosed.next();
+    this.filterOverlay?.dispose();
+    this.filterOverlay = null;
+    this.openFilterKey.set(null);
+    const opener = this.filterOpener;
+    this.filterOpener = null;
+    if (restoreFocus && opener?.isConnected) opener.focus();
+  }
+
+  private applyFilter(key: string, value: NxsColumnFilterValue | null): void {
+    const next = { ...this.filters() };
+    const active = value !== null && nxsColumnFilterActive(value);
+    if (active) next[key] = value;
+    else delete next[key];
+    this.filters.set(next);
+    this.closeFilter(true);
+    this.toast.show(
+      this.translate.instant(
+        active
+          ? 'satori-components.document-list.filter-applied'
+          : 'satori-components.document-list.filter-cleared',
+      ),
+    );
+  }
+
+  protected clearAllFilters(): void {
+    const before = this.filters();
+    this.filters.set({});
+    this.closeFilter(false);
+    this.toast.show(this.translate.instant('satori-components.document-list.filters-cleared'), {
+      action: {
+        label: this.translate.instant('satori-components.document-list.undo'),
+        run: () => this.filters.set(before),
+      },
+    });
+  }
+
+  protected toggleChooser(): void {
+    this.closeFilter(false);
+    this.chooserOpen.update((open) => !open);
+  }
+
+  protected onColumnsApplied(keys: readonly string[]): void {
+    this.chooserOpen.set(false);
+    this.columnsChange.emit(keys);
   }
 
   protected onRowAction(action: NxsMenuAction, document: NuxeoDocument): void {

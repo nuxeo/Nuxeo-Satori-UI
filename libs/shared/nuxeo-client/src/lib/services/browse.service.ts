@@ -36,18 +36,60 @@ export interface NavTreeBootstrap {
   hasMore?: boolean;
 }
 
-/** The browse toolbar's filters, as the server takes them. */
+/** The size bands a Size filter offers, in bytes: from inclusive, to exclusive, `null` for open. */
+export const BROWSE_SIZE_BANDS: Readonly<
+  Record<BrowseSizeBand, readonly [number | null, number | null]>
+> = {
+  small: [null, 1_048_576],
+  medium: [1_048_576, 10_485_760],
+  large: [10_485_760, 104_857_600],
+  huge: [104_857_600, null],
+};
+
+/** The bands of the Size filter: under 1 MB, 1 to 10 MB, 10 to 100 MB and over 100 MB. */
+export type BrowseSizeBand = 'small' | 'medium' | 'large' | 'huge';
+
+/** The flags a Flags filter offers. */
+export type BrowseFlag = 'locked' | 'favorite';
+
+/**
+ * The browse column filters, as the server takes them.
+ *
+ * Within one list a document matches any value (`IN`); across fields it must match every one.
+ */
 export interface BrowseFolderFilters {
   /** Substring of `dc:title`, matched case-insensitively. */
   text?: string;
   /** Exact `ecm:primaryType`. */
   type?: string;
+  /** Any of these `ecm:primaryType` values. */
+  types?: readonly string[];
   /** Inclusive lower bound on `dc:modified`. */
   modifiedFrom?: Date | null;
   /** Inclusive upper bound on `dc:modified`; the whole of that day counts. */
   modifiedTo?: Date | null;
+  /** Inclusive lower bound on `dc:created`. */
+  createdFrom?: Date | null;
+  /** Inclusive upper bound on `dc:created`; the whole of that day counts. */
+  createdTo?: Date | null;
   /** Substring of `dc:lastContributor`, matched case-insensitively. */
   contributor?: string;
+  /** Any of these `dc:lastContributor` user ids. */
+  contributors?: readonly string[];
+  /** Any of these `dc:creator` user ids. */
+  authors?: readonly string[];
+  /** Any of these `ecm:currentLifeCycleState` values. */
+  states?: readonly string[];
+  /** Any of these `dc:nature` vocabulary ids. */
+  natures?: readonly string[];
+  /** Any of these `dc:coverage` vocabulary ids. */
+  coverages?: readonly string[];
+  /** Any of these `dc:subjects` vocabulary ids. */
+  subjects?: readonly string[];
+  /** Any of these size bands, read from `file:content/length`. A folder has no size and matches none. */
+  sizes?: readonly BrowseSizeBand[];
+  /** Any of these flags: locked, or in the user's Favorites. */
+  flags?: readonly BrowseFlag[];
 }
 
 /** Whether any filter would narrow the listing. */
@@ -58,7 +100,18 @@ export function browseFolderFiltersActive(filters?: BrowseFolderFilters): boolea
     !!filters.type ||
     !!filters.modifiedFrom ||
     !!filters.modifiedTo ||
-    !!filters.contributor?.trim()
+    !!filters.createdFrom ||
+    !!filters.createdTo ||
+    !!filters.contributor?.trim() ||
+    !!filters.types?.length ||
+    !!filters.contributors?.length ||
+    !!filters.authors?.length ||
+    !!filters.states?.length ||
+    !!filters.natures?.length ||
+    !!filters.coverages?.length ||
+    !!filters.subjects?.length ||
+    !!filters.sizes?.length ||
+    !!filters.flags?.length
   );
 }
 
@@ -187,6 +240,11 @@ function sortValue(doc: NuxeoDocument, property: string): string {
  * server pages and sorts every other listing.
  */
 /** `YYYY-MM-DD HH:mm:ss` in UTC, which is how Nuxeo reads a `TIMESTAMP` literal. */
+/** `field IN ('a', 'b')`, each value escaped as an NXQL literal. */
+function nxqlIn(field: string, values: readonly string[]): string {
+  return `${field} IN (${values.map((value) => `'${escapeNxqlLiteral(value)}'`).join(', ')})`;
+}
+
 function nxqlTimestamp(value: Date): string {
   return value.toISOString().slice(0, 19).replace('T', ' ');
 }
@@ -400,6 +458,50 @@ export class BrowseService {
   }
 
   /**
+   * The people who last changed the documents in a container, for the Last contributor filter.
+   *
+   * The same single bounded request as {@link getBrowseFolderTypes}, asking for the Dublin Core
+   * properties this time, because `dc:lastContributor` is not on the document's top level. A
+   * container with more than {@link BROWSE_TYPE_OPTION_LIMIT} documents offers the people among
+   * the first of them. `SELECT DISTINCT` and `GROUP BY` do not work on `Repository.Query`.
+   */
+  getBrowseFolderContributors(
+    nuxeoPath: string,
+    maxDocuments = BROWSE_TYPE_OPTION_LIMIT,
+  ): Observable<string[]> {
+    const safePath = nuxeoPath.replace(/\/+$/, '') || '/';
+    return this.getByPath(safePath).pipe(
+      switchMap((folder) => {
+        const scopeClause =
+          folder.uid && folder.uid !== 'virtual-root' ? this.filteredScopeClause(folder) : null;
+        if (!scopeClause) return of<string[]>([]);
+        return this.api
+          .post<NuxeoDocumentList>(
+            '/nuxeo/api/v1/automation/Repository.Query',
+            {
+              params: {
+                query: this.buildFilteredChildrenQuery(scopeClause, {}),
+                pageSize: maxDocuments,
+              },
+            },
+            { properties: 'dublincore' },
+          )
+          .pipe(
+            map((list) =>
+              Array.from(
+                new Set(
+                  (list.entries ?? [])
+                    .map((doc) => doc.properties?.['dc:lastContributor'])
+                    .filter((id): id is string => typeof id === 'string' && id !== ''),
+                ),
+              ).sort(),
+            ),
+          );
+      }),
+    );
+  }
+
+  /**
    * The NXQL clause that picks out one container's own listing, or `null` for a container whose
    * listing a query cannot reproduce.
    *
@@ -443,6 +545,7 @@ export class BrowseService {
     scopeClause: string,
     filters: BrowseFolderFilters,
     sort?: BrowseSortEntry[],
+    favoritesId: string | null = null,
   ): string {
     const clauses = [
       scopeClause,
@@ -476,6 +579,43 @@ export class BrowseService {
     if (contributor) {
       clauses.push(`dc:lastContributor ILIKE '%${escapeNxqlPattern(contributor)}%'`);
     }
+    if (filters.types?.length) clauses.push(nxqlIn('ecm:primaryType', filters.types));
+    if (filters.createdFrom) {
+      clauses.push(`dc:created >= TIMESTAMP '${nxqlTimestamp(filters.createdFrom)}'`);
+    }
+    if (filters.createdTo) {
+      const endOfDay = new Date(filters.createdTo.getTime() + 86_400_000);
+      clauses.push(`dc:created < TIMESTAMP '${nxqlTimestamp(endOfDay)}'`);
+    }
+    if (filters.contributors?.length)
+      clauses.push(nxqlIn('dc:lastContributor', filters.contributors));
+    if (filters.authors?.length) clauses.push(nxqlIn('dc:creator', filters.authors));
+    if (filters.states?.length) clauses.push(nxqlIn('ecm:currentLifeCycleState', filters.states));
+    if (filters.natures?.length) clauses.push(nxqlIn('dc:nature', filters.natures));
+    if (filters.coverages?.length) clauses.push(nxqlIn('dc:coverage', filters.coverages));
+    if (filters.subjects?.length) clauses.push(nxqlIn('dc:subjects', filters.subjects));
+    if (filters.sizes?.length) {
+      const bands = filters.sizes.map((band) => {
+        const [from, to] = BROWSE_SIZE_BANDS[band];
+        const bounds = [
+          from === null ? null : `file:content/length >= ${from}`,
+          to === null ? null : `file:content/length < ${to}`,
+        ].filter((bound): bound is string => bound !== null);
+        return `(${bounds.join(' AND ')})`;
+      });
+      clauses.push(`(${bands.join(' OR ')})`);
+    }
+    if (filters.flags?.length) {
+      const flags = filters.flags.map((flag) =>
+        flag === 'locked'
+          ? 'ecm:lockOwner IS NOT NULL'
+          : // Without a Favorites collection nothing is a favourite: a clause that matches no row.
+            favoritesId
+            ? `collectionMember:collectionIds = '${escapeNxqlLiteral(favoritesId)}'`
+            : "ecm:uuid = 'no-favorites-collection'",
+      );
+      clauses.push(`(${flags.join(' OR ')})`);
+    }
 
     const order = (sort ?? [])
       .map((entry) => `${entry.sortBy} ${entry.sortOrder === 'DESC' ? 'DESC' : 'ASC'}`)
@@ -502,27 +642,44 @@ export class BrowseService {
     pageSize: number,
     page?: BrowsePageRequest,
   ): Observable<{ entries: NuxeoDocument[]; totalSize: number; hasNextPage: boolean }> {
-    return this.api
-      .post<NuxeoDocumentList>(
-        '/nuxeo/api/v1/automation/Repository.Query',
-        {
-          params: {
-            query: this.buildFilteredChildrenQuery(scopeClause, filters, page?.sort),
-            pageSize,
-            currentPageIndex: page?.currentPageIndex ?? 0,
+    const favoritesId$ = filters.flags?.includes('favorite')
+      ? this.getFavoritesCollectionId()
+      : of<string | null>(null);
+    return favoritesId$.pipe(
+      switchMap((favoritesId) =>
+        this.api.post<NuxeoDocumentList>(
+          '/nuxeo/api/v1/automation/Repository.Query',
+          {
+            params: {
+              query: this.buildFilteredChildrenQuery(scopeClause, filters, page?.sort, favoritesId),
+              pageSize,
+              currentPageIndex: page?.currentPageIndex ?? 0,
+            },
           },
-        },
-        // The same enricher the unfiltered listing asks for, or a filtered row would carry no
-        // `contextParameters.permissions` and its actions would vanish.
-        { properties: '*', 'enrichers.document': 'permissions' },
-      )
+          // The same enricher the unfiltered listing asks for, or a filtered row would carry no
+          // `contextParameters.permissions` and its actions would vanish.
+          { properties: '*', 'enrichers.document': 'permissions' },
+        ),
+      ),
+      map((list) => ({
+        entries: list.entries ?? [],
+        // A real count, unlike `@children`'s `-2`: the provider reports its total across pages.
+        totalSize: list.resultsCount ?? list.totalSize ?? (list.entries ?? []).length,
+        hasNextPage: list.isNextPageAvailable === true,
+      })),
+    );
+  }
+
+  /** The current user's Favorites collection, or `null` when it cannot be read. */
+  private getFavoritesCollectionId(): Observable<string | null> {
+    return this.api
+      .post<{ uid?: string }>('/nuxeo/api/v1/automation/Favorite.Fetch', {
+        input: 'doc:/',
+        params: {},
+      })
       .pipe(
-        map((list) => ({
-          entries: list.entries ?? [],
-          // A real count, unlike `@children`'s `-2`: the provider reports its total across pages.
-          totalSize: list.resultsCount ?? list.totalSize ?? (list.entries ?? []).length,
-          hasNextPage: list.isNextPageAvailable === true,
-        })),
+        map((doc) => doc?.uid ?? null),
+        catchError(() => of(null)),
       );
   }
 

@@ -9,7 +9,11 @@ import { firstValueFrom } from 'rxjs';
 
 import { NUXEO_API_ORIGIN } from '../nuxeo-api.config';
 import type { NuxeoDocument } from '../models/document.model';
-import { BROWSE_TYPE_OPTION_LIMIT, BrowseService } from './browse.service';
+import {
+  BROWSE_TYPE_OPTION_LIMIT,
+  BrowseService,
+  browseFolderFiltersActive,
+} from './browse.service';
 
 describe('BrowseService', () => {
   let service: BrowseService;
@@ -1411,6 +1415,203 @@ describe('BrowseService', () => {
         }
       },
     );
+    describe('the column filters', () => {
+      const SCOPE =
+        "SELECT * FROM Document WHERE ecm:parentId = 'ws-uid' AND ecm:isTrashed = 0 " +
+        "AND ecm:mixinType != 'HiddenInNavigation'";
+      const EMPTY = {
+        entries: [],
+        resultsCount: 0,
+        currentPageSize: 0,
+        currentPageIndex: 0,
+        numberOfPages: 0,
+      };
+
+      function clause(filters: Parameters<typeof queryFor>[0]): string {
+        const { query, request } = queryFor(filters);
+        request.flush(EMPTY);
+        return query.slice(SCOPE.length);
+      }
+
+      it('matches any of several types, escaping each', () => {
+        expect(clause({ types: ['Note', "O'Brien"] })).toBe(
+          " AND ecm:primaryType IN ('Note', 'O\\'Brien')",
+        );
+      });
+
+      it('matches any of several people, for the creator and the last contributor', () => {
+        expect(clause({ authors: ['alex', 'sam'], contributors: ['nora'] })).toBe(
+          " AND dc:lastContributor IN ('nora') AND dc:creator IN ('alex', 'sam')",
+        );
+      });
+
+      it('matches lifecycle states and the three vocabularies', () => {
+        expect(
+          clause({
+            states: ['project', 'approved'],
+            natures: ['article'],
+            coverages: ['europe/France'],
+            subjects: ['art/cinema', 'sciences'],
+          }),
+        ).toBe(
+          " AND ecm:currentLifeCycleState IN ('project', 'approved')" +
+            " AND dc:nature IN ('article')" +
+            " AND dc:coverage IN ('europe/France')" +
+            " AND dc:subjects IN ('art/cinema', 'sciences')",
+        );
+      });
+
+      it('bounds the creation date like the modified date: UTC, the whole last day', () => {
+        const text = clause({
+          createdFrom: new Date(Date.UTC(2026, 0, 2)),
+          createdTo: new Date(Date.UTC(2026, 0, 3)),
+        });
+        expect(text).toContain("dc:created >= TIMESTAMP '2026-01-02 00:00:00'");
+        expect(text).toContain("dc:created < TIMESTAMP '2026-01-04 00:00:00'");
+      });
+
+      it('reads each size band from the content length, open at its ends', () => {
+        expect(clause({ sizes: ['small'] })).toBe(' AND ((file:content/length < 1048576))');
+        expect(clause({ sizes: ['medium'] })).toBe(
+          ' AND ((file:content/length >= 1048576 AND file:content/length < 10485760))',
+        );
+        expect(clause({ sizes: ['huge'] })).toBe(' AND ((file:content/length >= 104857600))');
+      });
+
+      it('joins several size bands with OR', () => {
+        expect(clause({ sizes: ['small', 'large'] })).toBe(
+          ' AND ((file:content/length < 1048576) OR ' +
+            '(file:content/length >= 10485760 AND file:content/length < 104857600))',
+        );
+      });
+
+      it('matches a locked document by its lock owner', () => {
+        expect(clause({ flags: ['locked'] })).toBe(' AND (ecm:lockOwner IS NOT NULL)');
+      });
+
+      it('finds the Favorites collection before filtering by favourite', () => {
+        void firstValueFrom(
+          service.getBrowseFolderContents(PATH, 50, undefined, { flags: ['favorite', 'locked'] }),
+        );
+        httpMock.expectOne((r) => r.url === `/nuxeo/api/v1/path${PATH}`).flush(folderDoc);
+        const fetchFavorites = httpMock.expectOne(
+          (r) => r.url === '/nuxeo/api/v1/automation/Favorite.Fetch',
+        );
+        expect(fetchFavorites.request.body).toEqual({ input: 'doc:/', params: {} });
+        fetchFavorites.flush({ uid: 'fav-uid', type: 'Favorites' });
+        const request = httpMock.expectOne(
+          (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+        );
+        const { query } = (request.request.body as { params: { query: string } }).params;
+        expect(query.slice(SCOPE.length)).toBe(
+          " AND (collectionMember:collectionIds = 'fav-uid' OR ecm:lockOwner IS NOT NULL)",
+        );
+        request.flush(EMPTY);
+      });
+
+      it('matches nothing for a favourite when the Favorites collection cannot be read', () => {
+        void firstValueFrom(
+          service.getBrowseFolderContents(PATH, 50, undefined, { flags: ['favorite'] }),
+        );
+        httpMock.expectOne((r) => r.url === `/nuxeo/api/v1/path${PATH}`).flush(folderDoc);
+        httpMock
+          .expectOne((r) => r.url === '/nuxeo/api/v1/automation/Favorite.Fetch')
+          .flush('nope', { status: 500, statusText: 'Server Error' });
+        const request = httpMock.expectOne(
+          (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+        );
+        const { query } = (request.request.body as { params: { query: string } }).params;
+        expect(query).toContain("ecm:uuid = 'no-favorites-collection'");
+        request.flush(EMPTY);
+      });
+
+      it('does not ask for the Favorites collection unless favourites are filtered', () => {
+        clause({ flags: ['locked'] });
+        httpMock.expectNone((r) => r.url === '/nuxeo/api/v1/automation/Favorite.Fetch');
+      });
+
+      it('combines every filter with AND', () => {
+        const text = clause({ text: 'a', types: ['Note'], states: ['project'] });
+        expect(text).toBe(
+          " AND dc:title ILIKE '%a%' AND ecm:primaryType IN ('Note')" +
+            " AND ecm:currentLifeCycleState IN ('project')",
+        );
+      });
+    });
+  });
+
+  describe('browseFolderFiltersActive', () => {
+    it('is false for no filters, blanks and empty lists', () => {
+      expect(browseFolderFiltersActive()).toBe(false);
+      expect(
+        browseFolderFiltersActive({ text: ' ', contributor: ' ', types: [], flags: [], sizes: [] }),
+      ).toBe(false);
+    });
+
+    it.each([
+      ['text', { text: 'a' }],
+      ['type', { type: 'Note' }],
+      ['types', { types: ['Note'] }],
+      ['created from', { createdFrom: new Date() }],
+      ['created to', { createdTo: new Date() }],
+      ['contributors', { contributors: ['a'] }],
+      ['authors', { authors: ['a'] }],
+      ['states', { states: ['project'] }],
+      ['natures', { natures: ['article'] }],
+      ['coverages', { coverages: ['europe'] }],
+      ['subjects', { subjects: ['art'] }],
+      ['sizes', { sizes: ['small'] as const }],
+      ['flags', { flags: ['locked'] as const }],
+    ])('is true for %s', (_name, filters) => {
+      expect(browseFolderFiltersActive(filters)).toBe(true);
+    });
+  });
+
+  describe('getBrowseFolderContributors', () => {
+    const PATH = '/default-domain/workspaces';
+    const folderDoc = {
+      uid: 'ws-uid',
+      title: 'Workspaces',
+      type: 'WorkspaceRoot',
+      path: PATH,
+      properties: {},
+    };
+
+    it('reads the Dublin Core properties of the container and returns its distinct people, sorted', async () => {
+      const result$ = firstValueFrom(service.getBrowseFolderContributors(PATH));
+      httpMock.expectOne((r) => r.url === `/nuxeo/api/v1/path${PATH}`).flush(folderDoc);
+      const request = httpMock.expectOne(
+        (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+      );
+      const { query, pageSize } = (
+        request.request.body as { params: { query: string; pageSize: number } }
+      ).params;
+      expect(query).toBe(
+        "SELECT * FROM Document WHERE ecm:parentId = 'ws-uid' AND ecm:isTrashed = 0 " +
+          "AND ecm:mixinType != 'HiddenInNavigation'",
+      );
+      expect(pageSize).toBe(BROWSE_TYPE_OPTION_LIMIT);
+      expect(request.request.headers.get('properties')).toBe('dublincore');
+      request.flush({
+        entries: [
+          { uid: 'a', type: 'Note', properties: { 'dc:lastContributor': 'sam' } },
+          { uid: 'b', type: 'Note', properties: { 'dc:lastContributor': 'alex' } },
+          { uid: 'c', type: 'Note', properties: { 'dc:lastContributor': 'sam' } },
+          { uid: 'd', type: 'Note', properties: { 'dc:lastContributor': '' } },
+          { uid: 'e', type: 'Note', properties: {} },
+        ],
+        resultsCount: 5,
+      });
+      expect(await result$).toEqual(['alex', 'sam']);
+    });
+
+    it('answers nothing for a container no query reproduces', async () => {
+      const result$ = firstValueFrom(service.getBrowseFolderContributors('/'));
+      httpMock
+        .expectOne((r) => r.url === '/nuxeo/api/v1/path/')
+        .flush({ ...folderDoc, uid: 'virtual-root', type: 'Root' });
+      expect(await result$).toEqual([]);
+    });
   });
 
   describe('getBrowseFolderTypes', () => {

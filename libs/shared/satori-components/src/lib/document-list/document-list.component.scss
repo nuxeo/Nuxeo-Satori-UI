@@ -17,6 +17,16 @@
   padding: 40px 0;
 }
 
+// The scroller and, over it, the column chooser, which hangs from the frame's top end: the frame
+// does not scroll, so the panel stays under the header button whatever the list is scrolled to.
+.nxs-document-list__frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 // The design's list: a white container with a 12px radius and no outline, rows scrolling inside it.
 .nxs-document-list__scroller {
   flex: 1;
@@ -51,6 +61,8 @@
     align-items: center;
     column-gap: 16px;
     box-sizing: border-box;
+    // The columns' own width, so a list too narrow for them scrolls sideways in its scroller.
+    min-width: var(--nxs-document-list-min, 0);
     padding-inline: 20px;
   }
 
@@ -487,6 +499,7 @@
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   .nxs-document-list__table tr.mat-mdc-row {
     grid-template-columns: var(--nxs-document-list-grid-narrow);
+    min-width: 0;
   }
 
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
@@ -507,10 +520,151 @@
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   .nxs-document-list__table tr.mat-mdc-row {
     grid-template-columns: var(--nxs-document-list-grid-narrowest);
+    min-width: 0;
   }
 
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   .nxs-document-list__table :is(th, td).mat-column-size {
     display: none;
+  }
+}
+
+// Column filters (prototype `.head-cell`, `.col-filter-btn`; UX guide v124 to v130). A header holds
+// its label and funnels on one line, 2px apart; each funnel is a 24px Satori icon in a 32px round
+// target, the one with a word ("Type") 4px further on with 10px before the word and 6px after the
+// icon. The label is underlined, 2px thick 4px under the text in the primary colour, while the
+// column's first filter is on, and a funnel that is on or open turns primary.
+.nxs-document-list__head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nxs-document-list__label,
+.nxs-document-list__sort {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+// A sortable header's own control: the label as a button, with an arrow once it is the sort.
+.nxs-document-list__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+
+  // The same ring as the funnels, drawn on a standalone `:focus` too (IBM Equal Access).
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+.nxs-document-list__sort-arrow {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+
+  &--desc {
+    transform: rotate(180deg);
+  }
+}
+
+.nxs-document-list__label--filtered,
+.nxs-document-list__filter--text.nxs-document-list__filter--on > .nxs-document-list__filter-text {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--mat-sys-primary);
+}
+
+.nxs-document-list__filter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+  }
+
+  // IBM Equal Access's style_focus_visible reads `:focus` only, so the ring is drawn on both.
+  &:focus {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+
+  // Focus the page gives back after Apply, or a click, is not a keyboard user's: no ring.
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  &--text {
+    margin-inline-start: 4px;
+    padding: 0;
+    padding-inline: 10px 6px;
+  }
+
+  &--on,
+  &[aria-expanded='true'] {
+    color: var(--mat-sys-primary);
+  }
+
+  mat-icon,
+  .nxs-document-list__filter-solid {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+// The Choose visible columns button ends the header: a 40px icon button, pulled 8px into the row's
+// end padding so its glyph lines up with the row menus below (prototype `.col-config-btn`).
+.nxs-document-list__columns {
+  margin-inline-end: -8px;
+}
+
+// Filters left nothing: a quiet message under the header, with a way back (prototype `.col-filter-none`).
+.nxs-document-list__no-match {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 40px 24px;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+
+  p {
+    margin: 0;
   }
 }

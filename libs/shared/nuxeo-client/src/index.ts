@@ -169,9 +169,12 @@ export { CollectionService } from './lib/services/collection.service';
 export type { CollectionSummary } from './lib/models/collection.model';
 export {
   BrowseService,
+  BROWSE_SIZE_BANDS,
   BROWSE_TYPE_OPTION_LIMIT,
   browseFolderFiltersActive,
+  type BrowseFlag,
   type BrowseFolderFilters,
+  type BrowseSizeBand,
   type BrowsePageRequest,
   type BrowseSortEntry,
 } from './lib/services/browse.service';

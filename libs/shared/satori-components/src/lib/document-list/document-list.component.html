@@ -25,7 +25,7 @@
     retryable
     (retry)="retry.emit()"
   />
-} @else if (documents().length === 0) {
+} @else if (documents().length === 0 && !filtersActive()) {
   <!-- An empty page past the first is not an empty folder: the pager says there is nothing more. -->
   @if (page() === 0) {
     <nxs-empty-state
@@ -42,171 +42,257 @@
       : 'satori-components.document-list.keyboard-hint-no-selection'
     ) | translate
   }}</span>
-  <div class="nxs-document-list__scroller">
-    <table
-      mat-table
-      class="nxs-document-list__table"
-      [dataSource]="documents()"
-      matSort
-      [matSortActive]="matSortActive()"
-      [matSortDirection]="matSortDirection()"
-      (matSortChange)="onSortChange($event)"
-      [attr.aria-label]="label()"
-      [attr.aria-rowcount]="rowCount()"
-      [style.--nxs-document-list-grid]="gridTemplate()"
-      [style.--nxs-document-list-grid-narrow]="gridTemplateNarrow()"
-      [style.--nxs-document-list-grid-narrowest]="gridTemplateNarrowest()"
-    >
-      <ng-container [matColumnDef]="selectColumn">
-        <th mat-header-cell *matHeaderCellDef class="nxs-document-list__select">
-          <span class="cdk-visually-hidden">{{
-            'satori-components.document-list.selection' | translate
-          }}</span>
-          <mat-checkbox
-            [checked]="allOnPageSelected()"
-            [indeterminate]="someOnPageSelected()"
-            [aria-label]="
-              (hasScopeMenu()
-                ? selectedCount() > 0
-                  ? 'satori-components.document-list.clear-selection'
-                  : 'satori-components.document-list.select-page'
-                : 'satori-components.document-list.select-all'
-              ) | translate
-            "
-            (change)="onSelectPage($event)"
-          />
-          @if (hasScopeMenu()) {
-            <button
-              type="button"
-              class="nxs-document-list__scope"
-              [matMenuTriggerFor]="scope"
-              [attr.aria-label]="'satori-components.document-list.selection-scope' | translate"
-            >
-              <mat-icon svgIcon="arrow_submenu_down" aria-hidden="true" />
-            </button>
-            <mat-menu #scope="matMenu" class="nxs-document-list__scope-menu">
-              <button type="button" mat-menu-item (click)="selectThisPage()">
-                <span class="nxs-document-list__scope-item">
-                  <span>{{ 'satori-components.document-list.scope-page' | translate }}</span
-                  >&ngsp;<small>{{
-                    (pageCount() === null
-                      ? 'satori-components.document-list.scope-page-detail-open'
-                      : 'satori-components.document-list.scope-page-detail'
-                    ) | translate: { count: pageIds().length, page: page() + 1, pages: pageCount() }
-                  }}</small>
-                </span>
+  <div class="nxs-document-list__frame">
+    <div class="nxs-document-list__scroller">
+      <table
+        mat-table
+        class="nxs-document-list__table"
+        [dataSource]="documents()"
+        matSort
+        [matSortActive]="matSortActive()"
+        [matSortDirection]="matSortDirection()"
+        (matSortChange)="onSortChange($event)"
+        [attr.aria-label]="label()"
+        [attr.aria-rowcount]="rowCount()"
+        [style.--nxs-document-list-grid]="gridTemplate()"
+        [style.--nxs-document-list-min]="gridMinWidth()"
+        [style.--nxs-document-list-grid-narrow]="gridTemplateNarrow()"
+        [style.--nxs-document-list-grid-narrowest]="gridTemplateNarrowest()"
+      >
+        <ng-container [matColumnDef]="selectColumn">
+          <th mat-header-cell *matHeaderCellDef class="nxs-document-list__select">
+            <span class="cdk-visually-hidden">{{
+              'satori-components.document-list.selection' | translate
+            }}</span>
+            <mat-checkbox
+              [checked]="allOnPageSelected()"
+              [indeterminate]="someOnPageSelected()"
+              [aria-label]="
+                (hasScopeMenu()
+                  ? selectedCount() > 0
+                    ? 'satori-components.document-list.clear-selection'
+                    : 'satori-components.document-list.select-page'
+                  : 'satori-components.document-list.select-all'
+                ) | translate
+              "
+              (change)="onSelectPage($event)"
+            />
+            @if (hasScopeMenu()) {
+              <button
+                type="button"
+                class="nxs-document-list__scope"
+                [matMenuTriggerFor]="scope"
+                [attr.aria-label]="'satori-components.document-list.selection-scope' | translate"
+              >
+                <mat-icon svgIcon="arrow_submenu_down" aria-hidden="true" />
               </button>
-              @if (selectAllItems()) {
-                <button
-                  type="button"
-                  mat-menu-item
-                  [disabled]="selectingAll()"
-                  (click)="selectEveryItem()"
-                >
+              <mat-menu #scope="matMenu" class="nxs-document-list__scope-menu">
+                <button type="button" mat-menu-item (click)="selectThisPage()">
                   <span class="nxs-document-list__scope-item">
-                    <span>{{ 'satori-components.document-list.scope-all' | translate }}</span>
-                    @if (pageCount() !== null) {
-                      &ngsp;<small>{{
-                        'satori-components.document-list.scope-all-detail'
-                          | translate: { total: totalSize(), pages: pageCount() }
-                      }}</small>
-                    }
+                    <span>{{ 'satori-components.document-list.scope-page' | translate }}</span
+                    >&ngsp;<small>{{
+                      (pageCount() === null
+                        ? 'satori-components.document-list.scope-page-detail-open'
+                        : 'satori-components.document-list.scope-page-detail'
+                      )
+                        | translate
+                          : { count: pageIds().length, page: page() + 1, pages: pageCount() }
+                    }}</small>
                   </span>
                 </button>
-              }
-              <p class="nxs-document-list__scope-note">
-                {{ 'satori-components.document-list.scope-note' | translate }}
-              </p>
-            </mat-menu>
-          }
-        </th>
-        <td mat-cell *matCellDef="let doc; let i = index" class="nxs-document-list__select">
-          <mat-checkbox
-            [checked]="isSelected(doc)"
-            [tabIndex]="-1"
-            [aria-label]="
-              'satori-components.document-list.select' | translate: { name: accessibleName(doc) }
-            "
-            (mousedown)="noteModifiers($event)"
-            (keydown)="noteModifiers($event)"
-            (change)="onCheckboxChange($event, i)"
-          />
-        </td>
-      </ng-container>
-
-      @for (column of sortableColumns(); track column.key) {
-        <ng-container [matColumnDef]="column.key">
-          <th
-            mat-header-cell
-            *matHeaderCellDef
-            mat-sort-header
-            [sortActionDescription]="
-              'satori-components.document-list.sort-by' | translate: { column: column.label }
-            "
-          >
-            {{ column.label }}
+                @if (selectAllItems()) {
+                  <button
+                    type="button"
+                    mat-menu-item
+                    [disabled]="selectingAll()"
+                    (click)="selectEveryItem()"
+                  >
+                    <span class="nxs-document-list__scope-item">
+                      <span>{{ 'satori-components.document-list.scope-all' | translate }}</span>
+                      @if (pageCount() !== null) {
+                        &ngsp;<small>{{
+                          'satori-components.document-list.scope-all-detail'
+                            | translate: { total: totalSize(), pages: pageCount() }
+                        }}</small>
+                      }
+                    </span>
+                  </button>
+                }
+                <p class="nxs-document-list__scope-note">
+                  {{ 'satori-components.document-list.scope-note' | translate }}
+                </p>
+              </mat-menu>
+            }
           </th>
-          <td mat-cell *matCellDef="let doc; let i = index">
-            <ng-container
-              *ngTemplateOutlet="cell; context: { $implicit: doc, key: column.key, index: i }"
-            />
-          </td>
-        </ng-container>
-      }
-
-      @for (column of plainColumns(); track column.key) {
-        <ng-container [matColumnDef]="column.key">
-          <th mat-header-cell *matHeaderCellDef>{{ column.label }}</th>
-          <td mat-cell *matCellDef="let doc; let i = index">
-            <ng-container
-              *ngTemplateOutlet="cell; context: { $implicit: doc, key: column.key, index: i }"
-            />
-          </td>
-        </ng-container>
-      }
-
-      <ng-container [matColumnDef]="actionsColumn">
-        <th mat-header-cell *matHeaderCellDef class="nxs-document-list__actions">
-          <span class="cdk-visually-hidden">{{
-            'satori-components.document-list.actions' | translate
-          }}</span>
-        </th>
-        <td mat-cell *matCellDef="let doc" class="nxs-document-list__actions">
-          @let entries = actionsFor(doc);
-          @if (entries.length > 0) {
-            <nxs-action-menu
-              [actions]="entries"
-              [label]="
-                'satori-components.document-list.row-actions'
-                  | translate: { name: accessibleName(doc) }
+          <td mat-cell *matCellDef="let doc; let i = index" class="nxs-document-list__select">
+            <mat-checkbox
+              [checked]="isSelected(doc)"
+              [tabIndex]="-1"
+              [aria-label]="
+                'satori-components.document-list.select' | translate: { name: accessibleName(doc) }
               "
-              (selected)="onRowAction($event, doc)"
+              (mousedown)="noteModifiers($event)"
+              (keydown)="noteModifiers($event)"
+              (change)="onCheckboxChange($event, i)"
             />
-          }
-        </td>
-      </ng-container>
+          </td>
+        </ng-container>
 
-      <tr mat-header-row *matHeaderRowDef="displayedColumns()" aria-rowindex="1"></tr>
-      <tr
-        mat-row
-        *matRowDef="let doc; columns: displayedColumns(); let i = index"
-        class="nxs-document-list__row"
-        [class.nxs-document-list__row--selected]="isSelected(doc)"
-        [class.nxs-document-list__row--active]="isActive(doc)"
-        [attr.aria-current]="isActive(doc) ? 'true' : null"
-        [class.nxs-document-list__row--folder]="isFolder(doc)"
-        [attr.data-row]="i"
-        [attr.data-uid]="doc.uid"
-        [attr.tabindex]="i === activeIndex() ? 0 : -1"
-        [attr.aria-label]="accessibleName(doc)"
-        [attr.aria-selected]="selectable() ? isSelected(doc) : null"
-        [attr.aria-rowindex]="rowIndex(i)"
-        [attr.aria-describedby]="hintId"
-        (focusin)="onRowFocusIn(i)"
-        (click)="onRowClick($event, doc, i)"
-        (keydown)="onRowKeydown($event, doc, i)"
-      ></tr>
-    </table>
+        @for (column of sortableColumns(); track column.key) {
+          <ng-container [matColumnDef]="column.key">
+            <th
+              mat-header-cell
+              *matHeaderCellDef
+              mat-sort-header
+              [sortActionDescription]="
+                'satori-components.document-list.sort-by' | translate: { column: column.label }
+              "
+            >
+              {{ column.label }}
+            </th>
+            <td mat-cell *matCellDef="let doc; let i = index">
+              <ng-container
+                *ngTemplateOutlet="cell; context: { $implicit: doc, key: column.key, index: i }"
+              />
+            </td>
+          </ng-container>
+        }
+
+        @for (column of filteredSortableColumns(); track column.key) {
+          <ng-container [matColumnDef]="column.key">
+            <th mat-header-cell *matHeaderCellDef [attr.aria-sort]="ariaSort(column)">
+              <span class="nxs-document-list__head">
+                <button
+                  type="button"
+                  class="nxs-document-list__sort"
+                  [class.nxs-document-list__label--filtered]="labelFiltered(column)"
+                  [attr.aria-label]="
+                    'satori-components.document-list.sort-by' | translate: { column: column.label }
+                  "
+                  (click)="sortBy(column)"
+                >
+                  {{ column.label }}
+                  @if (ariaSort(column) !== 'none') {
+                    <mat-icon
+                      class="nxs-document-list__sort-arrow"
+                      [class.nxs-document-list__sort-arrow--desc]="
+                        ariaSort(column) === 'descending'
+                      "
+                      svgIcon="arrow_up"
+                      aria-hidden="true"
+                    />
+                  }
+                </button>
+                <ng-container *ngTemplateOutlet="filterButtons; context: { $implicit: column }" />
+              </span>
+            </th>
+            <td mat-cell *matCellDef="let doc; let i = index">
+              <ng-container
+                *ngTemplateOutlet="cell; context: { $implicit: doc, key: column.key, index: i }"
+              />
+            </td>
+          </ng-container>
+        }
+
+        @for (column of plainColumns(); track column.key) {
+          <ng-container [matColumnDef]="column.key">
+            <th mat-header-cell *matHeaderCellDef>
+              @if (column.filters?.length) {
+                <span class="nxs-document-list__head">
+                  <span
+                    class="nxs-document-list__label"
+                    [class.nxs-document-list__label--filtered]="labelFiltered(column)"
+                    >{{ column.label }}</span
+                  >
+                  <ng-container *ngTemplateOutlet="filterButtons; context: { $implicit: column }" />
+                </span>
+              } @else {
+                {{ column.label }}
+              }
+            </th>
+            <td mat-cell *matCellDef="let doc; let i = index">
+              <ng-container
+                *ngTemplateOutlet="cell; context: { $implicit: doc, key: column.key, index: i }"
+              />
+            </td>
+          </ng-container>
+        }
+
+        <ng-container [matColumnDef]="actionsColumn">
+          <th mat-header-cell *matHeaderCellDef class="nxs-document-list__actions">
+            <span class="cdk-visually-hidden">{{
+              'satori-components.document-list.actions' | translate
+            }}</span>
+            @if (pickableColumns() !== null) {
+              <button
+                mat-icon-button
+                type="button"
+                class="nxs-document-list__columns"
+                aria-haspopup="dialog"
+                [attr.aria-expanded]="chooserOpen()"
+                [attr.aria-label]="'satori-components.document-list.choose-columns' | translate"
+                [attr.title]="'satori-components.document-list.choose-columns' | translate"
+                (click)="toggleChooser()"
+              >
+                <mat-icon svgIcon="column_view" aria-hidden="true" />
+              </button>
+            }
+          </th>
+          <td mat-cell *matCellDef="let doc" class="nxs-document-list__actions">
+            @let entries = actionsFor(doc);
+            @if (entries.length > 0) {
+              <nxs-action-menu
+                [actions]="entries"
+                [label]="
+                  'satori-components.document-list.row-actions'
+                    | translate: { name: accessibleName(doc) }
+                "
+                (selected)="onRowAction($event, doc)"
+              />
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns()" aria-rowindex="1"></tr>
+        <tr
+          mat-row
+          *matRowDef="let doc; columns: displayedColumns(); let i = index"
+          class="nxs-document-list__row"
+          [class.nxs-document-list__row--selected]="isSelected(doc)"
+          [class.nxs-document-list__row--active]="isActive(doc)"
+          [attr.aria-current]="isActive(doc) ? 'true' : null"
+          [class.nxs-document-list__row--folder]="isFolder(doc)"
+          [attr.data-row]="i"
+          [attr.data-uid]="doc.uid"
+          [attr.tabindex]="i === activeIndex() ? 0 : -1"
+          [attr.aria-label]="accessibleName(doc)"
+          [attr.aria-selected]="selectable() ? isSelected(doc) : null"
+          [attr.aria-rowindex]="rowIndex(i)"
+          [attr.aria-describedby]="hintId"
+          (focusin)="onRowFocusIn(i)"
+          (click)="onRowClick($event, doc, i)"
+          (keydown)="onRowKeydown($event, doc, i)"
+        ></tr>
+      </table>
+      @if (documents().length === 0) {
+        <!-- Filters narrowed the page to nothing: the header stays, so a filter can be changed. -->
+        <div class="nxs-document-list__no-match" role="status">
+          <p>{{ 'satori-components.document-list.no-match' | translate }}</p>
+          <button mat-button type="button" (click)="clearAllFilters()">
+            {{ 'satori-components.document-list.clear-filters' | translate }}
+          </button>
+        </div>
+      }
+    </div>
+    @if (chooserOpen() && pickableColumns(); as pickable) {
+      <nxs-column-picker
+        [columns]="pickable"
+        [required]="requiredColumns()"
+        [defaults]="defaultColumns()"
+        (apply)="onColumnsApplied($event)"
+        (dismiss)="chooserOpen.set(false)"
+      />
+    }
   </div>
 }
 
@@ -232,6 +318,44 @@
     </span>
   </div>
 }
+
+<ng-template #filterButtons let-column>
+  @for (definition of column.filters ?? []; track definition.key) {
+    <button
+      type="button"
+      class="nxs-document-list__filter"
+      [class.nxs-document-list__filter--text]="!!definition.buttonLabel"
+      [class.nxs-document-list__filter--on]="filterOn(definition.key)"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="openFilterKey() === definition.key"
+      [attr.aria-label]="filterLabel(column, definition)"
+      [attr.title]="filterLabel(column, definition)"
+      (click)="openFilter($event, column, definition)"
+    >
+      @if (definition.buttonLabel) {
+        <span class="nxs-document-list__filter-text">{{ definition.buttonLabel }}</span>
+      }
+      @if (filterOn(definition.key)) {
+        <!-- The solid funnel (UX guide v128): Satori's own icon, drawn here because the installed
+             icon set ships only the outline `filter`. Scaled to the outline's 24px footprint. -->
+        <svg
+          class="nxs-document-list__filter-solid"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            transform="translate(3 3) scale(0.8182 0.75) translate(-1 0)"
+            d="M22 0H2C1.73478 0 1.48043 0.105357 1.29289 0.292893C1.10536 0.48043 1 0.734784 1 1V4C1.00006 4.26519 1.10545 4.51951 1.293 4.707L9 12.414V23C9 23.1857 9.05171 23.3678 9.14935 23.5257C9.24698 23.6837 9.38668 23.8114 9.55279 23.8944C9.71889 23.9775 9.90484 24.0126 10.0898 23.996C10.2748 23.9793 10.4514 23.9114 10.6 23.8L14.6 20.8C14.7242 20.7069 14.825 20.5861 14.8944 20.4472C14.9639 20.3084 15 20.1552 15 20V12.414L22.707 4.707C22.8946 4.51951 22.9999 4.26519 23 4V1C23 0.734784 22.8946 0.48043 22.7071 0.292893C22.5196 0.105357 22.2652 0 22 0Z"
+          />
+        </svg>
+      } @else {
+        <mat-icon svgIcon="filter" aria-hidden="true" />
+      }
+    </button>
+  }
+</ng-template>
 
 <ng-template #cell let-doc let-key="key" let-i="index">
   @if (customCell(key); as custom) {

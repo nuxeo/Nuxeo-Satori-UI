@@ -1,0 +1,108 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as ColumnFilterStories from './column-filter.stories';
+
+<Meta of={ColumnFilterStories} name="Overview" />
+
+# Column filter
+
+The column filter is the box a table opens from the funnel beside a column's heading. It holds one
+filter, with **Clear** and **Apply**. A table that uses `nxs-document-list` opens it for you; use the
+component on its own when you build a table of your own.
+
+## Key features
+
+- **Three controls.** A text field, a checkbox list, or a From and To date range. The checkbox list
+  takes an optional Search field for a long list.
+- **No endpoint.** The box is given the filter's definition, the value applied now and the options to
+  offer, and reports what was chosen. How a host fetches options or narrows its rows is the host's.
+- **Choose, then apply.** Changes are held until **Apply**. **Escape**, the close button or a click
+  outside discards them. **Clear** asks the host to drop the filter.
+- **Honest empty states.** It says when the options are loading, when there are none, and when they
+  could not be loaded.
+- **Dates read as days.** A range is kept as ISO days (`2026-12-24`), either end may be open, and a
+  range that ends before it starts is read as the single day it starts.
+
+## Demo showcase
+
+Type a name and select **Apply**. The **Actions** tab logs `apply`, `clear` and `dismiss`.
+
+<Canvas of={ColumnFilterStories.Text} />
+
+## Usage
+
+Most hosts never place the box themselves: give the table a filter on a column, and the table owns
+the overlay, the focus and the applied state.
+
+export const usageTs = `import type {
+  NxsColumnFilterDefinition,
+  NxsColumnFilterOption,
+  NxsColumnFilterValue,
+  NxsDocumentListColumn,
+} from '@nuxeo/satori-platform/components';
+
+protected readonly columns: readonly NxsDocumentListColumn[] = [
+  {
+    key: 'title',
+    label: 'Name',
+    filters: [{ key: 'title', kind: 'text', title: 'Name', fieldLabel: 'Enter the name' }],
+  },
+  {
+    key: 'created',
+    label: 'Created',
+    filters: [{ key: 'created', kind: 'date-range', title: 'Created' }],
+  },
+];
+
+protected readonly filters = signal<Readonly<Record<string, NxsColumnFilterValue>>>({});
+
+// Called when a checkbox-list filter opens. The table names no endpoint; you do.
+protected readonly loadFilterOptions = (
+  key: string,
+): Observable<readonly NxsColumnFilterOption[]> => (key === 'type' ? this.types.load() : of([]));`;
+
+<Source language="typescript" dark code={usageTs} />
+
+export const usageHtml = `<nxs-document-list
+  [documents]="documents()"
+  [columns]="columns"
+  [(filters)]="filters"
+  [loadFilterOptions]="loadFilterOptions"
+  label="Contents"
+/>`;
+
+<Source language="html" dark code={usageHtml} />
+
+Turn the filters into your own query when `filters` changes, and reload from the first page. The table
+filters nothing itself, because it holds one page of rows. Its strings are translated under
+`satori-components.column-filter.*`; `providePlatformEnglishFallback()` supplies the English when your
+catalogue does not.
+
+## Examples
+
+### Checkbox list
+
+<Canvas of={ColumnFilterStories.Options} />
+
+### Searchable checkbox list
+
+<Canvas of={ColumnFilterStories.SearchableOptions} />
+
+### Date range
+
+<Canvas of={ColumnFilterStories.DateRange} />
+
+### Loading and failed
+
+<Canvas of={ColumnFilterStories.Loading} />
+
+<Canvas of={ColumnFilterStories.Failed} />
+
+## Accessibility
+
+- **Dialog.** The box has the `dialog` role and is named by its heading.
+- **Focus.** It takes focus on its first field, keeps **Tab** and **Shift+Tab** inside itself, and the
+  host hands focus back to the funnel when it closes.
+- **Keyboard.** **Enter** in the text field applies. **Escape** closes without applying, and leaves an
+  Escape that closed an open calendar to the calendar.
+- **Status.** Loading, empty and failed states are announced as status messages.

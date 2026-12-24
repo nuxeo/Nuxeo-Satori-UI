@@ -149,117 +149,7 @@
               }
               <div class="toolbar-spacer"></div>
 
-              <mat-form-field
-                class="toolbar-filter-field"
-                appearance="outline"
-                subscriptSizing="dynamic"
-              >
-                <mat-label>{{ 'browse.browse.filter-by-title' | translate }}</mat-label>
-                <input matInput [ngModel]="filterText()" (ngModelChange)="filterText.set($event)" />
-                @if (filterText()) {
-                  <button
-                    matSuffix
-                    mat-icon-button
-                    [attr.aria-label]="'browse.browse.clear' | translate"
-                    (click)="filterText.set('')"
-                    class="filter-clear-btn"
-                  >
-                    <mat-icon svgIcon="x_large" />
-                  </button>
-                }
-              </mat-form-field>
-              <nxs-date-input
-                class="toolbar-filter-field toolbar-filter-date"
-                [label]="
-                  ('browse.browse.modified' | translate) +
-                  ' — ' +
-                  ('browse.browse.from' | translate)
-                "
-                [max]="filterModifiedTo()"
-                [ngModel]="filterModifiedFrom()"
-                (ngModelChange)="filterModifiedFrom.set($event)"
-              />
-              <nxs-date-input
-                class="toolbar-filter-field toolbar-filter-date"
-                [label]="
-                  ('browse.browse.modified' | translate) + ' — ' + ('browse.browse.to' | translate)
-                "
-                [min]="filterModifiedFrom()"
-                [ngModel]="filterModifiedTo()"
-                (ngModelChange)="filterModifiedTo.set($event)"
-              />
-              <!--
-                One clear control for the pair, outside both fields.
-
-                `main` replaced the single `mat-date-range-input` with two `nxs-date-input`s, and
-                that component exposes no suffix slot, so the clear cannot sit inside a field the
-                way it did before. One button for the whole range also reads better than two, since
-                the From/To inputs are a single filter.
-              -->
-              @if (filterModifiedFrom() || filterModifiedTo()) {
-                <button
-                  mat-icon-button
-                  type="button"
-                  class="filter-clear-btn filter-clear-btn--standalone"
-                  [attr.aria-label]="'browse.browse.clear-modified' | translate"
-                  (click)="clearModifiedRange()"
-                >
-                  <mat-icon svgIcon="x_large" />
-                </button>
-              }
-              <mat-form-field
-                class="toolbar-filter-field"
-                appearance="outline"
-                subscriptSizing="dynamic"
-              >
-                <mat-label>{{ 'browse.browse.last-contributor' | translate }}</mat-label>
-                <input
-                  matInput
-                  [ngModel]="filterContributor()"
-                  (ngModelChange)="filterContributor.set($event)"
-                />
-                @if (filterContributor()) {
-                  <button
-                    matSuffix
-                    mat-icon-button
-                    [attr.aria-label]="'browse.browse.clear' | translate"
-                    (click)="filterContributor.set('')"
-                    class="filter-clear-btn"
-                  >
-                    <mat-icon svgIcon="x_large" />
-                  </button>
-                }
-              </mat-form-field>
-              <mat-form-field
-                class="toolbar-filter-select"
-                appearance="outline"
-                subscriptSizing="dynamic"
-              >
-                <mat-label>{{ 'browse.browse.all-types' | translate }}</mat-label>
-                <mat-select
-                  [ngModel]="filterType()"
-                  (ngModelChange)="filterType.set($event)"
-                  (openedChange)="$event && loadFolderTypes()"
-                >
-                  <mat-option value="">{{ 'browse.browse.all-types' | translate }}</mat-option>
-                  @for (t of distinctTypes(); track t) {
-                    <mat-option [value]="t">{{ t }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-
               <div class="toolbar-actions">
-                @if (viewMode() === 'list') {
-                  <button
-                    mat-icon-button
-                    class="gear-btn"
-                    [matTooltip]="'browse.browse.manage-columns' | translate"
-                    [attr.aria-label]="'browse.browse.manage-columns' | translate"
-                    (click)="openColumnPanel()"
-                  >
-                    <mat-icon svgIcon="settings" />
-                  </button>
-                }
                 <button
                   mat-icon-button
                   [matTooltip]="'browse.browse.export-csv' | translate"
@@ -299,19 +189,16 @@
 
             @if (viewMode() === 'list' && !isForbidden()) {
               <div class="browse-list-container">
-                @if (columnPanelOpen()) {
-                  <nxs-column-picker
-                    [columns]="pickerColumns()"
-                    [required]="requiredColumnKeys"
-                    [defaults]="defaultColumnKeys()"
-                    (apply)="applyColumns($event)"
-                    (dismiss)="closeColumnPanel()"
-                  />
-                }
                 <nxs-document-list
                   class="browse-document-list"
                   [documents]="filteredEntries()"
                   [columns]="listColumns()"
+                  [(filters)]="columnFilters"
+                  [loadFilterOptions]="loadFilterOptions"
+                  [pickableColumns]="pickerColumns()"
+                  [requiredColumns]="requiredColumnKeys"
+                  [defaultColumns]="defaultColumnKeys()"
+                  (columnsChange)="applyColumns($event)"
                   [label]="
                     'browse.browse.contents-of' | translate: { name: currentDoc()?.title ?? '' }
                   "

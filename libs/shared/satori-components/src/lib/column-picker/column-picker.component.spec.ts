@@ -41,6 +41,7 @@ const COLUMNS: readonly NxsPickableColumn[] = [
         [columns]="columns()"
         [required]="required()"
         [defaults]="defaults()"
+        [searchable]="searchable()"
         (apply)="applied.push($event); open.set(false)"
         (dismiss)="dismissed = dismissed + 1; open.set(false)"
       />
@@ -52,6 +53,7 @@ class HostComponent {
   readonly columns = signal<readonly NxsPickableColumn[]>(COLUMNS);
   readonly required = signal<readonly string[]>(['title']);
   readonly defaults = signal<readonly string[]>(['title', 'modified']);
+  readonly searchable = signal(true);
   readonly applied: (readonly string[])[] = [];
   dismissed = 0;
 }
@@ -104,12 +106,12 @@ describe('NxsColumnPickerComponent', () => {
 
   afterEach(() => fixture.nativeElement.remove());
 
-  it('is a modal dialog named by its translated title', () => {
+  it('is a modal dialog named by its heading', () => {
+    const heading = el().querySelector('.nxs-column-picker__title') as HTMLElement;
     expect(panel()?.getAttribute('aria-modal')).toBe('true');
-    expect(panel()?.getAttribute('aria-label')).toBe('Column Settings');
-    expect(el().querySelector('.nxs-column-picker__title')?.textContent?.trim()).toBe(
-      'Column Settings',
-    );
+    expect(panel()?.getAttribute('aria-labelledby')).toBe(heading.id);
+    expect(heading.textContent?.trim()).toBe('Choose visible columns');
+    expect(heading.getAttribute('role')).toBe('heading');
   });
 
   it('names the backdrop, so the way out is announced', () => {
@@ -118,8 +120,75 @@ describe('NxsColumnPickerComponent', () => {
     );
   });
 
-  it('takes focus when it opens', () => {
+  it('takes focus on its search field when it opens', () => {
+    expect(document.activeElement).toBe(el().querySelector('input[type="text"]'));
+  });
+
+  it('takes focus itself when it has no search field', async () => {
+    host.open.set(false);
+    await render();
+    host.searchable.set(false);
+    host.open.set(true);
+    await render();
+    expect(el().querySelector('input[type="text"]')).toBeNull();
     expect(document.activeElement).toBe(panel());
+  });
+
+  describe('searching the columns', () => {
+    const search = async (text: string): Promise<void> => {
+      const input = el().querySelector('input[type="text"]') as HTMLInputElement;
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await render();
+    };
+    const shown = (): string[] =>
+      [...el().querySelectorAll('mat-checkbox')].map((node) => node.textContent?.trim() ?? '');
+
+    it('narrows the list to the columns whose name holds the text, ignoring case', async () => {
+      await search('mod');
+      expect(shown()).toEqual(['Modified']);
+    });
+
+    it('says so when nothing matches, and offers every column again when cleared', async () => {
+      await search('zzz');
+      expect(shown()).toEqual([]);
+      expect(el().querySelector('.nxs-column-picker__empty')?.textContent?.trim()).toBe(
+        'No columns match.',
+      );
+      await search('');
+      expect(shown()).toEqual(['Title', 'Modified', 'Author', 'State']);
+    });
+
+    it('keeps a choice made before the list was narrowed', async () => {
+      await click(checkbox('Author'));
+      await search('mod');
+      await search('');
+      expect(checkbox('Author').checked).toBe(true);
+      await click(button('Apply'));
+      expect(host.applied).toEqual([['title', 'modified', 'author']]);
+    });
+  });
+
+  it('says which column is always shown', () => {
+    expect(el().querySelector('.nxs-column-picker__note')?.textContent?.trim()).toBe(
+      'Title is always shown.',
+    );
+    expect(checkbox('Title').getAttribute('aria-describedby')).toBe(
+      el().querySelector('.nxs-column-picker__note')?.id,
+    );
+  });
+
+  it('has no note when every column can be switched off', async () => {
+    host.required.set([]);
+    await render();
+    expect(el().querySelector('.nxs-column-picker__note')).toBeNull();
+  });
+
+  it('closes from its close button, discarding pending changes', async () => {
+    await click(checkbox('Author'));
+    await click(el().querySelector('button[aria-label="Close"]') as HTMLElement);
+    expect(host.dismissed).toBe(1);
+    expect(host.applied).toEqual([]);
   });
 
   describe('keeps keyboard focus inside the modal panel', () => {
@@ -129,15 +198,15 @@ describe('NxsColumnPickerComponent', () => {
       ...el().querySelectorAll<HTMLElement>('.cdk-focus-trap-anchor'),
     ];
 
-    it('wraps Tab from Done to the first column that can be switched', () => {
+    it('wraps Tab from Apply to the close button', () => {
       expect(anchors()).toHaveLength(2);
       anchors()[1].focus();
-      expect(document.activeElement).toBe(checkbox('Modified'));
+      expect(document.activeElement).toBe(el().querySelector('button[aria-label="Close"]'));
     });
 
-    it('wraps Shift+Tab from the first column to Done', () => {
+    it('wraps Shift+Tab from the close button to Apply', () => {
       anchors()[0].focus();
-      expect(document.activeElement).toBe(button('Done'));
+      expect(document.activeElement).toBe(button('Apply'));
     });
 
     it('never lets the backdrop take Tab focus from inside the panel', () => {
@@ -158,7 +227,7 @@ describe('NxsColumnPickerComponent', () => {
 
   it('will not let a required column be switched off', async () => {
     expect(checkbox('Title').disabled).toBe(true);
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied.at(-1)).toContain('title');
   });
 
@@ -166,20 +235,20 @@ describe('NxsColumnPickerComponent', () => {
     host.columns.set(COLUMNS.map((c) => (c.key === 'title' ? { ...c, visible: false } : c)));
     await render();
     expect(checkbox('Title').checked).toBe(true);
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied.at(-1)).toEqual(['title', 'modified']);
   });
 
   it('emits the chosen keys in the columns’ order, not click order', async () => {
     await click(checkbox('State'));
     await click(checkbox('Author'));
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied).toEqual([['title', 'modified', 'author', 'state']]);
   });
 
   it('removes a column the user unticks', async () => {
     await click(checkbox('Modified'));
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied).toEqual([['title']]);
   });
 
@@ -189,7 +258,7 @@ describe('NxsColumnPickerComponent', () => {
     await click(button('Reset'));
     expect(checkbox('Modified').checked).toBe(false);
     expect(checkbox('State').checked).toBe(true);
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied).toEqual([['title', 'state']]);
   });
 
@@ -258,8 +327,8 @@ describe('NxsColumnPickerComponent', () => {
     opener.focus();
     host.open.set(true);
     await render();
-    expect(document.activeElement).toBe(panel());
-    await click(button('Done'));
+    expect(document.activeElement).toBe(el().querySelector('input[type="text"]'));
+    await click(button('Apply'));
     expect(document.activeElement).toBe(opener);
   });
 
@@ -272,7 +341,7 @@ describe('NxsColumnPickerComponent', () => {
     await render();
     opener.remove();
     const focus = vi.spyOn(opener, 'focus');
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(focus).not.toHaveBeenCalled();
   });
 
@@ -281,7 +350,7 @@ describe('NxsColumnPickerComponent', () => {
     host.required.set([]);
     await render();
     expect(el().querySelectorAll('mat-checkbox').length).toBe(0);
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied).toEqual([[]]);
   });
 
@@ -293,7 +362,7 @@ describe('NxsColumnPickerComponent', () => {
     };
     picker.toggle('title');
     await render();
-    await click(button('Done'));
+    await click(button('Apply'));
     expect(host.applied).toEqual([['title', 'modified']]);
   });
 });

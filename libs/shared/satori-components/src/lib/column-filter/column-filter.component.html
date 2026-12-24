@@ -1,0 +1,110 @@
+<div
+  #panel
+  class="nxs-column-filter__panel"
+  role="dialog"
+  [attr.aria-labelledby]="titleId"
+  tabindex="-1"
+  cdkTrapFocus
+>
+  <div class="nxs-column-filter__head">
+    <!-- Not an `h2` element: the typography reset would give it the display size. -->
+    <p class="nxs-column-filter__title" role="heading" aria-level="2" [id]="titleId">
+      {{ definition().title }}
+    </p>
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="'satori-components.column-filter.close' | translate"
+      (click)="dismiss.emit()"
+    >
+      <mat-icon svgIcon="x_large" aria-hidden="true" />
+    </button>
+  </div>
+
+  <div class="nxs-column-filter__body">
+    @switch (definition().kind) {
+      @case ('text') {
+        <mat-form-field
+          appearance="outline"
+          class="nxs-column-filter__field"
+          subscriptSizing="dynamic"
+        >
+          <mat-label>{{ definition().fieldLabel }}</mat-label>
+          <input
+            matInput
+            type="text"
+            autocomplete="off"
+            [ngModel]="text()"
+            (ngModelChange)="text.set($event)"
+            (keydown.enter)="onEnter($event)"
+          />
+        </mat-form-field>
+      }
+      @case ('date-range') {
+        <div class="nxs-column-filter__dates">
+          <nxs-date-input
+            [label]="'satori-components.column-filter.from' | translate"
+            [(value)]="from"
+          />
+          <nxs-date-input
+            [label]="'satori-components.column-filter.to' | translate"
+            [(value)]="to"
+          />
+        </div>
+      }
+      @default {
+        @if (definition().searchable) {
+          <mat-form-field
+            appearance="outline"
+            class="nxs-column-filter__field"
+            subscriptSizing="dynamic"
+          >
+            <mat-label>{{ 'satori-components.column-filter.search' | translate }}</mat-label>
+            <input
+              matInput
+              type="text"
+              autocomplete="off"
+              [ngModel]="search()"
+              (ngModelChange)="search.set($event)"
+            />
+          </mat-form-field>
+        }
+        <div class="nxs-column-filter__list" role="group" [attr.aria-label]="definition().title">
+          @if (loading()) {
+            <p class="nxs-column-filter__note" role="status">
+              {{ 'satori-components.column-filter.loading' | translate }}
+            </p>
+          }
+          @for (option of shownOptions(); track option.value) {
+            <mat-checkbox
+              class="nxs-column-filter__option"
+              [checked]="isPicked(option.value)"
+              (change)="toggle(option.value)"
+              >{{ option.label }}</mat-checkbox
+            >
+          } @empty {
+            @if (!loading()) {
+              <p class="nxs-column-filter__note" role="status">
+                {{
+                  (failed()
+                    ? 'satori-components.column-filter.failed'
+                    : 'satori-components.column-filter.no-options'
+                  ) | translate
+                }}
+              </p>
+            }
+          }
+        </div>
+      }
+    }
+  </div>
+
+  <div class="nxs-column-filter__foot">
+    <button mat-button type="button" (click)="clear.emit()">
+      {{ 'satori-components.column-filter.clear' | translate }}
+    </button>
+    <button mat-flat-button color="primary" type="button" (click)="commit()">
+      {{ 'satori-components.column-filter.apply' | translate }}
+    </button>
+  </div>
+</div>

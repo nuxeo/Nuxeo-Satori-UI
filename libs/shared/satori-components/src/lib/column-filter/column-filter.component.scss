@@ -1,0 +1,93 @@
+// The design's column filter box (prototype `.chip-menu.in-pop.cf-pop`, UX guide v124 to v130):
+// 280px wide, 12px radius, the lowest surface and a 0 4px 16px shadow. A 56px header with the title
+// at 16/24/500 and a close button, 4px 12px 8px of body, and a footer with Clear on the left and
+// Apply on the right, each rule 1px on the outline-variant colour.
+:host {
+  display: block;
+  width: 280px;
+  // The overlay pane's height, so a long list scrolls in the body, not out of the window.
+  max-height: inherit;
+  max-width: calc(100vw - 16px);
+}
+
+.nxs-column-filter__panel {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  box-shadow: var(--nxs-shadow-popover);
+  outline: none;
+}
+
+.nxs-column-filter__head {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0;
+  padding-inline: 20px 8px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.nxs-column-filter__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.nxs-column-filter__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 12px 8px;
+}
+
+// The design puts 20px above a field so its floating label has room.
+.nxs-column-filter__field {
+  display: block;
+  margin-top: 20px;
+}
+
+.nxs-column-filter__dates {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.nxs-column-filter__list {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+// A row is 40px high with 8px at its sides and 12px between box and label (`.in-opt`).
+.nxs-column-filter__option {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.nxs-column-filter__note {
+  margin: 8px;
+  font-size: 14px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.nxs-column-filter__foot {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}

@@ -33,6 +33,10 @@ import {
   nxsToggleFavorite,
   nxsVersionLabel,
   type NxsBreadcrumbItem,
+  type NxsColumnFilterDefinition,
+  type NxsColumnFilterOption,
+  type NxsColumnFilterValue,
+  type NxsDateRangeFilterValue,
   type NxsDocumentListColumn,
   type NxsDocumentListRowAction,
   type NxsDocumentListSort,
@@ -59,6 +63,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   LOCALE_ID,
   computed,
   effect,
@@ -71,7 +76,7 @@ import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   forkJoin,
   from,
@@ -160,6 +165,7 @@ import {
   shouldShowUserWorkspaceBreadcrumbs,
   postTrashBrowseRouterUrl,
   isCollectionDocument,
+  formatHierarchicalL10nLabel,
   formatRelativeTime,
   permissionRightLabel,
   DocTypeLabelPipe,
@@ -167,7 +173,12 @@ import {
   resolveCreatableSubtypes,
   titleFromFileName,
   PageSizeService,
+  UserService,
+  BROWSE_SIZE_BANDS,
+  type BrowseFlag,
+  type BrowseSizeBand,
   type ImportFileEntry,
+  type NuxeoUser,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import {
@@ -257,6 +268,56 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
 /** The Permissions tab's place in the tab group: View, Permissions, History, Trash. */
 const PERMISSIONS_TAB_INDEX = 1;
 const HISTORY_TAB_INDEX = 2;
+
+/** A filter's ISO day as the local-midnight `Date` the listing's date filters take. */
+function filterDay(iso: string | null | undefined): Date | null {
+  const match = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+}
+
+function filterStrings(value: NxsColumnFilterValue | undefined): readonly string[] {
+  return Array.isArray(value) ? (value as readonly string[]) : [];
+}
+
+function filterRange(value: NxsColumnFilterValue | undefined): NxsDateRangeFilterValue | null {
+  return value !== undefined && typeof value === 'object' && !Array.isArray(value)
+    ? (value as NxsDateRangeFilterValue)
+    : null;
+}
+
+/** The column filters as the server takes them. */
+function browseFiltersOf(
+  values: Readonly<Record<string, NxsColumnFilterValue>>,
+): BrowseFolderFilters {
+  const title = values['title'];
+  const modified = filterRange(values['modified']);
+  const created = filterRange(values['created']);
+  return {
+    text: typeof title === 'string' ? title : '',
+    types: filterStrings(values['type']),
+    modifiedFrom: filterDay(modified?.from),
+    modifiedTo: filterDay(modified?.to),
+    createdFrom: filterDay(created?.from),
+    createdTo: filterDay(created?.to),
+    authors: filterStrings(values['author']),
+    contributors: filterStrings(values['contributor']),
+    states: filterStrings(values['state']),
+    natures: filterStrings(values['nature']),
+    coverages: filterStrings(values['coverage']),
+    subjects: filterStrings(values['subjects']),
+    sizes: filterStrings(values['size']) as readonly BrowseSizeBand[],
+    flags: filterStrings(values['flags']) as readonly BrowseFlag[],
+  };
+}
+
+/** The label a user is offered by: their name, or their id when they have none. */
+function userFilterLabel(user: NuxeoUser): string {
+  const name = [user.properties?.firstName, user.properties?.lastName]
+    .filter((part) => !!part)
+    .join(' ')
+    .trim();
+  return name || user.id;
+}
 
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
@@ -369,6 +430,8 @@ export class BrowseComponent {
   private readonly detailService = inject(DocumentDetailService);
   private readonly documentChanges = inject(DocumentChanges);
   private readonly directoryService = inject(DirectoryService);
+  private readonly userService = inject(UserService);
+  private readonly injector = inject(Injector);
   readonly selectionService = inject(SelectionService);
   private readonly extensions = inject(AppExtensionsService);
   private readonly ruleContext = inject(ExtensionRuleContextService);
@@ -823,7 +886,6 @@ export class BrowseComponent {
   });
 
   readonly visibleColumns = computed(() => this.columns().filter((c) => c.visible));
-  readonly columnPanelOpen = signal(false);
 
   /** Title keys every row; the picker will not let a user switch it off. */
   readonly requiredColumnKeys: readonly string[] = ['title'];
@@ -893,39 +955,26 @@ export class BrowseComponent {
     this.ruleContext.flags.set({ subscribed: this.isSubscribed() === true }),
   );
   // Filters
-  readonly filterText = signal('');
-  readonly filterType = signal('');
-  readonly filterModifiedFrom = signal<Date | null>(null);
-  readonly filterModifiedTo = signal<Date | null>(null);
-  readonly filterContributor = signal('');
+  /**
+   * The column filters applied, by filter key (`title`, `type`, `created`, ...). The document list
+   * edits it from its headers, and a folder change clears it: filters belong to the list on screen.
+   */
+  readonly columnFilters = signal<Readonly<Record<string, NxsColumnFilterValue>>>({});
 
   /**
    * The filters as the server takes them, and as one comparable string.
    *
-   * The key is what tells a real change from a recompute: the `Date` objects behind the range are
-   * new instances on every pick, so comparing the filter object itself would reload the listing
-   * for a value that had not changed.
+   * The key is what tells a real change from a recompute: the `Date` objects behind a range are
+   * new instances on every recompute, so comparing the filter object itself would reload the
+   * listing for a value that had not changed.
    */
-  private readonly currentFilters = computed<BrowseFolderFilters>(() => ({
-    text: this.filterText(),
-    type: this.filterType(),
-    modifiedFrom: this.filterModifiedFrom(),
-    modifiedTo: this.filterModifiedTo(),
-    contributor: this.filterContributor(),
-  }));
+  private readonly currentFilters = computed<BrowseFolderFilters>(() =>
+    browseFiltersOf(this.columnFilters()),
+  );
 
-  private readonly filterKey = computed(() => {
-    const filters = this.currentFilters();
-    return [
-      filters.text?.trim() ?? '',
-      filters.type ?? '',
-      filters.modifiedFrom?.getTime() ?? '',
-      filters.modifiedTo?.getTime() ?? '',
-      filters.contributor?.trim() ?? '',
-    ].join('\u0000');
-  });
+  private readonly filterKey = computed(() => JSON.stringify(this.columnFilters()));
 
-  /** Whether a toolbar filter is narrowing the listing. Asked of the service, so one rule decides. */
+  /** Whether a column filter is narrowing the listing. Asked of the service, so one rule decides. */
   readonly filtersActive = computed(() => browseFolderFiltersActive(this.currentFilters()));
 
   /**
@@ -975,26 +1024,54 @@ export class BrowseComponent {
     return Array.from(types).sort();
   });
 
-  /** Whether a document passes the filters, by the same comparisons the server's NXQL makes. */
+  /**
+   * Whether a document passes the filters, by the same comparisons the server's NXQL makes.
+   *
+   * Used where no query reproduces the listing (the repository root) and for rows the page added
+   * itself. The Flags filter is not judged here: a favourite needs the user's Favorites collection.
+   */
   private matchesFilters(doc: NuxeoDocument): boolean {
     const filters = this.currentFilters();
+    const props = doc.properties ?? {};
     const text = filters.text?.trim().toLowerCase();
     if (text && !doc.title.toLowerCase().includes(text)) return false;
-    if (filters.type && doc.type !== filters.type) return false;
-    if (filters.modifiedFrom || filters.modifiedTo) {
-      const modified = new Date(doc.lastModified).getTime();
-      if (filters.modifiedFrom && modified < filters.modifiedFrom.getTime()) return false;
+    if (filters.types?.length && !filters.types.includes(doc.type)) return false;
+    const inRange = (value: unknown, from?: Date | null, to?: Date | null): boolean => {
+      if (!from && !to) return true;
+      const time = new Date(String(value ?? '')).getTime();
+      if (Number.isNaN(time)) return false;
+      if (from && time < from.getTime()) return false;
       // The whole of the chosen day counts, as the server's exclusive next-midnight bound does.
-      if (filters.modifiedTo && modified >= filters.modifiedTo.getTime() + 86_400_000) return false;
+      return !(to && time >= to.getTime() + 86_400_000);
+    };
+    if (!inRange(doc.lastModified, filters.modifiedFrom, filters.modifiedTo)) return false;
+    if (!inRange(props['dc:created'], filters.createdFrom, filters.createdTo)) return false;
+    const oneOf = (values: readonly string[] | undefined, actual: unknown): boolean =>
+      !values?.length || (typeof actual === 'string' && values.includes(actual));
+    if (!oneOf(filters.authors, props['dc:creator'])) return false;
+    if (!oneOf(filters.contributors, props['dc:lastContributor'])) return false;
+    if (!oneOf(filters.states, doc.state)) return false;
+    if (!oneOf(filters.natures, props['dc:nature'])) return false;
+    if (!oneOf(filters.coverages, props['dc:coverage'])) return false;
+    if (filters.subjects?.length) {
+      const held = Array.isArray(props['dc:subjects']) ? (props['dc:subjects'] as unknown[]) : [];
+      if (
+        !held.some((subject) => typeof subject === 'string' && filters.subjects?.includes(subject))
+      )
+        return false;
     }
-    const contributor = filters.contributor?.trim().toLowerCase();
-    if (
-      contributor &&
-      !((doc.properties?.['dc:lastContributor'] as string) ?? '')
-        .toLowerCase()
-        .includes(contributor)
-    ) {
-      return false;
+    if (filters.sizes?.length) {
+      const content = props['file:content'];
+      const length =
+        typeof content === 'object' && content !== null
+          ? Number((content as { length?: unknown }).length)
+          : NaN;
+      if (Number.isNaN(length)) return false;
+      const inBand = filters.sizes.some((band) => {
+        const [from, to] = BROWSE_SIZE_BANDS[band];
+        return (from === null || length >= from) && (to === null || length < to);
+      });
+      if (!inBand) return false;
     }
     return true;
   }
@@ -1086,12 +1163,135 @@ export class BrowseComponent {
   /** The visible columns as the document list takes them: translated, sortable where the server sorts. */
   readonly listColumns = computed<readonly NxsDocumentListColumn[]>(() => {
     this.currentLang();
+    const definitions = this.filterDefinitions();
     return this.visibleColumns().map((column) => ({
       key: column.key,
       label: descriptorLabel(column, (key) => this.translate.instant(key)),
       sortable: column.key in SORT_FIELDS,
+      filters: definitions[column.key],
     }));
   });
+
+  /**
+   * The filters each column's header offers, from the UX guide: a text filter and a Type button on
+   * the name, dates on Created and Modified, checkbox lists elsewhere. Version and the Type column
+   * itself have none (the Type filter sits beside the name); the guide has no design for them.
+   */
+  private readonly filterDefinitions = computed<
+    Readonly<Record<string, readonly NxsColumnFilterDefinition[]>>
+  >(() => {
+    this.currentLang();
+    const text = (key: string): string => this.translate.instant(`browse.browse.${key}`);
+    const list = (key: string, title: string, searchable = false): NxsColumnFilterDefinition => ({
+      key,
+      kind: 'options',
+      title: text(title),
+      searchable,
+    });
+    return {
+      title: [
+        {
+          key: 'title',
+          kind: 'text',
+          title: text('filter-name-title'),
+          fieldLabel: text('filter-name-field'),
+        },
+        {
+          key: 'type',
+          kind: 'options',
+          title: text('filter-type-title'),
+          buttonLabel: text('filter-type-title'),
+        },
+      ],
+      modified: [{ key: 'modified', kind: 'date-range', title: text('filter-modified-title') }],
+      created: [{ key: 'created', kind: 'date-range', title: text('filter-created-title') }],
+      author: [list('author', 'filter-author-title', true)],
+      lastContributor: [list('contributor', 'filter-contributor-title', true)],
+      size: [list('size', 'filter-size-title')],
+      state: [list('state', 'filter-state-title')],
+      nature: [list('nature', 'filter-nature-title', true)],
+      coverage: [list('coverage', 'filter-coverage-title', true)],
+      subjects: [list('subjects', 'filter-subjects-title', true)],
+      flags: [list('flags', 'filter-flags-title')],
+    };
+  });
+
+  /**
+   * What a checkbox-list filter offers, by filter key. Handed to the document list, which calls it
+   * when a box opens: the list names no endpoint, this page does.
+   */
+  readonly loadFilterOptions = (key: string): Observable<readonly NxsColumnFilterOption[]> => {
+    const text = (name: string): string => this.translate.instant(`browse.browse.${name}`);
+    const fixed = (
+      prefix: string,
+      values: readonly string[],
+    ): Observable<NxsColumnFilterOption[]> =>
+      of(values.map((value) => ({ value, label: text(`${prefix}-${value}`) })));
+    switch (key) {
+      case 'type':
+        // The page's types at once, the folder's as they arrive: the signal re-emits when they do.
+        this.loadFolderTypes();
+        return toObservable(this.distinctTypes, { injector: this.injector }).pipe(
+          map((types) => types.map((type) => ({ value: type, label: type }))),
+        );
+      case 'author':
+        return this.userService.searchUsersPaged('', 100).pipe(
+          map((list) =>
+            (list.entries ?? []).map((user) => ({
+              value: user.id,
+              label: userFilterLabel(user),
+            })),
+          ),
+        );
+      case 'contributor':
+        return this.browseService
+          .getBrowseFolderContributors(this.browsePath())
+          .pipe(map((ids) => ids.map((id) => ({ value: id, label: id }))));
+      case 'state':
+        return fixed('state', ['project', 'approved', 'obsolete', 'deleted']);
+      case 'size':
+        return fixed('size', ['small', 'medium', 'large', 'huge']);
+      case 'flags':
+        return fixed('flag', ['locked', 'favorite']);
+      case 'nature':
+        return this.vocabulary('nature');
+      case 'coverage':
+        return this.l10nVocabulary('l10ncoverage');
+      case 'subjects':
+        return this.l10nVocabulary('l10nsubjects');
+      default:
+        return of([]);
+    }
+  };
+
+  /**
+   * A hierarchical vocabulary (coverage, subjects). A document stores a child as `parent/child`, so
+   * that is the option's value, and the label names both, as the document page does.
+   */
+  private l10nVocabulary(directory: string): Observable<NxsColumnFilterOption[]> {
+    return this.directoryService.getAllL10nEntries(directory).pipe(
+      map((entries) =>
+        entries
+          .map((entry) => {
+            const parent = entry.properties.parent;
+            const value = parent ? `${parent}/${entry.id}` : entry.id;
+            return { value, label: formatHierarchicalL10nLabel(value, entries) };
+          })
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      ),
+    );
+  }
+
+  private vocabulary(directory: string): Observable<NxsColumnFilterOption[]> {
+    return this.directoryService.getEntries(directory, this.currentLang()).pipe(
+      map((entries) =>
+        entries.map((entry) => ({
+          value: entry.id,
+          label: entry.displayLabel || entry.label || entry.id,
+        })),
+      ),
+    );
+  }
 
   readonly listSelectedIds = computed(() => [...this.selectionService.selectedIds()]);
 
@@ -2478,41 +2678,16 @@ export class BrowseComponent {
 
   // ── Column settings ──
 
-  openColumnPanel(): void {
-    this.columnPanelOpen.set(true);
-  }
-
-  closeColumnPanel(): void {
-    this.columnPanelOpen.set(false);
-  }
-
-  /** The picker's Done: the keys to show, in column order. */
+  /** Apply in the column chooser: the keys to show, in column order. */
   applyColumns(keys: readonly string[]): void {
     this.userVisibleKeys.set(keys);
     saveColumnSettings(this.columns().map((c) => ({ ...c, visible: keys.includes(c.key) })));
-    this.columnPanelOpen.set(false);
   }
 
   // ── Filters ──
 
   clearFilters(): void {
-    this.filterText.set('');
-    this.filterType.set('');
-    this.filterModifiedFrom.set(null);
-    this.filterModifiedTo.set(null);
-    this.filterContributor.set('');
-  }
-
-  /**
-   * Clears the Modified range on its own.
-   *
-   * The title and contributor filters each had a clear suffix; this one had only the calendar
-   * toggle, so the only ways out of a chosen range were "clear filters" — which also discards the
-   * other three — or emptying both inputs by hand.
-   */
-  clearModifiedRange(): void {
-    this.filterModifiedFrom.set(null);
-    this.filterModifiedTo.set(null);
+    this.columnFilters.set({});
   }
 
   // ── CSV export (server-side via Nuxeo Bulk Action) ──

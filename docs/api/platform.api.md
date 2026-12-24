@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-253 exported symbol(s).
+260 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -898,12 +898,90 @@ interface NxsChipSetInputs {
     readonly removeHandler: InputSignal<((item: NxsChipItem) => void) | null>;
     }
 }
+class NxsColumnFilterComponent implements AfterViewInit {
+    readonly definition: import("@angular/core").InputSignal<NxsColumnFilterDefinition>;
+    readonly value: import("@angular/core").InputSignal<NxsColumnFilterValue | null>;
+    readonly options: import("@angular/core").InputSignal<readonly NxsColumnFilterOption[]>;
+    readonly loading: import("@angular/core").InputSignal<boolean>;
+    readonly failed: import("@angular/core").InputSignal<boolean>;
+    readonly apply: import("@angular/core").OutputEmitterRef<NxsColumnFilterValue | null>;
+    readonly clear: import("@angular/core").OutputEmitterRef<void>;
+    readonly dismiss: import("@angular/core").OutputEmitterRef<void>;
+    protected readonly titleId: string;
+    protected readonly text: import("@angular/core").WritableSignal<string>;
+    protected readonly picked: import("@angular/core").WritableSignal<readonly string[]>;
+    protected readonly from: import("@angular/core").WritableSignal<Date | null>;
+    protected readonly to: import("@angular/core").WritableSignal<Date | null>;
+    protected readonly search: import("@angular/core").WritableSignal<string>;
+    protected readonly shownOptions: import("@angular/core").Signal<readonly NxsColumnFilterOption[]>;
+    ngAfterViewInit(): void;
+    protected isPicked(value: string): boolean;
+    protected toggle(value: string): void;
+    protected commit(): void;
+    protected onEnter(event: Event): void;
+    protected onEscape(event: Event): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsColumnFilterComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsColumnFilterComponent, "nxs-column-filter", never, {
+    "definition": {
+    "alias": "definition";
+    "required": true;
+    "isSignal": true;
+    };
+    "value": {
+    "alias": "value";
+    "required": false;
+    "isSignal": true;
+    };
+    "options": {
+    "alias": "options";
+    "required": false;
+    "isSignal": true;
+    };
+    "loading": {
+    "alias": "loading";
+    "required": false;
+    "isSignal": true;
+    };
+    "failed": {
+    "alias": "failed";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "apply": "apply";
+    "clear": "clear";
+    "dismiss": "dismiss";
+    }, never, never, true, never>;
+    }
+}
+interface NxsColumnFilterDefinition {
+    readonly key: string;
+    readonly kind: NxsColumnFilterKind;
+    readonly title: string;
+    readonly fieldLabel?: string;
+    readonly buttonLabel?: string;
+    readonly searchable?: boolean;
+    }
+}
+type NxsColumnFilterKind = 'date-range' | 'options' | 'text';
+interface NxsColumnFilterOption {
+    readonly value: string;
+    readonly label: string;
+    }
+}
+type NxsColumnFilterValue = string | readonly string[] | NxsDateRangeFilterValue;
 class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
     readonly columns: import("@angular/core").InputSignal<readonly NxsPickableColumn[]>;
     readonly required: import("@angular/core").InputSignal<readonly string[]>;
     readonly defaults: import("@angular/core").InputSignal<readonly string[]>;
+    readonly searchable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly apply: import("@angular/core").OutputEmitterRef<readonly string[]>;
     readonly dismiss: import("@angular/core").OutputEmitterRef<void>;
+    protected readonly headingId: string;
+    protected readonly noteId: string;
+    protected readonly search: import("@angular/core").WritableSignal<string>;
+    protected readonly shownColumns: import("@angular/core").Signal<readonly NxsPickableColumn[]>;
+    protected readonly requiredNames: import("@angular/core").Signal<string>;
     protected readonly chosen: import("@angular/core").Signal<readonly string[]>;
     ngAfterViewInit(): void;
     ngOnDestroy(): void;
@@ -928,6 +1006,11 @@ class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
     };
     "defaults": {
     "alias": "defaults";
+    "required": false;
+    "isSignal": true;
+    };
+    "searchable": {
+    "alias": "searchable";
     "required": false;
     "isSignal": true;
     };
@@ -1139,6 +1222,11 @@ class NxsDateInputComponent implements ControlValueAccessor, Validator, DoCheck 
     }, never, never, true, never>;
     }
 }
+interface NxsDateRangeFilterValue {
+    readonly from: string | null;
+    readonly to: string | null;
+    }
+}
 class NxsDeletePermissionDialogComponent {
     protected readonly deleting: import("@angular/core").WritableSignal<boolean>;
     protected readonly principal: string;
@@ -1306,12 +1394,19 @@ interface NxsDocumentListColumn {
     readonly key: string;
     readonly label: string;
     readonly sortable?: boolean;
+    readonly filters?: readonly NxsColumnFilterDefinition[];
     }
 }
 class NxsDocumentListComponent {
     readonly documents: import("@angular/core").InputSignal<readonly NuxeoDocument[]>;
     readonly columns: import("@angular/core").InputSignal<readonly NxsDocumentListColumn[]>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly filters: import("@angular/core").ModelSignal<Readonly<Record<string, NxsColumnFilterValue>>>;
+    readonly loadFilterOptions: import("@angular/core").InputSignal<((key: string) => Observable<readonly NxsColumnFilterOption[]>) | null>;
+    readonly pickableColumns: import("@angular/core").InputSignal<readonly NxsPickableColumn[] | null>;
+    readonly requiredColumns: import("@angular/core").InputSignal<readonly string[]>;
+    readonly defaultColumns: import("@angular/core").InputSignal<readonly string[]>;
+    readonly columnsChange: import("@angular/core").OutputEmitterRef<readonly string[]>;
     readonly sort: import("@angular/core").InputSignal<NxsDocumentListSort | null>;
     readonly selectedIds: import("@angular/core").ModelSignal<readonly string[]>;
     readonly selectable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -1391,7 +1486,9 @@ class NxsDocumentListComponent {
     } | null>;
     protected readonly selected: import("@angular/core").Signal<Set<string>>;
     protected readonly sortableColumns: import("@angular/core").Signal<NxsDocumentListColumn[]>;
+    protected readonly filteredSortableColumns: import("@angular/core").Signal<NxsDocumentListColumn[]>;
     protected readonly plainColumns: import("@angular/core").Signal<NxsDocumentListColumn[]>;
+    protected readonly filtersActive: import("@angular/core").Signal<boolean>;
     protected readonly hasRowActions: import("@angular/core").Signal<boolean>;
     protected readonly displayedColumns: import("@angular/core").Signal<string[]>;
     protected readonly gridTemplate: import("@angular/core").Signal<string>;
@@ -1427,6 +1524,18 @@ class NxsDocumentListComponent {
     protected cellText(doc: NuxeoDocument, key: string): string;
     protected createdDate(doc: NuxeoDocument): string | null;
     protected onSortChange(sort: Sort): void;
+    protected readonly openFilterKey: import("@angular/core").WritableSignal<string | null>;
+    protected readonly chooserOpen: import("@angular/core").WritableSignal<boolean>;
+    protected filterOn(key: string): boolean;
+    protected labelFiltered(column: NxsDocumentListColumn): boolean;
+    protected filterLabel(column: NxsDocumentListColumn, definition: NxsColumnFilterDefinition): string;
+    protected ariaSort(column: NxsDocumentListColumn): 'ascending' | 'descending' | 'none';
+    protected sortBy(column: NxsDocumentListColumn): void;
+    protected openFilter(event: Event, column: NxsDocumentListColumn, definition: NxsColumnFilterDefinition): void;
+    protected closeFilter(restoreFocus: boolean): void;
+    protected clearAllFilters(): void;
+    protected toggleChooser(): void;
+    protected onColumnsApplied(keys: readonly string[]): void;
     protected onRowAction(action: NxsMenuAction, document: NuxeoDocument): void;
     protected onDrop(event: DragEvent): void;
     protected noteModifiers(event: MouseEvent | KeyboardEvent): void;
@@ -1454,6 +1563,31 @@ class NxsDocumentListComponent {
     "label": {
     "alias": "label";
     "required": true;
+    "isSignal": true;
+    };
+    "filters": {
+    "alias": "filters";
+    "required": false;
+    "isSignal": true;
+    };
+    "loadFilterOptions": {
+    "alias": "loadFilterOptions";
+    "required": false;
+    "isSignal": true;
+    };
+    "pickableColumns": {
+    "alias": "pickableColumns";
+    "required": false;
+    "isSignal": true;
+    };
+    "requiredColumns": {
+    "alias": "requiredColumns";
+    "required": false;
+    "isSignal": true;
+    };
+    "defaultColumns": {
+    "alias": "defaultColumns";
+    "required": false;
     "isSignal": true;
     };
     "sort": {
@@ -1577,6 +1711,8 @@ class NxsDocumentListComponent {
     "isSignal": true;
     };
     }, {
+    "filters": "filtersChange";
+    "columnsChange": "columnsChange";
     "selectedIds": "selectedIdsChange";
     "pageIndexChange": "pageIndexChange";
     "pageSizeChange": "pageSizeChange";
@@ -4458,6 +4594,7 @@ class TranslatedDatepickerIntl extends MatDatepickerIntl {
 }
 function nxsAceTimeFrame(ace: Pick<NuxeoAce, 'begin' | 'end'>, translate: (key: string, params?: Record<string, unknown>) => string, locale: string): string;
 function nxsActionBarView(bar: NxsActionBarSource): NxsActionBarView;
+function nxsColumnFilterActive(value: NxsColumnFilterValue | null | undefined): boolean;
 function nxsCsvText(rows: readonly (readonly NxsCsvCell[])[]): string;
 function nxsDocumentName(doc: Pick<NuxeoDocument, 'path' | 'title' | 'uid'>): string;
 function nxsDocumentSuggestionQuery(term: string, types?: readonly string[]): string;
@@ -4889,7 +5026,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-339 exported symbol(s).
+342 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5034,6 +5171,7 @@ const BLOB_CLIENT_REASON_HEADER = "X-Client-Reason";
 const BLOB_CLIENT_REASON_PARAM = "clientReason";
 const BLOB_HOLDING_DOC_TYPES: ReadonlySet<string>;
 const BLOB_NOT_ATTACHED_ERROR = "File was not attached to the document";
+const BROWSE_SIZE_BANDS: Readonly<Record<BrowseSizeBand, readonly [number | null, number | null]>>;
 const BROWSE_TYPE_OPTION_LIMIT = 500;
 type BlobClientReason = 'download' | 'view';
 class BlobTooLargeError extends Error {
@@ -5058,12 +5196,24 @@ class BrowseContextService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+type BrowseFlag = 'favorite' | 'locked';
 interface BrowseFolderFilters {
     text?: string;
     type?: string;
+    types?: readonly string[];
     modifiedFrom?: Date | null;
     modifiedTo?: Date | null;
+    createdFrom?: Date | null;
+    createdTo?: Date | null;
     contributor?: string;
+    contributors?: readonly string[];
+    authors?: readonly string[];
+    states?: readonly string[];
+    natures?: readonly string[];
+    coverages?: readonly string[];
+    subjects?: readonly string[];
+    sizes?: readonly BrowseSizeBand[];
+    flags?: readonly BrowseFlag[];
     }
 }
 interface BrowsePageRequest {
@@ -5078,6 +5228,7 @@ class BrowseService {
     getNavTreeBootstrap(pageSize?: number): Observable<NavTreeBootstrap>;
     getBrowseFolderContents(nuxeoPath: string, pageSize?: number, page?: BrowsePageRequest, filters?: BrowseFolderFilters): Observable<BrowseFolderContents>;
     getBrowseFolderTypes(nuxeoPath: string, maxDocuments?: number): Observable<string[]>;
+    getBrowseFolderContributors(nuxeoPath: string, maxDocuments?: number): Observable<string[]>;
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest): Observable<NuxeoDocumentList>;
     getFolderContext(nuxeoPath: string): Observable<NuxeoDocument>;
     getCreatableSubtypes(nuxeoPath: string): Observable<string[]>;
@@ -5099,6 +5250,7 @@ class BrowseService {
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
+type BrowseSizeBand = 'huge' | 'large' | 'medium' | 'small';
 interface BrowseSortEntry {
     sortBy: string;
     sortOrder: 'ASC' | 'DESC';

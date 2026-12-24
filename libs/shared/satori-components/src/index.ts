@@ -17,6 +17,15 @@ export {
 } from './lib/asset-grid/asset-grid.component';
 export { NxsBannerComponent } from './lib/banner/banner.component';
 export { NxsChipSetComponent } from './lib/chip-set/chip-set.component';
+export { NxsColumnFilterComponent } from './lib/column-filter/column-filter.component';
+export {
+  nxsColumnFilterActive,
+  type NxsColumnFilterDefinition,
+  type NxsColumnFilterKind,
+  type NxsColumnFilterOption,
+  type NxsColumnFilterValue,
+  type NxsDateRangeFilterValue,
+} from './lib/column-filter/column-filter.model';
 export {
   NxsColumnPickerComponent,
   type NxsPickableColumn,
