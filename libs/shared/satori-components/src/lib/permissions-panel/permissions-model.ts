@@ -573,31 +573,38 @@ export function windowInForce(change: Extract<NxsPermissionChange, { kind: 'repl
 }
 
 /**
- * The entries a block created: the new ones in force that grant Manage everything, against the
- * list read just before blocking, and that a block is what writes. Nuxeo's block adds the user who
- * pressed it, as an entry they wrote themselves (its author is its person), and the administrators
- * group, which has no author. Anyone else's grant has an author who is not the person granted, so
- * a manager another session added meanwhile is never taken for the block's own.
+ * The entries a block created: the new, permanent ones in force that grant Manage everything,
+ * against the list read just before blocking. Nuxeo's block adds the user who pressed it, as an
+ * entry they wrote themselves (its author is its person), and the administrators group, which has
+ * no author. Another manager's own permanent grant looks exactly like the first, so when two such
+ * entries appear the blocking user cannot be told, and neither is taken for the block's, nor is an
+ * administrators entry some manager wrote. What cannot be attributed is left alone.
  */
 export function blockCreatedGrants(
   after: NxsPermissionsSnapshot,
   before: ReadonlySet<string>,
 ): ReadonlySet<string> | null {
   if (!after.inheritanceBlocked) return null;
-  return new Set(
-    after.local
-      .filter(
-        (entry) =>
-          !before.has(entry.id) &&
-          entry.permission === 'Everything' &&
-          isInForce(entry) &&
-          !entry.begin &&
-          !entry.end &&
-          (entry.principal === ADMINISTRATORS_GROUP ||
-            (entry.creator !== null && entry.creator === entry.principal)),
-      )
-      .map((entry) => entry.id),
+  const fresh = after.local.filter(
+    (entry) =>
+      !before.has(entry.id) &&
+      entry.permission === 'Everything' &&
+      isInForce(entry) &&
+      !entry.begin &&
+      !entry.end,
   );
+  const selfGrants = fresh.filter(
+    (entry) => entry.creator !== null && entry.creator === entry.principal,
+  );
+  // With one self-grant it is the blocking user's; with more, nobody's can be told.
+  const blocker = selfGrants.length === 1 ? selfGrants[0].principal : null;
+  const own = fresh.filter(
+    (entry) =>
+      (selfGrants.length === 1 && entry === selfGrants[0]) ||
+      (entry.principal === ADMINISTRATORS_GROUP &&
+        (entry.creator === null || (blocker !== null && entry.creator === blocker))),
+  );
+  return new Set(own.map((entry) => entry.id));
 }
 
 /** The group Nuxeo's block makes a manager. */

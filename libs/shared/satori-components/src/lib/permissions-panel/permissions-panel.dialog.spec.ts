@@ -27,7 +27,8 @@ interface Ace {
   status?: string;
   begin?: string | null;
   end?: string | null;
-  creator?: string;
+  /** `null`: no author, as on the administrators entry a block writes. */
+  creator?: string | null;
 }
 
 /**
@@ -40,13 +41,13 @@ function doc(local: Ace[], inherited: Ace[] = [], blocked = false): NuxeoDocumen
     : local;
   const ace = (a: Ace) => ({
     // Nuxeo's id carries the time frame, so two entries that differ only by it are two entries.
-    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:${a.creator ?? 'Administrator'}::${a.begin || a.end ? `${a.begin ?? ''}:${a.end ?? ''}` : ''}`,
+    id: `${a.username}:${a.permission}:${a.granted === false ? 'false' : 'true'}:${a.creator === null ? '' : (a.creator ?? 'Administrator')}::${a.begin || a.end ? `${a.begin ?? ''}:${a.end ?? ''}` : ''}`,
     username: a.username,
     ...(a.label ? { usernameLabel: a.label } : {}),
     permission: a.permission,
     granted: a.granted ?? true,
     externalUser: false,
-    creator: a.creator ?? 'Administrator',
+    creator: a.creator === null ? null : (a.creator ?? 'Administrator'),
     begin: a.begin ?? null,
     end: a.end ?? null,
     status: a.status ?? 'effective',
@@ -1048,7 +1049,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
     it('takes back the manager entries a Block created when the Block is undone, and only those', async () => {
       const created = [
         { username: 'Administrator', permission: 'Everything' },
-        { username: 'administrators', permission: 'Everything' },
+        { username: 'administrators', permission: 'Everything', creator: null },
       ];
       const preExisting = { username: 'members', label: 'Members group', permission: 'Read' };
       await mount(doc([preExisting], [INHERITED]));
@@ -1099,7 +1100,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
   describe('when a Block is undone and the ACL is not what it seemed', () => {
     const INHERITED = { username: 'Administrator', permission: 'Everything' };
-    const CREATED = { username: 'administrators', permission: 'Everything' };
+    const CREATED = { username: 'administrators', permission: 'Everything', creator: null };
     const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
     const DEPUTY = { username: 'deputy', label: 'Deputy', permission: 'Everything' };
     const blockButton = () => el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]');
@@ -1214,7 +1215,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
   describe('when a change of inheritance is only half known', () => {
     const INHERITED = { username: 'Administrator', permission: 'Everything' };
-    const CREATED = { username: 'administrators', permission: 'Everything' };
+    const CREATED = { username: 'administrators', permission: 'Everything', creator: null };
     const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
     const blockButton = () => el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]');
     const removeButton = (who: string) =>
@@ -1441,7 +1442,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
     it('leaves a dated manager alone when a block is undone: only permanent entries are the block’s', async () => {
       const INHERITED = { username: 'Administrator', permission: 'Everything' };
-      const CREATED = { username: 'administrators', permission: 'Everything' };
+      const CREATED = { username: 'administrators', permission: 'Everything', creator: null };
       const dated = {
         username: 'visitor',
         permission: 'Everything',
@@ -1528,7 +1529,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
 
   describe('when undoing an Allow cannot find what its block adds', () => {
     const INHERITED = { username: 'Administrator', permission: 'Everything' };
-    const CREATED = { username: 'administrators', permission: 'Everything' };
+    const CREATED = { username: 'administrators', permission: 'Everything', creator: null };
     const BOSS = { username: 'boss', label: 'Boss', permission: 'Everything' };
     const blockButton = () => el().querySelector<HTMLButtonElement>('[data-inheritance-toggle]');
 

@@ -110,6 +110,8 @@ describe('NxsPermissionDialogComponent', () => {
     replace = vi.fn(() => of({ document: {}, notificationSent: false }));
     readBack = vi.fn(() => {
       const sent = replace.mock.calls.at(-1)?.[1] as Record<string, unknown> | undefined;
+      // Before any write the list still holds the entry as it was.
+      if (!sent) return of(docHolding([{}]));
       return of(
         docHolding([
           {
@@ -672,8 +674,31 @@ describe('NxsPermissionDialogComponent', () => {
       expect(primary().disabled).toBe(false);
     });
 
+    it('writes nothing when another manager has already replaced the entry with the same change', async () => {
+      // The entry this dialog opened on is gone, and one with the right and time frame chosen here
+      // is there instead: a stale replacement would do nothing and that entry would pass for ours.
+      readBack.mockReturnValue(
+        of(
+          docHolding([{ id: 'members:Everything:true:Someone-else::', permission: 'Everything' }]),
+        ),
+      );
+      await open({ mode: 'edit', ace: ace() });
+      inside().right.set('Everything');
+      await settle();
+
+      await press();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(q('.nxs-permission-dialog__banner').textContent).toContain(
+        'The change was not applied.',
+      );
+      expect(inside().saving()).toBe(false);
+    });
+
     it('does not accept an entry that ends the same day at another time as the one written', async () => {
       // A stale replacement answered 200 and changed nothing, and someone's entry ends at 09:00 that day.
+      readBack.mockReturnValueOnce(of(docHolding([{}])));
       readBack.mockReturnValue(
         of(
           docHolding([
@@ -701,6 +726,7 @@ describe('NxsPermissionDialogComponent', () => {
     });
 
     it('accepts an entry that ends at the instant that was written', async () => {
+      readBack.mockReturnValueOnce(of(docHolding([{}])));
       readBack.mockReturnValue(
         of(
           docHolding([
@@ -1015,6 +1041,7 @@ describe('NxsPermissionDialogComponent', () => {
 
     it('keeps an edit that was saved when only the email about it failed', async () => {
       replace.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValueOnce(of(docHolding([{}])));
       readBack.mockReturnValue(
         of(
           docHolding([{ id: 'members:Everything:true:Administrator::', permission: 'Everything' }]),
@@ -1038,6 +1065,7 @@ describe('NxsPermissionDialogComponent', () => {
 
     it('does not say an email failed on an edit when none was asked for', async () => {
       replace.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValueOnce(of(docHolding([{}])));
       readBack.mockReturnValue(
         of(
           docHolding([{ id: 'members:Everything:true:Administrator::', permission: 'Everything' }]),

@@ -517,6 +517,13 @@ export class NxsPermissionDialogComponent {
       )
       .subscribe({
         next: (snapshot) => {
+          // Another manager may have replaced or removed this entry while the dialog was open. A
+          // replacement of an id that is gone does nothing, and a matching entry that is there now
+          // would be mistaken for this change's own, so nothing is written.
+          if (!snapshot.local.some((entry) => entry.id === ace.id)) {
+            this.fail(null, 'satori-components.permission-dialog.error.not-applied');
+            return;
+          }
           // The same rule, over the same instants, as the panel's: one in permissions-model.
           if (leavesNoManager(snapshot, [this.editChange(ace).change])) {
             this.fail(null, 'satori-components.permission-dialog.error.last-manager');
