@@ -586,9 +586,20 @@ const addedLines = (() => {
   if (all) return null;
   const map = new Map();
   let file = null;
-  for (const line of git(['diff', '-U0', '--no-color', '--no-ext-diff', mergeBase, '--']).split(
-    '\n',
-  )) {
+  // The prefixes are forced because the parser below needs `+++ b/…`. Left to the user's
+  // config, `diff.noprefix` or `diff.mnemonicPrefix` changed the header, no file was recorded,
+  // and every rule judging added lines skipped every line of every tracked file.
+  const diff = git([
+    'diff',
+    '-U0',
+    '--no-color',
+    '--no-ext-diff',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+    mergeBase,
+    '--',
+  ]);
+  for (const line of diff.split('\n')) {
     const header = /^\+\+\+ (?:b\/(.*)|\/dev\/null)$/.exec(line);
     if (header) {
       file = header[1] ?? null;
@@ -600,6 +611,16 @@ const addedLines = (() => {
       const start = Number(hunk[1]);
       const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
       for (let n = start; n < start + count; n += 1) map.get(file).add(n);
+    }
+  }
+  // Fail closed: a changed file the parse did not see would be judged as having no added lines.
+  for (const f of git(['diff', '--name-only', '--no-renames', mergeBase, '--']).split('\n')) {
+    const file = f.trim();
+    if (file && existsSync(resolve(repoRoot, file)) && !map.has(file)) {
+      console.error(
+        `\npre-pr-review: the diff header for ${file} was not parsed; refusing to judge it.\n`,
+      );
+      process.exit(1);
     }
   }
   return map;
