@@ -1497,7 +1497,7 @@ Encoding each part is not enough on its own: `encodeURIComponent` leaves `-`, `.
 write, never from a cached index.
 
 `pre-pr-review.mjs` rule `joined-id`: flags an added template literal made only of interpolations
-and short separators, or an array `.join('<sep>')`, in an id or key position. That means after
+and short separators (punctuation or `_`, and a part serialised inside the join still counts), or an array `.join('<sep>')`, in an id or key position. That means after
 `id:` or `key =`, as an argument to `.set/.get/.has/.add/.delete(`, or returned from a function
 named `…Key` or `…Id`. It flags the buggy commits of PRs 875 and 450, and PR 875's final head
 passes. PR 450's final head is still flagged, correctly: its last Copilot comment (`basename()`

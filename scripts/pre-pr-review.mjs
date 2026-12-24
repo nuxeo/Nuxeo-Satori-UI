@@ -727,25 +727,27 @@ function joinedId(file) {
   const text = read(file);
   const { code, prose } = maskSource(text);
   const rawLines = text.split('\n');
+  // Separators are short runs of punctuation or `_`. `\w` includes `_`, so excluding it as a
+  // word character missed `${a}_${b}`, which collides for `['a_b', 'c']` and `['a', 'b_c']`.
   const candidates = [
-    ...[...text.matchAll(/`((?:\$\{[^{}`]+\}[^\s\w`${}]{1,3})+\$\{[^{}`]+\})`/g)].map((m) => ({
+    ...[...text.matchAll(/`((?:\$\{[^{}`]+\}(?:_|[^\s\w`${}]){1,3})+\$\{[^{}`]+\})`/g)].map(
+      (m) => ({
+        index: m.index,
+      }),
+    ),
+    ...[...text.matchAll(/\[[^\]\n]+\]\.join\(\s*(['"])(?:_|[^'"\w\s]){1,3}\1\s*\)/g)].map((m) => ({
       index: m.index,
-      parts: m[1],
-    })),
-    ...[...text.matchAll(/\[[^\]\n]+\]\.join\(\s*(['"])[^'"\w\s]{1,3}\1\s*\)/g)].map((m) => ({
-      index: m.index,
-      parts: m[0],
     })),
   ];
-  for (const { index, parts } of candidates) {
+  for (const { index } of candidates) {
     // A template literal or array inside a comment is prose, not code.
     if (code[index] !== text[index]) continue;
     const line = lineOf(text, index);
     if (!isAdded(file, line)) continue;
-    // Whole-tuple serialisation is unambiguous. Encoding each part is not exempt on sight:
-    // `encodeURIComponent` leaves `-`, `.`, `_`, `~`, `!`, `*`, `'`, `(` and `)` alone, so
-    // `${enc(a)}-${enc(b)}` still collides. That case needs the rationale comment below.
-    if (/JSON\.stringify/.test(parts)) continue;
+    // Nothing is exempt for what it contains. Whole-tuple `JSON.stringify([a, b])` is not a
+    // candidate at all; a part serialised inside a join is (`${JSON.stringify(s)}:${a}:${b}` still
+    // collides on `a` and `b`), and so is a part encoded with `encodeURIComponent`, which leaves
+    // `-`, `.`, `_`, `~`, `!`, `*`, `'`, `(` and `)` alone. Those need the rationale comment below.
     const before = rawLines[line - 1].slice(0, index - text.lastIndexOf('\n', index - 1) - 1);
     const keyPosition =
       /\b(?:id|key|uid|\w+(?:Id|Key|ID))\s*[?!]?\s*[:=]/.test(before) ||
