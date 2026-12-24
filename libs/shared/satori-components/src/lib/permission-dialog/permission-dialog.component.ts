@@ -39,15 +39,13 @@ import {
   beginToWrite,
   dayToDate,
   endToWrite,
-  inForceManagers,
   instantToDay,
-  isInForce,
+  leavesNoManager,
   readSnapshot,
   toDay,
   unconfirmedChanges,
   type NxsAceRow,
   type NxsPermissionChange,
-  type NxsPermissionsSnapshot,
 } from '../permissions-panel/permissions-model';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import {
@@ -194,6 +192,9 @@ export class NxsPermissionDialogComponent {
     this.ace ? dayToDate(this.ace.begin, 'begin') : today(),
   );
   protected readonly end = signal<Date | null>(this.ace ? dayToDate(this.ace.end, 'end') : null);
+  /** The longest message offered. Nuxeo documents no limit for it, so the form keeps it to a short note. */
+  protected readonly messageMaxLength = 1000;
+
   protected readonly notify = signal(false);
   protected readonly comment = signal('');
   protected readonly saving = signal(false);
@@ -379,7 +380,7 @@ export class NxsPermissionDialogComponent {
    * read, nobody can be told apart, so a failed request is a failure.
    */
   private beforeAdd(): void {
-    const { beginDay, endDay } = this.written();
+    const people = this.principals();
     this.detail
       .getDocumentPermissions(this.data.documentUid)
       .pipe(
@@ -387,30 +388,19 @@ export class NxsPermissionDialogComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (snapshot) => {
-          this.heldBefore = new Set(
-            this.principals()
-              .filter(
-                (person) =>
-                  unconfirmedChanges(snapshot, [
-                    {
-                      kind: 'add',
-                      key: `add-${person.id}`,
-                      principal: person.id,
-                      permission: this.right(),
-                      begin: beginDay,
-                      end: endDay,
-                    },
-                  ]).length === 0,
-              )
-              .map((person) => person.id),
-          );
-          this.add(0, []);
-        },
-        error: () => {
-          this.heldBefore = new Set(this.principals().map((person) => person.id));
-          this.add(0, []);
-        },
+        next: (snapshot) =>
+          this.add(
+            0,
+            [],
+            new Set(
+              people
+                .filter(
+                  (person) => unconfirmedChanges(snapshot, [this.addChange(person)]).length === 0,
+                )
+                .map((person) => person.id),
+            ),
+          ),
+        error: () => this.add(0, [], new Set(people.map((person) => person.id))),
       });
   }
 
@@ -435,16 +425,32 @@ export class NxsPermissionDialogComponent {
     };
   }
 
-  /** The people who held the grant being added before the first write; see `beforeAdd`. */
-  private heldBefore: ReadonlySet<string> = new Set();
+  /** The change that adds `person` as the form describes it, to write or to read back. */
+  private addChange(person: NxsPrincipal): NxsPermissionChange {
+    const { begin, end } = this.days();
+    return {
+      kind: 'add',
+      key: `add-${person.id}`,
+      principal: person.id,
+      permission: this.right(),
+      begin,
+      end,
+    };
+  }
 
-  private add(index: number, done: readonly NxsPrincipal[], mailFailureKey?: string): void {
+  /** `held`: the people who already held the grant before the first write; see `beforeAdd`. */
+  private add(
+    index: number,
+    done: readonly NxsPrincipal[],
+    held: ReadonlySet<string>,
+    mailFailureKey?: string,
+  ): void {
     const principals = this.principals();
     const principal = principals[index];
-    const { begin, end, beginDay, endDay, comment } = this.written();
+    const { begin, end, comment } = this.written();
     const advance = (failedMail: string | undefined) => {
       const added = [...done, principal];
-      if (index + 1 < principals.length) this.add(index + 1, added, failedMail);
+      if (index + 1 < principals.length) this.add(index + 1, added, held, failedMail);
       else this.finish(added, begin, end, failedMail);
     };
     this.detail
@@ -462,17 +468,7 @@ export class NxsPermissionDialogComponent {
         error: (error: unknown) => {
           // The email goes after the write, so an error may come from a permission that was
           // committed; the ACL says which, and a committed one is not lost from the result.
-          (this.heldBefore.has(principal.id)
-            ? of(false)
-            : this.applied({
-                kind: 'add',
-                key: `add-${principal.id}`,
-                principal: principal.id,
-                permission: this.right(),
-                begin: beginDay,
-                end: endDay,
-              })
-          )
+          (held.has(principal.id) ? of(false) : this.applied(this.addChange(principal)))
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((committed) => {
               if (committed) {
@@ -521,7 +517,8 @@ export class NxsPermissionDialogComponent {
       )
       .subscribe({
         next: (snapshot) => {
-          if (this.removesLastManager(ace, snapshot)) {
+          // The same rule, over the same instants, as the panel's: one in permissions-model.
+          if (leavesNoManager(snapshot, [this.editChange(ace).change])) {
             this.fail(null, 'satori-components.permission-dialog.error.last-manager');
             return;
           }
@@ -537,17 +534,6 @@ export class NxsPermissionDialogComponent {
           this.write(ace);
         },
       });
-  }
-
-  /** Whether this edit would leave nobody in force with Manage everything. */
-  private removesLastManager(ace: NuxeoAce, fresh: NxsPermissionsSnapshot): boolean {
-    const row = fresh.local.find((entry) => entry.id === ace.id);
-    if (!row || row.permission !== 'Everything' || !isInForce(row)) return false;
-    const todayDay = toDay(today()) ?? '';
-    const { begin, end } = this.days();
-    const stillManager =
-      this.right() === 'Everything' && !(begin && begin > todayDay) && !(end && end < todayDay);
-    return !stillManager && inForceManagers(fresh) <= 1;
   }
 
   private write(ace: NuxeoAce): void {

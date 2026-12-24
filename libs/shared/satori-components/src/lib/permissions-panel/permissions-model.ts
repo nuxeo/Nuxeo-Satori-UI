@@ -491,3 +491,114 @@ export function beginToWrite(day: string | null, original: string | null): strin
   const [year, month, date] = day.split('-').map(Number);
   return new Date(year, month - 1, date).toISOString();
 }
+
+/** An entry as the `acls` enricher returns it, for the dialog that edits it. */
+export function aceOf(row: NxsAceRow): NuxeoAce {
+  return {
+    id: row.id,
+    username: row.principal,
+    ...(row.principalLabel ? { usernameLabel: row.principalLabel } : {}),
+    externalUser: false,
+    permission: row.permission,
+    granted: row.granted,
+    creator: row.creator,
+    begin: row.begin,
+    end: row.end,
+    status: row.status ?? 'effective',
+  };
+}
+
+/**
+ * Whether an entry's end is the end that was written. An end written as an instant is matched to
+ * the second, since two ends on the same day are different grants; a day, to the day.
+ */
+export function sameEnd(rowEnd: string | null, written: string | null): boolean {
+  if (written && written.includes('T') && rowEnd) return Date.parse(rowEnd) === Date.parse(written);
+  return windowDay(rowEnd, 'end') === windowDay(written, 'end');
+}
+
+/** Whether an entry's start is the start that was written: an instant to the second, a day to the day. */
+export function sameBegin(rowBegin: string | null, written: string | null): boolean {
+  if (written && written.includes('T') && rowBegin) {
+    return Date.parse(rowBegin) === Date.parse(written);
+  }
+  return windowDay(rowBegin, 'begin') === windowDay(written, 'begin');
+}
+
+/**
+ * A time frame's day for comparing windows: a day as it is, an instant as the day the table shows.
+ * A dialog reports the value it wrote, which is either; a row from the server holds instants.
+ */
+export function windowDay(value: string | null, field: AceDateField): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
+}
+
+/**
+ * Whether making `changes` would leave nobody in force with Manage everything: it counts the
+ * entries a removal takes away, and those a replacement turns into something else.
+ */
+export function leavesNoManager(
+  fresh: NxsPermissionsSnapshot,
+  changes: readonly NxsPermissionChange[],
+): boolean {
+  const going = new Set(
+    changes
+      .filter(
+        (change) =>
+          change.kind === 'remove' ||
+          (change.kind === 'replace' &&
+            (change.permission !== 'Everything' || !windowInForce(change))),
+      )
+      .map((change) => (change.kind === 'add' ? '' : change.target.id)),
+  );
+  const lost = fresh.local.filter(
+    (entry) => going.has(entry.id) && entry.permission === 'Everything' && isInForce(entry),
+  ).length;
+  return lost > 0 && inForceManagers(fresh) - lost <= 0;
+}
+
+/** Whether the time frame a replacement writes is in force now: started, and not yet ended. */
+export function windowInForce(change: Extract<NxsPermissionChange, { kind: 'replace' }>): boolean {
+  const begin = change.exactBegin !== undefined ? change.exactBegin : change.begin;
+  const end = change.exactEnd !== undefined ? change.exactEnd : change.end;
+  const now = Date.now();
+  const at = (value: string, endOfDay: boolean): number => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return Date.parse(value);
+    const [year, month, day] = value.split('-').map(Number);
+    return endOfDay
+      ? new Date(year, month - 1, day, 23, 59, 59).getTime()
+      : new Date(year, month - 1, day).getTime();
+  };
+  return !(begin && at(begin, false) > now) && !(end && at(end, true) < now);
+}
+
+/**
+ * The entries a block created: the new ones in force that grant Manage everything, against the
+ * list read just before blocking, and that a block is what writes. Nuxeo's block adds the user who
+ * pressed it, as an entry they wrote themselves (its author is its person), and the administrators
+ * group, which has no author. Anyone else's grant has an author who is not the person granted, so
+ * a manager another session added meanwhile is never taken for the block's own.
+ */
+export function blockCreatedGrants(
+  after: NxsPermissionsSnapshot,
+  before: ReadonlySet<string>,
+): ReadonlySet<string> | null {
+  if (!after.inheritanceBlocked) return null;
+  return new Set(
+    after.local
+      .filter(
+        (entry) =>
+          !before.has(entry.id) &&
+          entry.permission === 'Everything' &&
+          isInForce(entry) &&
+          !entry.begin &&
+          !entry.end &&
+          (entry.principal === ADMINISTRATORS_GROUP ||
+            (entry.creator !== null && entry.creator === entry.principal)),
+      )
+      .map((entry) => entry.id),
+  );
+}
+
+/** The group Nuxeo's block makes a manager. */
+export const ADMINISTRATORS_GROUP = 'administrators';

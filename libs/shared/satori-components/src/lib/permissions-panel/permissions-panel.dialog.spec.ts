@@ -9,7 +9,11 @@ import { MatDialog } from '@angular/material/dialog';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
-import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  DocumentDetailService,
+  type NuxeoAce,
+  type NuxeoDocument,
+} from '@nuxeo/satori-platform/nuxeo-client';
 
 import type { NxsPermissionDialogResult } from '../permission-dialog/permission-dialog.component';
 import { NxsToastService } from '../toast/toast.service';
@@ -1465,7 +1469,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
   });
 
   describe('when the dialog reports an edit it could not read back, or a person holds several entries', () => {
-    const before = {
+    const before: NuxeoAce = {
       id: 'nora:Read:true:Administrator::',
       username: 'nora',
       permission: 'Read',

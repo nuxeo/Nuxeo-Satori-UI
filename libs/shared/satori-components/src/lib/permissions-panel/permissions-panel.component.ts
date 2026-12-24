@@ -34,18 +34,21 @@ import {
   formatAceDateRange,
   isPermissionDeniedError,
   permissionRightLabel,
-  type NuxeoAce,
   type UserGroupSuggestion,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { provideNxsDateAdapter } from '../date-input/locale-date';
 import {
+  aceOf,
+  blockCreatedGrants,
   dayToDate,
-  inForceManagers,
   instantToDay,
-  isInForce,
+  leavesNoManager,
   offeredPermissions,
+  sameBegin,
+  sameEnd,
   toDay,
+  windowDay,
   type NxsAceRow,
   type NxsPermissionChange,
   type NxsPermissionRefusal,
@@ -60,6 +63,15 @@ import {
 } from '../permission-dialog/permission-dialog.component';
 import { NXS_UNDO_TOAST_DURATION, NxsToastService, provideNxsToast } from '../toast/toast.service';
 import { NxsPermissionsService, type NxsSaveOutcome } from './permissions-panel.service';
+
+/**
+ * The document an asynchronous action belongs to, and whether the panel still shows it: a dialog,
+ * a snackbar's Undo or a write in flight answers nothing once `live()` is false.
+ */
+interface PanelScope {
+  readonly uid: string;
+  readonly live: () => boolean;
+}
 
 /** The ID the panel is registered under, so a customer library can re-register a replacement. */
 export const NXS_PERMISSIONS_PANEL_ID = 'nxs.components.permissionsPanel';
@@ -664,7 +676,7 @@ export class NxsPermissionsPanelComponent {
    * nothing once `live()` is false, so a result is never shown against, or written to, another
    * document's ACL.
    */
-  private scope(): { readonly uid: string; readonly live: () => boolean } {
+  private scope(): PanelScope {
     const uid = this.documentId();
     const generation = this.generation;
     return { uid, live: () => generation === this.generation };
@@ -715,7 +727,7 @@ export class NxsPermissionsPanelComponent {
   private afterDialog(
     result: NxsPermissionDialogResult,
     known: ReadonlySet<string>,
-    scope: { readonly uid: string; readonly live: () => boolean },
+    scope: PanelScope,
   ): void {
     this.outcome.set(null);
     this.notifyChanged();
@@ -755,7 +767,7 @@ export class NxsPermissionsPanelComponent {
     result: NxsPermissionDialogResult,
     fresh: NxsPermissionsSnapshot,
     known: ReadonlySet<string>,
-    scope: { readonly uid: string; readonly live: () => boolean },
+    scope: PanelScope,
   ): void {
     const right = this.permissionLabel(result.permission);
     if (result.refused) {
@@ -817,7 +829,7 @@ export class NxsPermissionsPanelComponent {
     result: NxsPermissionDialogResult,
     fresh: NxsPermissionsSnapshot,
     known: ReadonlySet<string>,
-    scope: { readonly uid: string; readonly live: () => boolean },
+    scope: PanelScope,
   ): void {
     const failed = () =>
       this.toast.error(
@@ -898,10 +910,7 @@ export class NxsPermissionsPanelComponent {
           if (leavesNoManager(current, changes)) {
             this.saving.set(false);
             this.snapshot.set(current);
-            this.toast.show(
-              this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
-              { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
-            );
+            this.lastManagerBlocked();
             return;
           }
           this.performUndo(changes, scope, failed);
@@ -915,7 +924,7 @@ export class NxsPermissionsPanelComponent {
 
   private performUndo(
     changes: readonly NxsPermissionChange[],
-    scope: { readonly uid: string; readonly live: () => boolean },
+    scope: PanelScope,
     failed: () => void,
   ): void {
     this.service
@@ -1176,10 +1185,7 @@ export class NxsPermissionsPanelComponent {
    * is told, and where nothing is known the list is read again. Nothing is done after a refusal
    * or an unreadable list, since nothing was written.
    */
-  private reconcileAfterUndo(
-    outcome: NxsSaveOutcome | null,
-    scope: { readonly uid: string; readonly live: () => boolean },
-  ): void {
+  private reconcileAfterUndo(outcome: NxsSaveOutcome | null, scope: PanelScope): void {
     if (!scope.live()) return;
     // Nothing was written after a refusal or an unreadable list: only the busy flag to clear.
     if (outcome && (outcome.kind === 'refused' || outcome.kind === 'unread')) {
@@ -1218,11 +1224,7 @@ export class NxsPermissionsPanelComponent {
   }
 
   /** Takes back the entries a block created, once inheritance is allowed again and so supplies managers. */
-  private removeBlockGrants(
-    ids: ReadonlySet<string>,
-    scope: { readonly uid: string; readonly live: () => boolean },
-    blocked = false,
-  ): void {
+  private removeBlockGrants(ids: ReadonlySet<string>, scope: PanelScope, blocked = false): void {
     this.saving.set(true);
     this.service
       .load(scope.uid)
@@ -1296,6 +1298,14 @@ export class NxsPermissionsPanelComponent {
     else this.toggleRemove(item);
   }
 
+  /** Says why the last Manage everything cannot be taken away or put out of force. */
+  private lastManagerBlocked(): void {
+    this.toast.show(
+      this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
+      { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
+    );
+  }
+
   private removeNow(item: LocalItem): void {
     const row = item.row;
     const snapshot = this.snapshot();
@@ -1303,11 +1313,9 @@ export class NxsPermissionsPanelComponent {
     // The last Manage everything cannot go, or nobody could change the permissions again. Only an
     // entry that is itself in force counts, and only those in force are counted: a denial, or a
     // grant that has not started or has ended, protects nobody.
-    if (isInForce(row) && row.permission === 'Everything' && inForceManagers(snapshot) <= 1) {
-      this.toast.show(
-        this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
-        { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
-      );
+    const removal: NxsPermissionChange = { kind: 'remove', target: row };
+    if (leavesNoManager(snapshot, [removal])) {
+      this.lastManagerBlocked();
       return;
     }
     const index = snapshot.local.findIndex((entry) => entry.id === row.id);
@@ -1322,19 +1330,11 @@ export class NxsPermissionsPanelComponent {
       .subscribe({
         next: (fresh) => {
           if (!scope.live()) return;
-          // The entry as it is now: a pending grant may have started since the panel read it.
-          const current = fresh.local.find((entry) => entry.id === row.id) ?? row;
-          if (
-            isInForce(current) &&
-            current.permission === 'Everything' &&
-            inForceManagers(fresh) <= 1
-          ) {
+          // The entry as the fresh list holds it: a pending grant may have started since.
+          if (leavesNoManager(fresh, [removal])) {
             this.saving.set(false);
             this.snapshot.set(fresh);
-            this.toast.show(
-              this.translate.instant('satori-components.permissions-panel.dialog.last-manager'),
-              { dismissible: false, duration: NXS_UNDO_TOAST_DURATION },
-            );
+            this.lastManagerBlocked();
             return;
           }
           this.performRemoval(row, index, scope);
@@ -1347,11 +1347,7 @@ export class NxsPermissionsPanelComponent {
       });
   }
 
-  private performRemoval(
-    row: NxsAceRow,
-    index: number,
-    scope: { readonly uid: string; readonly live: () => boolean },
-  ): void {
+  private performRemoval(row: NxsAceRow, index: number, scope: PanelScope): void {
     this.service
       .save(scope.uid, [{ kind: 'remove', target: row }])
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1403,10 +1399,7 @@ export class NxsPermissionsPanelComponent {
   }
 
   /** Undo of a removal: writes the entry back as it was, instants and all. */
-  private restore(
-    row: NxsAceRow,
-    scope: { readonly uid: string; readonly live: () => boolean },
-  ): void {
+  private restore(row: NxsAceRow, scope: PanelScope): void {
     if (!scope.live() || this.saving() || this.inheritanceBusy()) {
       this.undoFailed();
       return;
@@ -1546,117 +1539,6 @@ export class NxsPermissionsPanelComponent {
     this.staged.set(next);
   }
 }
-
-/** An entry as the `acls` enricher returns it, for the dialog that edits it. */
-function aceOf(row: NxsAceRow): NuxeoAce {
-  return {
-    id: row.id,
-    username: row.principal,
-    ...(row.principalLabel ? { usernameLabel: row.principalLabel } : {}),
-    externalUser: false,
-    permission: row.permission,
-    granted: row.granted,
-    creator: row.creator,
-    begin: row.begin,
-    end: row.end,
-    status: row.status ?? 'effective',
-  };
-}
-
-/**
- * A time frame's day for comparing windows: a day as it is, an instant as the day the table shows.
- * A dialog reports the value it wrote, which is either; a row from the server holds instants.
- */
-/**
- * Whether an entry's end is the end that was written. An end written as an instant is matched to
- * the second, since two ends on the same day are different grants; a day, to the day.
- */
-function sameEnd(rowEnd: string | null, written: string | null): boolean {
-  if (written && written.includes('T') && rowEnd) return Date.parse(rowEnd) === Date.parse(written);
-  return windowDay(rowEnd, 'end') === windowDay(written, 'end');
-}
-
-/** Whether an entry's start is the start that was written: an instant to the second, a day to the day. */
-function sameBegin(rowBegin: string | null, written: string | null): boolean {
-  if (written && written.includes('T') && rowBegin) {
-    return Date.parse(rowBegin) === Date.parse(written);
-  }
-  return windowDay(rowBegin, 'begin') === windowDay(written, 'begin');
-}
-
-function windowDay(value: string | null, field: 'begin' | 'end'): string | null {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
-}
-
-/**
- * Whether making `changes` would leave nobody in force with Manage everything: it counts the
- * entries a removal takes away, and those a replacement turns into something else.
- */
-function leavesNoManager(
-  fresh: NxsPermissionsSnapshot,
-  changes: readonly NxsPermissionChange[],
-): boolean {
-  const going = new Set(
-    changes
-      .filter(
-        (change) =>
-          change.kind === 'remove' ||
-          (change.kind === 'replace' &&
-            (change.permission !== 'Everything' || !windowInForce(change))),
-      )
-      .map((change) => (change.kind === 'add' ? '' : change.target.id)),
-  );
-  const lost = fresh.local.filter(
-    (entry) => going.has(entry.id) && entry.permission === 'Everything' && isInForce(entry),
-  ).length;
-  return lost > 0 && inForceManagers(fresh) - lost <= 0;
-}
-
-/** Whether the time frame a replacement writes is in force now: started, and not yet ended. */
-function windowInForce(change: Extract<NxsPermissionChange, { kind: 'replace' }>): boolean {
-  const begin = change.exactBegin !== undefined ? change.exactBegin : change.begin;
-  const end = change.exactEnd !== undefined ? change.exactEnd : change.end;
-  const now = Date.now();
-  const at = (value: string, endOfDay: boolean): number => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return Date.parse(value);
-    const [year, month, day] = value.split('-').map(Number);
-    return endOfDay
-      ? new Date(year, month - 1, day, 23, 59, 59).getTime()
-      : new Date(year, month - 1, day).getTime();
-  };
-  return !(begin && at(begin, false) > now) && !(end && at(end, true) < now);
-}
-
-/**
- * The entries a block created: the new ones in force that grant Manage everything, against the
- * list read just before blocking, and that a block is what writes. Nuxeo's block adds the user who
- * pressed it, as an entry they wrote themselves (its author is its person), and the administrators
- * group, which has no author. Anyone else's grant has an author who is not the person granted, so
- * a manager another session added meanwhile is never taken for the block's own.
- */
-function blockCreatedGrants(
-  after: NxsPermissionsSnapshot,
-  before: ReadonlySet<string>,
-): ReadonlySet<string> | null {
-  if (!after.inheritanceBlocked) return null;
-  return new Set(
-    after.local
-      .filter(
-        (entry) =>
-          !before.has(entry.id) &&
-          entry.permission === 'Everything' &&
-          isInForce(entry) &&
-          !entry.begin &&
-          !entry.end &&
-          (entry.principal === ADMINISTRATORS_GROUP ||
-            (entry.creator !== null && entry.creator === entry.principal)),
-      )
-      .map((entry) => entry.id),
-  );
-}
-
-/** The group Nuxeo's block makes a manager. */
-const ADMINISTRATORS_GROUP = 'administrators';
 
 function dateOf(day: string | null): Date | null {
   return day ? dayToDate(`${day}T00:00:00.000Z`, 'begin') : null;

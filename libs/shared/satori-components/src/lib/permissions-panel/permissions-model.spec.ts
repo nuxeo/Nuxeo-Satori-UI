@@ -8,6 +8,7 @@ import {
   dayToDate,
   instantToDay,
   isInheritanceMarker,
+  leavesNoManager,
   offeredPermissions,
   permissionCatalogue,
   readSnapshot,
@@ -17,6 +18,7 @@ import {
   type NxsAceRow,
   type NxsPermissionChange,
   type NxsPermissionsSnapshot,
+  windowInForce,
 } from './permissions-model';
 
 /** The 33 permissions a stock 2025.26.16 server reports to an `Everything` holder. */
@@ -698,5 +700,84 @@ describe('dateToWrite', () => {
     expect(dateToWrite('2030-01-02', null, 'begin')).toBe('2030-01-02');
     expect(dateToWrite(null, cetMidnight, 'begin')).toBeNull();
     expect(dateToWrite(null, null, 'begin')).toBeNull();
+  });
+});
+
+describe('leavesNoManager', () => {
+  const boss = row({ principal: 'boss', permission: 'Everything' });
+  const deputy = row({ principal: 'deputy', permission: 'Everything' });
+  const replaceOf = (
+    target: NxsAceRow,
+    patch: Partial<Extract<NxsPermissionChange, { kind: 'replace' }>> = {},
+  ): NxsPermissionChange => ({
+    kind: 'replace',
+    target,
+    permission: 'Everything',
+    begin: null,
+    end: null,
+    ...patch,
+  });
+
+  it('is true when the only manager in force is removed', () => {
+    expect(leavesNoManager(snapshot([boss]), [{ kind: 'remove', target: boss }])).toBe(true);
+  });
+
+  it('is false while another manager stays in force', () => {
+    expect(leavesNoManager(snapshot([boss, deputy]), [{ kind: 'remove', target: boss }])).toBe(
+      false,
+    );
+  });
+
+  it('is true when the only manager is given a lower right', () => {
+    expect(leavesNoManager(snapshot([boss]), [replaceOf(boss, { permission: 'Read' })])).toBe(true);
+  });
+
+  it('is true when the only manager is given an end that has passed, to the second', () => {
+    const earlierToday = new Date(Date.now() - 60_000).toISOString();
+    expect(leavesNoManager(snapshot([boss]), [replaceOf(boss, { exactEnd: earlierToday })])).toBe(
+      true,
+    );
+  });
+
+  it('is false when the only manager is given an end later today', () => {
+    const laterToday = new Date(Date.now() + 60_000).toISOString();
+    expect(leavesNoManager(snapshot([boss]), [replaceOf(boss, { exactEnd: laterToday })])).toBe(
+      false,
+    );
+  });
+
+  it('does not count an entry that is not in force', () => {
+    const pending = row({ principal: 'later', permission: 'Everything', status: 'pending' });
+    expect(leavesNoManager(snapshot([pending]), [{ kind: 'remove', target: pending }])).toBe(false);
+  });
+});
+
+describe('windowInForce', () => {
+  const change = (
+    patch: Partial<Extract<NxsPermissionChange, { kind: 'replace' }>>,
+  ): Extract<NxsPermissionChange, { kind: 'replace' }> => ({
+    kind: 'replace',
+    target: row(),
+    permission: 'Everything',
+    begin: null,
+    end: null,
+    ...patch,
+  });
+
+  it('is in force with no dates, and when today is the last day', () => {
+    const today = toDay(new Date());
+    expect(windowInForce(change({}))).toBe(true);
+    expect(windowInForce(change({ end: today }))).toBe(true);
+  });
+
+  it('is not in force before its start or after its end', () => {
+    expect(windowInForce(change({ begin: '2099-01-01' }))).toBe(false);
+    expect(windowInForce(change({ end: '2020-01-01' }))).toBe(false);
+  });
+
+  it('reads exact instants over the days when both are given', () => {
+    expect(windowInForce(change({ end: '2099-01-01', exactEnd: '2020-01-01T00:00:00.000Z' }))).toBe(
+      false,
+    );
   });
 });
