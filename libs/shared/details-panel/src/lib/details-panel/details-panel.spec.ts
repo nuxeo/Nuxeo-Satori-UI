@@ -795,6 +795,36 @@ describe('DetailsPanelComponent', () => {
         expect(addToCollection).toHaveBeenCalledWith('file-1', 'c1');
       });
 
+      it('a collections refresh from before going away and back does not put the old list back', async () => {
+        fixture.componentRef.setInput('onAddToCollection', () => Promise.resolve(true));
+        await open(inCollection());
+        // Add to collection re-reads the collections; that read is slow.
+        const slow = new Subject<NuxeoDocument>();
+        getFullDocument.mockReturnValueOnce(slow);
+        button('collection-add')?.click();
+        await Promise.resolve();
+        await render();
+        // Browse goes to another item and back; the read of the item brings both collections.
+        await open(file({ uid: 'file-2', title: 'Other.pdf' }));
+        const both = file({
+          contextParameters: {
+            permissions: WRITE,
+            collections: [
+              { uid: 'c1', title: 'Spring campaign', type: 'Collection' },
+              { uid: 'c2', title: 'Board pack', type: 'Collection' },
+            ],
+          } as NuxeoDocument['contextParameters'],
+        });
+        await open(both);
+        expect(chips()).toEqual(['Spring campaign', 'Board pack']);
+        // The slow refresh answers with the copy from before.
+        slow.next(inCollection());
+        slow.complete();
+        await render();
+        // Load-bearing: the newer list stays.
+        expect(chips()).toEqual(['Spring campaign', 'Board pack']);
+      });
+
       it('keeps the chip and says so when the removal fails', async () => {
         removeMembers.mockReturnValueOnce(throwError(() => new Error('403')));
         await open(inCollection());
@@ -1138,7 +1168,10 @@ describe('DetailsPanelComponent', () => {
       const after = withFiles([entry('one.txt', 'o1'), entry('two.txt', 't1')]);
       reads.next(after);
       expect(saved).toEqual([after]);
-      expect(toast.show).toHaveBeenCalledWith('2 files attached.');
+      const [message, options] = toast.show.mock.calls.at(-1)!;
+      expect(message).toBe('2 files attached.');
+      // Both files were found again, so they can still be taken off (review 5041259404).
+      expect(options?.action).toBeDefined();
     });
 
     it('runs Undo after an upload still under way, so its read sees that file and keeps it', async () => {
@@ -1573,6 +1606,30 @@ describe('DetailsPanelComponent', () => {
       expect(names()).toEqual(['b.pdf']);
       expect(el().querySelector('.nxs-attachment-list__row--fresh')).toBeNull();
       expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('two.txt'));
+      // The file that went in is said with its Undo, as on screen (review 5041259404).
+      const [message, options] = toast.show.mock.calls.at(-1)!;
+      expect(message).toBe('Attached “one.txt”.');
+      expect(options?.action).toBeDefined();
+    });
+
+    it('keeps Undo for an upload that ends after the panel closed (review 5041259404)', async () => {
+      await open(withFiles([entry('a.pdf', 'd1')]));
+      const upload = new Subject<AttachResult>();
+      data.attach.mockReturnValueOnce(upload);
+      const photo = new File(['jpeg'], 'photo.jpg');
+      await add([photo]);
+      fixture.destroy();
+      upload.next({ attached: [photo], failed: null });
+      upload.complete();
+      reads.next(withFiles([entry('a.pdf', 'd1'), entry('photo.jpg', 'p1')]));
+      const [message, options] = toast.show.mock.calls.at(-1)!;
+      expect(message).toBe('Attached “photo.jpg”.');
+      // Load-bearing: Undo is offered, and takes off the file that went in.
+      data.removeAttachments.mockReturnValueOnce(of({}));
+      options.action.run();
+      expect(data.removeAttachments).toHaveBeenCalledWith('file-1', [
+        { name: 'photo.jpg', digest: 'p1' },
+      ]);
     });
 
     it('says a failed upload for an item no longer on screen in a toast', async () => {

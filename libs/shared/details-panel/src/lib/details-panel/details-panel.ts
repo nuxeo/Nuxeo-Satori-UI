@@ -775,17 +775,17 @@ export class DetailsPanelComponent {
       done: ({ result, doc }) => this.attached(uid, result, before, refusals, doc),
       failed: () =>
         this.attachError.set(this.translate.instant('details-panel.attachments.failed')),
-      // Closed by then: the zone is gone, so the outcome is said in a toast.
-      orphanedDone: ({ result }) => {
+      // Closed, or another item on screen, by then: the zone is not this item's, so the outcome is
+      // said in toasts, the attached files' with the same Undo as on screen.
+      orphanedDone: ({ result, doc }) => {
         if (result.failed) {
           this.toast.error(
             this.translate.instant('details-panel.attachments.not-attached', {
               name: result.failed.name,
             }),
           );
-        } else if (result.attached.length) {
-          this.toast.show(this.attachedMessage(result.attached));
         }
+        this.attachedToast(uid, result, this.addedBy(result, before, doc));
       },
       orphanedFailed: () =>
         this.toast.error(this.translate.instant('details-panel.attachments.failed')),
@@ -806,17 +806,35 @@ export class DetailsPanelComponent {
       this.attachError.set(this.refusalText([...refusals, failed]));
     }
     if (result.attached.length === 0) return;
+    const added = this.addedBy(result, before, doc);
+    this.showFresh(added.map((item) => item.id));
+    this.attachedToast(uid, result, added);
+  }
+
+  /** The files an upload added, as the read after it lists them; none when that read failed. */
+  private addedBy(
+    result: AttachResult,
+    before: ReadonlySet<string>,
+    doc: NuxeoDocument | null,
+  ): DetailsAttachment[] {
     const names = new Set(result.attached.map((file) => file.name));
-    const added = doc
+    return doc
       ? attachmentsOf(doc).filter((item) => !before.has(item.id) && names.has(item.name))
       : [];
-    this.showFresh(added.map((item) => item.id));
-    const message = this.attachedMessage(result.attached);
+  }
+
+  /** "Attached …", with Undo, whether or not the panel still shows the item. */
+  private attachedToast(
+    uid: string,
+    result: AttachResult,
+    added: readonly DetailsAttachment[],
+  ): void {
+    if (result.attached.length === 0) return;
     // Undo only when every file that went in was found again: an Undo that takes off fewer, or
     // nothing, would say it had.
     const undoable = added.length === result.attached.length;
     this.toast.show(
-      message,
+      this.attachedMessage(result.attached),
       undoable
         ? {
             action: {
@@ -1298,6 +1316,11 @@ export class DetailsPanelComponent {
   private read(uid: string | null): void {
     this.reading?.unsubscribe();
     this.reading = null;
+    // A collections refresh from before this read is older than it: going to B and back to A must
+    // not let A's earlier refresh put back the list this read brings.
+    this.collectionsRefresh?.unsubscribe();
+    this.collectionsRefresh = null;
+    this.collectionsGeneration += 1;
     if (this.editing()) this.endEdit();
     this.loadFailed.set(false);
     if (this.loaded()?.uid !== uid) {
