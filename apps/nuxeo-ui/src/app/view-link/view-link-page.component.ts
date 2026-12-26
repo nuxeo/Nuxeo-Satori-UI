@@ -93,6 +93,8 @@ export class ViewLinkPageComponent {
   private readonly openButton = viewChild('openButton', { read: ElementRef<HTMLButtonElement> });
   /** A file to open alone once Open file is drawn, to give focus back to. */
   private readonly toOpen = signal<NuxeoDocument | null>(null);
+  /** The viewer's openings when the file was queued to open alone. */
+  private queuedAt = 0;
 
   protected readonly state = signal<ViewLinkState>('reading');
   /** The document read, once read, when the page offers it: shown alone, or held. */
@@ -142,7 +144,9 @@ export class ViewLinkPageComponent {
       if (!doc || !this.openButton()) return;
       untracked(() => {
         this.toOpen.set(null);
-        this.openAlone(doc);
+        // A drawer opened a file before Open file was drawn: that is newer, so the link waits.
+        if (this.launcher.openings !== this.queuedAt) this.state.set('held');
+        else this.openAlone(doc);
       });
     });
   }
@@ -205,6 +209,7 @@ export class ViewLinkPageComponent {
     }
     this.file.set(doc);
     this.state.set('alone');
+    this.queuedAt = this.launcher.openings;
     this.toOpen.set(doc);
   }
 

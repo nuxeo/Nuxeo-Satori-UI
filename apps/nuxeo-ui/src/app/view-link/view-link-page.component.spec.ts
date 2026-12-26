@@ -217,6 +217,24 @@ describe('ViewLinkPageComponent', () => {
     expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
   });
 
+  it("holds the link when a file is opened before the link's file alone is drawn", async () => {
+    const answer = new Subject<NuxeoDocument>();
+    read.and.returnValue(answer);
+    await land('/view/a');
+    // The answer sets the file to open alone; a drawer opens another before the next render.
+    answer.next(pdf());
+    const other = pdf({ uid: 'b', title: 'Other.pdf' });
+    launcher.open({ visibleFiles: [other], file: other });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    // Load-bearing: the queued opening would otherwise replace the user's newer choice.
+    expect(launcher.session()?.files).toEqual([other]);
+    expect(text()).toContain('Secret plan.pdf');
+    expect(text()).not.toContain('Open file');
+  });
+
   it('still holds the link, read again after leaving was cancelled, over a file opened meanwhile', async () => {
     read.and.returnValue(new Subject<NuxeoDocument>());
     await land('/view/a');
