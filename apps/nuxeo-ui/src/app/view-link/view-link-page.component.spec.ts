@@ -82,6 +82,10 @@ describe('ViewLinkPageComponent', () => {
           { path: 'view/:uid', component: ViewLinkPageComponent },
           // A page that takes its time, as a lazy feature does while its bundle loads.
           { path: 'slow', canActivate: [() => slowGate], component: BlankPageComponent },
+          {
+            path: 'broken',
+            loadComponent: () => Promise.reject(new Error('chunk failed to load')),
+          },
           { path: '**', component: BlankPageComponent },
         ]),
         { provide: DocumentDetailService, useValue: { getFullDocument: read } },
@@ -182,6 +186,25 @@ describe('ViewLinkPageComponent', () => {
     // Load-bearing: the redirect to the file's folder would have cancelled `/slow`.
     expect(router.url).toBe('/slow');
     expect(launcher.session()).toBeNull();
+  });
+
+  it('reads the link again when leaving it is cancelled, or fails, so it does not stay loading', async () => {
+    const doc = withTrail(pdf(), CLAIMS, `${CLAIMS}/a`);
+    read.and.returnValue(new Subject<NuxeoDocument>());
+    await land('/view/a');
+
+    // A guard says no: the link page stays on screen.
+    slowGate = Promise.resolve(false);
+    read.and.returnValue(new Subject<NuxeoDocument>());
+    await router.navigateByUrl('/slow');
+    expect(read).toHaveBeenCalledTimes(2);
+
+    // A page whose bundle does not load: the navigation fails, and the link opens as it would have.
+    read.and.returnValue(of(doc));
+    await router.navigateByUrl('/broken').catch(() => false);
+    await harness.fixture.whenStable();
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
   });
 
   it('opens the file alone, not its folder, when Browse sent the link back', async () => {

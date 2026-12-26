@@ -11,7 +11,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationCancel,
+  NavigationError,
+  NavigationStart,
+  Router,
+} from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, type Subscription } from 'rxjs';
 
@@ -61,7 +67,8 @@ export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' 
  * back to it and being sent forward again. A read that ends after the viewer was opened on something
  * else (from the Clipboard or Favorites drawer, which open it without leaving this page) neither
  * redirects nor opens: the page offers the link's document instead. Leaving for another page drops
- * a read still running, so it cannot redirect over that page while it loads.
+ * a read still running, so it cannot redirect over that page while it loads; if that navigation fails
+ * or is cancelled, the read starts again.
  */
 @Component({
   standalone: true,
@@ -91,16 +98,30 @@ export class ViewLinkPageComponent {
   constructor() {
     // Leaving for another page drops a read still running, and a file waiting to open: while a lazy
     // page loads this one stays, and its answer would otherwise redirect over the user's choice.
-    // Another link (`/view/b`) is a navigation too: its own read starts once it is activated.
+    // Another link (`/view/b`) is a navigation too: its own read starts once it is activated. A
+    // navigation that then fails or is cancelled (a guard says no, a bundle does not load) leaves
+    // this page on screen, so what it dropped starts again.
+    let dropped = false;
     this.router.events
       .pipe(
-        filter((event) => event instanceof NavigationStart),
+        filter(
+          (event) =>
+            event instanceof NavigationStart ||
+            event instanceof NavigationCancel ||
+            event instanceof NavigationError,
+        ),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
-        this.reading?.unsubscribe();
-        this.reading = null;
-        this.toOpen.set(null);
+      .subscribe((event) => {
+        if (event instanceof NavigationStart) {
+          dropped = (!!this.reading && !this.reading.closed) || !!this.toOpen();
+          this.reading?.unsubscribe();
+          this.reading = null;
+          this.toOpen.set(null);
+        } else if (dropped) {
+          dropped = false;
+          this.read();
+        }
       });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.read());
     // Once Open file is drawn, so closing the viewer puts focus there rather than on the page's body:
