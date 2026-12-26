@@ -86,6 +86,16 @@ describe('ViewLinkPageComponent', () => {
             path: 'broken',
             loadComponent: () => Promise.reject(new Error('chunk failed to load')),
           },
+          // Folders whose Browse page does not open: a guard says no, a bundle does not load.
+          {
+            path: 'browse/default-domain/workspaces/Refused',
+            canActivate: [() => false],
+            component: BlankPageComponent,
+          },
+          {
+            path: 'browse/default-domain/workspaces/Broken',
+            loadComponent: () => Promise.reject(new Error('chunk failed to load')),
+          },
           { path: '**', component: BlankPageComponent },
         ]),
         { provide: DocumentDetailService, useValue: { getFullDocument: read } },
@@ -205,6 +215,32 @@ describe('ViewLinkPageComponent', () => {
     await harness.fixture.whenStable();
     expect(read).toHaveBeenCalledTimes(3);
     expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
+  });
+
+  it('offers Retry, rather than reading again, when its own redirect to the folder does not open', async () => {
+    for (const folder of [
+      '/default-domain/workspaces/Refused',
+      '/default-domain/workspaces/Broken',
+    ]) {
+      await router.navigateByUrl('/dashboard');
+      read.calls.reset();
+      const answer = new Subject<NuxeoDocument>();
+      read.and.callFake(() => answer);
+      await land('/view/a');
+
+      // The answer arrives later, as it does from the server: the redirect starts while it is read.
+      answer.next(withTrail(pdf({ path: `${folder}/a` }), folder, `${folder}/a`));
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+
+      // Load-bearing: reading again would redirect again, and fail again, with no way out.
+      expect(read).withContext(folder).toHaveBeenCalledTimes(1);
+      expect(router.url).withContext(folder).toBe('/view/a');
+      expect(text()).withContext(folder).toContain('This link could not be opened');
+      expect(harness.routeNativeElement!.querySelector('nxs-error-state button'))
+        .withContext(folder)
+        .not.toBeNull();
+    }
   });
 
   it('opens the file alone, not its folder, when Browse sent the link back', async () => {

@@ -17,6 +17,7 @@ import {
   NavigationError,
   NavigationStart,
   Router,
+  type UrlTree,
 } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { filter, type Subscription } from 'rxjs';
@@ -68,7 +69,7 @@ export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' 
  * else (from the Clipboard or Favorites drawer, which open it without leaving this page) neither
  * redirects nor opens: the page offers the link's document instead. Leaving for another page drops
  * a read still running, so it cannot redirect over that page while it loads; if that navigation fails
- * or is cancelled, the read starts again.
+ * or is cancelled, the read starts again. Its own redirect failing offers Retry instead.
  */
 @Component({
   standalone: true,
@@ -84,6 +85,8 @@ export class ViewLinkPageComponent {
   private readonly launcher = inject(NxsViewerLauncher);
   private readonly destroyRef = inject(DestroyRef);
   private reading: Subscription | null = null;
+  /** Set while this page starts its own redirect, which is not the user leaving it. */
+  private redirecting = false;
   /** Open file, where focus goes back when the viewer opened on the file alone closes. */
   private readonly openButton = viewChild('openButton', { read: ElementRef<HTMLButtonElement> });
   /** A file to open alone once Open file is drawn, to give focus back to. */
@@ -114,7 +117,11 @@ export class ViewLinkPageComponent {
       )
       .subscribe((event) => {
         if (event instanceof NavigationStart) {
-          dropped = (!!this.reading && !this.reading.closed) || !!this.toOpen();
+          // This page's own redirect drops nothing: its read has answered. If it does not open, the
+          // page offers Retry (`redirect`), rather than read again and redirect again with no way out.
+          dropped =
+            !this.redirecting && ((!!this.reading && !this.reading.closed) || !!this.toOpen());
+          this.redirecting = false;
           this.reading?.unsubscribe();
           this.reading = null;
           this.toOpen.set(null);
@@ -181,19 +188,33 @@ export class ViewLinkPageComponent {
 
   private place(doc: NuxeoDocument): void {
     if (!linkOpensInViewer(doc)) {
-      void this.router.navigateByUrl(documentNavigationUrl(doc), { replaceUrl: true });
+      this.redirect(documentNavigationUrl(doc));
       return;
     }
     const folder = parentNuxeoFolderPath(doc.path);
     if (!this.sentAlone() && folderReadable(doc, folder)) {
       const tree = this.router.parseUrl(toBrowseRouterUrl(folder));
       tree.queryParams = { [BROWSE_PREVIEW_PARAM]: doc.uid };
-      void this.router.navigateByUrl(tree, { replaceUrl: true });
+      this.redirect(tree);
       return;
     }
     this.file.set(doc);
     this.state.set('alone');
     this.toOpen.set(doc);
+  }
+
+  /**
+   * Sends the link where its document opens, replacing this page in the history. A redirect that does
+   * not open (a guard says no, a bundle does not load) leaves this page on screen: it offers Retry.
+   */
+  private redirect(url: string | UrlTree): void {
+    this.redirecting = true;
+    this.router.navigateByUrl(url, { replaceUrl: true }).then(
+      (opened) => {
+        if (!opened) this.state.set('failed');
+      },
+      () => this.state.set('failed'),
+    );
   }
 
   /** Whether Browse sent the link back here because it could not list the file's folder. */
