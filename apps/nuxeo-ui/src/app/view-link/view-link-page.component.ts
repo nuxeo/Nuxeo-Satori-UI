@@ -87,6 +87,8 @@ export class ViewLinkPageComponent {
   private reading: Subscription | null = null;
   /** Set while this page starts its own redirect, which is not the user leaving it. */
   private redirecting = false;
+  /** The viewer's openings when the link's read began: what a later opening is newer than. */
+  private openedBefore = 0;
   /** Open file, where focus goes back when the viewer opened on the file alone closes. */
   private readonly openButton = viewChild('openButton', { read: ElementRef<HTMLButtonElement> });
   /** A file to open alone once Open file is drawn, to give focus back to. */
@@ -127,7 +129,9 @@ export class ViewLinkPageComponent {
           this.toOpen.set(null);
         } else if (dropped) {
           dropped = false;
-          this.read();
+          // Still against the openings when the link was first read: a file opened since, while
+          // the user was leaving, is newer than the link.
+          this.read(this.openedBefore);
         }
       });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.read());
@@ -159,14 +163,15 @@ export class ViewLinkPageComponent {
     void this.router.navigateByUrl('/dashboard');
   }
 
-  private read(): void {
+  /** Reads the link; a viewer opened after `openings` was counted is newer, and holds the link. */
+  private read(openings = this.launcher.openings): void {
     const uid = this.route.snapshot.paramMap.get('uid') ?? '';
     this.reading?.unsubscribe();
     this.toOpen.set(null);
     this.file.set(null);
     this.state.set('reading');
     // The viewer opened meanwhile, by anything, is the user's newer choice.
-    const openings = this.launcher.openings;
+    this.openedBefore = openings;
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))

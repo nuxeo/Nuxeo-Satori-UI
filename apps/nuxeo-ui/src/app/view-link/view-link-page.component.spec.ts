@@ -217,6 +217,24 @@ describe('ViewLinkPageComponent', () => {
     expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
   });
 
+  it('still holds the link, read again after leaving was cancelled, over a file opened meanwhile', async () => {
+    read.and.returnValue(new Subject<NuxeoDocument>());
+    await land('/view/a');
+    // The Clipboard drawer opens a file while the link is read, then leaving the page is refused.
+    const other = pdf({ uid: 'b', title: 'Other.pdf' });
+    launcher.open({ visibleFiles: [other], file: other });
+    slowGate = Promise.resolve(false);
+    read.and.returnValue(of(pdf()));
+    await router.navigateByUrl('/slow');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    // Load-bearing: the read again would otherwise open the link's file alone over the user's choice.
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(launcher.session()?.files).toEqual([other]);
+    expect(text()).toContain('Secret plan.pdf');
+  });
+
   it('offers Retry, rather than reading again, when its own redirect to the folder does not open', async () => {
     for (const folder of [
       '/default-domain/workspaces/Refused',
