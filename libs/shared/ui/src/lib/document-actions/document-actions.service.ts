@@ -5,8 +5,6 @@ import { Router } from '@angular/router';
 import {
   DocumentDetailService,
   documentNavigationUrl,
-  parentNuxeoFolderPath,
-  toBrowseRouterUrl,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { map, type Observable } from 'rxjs';
@@ -14,10 +12,42 @@ import { map, type Observable } from 'rxjs';
 import { viewerShowsFile } from '../viewer-host/viewer-document';
 
 /**
- * The query parameter a link to a file carries on its folder's Browse address: Browse opens the
- * full-screen viewer on that file, as a click on it does, then drops the parameter.
+ * The query parameter Browse takes to open the full-screen viewer on one of its folder's files, as
+ * a click on it does; Browse then drops it from the address. A copied link (`/view/<uid>`) lands
+ * there once it has found the file's folder.
  */
 export const BROWSE_PREVIEW_PARAM = 'preview';
+
+/**
+ * The navigation state that sends `/view/<uid>` straight to the viewer on the file alone, rather
+ * than to its folder: Browse sets it when it cannot list the folder a link led it to.
+ */
+export const VIEW_LINK_ALONE_STATE = 'nxsViewLinkAlone';
+
+/**
+ * The address a copied link names a document by: its id alone, so it survives a move or a rename
+ * of the document or of any folder above it. The page there reads the document and opens it where
+ * it is now. A later repository segment (`/view/<repository>/<uid>`) is left free for several
+ * repositories.
+ */
+export function viewLinkUrl(uid: string): string {
+  return `/view/${encodeURIComponent(uid)}`;
+}
+
+/**
+ * Whether a link to `doc` opens it in the full-screen viewer: a file the viewer can show, in a
+ * folder, neither a version nor in the trash, and not something the document page sends elsewhere.
+ * Anything else opens where every list opens it (`documentNavigationUrl`).
+ */
+export function linkOpensInViewer(doc: NuxeoDocument): boolean {
+  return (
+    documentNavigationUrl(doc) === `/doc/${doc.uid}` &&
+    !!doc.path &&
+    doc.isVersion !== true &&
+    doc.isTrashed !== true &&
+    viewerShowsFile(doc)
+  );
+}
 
 /**
  * What a page does to a document its list shows, for the header's item actions that are the same
@@ -33,32 +63,14 @@ export class DocumentActionsService {
   private readonly details = inject(DocumentDetailService);
 
   /**
-   * The address a document opens at in this application, as a full URL: a folder in Browse, a
-   * collection in Collections, a file the viewer can show in the full-screen viewer over its folder
-   * in Browse (`?preview=<uid>`), as a click on it opens it, and anything else on its document page.
-   * A version or a trashed file is in no folder's listing, so it keeps its document page.
+   * The link Copy link and Share give for a document, as a full URL: `/view/<uid>`, which opens it
+   * where it is when the link is opened. A file the viewer can show opens in the full-screen viewer
+   * over its folder in Browse, or alone when its folder cannot be read; anything else where every
+   * list opens it.
    */
   documentLink(doc: NuxeoDocument): string {
-    const viewer = this.opensInViewer(doc);
-    // The rule every list uses to open a document, so Favorites and the rest keep theirs. Parsed,
-    // not built from segments: the Browse address already encodes each folder name once.
-    const tree = this.router.parseUrl(
-      viewer ? toBrowseRouterUrl(parentNuxeoFolderPath(doc.path)) : documentNavigationUrl(doc),
-    );
-    if (viewer) tree.queryParams = { [BROWSE_PREVIEW_PARAM]: doc.uid };
-    const internal = this.router.serializeUrl(tree);
+    const internal = viewLinkUrl(doc.uid);
     return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
-  }
-
-  /** Whether a link to `doc` opens it in the viewer over its folder: a file in a folder. */
-  private opensInViewer(doc: NuxeoDocument): boolean {
-    return (
-      documentNavigationUrl(doc) === `/doc/${doc.uid}` &&
-      !!doc.path &&
-      doc.isVersion !== true &&
-      doc.isTrashed !== true &&
-      viewerShowsFile(doc)
-    );
   }
 
   /** Puts the document's address on the clipboard; whether it got there. */

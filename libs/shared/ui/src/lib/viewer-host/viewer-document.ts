@@ -1,3 +1,4 @@
+import type { NxsBreadcrumbItem } from '@nuxeo/satori-platform/components';
 import {
   type NuxeoDocument,
   decodeNuxeoPathSegment,
@@ -47,20 +48,43 @@ export function viewerNeedsFullDocument(doc: NuxeoDocument): boolean {
   return false;
 }
 
+/** How the title bar shows a folder the user cannot read: no name, as the name can say too much. */
+export const UNREADABLE_FOLDER_LABEL = '…';
+
 /**
- * The folders a document is in, outermost first, for the title bar's location: each ancestor's
- * title from the `breadcrumb` enricher when the document carries it, else the path segment's
- * name. The repository root is left out.
+ * The folders a document is in, outermost first, for the title bar's location, the repository root
+ * left out.
+ *
+ * Read with the `breadcrumb` enricher, the document names the ancestors the user can read: each is
+ * a link to its folder in Browse, under its title (its name when it has none). Nuxeo's trail stops
+ * at the first ancestor the user cannot read, so that folder and every one above it are left out of
+ * it; each is shown as "…", without its name. Read without the enricher, each folder is its path
+ * segment's name, as text: nothing says yet which the user can open.
  */
-export function viewerLocation(doc: NuxeoDocument): readonly string[] {
+export function viewerLocation(doc: NuxeoDocument): readonly NxsBreadcrumbItem[] {
   const segments = (doc.path ?? '').split('/').filter(Boolean);
   segments.pop();
+  const trail = doc.contextParameters?.breadcrumb?.entries;
+  const readable = new Set(
+    (trail ?? []).filter((entry) => !!entry?.path).map((entry) => normalizeNuxeoPath(entry.path)),
+  );
   const titles = nuxeoBreadcrumbTitles(doc);
-  const location: string[] = [];
+  const location: NxsBreadcrumbItem[] = [];
   let path = '';
-  for (const segment of segments) {
+  segments.forEach((segment, index) => {
     path += `/${segment}`;
-    location.push(titles.get(normalizeNuxeoPath(path)) ?? decodeNuxeoPathSegment(segment));
-  }
+    const name = decodeNuxeoPathSegment(segment);
+    if (!trail) {
+      location.push({ label: name });
+    } else if (readable.has(normalizeNuxeoPath(path))) {
+      location.push({
+        label: titles.get(normalizeNuxeoPath(path)) ?? name,
+        // Segments, not one string: the router encodes each name once.
+        routerLink: ['/browse', ...segments.slice(0, index + 1)],
+      });
+    } else {
+      location.push({ label: UNREADABLE_FOLDER_LABEL });
+    }
+  });
   return location;
 }

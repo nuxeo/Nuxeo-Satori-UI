@@ -73,14 +73,18 @@ const COMPACT_MAX_WIDTH = 360;
     class: 'nxs-viewer-title-bar',
     '[class.nxs-viewer-title-bar--narrow]': 'narrow()',
     '[class.nxs-viewer-title-bar--compact]': 'compact()',
+    // A link activated by the keyboard fires `click` too. The "…" menu is an overlay outside the
+    // bar, but the last folder, the one behind the viewer, is never folded into it.
+    '(click)': 'followLocation($event)',
   },
 })
 export class NxsViewerTitleBarComponent {
   /**
-   * The folders the file is in, outermost first, already as the user should read them. Shown as
-   * plain text, never links; a path too long for its space folds into a "…" menu.
+   * The folders the file is in, outermost first, already as the user should read them. A string is
+   * plain text; an item with a `routerLink` or `href` is a link to that folder. A path too long for
+   * its space folds into a "…" menu.
    */
-  readonly location = input<readonly string[]>([]);
+  readonly location = input<readonly (string | NxsBreadcrumbItem)[]>([]);
   /** The file's name. Blank, or only whitespace or zero-width characters, shows "Document preview". */
   readonly name = input('');
   /** The file's Nuxeo document type, for its icon. An unknown type gets the generic file icon. */
@@ -114,6 +118,11 @@ export class NxsViewerTitleBarComponent {
   readonly selected = output<NxsToolbarAction>();
   /** Asks the host to close the viewer. */
   readonly closePreview = output<void>();
+  /**
+   * The user followed a link in the location's trail. The router goes there; the host closes the
+   * viewer, which a link to the folder already behind it would otherwise leave open.
+   */
+  readonly locationFollowed = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
@@ -124,10 +133,16 @@ export class NxsViewerTitleBarComponent {
 
   protected readonly crumbs = computed<readonly NxsBreadcrumbItem[]>(() =>
     this.location()
-      .map((label) => nxsVisibleText(label))
-      .filter((label) => label !== '')
-      .map((label) => ({ label })),
+      .map((entry) => (typeof entry === 'string' ? { label: entry } : entry))
+      .map((item) => ({ ...item, label: nxsVisibleText(item.label) }))
+      .filter((item) => item.label !== ''),
   );
+
+  /** A click that followed a link in the location's trail. */
+  protected followLocation(event: MouseEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('.nxs-viewer-title-bar__location a[href]')) this.locationFollowed.emit();
+  }
   protected readonly ownName = computed(() => nxsVisibleText(this.name()));
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
   /**

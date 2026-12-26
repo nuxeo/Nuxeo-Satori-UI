@@ -159,6 +159,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'app.profile-page.next-page': 'Next page',
   'app.profile-page.previous-page': 'Previous page',
   'app.title': 'Hyland Nuxeo',
+  'app.view-link.reading': 'Opening the link',
   'assets.asset-search-results.close-column-picker': 'Close column picker',
   'assets.asset-search-results.column-settings': 'Column Settings',
   'assets.asset-search-results.export-csv': 'Export CSV',

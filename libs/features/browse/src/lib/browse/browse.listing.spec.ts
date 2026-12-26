@@ -2315,7 +2315,7 @@ describe('BrowseComponent — rendered document list', () => {
     });
   });
 
-  describe('a link to a file (Copy link: ?preview=<uid> on its folder)', () => {
+  describe('a link to a file (`/view/<uid>` sends it here as ?preview=<uid> on its folder)', () => {
     const pdf = (uid: string) =>
       doc({
         uid,
@@ -2391,6 +2391,22 @@ describe('BrowseComponent — rendered document list', () => {
 
       // Load-bearing: the address coming back has no `preview`, so nothing opens.
       expect(TestBed.inject(NxsViewerLauncher).session()).toBeNull();
+    });
+
+    it('sends the link back to its page, to open the file alone, when the folder cannot be listed', async () => {
+      browse.getBrowseFolderContents.mockReturnValue(throwError(() => ({ status: 403 })));
+      await render([routes]);
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigateByUrl');
+
+      await router.navigateByUrl('/browse/default-domain/workspaces/ws-1?preview=pdf-1');
+      await settle();
+
+      // Load-bearing: not `/doc/pdf-1`, the old document page, and told not to come back here.
+      expect(navigate).toHaveBeenCalledWith('/view/pdf-1', {
+        replaceUrl: true,
+        state: { nxsViewLinkAlone: true },
+      });
     });
 
     it('opens nothing without the parameter', async () => {

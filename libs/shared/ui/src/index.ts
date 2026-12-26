@@ -49,6 +49,9 @@ export {
 export { ExportService, type ExportRequest } from './lib/export-dialog/export.service';
 export {
   BROWSE_PREVIEW_PARAM,
+  VIEW_LINK_ALONE_STATE,
+  linkOpensInViewer,
+  viewLinkUrl,
   DocumentActionsService,
 } from './lib/document-actions/document-actions.service';
 export {

@@ -186,6 +186,8 @@ import {
   provideTranslatedDatepickerIntl,
   DocumentActionsService,
   BROWSE_PREVIEW_PARAM,
+  VIEW_LINK_ALONE_STATE,
+  viewLinkUrl,
   DocumentOpener,
   viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
@@ -2720,10 +2722,21 @@ export class BrowseComponent {
     if (this.openedPath === path && !this.loading()) this.openCreatedDocument(path);
   }
 
-  /** A document the viewer cannot show: its page, waiting for its file only when just created. */
+  /**
+   * A document this folder cannot open in the viewer. One just created opens on its page, which
+   * waits for its file. A linked one goes back to its link's page, told not to send it here again:
+   * there a file the viewer can show opens alone, as when its folder cannot be read, and anything
+   * else where every list opens it.
+   */
   private openOnItsPage(target: { readonly uid: string; readonly linked?: boolean }): void {
-    if (target.linked) void this.router.navigate(['/doc', target.uid]);
-    else this.goToFreshDocument(target.uid, false);
+    if (target.linked) {
+      void this.router.navigateByUrl(viewLinkUrl(target.uid), {
+        replaceUrl: true,
+        state: { [VIEW_LINK_ALONE_STATE]: true },
+      });
+    } else {
+      this.goToFreshDocument(target.uid, false);
+    }
   }
 
   /** The document page of one just created, which waits for its file to be readable. */

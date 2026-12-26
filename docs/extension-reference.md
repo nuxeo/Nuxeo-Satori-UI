@@ -2212,13 +2212,25 @@ four open the document page with `?open=startProcess`, `?open=permissions`, `?op
 Permissions and History open Browse's own Permissions and History tabs (History is the folder's own
 events, from the same `@audit` adapter as a document's). Show details and Information open the same details panel, on the target.
 
-Copy link copies where a click on the target opens it: a folder's Browse address, a collection's,
-and for a file the viewer can show, its folder's Browse address with `?preview=<uid>`
-(`BROWSE_PREVIEW_PARAM`). Browse takes the parameter off the address and opens the full-screen
-viewer on that file among the folder's files, reading it on its own when it is not on the page
-listed. A file the viewer has nothing to show for, a version and a trashed file keep their document
-page, `/doc/<uid>`, which still opens as before. The viewer's own Copy link, Share's address and a
-collection's Copy link use the same address.
+Copy link copies a link that names the target by its id alone, `/view/<uid>` (`viewLinkUrl`), so it
+survives a move or a rename of the target or of any folder above it (NXSAT-922). The page there
+reads the target with the `breadcrumb` enricher and opens it where it is now:
+
+- a file the viewer can show (`linkOpensInViewer`), in a folder the user can read: Browse at that
+  folder with `?preview=<uid>` (`BROWSE_PREVIEW_PARAM`). Browse takes the parameter off the address
+  and opens the full-screen viewer on that file among the folder's files, reading it on its own
+  when it is not on the page listed;
+- the same file in a folder the user cannot read: the viewer on the file alone, with no Previous or
+  Next file. Nuxeo's trail stops at the first ancestor the user cannot read, so the title bar links
+  the folders it names and shows each other as "…", without its name. Browse sends a link back here
+  the same way (`VIEW_LINK_ALONE_STATE`) when it cannot list the folder;
+- anything else (a folder, a collection, a Note, a version, a trashed file): where every list opens
+  it, `documentNavigationUrl`;
+- a target the user cannot read: "You do not have access", without its name; one that no longer
+  exists: "This file does not exist or was deleted." and the way to the dashboard, not its folder.
+
+Every redirect replaces the link's page in the history. The viewer's own Copy link, Share's address
+and a collection's Copy link use the same link. `/doc/<uid>` still opens the document page as before.
 
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are

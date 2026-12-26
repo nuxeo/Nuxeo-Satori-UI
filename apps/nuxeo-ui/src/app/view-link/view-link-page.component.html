@@ -1,0 +1,40 @@
+<div class="view-link">
+  @switch (state()) {
+    @case ('reading') {
+      <nxs-spinner diameter="40" [label]="'app.view-link.reading' | translate" />
+    }
+    @case ('alone') {
+      @if (file(); as doc) {
+        <h1 class="view-link__title">{{ doc.title }}</h1>
+        <button mat-flat-button type="button" (click)="openFile()">
+          {{ 'app.view-link.open-file' | translate }}
+        </button>
+      }
+    }
+    @case ('denied') {
+      <!-- The variant's own heading, "You do not have access": the file's name is not given. -->
+      <nxs-error-state [status]="403" [retryable]="false" />
+      <button mat-flat-button type="button" (click)="goToDashboard()">
+        {{ 'app.view-link.go-to-dashboard' | translate }}
+      </button>
+    }
+    @case ('missing') {
+      <nxs-error-state
+        [status]="404"
+        [heading]="'app.view-link.missing' | translate"
+        [retryable]="false"
+      />
+      <button mat-flat-button type="button" (click)="goToDashboard()">
+        {{ 'app.view-link.go-to-dashboard' | translate }}
+      </button>
+    }
+    @case ('failed') {
+      <nxs-error-state
+        [status]="500"
+        [heading]="'app.view-link.failed' | translate"
+        [retryable]="true"
+        [retryHandler]="retry"
+      />
+    }
+  }
+</div>

@@ -1,0 +1,198 @@
+/**
+ * Where a copied link (`/view/<uid>`) lands: it reads the document by its id and opens it where it
+ * is now. Load-bearing: the readable-folder case goes to Browse with `?preview` (where the viewer
+ * opens among the folder's files), the unreadable-folder case opens the viewer on the file alone,
+ * and neither a refusal nor a deleted file says the file's name or offers its folder.
+ */
+import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { of, throwError, type Observable } from 'rxjs';
+
+import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
+import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
+
+import { testTranslateModule } from '../i18n/translate-testing';
+import { ViewLinkPageComponent } from './view-link-page.component';
+
+@Component({ standalone: true, template: '' })
+class BlankPageComponent {}
+
+const CLAIMS = '/default-domain/workspaces/Claims';
+
+function pdf(overrides: Partial<NuxeoDocument> = {}): NuxeoDocument {
+  return {
+    uid: 'a',
+    type: 'File',
+    title: 'Secret plan.pdf',
+    path: `${CLAIMS}/a`,
+    lastModified: '',
+    properties: { 'file:content': { name: 'a.pdf', 'mime-type': 'application/pdf' } },
+    ...overrides,
+  } as NuxeoDocument;
+}
+
+/** The file with Nuxeo's trail of the ancestors the user can read, up to the first they cannot. */
+function withTrail(doc: NuxeoDocument, ...paths: string[]): NuxeoDocument {
+  return {
+    ...doc,
+    contextParameters: { breadcrumb: { entries: paths.map((path) => ({ path, title: path })) } },
+  } as NuxeoDocument;
+}
+
+describe('ViewLinkPageComponent', () => {
+  let read: jasmine.Spy<(uid: string, options?: unknown) => Observable<NuxeoDocument>>;
+  let harness: RouterTestingHarness;
+  let router: Router;
+  let launcher: NxsViewerLauncher;
+
+  const text = (): string => (harness.routeNativeElement?.textContent ?? '').replace(/\s+/g, ' ');
+
+  async function land(url: string, state?: Record<string, unknown>): Promise<void> {
+    if (state) await router.navigateByUrl(url, { state });
+    else await harness.navigateByUrl(url);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  beforeEach(async () => {
+    read = jasmine.createSpy('getFullDocument');
+    await TestBed.configureTestingModule({
+      imports: [
+        testTranslateModule({
+          'app.view-link.missing': 'This file does not exist or was deleted.',
+          'app.view-link.go-to-dashboard': 'Go to the dashboard',
+          'app.view-link.open-file': 'Open file',
+          'app.view-link.failed': 'This link could not be opened',
+          'satori-components.error-state.forbidden.heading': 'You do not have access',
+        }),
+      ],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideNoopAnimations(),
+        provideNxsViewerLauncher(),
+        provideRouter([
+          { path: 'view/:uid', component: ViewLinkPageComponent },
+          { path: '**', component: BlankPageComponent },
+        ]),
+        { provide: DocumentDetailService, useValue: { getFullDocument: read } },
+      ],
+    }).compileComponents();
+    harness = await RouterTestingHarness.create();
+    router = TestBed.inject(Router);
+    launcher = TestBed.inject(NxsViewerLauncher);
+  });
+
+  it('reads the document with its trail of readable folders', async () => {
+    read.and.returnValue(of(withTrail(pdf(), CLAIMS)));
+    await land('/view/a');
+    expect(read).toHaveBeenCalledWith('a', { breadcrumb: true });
+  });
+
+  it('opens a file in a folder the user can read in Browse, at that folder, on the file', async () => {
+    read.and.returnValue(of(withTrail(pdf(), '/default-domain', CLAIMS, `${CLAIMS}/a`)));
+    const navigate = spyOn(router, 'navigateByUrl').and.callThrough();
+    await land('/view/a');
+
+    const [target, extras] = navigate.calls.mostRecent().args;
+    expect(router.serializeUrl(target as never)).toBe(
+      '/browse/default-domain/workspaces/Claims?preview=a',
+    );
+    // Back leaves the link rather than landing on it and being sent forward again.
+    expect(extras).toEqual({ replaceUrl: true });
+    expect(launcher.session()).toBeNull();
+  });
+
+  it('finds the folder the file is in now, not the one it was in when the link was copied', async () => {
+    const moved = '/default-domain/workspaces/Archive';
+    read.and.returnValue(of(withTrail(pdf({ path: `${moved}/a` }), moved, `${moved}/a`)));
+    await land('/view/a');
+    expect(router.url).toBe('/browse/default-domain/workspaces/Archive?preview=a');
+  });
+
+  it('opens a file whose folder the user cannot read alone in the viewer, and again once closed', async () => {
+    // Nuxeo's trail stops at the first folder the user cannot read: the file alone.
+    const file = withTrail(pdf(), `${CLAIMS}/a`);
+    read.and.returnValue(of(file));
+    await land('/view/a');
+
+    expect(router.url).toBe('/view/a');
+    // Load-bearing: one file, so no Previous or Next.
+    expect(launcher.session()).toEqual({ id: jasmine.any(Number), files: [file], index: 0 });
+
+    launcher.close();
+    harness.detectChanges();
+    const again = [...harness.routeNativeElement!.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Open file',
+    );
+    expect(text()).toContain('Secret plan.pdf');
+    again!.click();
+    expect(launcher.session()?.files).toEqual([file]);
+  });
+
+  it('opens the file alone, not its folder, when Browse sent the link back', async () => {
+    read.and.returnValue(of(withTrail(pdf(), CLAIMS, `${CLAIMS}/a`)));
+    await land('/view/a', { nxsViewLinkAlone: true });
+    expect(router.url).toBe('/view/a');
+    expect(launcher.session()?.files.length).toBe(1);
+  });
+
+  it('opens anything the viewer does not take where every list opens it', async () => {
+    const cases: [Partial<NuxeoDocument>, string][] = [
+      [
+        { type: 'Folder', path: CLAIMS, properties: {} },
+        '/browse/default-domain/workspaces/Claims',
+      ],
+      [{ type: 'Note', properties: {} }, '/doc/a'],
+      [{ isVersion: true }, '/doc/a'],
+      [{ isTrashed: true }, '/doc/a'],
+    ];
+    for (const [overrides, expected] of cases) {
+      read.and.returnValue(of(withTrail(pdf(overrides), CLAIMS)));
+      await land('/view/a');
+      expect(router.url).withContext(JSON.stringify(overrides)).toBe(expected);
+      expect(launcher.session()).toBeNull();
+    }
+  });
+
+  it('says "You do not have access" to a user who cannot read the document, without a name', async () => {
+    read.and.returnValue(throwError(() => ({ status: 403 })));
+    await land('/view/a');
+    expect(harness.routeNativeElement!.querySelector('nxs-error-state')).not.toBeNull();
+    expect(text()).toContain('You do not have access');
+    expect(text()).not.toContain('Secret plan');
+    expect(text()).toContain('Go to the dashboard');
+    expect(launcher.session()).toBeNull();
+  });
+
+  it('says a deleted file does not exist, and offers the way home, not its folder', async () => {
+    read.and.returnValue(throwError(() => ({ status: 404 })));
+    await land('/view/a');
+    expect(text()).toContain('This file does not exist or was deleted.');
+    expect(harness.routeNativeElement!.querySelectorAll('a')).toHaveSize(0);
+
+    const home = [...harness.routeNativeElement!.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Go to the dashboard',
+    );
+    home!.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/dashboard');
+  });
+
+  it('offers Retry after a server error, and reads the link again', async () => {
+    read.and.returnValue(throwError(() => ({ status: 500 })));
+    await land('/view/a');
+    expect(text()).toContain('This link could not be opened');
+
+    read.and.returnValue(of(withTrail(pdf(), CLAIMS, `${CLAIMS}/a`)));
+    const retry =
+      harness.routeNativeElement!.querySelector<HTMLButtonElement>('nxs-error-state button');
+    retry!.click();
+    await harness.fixture.whenStable();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
+  });
+});
