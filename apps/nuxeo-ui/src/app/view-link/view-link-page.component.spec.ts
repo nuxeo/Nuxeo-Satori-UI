@@ -42,6 +42,9 @@ function withTrail(doc: NuxeoDocument, ...paths: string[]): NuxeoDocument {
   } as NuxeoDocument;
 }
 
+/** Holds `/slow` until the test lets it through. */
+let slowGate: Promise<boolean>;
+
 describe('ViewLinkPageComponent', () => {
   let read: jasmine.Spy<(uid: string, options?: unknown) => Observable<NuxeoDocument>>;
   let harness: RouterTestingHarness;
@@ -77,6 +80,8 @@ describe('ViewLinkPageComponent', () => {
         provideNxsViewerLauncher(),
         provideRouter([
           { path: 'view/:uid', component: ViewLinkPageComponent },
+          // A page that takes its time, as a lazy feature does while its bundle loads.
+          { path: 'slow', canActivate: [() => slowGate], component: BlankPageComponent },
           { path: '**', component: BlankPageComponent },
         ]),
         { provide: DocumentDetailService, useValue: { getFullDocument: read } },
@@ -158,6 +163,25 @@ describe('ViewLinkPageComponent', () => {
     open!.click();
     await harness.fixture.whenStable();
     expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
+  });
+
+  it('drops a read still running when the user leaves for a page that is still loading', async () => {
+    const answer = new Subject<NuxeoDocument>();
+    read.and.returnValue(answer);
+    await land('/view/a');
+    let letThrough: (pass: boolean) => void = () => undefined;
+    slowGate = new Promise((resolve) => (letThrough = resolve));
+
+    const leaving = router.navigateByUrl('/slow');
+    // The link's answer arrives while `/slow` is still loading, this page still on screen.
+    answer.next(withTrail(pdf(), CLAIMS, `${CLAIMS}/a`));
+    letThrough(true);
+    await leaving;
+    await harness.fixture.whenStable();
+
+    // Load-bearing: the redirect to the file's folder would have cancelled `/slow`.
+    expect(router.url).toBe('/slow');
+    expect(launcher.session()).toBeNull();
   });
 
   it('opens the file alone, not its folder, when Browse sent the link back', async () => {
