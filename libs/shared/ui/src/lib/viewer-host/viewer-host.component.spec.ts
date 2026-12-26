@@ -522,12 +522,10 @@ describe('ViewerHostComponent', () => {
     expect(stage()?.document()).toBe(listed);
   });
 
-  it('names the file’s location from its path while nothing says which folders the user can read', () => {
-    expect(viewerLocation(file('a'))).toEqual([
-      { label: 'default-domain' },
-      { label: 'workspaces' },
-      { label: 'Claims' },
-    ]);
+  it('names no folder while nothing says which the user can read', () => {
+    // Load-bearing: a listing or a search result has no trail, and its path names folders the user
+    // may not be allowed to see.
+    expect(viewerLocation(file('a'))).toEqual([{ label: '…' }, { label: '…' }, { label: '…' }]);
   });
 
   it('links each folder the breadcrumb names, under its title, and hides the name of each it leaves out', () => {

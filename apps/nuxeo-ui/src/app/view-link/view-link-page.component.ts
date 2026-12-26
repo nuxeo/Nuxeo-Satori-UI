@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -26,7 +36,11 @@ import {
 } from '@nuxeo/satori-platform/ui';
 
 /** What the page shows: the link being read, or what became of it. */
-export type ViewLinkState = 'reading' | 'alone' | 'denied' | 'missing' | 'failed';
+/**
+ * What the page shows: the link being read, or what became of it. `held` is a link read after the
+ * user opened something else in the viewer meanwhile: it waits to be opened rather than replace that.
+ */
+export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' | 'failed';
 
 /**
  * Where a copied link lands: `/view/<uid>`, a document named by its id alone. It reads the
@@ -45,7 +59,9 @@ export type ViewLinkState = 'reading' | 'alone' | 'denied' | 'missing' | 'failed
  *   not to its folder.
  *
  * Every redirect replaces this page in the history, so Back leaves the link rather than coming
- * back to it and being sent forward again.
+ * back to it and being sent forward again. A read that ends after the viewer was opened on something
+ * else (from the Clipboard or Favorites drawer, which open it without leaving this page) neither
+ * redirects nor opens: the page offers the link's document instead.
  */
 @Component({
   standalone: true,
@@ -61,21 +77,41 @@ export class ViewLinkPageComponent {
   private readonly launcher = inject(NxsViewerLauncher);
   private readonly destroyRef = inject(DestroyRef);
   private reading: Subscription | null = null;
+  /** Open file, where focus goes back when the viewer opened on the file alone closes. */
+  private readonly openButton = viewChild('openButton', { read: ElementRef<HTMLButtonElement> });
+  /** A file to open alone once Open file is drawn, to give focus back to. */
+  private readonly toOpen = signal<NuxeoDocument | null>(null);
 
   protected readonly state = signal<ViewLinkState>('reading');
-  /** The file shown alone, once read; the page offers it again after the viewer closes. */
+  /** The document read, once read, when the page offers it: shown alone, or held. */
   protected readonly file = signal<NuxeoDocument | null>(null);
   /** Read again from a server error's Retry. */
   protected readonly retry = (): void => this.read();
 
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.read());
+    // Once Open file is drawn, so closing the viewer puts focus there rather than on the page's body:
+    // on a link just loaded, nothing on the page had focus to go back to.
+    effect(() => {
+      const doc = this.toOpen();
+      if (!doc || !this.openButton()) return;
+      untracked(() => {
+        this.toOpen.set(null);
+        this.openAlone(doc);
+      });
+    });
   }
 
   /** Opens the file alone in the viewer again, after it was closed. */
   protected openFile(): void {
     const file = this.file();
     if (file) this.openAlone(file);
+  }
+
+  /** Opens a held link's document where the link would have opened it. */
+  protected openHeld(): void {
+    const doc = this.file();
+    if (doc) this.place(doc);
   }
 
   protected goToDashboard(): void {
@@ -85,13 +121,23 @@ export class ViewLinkPageComponent {
   private read(): void {
     const uid = this.route.snapshot.paramMap.get('uid') ?? '';
     this.reading?.unsubscribe();
+    this.toOpen.set(null);
     this.file.set(null);
     this.state.set('reading');
+    // The viewer opened meanwhile, by anything, is the user's newer choice.
+    const openings = this.launcher.openings;
     this.reading = this.detail
       .getFullDocument(uid, { breadcrumb: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (doc) => this.place(doc),
+        next: (doc) => {
+          if (this.launcher.openings === openings) {
+            this.place(doc);
+          } else {
+            this.file.set(doc);
+            this.state.set('held');
+          }
+        },
         error: (error: unknown) => {
           const status = nxsErrorStatus(error);
           this.state.set(status === 403 ? 'denied' : status === 404 ? 'missing' : 'failed');
@@ -113,7 +159,7 @@ export class ViewLinkPageComponent {
     }
     this.file.set(doc);
     this.state.set('alone');
-    this.openAlone(doc);
+    this.toOpen.set(doc);
   }
 
   /** Whether Browse sent the link back here because it could not list the file's folder. */
@@ -123,7 +169,12 @@ export class ViewLinkPageComponent {
   }
 
   private openAlone(doc: NuxeoDocument): void {
-    this.launcher.open({ visibleFiles: [doc], file: doc, sameFile: (a, b) => a.uid === b.uid });
+    this.launcher.open({
+      visibleFiles: [doc],
+      file: doc,
+      sameFile: (a, b) => a.uid === b.uid,
+      returnFocus: [this.openButton()?.nativeElement],
+    });
   }
 }
 

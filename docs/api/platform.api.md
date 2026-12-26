@@ -729,6 +729,8 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     readonly items: import("@angular/core").InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly moreLabel: import("@angular/core").InputSignal<string>;
+    readonly followed: import("@angular/core").OutputEmitterRef<NxsBreadcrumbItem>;
+    protected follow(event: MouseEvent, item: NxsBreadcrumbItem): void;
     protected readonly name: import("@angular/core").Signal<string>;
     protected readonly ownMoreLabel: import("@angular/core").Signal<string>;
     protected readonly hiddenItems: import("@angular/core").Signal<NxsBreadcrumbItem[]>;
@@ -752,7 +754,9 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     "required": false;
     "isSignal": true;
     };
-    }, {}, never, never, true, never>;
+    }, {
+    "followed": "followed";
+    }, never, never, true, never>;
     }
 }
 interface NxsBreadcrumbsInputs {
@@ -4298,7 +4302,6 @@ class NxsViewerTitleBarComponent {
     protected readonly narrow: import("@angular/core").WritableSignal<boolean>;
     protected readonly compact: import("@angular/core").WritableSignal<boolean>;
     protected readonly crumbs: import("@angular/core").Signal<readonly NxsBreadcrumbItem[]>;
-    protected followLocation(event: MouseEvent): void;
     protected readonly ownName: import("@angular/core").Signal<string>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     protected readonly shownActions: import("@angular/core").Signal<readonly NxsToolbarAction[]>;

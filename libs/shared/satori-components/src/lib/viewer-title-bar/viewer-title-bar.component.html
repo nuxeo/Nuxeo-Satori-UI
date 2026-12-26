@@ -11,6 +11,7 @@
         [items]="crumbs()"
         [label]="'satori-components.viewer-title-bar.location' | translate"
         [moreLabel]="'satori-components.viewer-title-bar.show-hidden-levels' | translate"
+        (followed)="locationFollowed.emit()"
       />
     }
   </div>

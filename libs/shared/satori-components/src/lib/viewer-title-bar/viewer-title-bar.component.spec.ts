@@ -221,6 +221,11 @@ describe('NxsViewerTitleBarComponent', () => {
 
       nav.querySelector<HTMLElement>('.nxs-breadcrumbs__text')!.click();
       expect(host.followed).toBe(0);
+      // Opened in another tab: the viewer here stays open.
+      links[0].dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }),
+      );
+      expect(host.followed).toBe(0);
       links[0].click();
       expect(host.followed).toBe(1);
     });

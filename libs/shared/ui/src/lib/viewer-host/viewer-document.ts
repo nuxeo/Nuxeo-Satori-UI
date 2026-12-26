@@ -58,8 +58,9 @@ export const UNREADABLE_FOLDER_LABEL = '…';
  * Read with the `breadcrumb` enricher, the document names the ancestors the user can read: each is
  * a link to its folder in Browse, under its title (its name when it has none). Nuxeo's trail stops
  * at the first ancestor the user cannot read, so that folder and every one above it are left out of
- * it; each is shown as "…", without its name. Read without the enricher, each folder is its path
- * segment's name, as text: nothing says yet which the user can open.
+ * it; each is shown as "…", without its name. Read without the enricher (a listing, a search
+ * result, until the viewer's full read arrives or when it fails), nothing says which the user can
+ * read, so every folder is "…": a path segment's name is not shown before it is known to be readable.
  */
 export function viewerLocation(doc: NuxeoDocument): readonly NxsBreadcrumbItem[] {
   const segments = (doc.path ?? '').split('/').filter(Boolean);
@@ -74,9 +75,7 @@ export function viewerLocation(doc: NuxeoDocument): readonly NxsBreadcrumbItem[]
   segments.forEach((segment, index) => {
     path += `/${segment}`;
     const name = decodeNuxeoPathSegment(segment);
-    if (!trail) {
-      location.push({ label: name });
-    } else if (readable.has(normalizeNuxeoPath(path))) {
+    if (trail && readable.has(normalizeNuxeoPath(path))) {
       location.push({
         label: titles.get(normalizeNuxeoPath(path)) ?? name,
         // Segments, not one string: the router encodes each name once.

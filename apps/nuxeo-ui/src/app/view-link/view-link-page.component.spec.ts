@@ -9,7 +9,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { of, throwError, type Observable } from 'rxjs';
+import { Subject, of, throwError, type Observable } from 'rxjs';
 
 import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
@@ -66,6 +66,7 @@ describe('ViewLinkPageComponent', () => {
           'app.view-link.missing': 'This file does not exist or was deleted.',
           'app.view-link.go-to-dashboard': 'Go to the dashboard',
           'app.view-link.open-file': 'Open file',
+          'app.view-link.open': 'Open',
           'app.view-link.failed': 'This link could not be opened',
           'satori-components.error-state.forbidden.heading': 'You do not have access',
         }),
@@ -125,12 +126,38 @@ describe('ViewLinkPageComponent', () => {
 
     launcher.close();
     harness.detectChanges();
+    await harness.fixture.whenStable();
     const again = [...harness.routeNativeElement!.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Open file',
     );
     expect(text()).toContain('Secret plan.pdf');
+    // Load-bearing: on a link just loaded nothing had focus, so without a target it would be lost.
+    expect(document.activeElement).toBe(again!);
     again!.click();
     expect(launcher.session()?.files).toEqual([file]);
+  });
+
+  it('holds a link read after the viewer was opened on something else, rather than replace it', async () => {
+    const answer = new Subject<NuxeoDocument>();
+    read.and.returnValue(answer);
+    await land('/view/a');
+    // As the Clipboard drawer opens a file: over this page, without navigating.
+    const other = pdf({ uid: 'b', title: 'Other.pdf' });
+    launcher.open({ visibleFiles: [other], file: other });
+    answer.next(withTrail(pdf(), CLAIMS, `${CLAIMS}/a`));
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/view/a');
+    expect(launcher.session()?.files).toEqual([other]);
+    expect(text()).toContain('Secret plan.pdf');
+
+    const open = [...harness.routeNativeElement!.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Open',
+    );
+    open!.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
   });
 
   it('opens the file alone, not its folder, when Browse sent the link back', async () => {

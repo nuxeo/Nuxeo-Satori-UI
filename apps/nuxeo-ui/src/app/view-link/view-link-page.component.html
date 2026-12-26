@@ -6,8 +6,16 @@
     @case ('alone') {
       @if (file(); as doc) {
         <h1 class="view-link__title">{{ doc.title }}</h1>
-        <button mat-flat-button type="button" (click)="openFile()">
+        <button #openButton mat-flat-button type="button" (click)="openFile()">
           {{ 'app.view-link.open-file' | translate }}
+        </button>
+      }
+    }
+    @case ('held') {
+      @if (file(); as doc) {
+        <h1 class="view-link__title">{{ doc.title }}</h1>
+        <button mat-flat-button type="button" (click)="openHeld()">
+          {{ 'app.view-link.open' | translate }}
         </button>
       }
     }

@@ -73,9 +73,6 @@ const COMPACT_MAX_WIDTH = 360;
     class: 'nxs-viewer-title-bar',
     '[class.nxs-viewer-title-bar--narrow]': 'narrow()',
     '[class.nxs-viewer-title-bar--compact]': 'compact()',
-    // A link activated by the keyboard fires `click` too. The "…" menu is an overlay outside the
-    // bar, but the last folder, the one behind the viewer, is never folded into it.
-    '(click)': 'followLocation($event)',
   },
 })
 export class NxsViewerTitleBarComponent {
@@ -119,8 +116,9 @@ export class NxsViewerTitleBarComponent {
   /** Asks the host to close the viewer. */
   readonly closePreview = output<void>();
   /**
-   * The user followed a link in the location's trail. The router goes there; the host closes the
-   * viewer, which a link to the folder already behind it would otherwise leave open.
+   * The user followed a link in the location, in the trail or its "…" menu, in this tab. The router
+   * goes there; the host closes the viewer, which a link to the folder already behind it would
+   * otherwise leave open. A click that opens the folder in another tab or window is not one.
    */
   readonly locationFollowed = output<void>();
 
@@ -138,11 +136,6 @@ export class NxsViewerTitleBarComponent {
       .filter((item) => item.label !== ''),
   );
 
-  /** A click that followed a link in the location's trail. */
-  protected followLocation(event: MouseEvent): void {
-    const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('.nxs-viewer-title-bar__location a[href]')) this.locationFollowed.emit();
-  }
   protected readonly ownName = computed(() => nxsVisibleText(this.name()));
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
   /**

@@ -308,6 +308,37 @@ describe('NxsBreadcrumbsComponent folding', () => {
     navigate.mockRestore();
   });
 
+  it('says when a link is followed in this tab, from the trail or the "…" menu, and not for one opened elsewhere', async () => {
+    layout(330);
+    resize?.();
+    await render();
+    const followed: NxsBreadcrumbItem[] = [];
+    fixture.componentInstance.followed.subscribe((item) => followed.push(item));
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+    const claims = [...el().querySelectorAll<HTMLAnchorElement>('nav a')].find(
+      (link) => link.textContent?.trim() === 'Claims',
+    );
+    claims?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }),
+    );
+    claims?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }),
+    );
+    claims?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }),
+    );
+    expect(followed).toEqual([]);
+    claims?.click();
+    expect(followed).toEqual([DEEP[3]]);
+
+    // The menu is an overlay outside the host: a listener on the host would not hear it.
+    (el().querySelector('.nxs-breadcrumbs__overflow') as HTMLButtonElement).click();
+    await render();
+    document.querySelector<HTMLAnchorElement>('[role="menuitem"]')?.click();
+    expect(followed).toEqual([DEEP[3], DEEP[1]]);
+  });
+
   it('keeps the current page on screen however narrow the box, folding the first too', async () => {
     layout(60);
     resize?.();

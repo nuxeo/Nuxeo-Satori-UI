@@ -585,6 +585,7 @@
       "failed": "This link could not be opened",
       "go-to-dashboard": "Go to the dashboard",
       "missing": "This file does not exist or was deleted.",
+      "open": "Open",
       "open-file": "Open file",
       "reading": "Opening the link"
     }
