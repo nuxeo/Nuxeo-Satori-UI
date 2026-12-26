@@ -14,9 +14,11 @@ with [Viewer controls](?path=/docs/media-viewer-controls--overview) under the sa
 
 - **Holds no file data.** The host passes the file's location, name and type, says whether there
   is a file before and after it, and runs what the bar asks for. The bar reads nothing from Nuxeo.
-- **File location as plain text.** The folders are text, not links. A path too long for its space
-  folds into a "…" button named "Show hidden levels", whose menu lists the folders it hides; the
-  first and the last folder stay.
+- **File location.** A folder given as text is plain text; one given as an item with a
+  `routerLink` or `href` is a link, and following it emits `locationFollowed` so the host can close
+  the viewer. A host shows a folder the user cannot read as "…", without its name. A path too long
+  for its space folds into a "…" button named "Show hidden levels", whose menu lists the folders it
+  hides; the first and the last folder stay.
 - **Previous and Next file.** On each side of the type icon and the name, which never wrap; a long
   name is cut short with an ellipsis and given in full as a tooltip. The host disables Previous at
   the first file, Next at the last, and both while the file's properties are edited.

@@ -8,11 +8,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
 import { NxsBreadcrumbsComponent } from '../breadcrumbs/breadcrumbs.component';
 import { NxsDocTypeIconComponent } from '../doc-type-icon/doc-type-icon.component';
 import type { NxsToolbarAction } from '../document-toolbar/document-toolbar.component';
+import type { NxsBreadcrumbItem } from '../primitives';
 import { NxsViewerTitleBarComponent } from './viewer-title-bar.component';
 
 /** The viewer's actions as the host passes them: the order and groups of the prototype's bar. */
@@ -54,13 +56,18 @@ const NARROW_OVERFLOW = ['viewer.fullscreen', 'viewer.copy-link', 'viewer.print'
         (nextFile)="next = next + 1"
         (selected)="chosen.push($event)"
         (closePreview)="closed = closed + 1"
+        (locationFollowed)="followed = followed + 1"
       />
     }
   `,
 })
 class HostComponent {
   readonly shown = signal(true);
-  readonly location = signal<readonly string[]>(['Domain', 'Workspaces', 'Marketing']);
+  readonly location = signal<readonly (string | NxsBreadcrumbItem)[]>([
+    'Domain',
+    'Workspaces',
+    'Marketing',
+  ]);
   readonly name = signal('Q3 report.pdf');
   readonly docType = signal('File');
   readonly canPrevious = signal(true);
@@ -72,6 +79,7 @@ class HostComponent {
   previous = 0;
   next = 0;
   closed = 0;
+  followed = 0;
 }
 
 describe('NxsViewerTitleBarComponent', () => {
@@ -171,7 +179,7 @@ describe('NxsViewerTitleBarComponent', () => {
     });
     await TestBed.configureTestingModule({
       imports: [HostComponent],
-      providers: [provideZonelessChangeDetection()],
+      providers: [provideZonelessChangeDetection(), provideRouter([])],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
@@ -188,12 +196,38 @@ describe('NxsViewerTitleBarComponent', () => {
       expect(q('nav')?.getAttribute('aria-label')).toBe('File location');
     });
 
-    it('shows the folders as plain text, outermost first, never as links', () => {
+    it('shows folders given as text as plain text, outermost first, not as links', () => {
       const nav = q('nav')!;
       expect(nav.querySelectorAll('a')).toHaveLength(0);
       expect(
         [...nav.querySelectorAll('.nxs-breadcrumbs__text')].map((node) => node.textContent?.trim()),
       ).toEqual(['Domain', 'Workspaces', 'Marketing']);
+    });
+
+    it('links a folder given with a router link, and says when that link is followed', async () => {
+      host.location.set([
+        { label: '…' },
+        { label: 'Claims', routerLink: '/browse/default-domain/Claims' },
+      ]);
+      await render();
+      const nav = q('nav')!;
+      const links = [...nav.querySelectorAll('a')];
+      expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+        ['Claims', '/browse/default-domain/Claims'],
+      ]);
+      expect(
+        [...nav.querySelectorAll('.nxs-breadcrumbs__text')].map((node) => node.textContent?.trim()),
+      ).toContain('…');
+
+      nav.querySelector<HTMLElement>('.nxs-breadcrumbs__text')!.click();
+      expect(host.followed).toBe(0);
+      // Opened in another tab: the viewer here stays open.
+      links[0].dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }),
+      );
+      expect(host.followed).toBe(0);
+      links[0].click();
+      expect(host.followed).toBe(1);
     });
 
     it('names the "…" of a folded path "Show hidden levels"', () => {

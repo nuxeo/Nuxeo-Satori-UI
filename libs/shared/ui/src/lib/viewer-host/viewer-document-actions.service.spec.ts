@@ -409,7 +409,7 @@ describe('ViewerDocumentActions', () => {
     const [, config] = openedWith(ShareDialogComponent) ?? [];
     expect((config as { data: { title: string; url: string } }).data).toEqual({
       title: 'a.pdf',
-      url: expect.stringMatching(/\/doc\/a$/),
+      url: expect.stringMatching(/\/view\/a$/),
     });
   });
 

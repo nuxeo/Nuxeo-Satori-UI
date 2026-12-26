@@ -77,10 +77,11 @@ const COMPACT_MAX_WIDTH = 360;
 })
 export class NxsViewerTitleBarComponent {
   /**
-   * The folders the file is in, outermost first, already as the user should read them. Shown as
-   * plain text, never links; a path too long for its space folds into a "…" menu.
+   * The folders the file is in, outermost first, already as the user should read them. A string is
+   * plain text; an item with a `routerLink` or `href` is a link to that folder. A path too long for
+   * its space folds into a "…" menu.
    */
-  readonly location = input<readonly string[]>([]);
+  readonly location = input<readonly (string | NxsBreadcrumbItem)[]>([]);
   /** The file's name. Blank, or only whitespace or zero-width characters, shows "Document preview". */
   readonly name = input('');
   /** The file's Nuxeo document type, for its icon. An unknown type gets the generic file icon. */
@@ -114,6 +115,12 @@ export class NxsViewerTitleBarComponent {
   readonly selected = output<NxsToolbarAction>();
   /** Asks the host to close the viewer. */
   readonly closePreview = output<void>();
+  /**
+   * The user followed a link in the location, in the trail or its "…" menu, in this tab. The router
+   * goes there; the host closes the viewer, which a link to the folder already behind it would
+   * otherwise leave open. A click that opens the folder in another tab or window is not one.
+   */
+  readonly locationFollowed = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
@@ -124,10 +131,11 @@ export class NxsViewerTitleBarComponent {
 
   protected readonly crumbs = computed<readonly NxsBreadcrumbItem[]>(() =>
     this.location()
-      .map((label) => nxsVisibleText(label))
-      .filter((label) => label !== '')
-      .map((label) => ({ label })),
+      .map((entry) => (typeof entry === 'string' ? { label: entry } : entry))
+      .map((item) => ({ ...item, label: nxsVisibleText(item.label) }))
+      .filter((item) => item.label !== ''),
   );
+
   protected readonly ownName = computed(() => nxsVisibleText(this.name()));
   protected readonly ownLabel = computed(() => nxsVisibleText(this.label()));
   /**

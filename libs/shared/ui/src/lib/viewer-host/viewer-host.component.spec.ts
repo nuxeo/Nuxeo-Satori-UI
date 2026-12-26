@@ -431,28 +431,10 @@ describe('ViewerHostComponent', () => {
     action('viewer.copyLink').click();
     await settle();
     expect(copy).toHaveBeenCalledTimes(1);
-    // The file in the viewer over its folder, where a click on it in Browse opens it.
+    // The file on screen, by its id: the link finds its folder when it is opened.
     const url = new URL(copy.mock.calls[0][0] as string);
-    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
-    expect(url.searchParams.get('preview')).toBe('b');
+    expect(url.pathname).toMatch(/\/view\/b$/);
     expect(el().querySelector('[role="status"]')?.textContent).toContain('Link copied');
-  });
-
-  it('copies the link of a search result as read in full, which a sparse listing cannot decide', async () => {
-    const full = file('s');
-    // As Search lists it: no properties, so whether the viewer can show it is not known yet.
-    const sparse = { ...full, properties: {} };
-    detail.getFullDocument.mockReturnValue(of(full));
-    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
-    await open([sparse]);
-
-    action('viewer.copyLink').click();
-    await settle();
-
-    // Load-bearing: from the sparse file this would be `/doc/s`.
-    const url = new URL(copy.mock.calls[0][0] as string);
-    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
-    expect(url.searchParams.get('preview')).toBe('s');
   });
 
   it('reads a document listed without the stage’s schemas in full, and drops an answer for a file stepped past', async () => {
@@ -540,22 +522,63 @@ describe('ViewerHostComponent', () => {
     expect(stage()?.document()).toBe(listed);
   });
 
-  it('names the file’s location from the breadcrumb titles, else the path', () => {
-    expect(viewerLocation(file('a'))).toEqual(['default-domain', 'workspaces', 'Claims']);
+  it('names no folder while nothing says which the user can read', () => {
+    // Load-bearing: a listing or a search result has no trail, and its path names folders the user
+    // may not be allowed to see.
+    expect(viewerLocation(file('a'))).toEqual([{ label: '…' }, { label: '…' }, { label: '…' }]);
+  });
+
+  it('links each folder the breadcrumb names, under its title, and hides the name of each it leaves out', () => {
+    const trail = (...entries: { path: string; title?: string }[]) =>
+      file('a', { contextParameters: { breadcrumb: { entries } } } as Partial<NuxeoDocument>);
+    // Every ancestor readable: links to Browse, under their titles; a blank title keeps the name.
     expect(
       viewerLocation(
-        file('a', {
-          contextParameters: {
-            breadcrumb: {
-              entries: [
-                { path: '/default-domain', title: 'Domain' },
-                { path: '/default-domain/workspaces', title: 'Workspaces' },
-              ],
-            },
-          },
-        } as Partial<NuxeoDocument>),
+        trail(
+          { path: '/default-domain', title: 'Domain' },
+          { path: '/default-domain/workspaces', title: ' ' },
+          { path: '/default-domain/workspaces/Claims', title: 'Claims' },
+          { path: '/default-domain/workspaces/Claims/a', title: 'a' },
+        ),
       ),
-    ).toEqual(['Domain', 'Workspaces', 'Claims']);
+    ).toEqual([
+      { label: 'Domain', routerLink: ['/browse', 'default-domain'] },
+      { label: 'workspaces', routerLink: ['/browse', 'default-domain', 'workspaces'] },
+      { label: 'Claims', routerLink: ['/browse', 'default-domain', 'workspaces', 'Claims'] },
+    ]);
+    // The file's folder unreadable: Nuxeo's trail is the file alone, and no folder is named.
+    expect(
+      viewerLocation(trail({ path: '/default-domain/workspaces/Claims/a', title: 'a' })),
+    ).toEqual([{ label: '…' }, { label: '…' }, { label: '…' }]);
+  });
+
+  it('opens a folder of the location in Browse, closing the viewer even over that folder', async () => {
+    // The viewer over the file's own folder: following its link is no navigation, so only the
+    // title bar's word closes the viewer.
+    await TestBed.inject(Router).navigateByUrl('/browse/default-domain/workspaces/Claims');
+    const opened = full('a', {
+      contextParameters: {
+        breadcrumb: {
+          entries: [
+            { path: '/default-domain', title: 'Domain' },
+            { path: '/default-domain/workspaces', title: 'Workspaces' },
+            { path: '/default-domain/workspaces/Claims', title: 'Claims' },
+          ],
+        },
+      },
+    } as Partial<NuxeoDocument>);
+    detail.getFullDocument.mockReturnValue(of(opened));
+    await open([file('a')], file('a'));
+    const link = [
+      ...document.querySelectorAll<HTMLAnchorElement>('nxs-viewer-title-bar nav a'),
+    ].find((anchor) => anchor.textContent?.trim() === 'Claims');
+    expect(link?.getAttribute('href')).toBe('/browse/default-domain/workspaces/Claims');
+    link!.click();
+    await settle();
+    expect(launcher.session()).toBeNull();
+  });
+
+  it('reads whether a file needs a full read from the stage’s schemas', () => {
     expect(viewerNeedsFullDocument(file('a'))).toBe(false);
     expect(viewerNeedsFullDocument(file('a', { properties: {} }))).toBe(true);
   });

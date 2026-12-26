@@ -729,6 +729,8 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     readonly items: import("@angular/core").InputSignal<readonly NxsBreadcrumbItem[]>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly moreLabel: import("@angular/core").InputSignal<string>;
+    readonly followed: import("@angular/core").OutputEmitterRef<NxsBreadcrumbItem>;
+    protected follow(event: MouseEvent, item: NxsBreadcrumbItem): void;
     protected readonly name: import("@angular/core").Signal<string>;
     protected readonly ownMoreLabel: import("@angular/core").Signal<string>;
     protected readonly hiddenItems: import("@angular/core").Signal<NxsBreadcrumbItem[]>;
@@ -752,7 +754,9 @@ class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
     "required": false;
     "isSignal": true;
     };
-    }, {}, never, never, true, never>;
+    }, {
+    "followed": "followed";
+    }, never, never, true, never>;
     }
 }
 interface NxsBreadcrumbsInputs {
@@ -4282,7 +4286,7 @@ interface NxsViewerTitleBar {
     }
 }
 class NxsViewerTitleBarComponent {
-    readonly location: import("@angular/core").InputSignal<readonly string[]>;
+    readonly location: import("@angular/core").InputSignal<readonly (string | NxsBreadcrumbItem)[]>;
     readonly name: import("@angular/core").InputSignal<string>;
     readonly docType: import("@angular/core").InputSignal<string>;
     readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
@@ -4294,6 +4298,7 @@ class NxsViewerTitleBarComponent {
     readonly nextFile: import("@angular/core").OutputEmitterRef<void>;
     readonly selected: import("@angular/core").OutputEmitterRef<NxsToolbarAction>;
     readonly closePreview: import("@angular/core").OutputEmitterRef<void>;
+    readonly locationFollowed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly narrow: import("@angular/core").WritableSignal<boolean>;
     protected readonly compact: import("@angular/core").WritableSignal<boolean>;
     protected readonly crumbs: import("@angular/core").Signal<readonly NxsBreadcrumbItem[]>;
@@ -4351,6 +4356,7 @@ class NxsViewerTitleBarComponent {
     "nextFile": "nextFile";
     "selected": "selected";
     "closePreview": "closePreview";
+    "locationFollowed": "locationFollowed";
     }, never, never, true, never>;
     }
 }
@@ -6528,7 +6534,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-92 exported symbol(s).
+95 exported symbol(s).
 
 ```ts
 const BROWSE_PREVIEW_PARAM = "preview";
@@ -7454,6 +7460,7 @@ class UiComponent {
 }
 const VIEWER_ADD_TO_COLLECTION_DIALOG_ID = "app.components.addToCollectionDialog";
 const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
+const VIEW_LINK_ALONE_STATE = "nxsViewLinkAlone";
 interface VideoInfo {
     duration?: number;
     width?: number;
@@ -7539,7 +7546,7 @@ class ViewerHostComponent {
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;
     protected readonly zoomable: import("@angular/core").Signal<boolean>;
-    protected readonly location: import("@angular/core").Signal<readonly string[]>;
+    protected readonly location: import("@angular/core").Signal<readonly import("@nuxeo/satori-platform/components").NxsBreadcrumbItem[]>;
     protected readonly versionLabel: import("@angular/core").Signal<string>;
     constructor();
     protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
@@ -7617,6 +7624,7 @@ class WidgetGridComponent {
 function bindPageHeader(slots: PageHeaderSlots): void;
 function canFormatDatesIn(localeId: string): boolean;
 function dateMaskFor(localeId: string, translatedMask: string): string;
+function linkOpensInViewer(doc: NuxeoDocument): boolean;
 function observeMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 function observeStripRedundantMatInputAriaRequired(input: HTMLInputElement | null | undefined): MutationObserver | null;
 function openDocumentCompareDialog(dialog: MatDialog, items: DocumentCompareDialogData['items']): void;
@@ -7629,6 +7637,7 @@ function trashSelectedDocumentsConfirmData(count: number, translate: TranslateFn
 function validateCollectionName(name: string, otherNames: readonly string[],
     maxLength?: number): CollectionNameError | null;
 }
+function viewLinkUrl(uid: string): string;
 function viewerShowsFile(doc: NuxeoDocument): boolean;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```
