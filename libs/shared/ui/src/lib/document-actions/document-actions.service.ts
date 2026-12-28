@@ -25,13 +25,39 @@ export const BROWSE_PREVIEW_PARAM = 'preview';
 export const VIEW_LINK_ALONE_STATE = 'nxsViewLinkAlone';
 
 /**
+ * The query parameter a copied link names the viewer's page by: `/view/<uid>?page=5`. A query
+ * parameter rather than a `#page=5` fragment, because the application routes on the address's hash
+ * (`#/view/<uid>`): the router reads a query inside it, and a second `#` would be a fragment of the
+ * route. Copy link adds it from the full-screen viewer only, past page 1.
+ */
+export const VIEW_LINK_PAGE_PARAM = 'page';
+
+/**
+ * The query parameter that carries a link's page to Browse beside `preview`
+ * (`?preview=<uid>&previewPage=5`), the page the viewer opens the file at. Browse drops it with
+ * `preview`. Not `page`, which would read as a page of the folder's listing.
+ */
+export const BROWSE_PREVIEW_PAGE_PARAM = 'previewPage';
+
+/**
+ * A link's page, from its query parameter: a whole number from 1, else `null` (absent, `0`, `-2`,
+ * `2.5`, `abc`). Whether the file has that many pages is known only once the viewer has read it.
+ */
+export function linkPage(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
+  const page = Number(value);
+  return Number.isSafeInteger(page) ? page : null;
+}
+
+/**
  * The address a copied link names a document by: its id alone, so it survives a move or a rename
  * of the document or of any folder above it. The page there reads the document and opens it where
  * it is now. A later repository segment (`/view/<repository>/<uid>`) is left free for several
- * repositories.
+ * repositories. With `page` past 1, the viewer opens the file at that page (`?page=<n>`).
  */
-export function viewLinkUrl(uid: string): string {
-  return `/view/${encodeURIComponent(uid)}`;
+export function viewLinkUrl(uid: string, page?: number | null): string {
+  const url = `/view/${encodeURIComponent(uid)}`;
+  return page && page > 1 ? `${url}?${VIEW_LINK_PAGE_PARAM}=${page}` : url;
 }
 
 /**
@@ -66,10 +92,10 @@ export class DocumentActionsService {
    * The link Copy link and Share give for a document, as a full URL: `/view/<uid>`, which opens it
    * where it is when the link is opened. A file the viewer can show opens in the full-screen viewer
    * over its folder in Browse, or alone when its folder cannot be read; anything else where every
-   * list opens it.
+   * list opens it. With `page` (the full-screen viewer's page on screen) past 1, it opens there.
    */
-  documentLink(doc: NuxeoDocument): string {
-    const internal = viewLinkUrl(doc.uid);
+  documentLink(doc: NuxeoDocument, page?: number | null): string {
+    const internal = viewLinkUrl(doc.uid, page);
     return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
   }
 

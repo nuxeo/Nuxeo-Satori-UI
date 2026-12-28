@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { DocumentActionsService, linkOpensInViewer, viewLinkUrl } from './document-actions.service';
+import {
+  DocumentActionsService,
+  linkOpensInViewer,
+  linkPage,
+  viewLinkUrl,
+} from './document-actions.service';
 
 const doc = (overrides: Partial<NuxeoDocument>): NuxeoDocument =>
   ({
@@ -80,6 +85,26 @@ describe('DocumentActionsService', () => {
 
   it('keeps an id that is not a plain word to one segment of the address', () => {
     expect(viewLinkUrl('a/b?c')).toBe('/view/a%2Fb%3Fc');
+  });
+
+  it('names a page past 1 in a query, which the hash-routed address keeps (NXSAT-936)', () => {
+    // Load-bearing: the old link had no page at all.
+    expect(viewLinkUrl('u-1', 5)).toBe('/view/u-1?page=5');
+    expect(viewLinkUrl('u-1', 1)).toBe('/view/u-1');
+    expect(viewLinkUrl('u-1', null)).toBe('/view/u-1');
+    expect(viewLinkUrl('u-1')).toBe('/view/u-1');
+    const url = new URL(service.documentLink(doc({}), 5));
+    expect(url.pathname).toBe('/app/view/u-1');
+    expect(url.searchParams.get('page')).toBe('5');
+  });
+
+  it('reads a link’s page only as a whole number from 1 (NXSAT-936)', () => {
+    expect(linkPage('5')).toBe(5);
+    expect(linkPage('12')).toBe(12);
+    for (const bad of [null, undefined, '', '0', '-2', '2.5', '05', 'abc', '1e3', ['5'], 5]) {
+      expect(linkPage(bad)).toBeNull();
+    }
+    expect(linkPage('9'.repeat(20))).toBeNull();
   });
 
   it('puts the link on the clipboard, and says whether it got there', () => {

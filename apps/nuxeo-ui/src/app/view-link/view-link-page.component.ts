@@ -37,9 +37,12 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
+  BROWSE_PREVIEW_PAGE_PARAM,
   BROWSE_PREVIEW_PARAM,
   VIEW_LINK_ALONE_STATE,
+  VIEW_LINK_PAGE_PARAM,
   linkOpensInViewer,
+  linkPage,
 } from '@nuxeo/satori-platform/ui';
 
 /**
@@ -63,6 +66,9 @@ export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' 
  *   server does not give.
  * - **One that no longer exists**: "This file does not exist or was deleted.", and the way home,
  *   not to its folder.
+ *
+ * A link from the viewer names its page (`?page=5`): the viewer opens the file there, over its
+ * folder (`?preview=<uid>&previewPage=5`) or alone. Anything else ignores it.
  *
  * Every redirect replaces this page in the history, so Back leaves the link rather than coming
  * back to it and being sent forward again. A read that ends after the viewer was opened on something
@@ -203,7 +209,11 @@ export class ViewLinkPageComponent {
     const folder = parentNuxeoFolderPath(doc.path);
     if (!this.sentAlone() && folderReadable(doc, folder)) {
       const tree = this.router.parseUrl(toBrowseRouterUrl(folder));
-      tree.queryParams = { [BROWSE_PREVIEW_PARAM]: doc.uid };
+      const page = this.linkPage();
+      tree.queryParams = {
+        [BROWSE_PREVIEW_PARAM]: doc.uid,
+        ...(page === null ? {} : { [BROWSE_PREVIEW_PAGE_PARAM]: String(page) }),
+      };
       this.redirect(tree);
       return;
     }
@@ -233,12 +243,19 @@ export class ViewLinkPageComponent {
     return (state as Record<string, unknown> | null)?.[VIEW_LINK_ALONE_STATE] === true;
   }
 
+  /** The page the link names (`?page=5`), if it names a valid one. */
+  private linkPage(): number | null {
+    return linkPage(this.route.snapshot.queryParamMap.get(VIEW_LINK_PAGE_PARAM));
+  }
+
   private openAlone(doc: NuxeoDocument): void {
+    const page = this.linkPage();
     this.launcher.open({
       visibleFiles: [doc],
       file: doc,
       sameFile: (a, b) => a.uid === b.uid,
       returnFocus: [this.openButton()?.nativeElement],
+      ...(page === null ? {} : { page }),
     });
   }
 }

@@ -28,6 +28,12 @@ export interface NxsViewerOpenRequest<T> {
    * viewer opened is always tried last.
    */
   readonly returnFocus?: readonly (HTMLElement | null | undefined)[];
+  /**
+   * The page to show `file` at, from 1, as a copied link names it. The host goes there once the
+   * file's page count is known; a page past the last, or a file without pages, opens at page 1.
+   * Only the first file: stepping to another starts it at page 1, as always.
+   */
+  readonly page?: number;
 }
 
 /** The viewer that is open: the files it steps through and the one it opened on. */
@@ -39,6 +45,8 @@ export interface NxsViewerSession<T> {
   readonly id: number;
   readonly files: readonly T[];
   readonly index: number;
+  /** The page the request asked to show its file at (`NxsViewerOpenRequest.page`), if any. */
+  readonly page?: number;
 }
 
 /**
@@ -75,6 +83,7 @@ export class NxsViewerLauncher {
         readonly returnFocus: readonly (HTMLElement | null | undefined)[];
         /** The first opening's targets, which every session opened over it falls back to. */
         readonly first: readonly (HTMLElement | null | undefined)[];
+        readonly page?: number;
       })
     | null
   >(null);
@@ -86,7 +95,9 @@ export class NxsViewerLauncher {
   /** The open viewer's id, files and first file, or `null` when it is closed. */
   readonly session = computed<NxsViewerSession<unknown> | null>(() => {
     const state = this.state();
-    return state && { id: state.id, files: state.files, index: state.index };
+    if (!state) return null;
+    const session = { id: state.id, files: state.files, index: state.index };
+    return state.page === undefined ? session : { ...session, page: state.page };
   });
 
   /** Whether the viewer is open. */
@@ -117,8 +128,16 @@ export class NxsViewerLauncher {
     const first = inherited ?? [...(request.returnFocus ?? []), opener];
     const returnFocus = inherited ? [...(request.returnFocus ?? []), ...inherited] : first;
     const id = ++this.lastId;
-    this.state.set({ id, files, index, first, returnFocus });
-    return { id, files, index };
+    const page = request.page;
+    this.state.set({
+      id,
+      files,
+      index,
+      first,
+      returnFocus,
+      ...(page === undefined ? {} : { page }),
+    });
+    return page === undefined ? { id, files, index } : { id, files, index, page };
   }
 
   /**

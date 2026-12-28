@@ -2409,6 +2409,62 @@ describe('BrowseComponent — rendered document list', () => {
       });
     });
 
+    it('opens the file at the link’s page, and drops that parameter too (NXSAT-936)', async () => {
+      const [one, two] = [pdf('pdf-1'), pdf('pdf-2')];
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries: [one, two], totalSize: 2 }),
+      );
+      await render([routes]);
+      const router = TestBed.inject(Router);
+
+      await router.navigateByUrl(
+        '/browse/default-domain/workspaces/ws-1?preview=pdf-2&previewPage=5&view=list',
+      );
+      await settle();
+      await settle();
+
+      // Load-bearing: the old Browse opened the file at page 1 and left `previewPage` behind.
+      expect(TestBed.inject(NxsViewerLauncher).session()).toEqual({
+        id: expect.any(Number),
+        files: [one, two],
+        index: 1,
+        page: 5,
+      });
+      expect(router.url).toBe('/browse/default-domain/workspaces/ws-1?view=list');
+    });
+
+    it('ignores a page that is not a whole number from 1', async () => {
+      browse.getBrowseFolderContents.mockReturnValue(
+        of({ folder, entries: [pdf('pdf-1')], totalSize: 1 }),
+      );
+      await render([routes]);
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl(
+        '/browse/default-domain/workspaces/ws-1?preview=pdf-1&previewPage=0',
+      );
+      await settle();
+      await settle();
+      expect(TestBed.inject(NxsViewerLauncher).session()?.page).toBeUndefined();
+      expect(router.url).toBe('/browse/default-domain/workspaces/ws-1');
+    });
+
+    it('sends the page back with the link when the folder cannot be listed (NXSAT-936)', async () => {
+      browse.getBrowseFolderContents.mockReturnValue(throwError(() => ({ status: 403 })));
+      await render([routes]);
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigateByUrl');
+
+      await router.navigateByUrl(
+        '/browse/default-domain/workspaces/ws-1?preview=pdf-1&previewPage=3',
+      );
+      await settle();
+
+      expect(navigate).toHaveBeenCalledWith('/view/pdf-1?page=3', {
+        replaceUrl: true,
+        state: { nxsViewLinkAlone: true },
+      });
+    });
+
     it('opens nothing without the parameter', async () => {
       browse.getBrowseFolderContents.mockReturnValue(
         of({ folder, entries: [pdf('pdf-1')], totalSize: 1 }),

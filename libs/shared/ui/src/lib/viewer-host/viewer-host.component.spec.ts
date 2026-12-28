@@ -437,6 +437,95 @@ describe('ViewerHostComponent', () => {
     expect(el().querySelector('[role="status"]')?.textContent).toContain('Link copied');
   });
 
+  describe('Copy link names the page on screen (NXSAT-936)', () => {
+    const copied = (copy: ReturnType<typeof vi.spyOn>): URL =>
+      new URL(copy.mock.calls.at(-1)?.[0] as string);
+
+    it('adds the page of a file with pages, and nothing on page 1', async () => {
+      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+      await open([file('a'), file('b')], file('b'));
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+
+      // Page 1, as opened: the link is the plain one.
+      action('viewer.copyLink').click();
+      await settle();
+      expect(copied(copy).pathname).toMatch(/\/view\/b$/);
+      expect(copied(copy).search).toBe('');
+
+      // Load-bearing: the old code copied `/view/b` whatever page was on screen.
+      viewerOf().goToPage(5);
+      await settle();
+      action('viewer.copyLink').click();
+      await settle();
+      expect(copied(copy).pathname).toMatch(/\/view\/b$/);
+      expect(copied(copy).searchParams.get('page')).toBe('5');
+      // The page only: not the zoom, a rotation or the Properties panel.
+      expect([...copied(copy).searchParams.keys()]).toEqual(['page']);
+    });
+
+    it('adds no page for a file without pages', async () => {
+      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+      await open([file('a')], file('a'));
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      action('viewer.copyLink').click();
+      await settle();
+      expect(copied(copy).search).toBe('');
+    });
+  });
+
+  describe('a link’s page (NXSAT-936)', () => {
+    const pageOnScreen = (): number | undefined => stage()?.stage().page;
+
+    async function openAt(files: readonly NuxeoDocument[], at: NuxeoDocument, page: number) {
+      launcher.open({ visibleFiles: files, file: at, page });
+      await settle();
+    }
+
+    it('opens the file at that page once its page count is known', async () => {
+      await openAt([file('a'), file('b')], file('b'), 4);
+      // Still loading: the page waits rather than being clamped to the one page known so far.
+      stage()?.layoutChange.emit({ state: 'loading', paged: false, pageCount: 1, pdf: null });
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      await settle();
+      // Load-bearing: the old host never asked the viewer for any page but 1.
+      expect(pageOnScreen()).toBe(4);
+    });
+
+    it('opens at page 1 when the file has fewer pages', async () => {
+      await openAt([file('a')], file('a'), 9);
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+    });
+
+    it('ignores the page for a file without pages', async () => {
+      await openAt([file('a')], file('a'), 3);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+    });
+
+    it('is for the file the link names only: the next file starts at page 1', async () => {
+      const files = [file('a'), file('b')];
+      await openAt(files, files[0], 3);
+      // Stepped past before its page count was known: the page is dropped, not given to b.
+      button('Next file').click();
+      await settle();
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+    });
+  });
+
   it('reads a document listed without the stage’s schemas in full, and drops an answer for a file stepped past', async () => {
     const answers = new Map<string, Subject<NuxeoDocument>>();
     detail.getFullDocument.mockImplementation((uid: string) => {

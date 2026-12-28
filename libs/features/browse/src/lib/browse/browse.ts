@@ -185,8 +185,10 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
   DocumentActionsService,
+  BROWSE_PREVIEW_PAGE_PARAM,
   BROWSE_PREVIEW_PARAM,
   VIEW_LINK_ALONE_STATE,
+  linkPage,
   viewLinkUrl,
   DocumentOpener,
   viewerShowsFile,
@@ -433,6 +435,8 @@ export class BrowseComponent {
      * file the viewer cannot show opens on its plain document page, not one waiting for a new file.
      */
     readonly linked?: boolean;
+    /** The page a link names (`?previewPage=5`), which the viewer opens the file at. */
+    readonly page?: number;
   } | null = null;
   /** Skips the initial contentRefreshTick effect run to avoid duplicate folder loads. */
   private lastSeenContentRefreshTick = -1;
@@ -2679,7 +2683,7 @@ export class BrowseComponent {
    */
   private takeCreatedToOpen(
     nuxeoPath: string,
-  ): { readonly uid: string; readonly linked?: boolean } | null {
+  ): { readonly uid: string; readonly linked?: boolean; readonly page?: number } | null {
     const created = this.createdToOpen;
     this.createdToOpen = null;
     if (!created || created.path !== nuxeoPath) return null;
@@ -2694,17 +2698,21 @@ export class BrowseComponent {
     const doc = this.filteredEntries().find((entry) => entry.uid === created.uid);
     if (!doc) {
       // Not on this page, or filtered out: read and opened on its own.
-      this.opener.open({ uid: created.uid }, { among: this.filteredEntries() });
+      this.opener.open(
+        { uid: created.uid },
+        { among: this.filteredEntries(), ...pageOption(created.page) },
+      );
       return;
     }
-    if (viewerShowsFile(doc)) this.openInViewer(doc, this.rowFocusTargets(doc));
+    if (viewerShowsFile(doc)) this.openInViewer(doc, this.rowFocusTargets(doc), created.page);
     else this.openOnItsPage(created);
   }
 
   /**
    * The file a link names (`?preview=<uid>`): taken off the address at once, so a reload or Back
    * does not open it again, then opened once this folder's listing has arrived, among its files.
-   * A folder already listed opens it now.
+   * A folder already listed opens it now. The link's page (`?previewPage=5`) goes with it: the
+   * viewer opens the file there.
    */
   private openLinkedFile(): void {
     const tree = this.router.parseUrl(this.router.url);
@@ -2714,9 +2722,17 @@ export class BrowseComponent {
     // folder without the parameter must not open it.
     if (this.createdToOpen?.linked && this.createdToOpen.path !== path) this.createdToOpen = null;
     if (typeof uid !== 'string' || uid === '') return;
-    this.createdToOpen = { uid, path, openings: this.viewer.openings, linked: true };
+    const page = linkPage(tree.queryParams[BROWSE_PREVIEW_PAGE_PARAM]);
+    this.createdToOpen = {
+      uid,
+      path,
+      openings: this.viewer.openings,
+      linked: true,
+      ...pageOption(page),
+    };
     const rest = { ...tree.queryParams };
     delete rest[BROWSE_PREVIEW_PARAM];
+    delete rest[BROWSE_PREVIEW_PAGE_PARAM];
     tree.queryParams = rest;
     void this.router.navigateByUrl(tree, { replaceUrl: true });
     if (this.openedPath === path && !this.loading()) this.openCreatedDocument(path);
@@ -2728,9 +2744,13 @@ export class BrowseComponent {
    * there a file the viewer can show opens alone, as when its folder cannot be read, and anything
    * else where every list opens it.
    */
-  private openOnItsPage(target: { readonly uid: string; readonly linked?: boolean }): void {
+  private openOnItsPage(target: {
+    readonly uid: string;
+    readonly linked?: boolean;
+    readonly page?: number;
+  }): void {
     if (target.linked) {
-      void this.router.navigateByUrl(viewLinkUrl(target.uid), {
+      void this.router.navigateByUrl(viewLinkUrl(target.uid, target.page), {
         replaceUrl: true,
         state: { [VIEW_LINK_ALONE_STATE]: true },
       });
@@ -3371,7 +3391,11 @@ export class BrowseComponent {
    * Opens the full-screen viewer on `doc`, among this listing's files: only those it has something
    * to show for, so Previous and Next file never stop on a Note or an empty File.
    */
-  private openInViewer(doc: NuxeoDocument, returnFocus: readonly (HTMLElement | null)[]): void {
+  private openInViewer(
+    doc: NuxeoDocument,
+    returnFocus: readonly (HTMLElement | null)[],
+    page?: number,
+  ): void {
     this.viewer.open({
       visibleFiles: this.filteredEntries().filter(
         (entry) => entry.uid === doc.uid || viewerShowsFile(entry),
@@ -3380,6 +3404,7 @@ export class BrowseComponent {
       isFolder: (entry) => isCollectionDocument(entry) || this.isFolderish(entry),
       sameFile: (a, b) => a.uid === b.uid,
       returnFocus,
+      ...pageOption(page),
     });
   }
 
@@ -4033,4 +4058,9 @@ function nuxeoPathIsSameOrInside(path: string, container: string): boolean {
 /** A Nuxeo path without the slash a folder's path may end with, for comparing two of them. */
 function trimTrailingSlashes(path: string): string {
   return path.replace(/\/+$/, '') || '/';
+}
+
+/** A link's page as an option to open the viewer with: nothing when the link names none. */
+function pageOption(page: number | null | undefined): { readonly page?: number } {
+  return page ? { page } : {};
 }

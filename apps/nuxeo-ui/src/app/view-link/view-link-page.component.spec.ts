@@ -286,6 +286,46 @@ describe('ViewLinkPageComponent', () => {
     expect(launcher.session()?.files.length).toBe(1);
   });
 
+  describe('a link that names the viewer’s page (NXSAT-936)', () => {
+    it('carries the page to Browse beside the file, for the viewer to open it there', async () => {
+      read.and.returnValue(of(withTrail(pdf(), '/default-domain', CLAIMS, `${CLAIMS}/a`)));
+      const navigate = spyOn(router, 'navigateByUrl').and.callThrough();
+      await land('/view/a?page=5');
+      // Load-bearing: the old page sent `?preview=a` alone, and the page was lost.
+      expect(router.serializeUrl(navigate.calls.mostRecent().args[0] as never)).toBe(
+        '/browse/default-domain/workspaces/Claims?preview=a&previewPage=5',
+      );
+    });
+
+    it('opens the file alone at that page, and again at it once closed', async () => {
+      const file = withTrail(pdf(), `${CLAIMS}/a`);
+      read.and.returnValue(of(file));
+      await land('/view/a?page=5');
+      expect(launcher.session()).toEqual({
+        id: jasmine.any(Number),
+        files: [file],
+        index: 0,
+        page: 5,
+      });
+
+      launcher.close();
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      [...harness.routeNativeElement!.querySelectorAll('button')]
+        .find((button) => button.textContent?.trim() === 'Open file')!
+        .click();
+      expect(launcher.session()?.page).toBe(5);
+    });
+
+    it('ignores a page that is not a whole number from 1', async () => {
+      read.and.returnValue(of(withTrail(pdf(), '/default-domain', CLAIMS, `${CLAIMS}/a`)));
+      for (const bad of ['0', '-1', 'abc', '2.5']) {
+        await land(`/view/a?page=${bad}`);
+        expect(router.url).toBe('/browse/default-domain/workspaces/Claims?preview=a');
+      }
+    });
+  });
+
   it('opens anything the viewer does not take where every list opens it', async () => {
     const cases: [Partial<NuxeoDocument>, string][] = [
       [
