@@ -81,6 +81,9 @@ export const routes: Routes = [
         path: 'doc',
         // A bare `/doc/<uid>` opened from outside the app opens where a copied link does.
         canActivate: [legacyDocLink],
+        // `:uid` is the child's: with the default (`paramsChange`), this reused parent would not run
+        // its guard from `/doc/a` to `/doc/b`, a second link pasted over a document page.
+        runGuardsAndResolvers: 'always',
         loadChildren: () =>
           import('@agentic-ui/feature-document-detail').then((m) => m.documentDetailRoutes),
       },

@@ -85,6 +85,7 @@ describe('earlier document links', () => {
     expect(webUiRoutes.length).toBe(2);
     expect(routes.indexOf(webUiRoutes[1])).toBeLessThan(routes.indexOf(shell!));
     expect(docRoute?.canActivate).toEqual([legacyDocLink]);
+    expect(docRoute?.runGuardsAndResolvers).toBe('always');
   });
 
   it("opens Web UI's address from a notification email as the copied link", async () => {
@@ -99,6 +100,14 @@ describe('earlier document links', () => {
     location.simulateHashChange('/doc/abc');
     await settled();
     expect(router.url).toBe('/view/abc');
+  });
+
+  it('opens a second /doc link pasted over a document page as the copied link', async () => {
+    await harness.navigateByUrl('/doc/abc', DocumentPageStub);
+    // The `doc` parent is reused from `/doc/abc` to `/doc/def`: its guard has to run again.
+    location.simulateHashChange('/doc/def');
+    await settled();
+    expect(router.url).toBe('/view/def');
   });
 
   it("keeps the app's own way to the document page", async () => {
