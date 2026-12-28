@@ -38,6 +38,8 @@ import { observeStripRedundantMatInputAriaRequired } from '@nuxeo/satori-platfor
 
 import { AuthService, SignInError } from '../auth/auth.service';
 
+import { PostLoginReturnService } from '../auth/post-login-return';
+
 import { BrandLogoFallbackDirective } from '../config/brand-logo-fallback.directive';
 
 const LAST_USER_KEY = 'agentic_ui_last_username';
@@ -92,6 +94,8 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
 
   private readonly appConfig = inject(AppConfigService);
+
+  private readonly returns = inject(PostLoginReturnService);
 
   /** Layer 0 `branding.logo`; `null` keeps the Satori lockup. */
   protected readonly brandLogo = this.appConfig.brandingLogo;
@@ -307,7 +311,8 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
       next: () => {
         this.submitting.set(false);
 
-        void this.router.navigateByUrl('/dashboard');
+        // The address asked for before sign-in, else `sso.postLoginPath` (NXSAT-932).
+        void this.router.navigateByUrl(this.returns.destination(username));
       },
 
       error: (err: Error) => {

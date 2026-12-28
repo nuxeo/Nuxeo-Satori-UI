@@ -23,6 +23,7 @@ import {
   stripShareTokenFromBrowserUrl,
 } from './share-token.util';
 import { NUXEO_COOKIE_SESSION_ONLY, NUXEO_ESTABLISH_BROWSER_SESSION } from './nuxeo-auth.context';
+import { PostLoginReturnService } from './post-login-return';
 
 import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
@@ -290,6 +291,7 @@ export class AuthService {
   private readonly samlEndpoints = inject(NUXEO_SAML_LOGIN_ENDPOINTS);
   private readonly ssoPostLoginPath = inject(NUXEO_SSO_POST_LOGIN_PATH);
   private readonly ssoReturnQueryParam = inject(NUXEO_SSO_RETURN_QUERY_PARAM);
+  private readonly returns = inject(PostLoginReturnService);
 
   /**
    * Set once `/nuxeo/logout` has answered 404, so the probe is not repeated.
@@ -309,6 +311,8 @@ export class AuthService {
   private hydration$: Observable<void> | null = null;
   /** In-memory token for Instant Share / external permission links (Nuxeo TOKEN_AUTH). */
   private shareAuthTokenValue: string | null = null;
+  /** See {@link droppedSessionUsername}. */
+  private droppedSessionUser: string | null = null;
 
   readonly samlLoginOptions = computed(() => this.samlEndpoints);
 
@@ -572,6 +576,16 @@ export class AuthService {
     return this.hydration$;
   }
 
+  /**
+   * The user whose stored session this page load found no longer valid, or `null` — set only when
+   * hydration drops a session, never by an explicit sign-out. The auth guard ties the address it
+   * saves to this user, so a session that expired between page loads is returned to like one that
+   * expired while the page was open: to the same user only (NXSAT-932).
+   */
+  droppedSessionUsername(): string | null {
+    return this.droppedSessionUser;
+  }
+
   /** Token from an external share email link, used only during TOKEN_AUTH bootstrap. */
   shareAuthToken(): string | null {
     return this.shareAuthTokenValue;
@@ -607,6 +621,8 @@ export class AuthService {
           catchError((err) => {
             if (this.isInvalidBasicAuthResponse(err)) {
               this.logout();
+              // After `logout()`, which clears it.
+              this.droppedSessionUser = existing.username;
             }
             return of(undefined);
           }),
@@ -617,6 +633,7 @@ export class AuthService {
         tap((me) => {
           const user = readUsernameFromMe(me);
           if (!user) {
+            this.droppedSessionUser = existing.username;
             this.state.set(null);
             this.clearStorage();
             return;
@@ -633,6 +650,7 @@ export class AuthService {
         }),
         map(() => undefined),
         catchError(() => {
+          this.droppedSessionUser = existing.username;
           this.state.set(null);
           this.clearStorage();
           return this.tryEstablishCookieSessionOnly();
@@ -819,6 +837,9 @@ export class AuthService {
   logout(): void {
     this.clearUserScopedUiState();
     this.clearShareAuth();
+    // An explicit sign-out returns nobody anywhere. Session expiry saves its address after this.
+    this.returns.forget();
+    this.droppedSessionUser = null;
     this.state.set(null);
     this.clearStorage();
     this.markSignedOut();

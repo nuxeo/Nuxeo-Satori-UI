@@ -3,6 +3,7 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 
 import { AuthService } from './auth.service';
+import { PostLoginReturnService } from './post-login-return';
 import {
   SessionExpiryWarningDialogComponent,
   type SessionExpiryWarningDialogData,
@@ -17,6 +18,7 @@ export class SessionTimeoutService {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly config = inject(SESSION_TIMEOUT_CONFIG);
+  private readonly returns = inject(PostLoginReturnService);
 
   private running = false;
   private warningTimer: ReturnType<typeof setTimeout> | null = null;
@@ -129,7 +131,13 @@ export class SessionTimeoutService {
     }
     this.expiring = true;
     this.stop();
+    // Read before logout, which clears the user; saved after it, because logout forgets any saved
+    // address. Tied to this user, so somebody else signing in on the same tab lands on the default
+    // page rather than on the document the previous user had open (NXSAT-932).
+    const openAddress = this.router.url;
+    const user = this.auth.username();
     this.auth.logout();
+    this.returns.remember(openAddress, user);
     void this.router.navigate(['/login'], {
       queryParams: { reason: 'session-expired' },
     });

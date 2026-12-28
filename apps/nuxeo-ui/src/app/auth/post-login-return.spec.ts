@@ -1,0 +1,129 @@
+import { TestBed } from '@angular/core/testing';
+
+import { NUXEO_SSO_POST_LOGIN_PATH } from '@nuxeo/satori-platform/nuxeo-client';
+
+import {
+  POST_LOGIN_RETURN_STORAGE_KEY,
+  PostLoginReturnService,
+  toSafeInAppPath,
+} from './post-login-return';
+
+describe('toSafeInAppPath (NXSAT-932)', () => {
+  it('accepts router addresses inside the application', () => {
+    for (const path of [
+      '/dashboard',
+      '/view/5f1c2b3a-0000-4000-8000-000000000001',
+      '/browse/default-domain/workspaces?preview=5f1c2b3a-0000-4000-8000-000000000001',
+      '/search?q=annual%20report',
+      '/browse/a%2Fb',
+      '/documents/abc#comments',
+    ]) {
+      expect(toSafeInAppPath(path)).withContext(path).toBe(path);
+    }
+  });
+
+  it('refuses addresses that leave the application or are not paths', () => {
+    for (const path of [
+      'https://evil.example/',
+      'http://evil.example',
+      'javascript:alert(1)',
+      'JavaScript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      '//evil.example',
+      '///evil.example',
+      '/\\evil.example',
+      '\\\\evil.example',
+      '\\/evil.example',
+      '/browse\\..\\evil',
+      '/\t/evil.example',
+      '/\n/evil.example',
+      ' //evil.example',
+      'dashboard',
+      '',
+    ]) {
+      expect(toSafeInAppPath(path)).withContext(JSON.stringify(path)).toBeNull();
+    }
+  });
+
+  it('refuses encoded and double-encoded authority tricks', () => {
+    for (const path of [
+      '/%2Fevil.example',
+      '/%2F%2Fevil.example',
+      '/%5Cevil.example',
+      '/%252F%252Fevil.example',
+      '/%25252Fevil.example',
+      '/%09/evil.example',
+      '/%E0%A4%A', // malformed escape: does not decode
+    ]) {
+      expect(toSafeInAppPath(path)).withContext(path).toBeNull();
+    }
+  });
+
+  it('refuses the sign-in page, non-strings and absurdly long values', () => {
+    expect(toSafeInAppPath('/login')).toBeNull();
+    expect(toSafeInAppPath('/login?reason=session-expired')).toBeNull();
+    expect(toSafeInAppPath(undefined)).toBeNull();
+    expect(toSafeInAppPath(42)).toBeNull();
+    expect(toSafeInAppPath(`/${'a'.repeat(5000)}`)).toBeNull();
+  });
+});
+
+describe('PostLoginReturnService (NXSAT-932)', () => {
+  function create(postLoginPath = '/dashboard'): PostLoginReturnService {
+    TestBed.configureTestingModule({
+      providers: [{ provide: NUXEO_SSO_POST_LOGIN_PATH, useValue: postLoginPath }],
+    });
+    return TestBed.inject(PostLoginReturnService);
+  }
+
+  beforeEach(() => sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY));
+  afterEach(() => sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY));
+
+  it('returns a link opened while signed out to whoever signs in, once', () => {
+    const service = create();
+    service.remember('/view/uid-1', null);
+    expect(service.destination('alice')).toBe('/view/uid-1');
+    expect(service.destination('alice')).toBe('/dashboard');
+  });
+
+  it('returns the page open at session expiry to the same user', () => {
+    const service = create();
+    service.remember('/browse/ws?preview=uid-2', 'alice');
+    expect(service.destination('alice')).toBe('/browse/ws?preview=uid-2');
+  });
+
+  it('sends a different user to the default page and forgets the address', () => {
+    const service = create();
+    service.remember('/view/uid-3', 'alice');
+    expect(service.destination('bob')).toBe('/dashboard');
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
+    expect(service.destination('alice')).toBe('/dashboard');
+  });
+
+  it('does not store an unsafe address, and clears whatever was saved before', () => {
+    const service = create();
+    service.remember('/view/uid-4', null);
+    service.remember('//evil.example', null);
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
+    expect(service.destination('alice')).toBe('/dashboard');
+  });
+
+  it('re-checks a value written to storage by something else', () => {
+    const service = create();
+    sessionStorage.setItem(
+      POST_LOGIN_RETURN_STORAGE_KEY,
+      JSON.stringify({ path: 'https://evil.example/', user: null }),
+    );
+    expect(service.destination('alice')).toBe('/dashboard');
+    sessionStorage.setItem(POST_LOGIN_RETURN_STORAGE_KEY, '{not json');
+    expect(service.destination('alice')).toBe('/dashboard');
+  });
+
+  it('falls back to sso.postLoginPath, and to /dashboard when that is not an in-app path', () => {
+    expect(create('/tasks').destination('alice')).toBe('/tasks');
+    TestBed.resetTestingModule();
+    expect(create('favorites').destination('alice')).toBe('/favorites');
+    TestBed.resetTestingModule();
+    expect(create('https://evil.example/').destination('alice')).toBe('/dashboard');
+  });
+});
