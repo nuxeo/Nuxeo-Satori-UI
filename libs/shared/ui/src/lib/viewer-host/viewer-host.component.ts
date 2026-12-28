@@ -40,6 +40,7 @@ import {
   nxsHeaderActionPressed,
   nxsVersionLabel,
   provideNxsToast,
+  type NxsPanelSource,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
 } from '@nuxeo/satori-platform/components';
@@ -61,6 +62,7 @@ import {
   removeClipboardDoc,
   watchClipboard,
   isPermissionDeniedError,
+  publishedSourceUid,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -450,6 +452,34 @@ export class ViewerHostComponent {
   protected readonly versionLabel = computed(() => {
     const doc = this.current();
     return doc ? nxsVersionLabel(doc) : '';
+  });
+
+  /** On a published copy, the uid of the document it was published from (`publishedSourceUid`). */
+  private readonly sourceUid = computed(() => publishedSourceUid(this.current()));
+
+  /**
+   * The source of the file on screen as read by the user, with the uid it was read for. Read once
+   * per source, not again when the file is re-read; stepping to another file drops a read still
+   * on its way.
+   */
+  private readonly sourceRead = toSignal(
+    toObservable(this.sourceUid).pipe(
+      switchMap((uid) =>
+        uid ? this.detail.getPublishedSource(uid).pipe(map((doc) => ({ uid, doc }))) : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  /**
+   * The Properties panel's Source document link: on a published copy whose source the user can
+   * read, and only then. `getPublishedSource` answers `null` for a source the user may not read
+   * (or one deleted or in the trash), so no link leads to an error and its name is not shown.
+   */
+  protected readonly source = computed<NxsPanelSource | null>(() => {
+    const read = this.sourceRead();
+    if (!read?.doc || read.uid !== this.sourceUid()) return null;
+    return { uid: read.doc.uid, title: read.doc.title };
   });
 
   /** Bumped when the language or its strings change, so the action labels are read again. */
@@ -959,5 +989,13 @@ export class ViewerHostComponent {
    */
   protected close(sessionId: number | string | null): void {
     this.launcher.close(sessionId);
+  }
+
+  /**
+   * Opens a published copy's source on its document page, as Browse opens a document; the
+   * navigation closes the viewer.
+   */
+  protected openSource(source: NxsPanelSource): void {
+    void this.router.navigate(['/doc', source.uid]);
   }
 }

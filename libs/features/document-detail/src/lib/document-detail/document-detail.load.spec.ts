@@ -132,6 +132,7 @@ const mockDetailService = {
   restoreFromTrash: vi.fn((): Observable<void> => of(undefined)),
   getDocumentPermissions: vi.fn((): Observable<NuxeoDocument> => of(doc())),
   permanentlyDelete: vi.fn((): Observable<void> => of(undefined)),
+  getPublishedSource: vi.fn((): Observable<NuxeoDocument | null> => of(null)),
 };
 
 const mockBrowseService = {
@@ -281,6 +282,7 @@ describe('DocumentDetailComponent — load chain', () => {
     mockARenderService.isAvailable.mockReturnValue(of(false));
     mockARenderService.getPreviewerUrl.mockReturnValue(of(null));
     mockDialog.open.mockImplementation(() => ({ afterClosed: () => of(undefined) }));
+    mockDetailService.getPublishedSource.mockReturnValue(of(null));
 
     await configure();
   });
@@ -993,6 +995,70 @@ describe('DocumentDetailComponent — load chain', () => {
       expect(component.activeTabId()).not.toBe('app.tabs.permissions');
       panel.mockRestore();
       start.mockRestore();
+    });
+  });
+
+  describe('Source document of a published copy (NXSAT-935)', () => {
+    /** A Note published to a section, as Nuxeo answers it: a proxy naming its live source. */
+    const published = (): NuxeoDocument =>
+      doc({
+        uid: 'proxy-1',
+        type: 'Note',
+        title: 'Board minutes',
+        path: '/default-domain/sections/board/board-minutes',
+        isProxy: true,
+        proxyTargetId: 'live-1-version',
+        versionableId: 'live-1',
+      });
+    const sourceDoc = doc({ uid: 'live-1', title: 'Board minutes (draft)' });
+
+    async function render(initial: NuxeoDocument): Promise<HTMLElement> {
+      TestBed.resetTestingModule();
+      await configure({ rendered: true });
+      routeParams.next(convertToParamMap({ uid: initial.uid }));
+      mockDetailService.getFullDocument.mockReturnValue(of(initial));
+      fixture = TestBed.createComponent(DocumentDetailComponent);
+      component = fixture.componentInstance;
+      router = TestBed.inject(Router);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    const sourceRow = (root: HTMLElement): HTMLElement | null => {
+      const row = [...root.querySelectorAll<HTMLElement>('.nxs-properties-panel__row')].find(
+        (node) =>
+          node.querySelector('.nxs-properties-panel__label')?.textContent?.trim() ===
+          'Source document',
+      );
+      return (row?.querySelector('dd') as HTMLElement | null) ?? null;
+    };
+
+    it('links the published copy to its source in Properties, and opens it as Browse does', async () => {
+      mockDetailService.getPublishedSource.mockReturnValue(of(sourceDoc));
+      const root = await render(published());
+      expect(mockDetailService.getPublishedSource).toHaveBeenCalledWith('live-1');
+      const link = sourceRow(root)?.querySelector('button');
+      expect(link?.textContent?.trim()).toBe('Board minutes (draft)');
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      link?.click();
+      expect(navigate).toHaveBeenCalledWith(['/doc', 'live-1']);
+    });
+
+    it('shows no link, and not the source’s name, when the user cannot read the source', async () => {
+      mockDetailService.getPublishedSource.mockReturnValue(of(null));
+      const root = await render(published());
+      expect(mockDetailService.getPublishedSource).toHaveBeenCalledWith('live-1');
+      expect(sourceRow(root)).toBeNull();
+      expect(root.textContent).not.toContain('Board minutes (draft)');
+    });
+
+    it('asks nothing for a document that is not a published copy', async () => {
+      const root = await render(doc({ isVersion: true, versionableId: 'live-1' }));
+      expect(mockDetailService.getPublishedSource).not.toHaveBeenCalled();
+      expect(sourceRow(root)).toBeNull();
     });
   });
 });

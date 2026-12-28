@@ -2516,6 +2516,7 @@
       "publications": "Publications",
       "remove-from-collection": "Remove from {{ name }}",
       "running": "Running",
+      "source": "Source document",
       "state": "State",
       "subjects": "Subjects",
       "tags": "Tags",

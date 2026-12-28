@@ -19,13 +19,16 @@ export interface NuxeoDocument {
   /** True on a proxy — a published copy or a live proxy — rather than the document itself. */
   isProxy?: boolean;
   /**
-   * The **live** document this version was cut from.
+   * The **live** document this version was cut from — on a proxy (a published copy), the live
+   * document it was published from (`publishedSourceUid`).
    *
    * Not the same as `parentRef`: Nuxeo reports a version's `parentRef` as the live
    * document's *folder*, so `parentRef` alone cannot get you back to the document a
    * version belongs to.
    */
   versionableId?: string;
+  /** On a proxy, the document it shows: for a published copy, the version that was published. */
+  proxyTargetId?: string;
   isLatestVersion?: boolean;
   isLatestMajorVersion?: boolean;
   facets?: string[];

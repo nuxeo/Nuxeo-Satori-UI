@@ -115,6 +115,7 @@ describe('ViewerHostComponent', () => {
   let detail: {
     getFullDocument: ReturnType<typeof vi.fn>;
     fetchBlob: ReturnType<typeof vi.fn>;
+    getPublishedSource: ReturnType<typeof vi.fn>;
   };
   let printer: { print: ReturnType<typeof vi.fn> };
 
@@ -147,6 +148,7 @@ describe('ViewerHostComponent', () => {
       // Never answers unless a test says otherwise: the listed document is what shows.
       getFullDocument: vi.fn(() => NEVER),
       fetchBlob: vi.fn(() => of(new Blob(['%PDF'], { type: 'application/pdf' }))),
+      getPublishedSource: vi.fn(() => of(null)),
     };
     printer = { print: vi.fn(() => of(undefined)) };
     Element.prototype.scrollIntoView = () => undefined;
@@ -1672,6 +1674,90 @@ describe('ViewerHostComponent', () => {
       await TestBed.inject(Router).navigateByUrl('/doc/a?open=versions');
       await settle();
       expect(viewer()).toBeNull();
+    });
+  });
+
+  describe('Source document of a published copy', () => {
+    /** A published copy in a section, as Nuxeo lists it: a proxy naming its live source. */
+    const published = (uid: string, source = 'live-1'): NuxeoDocument =>
+      file(uid, {
+        path: `/default-domain/sections/Board/${uid}`,
+        isProxy: true,
+        proxyTargetId: `${source}-version`,
+        versionableId: source,
+      });
+    const source = (uid = 'live-1'): NuxeoDocument =>
+      file(uid, { title: 'Board pack (working copy)' });
+    /** The value of the Properties panel's Source document row, or `null` when there is none. */
+    const sourceRow = (): HTMLElement | null => {
+      const row = [...el().querySelectorAll<HTMLElement>('.nxs-properties-panel__row')].find(
+        (node) =>
+          node.querySelector('.nxs-properties-panel__label')?.textContent?.trim() ===
+          'Source document',
+      );
+      return (row?.querySelector('dd') as HTMLElement | null) ?? null;
+    };
+
+    it('links a published copy to its source when the user can read it', async () => {
+      detail.getPublishedSource.mockReturnValue(of(source()));
+      await open([published('p')]);
+      expect(detail.getPublishedSource).toHaveBeenCalledWith('live-1');
+      expect(sourceRow()?.querySelector('button')?.textContent?.trim()).toBe(
+        'Board pack (working copy)',
+      );
+    });
+
+    it('opens the source on its document page, as Browse opens a document, and closes', async () => {
+      detail.getPublishedSource.mockReturnValue(of(source()));
+      await open([published('p')]);
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate');
+      sourceRow()?.querySelector('button')?.click();
+      await settle();
+      expect(navigate).toHaveBeenCalledWith(['/doc', 'live-1']);
+      await fixture.whenStable();
+      await settle();
+      expect(router.url).toBe('/doc/live-1');
+      expect(viewer()).toBeNull();
+    });
+
+    it('shows no link, and not the source’s name, when the user cannot read the source', async () => {
+      // `getPublishedSource` answers null for Nuxeo's 403, a deleted source and one in the trash.
+      detail.getPublishedSource.mockReturnValue(of(null));
+      await open([published('p')]);
+      expect(detail.getPublishedSource).toHaveBeenCalledWith('live-1');
+      expect(sourceRow()).toBeNull();
+      expect(el().textContent).not.toContain('Board pack (working copy)');
+    });
+
+    it('asks nothing for a document that is not a published copy, nor a version', async () => {
+      await open([file('a'), file('v', { isVersion: true, versionableId: 'live-1' })]);
+      viewerOf().index.set(1);
+      await settle();
+      expect(detail.getPublishedSource).not.toHaveBeenCalled();
+      expect(sourceRow()).toBeNull();
+    });
+
+    it('drops a source that answers after the user stepped to another file', async () => {
+      const late = new Subject<NuxeoDocument | null>();
+      detail.getPublishedSource.mockReturnValueOnce(late);
+      await open([published('p'), file('b')]);
+      viewerOf().index.set(1);
+      await settle();
+      late.next(source());
+      await settle();
+      expect(sourceRow()).toBeNull();
+    });
+
+    it('follows the file on screen: each published copy shows its own source', async () => {
+      detail.getPublishedSource.mockImplementation((uid: string) =>
+        of(file(uid, { title: `Source ${uid}` })),
+      );
+      await open([published('p', 'live-1'), published('q', 'live-2')]);
+      expect(sourceRow()?.textContent?.trim()).toBe('Source live-1');
+      viewerOf().index.set(1);
+      await settle();
+      expect(sourceRow()?.textContent?.trim()).toBe('Source live-2');
     });
   });
 });

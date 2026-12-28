@@ -10,6 +10,7 @@ import type { NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   NxsPropertiesPanelComponent,
   type NxsPanelCollection,
+  type NxsPanelSource,
   type NxsVocabularyLabel,
 } from './properties-panel.component';
 import { nxsInitial, nxsPropertyText } from './property-text';
@@ -54,11 +55,13 @@ const FILE: NuxeoDocument = {
       [processRunning]="running()"
       [versionLabel]="version()"
       [publications]="publications()"
+      [source]="source()"
       [format]="format()"
       [headingLevel]="3"
       [collectionActions]="collectionActions()"
       [collectionsBusy]="collectionsBusy()"
       (publicationsSelected)="publicationClicks = publicationClicks + 1"
+      (sourceOpened)="sources.push($event)"
       (collectionOpened)="opened.push($event)"
       (collectionRemoved)="removed.push($event)"
       (addToCollectionRequested)="addRequests = addRequests + 1"
@@ -73,6 +76,8 @@ class HostComponent {
   readonly running = signal(false);
   readonly version = signal('1.0+');
   readonly publications = signal<number | null>(2);
+  readonly source = signal<NxsPanelSource | null>(null);
+  readonly sources: NxsPanelSource[] = [];
   readonly format = signal('');
   readonly collectionActions = signal(false);
   readonly collectionsBusy = signal(false);
@@ -293,6 +298,20 @@ describe('NxsPropertiesPanelComponent', () => {
     host.publications.set(null);
     await render();
     expect(rowValue('Publications')).toBeNull();
+  });
+
+  it("offers a published copy's source document as a link, only when given", async () => {
+    expect(rowValue('Source document')).toBeNull();
+    host.source.set({ uid: 'live-1', title: 'Quarterly report (draft)' });
+    await render();
+    const link = rowValue('Source document')?.querySelector('button');
+    expect(link?.textContent?.trim()).toBe('Quarterly report (draft)');
+    expect(link?.classList.contains('nxs-properties-panel__link')).toBe(true);
+    link?.click();
+    expect(host.sources).toEqual([{ uid: 'live-1', title: 'Quarterly report (draft)' }]);
+    host.source.set(null);
+    await render();
+    expect(rowValue('Source document')).toBeNull();
   });
 
   it('shows the note format only when given', async () => {

@@ -181,6 +181,7 @@ export {
 export {
   NxsPropertiesPanelComponent,
   type NxsPanelCollection,
+  type NxsPanelSource,
   type NxsVocabularyLabel,
 } from './lib/properties-panel/properties-panel.component';
 export { nxsPropertyText } from './lib/properties-panel/property-text';

@@ -48,6 +48,8 @@
         class="lib-viewer-host__properties"
         [document]="document() ? current() : null"
         [versionLabel]="versionLabel()"
+        [source]="source()"
+        (sourceOpened)="openSource($event)"
       />
     </ng-template>
 

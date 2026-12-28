@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-253 exported symbol(s).
+254 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -2425,6 +2425,11 @@ interface NxsPanelCollection {
     readonly title: string;
     }
 }
+interface NxsPanelSource {
+    readonly uid: string;
+    readonly title: string;
+    }
+}
 class NxsPermissionsPanelComponent {
     protected datesValid(): boolean;
     readonly documentId: import("@angular/core").InputSignal<string>;
@@ -2675,11 +2680,13 @@ class NxsPropertiesPanelComponent {
     readonly processRunning: import("@angular/core").InputSignal<boolean>;
     readonly versionLabel: import("@angular/core").InputSignal<string>;
     readonly publications: import("@angular/core").InputSignal<number | null>;
+    readonly source: import("@angular/core").InputSignal<NxsPanelSource | null>;
     readonly format: import("@angular/core").InputSignal<string>;
     readonly headingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
     readonly collectionActions: import("@angular/core").InputSignal<boolean>;
     readonly collectionsBusy: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly publicationsSelected: import("@angular/core").OutputEmitterRef<void>;
+    readonly sourceOpened: import("@angular/core").OutputEmitterRef<NxsPanelSource>;
     readonly collectionOpened: import("@angular/core").OutputEmitterRef<NxsPanelCollection>;
     readonly collectionRemoved: import("@angular/core").OutputEmitterRef<NxsPanelCollection>;
     readonly addToCollectionRequested: import("@angular/core").OutputEmitterRef<void>;
@@ -2728,6 +2735,11 @@ class NxsPropertiesPanelComponent {
     "required": false;
     "isSignal": true;
     };
+    "source": {
+    "alias": "source";
+    "required": false;
+    "isSignal": true;
+    };
     "format": {
     "alias": "format";
     "required": false;
@@ -2750,6 +2762,7 @@ class NxsPropertiesPanelComponent {
     };
     }, {
     "publicationsSelected": "publicationsSelected";
+    "sourceOpened": "sourceOpened";
     "collectionOpened": "collectionOpened";
     "collectionRemoved": "collectionRemoved";
     "addToCollectionRequested": "addToCollectionRequested";
@@ -4889,7 +4902,7 @@ function resolveExtensionConfig(root: ExtensionConfig, resolveLayer?: ExtensionL
 
 ## @nuxeo/satori-platform/nuxeo-client
 
-339 exported symbol(s).
+340 exported symbol(s).
 
 ```ts
 const ADD_CHILDREN = "AddChildren";
@@ -5327,6 +5340,7 @@ class DocumentDetailService {
     getFullDocument(uid: string, options?: {
     breadcrumb?: boolean;
     }): Observable<NuxeoDocument>;
+    getPublishedSource(sourceUid: string): Observable<NuxeoDocument | null>;
     getDocumentPermissions(uid: string): Observable<NuxeoDocument>;
     fetchBlob(uid: string, options?: FetchBlobOptions): Observable<Blob>;
     fetchBlobByXpath(uid: string, xpath: string, options?: FetchBlobOptions): Observable<Blob>;
@@ -5709,6 +5723,7 @@ interface NuxeoDocument {
     isVersion?: boolean;
     isProxy?: boolean;
     versionableId?: string;
+    proxyTargetId?: string;
     isLatestVersion?: boolean;
     isLatestMajorVersion?: boolean;
     facets?: string[];
@@ -6488,6 +6503,7 @@ function permissionUpdateMailFailureMessage(translate: PermissionMessageTranslat
 function postTrashBrowseRouterUrl(deletedDocPath: string): string;
 function principalPermissionTimeFrameLabel(row: PrincipalPermissionRow, translate: (key: string) => string, locale: string): string;
 function principalPermissionToLocalRow(row: PrincipalPermissionRow, translate: (key: string) => string, locale: string): LocalPermissionRow;
+function publishedSourceUid(doc: NuxeoDocument | null | undefined): string | null;
 function readBlobDigest(doc: NuxeoDocument): string | null;
 function readClipboardDocs(): ClipboardDoc[];
 function readContentLakeIngestMarker(doc: NuxeoDocument): string | null;
@@ -7541,6 +7557,7 @@ class ViewerHostComponent {
     protected readonly zoomable: import("@angular/core").Signal<boolean>;
     protected readonly location: import("@angular/core").Signal<readonly string[]>;
     protected readonly versionLabel: import("@angular/core").Signal<string>;
+    protected readonly source: import("@angular/core").Signal<NxsPanelSource | null>;
     constructor();
     protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
     protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
@@ -7548,6 +7565,7 @@ class ViewerHostComponent {
     protected copyLink(bar: ViewerNote): void;
     protected download(doc: NuxeoDocument, bar: ViewerNote): void;
     protected close(sessionId: number | string | null): void;
+    protected openSource(source: NxsPanelSource): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<ViewerHostComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<ViewerHostComponent, "lib-viewer-host", never, {}, {}, never, never, true, never>;
     }
