@@ -1180,7 +1180,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "shared-ui.selection-topbar.show-more": "Show more",
   "shared-ui.share-dialog.close": "Close",
   "shared-ui.share-dialog.copy-link": "Copy link",
-  "shared-ui.share-dialog.internal-access-link-to": "Internal access link to {{ name }}.",
+  "shared-ui.share-dialog.internal-access-link-to": "Copy link to {{ name }}.",
   "shared-ui.share-dialog.share-link": "Share link",
   "shared-ui.share-dialog.share-the-document": "Share the Document",
   "shared-ui.share-saved-search-add-permission-dialog.cancel": "Cancel",

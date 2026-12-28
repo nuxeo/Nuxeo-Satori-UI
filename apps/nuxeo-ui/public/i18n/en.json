@@ -3360,7 +3360,7 @@
     "share-dialog": {
       "close": "Close",
       "copy-link": "Copy link",
-      "internal-access-link-to": "Internal access link to {{ name }}.",
+      "internal-access-link-to": "Copy link to {{ name }}.",
       "share-link": "Share link",
       "share-the-document": "Share the Document"
     },
