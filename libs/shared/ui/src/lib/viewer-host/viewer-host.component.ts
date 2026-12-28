@@ -245,6 +245,8 @@ function urlPath(url: string): string {
  * - **Title bar**: `nxs-viewer-title-bar`, with the file's location, name and type, Previous and
  *   Next file, Full screen, Copy link, Download, Print, the Properties toggle, More actions and
  *   Close preview. At 720px or narrower Full screen, Copy link and Print move into More actions.
+ *   For an external share recipient there is no location, no Previous or Next file and no Copy
+ *   link (NXSAT-931); the Properties panel is read-only for everyone.
  * - **Print** (`ViewerPrint`): the PDF's pages (an Office file's `pdf` rendition) or the picture,
  *   alone, never the application around it. Disabled, as Download is without a file, for a video, a
  *   file the stage cannot show, and while the file loads. A print still being prepared is cancelled
@@ -442,9 +444,19 @@ export class ViewerHostComponent {
     );
   });
 
+  /**
+   * An external share recipient, a `transient/` principal (`app.rules.isExternalUser`), sees the one
+   * file shared with them (NXSAT-931): no Copy link, as the address carries no token and would open
+   * for no one else; no location, as they can open none of its folders; and no Previous or Next
+   * file. Presentation only: Nuxeo refuses what the recipient may not do whatever the viewer offers.
+   */
+  protected readonly external = computed(() =>
+    this.extensions.evaluateRule({ type: 'app.rules.isExternalUser' }, this.ruleContext.context()),
+  );
+
   protected readonly location = computed(() => {
     const doc = this.current();
-    return doc ? viewerLocation(doc) : [];
+    return doc && !this.external() ? viewerLocation(doc) : [];
   });
 
   protected readonly versionLabel = computed(() => {
@@ -572,6 +584,7 @@ export class ViewerHostComponent {
     const canDownload = this.canDownload();
     const canPrint = this.canPrint();
     const menu = this.menu()?.entries ?? [];
+    const external = this.external();
     const make = (fullscreen: boolean, propertiesOpen: boolean): readonly NxsToolbarAction[] => [
       {
         id: VIEWER_HOST_ACTION_IDS.fullscreen,
@@ -580,7 +593,16 @@ export class ViewerHostComponent {
         group: 'screen',
         pressed: fullscreen,
       },
-      { id: VIEWER_HOST_ACTION_IDS.copyLink, label: labels.copyLink, icon: 'url', group: 'file' },
+      ...(external
+        ? []
+        : [
+            {
+              id: VIEWER_HOST_ACTION_IDS.copyLink,
+              label: labels.copyLink,
+              icon: 'url',
+              group: 'file',
+            },
+          ]),
       {
         id: VIEWER_HOST_ACTION_IDS.download,
         label: labels.download,

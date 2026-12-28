@@ -4287,6 +4287,7 @@ class NxsViewerTitleBarComponent {
     readonly docType: import("@angular/core").InputSignal<string>;
     readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly canNext: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly fileSteps: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly actions: import("@angular/core").InputSignal<readonly NxsToolbarAction[]>;
     readonly overflowWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
     readonly label: import("@angular/core").InputSignal<string>;
@@ -4328,6 +4329,11 @@ class NxsViewerTitleBarComponent {
     };
     "canNext": {
     "alias": "canNext";
+    "required": false;
+    "isSignal": true;
+    };
+    "fileSteps": {
+    "alias": "fileSteps";
     "required": false;
     "isSignal": true;
     };
@@ -7539,6 +7545,7 @@ class ViewerHostComponent {
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;
     protected readonly zoomable: import("@angular/core").Signal<boolean>;
+    protected readonly external: import("@angular/core").Signal<boolean>;
     protected readonly location: import("@angular/core").Signal<readonly string[]>;
     protected readonly versionLabel: import("@angular/core").Signal<string>;
     constructor();

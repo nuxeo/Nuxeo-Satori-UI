@@ -19,6 +19,7 @@
         [docType]="current()?.type ?? 'File'"
         [canPrevious]="bar.canPrevious"
         [canNext]="bar.canNext"
+        [fileSteps]="!external()"
         [actions]="actions(bar)"
         [overflowWhenNarrow]="overflowWhenNarrow"
         (previousFile)="bar.previous()"

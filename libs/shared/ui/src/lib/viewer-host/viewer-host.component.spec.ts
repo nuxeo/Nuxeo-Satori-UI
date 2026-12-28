@@ -28,6 +28,7 @@ import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
   ExtensionComponentRegistry,
+  ExtensionRuleContextService,
   ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -538,6 +539,46 @@ describe('ViewerHostComponent', () => {
     changes.updated('a');
     await settle();
     expect(stage()?.document()).toBe(listed);
+  });
+
+  describe('for an external share recipient (NXSAT-931)', () => {
+    const crumbs = () => el().querySelector('nxs-viewer-title-bar nxs-breadcrumbs');
+
+    it('offers Copy link, the file’s location and Previous and Next to a signed-in user', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
+      await open([file('a'), file('b')], file('a'));
+      // The control: the same files, the same viewer, only the user differs.
+      expect(action('viewer.copyLink')).not.toBeNull();
+      expect(crumbs()).not.toBeNull();
+      expect(button('Previous file')).not.toBeNull();
+      expect(button('Next file')).not.toBeNull();
+    });
+
+    it('hides Copy link, the file’s location and Previous and Next, and keeps Download and Properties', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a'), file('b')], file('a'));
+
+      // Load-bearing: the address carries no token, so it would open for no one else.
+      expect(action('viewer.copyLink')).toBeNull();
+      // Load-bearing: the folders are ones the recipient cannot open, and the share is one file.
+      expect(crumbs()).toBeNull();
+      expect(button('Previous file')).toBeNull();
+      expect(button('Next file')).toBeNull();
+      // What the recipient still has: the file, its download and its properties.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+      expect(action('viewer.download')).not.toBeNull();
+      expect(action('viewer.properties')).not.toBeNull();
+    });
+
+    it('shows the Properties panel read-only: no field, editor or collection action in it', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a')], file('a'));
+      const panel = el().querySelector('nxs-properties-panel') as HTMLElement | null;
+      expect(panel).not.toBeNull();
+      // Not a change: the viewer's panel projects no editor for anyone. Asserted so it stays so.
+      expect(panel?.querySelector('input, textarea, select, [contenteditable="true"]')).toBeNull();
+      expect(panel?.querySelector('button')).toBeNull();
+    });
   });
 
   it('names the file’s location from the breadcrumb titles, else the path', () => {

@@ -152,6 +152,7 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
   DocumentOpener,
+  viewerShowsFile,
 } from '@nuxeo/satori-platform/ui';
 import {
   AddToCollectionDialogComponent,
@@ -213,6 +214,13 @@ export interface SectionNode {
   children: SectionNode[];
   expanded: boolean;
 }
+
+/**
+ * Session-storage key the app shell sets to `'1'` when a share link's token signed no one in. The
+ * app cannot be imported from a feature library, so the literal is repeated: keep it in step with
+ * `ENDED_SHARE_LINK_STORAGE_KEY` in the app's `share-token.util.ts`.
+ */
+const ENDED_SHARE_LINK_STORAGE_KEY = 'nxs.sharedLinkEnded';
 
 const TAG_CATEGORIES: SatTagCategory[] = [
   'yellow',
@@ -1375,6 +1383,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.syncActionStates(doc);
           this.loading.set(false);
           this.openRequestedOnLoad();
+          this.openSharedFileInViewer(doc);
           if (this.activeTabId() === 'app.tabs.permissions') {
             this.reloadDocumentPermissions();
           }
@@ -1394,11 +1403,55 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
         },
         error: (err: unknown) => {
           if (!isCurrent()) return;
-          this.errorStatus.set(nxsErrorStatus(err));
-          this.error.set(this.translate.instant('document-detail.message.failed-to-load-document'));
+          const status = nxsErrorStatus(err);
+          this.errorStatus.set(status);
+          this.error.set(
+            this.translate.instant(
+              this.isEndedShare(status)
+                ? 'document-detail.message.share-ended'
+                : 'document-detail.message.failed-to-load-document',
+            ),
+          );
           this.loading.set(false);
         },
       });
+  }
+
+  /** The document the viewer was last opened on for an external share recipient. */
+  private sharedFileOpened: string | null = null;
+
+  /** A `transient/` principal: the one Nuxeo signs an external share recipient in as. */
+  private isExternalRecipient(): boolean {
+    return (this.currentUsername() ?? '').startsWith('transient/');
+  }
+
+  /**
+   * An external share recipient sees the shared file in the full-screen viewer (NXSAT-931), alone:
+   * the share is that one file, so there is nothing to step to. Once per document, so a read again
+   * after an action does not open it over the page the recipient closed it to. A document the viewer
+   * cannot show stays on its page. Presentation only: what the recipient may do is Nuxeo's to refuse.
+   */
+  private openSharedFileInViewer(doc: NuxeoDocument): void {
+    if (!this.isExternalRecipient() || !viewerShowsFile(doc)) return;
+    if (this.sharedFileOpened === doc.uid) return;
+    this.sharedFileOpened = doc.uid;
+    this.opener.open(doc);
+  }
+
+  /**
+   * Whether a refused or missing document is a share that has ended or been removed: refused to an
+   * external recipient, or opened by a share link that signed no one in, which Nuxeo does once it has
+   * revoked the recipient's token. Nuxeo answers both without the share's end date or its sender,
+   * so the page cannot name them.
+   */
+  private isEndedShare(status: number): boolean {
+    if (status !== 403 && status !== 404) return false;
+    if (this.isExternalRecipient()) return true;
+    try {
+      return window.sessionStorage.getItem(ENDED_SHARE_LINK_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
   }
 
   /* ─── Workflow / Task methods ─── */

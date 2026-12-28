@@ -715,6 +715,11 @@ paths. A manifest that wants one of them shown to recipients too clears its rule
 { "overrides": { "app.navbar.favorites": { "rule": null } } }
 ```
 
+A recipient who opens a shared file lands in the full-screen viewer (NXSAT-931), with no file
+location, no Previous or Next file and no Copy link, whose address carries no token. The viewer's
+Properties panel is read-only for everyone. This too is presentation only: Nuxeo still refuses what
+the recipient may not do.
+
 `app.navbar.browse` is the one browse entry, at `/browse`.
 
 **Hiding an entry hides the navigation, not the route.** `{"visible": false}` and a

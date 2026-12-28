@@ -47,6 +47,7 @@ const NARROW_OVERFLOW = ['viewer.fullscreen', 'viewer.copy-link', 'viewer.print'
         [docType]="docType()"
         [canPrevious]="canPrevious()"
         [canNext]="canNext()"
+        [fileSteps]="fileSteps()"
         [actions]="actions()"
         [overflowWhenNarrow]="overflowWhenNarrow()"
         [label]="label()"
@@ -65,6 +66,7 @@ class HostComponent {
   readonly docType = signal('File');
   readonly canPrevious = signal(true);
   readonly canNext = signal(true);
+  readonly fileSteps = signal(true);
   readonly actions = signal<readonly NxsToolbarAction[]>(ACTIONS);
   readonly overflowWhenNarrow = signal<readonly string[]>(NARROW_OVERFLOW);
   readonly label = signal('');
@@ -282,6 +284,20 @@ describe('NxsViewerTitleBarComponent', () => {
       expect(button('next').disabled).toBe(true);
       button('next').click();
       expect(host.next).toBe(0);
+    });
+
+    it('draws no Previous or Next file for a viewer of one file, and keeps the name (NXSAT-931)', async () => {
+      host.fileSteps.set(false);
+      await render();
+      // Load-bearing: before NXSAT-931 the bar always drew both, disabled at best.
+      expect(q('.nxs-viewer-title-bar__previous')).toBeNull();
+      expect(q('.nxs-viewer-title-bar__next')).toBeNull();
+      expect(q('h2')?.textContent?.trim()).toBe('Q3 report.pdf');
+
+      host.fileSteps.set(true);
+      await render();
+      expect(q('.nxs-viewer-title-bar__previous')).not.toBeNull();
+      expect(q('.nxs-viewer-title-bar__next')).not.toBeNull();
     });
 
     it('disables both while the host says so, as it does while properties are edited', async () => {

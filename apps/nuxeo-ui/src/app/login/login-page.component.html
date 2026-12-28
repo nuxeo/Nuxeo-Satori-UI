@@ -45,6 +45,14 @@
         {{ 'app.login-page.log-in' | translate }}
       </h1>
 
+      @if (shareLinkEnded) {
+        <nxs-banner
+          class="login-share-ended"
+          tone="warning"
+          [message]="'app.login-page.share-link-ended' | translate"
+        />
+      }
+
       <form
         class="login-form"
         aria-labelledby="login-page-heading"

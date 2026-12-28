@@ -42,7 +42,12 @@ import {
   provideSatoriExtensions,
 } from '@nuxeo/satori-platform/extensions';
 
+import { DocumentOpener } from '@nuxeo/satori-platform/ui';
+
 import { DocumentDetailComponent } from './document-detail';
+
+/** Written by the app shell when a share link signed no one in; the same literal as the page's. */
+const ENDED_SHARE_STORAGE_KEY = 'nxs.sharedLinkEnded';
 import { NxsToastService } from '@nuxeo/satori-platform/components';
 
 /**
@@ -187,6 +192,8 @@ describe('DocumentDetailComponent — load chain', () => {
   let router: Router;
   let toast: { show: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let routeParams: BehaviorSubject<ParamMap>;
+  /** Who is signed in: an external share recipient is a `transient/` principal. */
+  let currentUser = 'tester';
 
   /**
    * jsdom provides neither `URL.createObjectURL` nor `revokeObjectURL`, and this component
@@ -246,7 +253,7 @@ describe('DocumentDetailComponent — load chain', () => {
         { provide: AiChatService, useValue: { openPanel: vi.fn() } },
         { provide: AiFeatureFlagService, useValue: { aiEnabled: signal(false) } },
         { provide: NuxeoApiBase, useValue: mockNuxeoApi },
-        { provide: CURRENT_USERNAME, useValue: () => 'tester' },
+        { provide: CURRENT_USERNAME, useValue: () => currentUser },
         { provide: MatDialog, useValue: mockDialog },
         // The tab strip is resolved from Layer 1 now, and `onTabChange` keys its
         // lazy loads off the resolved id rather than a literal index. Without the
@@ -266,6 +273,8 @@ describe('DocumentDetailComponent — load chain', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    currentUser = 'tester';
+    sessionStorage.removeItem(ENDED_SHARE_STORAGE_KEY);
     created.length = 0;
     revoked.length = 0;
     toast = { show: vi.fn(), error: vi.fn() };
@@ -993,6 +1002,76 @@ describe('DocumentDetailComponent — load chain', () => {
       expect(component.activeTabId()).not.toBe('app.tabs.permissions');
       panel.mockRestore();
       start.mockRestore();
+    });
+  });
+
+  describe('an external share recipient (NXSAT-931)', () => {
+    const RECIPIENT = 'transient/guest@example.com';
+    const pdf = () =>
+      doc({ properties: { 'file:content': fileContent('application/pdf', 'contract.pdf') } });
+    const ENDED =
+      'This share has ended or was removed. Ask the person who shared it with you for a new link.';
+
+    async function land(answer: Observable<NuxeoDocument>): Promise<ReturnType<typeof vi.fn>> {
+      const open = vi.fn();
+      vi.spyOn(TestBed.inject(DocumentOpener), 'open').mockImplementation(open);
+      mockDetailService.getFullDocument.mockReturnValue(answer);
+      fixture = TestBed.createComponent(DocumentDetailComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+      return open;
+    }
+
+    it('opens the shared file in the full-screen viewer, alone', async () => {
+      currentUser = RECIPIENT;
+      const shared = pdf();
+      const open = await land(of(shared));
+      // Load-bearing: on the old code the recipient stayed on the document page.
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open.mock.calls[0][0]).toBe(shared);
+      // No other file beside it: the share is this one file.
+      expect(open.mock.calls[0][1]?.among ?? []).toEqual([]);
+    });
+
+    it('opens it once, not again each time the page reads the file again', async () => {
+      currentUser = RECIPIENT;
+      const open = await land(of(pdf()));
+      (component as unknown as { loadDocument(uid: string): void }).loadDocument('doc-1');
+      await fixture.whenStable();
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a signed-in user on the document page (control)', async () => {
+      const open = await land(of(pdf()));
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('leaves a shared document the viewer cannot show on its page', async () => {
+      currentUser = RECIPIENT;
+      const open = await land(of(doc({ type: 'Note', properties: {} })));
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('says the share ended when the recipient can no longer read the file', async () => {
+      currentUser = RECIPIENT;
+      await land(throwError(() => ({ status: 403 })));
+      // Load-bearing: the old page said only "Failed to load document."
+      expect(component.error()).toBe(ENDED);
+      expect(component.errorStatus()).toBe(403);
+    });
+
+    it('says the share ended when the link signed no one in', async () => {
+      // Nuxeo revokes the token with the recipient's last share: the link then signs in no one,
+      // and a server with anonymous access answers as Anonymous.
+      currentUser = 'Anonymous';
+      sessionStorage.setItem(ENDED_SHARE_STORAGE_KEY, '1');
+      await land(throwError(() => ({ status: 403 })));
+      expect(component.error()).toBe(ENDED);
+    });
+
+    it('keeps the plain message for a signed-in user refused a document (control)', async () => {
+      await land(throwError(() => ({ status: 403 })));
+      expect(component.error()).toBe('Failed to load document.');
     });
   });
 });

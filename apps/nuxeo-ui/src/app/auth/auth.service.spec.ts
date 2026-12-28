@@ -432,6 +432,66 @@ describe('AuthService share landing', () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  describe('a share link that has ended (NXSAT-931)', () => {
+    const ENDED = 'nxs.sharedLinkEnded';
+    const ANONYMOUS = {
+      id: 'Anonymous',
+      isAnonymous: true,
+      properties: { username: 'Anonymous', groups: [] },
+    };
+
+    it('does not take Anonymous for the recipient when the server no longer knows the token', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+
+      service.ensureHydrated().subscribe();
+
+      // As a Nuxeo with anonymous access answers a revoked token: 200, Anonymous.
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush(ANONYMOUS));
+
+      // Load-bearing: the old code stored Anonymous as the share's principal.
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(service.shareLinkEnded()).toBe(true);
+      expect(sessionStorage.getItem(ENDED)).toBe('1');
+    });
+
+    it('says the link ended when the exchange is refused', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+
+      service.ensureHydrated().subscribe();
+
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' }));
+
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says nothing ended when the token signs the recipient in (control)', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+
+      service.ensureHydrated().subscribe();
+
+      httpMock
+        .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .flush({ id: RECIPIENT, properties: { username: RECIPIENT, groups: [] } });
+
+      expect(service.username()).toBe(RECIPIENT);
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+
+    it('forgets an ended link on sign-in and on sign-out', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.login('member01', 'secret', false).subscribe({ error: () => undefined });
+      expect(service.shareLinkEnded()).toBe(false);
+
+      sessionStorage.setItem(ENDED, '1');
+      service.logout();
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+  });
+
   it('forgets the remembered landing on sign-in', () => {
     sessionStorage.setItem(KEY, JSON.stringify({ user: RECIPIENT, path: '/browse/old' }));
 

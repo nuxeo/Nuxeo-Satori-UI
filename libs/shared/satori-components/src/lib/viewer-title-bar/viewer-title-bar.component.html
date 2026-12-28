@@ -16,34 +16,38 @@
   </div>
 
   <div class="nxs-viewer-title-bar__title">
-    <button
-      mat-icon-button
-      type="button"
-      class="nxs-viewer-title-bar__previous"
-      [disabled]="!canPrevious()"
-      [matTooltip]="previousLabel"
-      [attr.aria-label]="previousLabel"
-      (click)="goPrevious()"
-    >
-      <mat-icon aria-hidden="true" svgIcon="chevron_left" />
-    </button>
+    @if (fileSteps()) {
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-viewer-title-bar__previous"
+        [disabled]="!canPrevious()"
+        [matTooltip]="previousLabel"
+        [attr.aria-label]="previousLabel"
+        (click)="goPrevious()"
+      >
+        <mat-icon aria-hidden="true" svgIcon="chevron_left" />
+      </button>
+    }
     @if (!compact()) {
       <nxs-doc-type-icon class="nxs-viewer-title-bar__type" [type]="docType()" />
     }
     <h2 class="nxs-viewer-title-bar__name" [attr.title]="ownName() || null">
       {{ ownName() || ('satori-components.viewer-title-bar.untitled' | translate) }}
     </h2>
-    <button
-      mat-icon-button
-      type="button"
-      class="nxs-viewer-title-bar__next"
-      [disabled]="!canNext()"
-      [matTooltip]="nextLabel"
-      [attr.aria-label]="nextLabel"
-      (click)="goNext()"
-    >
-      <mat-icon aria-hidden="true" svgIcon="chevron_right" />
-    </button>
+    @if (fileSteps()) {
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-viewer-title-bar__next"
+        [disabled]="!canNext()"
+        [matTooltip]="nextLabel"
+        [attr.aria-label]="nextLabel"
+        (click)="goNext()"
+      >
+        <mat-icon aria-hidden="true" svgIcon="chevron_right" />
+      </button>
+    }
   </div>
 
   <div class="nxs-viewer-title-bar__actions">

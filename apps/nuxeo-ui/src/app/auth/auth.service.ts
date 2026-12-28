@@ -19,6 +19,8 @@ import {
   readShareTokenFromBrowserUrl,
   clearSharedDocumentLanding,
   readLandingPathFromBrowserUrl,
+  readEndedShareLink,
+  rememberEndedShareLink,
   rememberSharedDocumentLanding,
   stripShareTokenFromBrowserUrl,
 } from './share-token.util';
@@ -95,6 +97,11 @@ function readUsernameFromMe(me: unknown): string | null {
     if (typeof u === 'string' && u.length > 0) return u;
   }
   return null;
+}
+
+/** Whether `/me` answered for the anonymous user (`isAnonymous`), whom no credential signs in. */
+function isAnonymousMe(me: unknown): boolean {
+  return !!me && typeof me === 'object' && (me as Record<string, unknown>)['isAnonymous'] === true;
 }
 
 /** Default Nuxeo built-in admin user id — used if `/me` omits `isAdministrator`. */
@@ -572,6 +579,15 @@ export class AuthService {
     return this.hydration$;
   }
 
+  /**
+   * Whether the share link this tab opened signed no one in (NXSAT-931): Nuxeo revoked its token,
+   * which it does when the recipient's last share ends or is removed. Cleared on sign-in and
+   * sign-out. Nothing more is known: neither the share's end date nor who sent it reaches the client.
+   */
+  shareLinkEnded(): boolean {
+    return readEndedShareLink();
+  }
+
   /** Token from an external share email link, used only during TOKEN_AUTH bootstrap. */
   shareAuthToken(): string | null {
     return this.shareAuthTokenValue;
@@ -585,7 +601,11 @@ export class AuthService {
       return this.authenticateWithShareToken(shareToken).pipe(
         // After the exchange, so the principal is the one the link was issued to. A failed exchange
         // reaches here with no username and so remembers nothing.
-        tap(() => rememberSharedDocumentLanding(landing, this.username())),
+        tap(() => {
+          rememberSharedDocumentLanding(landing, this.username());
+          // A token Nuxeo no longer knows signs no one in: the share ended or was removed.
+          if (!this.isAuthenticated()) rememberEndedShareLink();
+        }),
         switchMap(() => (this.isAuthenticated() ? of(undefined) : this.runHydration())),
       );
     }
@@ -730,7 +750,9 @@ export class AuthService {
       })
       .pipe(
         tap((me) => {
-          const user = readUsernameFromMe(me);
+          // A revoked token is answered as no token at all: on a server with anonymous access,
+          // as Anonymous. That is not the recipient the link was for.
+          const user = isAnonymousMe(me) ? null : readUsernameFromMe(me);
           if (!user) {
             this.clearShareAuth();
             return;
