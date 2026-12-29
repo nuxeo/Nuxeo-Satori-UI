@@ -94,11 +94,16 @@ export class NxsViewerTitleBarComponent {
   /** Whether there is a file after this one to go to; `false` while properties are edited. */
   readonly canNext = input(false, { transform: booleanAttribute });
   /**
-   * Whether the file is one of several, so Previous file and Next file are drawn. `false` for a
-   * file shown on its own, such as a link opened in a folder the user cannot read: there is
-   * nothing to step to, and two buttons that can never be used only suggest there is.
+   * Whether the bar draws Previous file and Next file at all. `false` for a viewer that only ever
+   * shows one file, such as a shared file opened by an external recipient, where the two would sit
+   * disabled for good.
    */
-  readonly stepping = input(true, { transform: booleanAttribute });
+  readonly fileSteps = input(true, { transform: booleanAttribute });
+  /**
+   * Whether the bar draws Close preview. `false` for a viewer that is the whole page, such as a
+   * shared file opened by an external recipient, who has no page of the app to go back to.
+   */
+  readonly closable = input(true, { transform: booleanAttribute });
   /**
    * The viewer's actions, in display order, already resolved by the host: `group` draws the
    * dividers, `pressed` makes a toggle, `overflow` puts an entry in the More actions menu. Close

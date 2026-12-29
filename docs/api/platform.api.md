@@ -4307,7 +4307,8 @@ class NxsViewerTitleBarComponent {
     readonly docType: import("@angular/core").InputSignal<string>;
     readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly canNext: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
-    readonly stepping: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly fileSteps: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly closable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly actions: import("@angular/core").InputSignal<readonly NxsToolbarAction[]>;
     readonly overflowWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
     readonly label: import("@angular/core").InputSignal<string>;
@@ -4353,8 +4354,13 @@ class NxsViewerTitleBarComponent {
     "required": false;
     "isSignal": true;
     };
-    "stepping": {
-    "alias": "stepping";
+    "fileSteps": {
+    "alias": "fileSteps";
+    "required": false;
+    "isSignal": true;
+    };
+    "closable": {
+    "alias": "closable";
     "required": false;
     "isSignal": true;
     };
@@ -6559,7 +6565,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-98 exported symbol(s).
+99 exported symbol(s).
 
 ```ts
 const BROWSE_PREVIEW_PAGE_PARAM = "previewPage";
@@ -7574,6 +7580,7 @@ class ViewerHostComponent {
     protected readonly paged: import("@angular/core").Signal<boolean>;
     protected readonly pageCount: import("@angular/core").Signal<number>;
     protected readonly zoomable: import("@angular/core").Signal<boolean>;
+    protected readonly external: import("@angular/core").Signal<boolean>;
     protected readonly location: import("@angular/core").Signal<readonly import("@nuxeo/satori-platform/components").NxsBreadcrumbItem[]>;
     protected readonly versionLabel: import("@angular/core").Signal<string>;
     protected readonly source: import("@angular/core").Signal<NxsPanelSource | null>;
@@ -7669,6 +7676,7 @@ function validateCollectionName(name: string, otherNames: readonly string[],
     maxLength?: number): CollectionNameError | null;
 }
 function viewLinkUrl(uid: string, page?: number | null): string;
+function viewerPreviewsFile(doc: NuxeoDocument): boolean;
 function viewerShowsFile(doc: NuxeoDocument): boolean;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```

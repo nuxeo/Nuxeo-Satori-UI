@@ -254,6 +254,8 @@ function urlPath(url: string): string {
  * - **Title bar**: `nxs-viewer-title-bar`, with the file's location, name and type, Previous and
  *   Next file, Full screen, Copy link, Download, Print, the Properties toggle, More actions and
  *   Close preview. At 720px or narrower Full screen, Copy link and Print move into More actions.
+ *   For an external share recipient there is no location, no Previous or Next file, no Copy
+ *   link, no More actions and no Close preview (NXSAT-931); the Properties panel is read-only for everyone.
  * - **Print** (`ViewerPrint`): the PDF's pages (an Office file's `pdf` rendition) or the picture,
  *   alone, never the application around it. Disabled, as Download is without a file, for a video, a
  *   file the stage cannot show, and while the file loads. A print still being prepared is cancelled
@@ -472,9 +474,23 @@ export class ViewerHostComponent {
     );
   });
 
+  /**
+   * An external share recipient, a `transient/` principal (`app.rules.isExternalUser`), sees the one
+   * file shared with them (NXSAT-931): no More actions, whose entries (Add to collection, Start
+   * Process, Share and the rest) act on a repository the read-only recipient cannot change; no
+   * Copy link, as the address carries no token and would open for no one else; no location, as
+   * they can open none of its folders; and no Previous or Next file. Nor does it close, from Close preview or Escape: the recipient has no page of the app to
+   * go back to, and closing left them on the document page behind it, with its tabs, location and
+   * inline preview. Escape still leaves full screen. Presentation only: Nuxeo refuses what the
+   * recipient may not do whatever the viewer offers.
+   */
+  protected readonly external = computed(() =>
+    this.extensions.evaluateRule({ type: 'app.rules.isExternalUser' }, this.ruleContext.context()),
+  );
+
   protected readonly location = computed(() => {
     const doc = this.current();
-    return doc ? viewerLocation(doc) : [];
+    return doc && !this.external() ? viewerLocation(doc) : [];
   });
 
   protected readonly versionLabel = computed(() => {
@@ -629,7 +645,9 @@ export class ViewerHostComponent {
     const labels = this.labels();
     const canDownload = this.canDownload();
     const canPrint = this.canPrint();
-    const menu = this.menu()?.entries ?? [];
+    const external = this.external();
+    // A recipient gets the viewer's own actions only (see `external`).
+    const menu = external ? [] : (this.menu()?.entries ?? []);
     const make = (fullscreen: boolean, propertiesOpen: boolean): readonly NxsToolbarAction[] => [
       {
         id: VIEWER_HOST_ACTION_IDS.fullscreen,
@@ -638,7 +656,16 @@ export class ViewerHostComponent {
         group: 'screen',
         pressed: fullscreen,
       },
-      { id: VIEWER_HOST_ACTION_IDS.copyLink, label: labels.copyLink, icon: 'url', group: 'file' },
+      ...(external
+        ? []
+        : [
+            {
+              id: VIEWER_HOST_ACTION_IDS.copyLink,
+              label: labels.copyLink,
+              icon: 'url',
+              group: 'file',
+            },
+          ]),
       {
         id: VIEWER_HOST_ACTION_IDS.download,
         label: labels.download,
@@ -1046,6 +1073,8 @@ export class ViewerHostComponent {
    * opened over it names the old session, and the launcher leaves the new one open.
    */
   protected close(sessionId: number | string | null): void {
+    // An external recipient's viewer is the page (see `external`).
+    if (this.external()) return;
     this.launcher.close(sessionId);
   }
 

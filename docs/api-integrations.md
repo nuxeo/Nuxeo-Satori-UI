@@ -1737,6 +1737,33 @@ The picker's `minChars` input sets a different value where a smaller directory n
 - `Document.AddACE` with `grant: false` replaces the **whole** local ACL with the one deny it
   writes. The app does not call it; test seeding that does must add the other entries afterwards.
 
+**The recipient's token, measured on the local 2025 server (2026-12-28, NXSAT-931):**
+
+- The token in the share email is the recipient's, not the share's: one entry in the `authTokens`
+  directory per `transient/<email>`, with a fixed application, device and permission. It names no
+  document and no dates.
+- While the share is effective, the recipient (`X-Authentication-Token`) reads the document, and its
+  `acls` enricher includes their own entry with `end` and `creator` (the sender's username).
+- When the share becomes `archived` (its end passed, or `ReplacePermission` moved the end into the
+  past) and it was the recipient's last share, Nuxeo deletes the token. `GET /me` with it then
+  answers as with no token at all: `200` as `Anonymous` (`isAnonymous: true`) on a server with
+  anonymous access, `401` without. The document answers `403`.
+- When the recipient still has another effective share, the token keeps working and the ended
+  document answers `403` to them.
+
+So after a share ends, neither its end date nor its sender reaches the client. The app says "This
+share has ended or was removed. Ask the person who shared it with you for a new link." on the sign-in
+page (a link that signed no one in) and as the document page's heading (a recipient refused the file),
+and never treats an `Anonymous` answer as the link's recipient. Once the token has signed the
+recipient in, `authGuard` redirects to the same page without `token` (`withoutShareToken`), so it is
+left in neither the router's URL, the address bar nor Back. The shell route runs it on every
+navigation (`runGuardsAndResolvers: 'always'`), as the router otherwise reuses the shell and skips
+its guard, which left a token pasted into an open tab in place. A share link that arrives after the
+page has signed someone in, with a token other than the one the session came from, is not
+exchanged in place: the guard loads the page again at that address (`SHARE_LINK_LOADER`), so the
+start-up exchange signs its recipient in and nothing of the previous session (an open document, the
+viewer, an exchange still in flight) survives into the new one.
+
 A new date is sent as the day (`2030-01-31`), which Nuxeo anchors at the server's midnight, as the
 panel's are. Web UI sends the end as the end of that day in the browser's zone, so a share Web UI
 writes lasts through its last day and one written here ends as that day starts.

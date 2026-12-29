@@ -433,6 +433,122 @@ describe('AuthService share landing', () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  describe('a share link that has ended (NXSAT-931)', () => {
+    const ENDED = 'nxs.sharedLinkEnded';
+    const ANONYMOUS = {
+      id: 'Anonymous',
+      isAnonymous: true,
+      properties: { username: 'Anonymous', groups: [] },
+    };
+
+    it('does not take Anonymous for the recipient when the server no longer knows the token', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+
+      service.ensureHydrated().subscribe();
+
+      // As a Nuxeo with anonymous access answers a revoked token: 200, Anonymous.
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush(ANONYMOUS));
+
+      // Load-bearing: the old code stored Anonymous as the share's principal.
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(service.shareLinkEnded()).toBe(true);
+      expect(sessionStorage.getItem(ENDED)).toBe('1');
+    });
+
+    it('says the link ended when the exchange is refused', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+
+      service.ensureHydrated().subscribe();
+
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' }));
+
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says the link ended when the exchange is refused with 403', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+      service.ensureHydrated().subscribe();
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush('Forbidden', { status: 403, statusText: 'Forbidden' }));
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says nothing ended when the server or the network fails: the link may still work', () => {
+      for (const failure of [
+        { status: 503, statusText: 'Service Unavailable' },
+        { status: 500, statusText: 'Server Error' },
+      ]) {
+        sessionStorage.clear();
+        (service as unknown as { hydration$: unknown }).hydration$ = null;
+        history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+        service.ensureHydrated().subscribe();
+        // Load-bearing: the old code flagged every failed exchange as an ended share.
+        httpMock
+          .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+          .forEach((req) => req.flush('down', failure));
+        expect(service.shareLinkEnded()).withContext(String(failure.status)).toBe(false);
+      }
+
+      sessionStorage.clear();
+      (service as unknown as { hydration$: unknown }).hydration$ = null;
+      history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+      service.ensureHydrated().subscribe();
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.error(new ProgressEvent('error')));
+      expect(service.shareLinkEnded()).withContext('network').toBe(false);
+    });
+
+    it('forgets an ended link once a session is established some other way, as after SSO', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.ensureHydrated().subscribe();
+      // No token in the address: the Nuxeo cookie an SSO sign-in left signs a user in.
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush({ id: 'jdoe', properties: { username: 'jdoe', groups: [] } }));
+      expect(service.username()).toBe('jdoe');
+      // Load-bearing: the old code kept the flag, so jdoe's next refused document said a share ended.
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+
+    it('keeps an ended link when the cookie signs in only Anonymous (control)', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.ensureHydrated().subscribe();
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush(ANONYMOUS));
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says nothing ended when the token signs the recipient in (control)', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+
+      service.ensureHydrated().subscribe();
+
+      httpMock
+        .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .flush({ id: RECIPIENT, properties: { username: RECIPIENT, groups: [] } });
+
+      expect(service.username()).toBe(RECIPIENT);
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+
+    it('forgets an ended link on sign-in and on sign-out', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.login('member01', 'secret', false).subscribe({ error: () => undefined });
+      expect(service.shareLinkEnded()).toBe(false);
+
+      sessionStorage.setItem(ENDED, '1');
+      service.logout();
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+  });
+
   it('forgets the remembered landing on sign-in', () => {
     sessionStorage.setItem(KEY, JSON.stringify({ user: RECIPIENT, path: '/browse/old' }));
 

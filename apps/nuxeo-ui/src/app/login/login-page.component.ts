@@ -37,6 +37,8 @@ import { SatLogoModule } from '@hylandsoftware/satori-ui/logo';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 
+import { NxsBannerComponent } from '@nuxeo/satori-platform/components';
+
 import type { NuxeoSamlLoginEndpoint } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { observeStripRedundantMatInputAriaRequired } from '@nuxeo/satori-platform/ui';
@@ -54,6 +56,8 @@ const LAST_USER_KEY = 'agentic_ui_last_username';
 
   imports: [
     TranslatePipe,
+
+    NxsBannerComponent,
 
     RouterLink,
 
@@ -87,6 +91,12 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
   private readonly translate = inject(TranslateService);
 
   private readonly auth = inject(AuthService);
+
+  /**
+   * The share link this tab opened signed no one in (NXSAT-931): its share ended or was removed. Read
+   * once, as the page opens; the end date and who shared the file are not known to the client.
+   */
+  protected readonly shareLinkEnded = this.auth.shareLinkEnded();
 
   private readonly router = inject(Router);
 

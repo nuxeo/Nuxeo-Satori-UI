@@ -25,6 +25,9 @@ export const routes: Routes = [
     path: '',
     loadComponent: () => import('./shell/app-shell.component').then((m) => m.AppShellComponent),
     canActivate: [authGuard],
+    // The shell is reused between its children and for a query change, so its guard would run
+    // once. On every navigation it takes a share token out of the address (NXSAT-931).
+    runGuardsAndResolvers: 'always',
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {

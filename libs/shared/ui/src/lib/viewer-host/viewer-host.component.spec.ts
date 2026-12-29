@@ -28,6 +28,7 @@ import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
   ExtensionComponentRegistry,
+  ExtensionRuleContextService,
   ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -625,6 +626,71 @@ describe('ViewerHostComponent', () => {
     changes.updated('a');
     await settle();
     expect(stage()?.document()).toBe(listed);
+  });
+
+  describe('for an external share recipient (NXSAT-931)', () => {
+    const crumbs = () => el().querySelector('nxs-viewer-title-bar nxs-breadcrumbs');
+
+    it('offers Copy link, the file’s location and Previous and Next to a signed-in user', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
+      await open([file('a'), file('b')], file('a'));
+      // The control: the same files, the same viewer, only the user differs.
+      expect(action('viewer.copyLink')).not.toBeNull();
+      expect(crumbs()).not.toBeNull();
+      expect(button('Previous file')).not.toBeNull();
+      expect(button('Next file')).not.toBeNull();
+    });
+
+    it('hides Copy link, the file’s location and Previous and Next, and keeps Download and Properties', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a'), file('b')], file('a'));
+
+      // Load-bearing: the address carries no token, so it would open for no one else.
+      expect(action('viewer.copyLink')).toBeNull();
+      // Load-bearing: the folders are ones the recipient cannot open, and the share is one file.
+      expect(crumbs()).toBeNull();
+      expect(button('Previous file')).toBeNull();
+      expect(button('Next file')).toBeNull();
+      // What the recipient still has: the file, its download and its properties.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+      expect(action('viewer.download')).not.toBeNull();
+      expect(action('viewer.properties')).not.toBeNull();
+    });
+
+    it('stays open: no Close preview, and Escape does not close it (NXSAT-931)', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      const close = vi.spyOn(launcher, 'close');
+      await open([file('a')], file('a'));
+      // Load-bearing: closing left the recipient on the document page behind, with its tabs,
+      // location and inline preview, none of which is theirs to use.
+      expect(button('Close preview')).toBeNull();
+      const screen = el().querySelector('[role="dialog"]') as HTMLElement;
+      screen.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(close).not.toHaveBeenCalled();
+      expect(viewer()).not.toBeNull();
+    });
+
+    it('still closes for a signed-in user, from Close preview and from Escape', async () => {
+      // The control for the test above: the same viewer, only the user differs.
+      TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
+      await open([file('a')], file('a'));
+      expect(button('Close preview')).not.toBeNull();
+      const screen = el().querySelector('[role="dialog"]') as HTMLElement;
+      screen.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(viewer()).toBeNull();
+    });
+
+    it('shows the Properties panel read-only: no field, editor or collection action in it', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a')], file('a'));
+      const panel = el().querySelector('nxs-properties-panel') as HTMLElement | null;
+      expect(panel).not.toBeNull();
+      // Not a change: the viewer's panel projects no editor for anyone. Asserted so it stays so.
+      expect(panel?.querySelector('input, textarea, select, [contenteditable="true"]')).toBeNull();
+      expect(panel?.querySelector('button')).toBeNull();
+    });
   });
 
   it('names no folder while nothing says which the user can read', () => {
@@ -1277,6 +1343,26 @@ describe('ViewerHostComponent', () => {
           opened.push({ component, data: config?.data });
           return { afterClosed: () => of(closeWith) };
         }) as never);
+      });
+
+      it('offers an external share recipient no More actions, picker registered (NXSAT-931)', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        const rules = TestBed.inject(ExtensionRuleContextService);
+        rules.username.set('jdoe');
+        await open([file('a')], file('a'));
+        // The control: the same viewer, picker and handlers offer it to a signed-in user.
+        expect(menuIds()).toContain('app.headerActions.addToCollection');
+
+        rules.username.set('transient/guest@example.com');
+        await settle();
+        // Load-bearing: the recipient was offered Add to collection, Start Process, Share and the
+        // rest, which a read-only recipient cannot use.
+        expect(menuIds()).toEqual([]);
+        expect(el().querySelector('nxs-viewer-title-bar .nxs-document-toolbar__more')).toBeNull();
+        // What the recipient keeps: the viewer's own actions.
+        expect(action('viewer.download')).not.toBeNull();
+        expect(action('viewer.properties')).not.toBeNull();
       });
 
       it('opens the picker for the file on screen, not the page’s selection', async () => {
