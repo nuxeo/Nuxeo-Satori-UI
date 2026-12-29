@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { DefaultUrlSerializer, PRIMARY_OUTLET } from '@angular/router';
 
 import { NUXEO_SSO_POST_LOGIN_PATH } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -81,6 +82,21 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
     expect(toSafeInAppPath(undefined)).toBeNull();
     expect(toSafeInAppPath(42)).toBeNull();
     expect(toSafeInAppPath(`/${'a'.repeat(5000)}`)).toBeNull();
+  });
+
+  it('refuses exactly the addresses the installed router reads as the sign-in page', () => {
+    // Ties the check to the pinned @angular/router, not to an assumption about how it parses.
+    const serializer = new DefaultUrlSerializer();
+    const firstSegment = (path: string) =>
+      serializer.parse(path).root.children[PRIMARY_OUTLET]?.segments[0]?.path;
+    for (const path of ['/login', '/login;x=1', '/login;a=b?c=d', '/%6Cogin', '/l%6Fgin/']) {
+      expect(firstSegment(path)).withContext(`router reads ${path}`).toBe('login');
+      expect(toSafeInAppPath(path)).withContext(path).toBeNull();
+    }
+    for (const path of ['/logins', '/dashboard', '/browse/login']) {
+      expect(firstSegment(path)).withContext(`router reads ${path}`).not.toBe('login');
+      expect(toSafeInAppPath(path)).withContext(path).toBe(path);
+    }
   });
 });
 
