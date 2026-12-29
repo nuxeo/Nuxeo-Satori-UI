@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 
 import { NUXEO_SSO_POST_LOGIN_PATH } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { SHARE_TOKEN_PARAM } from './share-token.util';
+import { SHARE_TOKEN_PARAM, readShareTokenFromBrowserUrl } from './share-token.util';
 
 /**
  * Session-storage key for the in-app address to open after the next sign-in (NXSAT-932):
@@ -149,7 +149,49 @@ export function withoutShareToken(path: string): string {
   // A query inside the fragment — `/view/<uid>#?token=…` — is read as a share token by
   // `readShareTokenFromBrowserUrl` too, so it is stripped the same way (fourth review of PR 888).
   const cleanFragment = withoutShareTokenInQuery(fragment);
-  return cleanFragment === '' ? kept : `${kept}#${cleanFragment}`;
+  return withoutShareTokenInReaderTail(cleanFragment === '' ? kept : `${kept}#${cleanFragment}`);
+}
+
+/**
+ * `path` without a `token` entry anywhere in the list `readShareTokenFromBrowserUrl` parses: in the
+ * hash router's address bar, everything after the first `?`, `#` included, split on `&` — so
+ * `/view/<uid>?preview=<uid>#&token=…` carries one (fifth review of PR 888). A `#` left with
+ * nothing after it is dropped.
+ */
+function withoutShareTokenInReaderTail(path: string): string {
+  const queryAt = path.indexOf('?');
+  if (queryAt < 0) return path;
+  const kept = path
+    .slice(queryAt + 1)
+    .split('&')
+    .filter((part) => !isShareTokenParameter(part))
+    .join('&');
+  let joined = `${path.slice(0, queryAt)}?${kept}`;
+  // A loop, not `/[?&#]+$/`, which backtracks quadratically on a long run of those characters.
+  while (joined.length > 1 && '?&#'.includes(joined[joined.length - 1])) {
+    joined = joined.slice(0, -1);
+  }
+  return joined;
+}
+
+/**
+ * Whether the app's own reader would find a share token in `path` once it is in the address bar.
+ * The fail-closed backstop for {@link withoutShareToken}: an address it did not fully clean is not
+ * saved or returned at all, whatever shape the token took. Proved by disabling the stripping on
+ * purpose: every token case then falls back to the default page and none reaches storage.
+ */
+function carriesShareToken(path: string): boolean {
+  if (readShareTokenFromBrowserUrl(`${PROBE_ORIGIN}/#${path}`) !== null) return true;
+  // Stricter than the reader, which does not see `?a=1#?token=…`: any `token` entry between `?`,
+  // `&` or `#` separators counts, so the secret is kept out of storage whether or not something
+  // would read it back as a token.
+  return path.split(/[?&#]/).slice(1).some(isShareTokenParameter);
+}
+
+/** `path` without its share token, or `null` if one would still be read from it. */
+function cleanedOfShareToken(path: string): string | null {
+  const cleaned = withoutShareToken(path);
+  return carriesShareToken(cleaned) ? null : cleaned;
 }
 
 /** `value` (`base?query`) without `token` in its query; `base` and the other parameters unchanged. */
@@ -198,7 +240,7 @@ export class PostLoginReturnService {
    */
   remember(path: unknown, user: string | null): void {
     this.forget();
-    const safe = toSafeInAppPath(typeof path === 'string' ? withoutShareToken(path) : path);
+    const safe = toSafeInAppPath(typeof path === 'string' ? cleanedOfShareToken(path) : path);
     if (safe === null) return;
     try {
       sessionStorage.setItem(
@@ -234,7 +276,7 @@ export class PostLoginReturnService {
     const stored = readStored(raw);
     if (stored === null || username === null) return null;
     if (stored.user !== null && stored.user !== username) return null;
-    return toSafeInAppPath(withoutShareToken(stored.path));
+    return toSafeInAppPath(cleanedOfShareToken(stored.path));
   }
 
   /** `sso.postLoginPath` as a router URL, or {@link DEFAULT_POST_LOGIN_PATH} when it is not one. */

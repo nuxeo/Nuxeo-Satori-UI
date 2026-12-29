@@ -7,6 +7,7 @@ import {
   PostLoginReturnService,
   toSafeInAppPath,
 } from './post-login-return';
+import { readShareTokenFromBrowserUrl } from './share-token.util';
 
 describe('toSafeInAppPath (NXSAT-932)', () => {
   it('accepts router addresses inside the application', () => {
@@ -140,12 +141,20 @@ describe('PostLoginReturnService (NXSAT-932)', () => {
       ['/view/uid-1#comments?token=secret&tab=2', '/view/uid-1#comments?tab=2'],
       ['/view/uid-1?preview=uid-1#?%74oken=secret', '/view/uid-1?preview=uid-1'],
       ['/view/uid-1?token=secret#?token=secret', '/view/uid-1'],
+      // The reader parses everything after the first `?` as one list, `#` and all (fifth review).
+      ['/view/uid-1?preview=uid-1#&token=secret', '/view/uid-1?preview=uid-1'],
+      ['/view/uid-1?preview=uid-1#comments&token=secret', '/view/uid-1?preview=uid-1#comments'],
+      ['/view/uid-1?a=1#b=2&%74oken=secret&c=3', '/view/uid-1?a=1#b=2&c=3'],
     ]) {
       service.remember(given, null);
       expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY) ?? '')
         .withContext(given)
         .not.toContain('secret');
       expect(service.destination('alice')).withContext(given).toBe(kept);
+      // Judged by the app's own reader, on the address bar the hash router would show.
+      expect(readShareTokenFromBrowserUrl(`https://app.invalid/#${kept}`))
+        .withContext(given)
+        .toBeNull();
     }
   });
 
