@@ -24,7 +24,12 @@ import { MatInputModule } from '@angular/material/input';
 
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import {
+  MatSnackBar,
+  MatSnackBarModule,
+  type MatSnackBarRef,
+  type TextOnlySnackBar,
+} from '@angular/material/snack-bar';
 
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
@@ -113,6 +118,12 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
 
   readonly submitting = signal(false);
 
+  /**
+   * The "Your session has expired" message, while it is open. Closed on a successful sign-in and
+   * when this page goes, so it does not stay over the page the user is returned to (NXSAT-932).
+   */
+  private sessionExpiredMessage: MatSnackBarRef<TextOnlySnackBar> | null = null;
+
   /** SSO entry points from `nuxeo-sso.providers.ts` / app config. */
 
   readonly samlEndpoints = this.auth.samlLoginOptions;
@@ -130,7 +141,7 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       if (params.get('reason') === 'session-expired') {
-        this.snackBar.open(
+        this.sessionExpiredMessage = this.snackBar.open(
           this.translate.instant('app.message.your-session-has-expired-please-sign-in'),
 
           this.translate.instant('common.dismiss'),
@@ -172,6 +183,8 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.closeSessionExpiredMessage();
+
     this.usernameAriaRequiredObserver?.disconnect();
 
     this.usernameAriaRequiredObserver = null;
@@ -311,12 +324,17 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
       next: () => {
         this.submitting.set(false);
 
+        this.closeSessionExpiredMessage();
+
         // The address asked for before sign-in, else `sso.postLoginPath` (NXSAT-932).
         void this.router.navigateByUrl(this.returns.destination(username));
       },
 
       error: (err: Error) => {
         this.submitting.set(false);
+
+        // Replaced by the failure's own message below, which is not this page's to close later.
+        this.sessionExpiredMessage = null;
 
         const message =
           err instanceof SignInError ? this.translate.instant(err.messageKey) : err.message;
@@ -325,6 +343,15 @@ export class LoginPageComponent implements AfterViewInit, OnDestroy {
         });
       },
     });
+  }
+
+  /**
+   * Closes the session-expired message if it is still the one open. Only that one: a newer message
+   * (a failed sign-in's) has already replaced it and is not this page's to close.
+   */
+  private closeSessionExpiredMessage(): void {
+    this.sessionExpiredMessage?.dismiss();
+    this.sessionExpiredMessage = null;
   }
 
   startSamlLogin(endpoint: NuxeoSamlLoginEndpoint): void {
