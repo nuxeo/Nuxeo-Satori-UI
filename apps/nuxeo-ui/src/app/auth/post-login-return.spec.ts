@@ -134,4 +134,15 @@ describe('PostLoginReturnService (NXSAT-932)', () => {
     TestBed.resetTestingModule();
     expect(create('https://evil.example/').destination('alice')).toBe('/dashboard');
   });
+
+  it('reads the route out of a hash-form sso.postLoginPath (second review of PR 888)', () => {
+    // A hash-routed deployment's SSO return is a browser path with the route in the fragment.
+    expect(create('/nuxeo/agentic-ui/#/tasks').destination('alice')).toBe('/tasks');
+    TestBed.resetTestingModule();
+    expect(create('#/favorites?tab=mine').destination('alice')).toBe('/favorites?tab=mine');
+    TestBed.resetTestingModule();
+    expect(create('/nuxeo/agentic-ui/#//evil.example').destination('alice')).toBe('/dashboard');
+    TestBed.resetTestingModule();
+    expect(create('/nuxeo/agentic-ui/#/login').destination('alice')).toBe('/dashboard');
+  });
 });

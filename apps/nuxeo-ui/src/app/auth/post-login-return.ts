@@ -193,7 +193,12 @@ export class PostLoginReturnService {
 
   /** `sso.postLoginPath` as a router URL, or {@link DEFAULT_POST_LOGIN_PATH} when it is not one. */
   defaultPath(): string {
-    const configured = this.postLoginPath.trim();
+    // `sso.postLoginPath` is a browser path, the URL Nuxeo returns to after SSO. In a hash-routed
+    // deployment that puts the route in the fragment — `/nuxeo/agentic-ui/#/tasks` — and the route
+    // is what the router needs (second review of PR 888).
+    const raw = this.postLoginPath.trim();
+    const hash = raw.indexOf('#');
+    const configured = hash >= 0 ? raw.slice(hash + 1) : raw;
     // Refused before the slash is added, as `resolveSsoReturnUrl` does: `/https://evil.example/`
     // is a path, but not the one anybody meant.
     if (/^[a-z][a-z0-9+.-]*:/i.test(configured)) return DEFAULT_POST_LOGIN_PATH;

@@ -620,7 +620,10 @@ export class AuthService {
           map(() => undefined),
           catchError((err) => {
             if (this.isInvalidBasicAuthResponse(err)) {
-              this.logout();
+              // Usually the interceptor has already expired the session on this 401, and saved
+              // the address being opened; a second sign-out here would forget it (review of PR
+              // 888). Sign out only if nothing has yet.
+              if (this.state() !== null) this.logout();
               // After `logout()`, which clears it.
               this.droppedSessionUser = existing.username;
             }
@@ -877,7 +880,8 @@ export class AuthService {
         tap((me) => this.applyBasicSessionFromMe(session, me)),
         map(() => undefined),
         catchError((err) => {
-          if (this.isInvalidBasicAuthResponse(err)) {
+          // As in hydration: not a second sign-out after the interceptor's expiry.
+          if (this.isInvalidBasicAuthResponse(err) && this.state() !== null) {
             this.logout();
           }
           return of(undefined);
