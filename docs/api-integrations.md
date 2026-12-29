@@ -1754,7 +1754,9 @@ The picker's `minChars` input sets a different value where a smaller directory n
 So after a share ends, neither its end date nor its sender reaches the client. The app says "This
 share has ended or was removed. Ask the person who shared it with you for a new link." on the sign-in
 page (a link that signed no one in) and as the document page's heading (a recipient refused the file),
-and never treats an `Anonymous` answer as the link's recipient.
+and never treats an `Anonymous` answer as the link's recipient. Once the token has signed the
+recipient in, `authGuard` redirects to the same page without `token` (`withoutShareToken`), so it is
+left in neither the router's URL, the address bar nor Back.
 
 A new date is sent as the day (`2030-01-31`), which Nuxeo anchors at the server's midnight, as the
 panel's are. Web UI sends the end as the end of that day in the browser's zone, so a share Web UI
