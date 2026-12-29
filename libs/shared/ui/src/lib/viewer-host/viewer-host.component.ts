@@ -30,10 +30,12 @@ import {
 } from 'rxjs';
 
 import {
+  NxsBannerComponent,
   NxsPropertiesPanelComponent,
   NxsSpinnerComponent,
   NxsViewerComponent,
   NxsViewerLauncher,
+  NxsViewerBannerDirective,
   NxsViewerPageThumbnailDirective,
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
@@ -43,6 +45,7 @@ import {
   nxsHeaderActionPressed,
   nxsVersionLabel,
   provideNxsToast,
+  type NxsBannerAction,
   type NxsPanelSource,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
@@ -61,6 +64,7 @@ import {
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
   addClipboardDocs,
+  canWriteDocument,
   readClipboardDocs,
   removeClipboardDoc,
   watchClipboard,
@@ -121,6 +125,12 @@ interface ViewerMenu {
 
 /** Where a result is said: the viewer's note, from the title bar's `let-bar` or the viewer itself. */
 type ViewerNote = Pick<NxsViewerTitleBar, 'note'>;
+
+/** What the banner under the title bar says about the file on screen, and what it offers. */
+interface ViewerNotice {
+  readonly message: string;
+  readonly actions: readonly NxsBannerAction[];
+}
 /** The bar's note and the page on screen, which Copy link names. */
 type ViewerLinkBar = Pick<NxsViewerTitleBar, 'note' | 'page'>;
 
@@ -292,9 +302,11 @@ function urlPath(url: string): string {
   selector: 'lib-viewer-host',
   standalone: true,
   imports: [
+    NxsBannerComponent,
     NxsPropertiesPanelComponent,
     NxsSpinnerComponent,
     NxsViewerComponent,
+    NxsViewerBannerDirective,
     NxsViewerPageThumbnailDirective,
     NxsViewerPropertiesDirective,
     NxsViewerStageDirective,
@@ -498,6 +510,53 @@ export class ViewerHostComponent {
     return doc ? nxsVersionLabel(doc) : '';
   });
 
+  /** The uid of a Restore from the trash in flight. */
+  private readonly restoring = signal<string | null>(null);
+
+  /**
+   * Whether the file on screen is one nobody changes from here: a file in the trash (NXSAT-933) or
+   * a version (NXSAT-934). The viewer then offers only its own actions, which read the file, and no
+   * More actions menu. Presentation only: Nuxeo refuses a change to either, whatever is offered.
+   */
+  private readonly readOnly = computed(() => {
+    const doc = this.current();
+    return doc?.isTrashed === true || doc?.isVersion === true;
+  });
+
+  /**
+   * The banner under the title bar, or `null`: "This file is in the trash", with Restore for a user
+   * who may write the file (NXSAT-933), or which version is on screen (NXSAT-934).
+   */
+  protected readonly notice = computed<ViewerNotice | null>(() => {
+    this.strings();
+    // The full read once it has arrived, which carries the user's permissions; the listed entry
+    // before, which offers no Restore.
+    const doc = this.current();
+    if (!doc) return null;
+    const t = (key: string, params?: Record<string, string>) =>
+      this.translate.instant(`shared-ui.viewer-host.${key}`, params) as string;
+    if (doc.isTrashed === true) {
+      const actions: NxsBannerAction[] =
+        canWriteDocument(doc) && !this.external()
+          ? [
+              {
+                label: t('restore'),
+                icon: 'restore',
+                emphasis: 'outlined',
+                disabled: this.restoring() === doc.uid,
+                cssClass: 'lib-viewer-host__restore',
+                press: () => this.restore(doc),
+              },
+            ]
+          : [];
+      return { message: t('in-trash'), actions };
+    }
+    if (doc.isVersion === true) {
+      return { message: t('viewing-version', { version: nxsVersionLabel(doc) }), actions: [] };
+    }
+    return null;
+  });
+
   /** On a published copy, the uid of the document it was published from (`publishedSourceUid`). */
   private readonly sourceUid = computed(() => publishedSourceUid(this.current()));
 
@@ -646,8 +705,9 @@ export class ViewerHostComponent {
     const canDownload = this.canDownload();
     const canPrint = this.canPrint();
     const external = this.external();
-    // A recipient gets the viewer's own actions only (see `external`).
-    const menu = external ? [] : (this.menu()?.entries ?? []);
+    // A recipient gets the viewer's own actions only (see `external`), and so does a file in the
+    // trash or a version (see `readOnly`).
+    const menu = external || this.readOnly() ? [] : (this.menu()?.entries ?? []);
     const make = (fullscreen: boolean, propertiesOpen: boolean): readonly NxsToolbarAction[] => [
       {
         id: VIEWER_HOST_ACTION_IDS.fullscreen,
@@ -1032,6 +1092,34 @@ export class ViewerHostComponent {
    * A file with pages is linked at the page on screen, so the link opens there; not its zoom,
    * rotation or Properties panel.
    */
+  /**
+   * Restores the trashed file on screen. The file is read again once Nuxeo has it back, so the
+   * banner goes and the actions come back; the viewer's note says how it went.
+   */
+  private restore(doc: NuxeoDocument): void {
+    if (this.restoring()) return;
+    this.restoring.set(doc.uid);
+    const name = doc.title || doc.uid;
+    this.detail
+      .restoreFromTrash(doc.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.restoring.set(null);
+          this.changes.updated(doc.uid);
+          this.viewer()?.note(
+            this.translate.instant('shared-ui.viewer-host.restored', { name }) as string,
+          );
+        },
+        error: () => {
+          this.restoring.set(null);
+          this.viewer()?.note(
+            this.translate.instant('shared-ui.viewer-host.restore-failed', { name }) as string,
+          );
+        },
+      });
+  }
+
   protected copyLink(bar: ViewerLinkBar): void {
     const file = this.current();
     if (!file) return;

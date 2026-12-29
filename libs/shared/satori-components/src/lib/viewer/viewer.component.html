@@ -15,6 +15,12 @@
     }
   </header>
 
+  @if (banner(); as notice) {
+    <div class="nxs-viewer__banner">
+      <ng-container *ngTemplateOutlet="notice.template" />
+    </div>
+  }
+
   <div #body class="nxs-viewer__body">
     @if (showThumbnails()) {
       <nxs-viewer-pages

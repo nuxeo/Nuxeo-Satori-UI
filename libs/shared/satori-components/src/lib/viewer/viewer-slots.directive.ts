@@ -133,3 +133,14 @@ export class NxsViewerPropertiesDirective {
     return true;
   }
 }
+
+/**
+ * A notice about the file on screen, drawn across the screen under the title bar:
+ * `<ng-template nxsViewerBanner>…</ng-template>`, usually an `nxs-banner` such as "This file is
+ * in the trash". The template decides when it has something to say; with nothing in it the viewer
+ * draws nothing there.
+ */
+@Directive({ selector: 'ng-template[nxsViewerBanner]', standalone: true })
+export class NxsViewerBannerDirective {
+  readonly template = inject<TemplateRef<void>>(TemplateRef);
+}

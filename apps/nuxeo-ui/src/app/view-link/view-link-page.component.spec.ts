@@ -326,6 +326,24 @@ describe('ViewLinkPageComponent', () => {
     });
   });
 
+  it('opens a file in the trash alone in the viewer, even in a folder the user can read (NXSAT-933)', async () => {
+    // Load-bearing: it went to the document page. Browse does not list it.
+    const file = withTrail(pdf({ isTrashed: true }), '/default-domain', CLAIMS, `${CLAIMS}/a`);
+    read.and.returnValue(of(file));
+    await land('/view/a');
+    expect(router.url).toBe('/view/a');
+    expect(launcher.session()).toEqual({ id: jasmine.any(Number), files: [file], index: 0 });
+  });
+
+  it('opens a version alone in the viewer, even in a folder the user can read (NXSAT-934)', async () => {
+    // Load-bearing: it went to the document page. Browse does not list it.
+    const file = withTrail(pdf({ isVersion: true }), '/default-domain', CLAIMS, `${CLAIMS}/a`);
+    read.and.returnValue(of(file));
+    await land('/view/a');
+    expect(router.url).toBe('/view/a');
+    expect(launcher.session()).toEqual({ id: jasmine.any(Number), files: [file], index: 0 });
+  });
+
   it('opens anything the viewer does not take where every list opens it', async () => {
     const cases: [Partial<NuxeoDocument>, string][] = [
       [
@@ -333,8 +351,9 @@ describe('ViewLinkPageComponent', () => {
         '/browse/default-domain/workspaces/Claims',
       ],
       [{ type: 'Note', properties: {} }, '/doc/a'],
-      [{ isVersion: true }, '/doc/a'],
-      [{ isTrashed: true }, '/doc/a'],
+      // A trashed Note or a Note's version has nothing for the viewer to show either.
+      [{ type: 'Note', properties: {}, isVersion: true }, '/doc/a'],
+      [{ type: 'Note', properties: {}, isTrashed: true }, '/doc/a'],
     ];
     for (const [overrides, expected] of cases) {
       read.and.returnValue(of(withTrail(pdf(overrides), CLAIMS)));

@@ -53,6 +53,7 @@ import {
 import {
   type NxsViewerNoteAction,
   type NxsViewerPropertiesContext,
+  NxsViewerBannerDirective,
   NxsViewerPropertiesDirective,
   type NxsViewerStageContext,
   NxsViewerStageDirective,
@@ -216,6 +217,7 @@ export class NxsViewerComponent {
   readonly closed = output<number | string | null>();
 
   protected readonly titleBar = contentChild(NxsViewerTitleBarDirective);
+  protected readonly banner = contentChild(NxsViewerBannerDirective);
   protected readonly stage = contentChild(NxsViewerStageDirective);
   protected readonly properties = contentChild(NxsViewerPropertiesDirective);
   protected readonly pageThumbnail = contentChild(NxsViewerPageThumbnailDirective);

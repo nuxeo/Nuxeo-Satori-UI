@@ -52,6 +52,7 @@ export {
   BROWSE_PREVIEW_PARAM,
   VIEW_LINK_ALONE_STATE,
   VIEW_LINK_PAGE_PARAM,
+  linkOpensAlone,
   linkOpensInViewer,
   linkPage,
   viewLinkUrl,

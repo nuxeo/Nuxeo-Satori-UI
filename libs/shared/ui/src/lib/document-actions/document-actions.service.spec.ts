@@ -10,6 +10,7 @@ import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platfor
 
 import {
   DocumentActionsService,
+  linkOpensAlone,
   linkOpensInViewer,
   linkPage,
   viewLinkUrl,
@@ -81,6 +82,19 @@ describe('DocumentActionsService', () => {
     expect(linkOpensInViewer({ ...pdf, isTrashed: true })).toBe(false);
     expect(linkOpensInViewer({ ...pdf, path: '' })).toBe(false);
     expect(linkOpensInViewer(doc({ type: 'Folder' }))).toBe(false);
+  });
+
+  it('opens alone in the viewer a file it can show that is in the trash or a version, and nothing else', () => {
+    const pdf = doc({
+      properties: { 'file:content': { name: 'Contract.pdf', 'mime-type': 'application/pdf' } },
+    });
+    expect(linkOpensAlone({ ...pdf, isTrashed: true })).toBe(true);
+    expect(linkOpensAlone({ ...pdf, isVersion: true })).toBe(true);
+    // Neither: the link opens it over its folder instead.
+    expect(linkOpensAlone(pdf)).toBe(false);
+    // Nothing for the viewer to show, trashed or not.
+    expect(linkOpensAlone(doc({ isTrashed: true }))).toBe(false);
+    expect(linkOpensAlone(doc({ type: 'Folder', isTrashed: true }))).toBe(false);
   });
 
   it('keeps an id that is not a plain word to one segment of the address', () => {

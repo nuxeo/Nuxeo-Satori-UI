@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-254 exported symbol(s).
+255 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -3958,6 +3958,12 @@ class NxsUserGroupPickerComponent implements ControlValueAccessor, Validator, Do
     }, never, never, true, never>;
     }
 }
+class NxsViewerBannerDirective {
+    readonly template: TemplateRef<void>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsViewerBannerDirective, never>;
+    static ɵdir: i0.ɵɵDirectiveDeclaration<NxsViewerBannerDirective, "ng-template[nxsViewerBanner]", never, {}, {}, never, never, true, never>;
+    }
+}
 class NxsViewerComponent {
     readonly count: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly index: import("@angular/core").ModelSignal<number>;
@@ -3971,6 +3977,7 @@ class NxsViewerComponent {
     readonly fileKey: import("@angular/core").InputSignal<string | number | null>;
     readonly closed: import("@angular/core").OutputEmitterRef<string | number | null>;
     protected readonly titleBar: import("@angular/core").Signal<NxsViewerTitleBarDirective | undefined>;
+    protected readonly banner: import("@angular/core").Signal<NxsViewerBannerDirective | undefined>;
     protected readonly stage: import("@angular/core").Signal<NxsViewerStageDirective | undefined>;
     protected readonly properties: import("@angular/core").Signal<NxsViewerPropertiesDirective | undefined>;
     protected readonly pageThumbnail: import("@angular/core").Signal<NxsViewerPageThumbnailDirective | undefined>;
@@ -4068,7 +4075,7 @@ class NxsViewerComponent {
     "index": "indexChange";
     "propertiesOpen": "propertiesOpenChange";
     "closed": "closed";
-    }, ["titleBar", "stage", "properties", "pageThumbnail"], never, true, never>;
+    }, ["titleBar", "banner", "stage", "properties", "pageThumbnail"], never, true, never>;
     }
 }
 class NxsViewerControlsComponent {
@@ -6565,7 +6572,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-99 exported symbol(s).
+100 exported symbol(s).
 
 ```ts
 const BROWSE_PREVIEW_PAGE_PARAM = "previewPage";
@@ -7583,6 +7590,7 @@ class ViewerHostComponent {
     protected readonly external: import("@angular/core").Signal<boolean>;
     protected readonly location: import("@angular/core").Signal<readonly import("@nuxeo/satori-platform/components").NxsBreadcrumbItem[]>;
     protected readonly versionLabel: import("@angular/core").Signal<string>;
+    protected readonly notice: import("@angular/core").Signal<ViewerNotice | null>;
     protected readonly source: import("@angular/core").Signal<NxsPanelSource | null>;
     constructor();
     protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
@@ -7661,6 +7669,7 @@ class WidgetGridComponent {
 function bindPageHeader(slots: PageHeaderSlots): void;
 function canFormatDatesIn(localeId: string): boolean;
 function dateMaskFor(localeId: string, translatedMask: string): string;
+function linkOpensAlone(doc: NuxeoDocument): boolean;
 function linkOpensInViewer(doc: NuxeoDocument): boolean;
 function linkPage(value: unknown): number | null;
 function observeMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;

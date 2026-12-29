@@ -41,6 +41,7 @@ import {
   BROWSE_PREVIEW_PARAM,
   VIEW_LINK_ALONE_STATE,
   VIEW_LINK_PAGE_PARAM,
+  linkOpensAlone,
   linkOpensInViewer,
   linkPage,
 } from '@nuxeo/satori-platform/ui';
@@ -60,8 +61,11 @@ export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' 
  * - **The same file, in a folder the user cannot read**: the viewer on the file alone, with no
  *   Previous or Next file, over this page. Its title bar links the folders the user can read and
  *   shows the others as "…", without their names. Closed, the page offers it again.
- * - **Anything else** (a folder, a collection, a Note, a version, a file in the trash): where every
- *   list opens it.
+ * - **A file the viewer can show that is in the trash, or a version**: the viewer on it alone, as
+ *   above, read-only, under a banner that says so: "This file is in the trash", with Restore for a
+ *   user who may change it (NXSAT-933), or which version it is (NXSAT-934).
+ * - **Anything else** (a folder, a collection, a Note, a file with no content): where every list
+ *   opens it.
  * - **A document the user cannot read**: "You do not have access", without its name, which the
  *   server does not give.
  * - **One that no longer exists**: "This file does not exist or was deleted.", and the way home,
@@ -202,6 +206,11 @@ export class ViewLinkPageComponent {
   }
 
   private place(doc: NuxeoDocument): void {
+    // A trashed file or a version: the viewer on it alone, read-only, under its banner.
+    if (linkOpensAlone(doc)) {
+      this.showAlone(doc);
+      return;
+    }
     if (!linkOpensInViewer(doc)) {
       this.redirect(documentNavigationUrl(doc));
       return;
@@ -217,6 +226,11 @@ export class ViewLinkPageComponent {
       this.redirect(tree);
       return;
     }
+    this.showAlone(doc);
+  }
+
+  /** Shows the file alone in the viewer, once Open file is drawn to give focus back to. */
+  private showAlone(doc: NuxeoDocument): void {
     this.file.set(doc);
     this.state.set('alone');
     this.queuedAt = this.launcher.openings;

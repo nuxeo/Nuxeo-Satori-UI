@@ -117,6 +117,7 @@ describe('ViewerHostComponent', () => {
     getFullDocument: ReturnType<typeof vi.fn>;
     fetchBlob: ReturnType<typeof vi.fn>;
     getPublishedSource: ReturnType<typeof vi.fn>;
+    restoreFromTrash: ReturnType<typeof vi.fn>;
   };
   let printer: { print: ReturnType<typeof vi.fn> };
 
@@ -150,6 +151,7 @@ describe('ViewerHostComponent', () => {
       getFullDocument: vi.fn(() => NEVER),
       fetchBlob: vi.fn(() => of(new Blob(['%PDF'], { type: 'application/pdf' }))),
       getPublishedSource: vi.fn(() => of(null)),
+      restoreFromTrash: vi.fn(() => of(null)),
     };
     printer = { print: vi.fn(() => of(undefined)) };
     Element.prototype.scrollIntoView = () => undefined;
@@ -1114,6 +1116,92 @@ describe('ViewerHostComponent', () => {
       );
       return ran;
     }
+
+    describe('a file in the trash or a version (NXSAT-933, NXSAT-934)', () => {
+      const notice = (): HTMLElement | null => el().querySelector('.lib-viewer-host__notice');
+      const restore = (): HTMLButtonElement | null =>
+        el().querySelector('.lib-viewer-host__notice .lib-viewer-host__restore');
+
+      it('shows a file that is not in the trash with no banner and its More actions (control)', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        expect(notice()).toBeNull();
+        expect(menuIds().length).toBeGreaterThan(0);
+      });
+
+      it('says a file is in the trash, offers Restore to a user who may change it, and no More actions', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        await open([file('a', { isTrashed: true })]);
+        // Load-bearing: the trashed file opened with nothing to say so, and its actions on offer.
+        expect(notice()?.textContent).toContain('This file is in the trash.');
+        // Its text after the icon's ligature.
+        expect(restore()?.textContent?.trim()).toMatch(/\bRestore$/);
+        expect(menuIds()).toEqual([]);
+        // What it keeps: the viewer's own actions, which only read the file.
+        expect(action('viewer.download')).not.toBeNull();
+        expect(action('viewer.properties')).not.toBeNull();
+      });
+
+      it('offers no Restore to a user who may only read the file', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true, contextParameters: { permissions: ['Read'] } })),
+        );
+        await open([file('a', { isTrashed: true })]);
+        expect(notice()?.textContent).toContain('This file is in the trash.');
+        expect(restore()).toBeNull();
+      });
+
+      it('restores the file, reads it again and drops the banner once it is back', async () => {
+        register();
+        let trashed = true;
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: trashed })),
+        );
+        detail.restoreFromTrash.mockImplementation(() => {
+          trashed = false;
+          return of(full('a'));
+        });
+        await open([file('a', { isTrashed: true })]);
+        restore()?.click();
+        await settle();
+        expect(detail.restoreFromTrash).toHaveBeenCalledWith('a');
+        expect(notice()).toBeNull();
+        expect(menuIds().length).toBeGreaterThan(0);
+        expect(el().textContent).toContain('Restored “a.pdf” from the trash.');
+      });
+
+      it('says so when the restore fails, and keeps the banner', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        detail.restoreFromTrash.mockReturnValue(throwError(() => new Error('refused')));
+        await open([file('a', { isTrashed: true })]);
+        restore()?.click();
+        await settle();
+        expect(el().textContent).toContain('“a.pdf” could not be restored.');
+        expect(notice()?.textContent).toContain('This file is in the trash.');
+        expect(restore()?.disabled).toBe(false);
+      });
+
+      it('names the version on screen, read-only, with no More actions', async () => {
+        register();
+        const version = {
+          isVersion: true,
+          properties: { ...file('a').properties, 'uid:major_version': 1, 'uid:minor_version': 2 },
+        };
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid, version)));
+        await open([file('a', version)]);
+        expect(notice()?.textContent).toContain('You are viewing version 1.2. It is read-only.');
+        expect(el().querySelector('.lib-viewer-host__restore')).toBeNull();
+        expect(menuIds()).toEqual([]);
+      });
+    });
 
     /** Browse's More actions for a file the user may change: what every page offers now. */
     const BROWSE_MENU = [

@@ -2231,7 +2231,12 @@ reads the target with the `breadcrumb` enricher and opens it where it is now:
   Next file. Nuxeo's trail stops at the first ancestor the user cannot read, so the title bar links
   the folders it names and shows each other as "…", without its name. Browse sends a link back here
   the same way (`VIEW_LINK_ALONE_STATE`) when it cannot list the folder;
-- anything else (a folder, a collection, a Note, a version, a trashed file): where every list opens
+- a file the viewer can show that is in the trash or is a version (`linkOpensAlone`): the viewer on
+  it alone, whatever its folder, read-only and with no More actions. A banner under the title bar
+  (the `nxsViewerBanner` slot of `nxs-viewer`) says "This file is in the trash." with Restore for a
+  user who may write the file (NXSAT-933), or "You are viewing version 1.0. It is read-only."
+  (NXSAT-934). Hiding the actions is presentation only: Nuxeo refuses a change to either;
+- anything else (a folder, a collection, a Note, a file with no content): where every list opens
   it, `documentNavigationUrl`;
 - a target the user cannot read: "You do not have access", without its name; one that no longer
   exists: "This file does not exist or was deleted." and the way to the dashboard, not its folder.

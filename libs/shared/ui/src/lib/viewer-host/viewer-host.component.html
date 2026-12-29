@@ -31,6 +31,18 @@
       />
     </ng-template>
 
+    <ng-template nxsViewerBanner>
+      @if (notice(); as notice) {
+        <nxs-banner
+          class="lib-viewer-host__notice"
+          tone="info"
+          announce="status"
+          [message]="notice.message"
+          [actions]="notice.actions"
+        />
+      }
+    </ng-template>
+
     <ng-template nxsViewerStage let-stage>
       @if (document(); as doc) {
         <lib-viewer-file-stage

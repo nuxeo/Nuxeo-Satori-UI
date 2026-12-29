@@ -16,6 +16,7 @@ import {
   NxsViewerComponent,
 } from './viewer.component';
 import {
+  NxsViewerBannerDirective,
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,
@@ -27,6 +28,7 @@ import {
   imports: [
     NxsViewerComponent,
     NxsViewerTitleBarDirective,
+    NxsViewerBannerDirective,
     NxsViewerStageDirective,
     NxsViewerPropertiesDirective,
     NxsViewerPageThumbnailDirective,
@@ -73,6 +75,13 @@ import {
             <button class="close" (click)="bar.close()">Close preview</button>
           </div>
         </ng-template>
+        @if (withBanner()) {
+          <ng-template nxsViewerBanner>
+            @if (bannerText(); as text) {
+              <p class="notice">{{ text }}</p>
+            }
+          </ng-template>
+        }
         <ng-template nxsViewerStage let-stage>
           <div class="stage" [attr.data-zoom]="stage.zoom" [attr.data-page]="stage.page">
             @for (p of pageNumbers(); track p) {
@@ -112,6 +121,8 @@ class HostComponent {
   readonly label = signal('');
   readonly withThumbnail = signal(false);
   readonly withProperties = signal(true);
+  readonly withBanner = signal(false);
+  readonly bannerText = signal('');
   readonly sessionId = signal<number | null>(null);
   readonly fileKey = signal<string | null>(null);
   /** The pages the stage has drawn; all of them when `null`. */
@@ -690,6 +701,29 @@ describe('NxsViewerComponent', () => {
     item.remove();
     await render();
     expect(document.activeElement).toBe(screen());
+  });
+
+  describe('banner', () => {
+    it('draws the host’s notice across the screen, between the title bar and the canvas', async () => {
+      host.withBanner.set(true);
+      host.bannerText.set('This file is in the trash.');
+      await render();
+      const banner = q('.nxs-viewer__banner');
+      expect(banner?.textContent?.trim()).toBe('This file is in the trash.');
+      // In the screen's column: after the title bar, before the body with the canvas and panel.
+      expect(banner?.previousElementSibling?.classList).toContain('nxs-viewer__bar');
+      expect(banner?.nextElementSibling?.classList).toContain('nxs-viewer__body');
+    });
+
+    it('draws no banner area without the slot, and an empty one when the notice has nothing to say', async () => {
+      await render();
+      expect(q('.nxs-viewer__banner')).toBeNull();
+
+      host.withBanner.set(true);
+      await render();
+      // The template is there but says nothing: the area holds no element, so it takes no space.
+      expect(q('.nxs-viewer__banner')?.children.length).toBe(0);
+    });
   });
 
   describe('a note with an action', () => {

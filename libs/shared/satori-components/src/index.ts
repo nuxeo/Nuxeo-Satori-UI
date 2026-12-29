@@ -155,6 +155,7 @@ export {
   NxsViewerComponent,
 } from './lib/viewer/viewer.component';
 export {
+  NxsViewerBannerDirective,
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,

@@ -76,6 +76,19 @@ export function linkOpensInViewer(doc: NuxeoDocument): boolean {
 }
 
 /**
+ * Whether a link to `doc` opens it in the full-screen viewer on its own, with no folder behind it: a
+ * file the viewer can show that is in the trash (NXSAT-933) or a version (NXSAT-934). Neither is in
+ * a folder's listing, and the viewer shows either read-only, under a banner that says which.
+ */
+export function linkOpensAlone(doc: NuxeoDocument): boolean {
+  return (
+    (doc.isVersion === true || doc.isTrashed === true) &&
+    documentNavigationUrl(doc) === `/doc/${doc.uid}` &&
+    viewerShowsFile(doc)
+  );
+}
+
+/**
  * What a page does to a document its list shows, for the header's item actions that are the same
  * everywhere: the address a document opens at, Copy link, Preview and Download. Browse, and the
  * Collections page for the files in a collection, offer them from the same slot, so what they do is

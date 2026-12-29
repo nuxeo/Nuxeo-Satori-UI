@@ -187,6 +187,9 @@ readonly propertiesOpen = linkedSignal({
 - **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel. Without it there is no
   panel, whatever `propertiesOpen` says.
 - **`[nxsViewerPageThumbnail]`** is passed to the Pages column for each page's thumbnail.
+- **`[nxsViewerBanner]`** is drawn across the screen under the title bar, for a notice about the
+  file on screen: an `nxs-banner` such as "This file is in the trash". The template decides when
+  it has something to say; when it renders nothing, the area takes no space.
 
 ### A note with an action
 
