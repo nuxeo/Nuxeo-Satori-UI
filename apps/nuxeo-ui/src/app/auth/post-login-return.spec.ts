@@ -93,9 +93,31 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
       expect(firstSegment(path)).withContext(`router reads ${path}`).toBe('login');
       expect(toSafeInAppPath(path)).withContext(path).toBeNull();
     }
-    for (const path of ['/logins', '/dashboard', '/browse/login']) {
+    // Outlet syntax: the router still opens the sign-in page for these (review of PR 888).
+    for (const path of [
+      '/(login)',
+      '/(primary:login)',
+      '/(primary:%6Cogin)',
+      '/login(aux:x)',
+      '/(login//aux:x)',
+      '/(aux:x//primary:login)',
+    ]) {
+      expect(firstSegment(path)).withContext(`router reads ${path}`).toBe('login');
+      expect(toSafeInAppPath(path)).withContext(path).toBeNull();
+    }
+    for (const path of ['/logins', '/dashboard', '/browse/login', '/browse/a/My%20%28copy%29']) {
       expect(firstSegment(path)).withContext(`router reads ${path}`).not.toBe('login');
       expect(toSafeInAppPath(path)).withContext(path).toBe(path);
+    }
+  });
+
+  it('refuses addresses the router cannot navigate to', () => {
+    // `router.parseUrl` throws on this, which would break the guard that hands it back.
+    expect(() => new DefaultUrlSerializer().parse('/;a=b/login')).toThrow();
+    expect(toSafeInAppPath('/;a=b/login')).toBeNull();
+    // The application has no named outlets, so an address that opens one is not a page of it.
+    for (const path of ['/(aux:x)', '/dashboard(aux:x)', '/()']) {
+      expect(toSafeInAppPath(path)).withContext(path).toBeNull();
     }
   });
 });

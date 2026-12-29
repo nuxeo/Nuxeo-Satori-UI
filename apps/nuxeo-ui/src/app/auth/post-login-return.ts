@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { DefaultUrlSerializer, PRIMARY_OUTLET, type UrlSegmentGroup } from '@angular/router';
 
 import { NUXEO_SSO_POST_LOGIN_PATH } from '@nuxeo/satori-platform/nuxeo-client';
 
@@ -64,19 +65,36 @@ function decodeAsciiEscapes(value: string): string {
   );
 }
 
+const ROUTER_URLS = new DefaultUrlSerializer();
+
 /**
- * `/login` and anything under it, as the router reads the first segment: without its matrix
- * parameters (`/login;x=1`) and percent-decoded (`/%6Cogin`). Either form would otherwise pass for
- * another page, and as `sso.postLoginPath` — read on every sign-in, not once — send a signed-in
- * user back to the sign-in page for ever (review of PR 888).
+ * Whether the router can open `value` as a page of this application other than the sign-in page,
+ * judged by the router's own parser rather than by reading the string:
+ *
+ * - it must parse — `router.parseUrl` throws on `/;a=b/login`, which would break the guard that
+ *   hands the address back;
+ * - it may open only the primary outlet, as the application has no named ones (`/(aux:x)`);
+ * - its first segment must not be `login`, in any form the router reads as that: matrix
+ *   parameters (`/login;x=1`), escapes (`/%6Cogin`) or outlet syntax (`/(login)`,
+ *   `/(primary:login)`, `/login(aux:x)`). As `sso.postLoginPath` — read on every sign-in, not
+ *   once — such a value would send a signed-in user back to the sign-in page for ever (review of
+ *   PR 888).
  */
-function isLoginRoute(pathname: string): boolean {
-  const segment = (pathname.split('/')[1] ?? '').split(';')[0];
+function isNavigableAppPage(value: string): boolean {
+  let group: UrlSegmentGroup;
   try {
-    return decodeURIComponent(segment) === 'login';
+    group = ROUTER_URLS.parse(value).root;
   } catch {
-    // A segment that does not decode names no route.
     return false;
+  }
+  // The root holds only outlets; walk the primary one down to its first segment.
+  for (;;) {
+    const outlets = Object.keys(group.children);
+    if (outlets.some((outlet) => outlet !== PRIMARY_OUTLET)) return false;
+    if (group.segments.length > 0) return group.segments[0].path !== 'login';
+    const primary = group.children[PRIMARY_OUTLET];
+    if (!primary) return false;
+    group = primary;
   }
 }
 
@@ -98,7 +116,7 @@ function isLoginRoute(pathname: string): boolean {
  *   `/%5Chost` are refused while `/browse/…/100%25` (a folder named `100%`) is kept;
  * - resolved against a reserved probe origin, it must still be on that origin — the parser's own
  *   verdict, for any form the list above did not think of;
- * - not the sign-in page itself, which would loop.
+ * - the router must be able to open it, and not as the sign-in page, which would loop.
  */
 export function toSafeInAppPath(value: unknown): string | null {
   if (typeof value !== 'string' || value.length === 0 || value.length > MAX_RETURN_PATH_LENGTH) {
@@ -127,7 +145,7 @@ export function toSafeInAppPath(value: unknown): string | null {
   } catch {
     return null;
   }
-  if (url.origin !== PROBE_ORIGIN || isLoginRoute(url.pathname)) return null;
+  if (url.origin !== PROBE_ORIGIN || !isNavigableAppPage(value)) return null;
   return value;
 }
 
