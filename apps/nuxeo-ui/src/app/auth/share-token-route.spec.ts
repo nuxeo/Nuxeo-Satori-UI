@@ -11,6 +11,7 @@ import { testTranslateModule } from '../i18n/translate-testing';
 
 import { routes } from '../app.routes';
 import { authGuard } from './auth.guards';
+import { POST_LOGIN_RETURN_STORAGE_KEY } from './post-login-return';
 import { AuthService } from './auth.service';
 import { SHARE_LINK_LOADER } from './share-token-route';
 
@@ -28,6 +29,10 @@ describe('authGuard and a share token in the address (NXSAT-931)', () => {
   let location: Location;
   let authenticated: boolean;
 
+  // A signed-out test saves the address it was asked for (NXSAT-932); a later signed-in one must
+  // not be sent back to it.
+  afterEach(() => sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY));
+
   beforeEach(() => {
     authenticated = true;
     TestBed.configureTestingModule({
@@ -44,6 +49,9 @@ describe('authGuard and a share token in the address (NXSAT-931)', () => {
             hydrationStarted: () => false,
             sessionShareToken: () => null,
             isAuthenticated: () => authenticated,
+            // Read by the sign-in return (NXSAT-932): no address is waiting for this user.
+            username: () => (authenticated ? 'jdoe' : null),
+            droppedSessionUsername: () => null,
           },
         },
       ],
@@ -119,6 +127,9 @@ describe('authGuard on the reused shell route (NXSAT-931)', () => {
             hydrationStarted: () => false,
             sessionShareToken: () => null,
             isAuthenticated: () => true,
+            // Read by the sign-in return (NXSAT-932): no address is waiting for this user.
+            username: () => 'jdoe',
+            droppedSessionUsername: () => null,
           },
         },
       ],

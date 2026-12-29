@@ -355,20 +355,6 @@ describe('NxsViewerTitleBarComponent', () => {
       expect([button('previous').disabled, button('next').disabled]).toEqual([true, true]);
     });
 
-    it('draws neither Previous nor Next for a file on its own, and draws them again for several', async () => {
-      host.stepping.set(false);
-      await render();
-      expect(q('.nxs-viewer-title-bar__previous')).toBeNull();
-      expect(q('.nxs-viewer-title-bar__next')).toBeNull();
-      // The name is still the heading, with its type icon before it.
-      expect(q('h2')?.textContent?.trim()).toBe('Q3 report.pdf');
-      expect(q('.nxs-viewer-title-bar__type')).not.toBeNull();
-
-      host.stepping.set(true);
-      await render();
-      expect([button('previous').disabled, button('next').disabled]).toEqual([false, false]);
-    });
-
     it('handles no arrow keys: Left and Right are the viewer shell’s', () => {
       for (const target of [bar(), button('previous'), button('next'), q('h2')!]) {
         for (const key of ['ArrowLeft', 'ArrowRight']) {

@@ -26,6 +26,9 @@ describe('auth guards return to the requested address (NXSAT-932)', () => {
     // The members the guards read, and nothing else.
     const auth = {
       ensureHydrated: () => of(undefined),
+      // Each navigation here is the page load's first, which no share link signed in (NXSAT-931).
+      hydrationStarted: () => false,
+      sessionShareToken: () => null,
       isAuthenticated: () => username() !== null,
       username: username.asReadonly(),
       droppedSessionUsername: () => droppedUser(),
