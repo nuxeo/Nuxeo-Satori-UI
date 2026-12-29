@@ -4,6 +4,7 @@
     class="lib-details-panel__frame"
     [class.lib-details-panel__frame--properties]="shownTab() === 'properties'"
     [heading]="doc.title"
+    [titleLines]="2"
     [label]="'details-panel.label' | translate: { name: doc.title }"
     [tabs]="tabs()"
     [selected]="shownTab()"

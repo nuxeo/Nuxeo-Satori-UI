@@ -68,6 +68,17 @@
   white-space: var(--nxs-details-panel-title-wrap);
 }
 
+// `titleLines`: the name wraps and stops at that many lines with an ellipsis, so a very long one
+// does not push the tabs down. A class, not a custom property on every title: the line clamp needs
+// `display: -webkit-box`, which turns off `text-overflow` on the default one-line title. The full name
+// stays in the text (screen readers read all of it) and in the tooltip.
+.nxs-details-panel__title--clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--_title-lines);
+  white-space: normal;
+}
+
 // The UX guide's icon button colour (components.md, Icon button).
 .nxs-details-panel__close {
   flex-shrink: 0;

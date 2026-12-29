@@ -44,7 +44,8 @@ let nextId = 0;
  * The header's type and the surface are custom properties a host may set on the element:
  * `--nxs-details-panel-surface`, `--nxs-details-panel-title-size`,
  * `--nxs-details-panel-title-line-height`, `--nxs-details-panel-title-weight` and
- * `--nxs-details-panel-title-wrap` (`nowrap` by default; `normal` lets a long name wrap).
+ * `--nxs-details-panel-title-wrap` (`nowrap` by default; `normal` lets a long name wrap). To let it
+ * wrap but stop at a few lines, set `titleLines`. The full name is the title's tooltip.
  */
 @Component({
   selector: 'nxs-details-panel',
@@ -86,6 +87,12 @@ export class NxsDetailsPanelComponent {
   readonly closeLabel = input('');
   /** Whether the header has a close button. Off where the host has its own toggle. */
   readonly closable = input(true, { transform: booleanAttribute });
+  /**
+   * Lets the heading wrap, up to this many lines, then end in an ellipsis; the full name is its
+   * tooltip. `null` (the default) keeps `--nxs-details-panel-title-wrap`'s behaviour: one line with an
+   * ellipsis, or unlimited lines with `normal`.
+   */
+  readonly titleLines = input<number | null>(null);
   /** Disables every tab, as while the selected view is being edited. The selection stays. */
   readonly tabsDisabled = input(false, { transform: booleanAttribute });
 

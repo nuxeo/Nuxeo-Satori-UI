@@ -22,6 +22,7 @@ const TABS: readonly NxsDetailsPanelTab[] = [
   template: `
     <nxs-details-panel
       [heading]="heading()"
+      [titleLines]="titleLines()"
       [label]="label()"
       [tabs]="tabs()"
       [closeLabel]="closeLabel()"
@@ -42,6 +43,7 @@ const TABS: readonly NxsDetailsPanelTab[] = [
 })
 class HostComponent {
   readonly heading = signal('Quarterly report.pdf');
+  readonly titleLines = signal<number | null>(null);
   readonly label = signal('');
   readonly tabs = signal<readonly NxsDetailsPanelTab[]>(TABS);
   readonly closeLabel = signal('');
@@ -103,10 +105,25 @@ describe('NxsDetailsPanelComponent', () => {
     expect(containers).toContain(tabpanel());
   });
 
+  it('stops a wrapping heading at titleLines, with the full name as its tooltip (NXSAT-939 F2)', async () => {
+    fixture.componentInstance.titleLines.set(2);
+    await render();
+    const title = el().querySelector<HTMLElement>('.nxs-details-panel__title')!;
+    expect(title.classList).toContain('nxs-details-panel__title--clamped');
+    expect(title.style.getPropertyValue('--_title-lines')).toBe('2');
+    expect(title.getAttribute('title')).toBe('Quarterly report.pdf');
+  });
+
   it('shows the heading and projects the body into the tab panel', () => {
     expect(el().querySelector('.nxs-details-panel__title')?.textContent?.trim()).toBe(
       'Quarterly report.pdf',
     );
+    // The full name on hover, for a name cut short by the line limit (NXSAT-939, F2).
+    expect(el().querySelector('.nxs-details-panel__title')?.getAttribute('title')).toBe(
+      'Quarterly report.pdf',
+    );
+    // No line limit unless the host asks: the one-line title keeps its ellipsis.
+    expect(el().querySelector('.nxs-details-panel__title--clamped')).toBeNull();
     expect(tabpanel().querySelector('.body')?.textContent).toContain('properties body');
   });
 

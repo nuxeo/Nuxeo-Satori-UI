@@ -1255,6 +1255,7 @@ class NxsDetailsPanelComponent {
     readonly selected: import("@angular/core").ModelSignal<string>;
     readonly closeLabel: import("@angular/core").InputSignal<string>;
     readonly closable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly titleLines: import("@angular/core").InputSignal<number | null>;
     readonly tabsDisabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly closed: import("@angular/core").OutputEmitterRef<void>;
     protected readonly regionLabel: import("@angular/core").Signal<string | null>;
@@ -1295,6 +1296,11 @@ class NxsDetailsPanelComponent {
     };
     "closable": {
     "alias": "closable";
+    "required": false;
+    "isSignal": true;
+    };
+    "titleLines": {
+    "alias": "titleLines";
     "required": false;
     "isSignal": true;
     };

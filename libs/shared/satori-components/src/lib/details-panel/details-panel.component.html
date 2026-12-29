@@ -1,6 +1,12 @@
 <div class="nxs-details-panel__header" [class.nxs-details-panel__header--no-close]="!closable()">
   <span class="nxs-details-panel__icon"><ng-content select="[nxsDetailsPanelIcon]" /></span>
-  <span class="nxs-details-panel__title">{{ heading() }}</span>
+  <span
+    class="nxs-details-panel__title"
+    [class.nxs-details-panel__title--clamped]="titleLines() !== null"
+    [style.--_title-lines]="titleLines()"
+    [attr.title]="heading()"
+    >{{ heading() }}</span
+  >
   @if (closable()) {
     <button
       mat-icon-button

@@ -35,12 +35,17 @@ let folder: { uid: string; path: string; title: string };
 let first: { uid: string; path: string };
 let second: { uid: string; path: string };
 let subfolder: { uid: string; path: string };
+let longTitled: { uid: string; path: string };
 const made: string[] = [];
 
 const FIRST_TITLE = 'A details first.pdf';
 const SECOND_TITLE = 'B details second.pdf';
 const SUBFOLDER_TITLE = 'C details subfolder';
 const NOTE_TITLE = 'inside the subfolder';
+/** About 190 characters, as in the QA report (NXSAT-939, F2). */
+const LONG_TITLE =
+  'Board pack Q4 2026 — consolidated financial statements, auditor management letter, ' +
+  'treasury and liquidity review, capital expenditure plan and the risk register for approval.pdf';
 
 /** Where the evidence screenshots go: outside the repository, never committed. */
 const EVIDENCE = `${process.env['HOME'] ?? '.'}/Desktop/agentic-ui-evidence/NXSAT-912/evidence/st8`;
@@ -119,6 +124,8 @@ test.beforeAll(async () => {
   second = await createPdf(SECOND_TITLE);
   subfolder = await create(folder.path, 'Folder', SUBFOLDER_TITLE);
   await create(subfolder.path, 'Note', NOTE_TITLE, { 'note:note': 'Agenda' });
+  // Next to the folder, not in it, so the folder's listing and the viewer's Next stay as they are.
+  longTitled = await create(workspace, 'File', LONG_TITLE);
 });
 
 test.afterAll(async () => {
@@ -354,6 +361,24 @@ test.describe('details panel on the document page', () => {
     expect(comments.ok()).toBe(true);
     const texts = ((await comments.json()).entries as { text: string }[]).map((c) => c.text);
     expect(texts).toContain(text);
+  });
+
+  test('a very long name takes two lines at most, with the full name on hover (NXSAT-939 F2)', async ({
+    signedIn: page,
+  }) => {
+    await page.goto(`/#/doc/${longTitled.uid}`, { waitUntil: 'networkidle' });
+    const title = panelOf(page, LONG_TITLE).locator('.nxs-details-panel__title');
+    await expect(title).toBeVisible();
+    const box = await title.evaluate((node) => ({
+      height: node.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(node).lineHeight),
+      clipped: node.scrollHeight > node.clientHeight,
+    }));
+    // Load-bearing: two lines high, and the rest of the name is cut, not wrapped below.
+    expect(box.height).toBeLessThanOrEqual(2 * box.lineHeight + 1);
+    expect(box.clipped).toBe(true);
+    await expect(title).toHaveAttribute('title', LONG_TITLE);
+    await expect(title).toHaveText(LONG_TITLE);
   });
 
   test('records what axe finds in the panel, read and edit (informational)', async ({
