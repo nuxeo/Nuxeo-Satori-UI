@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
 
 import { AuthService } from './auth.service';
+import { POST_LOGIN_RETURN_STORAGE_KEY, PostLoginReturnService } from './post-login-return';
 import { SESSION_TIMEOUT_CONFIG } from './session-timeout.config';
 import { SessionTimeoutService } from './session-timeout.service';
 
@@ -18,14 +19,23 @@ describe('SessionTimeoutService', () => {
   const warningBeforeMs = 2_000;
 
   beforeEach(() => {
-    auth = jasmine.createSpyObj<AuthService>('AuthService', ['isAuthenticated', 'logout']);
+    sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY);
+    auth = jasmine.createSpyObj<AuthService>('AuthService', [
+      'isAuthenticated',
+      'logout',
+      'username',
+    ]);
     auth.isAuthenticated.and.returnValue(true);
+    auth.username.and.returnValue('alice');
 
-    router = jasmine.createSpyObj<Router>('Router', ['navigate']);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate', 'serializeUrl'], {
+      url: '/view/5f1c2b3a-0000-4000-8000-000000000001',
+      currentNavigation: (() => null) as unknown as Router['currentNavigation'],
+    });
     router.navigate.and.returnValue(Promise.resolve(true));
 
     afterClosed$ = new Subject<boolean | undefined>();
-    dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open', 'closeAll']);
     dialog.open.and.returnValue({
       afterClosed: () => afterClosed$.asObservable(),
       close: () => {
@@ -52,6 +62,57 @@ describe('SessionTimeoutService', () => {
 
   afterEach(() => {
     service.stop();
+    sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY);
+  });
+
+  it('saves the open address for the same user when the session expires (NXSAT-932)', () => {
+    service.start();
+    service.expireDueToServer();
+    const returns = TestBed.inject(PostLoginReturnService);
+    expect(returns.destination('bob')).toBe('/dashboard');
+
+    auth.isAuthenticated.and.returnValue(true);
+    service.start();
+    service.expireDueToServer();
+    expect(returns.destination('alice')).toBe('/view/5f1c2b3a-0000-4000-8000-000000000001');
+  });
+
+  it('closes every open dialog before going to sign-in, so none stays over it (NXSAT-932)', () => {
+    const order: string[] = [];
+    dialog.closeAll.and.callFake(() => {
+      order.push('closeAll');
+    });
+    router.navigate.and.callFake(() => {
+      order.push('navigate');
+      return Promise.resolve(true);
+    });
+    service.start();
+    service.expireDueToServer();
+    expect(order).toEqual(['closeAll', 'navigate']);
+  });
+
+  it('does not close dialogs when there is no session to expire', () => {
+    auth.isAuthenticated.and.returnValue(false);
+    service.expireDueToServer();
+    expect(dialog.closeAll).not.toHaveBeenCalled();
+  });
+
+  it('saves the address after logout, which forgets any earlier one (NXSAT-932)', () => {
+    const order: string[] = [];
+    auth.logout.and.callFake(() => {
+      order.push('logout');
+    });
+    const returns = TestBed.inject(PostLoginReturnService);
+    spyOn(returns, 'remember').and.callFake(() => {
+      order.push('remember');
+    });
+    service.start();
+    service.expireDueToServer();
+    expect(order).toEqual(['logout', 'remember']);
+    expect(returns.remember).toHaveBeenCalledWith(
+      '/view/5f1c2b3a-0000-4000-8000-000000000001',
+      'alice',
+    );
   });
 
   it('starts idle tracking when authenticated', () => {

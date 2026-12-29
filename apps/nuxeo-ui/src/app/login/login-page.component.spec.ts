@@ -9,6 +9,7 @@ import { AppConfigService, DEFAULT_APP_BOOTSTRAP_CONFIG } from '@nuxeo/satori-pl
 import type { NuxeoSamlLoginEndpoint } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { AuthService, SignInError } from '../auth/auth.service';
+import { POST_LOGIN_RETURN_STORAGE_KEY, PostLoginReturnService } from '../auth/post-login-return';
 import { LoginPageComponent } from './login-page.component';
 import { testTranslateModule } from '../i18n/translate-testing';
 
@@ -514,6 +515,50 @@ describe('LoginPageComponent', () => {
 
     expect(auth.login).toHaveBeenCalledWith(MOCK_LOGIN_USER, MOCK_LOGIN_SECRET, false);
     expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
+  });
+
+  describe('after sign-in (NXSAT-932)', () => {
+    const UID = '5f1c2b3a-0000-4000-8000-000000000001';
+
+    async function signIn(): Promise<jasmine.Spy> {
+      const router = TestBed.inject(Router);
+      const navigate = spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
+      component.form.setValue({ username: MOCK_LOGIN_USER, password: MOCK_LOGIN_SECRET });
+      component.submit();
+      await Promise.resolve();
+      return navigate;
+    }
+
+    afterEach(() => sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY));
+
+    it('opens the link that was requested while signed out', async () => {
+      TestBed.inject(PostLoginReturnService).remember(`/view/${UID}`, null);
+      expect(await signIn()).toHaveBeenCalledWith(`/view/${UID}`);
+    });
+
+    it('returns the same user to the page open when the session expired', async () => {
+      TestBed.inject(PostLoginReturnService).remember(`/browse/ws?preview=${UID}`, MOCK_LOGIN_USER);
+      expect(await signIn()).toHaveBeenCalledWith(`/browse/ws?preview=${UID}`);
+    });
+
+    it('sends a different user to the default page instead', async () => {
+      TestBed.inject(PostLoginReturnService).remember(`/view/${UID}`, 'someone-else');
+      expect(await signIn()).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('never opens an address outside the application', async () => {
+      sessionStorage.setItem(
+        POST_LOGIN_RETURN_STORAGE_KEY,
+        JSON.stringify({ path: '//evil.example/', user: null }),
+      );
+      expect(await signIn()).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('falls back to sso.postLoginPath rather than a hardcoded page', async () => {
+      const returns = TestBed.inject(PostLoginReturnService);
+      spyOn(returns, 'defaultPath').and.returnValue('/tasks');
+      expect(await signIn()).toHaveBeenCalledWith('/tasks');
+    });
   });
 
   it('does not submit when fields are empty', () => {

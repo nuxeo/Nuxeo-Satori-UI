@@ -9,6 +9,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { AuthService } from './auth.service';
+import { POST_LOGIN_RETURN_STORAGE_KEY, PostLoginReturnService } from './post-login-return';
 import { testTranslateModule } from '../i18n/translate-testing';
 
 describe('AuthService poweruser access', () => {
@@ -446,5 +447,79 @@ describe('AuthService share landing', () => {
     service.logout();
 
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+});
+
+describe('AuthService and the post-login return address (NXSAT-932)', () => {
+  function hydrateWith(stored: object): { auth: AuthService; mock: HttpTestingController } {
+    sessionStorage.setItem('agentic_ui_nuxeo_session', JSON.stringify(stored));
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [{ provide: NUXEO_API_ORIGIN, useValue: '' }],
+    });
+    AuthService.resetNuxeoLogoutProbe();
+    return {
+      auth: TestBed.inject(AuthService),
+      mock: TestBed.inject(HttpTestingController),
+    };
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it('names the user whose cookie session expired between page loads', () => {
+    const { auth, mock } = hydrateWith({
+      kind: 'cookie',
+      username: 'alice',
+      isAdministrator: false,
+      groups: [],
+    });
+    auth.ensureHydrated().subscribe();
+    mock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+    mock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.droppedSessionUsername()).toBe('alice');
+    mock.verify();
+  });
+
+  it('names the user whose stored basic session the server rejected', () => {
+    const { auth, mock } = hydrateWith({
+      kind: 'basic',
+      username: 'alice',
+      basic: btoa('alice:spec-only'),
+      isAdministrator: false,
+      groups: [],
+    });
+    auth.ensureHydrated().subscribe();
+    mock.expectOne((r) => r.url.includes('/nuxeo/logout')).flush('');
+    mock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.droppedSessionUsername()).toBe('alice');
+    mock.verify();
+  });
+
+  it('names nobody after an explicit sign-out, and forgets the saved address', () => {
+    const { auth } = hydrateWith({ kind: 'cookie', username: 'alice', groups: [] });
+    const returns = TestBed.inject(PostLoginReturnService);
+    returns.remember('/view/uid-1', null);
+
+    auth.logout();
+
+    expect(auth.droppedSessionUsername()).toBeNull();
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
   });
 });
