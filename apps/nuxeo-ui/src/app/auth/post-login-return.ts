@@ -64,9 +64,20 @@ function decodeAsciiEscapes(value: string): string {
   );
 }
 
-/** `/login` and anything under it. Compared by segment, as these are router paths, not files. */
+/**
+ * `/login` and anything under it, as the router reads the first segment: without its matrix
+ * parameters (`/login;x=1`) and percent-decoded (`/%6Cogin`). Either form would otherwise pass for
+ * another page, and as `sso.postLoginPath` — read on every sign-in, not once — send a signed-in
+ * user back to the sign-in page for ever (review of PR 888).
+ */
 function isLoginRoute(pathname: string): boolean {
-  return pathname.split('/')[1] === 'login';
+  const segment = (pathname.split('/')[1] ?? '').split(';')[0];
+  try {
+    return decodeURIComponent(segment) === 'login';
+  } catch {
+    // A segment that does not decode names no route.
+    return false;
+  }
 }
 
 /**

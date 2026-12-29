@@ -71,6 +71,13 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
   it('refuses the sign-in page, non-strings and absurdly long values', () => {
     expect(toSafeInAppPath('/login')).toBeNull();
     expect(toSafeInAppPath('/login?reason=session-expired')).toBeNull();
+    // Forms the router still reads as the sign-in page (review of PR 888): matrix parameters and
+    // an encoded first segment.
+    for (const path of ['/login;x=1', '/login;a=b?c=d', '/%6Cogin', '/%6cogin?x=1', '/l%6Fgin/']) {
+      expect(toSafeInAppPath(path)).withContext(path).toBeNull();
+    }
+    // Other routes whose name only starts with "login" are fine.
+    expect(toSafeInAppPath('/logins')).toBe('/logins');
     expect(toSafeInAppPath(undefined)).toBeNull();
     expect(toSafeInAppPath(42)).toBeNull();
     expect(toSafeInAppPath(`/${'a'.repeat(5000)}`)).toBeNull();
@@ -173,6 +180,13 @@ describe('PostLoginReturnService (NXSAT-932)', () => {
     expect(create('favorites').destination('alice')).toBe('/favorites');
     TestBed.resetTestingModule();
     expect(create('https://evil.example/').destination('alice')).toBe('/dashboard');
+  });
+
+  it('never uses a sign-in page variant as sso.postLoginPath, which would loop', () => {
+    for (const configured of ['/login;x=1', '/%6Cogin', '/nuxeo/agentic-ui/#/login;x=1']) {
+      expect(create(configured).destination('alice')).withContext(configured).toBe('/dashboard');
+      TestBed.resetTestingModule();
+    }
   });
 
   it('reads the route out of a hash-form sso.postLoginPath (second review of PR 888)', () => {
