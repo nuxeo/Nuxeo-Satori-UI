@@ -420,6 +420,23 @@ describe('AuthService share landing', () => {
     expect(location.hash).not.toContain('token=');
   });
 
+  it('forgets an address saved before a share link signs its recipient in (NXSAT-932)', () => {
+    // An ordinary link opened signed out earlier in this tab saved an address for whoever signs
+    // in next. The share link that follows is where its recipient is going: the saved address must
+    // not take them somewhere else on the first guarded navigation (review of PR 888).
+    TestBed.inject(PostLoginReturnService).remember('/browse/default-domain/elsewhere', null);
+    history.replaceState(null, '', '/#/browse/default-domain/workspaces/ws-1/doc?token=share-abc');
+
+    service.ensureHydrated().subscribe();
+    httpMock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush({ id: RECIPIENT, properties: { username: RECIPIENT, groups: [] } });
+
+    expect(service.username()).toBe(RECIPIENT);
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
+    expect(TestBed.inject(PostLoginReturnService).take(RECIPIENT)).toBeNull();
+  });
+
   it('remembers nothing when the token exchange fails, and forgets a previous landing', () => {
     sessionStorage.setItem(KEY, JSON.stringify({ user: RECIPIENT, path: '/browse/old' }));
     history.replaceState(null, '', '/#/browse/default-domain/workspaces/ws-1/doc?token=bad');

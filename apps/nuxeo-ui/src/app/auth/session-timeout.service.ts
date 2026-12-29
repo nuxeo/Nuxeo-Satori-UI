@@ -120,7 +120,7 @@ export class SessionTimeoutService {
           clearTimeout(this.logoutTimer);
           this.logoutTimer = null;
         }
-        this.expireSession();
+        this.signOut();
       }
     });
   }
@@ -154,6 +154,21 @@ export class SessionTimeoutService {
     void this.router.navigate(['/login'], {
       queryParams: { reason: 'session-expired' },
     });
+  }
+
+  /**
+   * The warning's Sign out: the user ends the session, as with the shell's Sign out, so nothing is
+   * kept to reopen. Any saved address is forgotten here as well as by `logout`, and nothing is
+   * saved after it, unlike an expiry, so the next sign-in as the same user lands on the default page, not the page left
+   * (review of PR 888). No "session expired" message either: the session did not expire.
+   */
+  private signOut(): void {
+    if (!this.auth.isAuthenticated()) return;
+    this.stop();
+    this.auth.logout();
+    this.returns.forget();
+    this.dialog.closeAll();
+    void this.router.navigate(['/login']);
   }
 
   private clearTimers(): void {

@@ -643,6 +643,11 @@ export class AuthService {
           // A token Nuxeo no longer knows signs no one in: the share ended or was removed. Not for
           // a network or server failure, which says nothing of the share.
           if (this.shareTokenRejected) rememberEndedShareLink();
+          // The share link is where its recipient is going. An address saved earlier in the tab (an
+          // ordinary link opened signed out, saved for whoever signs in next) would otherwise take
+          // them elsewhere on the first guarded navigation (NXSAT-932, review of PR 888). A failed
+          // exchange leaves the user signed out, and the guard saves the link opened instead.
+          if (this.isAuthenticated()) this.returns.forget();
         }),
         switchMap(() => (this.isAuthenticated() ? of(undefined) : this.runHydration())),
       );
