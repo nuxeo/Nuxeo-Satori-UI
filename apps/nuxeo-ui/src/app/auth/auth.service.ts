@@ -315,14 +315,14 @@ export class AuthService {
 
   private readonly state = signal<StoredSession | null>(null);
   private hydration$: Observable<void> | null = null;
+
+  /** The share token the current session came from, when a share link signed it in (NXSAT-931). */
+  private sessionShareTokenValue: string | null = null;
   /**
    * The last share-token exchange was refused: answered as Anonymous, or with 401 or 403. Not set
    * for a network failure or a server error, after which the link may still work.
    */
   private shareTokenRejected = false;
-
-  /** The share tokens this page load has exchanged, or tried to, so none is exchanged twice. */
-  private readonly exchangedShareTokens = new Set<string>();
 
   /** In-memory token for Instant Share / external permission links (Nuxeo TOKEN_AUTH). */
   private shareAuthTokenValue: string | null = null;
@@ -583,27 +583,23 @@ export class AuthService {
   /**
    * Run once per app load: validate stored session or detect Nuxeo SSO cookie via `/me`.
    */
+  /** Whether this page load has started hydrating, so a later address is no first address. */
+  hydrationStarted(): boolean {
+    return this.hydration$ !== null;
+  }
+
+  /**
+   * The share token the current session came from: `authGuard` loads the page again for any other
+   * (NXSAT-931). Null for a session no share link signed in.
+   */
+  sessionShareToken(): string | null {
+    return this.sessionShareTokenValue;
+  }
+
   ensureHydrated(): Observable<void> {
     if (this.hydration$) return this.hydration$;
     this.hydration$ = defer(() => this.runHydration()).pipe(shareReplay(1));
     return this.hydration$;
-  }
-
-  /**
-   * {@link ensureHydrated} for a navigation to `url`, a router URL. A share token in it that this
-   * page load has not exchanged signs its recipient in first, as it does in the first address:
-   * the cached hydration knows nothing of it, and `authGuard` then takes it out of the address,
-   * which would lose it (NXSAT-931).
-   */
-  ensureHydratedFor(url: string): Observable<void> {
-    // As a hash route, so the browser-URL readers parse it.
-    const href = `http://router.invalid/#${url}`;
-    const token = readShareTokenFromBrowserUrl(href)?.trim();
-    if (this.hydration$ && token && !this.exchangedShareTokens.has(token)) {
-      const landing = readLandingPathFromBrowserUrl(href);
-      this.hydration$ = defer(() => this.runHydration(token, landing)).pipe(shareReplay(1));
-    }
-    return this.ensureHydrated();
   }
 
   /**
@@ -620,12 +616,10 @@ export class AuthService {
     return this.shareAuthTokenValue;
   }
 
-  private runHydration(
-    shareToken = readShareTokenFromBrowserUrl(),
-    landing = shareToken ? readLandingPathFromBrowserUrl() : null,
-  ): Observable<void> {
+  private runHydration(): Observable<void> {
+    const shareToken = readShareTokenFromBrowserUrl();
     if (shareToken) {
-      this.exchangedShareTokens.add(shareToken.trim());
+      const landing = readLandingPathFromBrowserUrl();
       stripShareTokenFromBrowserUrl();
       return this.authenticateWithShareToken(shareToken).pipe(
         // After the exchange, so the principal is the one the link was issued to. A failed exchange
@@ -769,6 +763,7 @@ export class AuthService {
     this.clearSignedOut();
     this.state.set(null);
     this.clearStorage();
+    this.sessionShareTokenValue = null;
     this.shareAuthTokenValue = trimmed;
     this.shareTokenRejected = false;
 
@@ -803,6 +798,7 @@ export class AuthService {
           this.state.set(session);
           this.persistCookie(session);
           this.clearShareAuth();
+          this.sessionShareTokenValue = trimmed;
         }),
         map(() => undefined),
         catchError((err: unknown) => {
@@ -820,6 +816,7 @@ export class AuthService {
   login(username: string, password: string, remember: boolean): Observable<void> {
     // Drop any prior session so Nuxeo requests use only the new credentials.
     this.clearShareAuth();
+    this.sessionShareTokenValue = null;
     this.state.set(null);
     this.clearStorage();
     this.hydration$ = null;
@@ -879,6 +876,7 @@ export class AuthService {
   logout(): void {
     this.clearUserScopedUiState();
     this.clearShareAuth();
+    this.sessionShareTokenValue = null;
     this.state.set(null);
     this.clearStorage();
     this.markSignedOut();

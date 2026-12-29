@@ -1,3 +1,5 @@
+import { DOCUMENT, LocationStrategy } from '@angular/common';
+import { InjectionToken, inject } from '@angular/core';
 import { RedirectCommand, type Router, type RouterStateSnapshot } from '@angular/router';
 
 import { SHARE_TOKEN_PARAM } from './share-token.util';
@@ -26,3 +28,33 @@ export function withoutShareToken(
   tree.queryParams = rest;
   return new RedirectCommand(tree);
 }
+
+/** The share token in a router URL, if it carries one. */
+export function shareTokenIn(router: Router, url: string): string | null {
+  const token: unknown = router.parseUrl(url).queryParams[SHARE_TOKEN_PARAM];
+  return typeof token === 'string' && token.trim() ? token.trim() : null;
+}
+
+/**
+ * Loads the page again at a router URL, its share token still in it (NXSAT-931). `authGuard` does
+ * this for a share link that arrives in a page that has already signed someone in: the link's
+ * recipient is then signed in by the start-up exchange, the one path that handles a token, and
+ * nothing the previous user had in memory (an open document, the viewer, a pending request)
+ * survives into the new session. Exchanging it in place kept all of that, and let an earlier
+ * exchange still in flight overwrite the later one.
+ */
+export const SHARE_LINK_LOADER = new InjectionToken<(url: string) => void>('SHARE_LINK_LOADER', {
+  providedIn: 'root',
+  factory: () => {
+    const strategy = inject(LocationStrategy);
+    const win = inject(DOCUMENT).defaultView;
+    return (url: string) => {
+      if (!win) return;
+      const href = new URL(strategy.prepareExternalUrl(url), win.location.href).href;
+      // A navigation the router started has not written the address yet; one the address bar
+      // started already shows it.
+      if (win.location.href !== href) win.history.pushState(win.history.state, '', href);
+      win.location.reload();
+    };
+  },
+});

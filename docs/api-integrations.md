@@ -1758,9 +1758,11 @@ and never treats an `Anonymous` answer as the link's recipient. Once the token h
 recipient in, `authGuard` redirects to the same page without `token` (`withoutShareToken`), so it is
 left in neither the router's URL, the address bar nor Back. The shell route runs it on every
 navigation (`runGuardsAndResolvers: 'always'`), as the router otherwise reuses the shell and skips
-its guard, which left a token pasted into an open tab in place. Before taking a token out, the
-guard has it exchanged when this page load has not (`AuthService.ensureHydratedFor`), so a share
-link opened in a tab that already hydrated signs its recipient in, as it does in a new tab.
+its guard, which left a token pasted into an open tab in place. A share link that arrives after the
+page has signed someone in, with a token other than the one the session came from, is not
+exchanged in place: the guard loads the page again at that address (`SHARE_LINK_LOADER`), so the
+start-up exchange signs its recipient in and nothing of the previous session (an open document, the
+viewer, an exchange still in flight) survives into the new one.
 
 A new date is sent as the day (`2030-01-31`), which Nuxeo anchors at the server's midnight, as the
 panel's are. Web UI sends the end as the end of that day in the browser's zone, so a share Web UI
