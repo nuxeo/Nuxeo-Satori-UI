@@ -14,7 +14,7 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   AppExtensionsService,
   EXTENSION_SLOTS,
@@ -100,6 +100,7 @@ import {
   removeClipboardDoc,
   watchClipboard,
   renderTrustedHtml,
+  publishedSourceUid,
   toBrowseRouterUrl,
   trustObjectUrl,
   type ClipboardDoc,
@@ -187,6 +188,7 @@ import {
   NxsPermissionsPanelComponent,
   NxsPropertiesPanelComponent,
   type NxsPanelCollection,
+  type NxsPanelSource,
   NxsSpinnerComponent,
   NxsBannerComponent,
   NxsTabsComponent,
@@ -806,6 +808,32 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     if (!d) return '';
     const label = `${this.currentMajor()}.${this.currentMinor()}`;
     return d.isCheckedOut ? `${label}+` : label;
+  });
+
+  /** On a published copy, the uid of the document it was published from (`publishedSourceUid`). */
+  private readonly publishedSourceUid = computed(() => publishedSourceUid(this.doc()));
+
+  /** The source as read by the user, with the uid it was read for; once per source. */
+  private readonly publishedSourceRead = toSignal(
+    toObservable(this.publishedSourceUid).pipe(
+      switchMap((uid) =>
+        uid
+          ? this.detailService.getPublishedSource(uid).pipe(map((source) => ({ uid, source })))
+          : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  /**
+   * The Properties panel's Source document link: on a published copy whose source the user can
+   * read, and only then. `getPublishedSource` answers `null` for a source the user may not read
+   * (or one deleted or in the trash), so no link leads to an error and its name is not shown.
+   */
+  readonly publishedSource = computed<NxsPanelSource | null>(() => {
+    const read = this.publishedSourceRead();
+    if (!read?.source || read.uid !== this.publishedSourceUid()) return null;
+    return { uid: read.source.uid, title: read.source.title };
   });
 
   /** A banner's message and actions, translated and read afresh when the page's state changes. */
@@ -3131,6 +3159,11 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   /** The Collections section of the Properties panel: a collection's name opens it. */
   openCollection(collection: NxsPanelCollection): void {
     void this.router.navigate(['/collections', collection.uid]);
+  }
+
+  /** Opens a published copy's source on its document page, as Browse opens a document. */
+  openPublishedSource(source: NxsPanelSource): void {
+    void this.router.navigate(['/doc', source.uid]);
   }
 
   /** Takes this document out of a collection, with Undo. The document itself is not deleted. */

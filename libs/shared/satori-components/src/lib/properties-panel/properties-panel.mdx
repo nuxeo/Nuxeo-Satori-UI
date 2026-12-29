@@ -37,7 +37,9 @@ export const usageHtml = `<nxs-properties-panel
   [vocabularyLabel]="vocabularyLabel"
   [versionLabel]="versionText()"
   [publications]="publicationCount()"
+  [source]="publishedSource()"
   (publicationsSelected)="openPublishing()"
+  (sourceOpened)="openDocument($event)"
 >
   <acme-version-menu nxsVersion [document]="doc()" />
   <acme-tag-editor nxsTags [document]="doc()" />
@@ -143,6 +145,9 @@ No tags facet, no file and no description, so those rows are not shown.
 - **Avatars are decoration.** The creator's and contributors' initials are hidden from assistive
   technology; their names are read as text.
 - **Publications.** A non-zero count is a button that names its number; 0 is plain text.
-- **Focus ring.** The publications button draws a 2 px ring in `--nxs-properties-panel-link`.
+- **Source document.** On a published copy, the source's title is a button that names it. Pass a
+  `source` only once the source has been read as the user: one they cannot read is not named.
+- **Focus ring.** The publications and source buttons draw a 2 px ring in
+  `--nxs-properties-panel-link`.
 - **Colours.** Override `--nxs-properties-panel-label` and `--nxs-properties-panel-value` together
   when the panel sits on a fixed surface, and keep them at 4.5:1 against it.

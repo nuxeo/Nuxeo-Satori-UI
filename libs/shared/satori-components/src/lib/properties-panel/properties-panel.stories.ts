@@ -62,9 +62,11 @@ const meta: Meta<NxsPropertiesPanelComponent> = {
           [processRunning]="processRunning"
           [versionLabel]="versionLabel"
           [publications]="publications"
+          [source]="source"
           [format]="format"
           [headingLevel]="headingLevel"
           (publicationsSelected)="publicationsSelected()"
+          (sourceOpened)="sourceOpened($event)"
         />
       </div>
     `,
@@ -75,9 +77,11 @@ const meta: Meta<NxsPropertiesPanelComponent> = {
     processRunning: false,
     versionLabel: '1.0+',
     publications: 2,
+    source: null,
     format: '',
     headingLevel: 4,
     publicationsSelected: fn(),
+    sourceOpened: fn(),
   },
   argTypes: {
     document: { control: 'object', description: 'The document shown. Required.' },
@@ -95,6 +99,11 @@ const meta: Meta<NxsPropertiesPanelComponent> = {
       control: 'number',
       description: 'How many times the document is published. `null` hides the row.',
     },
+    source: {
+      control: 'object',
+      description:
+        'On a published copy, the document it was published from, once the user could read it. `null` hides the row.',
+    },
     format: { control: 'text', description: 'A note’s text format. Blank hides the row.' },
     headingLevel: {
       control: 'select',
@@ -102,6 +111,7 @@ const meta: Meta<NxsPropertiesPanelComponent> = {
       description: 'The level of the section headings.',
     },
     publicationsSelected: { control: false, description: 'The publication count was pressed.' },
+    sourceOpened: { control: false, description: 'The source document’s title was pressed.' },
   },
 };
 
@@ -115,6 +125,24 @@ export const FileProperties: Story = {
     within(canvasElement).getByRole('button', { name: '2' }).focus();
     await userEvent.keyboard('{Enter}');
     await expect(args.publicationsSelected).toHaveBeenCalledTimes(1);
+  },
+};
+
+/**
+ * A published copy in a section, whose source the user can read: the Source document row links to
+ * it. A user who cannot read the source gets no row, and the source's title is not shown.
+ */
+export const PublishedCopy: Story = {
+  args: {
+    publications: null,
+    source: { uid: 'live-1', title: 'Quarterly report (working copy)' },
+  },
+  play: async ({ args, canvasElement }) => {
+    within(canvasElement).getByRole('button', { name: 'Quarterly report (working copy)' }).click();
+    await expect(args.sourceOpened).toHaveBeenCalledWith({
+      uid: 'live-1',
+      title: 'Quarterly report (working copy)',
+    });
   },
 };
 

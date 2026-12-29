@@ -748,6 +748,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.properties-panel.publications": "Publications",
   "satori-components.properties-panel.remove-from-collection": "Remove from {{ name }}",
   "satori-components.properties-panel.running": "Running",
+  "satori-components.properties-panel.source": "Source document",
   "satori-components.properties-panel.state": "State",
   "satori-components.properties-panel.subjects": "Subjects",
   "satori-components.properties-panel.tags": "Tags",

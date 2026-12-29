@@ -54,6 +54,22 @@ export class DocumentDetailService {
     });
   }
 
+  /**
+   * The document a published copy was published from (`publishedSourceUid`), read as the current
+   * user, or `null` when it cannot be linked to: the user may not read it (Nuxeo answers 403), it
+   * no longer exists (404), or it is in the trash. A caller shows nothing for `null`, so a reader
+   * of a section is never offered a link that fails, nor told the name of a source they cannot
+   * read. Dublin Core only: the link needs the uid and the title.
+   */
+  getPublishedSource(sourceUid: string): Observable<NuxeoDocument | null> {
+    return this.api
+      .get<NuxeoDocument>(`/nuxeo/api/v1/id/${sourceUid}`, undefined, { properties: 'dublincore' })
+      .pipe(
+        map((doc) => (doc.isTrashed ? null : doc)),
+        catchError(() => of(null)),
+      );
+  }
+
   getDocumentPermissions(uid: string): Observable<NuxeoDocument> {
     return this.api
       .get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {

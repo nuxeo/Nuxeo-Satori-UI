@@ -59,6 +59,23 @@
       </div>
     }
 
+    @if (source(); as from) {
+      <div class="nxs-properties-panel__row">
+        <dt class="nxs-properties-panel__label">
+          {{ 'satori-components.properties-panel.source' | translate }}
+        </dt>
+        <dd class="nxs-properties-panel__value">
+          <button
+            type="button"
+            class="nxs-properties-panel__link"
+            (click)="sourceOpened.emit(from)"
+          >
+            {{ from.title }}
+          </button>
+        </dd>
+      </div>
+    }
+
     @if (modified()) {
       <div class="nxs-properties-panel__row">
         <dt class="nxs-properties-panel__label">

@@ -29,6 +29,15 @@ export interface NxsPanelCollection {
   readonly title: string;
 }
 
+/**
+ * The document a published copy was published from, as the Source document row links to it. Give
+ * it only once the source has been read as the current user: one they cannot read is not named.
+ */
+export interface NxsPanelSource {
+  readonly uid: string;
+  readonly title: string;
+}
+
 interface NxsPerson {
   readonly name: string;
   readonly initial: string;
@@ -76,6 +85,11 @@ export class NxsPropertiesPanelComponent {
   readonly versionLabel = input('');
   /** How many times the document is published; `null` hides the row. */
   readonly publications = input<number | null>(null);
+  /**
+   * On a published copy (a proxy in a section), the document it was published from; `null` hides
+   * the row. Its title is a link that emits `sourceOpened`.
+   */
+  readonly source = input<NxsPanelSource | null>(null);
   /** The note's format, e.g. "Markdown". Blank hides the row. */
   readonly format = input('');
   /** The level of the section headings, so they sit under the page's own. */
@@ -97,6 +111,8 @@ export class NxsPropertiesPanelComponent {
 
   /** The publication count was pressed. Only offered when there is at least one. */
   readonly publicationsSelected = output<void>();
+  /** The source document's title was pressed. Only offered with a `source`. */
+  readonly sourceOpened = output<NxsPanelSource>();
   /** A collection's name was pressed. Only with `collectionActions`. */
   readonly collectionOpened = output<NxsPanelCollection>();
   /** A collection's remove button was pressed. Only with `collectionActions`. */

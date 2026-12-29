@@ -1995,6 +1995,7 @@
   "satori-components.properties-panel.nature": "Field label in a document's Properties panel; the value is the document's kind chosen from a vocabulary, such as 'Article' or 'Invoice' (Dublin Core 'nature'). A NOUN.",
   "satori-components.properties-panel.process": "Row label in a document's Properties panel; the row says whether a workflow (a business process such as a review) is running on the document. A NOUN.",
   "satori-components.properties-panel.publications": "Row label in a document's Properties panel; the value is how many times the document has been published to a section. A plural NOUN.",
+  "satori-components.properties-panel.source": "Row label in the Properties panel of a published copy of a document (the copy in a section). The value is the title of the original document it was published from, as a link that opens it. A NOUN phrase.",
   "satori-components.properties-panel.running": "Status chip beside 'Process' in a document's Properties panel, shown while a workflow is in progress on the document. An ADJECTIVE describing the process.",
   "satori-components.properties-panel.state": "Row label in a document's Properties panel; the value is the document's lifecycle state, such as 'project' or 'approved'. A NOUN.",
   "satori-components.properties-panel.subjects": "Field label in a document's Properties panel; the value lists the topics the document is about, chosen from a vocabulary, such as 'Art/Cinema' (Dublin Core 'subjects'). A plural NOUN.",
