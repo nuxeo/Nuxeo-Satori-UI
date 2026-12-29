@@ -151,6 +151,7 @@ import {
   type VideoSource,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
+  DocumentActionsService,
   DocumentOpener,
 } from '@nuxeo/satori-platform/ui';
 import {
@@ -331,6 +332,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly opener = inject(DocumentOpener);
+  private readonly documentActions = inject(DocumentActionsService);
   private readonly browseService = inject(BrowseService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly collectionService = inject(CollectionService);
@@ -3325,11 +3327,13 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Share's address is the document's copied link, the one Copy link gives everywhere else. */
   shareDocument(): void {
+    const doc = this.doc();
     this.dialog.open(ShareDialogComponent, {
       data: {
-        title: this.doc()?.title ?? this.translate.instant('document-detail.share-fallback-title'),
-        url: window.location.href,
+        title: doc?.title ?? this.translate.instant('document-detail.share-fallback-title'),
+        url: doc ? this.documentActions.documentLink(doc) : window.location.href,
       } satisfies ShareDialogData,
       width: '520px',
     });

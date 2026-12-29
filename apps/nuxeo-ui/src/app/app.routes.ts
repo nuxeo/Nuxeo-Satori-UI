@@ -5,6 +5,7 @@ import { authGuard, loginGuard } from './auth/auth.guards';
 import { ContractsPageComponent } from './features/contracts/contracts-page.component';
 import { RETIRED_ROUTES } from './retired-routes';
 import { themingGuard } from './theme/theming.guard';
+import { WEB_UI_DOCUMENT_ROUTES, legacyDocLink } from './view-link/legacy-links';
 
 const placeholder = () =>
   import('./placeholder-page.component').then((m) => m.PlaceholderPageComponent);
@@ -12,6 +13,9 @@ const placeholder = () =>
 const notFound = () => import('./not-found-page.component').then((m) => m.NotFoundPageComponent);
 
 export const routes: Routes = [
+  // Web UI's document addresses, from Nuxeo's notification emails: before the shell, whose `**`
+  // would otherwise take them.
+  ...WEB_UI_DOCUMENT_ROUTES,
   {
     path: 'login',
     loadComponent: () => import('./login/login-page.component').then((m) => m.LoginPageComponent),
@@ -75,6 +79,11 @@ export const routes: Routes = [
       { path: 'doc', pathMatch: 'full', loadComponent: notFound },
       {
         path: 'doc',
+        // A bare `/doc/<uid>` opened from outside the app opens where a copied link does.
+        canActivate: [legacyDocLink],
+        // `:uid` is the child's: with the default (`paramsChange`), this reused parent would not run
+        // its guard from `/doc/a` to `/doc/b`, a second link pasted over a document page.
+        runGuardsAndResolvers: 'always',
         loadChildren: () =>
           import('@agentic-ui/feature-document-detail').then((m) => m.documentDetailRoutes),
       },

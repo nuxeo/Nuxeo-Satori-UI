@@ -2233,8 +2233,18 @@ Every redirect replaces the link's page in the history. A read that ends after t
 opened on something else meanwhile (from the Clipboard or Favorites drawer) neither redirects nor
 opens: the page offers the link's document instead. Until a document's `breadcrumb` trail arrives,
 the viewer's location shows every folder as "…", and following one of its links in another tab
-(Ctrl, Cmd or Shift) leaves the viewer open. The viewer's own Copy link, Share's address
-and a collection's Copy link use the same link. `/doc/<uid>` still opens the document page as before.
+(Ctrl, Cmd or Shift) leaves the viewer open. The viewer's own Copy link, Share's address (in the viewer and on the document page)
+and a collection's Copy link use the same link; Share names it "Copy link to <name>".
+
+Earlier links open the same way (NXSAT-937, NXSAT-938). Web UI's addresses, which Nuxeo writes in its
+notification emails, `#!/doc/<repository>/<uid>` and `#!/doc/<uid>`, redirect to `/view/<uid>`
+(`WEB_UI_DOCUMENT_ROUTES`, declared before the shell; the repository is not used). A bare
+`/doc/<uid>` brought in from outside the app (a new tab, an email, an address typed or pasted over
+the app) goes to `/view/<uid>` too (`legacyDocLink`, a `canActivate` on the `doc` route), so a file
+opens in the viewer and anything else comes back to its document page. The app's own way to the
+document page is unchanged: a navigation it makes, Back or Forward to a page it opened, a reload of
+one (Angular's `navigationId` in the history entry tells them apart), and any `/doc/<uid>` with a
+query (`?open=`, `?p=`). The document page is retired after the Beta.
 
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are
