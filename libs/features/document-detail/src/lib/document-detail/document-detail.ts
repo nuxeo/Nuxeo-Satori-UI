@@ -394,16 +394,19 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
 
   private readonly viewerLauncher = inject(NxsViewerLauncher, { optional: true });
   /**
-   * The shared file opened in the viewer, whose page preview waits for the viewer to close
-   * (NXSAT-931), so the page and the viewer do not each fetch and prepare the same file.
+   * The uid of the shared file opened in the viewer, whose page preview waits for the viewer to
+   * close (NXSAT-931), so the page and the viewer do not each fetch and prepare the same file. The
+   * metadata poll keeps the document current meanwhile but loads no preview; on close the page loads
+   * the document as it stands then, with any picture views or transcodings generated since.
    */
-  private blobAfterViewer: NuxeoDocument | null = null;
+  private blobAfterViewer: string | null = null;
   private readonly loadBlobOnceViewerCloses = effect(() => {
     if (this.viewerLauncher?.session()) return;
     untracked(() => {
-      const doc = this.blobAfterViewer;
+      const uid = this.blobAfterViewer;
       this.blobAfterViewer = null;
-      if (doc && doc.uid === this.docUid && this.doc()?.uid === doc.uid) this.loadBlob(doc);
+      const doc = this.doc();
+      if (uid && uid === this.docUid && doc?.uid === uid) this.loadBlob(doc);
     });
   });
 
@@ -1407,7 +1410,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
             this.loadPanelActivity();
           }
           // The viewer prepares its own preview: the page's waits until it closes.
-          if (inViewer) this.blobAfterViewer = doc;
+          if (inViewer) this.blobAfterViewer = doc.uid;
           else this.loadBlob(doc);
           if (this.freshNoteDocument && documentTypeTraits(doc.type).view === 'noteEditor') {
             this.focusNoteEditor.set(true);
@@ -1881,6 +1884,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       this.extractPictureMetadata(doc, picViews);
     }
     this.extractVideoInfo(doc);
+    // The viewer is showing this file: the page's preview is loaded, from this document, once it
+    // closes (NXSAT-931). Keep the metadata current, load nothing for the hidden preview.
+    if (this.blobAfterViewer === doc.uid) return;
     const transcodedVideos = doc.properties['vid:transcodedVideos'] as
       Array<Record<string, unknown>> | undefined;
     if (transcodedVideos?.length && this.videoSources().length === 0 && !this.blobUrl()) {

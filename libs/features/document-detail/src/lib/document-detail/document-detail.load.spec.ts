@@ -1007,6 +1007,9 @@ describe('DocumentDetailComponent — load chain', () => {
   });
 
   describe('an external share recipient (NXSAT-931)', () => {
+    // One test polls on fake timers; none may leak into the next.
+    afterEach(() => vi.useRealTimers());
+
     const RECIPIENT = 'transient/guest@example.com';
     const pdf = () =>
       doc({ properties: { 'file:content': fileContent('application/pdf', 'contract.pdf') } });
@@ -1089,6 +1092,65 @@ describe('DocumentDetailComponent — load chain', () => {
       session.set(null);
       await fixture.whenStable();
       expect(loadBlob).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a shared picture’s metadata current while the viewer is open, and loads the page preview from it on close', async () => {
+      const session = signal<unknown>(null);
+      TestBed.resetTestingModule();
+      await configure({
+        providers: [{ provide: NxsViewerLauncher, useValue: { session, openings: 0 } }],
+      });
+      currentUser = RECIPIENT;
+      const proto = DocumentDetailComponent.prototype as unknown as {
+        loadBlob(doc: NuxeoDocument): void;
+        fetchMainBlob(doc: NuxeoDocument, generation: number): void;
+      };
+      const loadBlob = vi.spyOn(proto, 'loadBlob');
+      const fetchMainBlob = vi.spyOn(proto, 'fetchMainBlob');
+      vi.spyOn(TestBed.inject(DocumentOpener), 'open').mockImplementation(() =>
+        session.set({ id: 1 }),
+      );
+      // Uploaded a moment ago: Nuxeo has not generated its views yet, so the page polls for them.
+      const raw = doc({
+        type: 'Picture',
+        properties: { 'file:content': fileContent('image/jpeg', 'photo.jpg') },
+      });
+      const hydrated = doc({
+        type: 'Picture',
+        properties: {
+          'file:content': fileContent('image/jpeg', 'photo.jpg'),
+          'picture:info': { width: 1920, height: 1080, format: 'JPEG', depth: 8, weight: 2048 },
+          'picture:views': [
+            {
+              title: 'FullHD',
+              width: 1920,
+              height: 1080,
+              content: { 'mime-type': 'image/jpeg', length: 500, data: '/nuxeo/fullhd' },
+            },
+          ],
+        },
+      });
+      vi.useFakeTimers();
+      mockDetailService.getFullDocument.mockReturnValue(of(raw));
+      fixture = TestBed.createComponent(DocumentDetailComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      expect(loadBlob).not.toHaveBeenCalled();
+
+      mockDetailService.getFullDocument.mockReturnValue(of(hydrated));
+      vi.advanceTimersByTime(600);
+      // The metadata follows the poll...
+      expect(component.doc()).toBe(hydrated);
+      expect(component.pictureInfo()).toMatchObject({ width: 1920, height: 1080 });
+      // ...but nothing is loaded for the preview the viewer hides. Load-bearing: before, the poll
+      // fetched the main file for it.
+      expect(fetchMainBlob).not.toHaveBeenCalled();
+
+      session.set(null);
+      fixture.detectChanges();
+      // Load-bearing: from the document as polled, not as first read, which had no views.
+      expect(loadBlob).toHaveBeenCalledTimes(1);
+      expect(loadBlob.mock.calls[0][0]).toBe(hydrated);
     });
 
     it('prepares the page preview at once for a signed-in user (control)', async () => {
