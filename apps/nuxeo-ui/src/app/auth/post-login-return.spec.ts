@@ -69,6 +69,18 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
     }
   });
 
+  it('keeps a deep Browse address with encoded non-Latin folder names (review of PR 888)', () => {
+    // Browse encodes each folder name, and a non-Latin character becomes nine characters
+    // (`%E5%B9%B4`), so twelve levels of 40-character names pass 4,000 characters.
+    const folder = encodeURIComponent('年度報告書と契約書の保管庫'.repeat(3) + '2026');
+    const path = `/browse/default-domain/workspaces/${Array(12).fill(folder).join('/')}?preview=5f1c2b3a-0000-4000-8000-000000000001`;
+    expect(path.length).toBeGreaterThan(4000);
+    expect(toSafeInAppPath(path)).toBe(path);
+    const returns = TestBed.inject(PostLoginReturnService);
+    returns.remember(path, 'alice');
+    expect(returns.take('alice')).toBe(path);
+  });
+
   it('refuses the sign-in page, non-strings and absurdly long values', () => {
     expect(toSafeInAppPath('/login')).toBeNull();
     expect(toSafeInAppPath('/login?reason=session-expired')).toBeNull();
@@ -81,7 +93,7 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
     expect(toSafeInAppPath('/logins')).toBe('/logins');
     expect(toSafeInAppPath(undefined)).toBeNull();
     expect(toSafeInAppPath(42)).toBeNull();
-    expect(toSafeInAppPath(`/${'a'.repeat(5000)}`)).toBeNull();
+    expect(toSafeInAppPath(`/${'a'.repeat(40_000)}`)).toBeNull();
   });
 
   it('refuses exactly the addresses the installed router reads as the sign-in page', () => {

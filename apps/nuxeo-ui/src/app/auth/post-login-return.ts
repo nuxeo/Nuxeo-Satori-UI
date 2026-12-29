@@ -18,8 +18,13 @@ export const POST_LOGIN_RETURN_STORAGE_KEY = 'nxs.postLoginReturn';
 /** Where sign-in lands when neither a saved address nor `sso.postLoginPath` is usable. */
 export const DEFAULT_POST_LOGIN_PATH = '/dashboard';
 
-/** Longer than any route this application has; a longer value is not one it produced. */
-const MAX_RETURN_PATH_LENGTH = 2048;
+/**
+ * A bound on the saved address, not a guess at the longest route. Browse encodes every folder name
+ * and a non-Latin character takes nine characters (`%E5%B9%B4`), so a deep folder passes 2,048
+ * easily and must still come back after sign-in (review of PR 888). 32 KiB leaves room for any
+ * address a person opens while keeping session storage and the checks below bounded.
+ */
+const MAX_RETURN_PATH_LENGTH = 32_768;
 
 /** A reserved name (RFC 6761), so nothing the check resolves against can be a real host. */
 const PROBE_ORIGIN = 'https://return-path.invalid';
