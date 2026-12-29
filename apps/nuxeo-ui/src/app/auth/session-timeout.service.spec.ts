@@ -148,6 +148,40 @@ describe('SessionTimeoutService', () => {
     expect(auth.logout).toHaveBeenCalled();
   }));
 
+  it('signs out without saving the open address when the user chooses Sign out in the warning (NXSAT-932)', fakeAsync(() => {
+    const returns = TestBed.inject(PostLoginReturnService);
+    // An address saved earlier in the tab must not survive an explicit sign-out either.
+    returns.remember('/browse/default-domain', 'alice');
+    service.start();
+    tick(idleTimeoutMs - warningBeforeMs);
+    expect(dialog.open).toHaveBeenCalled();
+
+    afterClosed$.next(false);
+    afterClosed$.complete();
+
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
+    expect(returns.destination('alice')).toBe('/dashboard');
+    // The user signed out; the session did not expire, so no "session expired" message.
+    expect(router.navigate).toHaveBeenCalledWith(['/login']);
+    expect(dialog.closeAll).toHaveBeenCalled();
+    // Nothing left to fire: the warning's own logout timer is cleared.
+    tick(warningBeforeMs * 2);
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+  }));
+
+  it('still saves the open address when the warning runs out unanswered (NXSAT-932)', fakeAsync(() => {
+    service.start();
+    tick(idleTimeoutMs);
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+    expect(TestBed.inject(PostLoginReturnService).destination('alice')).toBe(
+      '/view/5f1c2b3a-0000-4000-8000-000000000001',
+    );
+    expect(router.navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { reason: 'session-expired' },
+    });
+  }));
+
   it('opens a warning dialog before logout', fakeAsync(() => {
     dialog.open.and.returnValue({
       afterClosed: () => of(true),
