@@ -77,6 +77,15 @@ describe('auth guards return to the requested address (NXSAT-932)', () => {
     );
   });
 
+  it('does not save a share token carried in the fragment either', async () => {
+    await router.navigateByUrl(`/view/${UID}?preview=${UID}#?token=secret-share-token`);
+    expect(router.url).toBe('/login');
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY) ?? '').not.toContain('secret');
+    expect(TestBed.inject(PostLoginReturnService).destination('alice')).toBe(
+      `/view/${UID}?preview=${UID}`,
+    );
+  });
+
   it('ties the saved link to the user whose stored session was dropped at start-up', async () => {
     droppedUser.set('alice');
     await router.navigateByUrl(`/view/${UID}`);

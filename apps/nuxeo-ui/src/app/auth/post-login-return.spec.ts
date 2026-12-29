@@ -135,6 +135,11 @@ describe('PostLoginReturnService (NXSAT-932)', () => {
       ['/browse/ws?preview=uid-1&token=secret#comments', '/browse/ws?preview=uid-1#comments'],
       ['/browse/ws?a=1&%74oken=secret&b=2', '/browse/ws?a=1&b=2'],
       ['/browse/ws?q=a%20b&token=x&token=y', '/browse/ws?q=a%20b'],
+      // A query inside the fragment, which readShareTokenFromBrowserUrl also reads (fourth review).
+      ['/view/uid-1#?token=secret', '/view/uid-1'],
+      ['/view/uid-1#comments?token=secret&tab=2', '/view/uid-1#comments?tab=2'],
+      ['/view/uid-1?preview=uid-1#?%74oken=secret', '/view/uid-1?preview=uid-1'],
+      ['/view/uid-1?token=secret#?token=secret', '/view/uid-1'],
     ]) {
       service.remember(given, null);
       expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY) ?? '')

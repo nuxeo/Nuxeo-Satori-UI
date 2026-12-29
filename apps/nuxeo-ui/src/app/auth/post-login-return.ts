@@ -131,7 +131,8 @@ function isShareTokenParameter(part: string): boolean {
 }
 
 /**
- * `path` without its Instant Share `token` query parameter (third review of PR 888).
+ * `path` without its Instant Share `token` parameter, in the query or in a query inside the
+ * fragment (third and fourth reviews of PR 888).
  *
  * A share link whose token exchange failed leaves the user signed out, and `authGuard` then saves
  * the URL the router is navigating to. Hydration has already stripped the token from the address
@@ -142,15 +143,25 @@ function isShareTokenParameter(part: string): boolean {
 export function withoutShareToken(path: string): string {
   const hashAt = path.indexOf('#');
   const beforeFragment = hashAt >= 0 ? path.slice(0, hashAt) : path;
-  const fragment = hashAt >= 0 ? path.slice(hashAt) : '';
-  const queryAt = beforeFragment.indexOf('?');
-  if (queryAt < 0) return path;
-  const kept = beforeFragment
+  const fragment = hashAt >= 0 ? path.slice(hashAt + 1) : null;
+  const kept = withoutShareTokenInQuery(beforeFragment);
+  if (fragment === null) return kept;
+  // A query inside the fragment — `/view/<uid>#?token=…` — is read as a share token by
+  // `readShareTokenFromBrowserUrl` too, so it is stripped the same way (fourth review of PR 888).
+  const cleanFragment = withoutShareTokenInQuery(fragment);
+  return cleanFragment === '' ? kept : `${kept}#${cleanFragment}`;
+}
+
+/** `value` (`base?query`) without `token` in its query; `base` and the other parameters unchanged. */
+function withoutShareTokenInQuery(value: string): string {
+  const queryAt = value.indexOf('?');
+  if (queryAt < 0) return value;
+  const kept = value
     .slice(queryAt + 1)
     .split('&')
     .filter((part) => part !== '' && !isShareTokenParameter(part));
   const query = kept.length > 0 ? `?${kept.join('&')}` : '';
-  return `${beforeFragment.slice(0, queryAt)}${query}${fragment}`;
+  return `${value.slice(0, queryAt)}${query}`;
 }
 
 interface StoredReturn {
