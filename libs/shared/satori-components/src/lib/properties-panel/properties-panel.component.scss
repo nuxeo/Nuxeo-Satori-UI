@@ -72,6 +72,10 @@
   // A button centres its text; a source document's title can wrap, and reads from the start as
   // every other value does.
   text-align: start;
+  // A title can be one unbroken file name. Breaking inside it keeps the row in the panel rather
+  // than scrolling it sideways; `anywhere`, unlike `break-word`, also shrinks the min-content
+  // width the flex value keeps.
+  overflow-wrap: anywhere;
   cursor: pointer;
 
   &:hover {
