@@ -59,15 +59,17 @@
       [label]="ownLabel() || ('satori-components.viewer-title-bar.actions' | translate)"
       (selected)="select($event)"
     />
-    <button
-      mat-icon-button
-      type="button"
-      class="nxs-viewer-title-bar__close"
-      [matTooltip]="closeLabel"
-      [attr.aria-label]="closeLabel"
-      (click)="closePreview.emit()"
-    >
-      <mat-icon aria-hidden="true" svgIcon="x_large" />
-    </button>
+    @if (closable()) {
+      <button
+        mat-icon-button
+        type="button"
+        class="nxs-viewer-title-bar__close"
+        [matTooltip]="closeLabel"
+        [attr.aria-label]="closeLabel"
+        (click)="closePreview.emit()"
+      >
+        <mat-icon aria-hidden="true" svgIcon="x_large" />
+      </button>
+    }
   </div>
 </div>

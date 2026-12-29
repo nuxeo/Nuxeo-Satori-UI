@@ -4288,6 +4288,7 @@ class NxsViewerTitleBarComponent {
     readonly canPrevious: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly canNext: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly fileSteps: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly closable: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly actions: import("@angular/core").InputSignal<readonly NxsToolbarAction[]>;
     readonly overflowWhenNarrow: import("@angular/core").InputSignal<readonly string[]>;
     readonly label: import("@angular/core").InputSignal<string>;
@@ -4334,6 +4335,11 @@ class NxsViewerTitleBarComponent {
     };
     "fileSteps": {
     "alias": "fileSteps";
+    "required": false;
+    "isSignal": true;
+    };
+    "closable": {
+    "alias": "closable";
     "required": false;
     "isSignal": true;
     };

@@ -48,6 +48,7 @@ const NARROW_OVERFLOW = ['viewer.fullscreen', 'viewer.copy-link', 'viewer.print'
         [canPrevious]="canPrevious()"
         [canNext]="canNext()"
         [fileSteps]="fileSteps()"
+        [closable]="closable()"
         [actions]="actions()"
         [overflowWhenNarrow]="overflowWhenNarrow()"
         [label]="label()"
@@ -67,6 +68,7 @@ class HostComponent {
   readonly canPrevious = signal(true);
   readonly canNext = signal(true);
   readonly fileSteps = signal(true);
+  readonly closable = signal(true);
   readonly actions = signal<readonly NxsToolbarAction[]>(ACTIONS);
   readonly overflowWhenNarrow = signal<readonly string[]>(NARROW_OVERFLOW);
   readonly label = signal('');
@@ -284,6 +286,18 @@ describe('NxsViewerTitleBarComponent', () => {
       expect(button('next').disabled).toBe(true);
       button('next').click();
       expect(host.next).toBe(0);
+    });
+
+    it('draws no Close preview for a viewer that does not close, and keeps the actions (NXSAT-931)', async () => {
+      host.closable.set(false);
+      await render();
+      // Load-bearing: before this the bar always drew it.
+      expect(q('.nxs-viewer-title-bar__close')).toBeNull();
+      expect(q('nxs-document-toolbar')).not.toBeNull();
+
+      host.closable.set(true);
+      await render();
+      expect(q('.nxs-viewer-title-bar__close')).not.toBeNull();
     });
 
     it('draws no Previous or Next file for a viewer of one file, and keeps the name (NXSAT-931)', async () => {

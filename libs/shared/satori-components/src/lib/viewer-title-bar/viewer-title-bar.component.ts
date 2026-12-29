@@ -99,6 +99,11 @@ export class NxsViewerTitleBarComponent {
    */
   readonly fileSteps = input(true, { transform: booleanAttribute });
   /**
+   * Whether the bar draws Close preview. `false` for a viewer that is the whole page, such as a
+   * shared file opened by an external recipient, who has no page of the app to go back to.
+   */
+  readonly closable = input(true, { transform: booleanAttribute });
+  /**
    * The viewer's actions, in display order, already resolved by the host: `group` draws the
    * dividers, `pressed` makes a toggle, `overflow` puts an entry in the More actions menu. Close
    * preview is not one of them: it is the bar's own, after the actions.

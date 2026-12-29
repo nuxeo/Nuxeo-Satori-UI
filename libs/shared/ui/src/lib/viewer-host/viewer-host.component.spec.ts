@@ -570,6 +570,31 @@ describe('ViewerHostComponent', () => {
       expect(action('viewer.properties')).not.toBeNull();
     });
 
+    it('stays open: no Close preview, and Escape does not close it (NXSAT-931)', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      const close = vi.spyOn(launcher, 'close');
+      await open([file('a')], file('a'));
+      // Load-bearing: closing left the recipient on the document page behind, with its tabs,
+      // location and inline preview, none of which is theirs to use.
+      expect(button('Close preview')).toBeNull();
+      const screen = el().querySelector('[role="dialog"]') as HTMLElement;
+      screen.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(close).not.toHaveBeenCalled();
+      expect(viewer()).not.toBeNull();
+    });
+
+    it('still closes for a signed-in user, from Close preview and from Escape', async () => {
+      // The control for the test above: the same viewer, only the user differs.
+      TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
+      await open([file('a')], file('a'));
+      expect(button('Close preview')).not.toBeNull();
+      const screen = el().querySelector('[role="dialog"]') as HTMLElement;
+      screen.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(viewer()).toBeNull();
+    });
+
     it('shows the Properties panel read-only: no field, editor or collection action in it', async () => {
       TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
       await open([file('a')], file('a'));
