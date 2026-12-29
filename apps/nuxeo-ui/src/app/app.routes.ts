@@ -78,6 +78,13 @@ export const routes: Routes = [
         loadChildren: () =>
           import('@agentic-ui/feature-document-detail').then((m) => m.documentDetailRoutes),
       },
+      // A copied link: a document by its id alone, opened where it is now. `/view` alone has no
+      // child to match, so it falls through to `**`.
+      {
+        path: 'view/:uid',
+        loadComponent: () =>
+          import('./view-link/view-link-page.component').then((m) => m.ViewLinkPageComponent),
+      },
       {
         path: 'documents',
         loadComponent: () =>

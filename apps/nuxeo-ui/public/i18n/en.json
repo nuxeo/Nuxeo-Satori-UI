@@ -580,7 +580,15 @@
       "sign-out": "Sign out",
       "stay-signed-in": "Stay signed in"
     },
-    "title": "Hyland Nuxeo"
+    "title": "Hyland Nuxeo",
+    "view-link": {
+      "failed": "This link could not be opened",
+      "go-to-dashboard": "Go to the dashboard",
+      "missing": "This file does not exist or was deleted.",
+      "open": "Open",
+      "open-file": "Open file",
+      "reading": "Opening the link"
+    }
   },
   "assets": {
     "asset-search-results": {

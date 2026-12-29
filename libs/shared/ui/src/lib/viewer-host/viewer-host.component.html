@@ -19,12 +19,14 @@
         [docType]="current()?.type ?? 'File'"
         [canPrevious]="bar.canPrevious"
         [canNext]="bar.canNext"
+        [stepping]="bar.count > 1"
         [actions]="actions(bar)"
         [overflowWhenNarrow]="overflowWhenNarrow"
         (previousFile)="bar.previous()"
         (nextFile)="bar.next()"
         (selected)="run($event, bar)"
         (closePreview)="bar.close()"
+        (locationFollowed)="bar.close()"
       />
     </ng-template>
 
