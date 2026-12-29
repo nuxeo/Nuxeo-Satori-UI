@@ -600,6 +600,13 @@ export class AuthService {
         // After the exchange, so the principal is the one the link was issued to. A failed exchange
         // reaches here with no username and so remembers nothing.
         tap(() => rememberSharedDocumentLanding(landing, this.username())),
+        // The share link is where its recipient is going. An address saved earlier in the tab (an
+        // ordinary link opened signed out, saved for whoever signs in next) would otherwise take
+        // them elsewhere on the first guarded navigation (NXSAT-932, review of PR 888). A failed
+        // exchange leaves the user signed out, and the guard saves the link opened instead.
+        tap(() => {
+          if (this.isAuthenticated()) this.returns.forget();
+        }),
         switchMap(() => (this.isAuthenticated() ? of(undefined) : this.runHydration())),
       );
     }
