@@ -15,6 +15,9 @@ import {
   browseFolderFiltersActive,
 } from './browse.service';
 
+/** A local instant as the UTC `TIMESTAMP` literal the query carries. */
+const utc = (value: Date): string => value.toISOString().slice(0, 19).replace('T', ' ');
+
 describe('BrowseService', () => {
   let service: BrowseService;
   let httpMock: HttpTestingController;
@@ -1303,9 +1306,9 @@ describe('BrowseService', () => {
         {
           text: 'report',
           type: 'File',
-          // 2026-10-21T00:00:00Z and 2026-10-29T00:00:00Z as instants.
-          modifiedFrom: new Date(Date.UTC(2026, 9, 21)),
-          modifiedTo: new Date(Date.UTC(2026, 9, 29)),
+          // Local midnights, as the filter's calendar days are.
+          modifiedFrom: new Date(2026, 9, 21),
+          modifiedTo: new Date(2026, 9, 29),
           contributor: 'admin',
         },
         { currentPageIndex: 0, sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }] },
@@ -1316,9 +1319,9 @@ describe('BrowseService', () => {
           "AND ecm:mixinType != 'HiddenInNavigation' " +
           "AND dc:title ILIKE '%report%' " +
           "AND ecm:primaryType = 'File' " +
-          "AND dc:modified >= TIMESTAMP '2026-10-21 00:00:00' " +
-          // One day on and exclusive, so the whole of the 29th counts.
-          "AND dc:modified < TIMESTAMP '2026-10-30 00:00:00' " +
+          `AND dc:modified >= TIMESTAMP '${utc(new Date(2026, 9, 21))}' ` +
+          // The next local midnight and exclusive, so the whole of the 29th counts.
+          `AND dc:modified < TIMESTAMP '${utc(new Date(2026, 9, 30))}' ` +
           "AND dc:lastContributor ILIKE '%admin%' " +
           'ORDER BY dc:title ASC',
       );
@@ -1501,11 +1504,25 @@ describe('BrowseService', () => {
 
       it('bounds the creation date like the modified date: UTC, the whole last day', () => {
         const text = clause({
-          createdFrom: new Date(Date.UTC(2026, 0, 2)),
-          createdTo: new Date(Date.UTC(2026, 0, 3)),
+          createdFrom: new Date(2026, 0, 2),
+          createdTo: new Date(2026, 0, 3),
         });
-        expect(text).toContain("dc:created >= TIMESTAMP '2026-01-02 00:00:00'");
-        expect(text).toContain("dc:created < TIMESTAMP '2026-01-04 00:00:00'");
+        expect(text).toContain(`dc:created >= TIMESTAMP '${utc(new Date(2026, 0, 2))}'`);
+        expect(text).toContain(`dc:created < TIMESTAMP '${utc(new Date(2026, 0, 4))}'`);
+      });
+
+      it('ends the last day at the next local midnight, not 24 hours on', () => {
+        // The day the clocks went forward in New York (2026-03-08) is 23 hours long, and the one they
+        // went back (2026-11-01) 25: adding 86,400,000 ms to the day's start misses the next
+        // midnight by an hour. A calendar step does not, in whatever zone the suite runs.
+        for (const [year, month, day] of [
+          [2026, 2, 8],
+          [2026, 10, 1],
+          [2026, 5, 15],
+        ]) {
+          const text = clause({ createdTo: new Date(year, month, day) });
+          expect(text).toContain(`dc:created < TIMESTAMP '${utc(new Date(year, month, day + 1))}'`);
+        }
       });
 
       it('reads each size band from the content length, open at its ends', () => {

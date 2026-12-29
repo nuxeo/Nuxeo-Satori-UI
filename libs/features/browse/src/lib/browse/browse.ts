@@ -1035,7 +1035,8 @@ export class BrowseComponent {
    * Whether a document passes the filters, by the same comparisons the server's NXQL makes.
    *
    * Used where no query reproduces the listing (the repository root) and for rows the page added
-   * itself. The Flags filter is not judged here: a favourite needs the user's Favorites collection.
+   * itself. The Flags filter reads what the row carries: the lock, and the `favorites` enricher.
+   * A row that carries neither (a freshly pasted copy) is neither locked nor a favorite.
    */
   private matchesFilters(doc: NuxeoDocument): boolean {
     const filters = this.currentFilters();
@@ -1048,8 +1049,9 @@ export class BrowseComponent {
       const time = new Date(String(value ?? '')).getTime();
       if (Number.isNaN(time)) return false;
       if (from && time < from.getTime()) return false;
-      // The whole of the chosen day counts, as the server's exclusive next-midnight bound does.
-      return !(to && time >= to.getTime() + 86_400_000);
+      // The whole of the chosen day counts, as the server's exclusive next-midnight bound does:
+      // the next local midnight, which a day of 23 or 25 hours does not reach by adding 24 hours.
+      return !(to && time >= new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1).getTime());
     };
     if (!inRange(doc.lastModified, filters.modifiedFrom, filters.modifiedTo)) return false;
     if (!inRange(props['dc:created'], filters.createdFrom, filters.createdTo)) return false;
@@ -1066,6 +1068,11 @@ export class BrowseComponent {
         !held.some((subject) => typeof subject === 'string' && filters.subjects?.includes(subject))
       )
         return false;
+    }
+    if (filters.flags?.length) {
+      const locked = !!(doc.lockOwner || doc.lockCreated);
+      const favorite = doc.contextParameters?.favorites?.isFavorite === true;
+      if (!filters.flags.some((flag) => (flag === 'locked' ? locked : favorite))) return false;
     }
     if (filters.sizes?.length) {
       const content = props['file:content'];
@@ -1182,8 +1189,8 @@ export class BrowseComponent {
   /**
    * The filters each column's header offers, from the UX guide: a text filter and a Type button on
    * the name, dates on Created and Modified, checkbox lists elsewhere. The Type filter sits beside
-   * the name until the Type column is shown, then it moves onto that column. Version has none; the
-   * guide has no design for it.
+   * the name, and on the Type column too once that column is shown (the list draws one of the two,
+   * by width). Version has none; the guide has no design for it.
    */
   private readonly filterDefinitions = computed<
     Readonly<Record<string, readonly NxsColumnFilterDefinition[]>>
@@ -1196,9 +1203,8 @@ export class BrowseComponent {
       title: text(title),
       searchable,
     });
-    // One Type filter, never two: on its own column when that column is shown, otherwise as the
-    // button beside the name.
-    const typeColumnShown = this.visibleColumns().some((column) => column.key === 'type');
+    // Type is offered beside the name and, when its column is shown, on that column too: the list
+    // draws one of the two, by how much room there is.
     return {
       title: [
         {
@@ -1207,16 +1213,12 @@ export class BrowseComponent {
           title: text('filter-name-title'),
           fieldLabel: text('filter-name-field'),
         },
-        ...(typeColumnShown
-          ? []
-          : [
-              {
-                key: 'type',
-                kind: 'options' as const,
-                title: text('filter-type-title'),
-                buttonLabel: text('filter-type-title'),
-              },
-            ]),
+        {
+          key: 'type',
+          kind: 'options',
+          title: text('filter-type-title'),
+          buttonLabel: text('filter-type-title'),
+        },
       ],
       type: [{ key: 'type', kind: 'options', title: text('filter-type-title') }],
       modified: [{ key: 'modified', kind: 'date-range', title: text('filter-modified-title') }],
@@ -3806,6 +3808,9 @@ export class BrowseComponent {
             },
           })),
         ),
+        // The Flags column and a Favorite filter read the rows, not the header's copy: read the
+        // listing again, keeping the rows on screen, so the cell, the membership and the count agree.
+        tap(() => this.reloadKeepingRows()),
         finalize(() => {
           this.targetBusy.set(false);
           this.documentChanges.end(doc.uid);
@@ -3844,6 +3849,8 @@ export class BrowseComponent {
               : { ...held, lockCreated: new Date().toISOString() },
           ),
         ),
+        // The same, for the Flags column and a Locked filter.
+        tap(() => this.reloadKeepingRows()),
         finalize(() => {
           this.targetBusy.set(false);
           this.documentChanges.end(doc.uid);

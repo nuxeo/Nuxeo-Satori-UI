@@ -155,13 +155,17 @@ export class NxsColumnFilterComponent implements AfterViewInit {
   }
 
   protected onEnter(event: Event): void {
+    // Enter confirms an input-method candidate (Japanese, Chinese, Korean) while one is being
+    // composed; the filter is applied by the Enter that follows, not by that one.
+    if (event instanceof KeyboardEvent && event.isComposing) return;
     event.preventDefault();
     this.commit();
   }
 
   protected onEscape(event: Event): void {
-    // A calendar open inside the box closes on its own Escape first.
-    if (event.defaultPrevented) return;
+    // A calendar open inside the box closes on its own Escape first, and Escape cancels an
+    // input-method candidate before it closes anything.
+    if (event.defaultPrevented || (event instanceof KeyboardEvent && event.isComposing)) return;
     event.preventDefault();
     event.stopPropagation();
     this.dismiss.emit();

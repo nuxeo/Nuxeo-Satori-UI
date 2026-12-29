@@ -328,6 +328,7 @@
       type="button"
       class="nxs-document-list__filter"
       [class.nxs-document-list__filter--text]="!!definition.buttonLabel"
+      [class.nxs-document-list__filter--fallback]="isFallbackFilter(column, definition)"
       [class.nxs-document-list__filter--on]="filterOn(definition.key)"
       aria-haspopup="dialog"
       [attr.aria-expanded]="openFilterKey() === definition.key"

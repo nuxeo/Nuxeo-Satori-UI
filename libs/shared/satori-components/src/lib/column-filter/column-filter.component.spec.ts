@@ -153,6 +153,27 @@ describe('NxsColumnFilterComponent', () => {
       expect(host.applied).toEqual([null]);
     });
 
+    it('does not apply on the Enter that confirms an input-method candidate', async () => {
+      await type(textInput(), 'にほん');
+      const composing = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      });
+      textInput().dispatchEvent(composing);
+      await render();
+      expect(host.applied).toEqual([]);
+      expect(composing.defaultPrevented).toBe(false);
+
+      // The Enter after the candidate is confirmed does apply.
+      textInput().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await render();
+      expect(host.applied).toEqual(['にほん']);
+    });
+
     it('applies on Enter', async () => {
       await type(textInput(), 'plan');
       textInput().dispatchEvent(
@@ -313,6 +334,19 @@ describe('NxsColumnFilterComponent', () => {
     expect(host.dismissed).toBe(1);
     expect(event.defaultPrevented).toBe(true);
     expect(bubbled).toBe(false);
+  });
+
+  it('leaves an Escape that cancels an input-method candidate alone', async () => {
+    const composing = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    textInput().dispatchEvent(composing);
+    await render();
+    expect(host.dismissed).toBe(0);
+    expect(composing.defaultPrevented).toBe(false);
   });
 
   it('leaves an Escape a child already used, such as a calendar closing', async () => {

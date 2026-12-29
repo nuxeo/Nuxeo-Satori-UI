@@ -1401,6 +1401,7 @@ class NxsDocumentListComponent {
     readonly documents: import("@angular/core").InputSignal<readonly NuxeoDocument[]>;
     readonly columns: import("@angular/core").InputSignal<readonly NxsDocumentListColumn[]>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly contextKey: import("@angular/core").InputSignal<string>;
     readonly filters: import("@angular/core").ModelSignal<Readonly<Record<string, NxsColumnFilterValue>>>;
     readonly loadFilterOptions: import("@angular/core").InputSignal<((key: string) => Observable<readonly NxsColumnFilterOption[]>) | null>;
     readonly pickableColumns: import("@angular/core").InputSignal<readonly NxsPickableColumn[] | null>;
@@ -1528,6 +1529,7 @@ class NxsDocumentListComponent {
     protected onSortChange(sort: Sort): void;
     protected readonly openFilterKey: import("@angular/core").WritableSignal<string | null>;
     protected readonly chooserOpen: import("@angular/core").WritableSignal<boolean>;
+    protected isFallbackFilter(column: NxsDocumentListColumn, definition: NxsColumnFilterDefinition): boolean;
     protected filterOn(key: string): boolean;
     protected labelFiltered(column: NxsDocumentListColumn): boolean;
     protected filterLabel(column: NxsDocumentListColumn, definition: NxsColumnFilterDefinition): string;
@@ -1565,6 +1567,11 @@ class NxsDocumentListComponent {
     "label": {
     "alias": "label";
     "required": true;
+    "isSignal": true;
+    };
+    "contextKey": {
+    "alias": "contextKey";
+    "required": false;
     "isSignal": true;
     };
     "filters": {

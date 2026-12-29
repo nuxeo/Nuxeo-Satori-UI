@@ -230,6 +230,13 @@ export class NxsDocumentListComponent {
   /** The table's accessible name, already translated, such as "Contents of Invoices". */
   readonly label = input.required<string>();
   /**
+   * What the list is showing: a folder's path, a collection's id. When it changes the list is
+   * another one in the same component, so an open filter box or column chooser is closed and the
+   * Undo a "Filters cleared" message offers no longer applies. Left empty, the list assumes it
+   * keeps showing the same thing.
+   */
+  readonly contextKey = input('');
+  /**
    * The filters applied, by filter key (a column's `filters[].key`). Two-way: Apply and Clear in a
    * header's box change it, and the host reads it to narrow the rows. A host that changes folders
    * or lists sets it back to `{}`, because filters belong to the list on screen.
@@ -590,6 +597,26 @@ export class NxsDocumentListComponent {
     });
     this.destroyRef.onDestroy(() => this.selectionMessages.message.set(null));
     this.destroyRef.onDestroy(() => this.filterOverlay?.dispose());
+    // Another folder or collection: nothing opened, or offered to be undone, for the last one
+    // reaches the next. `undoGeneration` is what the Undo checks.
+    effect(() => {
+      this.contextKey();
+      untracked(() => {
+        this.undoGeneration += 1;
+        this.closeFilter(false);
+        this.chooserOpen.set(false);
+      });
+    });
+    // The loader or an error replaces the whole table, and with it the funnel an open filter box
+    // hangs from and the button the chooser hangs from: close both rather than leave a box over
+    // rows it no longer describes. (A reload that keeps the rows, `busy`, leaves them open.)
+    effect(() => {
+      if (!this.loading() && !this.error()) return;
+      untracked(() => {
+        this.closeFilter(false);
+        this.chooserOpen.set(false);
+      });
+    });
     // Nothing selected, however it was cleared, leaves no scope behind, and no answer still on its
     // way is allowed to select into the new context (the page clears the selection when it moves).
     effect(() => {
@@ -845,11 +872,33 @@ export class NxsDocumentListComponent {
 
   private readonly overlay = inject(Overlay);
   private filterOverlay: OverlayRef | null = null;
+  /** Bumped by anything that makes an Undo stale: another list, or filters changed since. */
+  private undoGeneration = 0;
   private filterOpener: HTMLElement | null = null;
   private readonly filterClosed = new Subject<void>();
   /** The key of the filter whose box is open. */
   protected readonly openFilterKey = signal<string | null>(null);
   protected readonly chooserOpen = signal(false);
+
+  /**
+   * Whether a header's filter is also offered on a column of its own that is shown: Type has a
+   * button beside the name and a funnel on its own column. Only one is drawn at a time, the column's
+   * own while there is room for the column, and the name's once a narrow list drops it.
+   */
+  protected isFallbackFilter(
+    column: NxsDocumentListColumn,
+    definition: NxsColumnFilterDefinition,
+  ): boolean {
+    // The column that carries the filter by its own key (Type's) is the one that is not held back.
+    return (
+      column.key !== definition.key &&
+      this.columns().some(
+        (other) =>
+          other.key === definition.key &&
+          other.filters?.some((filter) => filter.key === definition.key),
+      )
+    );
+  }
 
   protected filterOn(key: string): boolean {
     return nxsColumnFilterActive(this.filters()[key]);
@@ -936,7 +985,9 @@ export class NxsDocumentListComponent {
     reference
       .backdropClick()
       .pipe(takeUntil(this.filterClosed), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.closeFilter(false));
+      // The backdrop took the click, so no control under it got the focus: put it back on the funnel
+      // the box hangs from, as Escape and the close button do.
+      .subscribe(() => this.closeFilter(true));
 
     const load = this.loadFilterOptions();
     if (definition.kind === 'options' && load) {
@@ -967,6 +1018,7 @@ export class NxsDocumentListComponent {
   }
 
   private applyFilter(key: string, value: NxsColumnFilterValue | null): void {
+    this.undoGeneration += 1;
     const next = { ...this.filters() };
     const active = value !== null && nxsColumnFilterActive(value);
     if (active) next[key] = value;
@@ -986,10 +1038,15 @@ export class NxsDocumentListComponent {
     const before = this.filters();
     this.filters.set({});
     this.closeFilter(false);
+    // Undo puts these filters back only while nothing has changed since: the message stays until it
+    // is dismissed, and by then the list may be another folder's, or its filters edited.
+    const generation = ++this.undoGeneration;
     this.toast.show(this.translate.instant('satori-components.document-list.filters-cleared'), {
       action: {
         label: this.translate.instant('satori-components.document-list.undo'),
-        run: () => this.filters.set(before),
+        run: () => {
+          if (generation === this.undoGeneration) this.filters.set(before);
+        },
       },
     });
   }

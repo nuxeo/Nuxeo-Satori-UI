@@ -262,6 +262,14 @@ function nxqlTimestamp(value: Date): string {
   return value.toISOString().slice(0, 19).replace('T', ' ');
 }
 
+/**
+ * The midnight that ends the local calendar day `day` falls on. A day is 23 or 25 hours long on
+ * the two nights the clocks change, so one day on is a step in the calendar, not 86,400,000 ms.
+ */
+function nextLocalMidnight(day: Date): Date {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+}
+
 function pageOfFullList(
   entries: readonly NuxeoDocument[],
   pageSize: number,
@@ -583,10 +591,11 @@ export class BrowseService {
       clauses.push(`dc:modified >= TIMESTAMP '${nxqlTimestamp(filters.modifiedFrom)}'`);
     }
     if (filters.modifiedTo) {
-      // Exclusive upper bound one day on, so the whole of the chosen day counts — the same
-      // arithmetic the client-side filter used.
-      const endOfDay = new Date(filters.modifiedTo.getTime() + 86_400_000);
-      clauses.push(`dc:modified < TIMESTAMP '${nxqlTimestamp(endOfDay)}'`);
+      // Exclusive upper bound at the next local midnight, so the whole of the chosen day counts,
+      // whether that day is 23, 24 or 25 hours long.
+      clauses.push(
+        `dc:modified < TIMESTAMP '${nxqlTimestamp(nextLocalMidnight(filters.modifiedTo))}'`,
+      );
     }
     const contributor = filters.contributor?.trim();
     if (contributor) {
@@ -597,8 +606,9 @@ export class BrowseService {
       clauses.push(`dc:created >= TIMESTAMP '${nxqlTimestamp(filters.createdFrom)}'`);
     }
     if (filters.createdTo) {
-      const endOfDay = new Date(filters.createdTo.getTime() + 86_400_000);
-      clauses.push(`dc:created < TIMESTAMP '${nxqlTimestamp(endOfDay)}'`);
+      clauses.push(
+        `dc:created < TIMESTAMP '${nxqlTimestamp(nextLocalMidnight(filters.createdTo))}'`,
+      );
     }
     if (filters.contributors?.length)
       clauses.push(nxqlIn('dc:lastContributor', filters.contributors));

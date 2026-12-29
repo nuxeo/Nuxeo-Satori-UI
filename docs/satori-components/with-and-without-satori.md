@@ -297,6 +297,19 @@ This is the error toast. Because it carries a button it stays until dismissed, a
 
 The same panel, checkboxes and buttons in both; the theme sets the type, the colours and the control styles.
 
+### Column filter
+
+| Field           | Value                           |
+| --------------- | ------------------------------- |
+| Component       | `NxsColumnFilterComponent`      |
+| Registered ID   | —                               |
+| With Satori     | Same component; theme only      |
+| Storybook story | `tables-column-filter--options` |
+
+![Column filter: without Satori on the left, with Satori on the right](column-filter-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same filter box in both: a title with a close button, the checkbox list, and Clear and Apply. The theme sets the type, the colours and the control styles. A table opens it from the funnel beside a column's name; a text column shows a field, a date column a From and a To, and a list column checkboxes, with a Search field when the list is long.
+
 ### Permissions panel
 
 | Field           | Value                                  |
@@ -1143,6 +1156,7 @@ The components in the library today:
 | Spinner                         | —                                                                                                                            | Same component; theme only   |
 | Toast                           | —                                                                                                                            | Same component; theme only   |
 | Column picker                   | —                                                                                                                            | Same component; theme only   |
+| Column filter                   | —                                                                                                                            | Same component; theme only   |
 | Permissions panel               | `nxs.components.permissionsPanel` (the library defines the ID; our app registers it, `provideNxsComponents()` does not)      | Same component; theme only   |
 | Nuxeo Drive dialog              | —                                                                                                                            | Same component; theme only   |
 | Favorite toggle                 | —                                                                                                                            | Same component; theme only   |

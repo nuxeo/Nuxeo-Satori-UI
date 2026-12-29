@@ -166,6 +166,7 @@
               [hasNextPage]="membersHaveNextPage()"
               [loading]="loading()"
               [busy]="refreshing()"
+              [contextKey]="requestedUid()"
               [(filters)]="columnFilters"
               [loadFilterOptions]="loadFilterOptions"
               [pickableColumns]="memberPickerColumns()"

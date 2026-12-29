@@ -1488,14 +1488,17 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       );
     });
 
-    it('moves the Type filter onto the Type column once that column is shown, not both', async () => {
+    it('offers the Type filter on the Type column too, and the list draws one of the two', async () => {
       await render();
       expect(funnels(headerOf('Name')).length).toBe(2);
 
       component.onColumnsApplied(['title', 'type', 'size']);
       await settle();
 
-      expect(funnels(headerOf('Name')).length).toBe(1);
+      // Both are drawn into the header; the list shows the column's own and hides the name's.
+      expect(funnels(headerOf('Name')).length).toBe(2);
+      const nameType = headerOf('Name')?.querySelector('.nxs-document-list__filter--text');
+      expect(nameType?.classList).toContain('nxs-document-list__filter--fallback');
       const typeHeader = all('nxs-document-list thead th').find((th) =>
         th.classList.contains('mat-column-type'),
       );

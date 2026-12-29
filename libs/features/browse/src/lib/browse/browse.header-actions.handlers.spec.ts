@@ -299,6 +299,31 @@ describe('BrowseComponent — header action handlers', () => {
       expect(getFullDocument).toHaveBeenCalledWith(file.uid);
     });
 
+    it('reads the listing again after a favourite or a lock, so the Flags column follows', async () => {
+      await target();
+      const reads = (): number => browse()['getBrowseFolderContents'].mock.calls.length;
+
+      const afterRender = reads();
+      run('favorite');
+      await settle();
+      expect(reads()).toBe(afterRender + 1);
+
+      run('lock');
+      await settle();
+      expect(reads()).toBe(afterRender + 2);
+    });
+
+    it('does not read the listing again when a lock fails', async () => {
+      await target();
+      detail()['lockDocument'].mockReturnValue(throwError(() => ({ status: 500 })));
+      const before = browse()['getBrowseFolderContents'].mock.calls.length;
+
+      run('lock');
+      await settle();
+
+      expect(browse()['getBrowseFolderContents'].mock.calls.length).toBe(before);
+    });
+
     it('takes a favourite out, and reports a failure', async () => {
       await target({
         contextParameters: { ...file.contextParameters, favorites: { isFavorite: true } },

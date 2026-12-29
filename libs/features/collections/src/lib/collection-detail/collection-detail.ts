@@ -312,7 +312,6 @@ export class CollectionDetailComponent {
     const definitions = memberFilterDefinitions(
       (field) => labels.get(field) ?? field,
       (key) => this.translate.instant(`collections.collection-detail.${key}`),
-      visible.includes('type'),
     );
     return MEMBER_COLUMN_KEYS.filter((key) => visible.includes(key)).map((key) => ({
       key,
@@ -380,7 +379,7 @@ export class CollectionDetailComponent {
 
   private collectionUid = '';
   /** The uid the route asks for, as a signal, for what must follow it. */
-  private readonly requestedUid = signal('');
+  protected readonly requestedUid = signal('');
   /**
    * Whether the details panel may be drawn: the collection held is the one the route asks for. While
    * another collection loads it is still the previous one, which must not be editable; a refresh of

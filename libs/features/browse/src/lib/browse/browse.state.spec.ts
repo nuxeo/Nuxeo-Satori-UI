@@ -263,18 +263,18 @@ describe('BrowseComponent — listing state', () => {
       expect(byKey['title'].filters?.[0].fieldLabel).toBe('Enter the name');
     });
 
-    it('moves the Type filter onto the Type column when that column is shown, not both', () => {
+    it('offers the Type filter beside the name and on the Type column too; the list draws one', () => {
       component.applyColumns(component.columns().map((c) => c.key));
       const byKey = Object.fromEntries(component.listColumns().map((c) => [c.key, c]));
-      expect(byKey['title'].filters?.map((f) => f.key)).toEqual(['title']);
+      // Both are defined, so a narrow list that drops the Type column still has the button on the
+      // name; the list draws the column's own funnel while the column is there.
+      expect(byKey['title'].filters?.map((f) => [f.key, f.buttonLabel ?? null])).toEqual([
+        ['title', null],
+        ['type', 'Type'],
+      ]);
       expect(byKey['type'].filters?.map((f) => [f.key, f.buttonLabel ?? null])).toEqual([
         ['type', null],
       ]);
-      const typeFilters = component
-        .listColumns()
-        .flatMap((c) => c.filters ?? [])
-        .filter((f) => f.key === 'type');
-      expect(typeFilters).toHaveLength(1);
     });
 
     it('has a filter for every optional column but Version', () => {
@@ -521,9 +521,24 @@ describe('BrowseComponent — listing state', () => {
       expect(uids()).toEqual([]);
     });
 
-    it('does not judge the Flags filter here: a favourite needs the user’s collection', () => {
+    it('judges the Flags filter by the lock and the favorites a row carries', () => {
+      component.entries.set([
+        doc({ uid: 'a', title: 'Alpha', lockOwner: 'jdoe' }),
+        doc({
+          uid: 'b',
+          title: 'Beta',
+          contextParameters: { favorites: { isFavorite: true } },
+        }),
+        // A row with neither (a freshly pasted copy) is neither locked nor a favorite.
+        doc({ uid: 'c', title: 'Gamma' }),
+      ]);
+
+      component.columnFilters.set({ flags: ['locked'] });
+      expect(uids()).toEqual(['a']);
       component.columnFilters.set({ flags: ['favorite'] });
-      expect(uids()).toEqual(['a', 'b', 'c']);
+      expect(uids()).toEqual(['b']);
+      component.columnFilters.set({ flags: ['locked', 'favorite'] });
+      expect(uids()).toEqual(['a', 'b']);
     });
 
     it('ignores a filter value of the wrong shape', () => {

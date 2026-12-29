@@ -9,6 +9,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import {
   DocumentDetailService,
   SelectionMessageService,
@@ -25,6 +26,7 @@ import type {
 } from '../column-filter/column-filter.model';
 import type { NxsPickableColumn } from '../column-picker/column-picker.component';
 import { provideNxsComponents } from '../provide-nxs-components';
+import { NxsToastService } from '../toast/toast.service';
 import {
   NxsDocumentListComponent,
   type NxsDocumentListColumn,
@@ -70,6 +72,7 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [hasNextPage]="hasNextPage()"
       [loading]="loading()"
       [busy]="busy()"
+      [contextKey]="contextKey()"
       [error]="error()"
       errorHeading="The folder could not be loaded"
       [emptyHeading]="emptyHeading()"
@@ -111,6 +114,7 @@ class HostComponent {
   readonly hasNextPage = signal(false);
   readonly loading = signal(false);
   readonly busy = signal(false);
+  readonly contextKey = signal('');
   readonly error = signal<NxsErrorStatus | null>(null);
   readonly emptyHeading = signal('');
   readonly rowActions = signal<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
@@ -1677,6 +1681,121 @@ describe('NxsDocumentListComponent', () => {
     afterEach(() => {
       // An open box lives in the overlay, outside the fixture.
       document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    });
+
+    it('draws a filter that also has a column of its own once, by width: the column’s, with the name’s held back', async () => {
+      // Type has a button on the name and, here, a funnel on its own shown column.
+      host.columns.set([
+        FILTERED[0],
+        { key: 'type', label: 'Kind', filters: [{ key: 'type', kind: 'options', title: 'Type' }] },
+        FILTERED[2],
+      ]);
+      await render();
+
+      const nameButton = headerOf('Title').querySelector('.nxs-document-list__filter--text');
+      expect(nameButton?.classList).toContain('nxs-document-list__filter--fallback');
+      const kindFunnel = headerOf('Kind').querySelector('.nxs-document-list__filter');
+      expect(kindFunnel?.classList).not.toContain('nxs-document-list__filter--fallback');
+    });
+
+    it('does not hold back the name’s Type button when no Type column is there', () => {
+      expect(
+        headerOf('Title').querySelector('.nxs-document-list__filter--text')?.classList,
+      ).not.toContain('nxs-document-list__filter--fallback');
+    });
+
+    it('puts focus back on the funnel when a click on the backdrop closes the box', async () => {
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      await render();
+
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(funnel('Filter by Title'));
+    });
+
+    it('closes an open box when the loader replaces the table, so it cannot be applied to what follows', async () => {
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+
+      host.loading.set(true);
+      await render();
+
+      expect(box()).toBeNull();
+    });
+
+    it('keeps an open box while the rows stay and only reload (busy)', async () => {
+      await openFunnel('Filter by Title');
+
+      host.busy.set(true);
+      await render();
+
+      expect(box()).not.toBeNull();
+    });
+
+    it('closes an open box when the list becomes another folder’s', async () => {
+      host.contextKey.set('/folder-a');
+      await render();
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+
+      host.contextKey.set('/folder-b');
+      await render();
+
+      expect(box()).toBeNull();
+    });
+
+    describe('Undo after Filters cleared', () => {
+      // The message and its Undo live in the toast service the list provides for itself.
+      const undo = async (): Promise<() => void> => {
+        host.filters.set({ title: 'zzz' });
+        host.documents.set([]);
+        await render();
+        const toast = fixture.debugElement
+          .query(By.css('nxs-document-list'))
+          .injector.get(NxsToastService);
+        const show = vi.spyOn(toast, 'show');
+        (el().querySelector('.nxs-document-list__no-match button') as HTMLButtonElement).click();
+        await render();
+        expect(host.filters()).toEqual({});
+        const options = show.mock.calls.at(-1)?.[1] as { action: { run: () => void } };
+        return options.action.run;
+      };
+
+      it('puts the filters back while nothing has changed', async () => {
+        const run = await undo();
+        run();
+        expect(host.filters()).toEqual({ title: 'zzz' });
+      });
+
+      it('does nothing once the list is another folder’s', async () => {
+        host.contextKey.set('/folder-a');
+        await render();
+        const run = await undo();
+
+        host.contextKey.set('/folder-b');
+        await render();
+        run();
+
+        expect(host.filters()).toEqual({});
+      });
+
+      it('does nothing once a filter was applied since', async () => {
+        const run = await undo();
+        // With no filters and no rows the list is an empty state, not a table: give it rows again.
+        host.documents.set([doc(1)]);
+        await render();
+        await openFunnel('Filter by Title');
+        await type('later');
+        boxButton('Apply').click();
+        await render();
+        expect(host.filters()).toEqual({ title: 'later' });
+
+        run();
+
+        expect(host.filters()).toEqual({ title: 'later' });
+      });
     });
 
     it('puts a funnel after the label of each filterable header, named for its column', () => {

@@ -49,15 +49,14 @@ export function memberColumnLabels(
 
 /**
  * The filters each column's header offers, as in Browse: a text filter and a Type button on the
- * name (until the Type column is shown, when the filter moves onto that column), dates on Created
- * and Modified, checkbox lists elsewhere. Version has none; the design has none for it.
+ * name, the Type filter on the Type column too (the list draws one of the two, by width), dates on
+ * Created and Modified, checkbox lists elsewhere. Version has none; the design has none for it.
  *
  * `label` names a column, `text` a string of this page.
  */
 export function memberFilterDefinitions(
   label: (field: string) => string,
   text: (key: string) => string,
-  typeColumnShown: boolean,
 ): Readonly<Record<string, readonly NxsColumnFilterDefinition[]>> {
   const list = (key: string, title: string, searchable = false): NxsColumnFilterDefinition => ({
     key,
@@ -73,16 +72,12 @@ export function memberFilterDefinitions(
         title: label('title'),
         fieldLabel: text('filter-name-field'),
       },
-      ...(typeColumnShown
-        ? []
-        : [
-            {
-              key: 'type',
-              kind: 'options' as const,
-              title: label('type'),
-              buttonLabel: label('type'),
-            },
-          ]),
+      {
+        key: 'type',
+        kind: 'options',
+        title: label('type'),
+        buttonLabel: label('type'),
+      },
     ],
     type: [list('type', label('type'))],
     modified: [{ key: 'modified', kind: 'date-range', title: label('modified') }],
