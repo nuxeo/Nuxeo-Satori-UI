@@ -6534,7 +6534,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-92 exported symbol(s).
+93 exported symbol(s).
 
 ```ts
 const BROWSE_PREVIEW_PARAM = "preview";
@@ -7636,6 +7636,7 @@ function trashSelectedDocumentsConfirmData(count: number, translate: TranslateFn
 function validateCollectionName(name: string, otherNames: readonly string[],
     maxLength?: number): CollectionNameError | null;
 }
+function viewerPreviewsFile(doc: NuxeoDocument): boolean;
 function viewerShowsFile(doc: NuxeoDocument): boolean;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```

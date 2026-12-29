@@ -17,6 +17,7 @@ import {
 import {
   AUTH_TOKEN_HEADER,
   readShareTokenFromBrowserUrl,
+  clearEndedShareLink,
   clearSharedDocumentLanding,
   readLandingPathFromBrowserUrl,
   readEndedShareLink,
@@ -314,6 +315,12 @@ export class AuthService {
 
   private readonly state = signal<StoredSession | null>(null);
   private hydration$: Observable<void> | null = null;
+  /**
+   * The last share-token exchange was refused: answered as Anonymous, or with 401 or 403. Not set
+   * for a network failure or a server error, after which the link may still work.
+   */
+  private shareTokenRejected = false;
+
   /** In-memory token for Instant Share / external permission links (Nuxeo TOKEN_AUTH). */
   private shareAuthTokenValue: string | null = null;
 
@@ -603,8 +610,9 @@ export class AuthService {
         // reaches here with no username and so remembers nothing.
         tap(() => {
           rememberSharedDocumentLanding(landing, this.username());
-          // A token Nuxeo no longer knows signs no one in: the share ended or was removed.
-          if (!this.isAuthenticated()) rememberEndedShareLink();
+          // A token Nuxeo no longer knows signs no one in: the share ended or was removed. Not for
+          // a network or server failure, which says nothing of the share.
+          if (this.shareTokenRejected) rememberEndedShareLink();
         }),
         switchMap(() => (this.isAuthenticated() ? of(undefined) : this.runHydration())),
       );
@@ -650,6 +658,7 @@ export class AuthService {
           };
           this.state.set(cookieSession);
           this.persistCookie(cookieSession);
+          if (!isAnonymousMe(me)) clearEndedShareLink();
         }),
         map(() => undefined),
         catchError(() => {
@@ -678,6 +687,8 @@ export class AuthService {
           };
           this.state.set(session);
           this.persistCookie(session);
+          // Someone signed in (an SSO session, say): an earlier ended link is not about them.
+          if (!isAnonymousMe(me)) clearEndedShareLink();
         }),
         map(() => undefined),
         catchError(() => of(undefined)),
@@ -737,6 +748,7 @@ export class AuthService {
     this.state.set(null);
     this.clearStorage();
     this.shareAuthTokenValue = trimmed;
+    this.shareTokenRejected = false;
 
     const headers = new HttpHeaders({
       Accept: 'application/json',
@@ -752,8 +764,10 @@ export class AuthService {
         tap((me) => {
           // A revoked token is answered as no token at all: on a server with anonymous access,
           // as Anonymous. That is not the recipient the link was for.
-          const user = isAnonymousMe(me) ? null : readUsernameFromMe(me);
+          const anonymous = isAnonymousMe(me);
+          const user = anonymous ? null : readUsernameFromMe(me);
           if (!user) {
+            this.shareTokenRejected = anonymous;
             this.clearShareAuth();
             return;
           }
@@ -769,7 +783,9 @@ export class AuthService {
           this.clearShareAuth();
         }),
         map(() => undefined),
-        catchError(() => {
+        catchError((err: unknown) => {
+          const status = err instanceof HttpErrorResponse ? err.status : 0;
+          this.shareTokenRejected = status === 401 || status === 403;
           this.clearShareAuth();
           return of(undefined);
         }),

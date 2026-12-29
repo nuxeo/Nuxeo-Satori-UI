@@ -32,7 +32,7 @@ export {
   VIEWER_ADD_TO_COLLECTION_DIALOG_ID,
   type ViewerAddToCollectionData,
 } from './lib/viewer-host/viewer-document-actions.service';
-export { viewerShowsFile } from './lib/viewer-host/viewer-document';
+export { viewerPreviewsFile, viewerShowsFile } from './lib/viewer-host/viewer-document';
 export {
   DocumentOpener,
   type DocumentOpenOptions,

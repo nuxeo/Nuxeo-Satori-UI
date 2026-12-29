@@ -152,7 +152,7 @@ import {
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
   DocumentOpener,
-  viewerShowsFile,
+  viewerPreviewsFile,
 } from '@nuxeo/satori-platform/ui';
 import {
   AddToCollectionDialogComponent,
@@ -207,6 +207,7 @@ import {
   type NxsBannerAction,
   type NxsToolbarAction,
   type NxsVocabularyLabel,
+  NxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 
 export interface SectionNode {
@@ -388,6 +389,21 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
         return;
       }
       this.refreshCollections();
+    });
+  });
+
+  private readonly viewerLauncher = inject(NxsViewerLauncher, { optional: true });
+  /**
+   * The shared file opened in the viewer, whose page preview waits for the viewer to close
+   * (NXSAT-931), so the page and the viewer do not each fetch and prepare the same file.
+   */
+  private blobAfterViewer: NuxeoDocument | null = null;
+  private readonly loadBlobOnceViewerCloses = effect(() => {
+    if (this.viewerLauncher?.session()) return;
+    untracked(() => {
+      const doc = this.blobAfterViewer;
+      this.blobAfterViewer = null;
+      if (doc && doc.uid === this.docUid && this.doc()?.uid === doc.uid) this.loadBlob(doc);
     });
   });
 
@@ -1383,14 +1399,16 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.syncActionStates(doc);
           this.loading.set(false);
           this.openRequestedOnLoad();
-          this.openSharedFileInViewer(doc);
+          const inViewer = this.openSharedFileInViewer(doc);
           if (this.activeTabId() === 'app.tabs.permissions') {
             this.reloadDocumentPermissions();
           }
           if (this.panelSubTab() === 'activity' && !this.panelActivityLoaded) {
             this.loadPanelActivity();
           }
-          this.loadBlob(doc);
+          // The viewer prepares its own preview: the page's waits until it closes.
+          if (inViewer) this.blobAfterViewer = doc;
+          else this.loadBlob(doc);
           if (this.freshNoteDocument && documentTypeTraits(doc.type).view === 'noteEditor') {
             this.focusNoteEditor.set(true);
             this.freshNoteDocument = false;
@@ -1429,13 +1447,15 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
    * An external share recipient sees the shared file in the full-screen viewer (NXSAT-931), alone:
    * the share is that one file, so there is nothing to step to. Once per document, so a read again
    * after an action does not open it over the page the recipient closed it to. A document the viewer
-   * cannot show stays on its page. Presentation only: what the recipient may do is Nuxeo's to refuse.
+   * has no preview for (a ZIP, a PDF over its size limit) stays on its page. Presentation only: what
+   * the recipient may do is Nuxeo's to refuse. Whether the viewer is now open on it.
    */
-  private openSharedFileInViewer(doc: NuxeoDocument): void {
-    if (!this.isExternalRecipient() || !viewerShowsFile(doc)) return;
-    if (this.sharedFileOpened === doc.uid) return;
+  private openSharedFileInViewer(doc: NuxeoDocument): boolean {
+    if (!this.isExternalRecipient() || !viewerPreviewsFile(doc)) return false;
+    if (this.sharedFileOpened === doc.uid) return false;
     this.sharedFileOpened = doc.uid;
     this.opener.open(doc);
+    return !!this.viewerLauncher?.session();
   }
 
   /**

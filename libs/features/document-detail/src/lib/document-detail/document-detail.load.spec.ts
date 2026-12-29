@@ -48,7 +48,7 @@ import { DocumentDetailComponent } from './document-detail';
 
 /** Written by the app shell when a share link signed no one in; the same literal as the page's. */
 const ENDED_SHARE_STORAGE_KEY = 'nxs.sharedLinkEnded';
-import { NxsToastService } from '@nuxeo/satori-platform/components';
+import { NxsToastService, NxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
 /**
  * The load chain, actually running.
@@ -225,7 +225,7 @@ describe('DocumentDetailComponent — load chain', () => {
   }
 
   /** `rendered` keeps the real template, for a test that asserts what the page shows. */
-  async function configure({ rendered = false } = {}): Promise<void> {
+  async function configure({ rendered = false, providers = [] as unknown[] } = {}): Promise<void> {
     TestBed.overrideProvider(NxsToastService, { useValue: toast });
     const bed = TestBed.configureTestingModule({
       imports: [testTranslateModule(), testTranslateModule(), DocumentDetailComponent],
@@ -261,6 +261,7 @@ describe('DocumentDetailComponent — load chain', () => {
         provideSatoriExtensions({
           slots: { [EXTENSION_SLOTS.tabs]: PACKAGED_DOCUMENT_TABS },
         }),
+        ...(providers as never[]),
       ],
     });
     if (!rendered) {
@@ -1044,6 +1045,59 @@ describe('DocumentDetailComponent — load chain', () => {
     it('leaves a signed-in user on the document page (control)', async () => {
       const open = await land(of(pdf()));
       expect(open).not.toHaveBeenCalled();
+    });
+
+    it('leaves a shared file the viewer has no preview for on its page: a ZIP, an oversized PDF', async () => {
+      currentUser = RECIPIENT;
+      // Load-bearing: both have a main file, which is all `viewerShowsFile` asks for.
+      const zip = doc({ properties: { 'file:content': fileContent('application/zip', 'a.zip') } });
+      expect(await land(of(zip))).not.toHaveBeenCalled();
+
+      const huge = doc({
+        properties: {
+          'file:content': {
+            ...fileContent('application/pdf', 'big.pdf'),
+            length: 200 * 1024 * 1024,
+          },
+        },
+      });
+      expect(await land(of(huge))).not.toHaveBeenCalled();
+    });
+
+    it('prepares the page preview only once the viewer showing the shared file closes', async () => {
+      // A launcher that opens: the viewer is up as soon as the file is opened in it.
+      const session = signal<unknown>(null);
+      const launcher = { session, openings: 0 };
+      TestBed.resetTestingModule();
+      await configure({ providers: [{ provide: NxsViewerLauncher, useValue: launcher }] });
+      currentUser = RECIPIENT;
+      const loadBlob = vi.spyOn(
+        DocumentDetailComponent.prototype as unknown as { loadBlob(doc: NuxeoDocument): void },
+        'loadBlob',
+      );
+      vi.spyOn(TestBed.inject(DocumentOpener), 'open').mockImplementation(() =>
+        session.set({ id: 1 }),
+      );
+      mockDetailService.getFullDocument.mockReturnValue(of(pdf()));
+      fixture = TestBed.createComponent(DocumentDetailComponent);
+      component = fixture.componentInstance;
+      await fixture.whenStable();
+
+      // Load-bearing: the old page fetched and prepared the file under the viewer as well.
+      expect(loadBlob).not.toHaveBeenCalled();
+
+      session.set(null);
+      await fixture.whenStable();
+      expect(loadBlob).toHaveBeenCalledTimes(1);
+    });
+
+    it('prepares the page preview at once for a signed-in user (control)', async () => {
+      const loadBlob = vi.spyOn(
+        DocumentDetailComponent.prototype as unknown as { loadBlob(doc: NuxeoDocument): void },
+        'loadBlob',
+      );
+      await land(of(pdf()));
+      expect(loadBlob).toHaveBeenCalledTimes(1);
     });
 
     it('leaves a shared document the viewer cannot show on its page', async () => {

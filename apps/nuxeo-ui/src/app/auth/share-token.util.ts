@@ -122,6 +122,21 @@ export function rememberEndedShareLink(): void {
   }
 }
 
+/**
+ * Forgets an ended link alone, keeping any share landing. For a session established some other way
+ * (an SSO sign-in, a Nuxeo cookie): the notice was about the link, not about that user.
+ */
+export function clearEndedShareLink(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(ENDED_SHARE_LINK_STORAGE_KEY);
+  } catch {
+    // Storage can be blocked; there is then nothing to forget.
+  }
+}
+
 /** Whether the share link this tab opened signed no one in, since the last sign-in or sign-out. */
 export function readEndedShareLink(): boolean {
   if (typeof window === 'undefined') {

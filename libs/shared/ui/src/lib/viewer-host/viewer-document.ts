@@ -35,6 +35,16 @@ export function viewerShowsFile(doc: NuxeoDocument): boolean {
 }
 
 /**
+ * Whether the viewer shows a preview of the document, rather than "No preview for this file type.":
+ * a file of a kind the stage renders, and not over its size limits. Unlike {@link viewerShowsFile},
+ * a ZIP or an oversized PDF is `false`. For opening the viewer unasked, as for a shared file
+ * (NXSAT-931), where a no-preview screen would be worse than the document page.
+ */
+export function viewerPreviewsFile(doc: NuxeoDocument): boolean {
+  return viewerFileKind(doc) !== 'none';
+}
+
+/**
  * Whether a document was read without what the stage decides by: `file:content` and, for a
  * Picture or a Video, its views or transcodings. A listing fetched with `properties: *` has them; a
  * search result read with fewer schemas may not, and the viewer then reads the document in full.
