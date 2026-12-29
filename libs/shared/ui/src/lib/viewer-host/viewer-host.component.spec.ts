@@ -1721,6 +1721,21 @@ describe('ViewerHostComponent', () => {
       expect(viewer()).toBeNull();
     });
 
+    it('closes when the source’s page is already the page behind the viewer', async () => {
+      // A published copy previewed from the Clipboard drawer while on its source's page: the
+      // navigation changes no path, so the route listener alone would leave the copy covering it.
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/doc/live-1');
+      detail.getPublishedSource.mockReturnValue(of(source()));
+      await open([published('p')]);
+      expect(viewer()).not.toBeNull();
+      sourceRow()?.querySelector('button')?.click();
+      await fixture.whenStable();
+      await settle();
+      expect(router.url).toBe('/doc/live-1');
+      expect(viewer()).toBeNull();
+    });
+
     it('shows no link, and not the source’s name, when the user cannot read the source', async () => {
       // `getPublishedSource` answers null for Nuxeo's 403, a deleted source and one in the trash.
       detail.getPublishedSource.mockReturnValue(of(null));

@@ -992,10 +992,14 @@ export class ViewerHostComponent {
   }
 
   /**
-   * Opens a published copy's source on its document page, as Browse opens a document; the
-   * navigation closes the viewer.
+   * Opens a published copy's source on its document page, as Browse opens a document, and closes
+   * the viewer. The route listener closes it only when the path changes, so a copy previewed over
+   * its own source's page (from the Clipboard drawer, say) is closed here once the navigation ends.
    */
   protected openSource(source: NxsPanelSource): void {
-    void this.router.navigate(['/doc', source.uid]);
+    const session = this.session();
+    void this.router.navigate(['/doc', source.uid]).then(() => {
+      if (session && this.session()?.id === session.id) this.launcher.close(session.id);
+    });
   }
 }
