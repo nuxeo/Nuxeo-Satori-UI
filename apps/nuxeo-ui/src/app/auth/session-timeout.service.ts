@@ -134,7 +134,15 @@ export class SessionTimeoutService {
     // Read before logout, which clears the user; saved after it, because logout forgets any saved
     // address. Tied to this user, so somebody else signing in on the same tab lands on the default
     // page rather than on the document the previous user had open (NXSAT-932).
-    const openAddress = this.router.url;
+    //
+    // While a navigation is in flight the address being opened is its target, not `router.url`:
+    // reloading a deep link whose stored session has expired gets its 401 from hydration inside
+    // `authGuard`, when `router.url` is still `/`, and the redirect below then cancels the guard
+    // before it can save anything (review of PR 888).
+    // `finalUrl` once redirects have been applied, which they have by the time guards run.
+    const navigation = this.router.currentNavigation();
+    const inFlight = navigation?.finalUrl ?? navigation?.extractedUrl;
+    const openAddress = inFlight ? this.router.serializeUrl(inFlight) : this.router.url;
     const user = this.auth.username();
     this.auth.logout();
     this.returns.remember(openAddress, user);

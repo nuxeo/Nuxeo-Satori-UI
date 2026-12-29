@@ -47,6 +47,21 @@ function hasSafePrefix(value: string): boolean {
   return compact.startsWith('/') && compact[1] !== '/' && compact[1] !== '\\';
 }
 
+/**
+ * Decodes `%00`–`%7F` and leaves every other `%` as it stands, so it never throws.
+ *
+ * The rounds after the first cannot use `decodeURIComponent`: once `%25` has become a literal `%`,
+ * a folder named `100%` no longer decodes and would be refused (review of PR 888). Stopping at
+ * that failure instead would let a trailing `%25` hide `%2F%2F` from the check. Only ASCII matters
+ * here — the characters that open an authority, `/` and `\`, are ASCII — so decoding just those
+ * escapes checks the same prefixes without the failure.
+ */
+function decodeAsciiEscapes(value: string): string {
+  return value.replace(/%([0-7][0-9a-f])/gi, (_escape, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+}
+
 /** `/login` and anything under it. Compared by segment, as these are router paths, not files. */
 function isLoginRoute(pathname: string): boolean {
   return pathname.split('/')[1] === 'login';
@@ -65,8 +80,9 @@ function isLoginRoute(pathname: string): boolean {
  * - no authority — `//host`, `/\host`, and the same with a tab or newline between the two
  *   characters, which the URL parser drops;
  * - no backslash anywhere, and no raw control character or space;
- * - the same prefix rules after each of up to three rounds of percent-decoding, so `/%2F%2Fhost`
- *   and `/%5Chost` are refused too, and a value that does not decode is refused;
+ * - the value must percent-decode, and the same prefix rules hold after each of up to three
+ *   further rounds of decoding its ASCII escapes, so `/%2F%2Fhost`, `/%252F%252Fhost` and
+ *   `/%5Chost` are refused while `/browse/…/100%25` (a folder named `100%`) is kept;
  * - resolved against a reserved probe origin, it must still be on that origin — the parser's own
  *   verdict, for any form the list above did not think of;
  * - not the sign-in page itself, which would loop.
@@ -77,14 +93,16 @@ export function toSafeInAppPath(value: unknown): string | null {
   }
   if (hasControlOrSpace(value) || value.includes('\\') || !hasSafePrefix(value)) return null;
 
+  // The value as given must decode, as the router decodes it once and a malformed escape fails
+  // the navigation.
+  try {
+    decodeURIComponent(value);
+  } catch {
+    return null;
+  }
   let current = value;
   for (let round = 0; round < MAX_DECODE_ROUNDS; round++) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(current);
-    } catch {
-      return null;
-    }
+    const decoded = decodeAsciiEscapes(current);
     if (decoded === current) break;
     if (!hasSafePrefix(decoded)) return null;
     current = decoded;

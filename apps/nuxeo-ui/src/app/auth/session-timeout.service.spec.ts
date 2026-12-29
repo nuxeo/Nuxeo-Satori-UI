@@ -28,8 +28,9 @@ describe('SessionTimeoutService', () => {
     auth.isAuthenticated.and.returnValue(true);
     auth.username.and.returnValue('alice');
 
-    router = jasmine.createSpyObj<Router>('Router', ['navigate'], {
+    router = jasmine.createSpyObj<Router>('Router', ['navigate', 'serializeUrl'], {
       url: '/view/5f1c2b3a-0000-4000-8000-000000000001',
+      currentNavigation: (() => null) as unknown as Router['currentNavigation'],
     });
     router.navigate.and.returnValue(Promise.resolve(true));
 

@@ -17,6 +17,11 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
       '/search?q=annual%20report',
       '/browse/a%2Fb',
       '/documents/abc#comments',
+      // Folder names may contain `%` (browse.ts encodes it): one decode leaves a literal `%`
+      // that is not an escape, which must not read as malformed (review of PR 888).
+      '/browse/default-domain/workspaces/100%25',
+      '/browse/default-domain/workspaces/100%25%20done?preview=uid',
+      '/browse/a%2525b',
     ]) {
       expect(toSafeInAppPath(path)).withContext(path).toBe(path);
     }
@@ -53,6 +58,9 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
       '/%252F%252Fevil.example',
       '/%25252Fevil.example',
       '/%09/evil.example',
+      // A trailing literal `%` after one decode must not end the check early.
+      '/%252F%252Fevil.example%25',
+      '/%255C%255Cevil.example%2525',
       '/%E0%A4%A', // malformed escape: does not decode
     ]) {
       expect(toSafeInAppPath(path)).withContext(path).toBeNull();
