@@ -127,6 +127,32 @@ describe('PostLoginReturnService (NXSAT-932)', () => {
     expect(service.destination('alice')).toBe('/dashboard');
   });
 
+  it('never keeps an Instant Share token in a saved address (third review of PR 888)', () => {
+    const service = create();
+    for (const [given, kept] of [
+      ['/view/uid-1?token=secret-share-token', '/view/uid-1'],
+      ['/view/uid-1?token=secret&preview=uid-1', '/view/uid-1?preview=uid-1'],
+      ['/browse/ws?preview=uid-1&token=secret#comments', '/browse/ws?preview=uid-1#comments'],
+      ['/browse/ws?a=1&%74oken=secret&b=2', '/browse/ws?a=1&b=2'],
+      ['/browse/ws?q=a%20b&token=x&token=y', '/browse/ws?q=a%20b'],
+    ]) {
+      service.remember(given, null);
+      expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY) ?? '')
+        .withContext(given)
+        .not.toContain('secret');
+      expect(service.destination('alice')).withContext(given).toBe(kept);
+    }
+  });
+
+  it('strips a token written to storage by something else, too', () => {
+    const service = create();
+    sessionStorage.setItem(
+      POST_LOGIN_RETURN_STORAGE_KEY,
+      JSON.stringify({ path: '/view/uid-1?token=secret&preview=uid-1', user: null }),
+    );
+    expect(service.destination('alice')).toBe('/view/uid-1?preview=uid-1');
+  });
+
   it('falls back to sso.postLoginPath, and to /dashboard when that is not an in-app path', () => {
     expect(create('/tasks').destination('alice')).toBe('/tasks');
     TestBed.resetTestingModule();

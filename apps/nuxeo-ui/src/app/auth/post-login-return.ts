@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 
 import { NUXEO_SSO_POST_LOGIN_PATH } from '@nuxeo/satori-platform/nuxeo-client';
 
+import { SHARE_TOKEN_PARAM } from './share-token.util';
+
 /**
  * Session-storage key for the in-app address to open after the next sign-in (NXSAT-932):
  * `{"path":"/view/…","user":"alice"}`. `user` is `null` for a link opened while signed out and the
@@ -118,6 +120,39 @@ export function toSafeInAppPath(value: unknown): string | null {
   return value;
 }
 
+function isShareTokenParameter(part: string): boolean {
+  const key = part.split('=', 1)[0].replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(key) === SHARE_TOKEN_PARAM;
+  } catch {
+    // A key that does not decode is not one anything reads; dropping it costs nothing.
+    return true;
+  }
+}
+
+/**
+ * `path` without its Instant Share `token` query parameter (third review of PR 888).
+ *
+ * A share link whose token exchange failed leaves the user signed out, and `authGuard` then saves
+ * the URL the router is navigating to. Hydration has already stripped the token from the address
+ * bar, but not from that URL, so without this the token would sit in session storage and be put
+ * back in the address bar after sign-in. Every other parameter (`preview`, …) is kept byte for
+ * byte rather than re-serialised, so nothing else about the address changes.
+ */
+export function withoutShareToken(path: string): string {
+  const hashAt = path.indexOf('#');
+  const beforeFragment = hashAt >= 0 ? path.slice(0, hashAt) : path;
+  const fragment = hashAt >= 0 ? path.slice(hashAt) : '';
+  const queryAt = beforeFragment.indexOf('?');
+  if (queryAt < 0) return path;
+  const kept = beforeFragment
+    .slice(queryAt + 1)
+    .split('&')
+    .filter((part) => part !== '' && !isShareTokenParameter(part));
+  const query = kept.length > 0 ? `?${kept.join('&')}` : '';
+  return `${beforeFragment.slice(0, queryAt)}${query}${fragment}`;
+}
+
 interface StoredReturn {
   readonly path: string;
   readonly user: string | null;
@@ -152,7 +187,7 @@ export class PostLoginReturnService {
    */
   remember(path: unknown, user: string | null): void {
     this.forget();
-    const safe = toSafeInAppPath(path);
+    const safe = toSafeInAppPath(typeof path === 'string' ? withoutShareToken(path) : path);
     if (safe === null) return;
     try {
       sessionStorage.setItem(
@@ -188,7 +223,7 @@ export class PostLoginReturnService {
     const stored = readStored(raw);
     if (stored === null || username === null) return null;
     if (stored.user !== null && stored.user !== username) return null;
-    return toSafeInAppPath(stored.path);
+    return toSafeInAppPath(withoutShareToken(stored.path));
   }
 
   /** `sso.postLoginPath` as a router URL, or {@link DEFAULT_POST_LOGIN_PATH} when it is not one. */

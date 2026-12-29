@@ -66,6 +66,17 @@ describe('auth guards return to the requested address (NXSAT-932)', () => {
     );
   });
 
+  it('does not save the share token from a link whose exchange failed', async () => {
+    // A failed Instant Share exchange leaves the user signed out; the token has been stripped from
+    // the address bar, but not from the URL the router is still navigating to.
+    await router.navigateByUrl(`/view/${UID}?token=secret-share-token&preview=${UID}`);
+    expect(router.url).toBe('/login');
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY) ?? '').not.toContain('secret');
+    expect(TestBed.inject(PostLoginReturnService).destination('alice')).toBe(
+      `/view/${UID}?preview=${UID}`,
+    );
+  });
+
   it('ties the saved link to the user whose stored session was dropped at start-up', async () => {
     droppedUser.set('alice');
     await router.navigateByUrl(`/view/${UID}`);
