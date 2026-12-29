@@ -128,7 +128,20 @@ describe('toSafeInAppPath (NXSAT-932)', () => {
     expect(() => new DefaultUrlSerializer().parse('/;a=b/login')).toThrow();
     expect(toSafeInAppPath('/;a=b/login')).toBeNull();
     // The application has no named outlets, so an address that opens one is not a page of it.
-    for (const path of ['/(aux:x)', '/dashboard(aux:x)', '/()']) {
+    // At any depth, not only the root (review of PR 888).
+    for (const path of [
+      '/(aux:x)',
+      '/dashboard(aux:x)',
+      '/()',
+      '/browse/(aux:x)',
+      '/browse/default-domain/(workspaces//aux:x)',
+      '/browse/a/b(aux:x)',
+      '/browse/(a/(b//aux:x))',
+      '/browse/(a/(b/(c//aux:x)))',
+    ]) {
+      expect(() => new DefaultUrlSerializer().parse(path))
+        .withContext(`router parses ${path}`)
+        .not.toThrow();
       expect(toSafeInAppPath(path)).withContext(path).toBeNull();
     }
   });

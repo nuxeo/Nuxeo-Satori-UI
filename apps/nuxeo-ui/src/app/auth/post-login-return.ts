@@ -78,7 +78,8 @@ const ROUTER_URLS = new DefaultUrlSerializer();
  *
  * - it must parse — `router.parseUrl` throws on `/;a=b/login`, which would break the guard that
  *   hands the address back;
- * - it may open only the primary outlet, as the application has no named ones (`/(aux:x)`);
+ * - it may open only the primary outlet, at any depth, as the application has no named ones
+ *   (`/(aux:x)`, `/browse/(a/(b//aux:x))`);
  * - its first segment must not be `login`, in any form the router reads as that: matrix
  *   parameters (`/login;x=1`), escapes (`/%6Cogin`) or outlet syntax (`/(login)`,
  *   `/(primary:login)`, `/login(aux:x)`). As `sso.postLoginPath` — read on every sign-in, not
@@ -92,15 +93,22 @@ function isNavigableAppPage(value: string): boolean {
   } catch {
     return false;
   }
+  // A named outlet anywhere in the tree, not only on the way to the first segment
+  // (`/browse/(a/(b//aux:x))`; review of PR 888).
+  if (opensNamedOutlet(group)) return false;
   // The root holds only outlets; walk the primary one down to its first segment.
   for (;;) {
-    const outlets = Object.keys(group.children);
-    if (outlets.some((outlet) => outlet !== PRIMARY_OUTLET)) return false;
     if (group.segments.length > 0) return group.segments[0].path !== 'login';
     const primary = group.children[PRIMARY_OUTLET];
     if (!primary) return false;
     group = primary;
   }
+}
+
+function opensNamedOutlet(group: UrlSegmentGroup): boolean {
+  return Object.entries(group.children).some(
+    ([outlet, child]) => outlet !== PRIMARY_OUTLET || opensNamedOutlet(child),
+  );
 }
 
 /**
