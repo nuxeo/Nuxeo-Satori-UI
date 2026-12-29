@@ -93,6 +93,15 @@ describe('DocumentOpener', () => {
     expect(launcher?.open.mock.calls[0][0].returnFocus).toEqual([button]);
   });
 
+  it('passes on the page a link names, and none when it names none (NXSAT-936)', () => {
+    opener.open(pdf('a'), { page: 4 });
+    // Load-bearing: the old opener dropped it, so a linked file not yet listed opened at page 1.
+    expect(launcher?.open.mock.calls[0][0].page).toBe(4);
+
+    opener.open(pdf('b'));
+    expect('page' in launcher!.open.mock.calls[1][0]).toBe(false);
+  });
+
   it('opens a collection in Collections and a folder in Browse', () => {
     opener.open(doc('c', 'Collection', {}));
     opener.open(folder('f'));

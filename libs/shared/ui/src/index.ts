@@ -48,9 +48,12 @@ export {
 } from './lib/export-dialog/export-dialog.component';
 export { ExportService, type ExportRequest } from './lib/export-dialog/export.service';
 export {
+  BROWSE_PREVIEW_PAGE_PARAM,
   BROWSE_PREVIEW_PARAM,
   VIEW_LINK_ALONE_STATE,
+  VIEW_LINK_PAGE_PARAM,
   linkOpensInViewer,
+  linkPage,
   viewLinkUrl,
   DocumentActionsService,
 } from './lib/document-actions/document-actions.service';

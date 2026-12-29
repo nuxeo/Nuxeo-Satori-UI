@@ -4168,6 +4168,7 @@ interface NxsViewerOpenRequest<T> {
     readonly isFolder?: (file: T) => boolean;
     readonly sameFile?: (a: T, b: T) => boolean;
     readonly returnFocus?: readonly (HTMLElement | null | undefined)[];
+    readonly page?: number;
     }
 }
 interface NxsViewerPageThumbnailContext {
@@ -4250,6 +4251,7 @@ interface NxsViewerSession<T> {
     readonly id: number;
     readonly files: readonly T[];
     readonly index: number;
+    readonly page?: number;
     }
 }
 interface NxsViewerStage {
@@ -4273,6 +4275,7 @@ class NxsViewerStageDirective {
 interface NxsViewerTitleBar {
     readonly index: number;
     readonly count: number;
+    readonly page: number;
     readonly canPrevious: boolean;
     readonly canNext: boolean;
     readonly propertiesOpen: boolean;
@@ -6540,9 +6543,10 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-95 exported symbol(s).
+98 exported symbol(s).
 
 ```ts
+const BROWSE_PREVIEW_PAGE_PARAM = "previewPage";
 const BROWSE_PREVIEW_PARAM = "preview";
 class BackTitleComponent {
     readonly title: import("@angular/core").InputSignal<string>;
@@ -6696,7 +6700,7 @@ class DateMaskPipe implements PipeTransform {
     }
 }
 class DocumentActionsService {
-    documentLink(doc: NuxeoDocument): string;
+    documentLink(doc: NuxeoDocument, page?: number | null): string;
     copyLink(doc: NuxeoDocument): boolean;
     copyText(text: string): boolean;
     preview(doc: NuxeoDocument): void;
@@ -6733,6 +6737,7 @@ interface DocumentOpenOptions {
     readonly among?: readonly OpenableDocument[];
     readonly returnFocus?: readonly (HTMLElement | null | undefined)[];
     readonly navigate?: (url: string) => void;
+    readonly page?: number;
     }
 }
 class DocumentOpener {
@@ -7467,6 +7472,7 @@ class UiComponent {
 const VIEWER_ADD_TO_COLLECTION_DIALOG_ID = "app.components.addToCollectionDialog";
 const VIEWER_PDF_ASSETS_URL: InjectionToken<string>;
 const VIEW_LINK_ALONE_STATE = "nxsViewLinkAlone";
+const VIEW_LINK_PAGE_PARAM = "page";
 interface VideoInfo {
     duration?: number;
     width?: number;
@@ -7558,7 +7564,7 @@ class ViewerHostComponent {
     protected actions(bar: NxsViewerTitleBar): readonly NxsToolbarAction[];
     protected run(action: NxsToolbarAction, bar: NxsViewerTitleBar): void;
     protected print(doc: NuxeoDocument, bar: ViewerNote): void;
-    protected copyLink(bar: ViewerNote): void;
+    protected copyLink(bar: ViewerLinkBar): void;
     protected download(doc: NuxeoDocument, bar: ViewerNote): void;
     protected close(sessionId: number | string | null): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<ViewerHostComponent, never>;
@@ -7631,6 +7637,7 @@ function bindPageHeader(slots: PageHeaderSlots): void;
 function canFormatDatesIn(localeId: string): boolean;
 function dateMaskFor(localeId: string, translatedMask: string): string;
 function linkOpensInViewer(doc: NuxeoDocument): boolean;
+function linkPage(value: unknown): number | null;
 function observeMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 function observeStripRedundantMatInputAriaRequired(input: HTMLInputElement | null | undefined): MutationObserver | null;
 function openDocumentCompareDialog(dialog: MatDialog, items: DocumentCompareDialogData['items']): void;
@@ -7643,7 +7650,7 @@ function trashSelectedDocumentsConfirmData(count: number, translate: TranslateFn
 function validateCollectionName(name: string, otherNames: readonly string[],
     maxLength?: number): CollectionNameError | null;
 }
-function viewLinkUrl(uid: string): string;
+function viewLinkUrl(uid: string, page?: number | null): string;
 function viewerShowsFile(doc: NuxeoDocument): boolean;
 function wireMatTabListKeyboardA11y(root: HTMLElement): (() => void) | null;
 ```

@@ -41,6 +41,11 @@ export interface DocumentOpenOptions {
    * drawer passes its own, which keeps the drawer open.
    */
   readonly navigate?: (url: string) => void;
+  /**
+   * The page the viewer opens the file at, as a copied link names it (`NxsViewerOpenRequest.page`).
+   * Ignored for anything that does not open in the viewer.
+   */
+  readonly page?: number;
 }
 
 /**
@@ -158,6 +163,7 @@ export class DocumentOpener {
       file,
       sameFile: (a, b) => a.uid === b.uid,
       returnFocus: options.returnFocus,
+      ...(options.page === undefined ? {} : { page: options.page }),
     });
   }
 }

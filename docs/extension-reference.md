@@ -2246,6 +2246,21 @@ document page is unchanged: a navigation it makes, Back or Forward to a page it 
 one (Angular's `navigationId` in the history entry tells them apart), and any `/doc/<uid>` with a
 query (`?open=`, `?p=`). The document page is retired after the Beta.
 
+**The viewer's page (NXSAT-936).** Copy link in the full-screen viewer adds the page on screen of a
+file with pages, past page 1: `/view/<uid>?page=5` (`VIEW_LINK_PAGE_PARAM`;
+`documentLink(doc, page)`, `viewLinkUrl(uid, page)`). It stores the page only, not the zoom, a
+rotation or the Properties panel. Copy link anywhere else (Browse, a collection, Share) gives the
+link without a page. The page is a query parameter, not a `#page=5` fragment, because the
+application routes on the address's hash (`#/view/<uid>?page=5`): the router reads a query inside
+it, while a second `#` would be the route's own fragment. Opening the link, the page goes with the
+file: to Browse as `?preview=<uid>&previewPage=5` (`BROWSE_PREVIEW_PAGE_PARAM`, not `page`, which
+would read as a page of the listing), which Browse takes off the address with `preview`, and to the
+viewer on the file alone. `linkPage` reads it: a whole number from 1, anything else is ignored. The
+viewer opens there once the stage knows the file's page count (`NxsViewerOpenRequest.page`, carried
+on `NxsViewerSession.page`); a page past the last opens at page 1, and a file without pages ignores
+it. Stepping to another file starts it at page 1. The page on screen is the title bar context's
+`page` (`NxsViewerTitleBar.page`).
+
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are
 the ones Browse publishes for its target (`favorite`, `subscribed`, `locked`, `busy.target`).

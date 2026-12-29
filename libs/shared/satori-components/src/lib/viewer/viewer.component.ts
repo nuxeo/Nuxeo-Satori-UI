@@ -349,6 +349,7 @@ export class NxsViewerComponent {
     $implicit: {
       index: this.index(),
       count: this.count(),
+      page: this.page(),
       canPrevious: this.canStep().previous,
       canNext: this.canStep().next,
       propertiesOpen: this.propertiesOpen(),

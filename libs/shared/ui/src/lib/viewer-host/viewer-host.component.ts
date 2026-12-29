@@ -3,12 +3,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   effect,
   computed,
   inject,
   linkedSignal,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
@@ -81,6 +84,8 @@ interface HostSession {
   readonly id: number;
   readonly files: readonly NuxeoDocument[];
   readonly index: number;
+  /** The page a link asked to open the first file at (`NxsViewerOpenRequest.page`). */
+  readonly page?: number;
 }
 
 /**
@@ -114,6 +119,8 @@ interface ViewerMenu {
 
 /** Where a result is said: the viewer's note, from the title bar's `let-bar` or the viewer itself. */
 type ViewerNote = Pick<NxsViewerTitleBar, 'note'>;
+/** The bar's note and the page on screen, which Copy link names. */
+type ViewerLinkBar = Pick<NxsViewerTitleBar, 'note' | 'page'>;
 
 /** The title bar's action IDs, in the bar's order. */
 export const VIEWER_HOST_ACTION_IDS = {
@@ -340,7 +347,28 @@ export class ViewerHostComponent {
     const opened = session.files[session.index];
     const files = session.files.filter(isViewerDocument);
     const index = files.findIndex((file) => file === opened);
-    return index < 0 ? null : { id: session.id, files, index };
+    if (index < 0) return null;
+    return session.page === undefined
+      ? { id: session.id, files, index }
+      : { id: session.id, files, index, page: session.page };
+  });
+
+  private readonly viewer = viewChild(NxsViewerComponent);
+  private readonly injector = inject(Injector);
+
+  /**
+   * The page a link asked for, while the file it opened on waits for its page count: taken once the
+   * stage has made out the file, and dropped when the user steps to another file first.
+   */
+  private readonly startPage = linkedSignal<
+    HostSession | null,
+    { readonly uid: string; readonly page: number } | null
+  >({
+    source: this.session,
+    computation: (session) => {
+      const uid = session?.files[session.index]?.uid;
+      return session?.page && uid ? { uid, page: session.page } : null;
+    },
   });
 
   /** The session's files that were removed while it was open (moved to the trash, say). */
@@ -697,6 +725,33 @@ export class ViewerHostComponent {
       }
     });
 
+    // A link's page, once the stage knows how many pages the file has: past the last, or for a
+    // file without pages, it stays at page 1. After the render that gives the viewer the count,
+    // or the viewer would clamp the page to the one it knew before.
+    effect(() => {
+      const start = this.startPage();
+      const file = this.file();
+      const layout = this.layout();
+      if (!start) return;
+      untracked(() => {
+        if (file?.uid !== start.uid) {
+          this.startPage.set(null);
+          return;
+        }
+        if (!layout || layout.state === 'loading') return;
+        this.startPage.set(null);
+        if (!layout.paged || start.page < 2 || start.page > layout.pageCount) return;
+        const sessionId = this.session()?.id;
+        afterNextRender(
+          () => {
+            if (this.session()?.id !== sessionId || this.file()?.uid !== start.uid) return;
+            this.viewer()?.goToPage(start.page);
+          },
+          { injector: this.injector },
+        );
+      });
+    });
+
     // Start Process and Manage Versions take the user to the document's page; the
     // viewer does not stay open over it, nor over any other page a menu entry leads to.
     let path = urlPath(this.router.url);
@@ -917,11 +972,14 @@ export class ViewerHostComponent {
   /**
    * The file on screen's address on the clipboard, said in the viewer's note. From the file as
    * read in full: a search result is listed without its properties, and its link depends on them.
+   * A file with pages is linked at the page on screen, so the link opens there; not its zoom,
+   * rotation or Properties panel.
    */
-  protected copyLink(bar: ViewerNote): void {
+  protected copyLink(bar: ViewerLinkBar): void {
     const file = this.current();
     if (!file) return;
-    const copied = this.clipboard.copy(this.fileActions.documentLink(file));
+    const page = this.paged() ? bar.page : null;
+    const copied = this.clipboard.copy(this.fileActions.documentLink(file, page));
     bar.note(
       this.translate.instant(
         copied ? 'shared-ui.viewer-host.link-copied' : 'shared-ui.viewer-host.link-copy-failed',

@@ -50,6 +50,7 @@ import {
         <ng-template nxsViewerTitleBar let-bar>
           <div class="bar">
             <span class="position">{{ bar.index + 1 }} of {{ bar.count }}</span>
+            <span class="bar-page">{{ bar.page }}</span>
             <button class="previous" [disabled]="!bar.canPrevious" (click)="bar.previous()">
               Previous file
             </button>
@@ -1476,6 +1477,22 @@ describe('NxsViewerComponent', () => {
     two.setAttribute('data-nxs-viewer-page', '2');
     await Promise.resolve();
     expect(scrolled).toContain(two);
+  });
+
+  it('gives the title bar the page on screen, for a link to it (NXSAT-936)', async () => {
+    await render();
+    const barPage = () => el().querySelector('.bar-page')?.textContent?.trim();
+    expect(barPage()).toBe('1');
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(3);
+    await render();
+    // Load-bearing: the old bar had no page, so a link could not name one.
+    expect(barPage()).toBe('3');
+    // A new file starts at page 1, and so does the bar's.
+    host.index.set(1);
+    await render();
+    expect(barPage()).toBe('1');
   });
 
   it('keeps the page, the selection and a waiting jump within a page count that shrinks', async () => {
