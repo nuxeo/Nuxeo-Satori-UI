@@ -69,6 +69,7 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [totalSize]="totalSize()"
       [hasNextPage]="hasNextPage()"
       [loading]="loading()"
+      [busy]="busy()"
       [error]="error()"
       errorHeading="The folder could not be loaded"
       [emptyHeading]="emptyHeading()"
@@ -109,6 +110,7 @@ class HostComponent {
   readonly totalSize = signal(-2);
   readonly hasNextPage = signal(false);
   readonly loading = signal(false);
+  readonly busy = signal(false);
   readonly error = signal<NxsErrorStatus | null>(null);
   readonly emptyHeading = signal('');
   readonly rowActions = signal<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
@@ -1211,9 +1213,9 @@ describe('NxsDocumentListComponent', () => {
       const grid = (name: string): string => table.style.getPropertyValue(name).trim();
 
       // Checkbox, name, Modified, Size (the host's columns): Modified goes first, then Size.
-      expect(grid('--nxs-document-list-grid')).toBe('40px minmax(144px, 1fr) 140px 96px');
-      expect(grid('--nxs-document-list-grid-narrow')).toBe('40px minmax(144px, 1fr) 96px');
-      expect(grid('--nxs-document-list-grid-narrowest')).toBe('40px minmax(144px, 1fr)');
+      expect(grid('--nxs-document-list-grid')).toBe('40px minmax(164px, 1fr) 140px 96px');
+      expect(grid('--nxs-document-list-grid-narrow')).toBe('40px minmax(164px, 1fr) 96px');
+      expect(grid('--nxs-document-list-grid-narrowest')).toBe('40px minmax(164px, 1fr)');
     });
 
     it('keeps the rows as wide as their columns need, so the list scrolls instead of squeezing the name', async () => {
@@ -1225,8 +1227,8 @@ describe('NxsDocumentListComponent', () => {
       ]);
       await render();
       const table = el().querySelector('table') as HTMLElement;
-      // 40 + 144 + 140 + 96 + 96 (an unnamed column's smallest) and four 16px gaps, 40px of padding.
-      expect(table.style.getPropertyValue('--nxs-document-list-min').trim()).toBe('620px');
+      // 40 + 164 + 140 + 96 + 96 (an unnamed column's smallest) and four 16px gaps, 40px of padding.
+      expect(table.style.getPropertyValue('--nxs-document-list-min').trim()).toBe('640px');
     });
 
     it('starts a Shift range from nothing after the page clears a Select all items selection', async () => {
@@ -1314,6 +1316,23 @@ describe('NxsDocumentListComponent', () => {
         'Loading documents',
       );
       expect((el().querySelector('.nxs-pager__previous') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('keeps the rows while busy, marking the table and dimming it, unlike loading', async () => {
+      await render();
+      expect(el().querySelector('table')?.getAttribute('aria-busy')).toBeNull();
+      expect(el().querySelector('.nxs-document-list__frame--busy')).toBeNull();
+
+      host.busy.set(true);
+      await render();
+      expect(rows()).toHaveLength(4);
+      expect(el().querySelector('table')?.getAttribute('aria-busy')).toBe('true');
+      expect(el().querySelector('.nxs-document-list__frame--busy')).not.toBeNull();
+      expect(el().querySelector('[role="progressbar"]')).toBeNull();
+
+      host.busy.set(false);
+      await render();
+      expect(el().querySelector('table')?.getAttribute('aria-busy')).toBeNull();
     });
 
     it('lets a 403 read as a refusal, not as the host’s "could not be loaded"', async () => {
@@ -1435,6 +1454,51 @@ describe('NxsDocumentListComponent', () => {
         '',
         'Jan 2, 2026',
       ]);
+    });
+
+    it('shows the lifecycle state in State, not the nature', async () => {
+      host.columns.set([
+        { key: 'title', label: 'Title' },
+        { key: 'state', label: 'State' },
+        { key: 'nature', label: 'Nature' },
+      ]);
+      host.documents.set([
+        doc(1, { state: 'approved', properties: { 'dc:nature': 'invoice' } }),
+        doc(2, { state: 'project', properties: {} }),
+        doc(3, { state: 'someCustomState', properties: { 'dc:nature': 'article' } }),
+        doc(4, { properties: {} }),
+      ]);
+      await render();
+      const cells = rows().map((row) =>
+        [...row.querySelectorAll('td')].slice(2).map((td) => td.textContent?.trim()),
+      );
+      expect(cells).toEqual([
+        ['Approved', 'invoice'],
+        ['Project', ''],
+        // A state with no wording of its own reads as Nuxeo names it.
+        ['someCustomState', 'article'],
+        ['', ''],
+      ]);
+    });
+
+    it('shows Locked and Favorite in Flags, from the lock and the favorites enricher', async () => {
+      host.columns.set([
+        { key: 'title', label: 'Title' },
+        { key: 'flags', label: 'Flags' },
+      ]);
+      host.documents.set([
+        doc(1),
+        doc(2, { lockOwner: 'Administrator', lockCreated: '2026-01-01T00:00:00.000Z' }),
+        doc(3, { contextParameters: { favorites: { isFavorite: true } } }),
+        doc(4, {
+          lockOwner: 'Administrator',
+          contextParameters: { favorites: { isFavorite: true } },
+        }),
+        doc(5, { contextParameters: { favorites: { isFavorite: false } } }),
+      ]);
+      await render();
+      const cells = rows().map((row) => row.querySelectorAll('td')[2].textContent?.trim());
+      expect(cells).toEqual(['', 'Locked', 'Favorite', 'Locked, Favorite', '']);
     });
 
     it('falls back to the built-in tag and avatar without the registered components', async () => {
@@ -1833,6 +1897,19 @@ describe('NxsDocumentListComponent', () => {
         expect(sortButton('Title')).not.toBeNull();
         expect(sortButton('Title').querySelector('button')).toBeNull();
         expect(sortButton('Title').getAttribute('aria-label')).toBe('Sort by Title');
+      });
+
+      it('keeps the arrow in the header as a hint until the column is the sort', async () => {
+        const arrow = (): Element | null =>
+          headerOf('Title').querySelector('.nxs-document-list__sort-arrow');
+        // Drawn (so the header keeps its width) but only as a hint, shown on hover and focus.
+        expect(arrow()).not.toBeNull();
+        expect(arrow()?.classList).toContain('nxs-document-list__sort-arrow--hint');
+        expect(arrow()?.getAttribute('aria-hidden')).toBe('true');
+
+        host.sort.set({ key: 'title', direction: 'asc' });
+        await render();
+        expect(arrow()?.classList).not.toContain('nxs-document-list__sort-arrow--hint');
       });
 
       it('runs the cycle: ascending, descending, then the source’s own order', async () => {

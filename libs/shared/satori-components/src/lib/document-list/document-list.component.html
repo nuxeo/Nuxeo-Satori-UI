@@ -42,11 +42,12 @@
       : 'satori-components.document-list.keyboard-hint-no-selection'
     ) | translate
   }}</span>
-  <div class="nxs-document-list__frame">
+  <div class="nxs-document-list__frame" [class.nxs-document-list__frame--busy]="busy()">
     <div class="nxs-document-list__scroller">
       <table
         mat-table
         class="nxs-document-list__table"
+        [attr.aria-busy]="busy() ? 'true' : null"
         [dataSource]="documents()"
         matSort
         [matSortActive]="matSortActive()"
@@ -172,16 +173,18 @@
                   (click)="sortBy(column)"
                 >
                   {{ column.label }}
-                  @if (ariaSort(column) !== 'none') {
-                    <mat-icon
-                      class="nxs-document-list__sort-arrow"
-                      [class.nxs-document-list__sort-arrow--desc]="
-                        ariaSort(column) === 'descending'
-                      "
-                      svgIcon="arrow_up"
-                      aria-hidden="true"
-                    />
-                  }
+                  <!--
+                    Always drawn, so the header does not change width when the order does. While the
+                    column is not the sort the arrow is a hint, shown on hover and focus: the order the
+                    first click gives (ascending) is how a user learns the header sorts at all.
+                  -->
+                  <mat-icon
+                    class="nxs-document-list__sort-arrow"
+                    [class.nxs-document-list__sort-arrow--desc]="ariaSort(column) === 'descending'"
+                    [class.nxs-document-list__sort-arrow--hint]="ariaSort(column) === 'none'"
+                    svgIcon="arrow_up"
+                    aria-hidden="true"
+                  />
                 </button>
                 <ng-container *ngTemplateOutlet="filterButtons; context: { $implicit: column }" />
               </span>

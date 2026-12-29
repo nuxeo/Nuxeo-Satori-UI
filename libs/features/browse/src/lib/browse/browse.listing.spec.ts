@@ -486,6 +486,43 @@ describe('BrowseComponent — rendered document list', () => {
     expect(rowTitles()).toEqual([]);
   });
 
+  it.each([
+    ['a new order', (c: BrowseComponent) => c.onListSortChange({ key: 'title', direction: 'asc' })],
+    ['another page', (c: BrowseComponent) => c.goToPage(1)],
+    ['another page size', (c: BrowseComponent) => c.setPageSize(100)],
+  ])('keeps the rows on screen, busy, while %s loads', async (_label, change) => {
+    const next = new Subject<never>();
+    browse.getBrowseFolderContents
+      .mockReturnValueOnce(
+        of({ folder, entries: [doc({ uid: 'c-1', title: 'Old order' })], totalSize: 2 }),
+      )
+      .mockReturnValue(next);
+
+    const component = await render();
+    expect(rowTitles()).toEqual(['Old order']);
+
+    change(component);
+    await settle();
+
+    // The list was not swapped for the spinner: the old rows stay, and say they are busy.
+    expect(component.loading()).toBe(false);
+    expect(component.refreshing()).toBe(true);
+    expect(query('nxs-document-list nxs-spinner')).toBeNull();
+    expect(rowTitles()).toEqual(['Old order']);
+    expect(query('nxs-document-list table')?.getAttribute('aria-busy')).toBe('true');
+
+    (next as unknown as Subject<unknown>).next({
+      folder,
+      entries: [doc({ uid: 'c-2', title: 'New order' })],
+      totalSize: 2,
+    });
+    await settle();
+
+    expect(component.refreshing()).toBe(false);
+    expect(rowTitles()).toEqual(['New order']);
+    expect(query('nxs-document-list table')?.getAttribute('aria-busy')).toBeNull();
+  });
+
   it('renders one row per child, with the title and the result count', async () => {
     browse.getBrowseFolderContents.mockReturnValue(
       of({

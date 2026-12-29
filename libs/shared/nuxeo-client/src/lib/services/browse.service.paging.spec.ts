@@ -174,7 +174,7 @@ describe('BrowseService paging — Root, Domain, Favorites and Collection', () =
       );
       expect(req.request.params.get('queryParams')).toBe(`${type}-uid`);
       // Each row's own permissions, which its menu's rules read.
-      expect(req.request.headers.get('enrichers.document')).toBe('permissions');
+      expect(req.request.headers.get('enrichers.document')).toBe('permissions,favorites');
       expectPaged(req, '1');
       expect(req.request.params.get('sortBy')).toBe('dc:title');
       expect(req.request.params.get('sortOrder')).toBe('DESC');

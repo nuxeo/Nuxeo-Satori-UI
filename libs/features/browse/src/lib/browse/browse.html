@@ -213,6 +213,7 @@
                   [totalSize]="listTotalSize()"
                   [hasNextPage]="listHasNextPage()"
                   [loading]="loading()"
+                  [busy]="refreshing()"
                   [error]="error() ? errorStatus() : null"
                   [errorHeading]="error() ?? ''"
                   [emptyHeading]="'browse.browse.this-folder-is-empty' | translate"

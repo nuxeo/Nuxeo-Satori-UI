@@ -43,6 +43,17 @@ function toSummary(doc: NuxeoDocument): CollectionSummary {
 /** How long a deleted collection stays hidden: longer than the search index takes to catch up. */
 const REMOVAL_NOTE_MS = 60_000;
 
+/**
+ * What a member read for the collection page asks for: Dublin Core and the file's size, the version
+ * (`uid`), the folder trail (`breadcrumb`) and, for the Flags column, whether it is a favorite
+ * (`favorites`) and locked (`fetch-document: lock`; Nuxeo leaves the lock out unless asked).
+ */
+const MEMBER_LOCATION_HEADERS = {
+  properties: 'dublincore,file,uid',
+  'enrichers.document': 'breadcrumb,favorites',
+  'fetch-document': 'lock',
+} as const;
+
 @Injectable({ providedIn: 'root' })
 export class CollectionService {
   private readonly api = inject(NuxeoApiBase);
@@ -144,10 +155,12 @@ export class CollectionService {
       page?.sort,
     );
 
-    // With `withLocation`, each member also carries its size (the `file` schema) and the trail of
-    // folders it is in (the `breadcrumb` enricher), which the collection page shows under the name.
+    // With `withLocation`, each member also carries what the collection page shows: its size (the
+    // `file` schema), its version (`uid`), the trail of folders it is in (`breadcrumb`), and the
+    // favorite and lock the Flags column reads (`favorites`, and `fetch-document: lock`, which Nuxeo
+    // otherwise leaves out).
     const headers: Record<string, string> = options?.withLocation
-      ? { properties: 'dublincore,file', 'enrichers.document': 'breadcrumb' }
+      ? { ...MEMBER_LOCATION_HEADERS }
       : { properties: 'dublincore' };
 
     return this.api.get<NuxeoDocumentList>(
@@ -164,8 +177,7 @@ export class CollectionService {
    */
   getMemberWithLocation(uid: string): Observable<NuxeoDocument> {
     return this.api.get<NuxeoDocument>(`/nuxeo/api/v1/id/${uid}`, undefined, {
-      properties: 'dublincore,file',
-      'enrichers.document': 'breadcrumb',
+      ...MEMBER_LOCATION_HEADERS,
     });
   }
 

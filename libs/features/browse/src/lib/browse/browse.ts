@@ -6,7 +6,6 @@ import {
   NxsAvatarComponent,
   NxsBreadcrumbsComponent,
   NxsCardComponent,
-  NxsColumnPickerComponent,
   NxsDocumentListComponent,
   NxsDocumentToolbarComponent,
   NxsDomainHintComponent,
@@ -380,7 +379,6 @@ function documentToggleFlags(
     NxsAvatarComponent,
     NxsBreadcrumbsComponent,
     NxsCardComponent,
-    NxsColumnPickerComponent,
     NxsDocumentListComponent,
     NxsDocumentToolbarComponent,
     NxsDomainHintComponent,
@@ -515,6 +513,8 @@ export class BrowseComponent {
     pageIndex: number;
     /** True for a reload a changed filter asked for, which must not blank the table. */
     filterChange?: boolean;
+    /** True for a new order, page or page size: the rows on screen stay until the new ones land. */
+    keepRows?: boolean;
   }>();
 
   // Details side panel
@@ -990,6 +990,13 @@ export class BrowseComponent {
   readonly filtering = signal(false);
 
   /**
+   * True while a new order, page or page size is on its way. The rows stay on screen, dimmed and
+   * marked busy, instead of the whole table giving way to a spinner: the header keeps its keyboard
+   * focus, and the list does not jump.
+   */
+  readonly refreshing = signal(false);
+
+  /**
    * The types the container holds, for the dropdown — fetched once per folder, when it opens.
    *
    * Separate from the rows because the rows are filtered: see
@@ -1174,8 +1181,9 @@ export class BrowseComponent {
 
   /**
    * The filters each column's header offers, from the UX guide: a text filter and a Type button on
-   * the name, dates on Created and Modified, checkbox lists elsewhere. Version and the Type column
-   * itself have none (the Type filter sits beside the name); the guide has no design for them.
+   * the name, dates on Created and Modified, checkbox lists elsewhere. The Type filter sits beside
+   * the name until the Type column is shown, then it moves onto that column. Version has none; the
+   * guide has no design for it.
    */
   private readonly filterDefinitions = computed<
     Readonly<Record<string, readonly NxsColumnFilterDefinition[]>>
@@ -1188,6 +1196,9 @@ export class BrowseComponent {
       title: text(title),
       searchable,
     });
+    // One Type filter, never two: on its own column when that column is shown, otherwise as the
+    // button beside the name.
+    const typeColumnShown = this.visibleColumns().some((column) => column.key === 'type');
     return {
       title: [
         {
@@ -1196,13 +1207,18 @@ export class BrowseComponent {
           title: text('filter-name-title'),
           fieldLabel: text('filter-name-field'),
         },
-        {
-          key: 'type',
-          kind: 'options',
-          title: text('filter-type-title'),
-          buttonLabel: text('filter-type-title'),
-        },
+        ...(typeColumnShown
+          ? []
+          : [
+              {
+                key: 'type',
+                kind: 'options' as const,
+                title: text('filter-type-title'),
+                buttonLabel: text('filter-type-title'),
+              },
+            ]),
       ],
+      type: [{ key: 'type', kind: 'options', title: text('filter-type-title') }],
       modified: [{ key: 'modified', kind: 'date-range', title: text('filter-modified-title') }],
       created: [{ key: 'created', kind: 'date-range', title: text('filter-created-title') }],
       author: [list('author', 'filter-author-title', true)],
@@ -1641,12 +1657,15 @@ export class BrowseComponent {
 
     this.browsePath$
       .pipe(
-        switchMap(({ nuxeoPath, pageIndex, filterChange }) => {
+        switchMap(({ nuxeoPath, pageIndex, filterChange, keepRows }) => {
           // A filter reload keeps the rows it is replacing. `loading` makes the document list draw
           // its own loading state instead of the table, and at a 250ms debounce against a ~30ms
           // query that is a spinner flashing over every pause in typing. `filtering` says the same
           // thing in the toolbar without taking the rows away.
-          if (!filterChange) this.loading.set(true);
+          //
+          // A new order, page or page size keeps its rows the same way, and marks them busy.
+          if (keepRows) this.refreshing.set(true);
+          else if (!filterChange) this.loading.set(true);
           this.error.set(null);
           return this.browseService
             .getBrowseFolderContents(
@@ -1675,6 +1694,7 @@ export class BrowseComponent {
           this.error.set(this.translate.instant('browse.message.failed-to-load-folder-contents'));
           this.loading.set(false);
           this.filtering.set(false);
+          this.refreshing.set(false);
           // Another folder failing leaves nothing of the one before it — not its title and
           // actions in the header, its count, nor the end of the trail. The same folder failing
           // on another page or order keeps them.
@@ -1696,6 +1716,7 @@ export class BrowseComponent {
         if (redirectTo) {
           this.loading.set(false);
           this.filtering.set(false);
+          this.refreshing.set(false);
           void this.router.navigateByUrl(`/browse${redirectTo}`, { replaceUrl: true });
           return;
         }
@@ -1722,6 +1743,7 @@ export class BrowseComponent {
         this.totalSize.set(totalSize === entries.length ? totalSize + pendingCount : totalSize);
         this.loading.set(false);
         this.filtering.set(false);
+        this.refreshing.set(false);
         this.openCreatedDocument(payload.nuxeoPath);
         this.syncClipboardTarget(folder, payload.nuxeoPath);
         // The panel's document, which is a target rather than the folder when there is one: a
@@ -1874,6 +1896,7 @@ export class BrowseComponent {
     // so a Clear control reloads the way every other filter control does.
     this.loadedFilterKey = null;
     this.filtering.set(false);
+    this.refreshing.set(false);
     this.serverFiltered.set(false);
     this.selectionService.clear();
     this.offPageDocs.clear();
@@ -1885,13 +1908,22 @@ export class BrowseComponent {
     this.browsePath$.next({ nuxeoPath: this.currentNuxeoPath, pageIndex: this.pageIndex() });
   }
 
+  /** The same folder in another order, page or page size, without taking the rows away meanwhile. */
+  private reloadKeepingRows(): void {
+    this.browsePath$.next({
+      nuxeoPath: this.currentNuxeoPath,
+      pageIndex: this.pageIndex(),
+      keepRows: true,
+    });
+  }
+
   /**
    * Reload after the folder's **contents** changed — a rename, a trash, a restore, an upload, a
    * paste, a create/import.
    *
-   * Still separate from `loadContent()`, which is also how paging and re-ordering reload: those
-   * cannot change which types the folder holds, and these can, so the dropdown's collected types
-   * are dropped here and nowhere else.
+   * Still separate from `loadContent()` and `reloadKeepingRows()`, which a new page, page size or
+   * order use: those cannot change which types the folder holds, and these can, so the dropdown's
+   * collected types are dropped here and nowhere else.
    *
    * It also forgets the optimistic paste rows, and that default is the point: a mutation makes a
    * pasted row's copy stale, so renaming one out of the active filter, moving it, or trashing it
@@ -1915,7 +1947,7 @@ export class BrowseComponent {
   goToPage(pageIndex: number): void {
     if (pageIndex < 0 || pageIndex === this.pageIndex()) return;
     this.pageIndex.set(pageIndex);
-    this.loadContent();
+    this.reloadKeepingRows();
   }
 
   /** Another page size starts again from the first page: page three of 25 is not page three of 100. */
@@ -1923,14 +1955,14 @@ export class BrowseComponent {
     if (size === this.pageSize()) return;
     this.pageSizes.set(size);
     this.pageIndex.set(0);
-    this.loadContent();
+    this.reloadKeepingRows();
   }
 
   /** A new order starts again from the first page: page three of another order is another set. */
   onListSortChange(sort: NxsDocumentListSort | null): void {
     this.listSort.set(sort);
     this.pageIndex.set(0);
-    this.loadContent();
+    this.reloadKeepingRows();
   }
 
   /** The list's order as Nuxeo takes it; a column outside `SORT_FIELDS` is never sent. */
@@ -2726,7 +2758,7 @@ export class BrowseComponent {
       case 'lastContributor':
         return (doc.properties?.['dc:lastContributor'] as string) ?? '';
       case 'state':
-        return (doc.properties?.['dc:nature'] as string) ?? '';
+        return doc.state ?? '';
       case 'version': {
         const major = doc.properties?.['uid:major_version'];
         return major !== undefined && major !== null

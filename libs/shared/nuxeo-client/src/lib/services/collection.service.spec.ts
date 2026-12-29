@@ -71,8 +71,9 @@ describe('CollectionService', () => {
         service.getCollectionMembers('col-1', 50, undefined, { withLocation: true }),
       );
       const req = httpMock.expectOne((r) => r.url === URL);
-      expect(req.request.headers.get('properties')).toBe('dublincore,file');
-      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb');
+      expect(req.request.headers.get('properties')).toBe('dublincore,file,uid');
+      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb,favorites');
+      expect(req.request.headers.get('fetch-document')).toBe('lock');
       req.flush({ entries: [], totalSize: 0 });
       await pending;
     });
@@ -83,8 +84,9 @@ describe('CollectionService', () => {
       const pending = firstValueFrom(service.getMemberWithLocation('doc-9'));
       const req = httpMock.expectOne((r) => r.url === '/nuxeo/api/v1/id/doc-9');
       expect(req.request.method).toBe('GET');
-      expect(req.request.headers.get('properties')).toBe('dublincore,file');
-      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb');
+      expect(req.request.headers.get('properties')).toBe('dublincore,file,uid');
+      expect(req.request.headers.get('enrichers.document')).toBe('breadcrumb,favorites');
+      expect(req.request.headers.get('fetch-document')).toBe('lock');
       req.flush({ uid: 'doc-9', title: 'Renamed', type: 'File' });
       await expect(pending).resolves.toMatchObject({ uid: 'doc-9', title: 'Renamed' });
     });

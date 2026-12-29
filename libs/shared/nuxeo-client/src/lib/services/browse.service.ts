@@ -215,6 +215,19 @@ function isTopLevelDomain(doc: NuxeoDocument | null | undefined): boolean {
 const NULL_REPOSITORY_ROOT_UID = '00000000-0000-0000-0000-000000000000';
 
 /**
+ * What a listing row asks Nuxeo for, beyond its properties: `permissions` for the row's actions,
+ * `favorites` and the lock (`fetch-document: lock`, which Nuxeo otherwise omits) for the Flags
+ * column. Every listing uses the same set so a row reads alike however the page was fetched.
+ */
+const LISTING_ENRICHERS = 'permissions,favorites';
+const LISTING_FETCH = 'lock';
+const LISTING_HEADERS = {
+  properties: '*',
+  'enrichers.document': LISTING_ENRICHERS,
+  'fetch-document': LISTING_FETCH,
+} as const;
+
+/**
  * Adds Nuxeo's `sortBy` and `sortOrder` to a page request: comma-separated lists of the same
  * length, which `@children` and every page provider read the same way.
  */
@@ -641,6 +654,7 @@ export class BrowseService {
     filters: BrowseFolderFilters,
     pageSize: number,
     page?: BrowsePageRequest,
+    options?: { readonly withLocation?: boolean },
   ): Observable<{ entries: NuxeoDocument[]; totalSize: number; hasNextPage: boolean }> {
     const favoritesId$ = filters.flags?.includes('favorite')
       ? this.getFavoritesCollectionId()
@@ -657,8 +671,11 @@ export class BrowseService {
             },
           },
           // The same enricher the unfiltered listing asks for, or a filtered row would carry no
-          // `contextParameters.permissions` and its actions would vanish.
-          { properties: '*', 'enrichers.document': 'permissions' },
+          // `contextParameters.permissions` and its actions would vanish. A collection page also
+          // shows each member's folder trail, so it asks for that too.
+          options?.withLocation
+            ? { ...LISTING_HEADERS, 'enrichers.document': `${LISTING_ENRICHERS},breadcrumb` }
+            : { ...LISTING_HEADERS },
         ),
       ),
       map((list) => ({
@@ -667,6 +684,29 @@ export class BrowseService {
         totalSize: list.resultsCount ?? list.totalSize ?? (list.entries ?? []).length,
         hasNextPage: list.isNextPageAvailable === true,
       })),
+    );
+  }
+
+  /**
+   * One page of a collection's members narrowed by the column filters, in the order asked for.
+   *
+   * The members are selected by membership (`collectionMember:collectionIds`), the same relation
+   * the unfiltered page provider lists by (see {@link filteredScopeClause}). Each member carries
+   * its folder trail, which the collection page shows under the name. A caller with no active
+   * filter reads the members through `CollectionService.getCollectionMembers` instead.
+   */
+  getFilteredCollectionMembers(
+    collectionUid: string,
+    filters: BrowseFolderFilters,
+    pageSize: number,
+    page?: BrowsePageRequest,
+  ): Observable<{ entries: NuxeoDocument[]; totalSize: number; hasNextPage: boolean }> {
+    return this.getFilteredChildren(
+      `collectionMember:collectionIds = '${escapeNxqlLiteral(collectionUid)}'`,
+      filters,
+      pageSize,
+      page,
+      { withLocation: true },
     );
   }
 
@@ -756,7 +796,7 @@ export class BrowseService {
       '/nuxeo/api/v1/search/pp/default_content_collection/execute',
       params,
       // `permissions`, as `getChildren` asks for, so a row's actions read its own permissions.
-      { properties: '*', 'enrichers.document': 'permissions' },
+      { ...LISTING_HEADERS },
     );
   }
 
@@ -1016,14 +1056,12 @@ export class BrowseService {
       sort,
     );
 
+    // Not the full enricher set `getFullDocument` asks for, which would multiply the payload of every
+    // row. Without `permissions` a row carries no `contextParameters.permissions`, and
+    // `hasDocumentPermission` reads that as no permission at all, so row-level actions would
+    // disappear; `favorites` and the lock are what the Flags column reads.
     return this.api.get<NuxeoDocumentList>(`/nuxeo/api/v1/path${safePath}/@children`, params, {
-      properties: '*',
-      // `permissions` only — not the full enricher set `getFullDocument` asks for, which would
-      // multiply the payload of every row. Without it a row carries no
-      // `contextParameters.permissions`, and `hasDocumentPermission` reads that as no permission at
-      // all, so row-level actions would disappear. Asking is cheaper than the alternatives:
-      // guessing, or hardcoding.
-      'enrichers.document': 'permissions',
+      ...LISTING_HEADERS,
     });
   }
 
@@ -1087,7 +1125,7 @@ export class BrowseService {
     return this.api.get<NuxeoDocumentList>(
       '/nuxeo/api/v1/search/pp/tree_children/execute',
       params,
-      { properties: '*' },
+      { ...LISTING_HEADERS },
     );
   }
 

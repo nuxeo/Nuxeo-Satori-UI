@@ -27,6 +27,12 @@
   min-height: 0;
 }
 
+// New rows are on their way: the rows shown stay, dimmed, so the list does not jump and the header
+// keeps its focus. Nothing is blocked: a second click on a header or the pager supersedes the load.
+.nxs-document-list__frame--busy > .nxs-document-list__scroller {
+  opacity: 0.6;
+}
+
 // The design's list: a white container with a 12px radius and no outline, rows scrolling inside it.
 .nxs-document-list__scroller {
   flex: 1;
@@ -584,6 +590,17 @@
   &--desc {
     transform: rotate(180deg);
   }
+
+  // Not the sort yet: kept in the layout but not drawn until the pointer or the keyboard is on the
+  // header's button, which is what tells a user the column sorts.
+  &--hint {
+    opacity: 0;
+  }
+}
+
+.nxs-document-list__sort:hover > .nxs-document-list__sort-arrow--hint,
+.nxs-document-list__sort:focus > .nxs-document-list__sort-arrow--hint {
+  opacity: 0.6;
 }
 
 .nxs-document-list__label--filtered,

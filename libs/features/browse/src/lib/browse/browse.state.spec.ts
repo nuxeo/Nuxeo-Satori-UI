@@ -263,7 +263,21 @@ describe('BrowseComponent — listing state', () => {
       expect(byKey['title'].filters?.[0].fieldLabel).toBe('Enter the name');
     });
 
-    it('has a filter for every optional column but Version, and none on the Type column', () => {
+    it('moves the Type filter onto the Type column when that column is shown, not both', () => {
+      component.applyColumns(component.columns().map((c) => c.key));
+      const byKey = Object.fromEntries(component.listColumns().map((c) => [c.key, c]));
+      expect(byKey['title'].filters?.map((f) => f.key)).toEqual(['title']);
+      expect(byKey['type'].filters?.map((f) => [f.key, f.buttonLabel ?? null])).toEqual([
+        ['type', null],
+      ]);
+      const typeFilters = component
+        .listColumns()
+        .flatMap((c) => c.filters ?? [])
+        .filter((f) => f.key === 'type');
+      expect(typeFilters).toHaveLength(1);
+    });
+
+    it('has a filter for every optional column but Version', () => {
       component.applyColumns(component.columns().map((c) => c.key));
       const filtered = component
         .listColumns()
@@ -271,6 +285,7 @@ describe('BrowseComponent — listing state', () => {
         .map((c) => c.key);
       expect(filtered).toEqual([
         'title',
+        'type',
         'modified',
         'size',
         'lastContributor',
@@ -642,6 +657,7 @@ describe('BrowseComponent — listing state', () => {
       uid: 'a',
       title: 'Alpha',
       type: 'Note',
+      state: 'approved',
       lastModified: '2026-03-01T00:00:00.000Z',
       properties: {
         'dc:lastContributor': 'jdoe',
@@ -668,7 +684,8 @@ describe('BrowseComponent — listing state', () => {
       new Date('2026-03-01T00:00:00.000Z').toLocaleDateString('en-US'),
     );
     expect(component.getCellValue(entry, 'lastContributor')).toBe('jdoe');
-    expect(component.getCellValue(entry, 'state')).toBe('contract');
+    // The lifecycle state, not the nature: State and Nature are different columns.
+    expect(component.getCellValue(entry, 'state')).toBe('approved');
     expect(component.getCellValue(entry, 'version')).toBe('2.3');
     expect(component.getCellValue(entry, 'created')).toBe(
       new Date('2026-02-01T00:00:00.000Z').toLocaleDateString('en-US'),

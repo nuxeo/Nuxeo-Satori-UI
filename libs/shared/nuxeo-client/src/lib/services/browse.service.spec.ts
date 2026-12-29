@@ -749,6 +749,11 @@ describe('BrowseService', () => {
         r.url === '/nuxeo/api/v1/path/default-domain/UserWorkspaces/user-readonly01/@children' &&
         r.params.get('pageSize') === '50',
     );
+    // A row carries what its actions and the Flags column read: permissions, favorite and the lock
+    // (Nuxeo leaves `lockOwner` out unless `fetch-document: lock` is sent).
+    expect(childrenReq.request.headers.get('properties')).toBe('*');
+    expect(childrenReq.request.headers.get('enrichers.document')).toBe('permissions,favorites');
+    expect(childrenReq.request.headers.get('fetch-document')).toBe('lock');
     childrenReq.flush({
       entries: [
         {
@@ -1239,6 +1244,38 @@ describe('BrowseService', () => {
       };
     }
 
+    it('lists the members of a collection by membership, with their folder trail, and a name filter', () => {
+      const result = firstValueFrom(
+        service.getFilteredCollectionMembers('col-uid', { text: 'logo' }, 25, {
+          currentPageIndex: 2,
+          sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }],
+        }),
+      );
+      const request = httpMock.expectOne(
+        (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+      );
+      const params = (request.request.body as { params: Record<string, unknown> }).params;
+
+      expect(params['query']).toBe(
+        "SELECT * FROM Document WHERE collectionMember:collectionIds = 'col-uid' AND ecm:isTrashed = 0 " +
+          "AND ecm:mixinType != 'HiddenInNavigation' AND dc:title ILIKE '%logo%' ORDER BY dc:title ASC",
+      );
+      expect(params['pageSize']).toBe(25);
+      expect(params['currentPageIndex']).toBe(2);
+      // The collection page shows each member's folder trail, so the rows carry it.
+      expect(request.request.headers.get('enrichers.document')).toBe(
+        'permissions,favorites,breadcrumb',
+      );
+      expect(request.request.headers.get('fetch-document')).toBe('lock');
+      request.flush({ entries: [{ uid: 'm-1' }], resultsCount: 7, isNextPageAvailable: true });
+
+      return expect(result).resolves.toEqual({
+        entries: [{ uid: 'm-1' }],
+        totalSize: 7,
+        hasNextPage: true,
+      });
+    });
+
     it('asks the repository, not the index, and names only verified properties', () => {
       const { query, request } = queryFor({ text: 'report' });
 
@@ -1250,7 +1287,8 @@ describe('BrowseService', () => {
           "AND ecm:mixinType != 'HiddenInNavigation' " +
           "AND dc:title ILIKE '%report%'",
       );
-      expect(request.request.headers.get('enrichers.document')).toBe('permissions');
+      expect(request.request.headers.get('enrichers.document')).toBe('permissions,favorites');
+      expect(request.request.headers.get('fetch-document')).toBe('lock');
       request.flush({
         entries: [],
         resultsCount: 0,

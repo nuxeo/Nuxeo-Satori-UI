@@ -1420,6 +1420,7 @@ class NxsDocumentListComponent {
     readonly totalSize: import("@angular/core").InputSignalWithTransform<number, unknown>;
     readonly hasNextPage: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly loading: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+    readonly busy: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly error: import("@angular/core").InputSignal<NxsErrorStatus | null>;
     readonly errorHeading: import("@angular/core").InputSignal<string>;
     readonly emptyHeading: import("@angular/core").InputSignal<string>;
@@ -1494,6 +1495,7 @@ class NxsDocumentListComponent {
     protected readonly gridTemplate: import("@angular/core").Signal<string>;
     protected readonly gridTemplateNarrow: import("@angular/core").Signal<string>;
     protected readonly gridTemplateNarrowest: import("@angular/core").Signal<string>;
+    protected readonly gridMinWidth: import("@angular/core").Signal<string>;
     protected readonly pageIds: import("@angular/core").Signal<string[]>;
     protected readonly allOnPageSelected: import("@angular/core").Signal<boolean>;
     protected readonly someOnPageSelected: import("@angular/core").Signal<boolean>;
@@ -1632,6 +1634,11 @@ class NxsDocumentListComponent {
     };
     "loading": {
     "alias": "loading";
+    "required": false;
+    "isSignal": true;
+    };
+    "busy": {
+    "alias": "busy";
     "required": false;
     "isSignal": true;
     };
@@ -5229,6 +5236,11 @@ class BrowseService {
     getBrowseFolderContents(nuxeoPath: string, pageSize?: number, page?: BrowsePageRequest, filters?: BrowseFolderFilters): Observable<BrowseFolderContents>;
     getBrowseFolderTypes(nuxeoPath: string, maxDocuments?: number): Observable<string[]>;
     getBrowseFolderContributors(nuxeoPath: string, maxDocuments?: number): Observable<string[]>;
+    getFilteredCollectionMembers(collectionUid: string, filters: BrowseFolderFilters, pageSize: number, page?: BrowsePageRequest): Observable<{
+    entries: NuxeoDocument[];
+    totalSize: number;
+    hasNextPage: boolean;
+    }>;
     getCollectionMembers(collectionUid: string, pageSize?: number, page?: BrowsePageRequest): Observable<NuxeoDocumentList>;
     getFolderContext(nuxeoPath: string): Observable<NuxeoDocument>;
     getCreatableSubtypes(nuxeoPath: string): Observable<string[]>;

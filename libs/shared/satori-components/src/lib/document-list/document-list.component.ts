@@ -136,8 +136,10 @@ export const SELECT_ALL_STALE_ERROR = 'SelectAllStaleError';
 const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
   __select: '40px',
   // Never narrower than the name's header holds: the label, a funnel and the Type button (UX guide
-  // v130, 144px). When the columns do not fit, the list scrolls sideways rather than squeeze it.
-  title: 'minmax(144px, 1fr)',
+  // v130, 144px) and the sort arrow, which the guide has no room for (16px and a 4px gap). Without
+  // those 20px the Type button is cut off. When the columns do not fit, the list scrolls sideways
+  // rather than squeeze it.
+  title: 'minmax(164px, 1fr)',
   type: '120px',
   modified: '140px',
   created: '140px',
@@ -147,7 +149,7 @@ const COLUMN_WIDTHS: Readonly<Record<string, string>> = {
   __actions: '40px',
 };
 const OTHER_COLUMN_WIDTH = 'minmax(96px, 1fr)';
-/** The smallest a grid track gets: `40px` is 40, `minmax(144px, 1fr)` is 144. */
+/** The smallest a grid track gets: `40px` is 40, `minmax(164px, 1fr)` is 164. */
 function trackMinimum(track: string): number {
   const match = /^(?:minmax\()?(\d+(?:\.\d+)?)px/.exec(track);
   return match ? Number(match[1]) : 0;
@@ -284,6 +286,12 @@ export class NxsDocumentListComponent {
   readonly hasNextPage = input(false, { transform: booleanAttribute });
   /** Shows the loader in place of the rows. */
   readonly loading = input(false, { transform: booleanAttribute });
+  /**
+   * New rows are on their way and the ones shown stay: the list dims them and marks the table busy
+   * for assistive technology. For a reload that should not take the table away (a new order or
+   * page), where `loading` would replace it with the loader.
+   */
+  readonly busy = input(false, { transform: booleanAttribute });
   /** The status of the request that failed, mapped with `nxsErrorStatus()`, or `null`. */
   readonly error = input<NxsErrorStatus | null>(null);
   /**
@@ -776,6 +784,9 @@ export class NxsDocumentListComponent {
       case 'author':
         return text(properties['dc:creator']);
       case 'state':
+        return this.stateText(doc.state);
+      case 'flags':
+        return this.flagsText(doc);
       case 'nature':
         return text(properties['dc:nature']);
       case 'coverage':
@@ -791,6 +802,25 @@ export class NxsDocumentListComponent {
       default:
         return key.includes(':') ? text(properties[key]) : '';
     }
+  }
+
+  /** The lifecycle state in words (project, approved, ...); a state with no wording reads as it is. */
+  private stateText(state: string | undefined): string {
+    if (!state) return '';
+    const key = LIFECYCLE_STATE_KEYS[state];
+    return key ? this.translate.instant(key) : state;
+  }
+
+  /** What is set on the document: locked, favorite, or both. Needs the lock and favorites on the row. */
+  private flagsText(doc: NuxeoDocument): string {
+    const flags: string[] = [];
+    if (doc.lockOwner || doc.lockCreated) {
+      flags.push(this.translate.instant('satori-components.document-list.flag-locked'));
+    }
+    if (doc.contextParameters?.favorites?.isFavorite === true) {
+      flags.push(this.translate.instant('satori-components.document-list.flag-favorite'));
+    }
+    return flags.join(', ');
   }
 
   protected createdDate(doc: NuxeoDocument): string | null {
@@ -1257,6 +1287,17 @@ export function fileSizeText(bytes: number): string {
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
+
+/**
+ * The wording for each lifecycle state Nuxeo's default lifecycle has. Written out, not built from
+ * the state, so the catalogue checks can see that each key is used.
+ */
+const LIFECYCLE_STATE_KEYS: Readonly<Record<string, string>> = {
+  project: 'satori-components.document-list.state-project',
+  approved: 'satori-components.document-list.state-approved',
+  obsolete: 'satori-components.document-list.state-obsolete',
+  deleted: 'satori-components.document-list.state-deleted',
+};
 
 /** A cell value as text: a list joined, anything not a string or a number left blank. */
 function text(value: unknown): string {
