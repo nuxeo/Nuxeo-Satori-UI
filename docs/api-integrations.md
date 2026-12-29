@@ -1756,7 +1756,9 @@ share has ended or was removed. Ask the person who shared it with you for a new 
 page (a link that signed no one in) and as the document page's heading (a recipient refused the file),
 and never treats an `Anonymous` answer as the link's recipient. Once the token has signed the
 recipient in, `authGuard` redirects to the same page without `token` (`withoutShareToken`), so it is
-left in neither the router's URL, the address bar nor Back.
+left in neither the router's URL, the address bar nor Back. The shell route runs it on every
+navigation (`runGuardsAndResolvers: 'always'`), as the router otherwise reuses the shell and skips
+its guard, which left a token pasted into an open tab in place.
 
 A new date is sent as the day (`2030-01-31`), which Nuxeo anchors at the server's midnight, as the
 panel's are. Web UI sends the end as the end of that day in the browser's zone, so a share Web UI
