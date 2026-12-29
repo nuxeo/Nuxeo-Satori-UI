@@ -321,6 +321,9 @@ export class AuthService {
    */
   private shareTokenRejected = false;
 
+  /** The share tokens this page load has exchanged, or tried to, so none is exchanged twice. */
+  private readonly exchangedShareTokens = new Set<string>();
+
   /** In-memory token for Instant Share / external permission links (Nuxeo TOKEN_AUTH). */
   private shareAuthTokenValue: string | null = null;
 
@@ -587,6 +590,23 @@ export class AuthService {
   }
 
   /**
+   * {@link ensureHydrated} for a navigation to `url`, a router URL. A share token in it that this
+   * page load has not exchanged signs its recipient in first, as it does in the first address:
+   * the cached hydration knows nothing of it, and `authGuard` then takes it out of the address,
+   * which would lose it (NXSAT-931).
+   */
+  ensureHydratedFor(url: string): Observable<void> {
+    // As a hash route, so the browser-URL readers parse it.
+    const href = `http://router.invalid/#${url}`;
+    const token = readShareTokenFromBrowserUrl(href)?.trim();
+    if (this.hydration$ && token && !this.exchangedShareTokens.has(token)) {
+      const landing = readLandingPathFromBrowserUrl(href);
+      this.hydration$ = defer(() => this.runHydration(token, landing)).pipe(shareReplay(1));
+    }
+    return this.ensureHydrated();
+  }
+
+  /**
    * Whether the share link this tab opened signed no one in (NXSAT-931): Nuxeo revoked its token,
    * which it does when the recipient's last share ends or is removed. Cleared on sign-in and
    * sign-out. Nothing more is known: neither the share's end date nor who sent it reaches the client.
@@ -600,10 +620,12 @@ export class AuthService {
     return this.shareAuthTokenValue;
   }
 
-  private runHydration(): Observable<void> {
-    const shareToken = readShareTokenFromBrowserUrl();
+  private runHydration(
+    shareToken = readShareTokenFromBrowserUrl(),
+    landing = shareToken ? readLandingPathFromBrowserUrl() : null,
+  ): Observable<void> {
     if (shareToken) {
-      const landing = readLandingPathFromBrowserUrl();
+      this.exchangedShareTokens.add(shareToken.trim());
       stripShareTokenFromBrowserUrl();
       return this.authenticateWithShareToken(shareToken).pipe(
         // After the exchange, so the principal is the one the link was issued to. A failed exchange

@@ -8,8 +8,9 @@ import { withoutShareToken } from './share-token-route';
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
+  // For this URL: a share token in it that this page load has not exchanged is exchanged first.
   return auth
-    .ensureHydrated()
+    .ensureHydratedFor(state.url)
     .pipe(
       map(() =>
         auth.isAuthenticated()

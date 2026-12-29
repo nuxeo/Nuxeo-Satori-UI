@@ -3,7 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { Router, provideRouter } from '@angular/router';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { NUXEO_API_ORIGIN } from '@nuxeo/satori-platform/nuxeo-client';
 import { of } from 'rxjs';
+
+import { testTranslateModule } from '../i18n/translate-testing';
 
 import { routes } from '../app.routes';
 import { authGuard } from './auth.guards';
@@ -35,7 +39,7 @@ describe('authGuard and a share token in the address (NXSAT-931)', () => {
         {
           provide: AuthService,
           useValue: {
-            ensureHydrated: () => of(undefined),
+            ensureHydratedFor: () => of(undefined),
             isAuthenticated: () => authenticated,
           },
         },
@@ -107,7 +111,7 @@ describe('authGuard on the reused shell route (NXSAT-931)', () => {
         ]),
         {
           provide: AuthService,
-          useValue: { ensureHydrated: () => of(undefined), isAuthenticated: () => true },
+          useValue: { ensureHydratedFor: () => of(undefined), isAuthenticated: () => true },
         },
       ],
     });
@@ -132,5 +136,94 @@ describe('authGuard on the reused shell route (NXSAT-931)', () => {
     await router.navigateByUrl('/dashboard');
     await router.navigateByUrl('/doc/doc-1?preview=f-1');
     expect(location.path()).toBe('/doc/doc-1?preview=f-1');
+  });
+});
+
+/**
+ * With the real AuthService and its hydration cache: a share link opened in a tab that already
+ * hydrated signs its recipient in, as it does in a new tab, before the guard takes the token out.
+ * Taking it out unexchanged lost the credential: the previous principal stayed, and a reload had
+ * no token left to exchange.
+ */
+describe('authGuard and a later share link, with the real AuthService (NXSAT-931)', () => {
+  const ME = (r: { url: string }) => r.url.includes('/nuxeo/api/v1/me');
+  const person = (id: string) => ({ id, properties: { username: id, groups: [] } });
+  let router: Router;
+  let location: Location;
+  let http: HttpTestingController;
+  let auth: AuthService;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    AuthService.resetNuxeoLogoutProbe();
+    TestBed.configureTestingModule({
+      imports: [testTranslateModule(), HttpClientTestingModule],
+      providers: [
+        { provide: NUXEO_API_ORIGIN, useValue: '' },
+        provideLocationMocks(),
+        provideRouter([
+          { path: 'login', component: PageComponent },
+          {
+            path: '',
+            component: PageComponent,
+            canActivate: [authGuard],
+            runGuardsAndResolvers: 'always',
+            children: [{ path: 'doc/:id', component: PageComponent }],
+          },
+        ]),
+      ],
+    });
+    router = TestBed.inject(Router);
+    location = TestBed.inject(Location);
+    http = TestBed.inject(HttpTestingController);
+    auth = TestBed.inject(AuthService);
+  });
+
+  afterEach(() => {
+    http.match(() => true);
+    history.replaceState(null, '', '/');
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  /** Navigates, answering each `/me` the guard waits on with `who` in turn. */
+  async function go(url: string, ...who: string[]): Promise<void> {
+    const done = router.navigateByUrl(url);
+    for (const id of who) {
+      await new Promise((resolve) => setTimeout(resolve));
+      http.expectOne(ME).flush(person(id));
+    }
+    await done;
+  }
+
+  /** The first address the tab loaded: a share link for A. */
+  async function openFirstLink(): Promise<void> {
+    history.replaceState(null, '', '/#/doc/doc-1?token=share-a');
+    await go('/doc/doc-1?token=share-a', 'transient/a@example.invalid');
+    expect(auth.username()).toBe('transient/a@example.invalid');
+  }
+
+  it('signs in the new link’s recipient, then takes its token out', async () => {
+    await openFirstLink();
+
+    const done = router.navigateByUrl('/doc/doc-2?token=share-b');
+    await new Promise((resolve) => setTimeout(resolve));
+    // Load-bearing: before, the cached hydration answered and no exchange was made.
+    const exchange = http.expectOne(ME);
+    expect(exchange.request.headers.get('X-Authentication-Token')).toBe('share-b');
+    exchange.flush(person('transient/b@example.invalid'));
+    await done;
+
+    expect(auth.username()).toBe('transient/b@example.invalid');
+    expect(location.path()).toBe('/doc/doc-2');
+  });
+
+  it('does not exchange the token it already exchanged again (control)', async () => {
+    await openFirstLink();
+    await go('/doc/doc-1?token=share-a');
+    http.expectNone(ME);
+    expect(auth.username()).toBe('transient/a@example.invalid');
+    expect(location.path()).toBe('/doc/doc-1');
   });
 });
