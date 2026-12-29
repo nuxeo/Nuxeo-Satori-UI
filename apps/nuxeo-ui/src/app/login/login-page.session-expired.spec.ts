@@ -24,12 +24,14 @@ const MOCK_LOGIN_SECRET = 'nxsat932-login-spec-secret';
  * for its full 8 seconds over the page the user was returned to after signing in again (NXSAT-932).
  */
 describe('LoginPageComponent session-expired message (NXSAT-932)', () => {
-  let auth: jasmine.SpyObj<Pick<AuthService, 'login' | 'startSamlLogin'>>;
+  let auth: jasmine.SpyObj<Pick<AuthService, 'login' | 'startSamlLogin' | 'shareLinkEnded'>>;
   let expiredRef: jasmine.SpyObj<MatSnackBarRef<TextOnlySnackBar>>;
   let open: jasmine.Spy;
 
   async function create(reason: string | null) {
-    auth = jasmine.createSpyObj('AuthService', ['login', 'startSamlLogin']);
+    auth = jasmine.createSpyObj('AuthService', ['login', 'startSamlLogin', 'shareLinkEnded']);
+    // No share link ended in this tab (NXSAT-931): the page has only the expiry to say.
+    auth.shareLinkEnded.and.returnValue(false);
     auth.login.and.returnValue(of(undefined));
     Object.defineProperty(auth, 'samlLoginOptions', { get: () => signal([]) });
 
