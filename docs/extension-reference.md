@@ -716,7 +716,8 @@ paths. A manifest that wants one of them shown to recipients too clears its rule
 ```
 
 A recipient who opens a shared file lands in the full-screen viewer (NXSAT-931), with no file
-location, no Previous or Next file and no Copy link, whose address carries no token. The viewer
+location, no Previous or Next file, no More actions and no Copy link, whose address carries no
+token. The viewer
 does not close, from Close preview or Escape: the recipient has no page of the app to go back to,
 and the document page behind it is not theirs to use. The viewer's Properties panel is read-only for everyone. This too is presentation only: Nuxeo still refuses what
 the recipient may not do.

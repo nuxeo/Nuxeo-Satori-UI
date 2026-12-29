@@ -1217,6 +1217,26 @@ describe('ViewerHostComponent', () => {
         }) as never);
       });
 
+      it('offers an external share recipient no More actions, picker registered (NXSAT-931)', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        const rules = TestBed.inject(ExtensionRuleContextService);
+        rules.username.set('jdoe');
+        await open([file('a')], file('a'));
+        // The control: the same viewer, picker and handlers offer it to a signed-in user.
+        expect(menuIds()).toContain('app.headerActions.addToCollection');
+
+        rules.username.set('transient/guest@example.com');
+        await settle();
+        // Load-bearing: the recipient was offered Add to collection, Start Process, Share and the
+        // rest, which a read-only recipient cannot use.
+        expect(menuIds()).toEqual([]);
+        expect(el().querySelector('nxs-viewer-title-bar .nxs-document-toolbar__more')).toBeNull();
+        // What the recipient keeps: the viewer's own actions.
+        expect(action('viewer.download')).not.toBeNull();
+        expect(action('viewer.properties')).not.toBeNull();
+      });
+
       it('opens the picker for the file on screen, not the page’s selection', async () => {
         register();
         detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
