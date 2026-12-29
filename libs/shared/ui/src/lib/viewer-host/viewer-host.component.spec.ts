@@ -254,6 +254,20 @@ describe('ViewerHostComponent', () => {
     });
   });
 
+  it('draws Previous file and Next file only when there is more than one file to step through', async () => {
+    const steps = (): number =>
+      el().querySelectorAll('.nxs-viewer-title-bar__previous, .nxs-viewer-title-bar__next').length;
+    await open([file('a')]);
+    // A file opened on its own, as a link to a file in a folder the user cannot read is.
+    expect(steps()).toBe(0);
+    expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+
+    launcher.close();
+    await settle();
+    await open([file('a'), file('b')]);
+    expect(steps()).toBe(2);
+  });
+
   it('narrows the launcher’s files to documents, without casting what is not one', async () => {
     const a = file('a');
     const b = file('b');

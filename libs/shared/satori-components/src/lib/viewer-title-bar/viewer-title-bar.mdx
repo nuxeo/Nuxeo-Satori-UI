@@ -21,7 +21,8 @@ with [Viewer controls](?path=/docs/media-viewer-controls--overview) under the sa
   hides; the first and the last folder stay.
 - **Previous and Next file.** On each side of the type icon and the name, which never wrap; a long
   name is cut short with an ellipsis and given in full as a tooltip. The host disables Previous at
-  the first file, Next at the last, and both while the file's properties are edited.
+  the first file, Next at the last, and both while the file's properties are edited. For a file
+  shown on its own the host sets `stepping` to `false`, and neither is drawn.
 - **The host's actions.** The action area is an `nxs-document-toolbar` given the host's entries,
   so `group` draws the dividers, `pressed` makes Properties a toggle and `overflow` fills the More
   actions menu. Close preview is the bar's own button, after the toolbar.
@@ -52,6 +53,7 @@ export const usageHtml = `<nxs-viewer-title-bar
   [docType]="file().type"
   [canPrevious]="index() > 0 && !editing()"
   [canNext]="index() < files().length - 1 && !editing()"
+  [stepping]="files().length > 1"
   [actions]="actions()"
   [overflowWhenNarrow]="['viewer.fullscreen', 'viewer.copyLink', 'viewer.print']"
   (previousFile)="show(index() - 1)"
