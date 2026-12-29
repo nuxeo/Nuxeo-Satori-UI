@@ -35,7 +35,7 @@ describe('SessionTimeoutService', () => {
     router.navigate.and.returnValue(Promise.resolve(true));
 
     afterClosed$ = new Subject<boolean | undefined>();
-    dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open', 'closeAll']);
     dialog.open.and.returnValue({
       afterClosed: () => afterClosed$.asObservable(),
       close: () => {
@@ -75,6 +75,26 @@ describe('SessionTimeoutService', () => {
     service.start();
     service.expireDueToServer();
     expect(returns.destination('alice')).toBe('/view/5f1c2b3a-0000-4000-8000-000000000001');
+  });
+
+  it('closes every open dialog before going to sign-in, so none stays over it (NXSAT-932)', () => {
+    const order: string[] = [];
+    dialog.closeAll.and.callFake(() => {
+      order.push('closeAll');
+    });
+    router.navigate.and.callFake(() => {
+      order.push('navigate');
+      return Promise.resolve(true);
+    });
+    service.start();
+    service.expireDueToServer();
+    expect(order).toEqual(['closeAll', 'navigate']);
+  });
+
+  it('does not close dialogs when there is no session to expire', () => {
+    auth.isAuthenticated.and.returnValue(false);
+    service.expireDueToServer();
+    expect(dialog.closeAll).not.toHaveBeenCalled();
   });
 
   it('saves the address after logout, which forgets any earlier one (NXSAT-932)', () => {

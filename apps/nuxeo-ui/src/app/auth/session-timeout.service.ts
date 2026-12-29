@@ -146,6 +146,11 @@ export class SessionTimeoutService {
     const user = this.auth.username();
     this.auth.logout();
     this.returns.remember(openAddress, user);
+    // Every dialog still open, not only this service's warning: one the user had open when the
+    // session ended (Add to collection, say) otherwise stays over the sign-in page and blocks Log in,
+    // because navigating under hash routing does not close it (NXSAT-932). `closeAll` on this
+    // instance reaches dialogs opened through component-level ones too, which share its list.
+    this.dialog.closeAll();
     void this.router.navigate(['/login'], {
       queryParams: { reason: 'session-expired' },
     });

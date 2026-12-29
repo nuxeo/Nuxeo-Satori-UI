@@ -57,7 +57,7 @@ describe('session expiry reported during start-up hydration (NXSAT-932)', () => 
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: auth },
-        { provide: MatDialog, useValue: { open: () => null } },
+        { provide: MatDialog, useValue: { open: () => null, closeAll: () => undefined } },
         {
           provide: SESSION_TIMEOUT_CONFIG,
           useValue: { idleTimeoutMs: 60_000, warningBeforeMs: 1_000 },
@@ -131,7 +131,7 @@ describe('rejected stored credentials during start-up hydration (NXSAT-932)', ()
         provideHttpClient(withXhr(), withInterceptors([nuxeoAuthInterceptor])),
         provideHttpClientTesting(),
         { provide: NUXEO_API_ORIGIN, useValue: '' },
-        { provide: MatDialog, useValue: { open: () => null } },
+        { provide: MatDialog, useValue: { open: () => null, closeAll: () => undefined } },
         { provide: NUXEO_SSO_POST_LOGIN_PATH, useValue: '/dashboard' },
         provideRouter([
           { path: 'login', component: PageComponent, canActivate: [loginGuard] },
