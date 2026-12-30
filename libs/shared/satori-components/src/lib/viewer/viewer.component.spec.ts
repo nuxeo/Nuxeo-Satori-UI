@@ -16,6 +16,7 @@ import {
   NxsViewerComponent,
 } from './viewer.component';
 import {
+  NxsViewerBannerDirective,
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,
@@ -27,6 +28,7 @@ import {
   imports: [
     NxsViewerComponent,
     NxsViewerTitleBarDirective,
+    NxsViewerBannerDirective,
     NxsViewerStageDirective,
     NxsViewerPropertiesDirective,
     NxsViewerPageThumbnailDirective,
@@ -50,6 +52,7 @@ import {
         <ng-template nxsViewerTitleBar let-bar>
           <div class="bar">
             <span class="position">{{ bar.index + 1 }} of {{ bar.count }}</span>
+            <span class="bar-page">{{ bar.page }}</span>
             <button class="previous" [disabled]="!bar.canPrevious" (click)="bar.previous()">
               Previous file
             </button>
@@ -72,6 +75,13 @@ import {
             <button class="close" (click)="bar.close()">Close preview</button>
           </div>
         </ng-template>
+        @if (withBanner()) {
+          <ng-template nxsViewerBanner>
+            @if (bannerText(); as text) {
+              <p class="notice">{{ text }}</p>
+            }
+          </ng-template>
+        }
         <ng-template nxsViewerStage let-stage>
           <div class="stage" [attr.data-zoom]="stage.zoom" [attr.data-page]="stage.page">
             @for (p of pageNumbers(); track p) {
@@ -111,6 +121,8 @@ class HostComponent {
   readonly label = signal('');
   readonly withThumbnail = signal(false);
   readonly withProperties = signal(true);
+  readonly withBanner = signal(false);
+  readonly bannerText = signal('');
   readonly sessionId = signal<number | null>(null);
   readonly fileKey = signal<string | null>(null);
   /** The pages the stage has drawn; all of them when `null`. */
@@ -689,6 +701,29 @@ describe('NxsViewerComponent', () => {
     item.remove();
     await render();
     expect(document.activeElement).toBe(screen());
+  });
+
+  describe('banner', () => {
+    it('draws the host’s notice across the screen, between the title bar and the canvas', async () => {
+      host.withBanner.set(true);
+      host.bannerText.set('This file is in the trash.');
+      await render();
+      const banner = q('.nxs-viewer__banner');
+      expect(banner?.textContent?.trim()).toBe('This file is in the trash.');
+      // In the screen's column: after the title bar, before the body with the canvas and panel.
+      expect(banner?.previousElementSibling?.classList).toContain('nxs-viewer__bar');
+      expect(banner?.nextElementSibling?.classList).toContain('nxs-viewer__body');
+    });
+
+    it('draws no banner area without the slot, and an empty one when the notice has nothing to say', async () => {
+      await render();
+      expect(q('.nxs-viewer__banner')).toBeNull();
+
+      host.withBanner.set(true);
+      await render();
+      // The template is there but says nothing: the area holds no element, so it takes no space.
+      expect(q('.nxs-viewer__banner')?.children.length).toBe(0);
+    });
   });
 
   describe('a note with an action', () => {
@@ -1476,6 +1511,36 @@ describe('NxsViewerComponent', () => {
     two.setAttribute('data-nxs-viewer-page', '2');
     await Promise.resolve();
     expect(scrolled).toContain(two);
+  });
+
+  it('gives the title bar the page on screen, for a link to it (NXSAT-936)', async () => {
+    await render();
+    const barPage = () => el().querySelector('.bar-page')?.textContent?.trim();
+    expect(barPage()).toBe('1');
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    viewer.goToPage(3);
+    await render();
+    // Load-bearing: the old bar had no page, so a link could not name one.
+    expect(barPage()).toBe('3');
+    // A new file starts at page 1, and so does the bar's.
+    host.index.set(1);
+    await render();
+    expect(barPage()).toBe('1');
+  });
+
+  it('tells its host the page on screen, for an address that outlives the session (NXSAT-932)', async () => {
+    await render();
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    expect(viewer.currentPage()).toBe(1);
+    viewer.goToPage(3);
+    await render();
+    // Load-bearing: the page was the title bar's alone, so a session expiry could not keep it.
+    expect(viewer.currentPage()).toBe(3);
+    host.index.set(1);
+    await render();
+    expect(viewer.currentPage()).toBe(1);
   });
 
   it('keeps the page, the selection and a waiting jump within a page count that shrinks', async () => {

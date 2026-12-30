@@ -9,6 +9,7 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { AuthService } from './auth.service';
+import { POST_LOGIN_RETURN_STORAGE_KEY, PostLoginReturnService } from './post-login-return';
 import { testTranslateModule } from '../i18n/translate-testing';
 
 describe('AuthService poweruser access', () => {
@@ -419,6 +420,23 @@ describe('AuthService share landing', () => {
     expect(location.hash).not.toContain('token=');
   });
 
+  it('forgets an address saved before a share link signs its recipient in (NXSAT-932)', () => {
+    // An ordinary link opened signed out earlier in this tab saved an address for whoever signs
+    // in next. The share link that follows is where its recipient is going: the saved address must
+    // not take them somewhere else on the first guarded navigation (review of PR 888).
+    TestBed.inject(PostLoginReturnService).remember('/browse/default-domain/elsewhere', null);
+    history.replaceState(null, '', '/#/browse/default-domain/workspaces/ws-1/doc?token=share-abc');
+
+    service.ensureHydrated().subscribe();
+    httpMock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush({ id: RECIPIENT, properties: { username: RECIPIENT, groups: [] } });
+
+    expect(service.username()).toBe(RECIPIENT);
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
+    expect(TestBed.inject(PostLoginReturnService).take(RECIPIENT)).toBeNull();
+  });
+
   it('remembers nothing when the token exchange fails, and forgets a previous landing', () => {
     sessionStorage.setItem(KEY, JSON.stringify({ user: RECIPIENT, path: '/browse/old' }));
     history.replaceState(null, '', '/#/browse/default-domain/workspaces/ws-1/doc?token=bad');
@@ -430,6 +448,122 @@ describe('AuthService share landing', () => {
       .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
 
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  describe('a share link that has ended (NXSAT-931)', () => {
+    const ENDED = 'nxs.sharedLinkEnded';
+    const ANONYMOUS = {
+      id: 'Anonymous',
+      isAnonymous: true,
+      properties: { username: 'Anonymous', groups: [] },
+    };
+
+    it('does not take Anonymous for the recipient when the server no longer knows the token', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+
+      service.ensureHydrated().subscribe();
+
+      // As a Nuxeo with anonymous access answers a revoked token: 200, Anonymous.
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush(ANONYMOUS));
+
+      // Load-bearing: the old code stored Anonymous as the share's principal.
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(service.shareLinkEnded()).toBe(true);
+      expect(sessionStorage.getItem(ENDED)).toBe('1');
+    });
+
+    it('says the link ended when the exchange is refused', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+
+      service.ensureHydrated().subscribe();
+
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' }));
+
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says the link ended when the exchange is refused with 403', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=revoked');
+      service.ensureHydrated().subscribe();
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush('Forbidden', { status: 403, statusText: 'Forbidden' }));
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says nothing ended when the server or the network fails: the link may still work', () => {
+      for (const failure of [
+        { status: 503, statusText: 'Service Unavailable' },
+        { status: 500, statusText: 'Server Error' },
+      ]) {
+        sessionStorage.clear();
+        (service as unknown as { hydration$: unknown }).hydration$ = null;
+        history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+        service.ensureHydrated().subscribe();
+        // Load-bearing: the old code flagged every failed exchange as an ended share.
+        httpMock
+          .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+          .forEach((req) => req.flush('down', failure));
+        expect(service.shareLinkEnded()).withContext(String(failure.status)).toBe(false);
+      }
+
+      sessionStorage.clear();
+      (service as unknown as { hydration$: unknown }).hydration$ = null;
+      history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+      service.ensureHydrated().subscribe();
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.error(new ProgressEvent('error')));
+      expect(service.shareLinkEnded()).withContext('network').toBe(false);
+    });
+
+    it('forgets an ended link once a session is established some other way, as after SSO', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.ensureHydrated().subscribe();
+      // No token in the address: the Nuxeo cookie an SSO sign-in left signs a user in.
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush({ id: 'jdoe', properties: { username: 'jdoe', groups: [] } }));
+      expect(service.username()).toBe('jdoe');
+      // Load-bearing: the old code kept the flag, so jdoe's next refused document said a share ended.
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+
+    it('keeps an ended link when the cookie signs in only Anonymous (control)', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.ensureHydrated().subscribe();
+      httpMock
+        .match((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .forEach((req) => req.flush(ANONYMOUS));
+      expect(service.shareLinkEnded()).toBe(true);
+    });
+
+    it('says nothing ended when the token signs the recipient in (control)', () => {
+      history.replaceState(null, '', '/#/doc/doc-1?token=share-abc');
+
+      service.ensureHydrated().subscribe();
+
+      httpMock
+        .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+        .flush({ id: RECIPIENT, properties: { username: RECIPIENT, groups: [] } });
+
+      expect(service.username()).toBe(RECIPIENT);
+      expect(service.shareLinkEnded()).toBe(false);
+    });
+
+    it('forgets an ended link on sign-in and on sign-out', () => {
+      sessionStorage.setItem(ENDED, '1');
+      service.login('member01', 'secret', false).subscribe({ error: () => undefined });
+      expect(service.shareLinkEnded()).toBe(false);
+
+      sessionStorage.setItem(ENDED, '1');
+      service.logout();
+      expect(service.shareLinkEnded()).toBe(false);
+    });
   });
 
   it('forgets the remembered landing on sign-in', () => {
@@ -446,5 +580,79 @@ describe('AuthService share landing', () => {
     service.logout();
 
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+});
+
+describe('AuthService and the post-login return address (NXSAT-932)', () => {
+  function hydrateWith(stored: object): { auth: AuthService; mock: HttpTestingController } {
+    sessionStorage.setItem('agentic_ui_nuxeo_session', JSON.stringify(stored));
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [{ provide: NUXEO_API_ORIGIN, useValue: '' }],
+    });
+    AuthService.resetNuxeoLogoutProbe();
+    return {
+      auth: TestBed.inject(AuthService),
+      mock: TestBed.inject(HttpTestingController),
+    };
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it('names the user whose cookie session expired between page loads', () => {
+    const { auth, mock } = hydrateWith({
+      kind: 'cookie',
+      username: 'alice',
+      isAdministrator: false,
+      groups: [],
+    });
+    auth.ensureHydrated().subscribe();
+    mock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+    mock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.droppedSessionUsername()).toBe('alice');
+    mock.verify();
+  });
+
+  it('names the user whose stored basic session the server rejected', () => {
+    const { auth, mock } = hydrateWith({
+      kind: 'basic',
+      username: 'alice',
+      basic: btoa('alice:spec-only'),
+      isAdministrator: false,
+      groups: [],
+    });
+    auth.ensureHydrated().subscribe();
+    mock.expectOne((r) => r.url.includes('/nuxeo/logout')).flush('');
+    mock
+      .expectOne((r) => r.url.includes('/nuxeo/api/v1/me'))
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.droppedSessionUsername()).toBe('alice');
+    mock.verify();
+  });
+
+  it('names nobody after an explicit sign-out, and forgets the saved address', () => {
+    const { auth } = hydrateWith({ kind: 'cookie', username: 'alice', groups: [] });
+    const returns = TestBed.inject(PostLoginReturnService);
+    returns.remember('/view/uid-1', null);
+
+    auth.logout();
+
+    expect(auth.droppedSessionUsername()).toBeNull();
+    expect(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY)).toBeNull();
   });
 });

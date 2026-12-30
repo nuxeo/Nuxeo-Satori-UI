@@ -715,6 +715,13 @@ paths. A manifest that wants one of them shown to recipients too clears its rule
 { "overrides": { "app.navbar.favorites": { "rule": null } } }
 ```
 
+A recipient who opens a shared file lands in the full-screen viewer (NXSAT-931), with no file
+location, no Previous or Next file, no More actions and no Copy link, whose address carries no
+token. The viewer
+does not close, from Close preview or Escape: the recipient has no page of the app to go back to,
+and the document page behind it is not theirs to use. The viewer's Properties panel is read-only for everyone. This too is presentation only: Nuxeo still refuses what
+the recipient may not do.
+
 `app.navbar.browse` is the one browse entry, at `/browse`.
 
 **Hiding an entry hides the navigation, not the route.** `{"visible": false}` and a
@@ -2212,13 +2219,59 @@ four open the document page with `?open=startProcess`, `?open=permissions`, `?op
 Permissions and History open Browse's own Permissions and History tabs (History is the folder's own
 events, from the same `@audit` adapter as a document's). Show details and Information open the same details panel, on the target.
 
-Copy link copies where a click on the target opens it: a folder's Browse address, a collection's,
-and for a file the viewer can show, its folder's Browse address with `?preview=<uid>`
-(`BROWSE_PREVIEW_PARAM`). Browse takes the parameter off the address and opens the full-screen
-viewer on that file among the folder's files, reading it on its own when it is not on the page
-listed. A file the viewer has nothing to show for, a version and a trashed file keep their document
-page, `/doc/<uid>`, which still opens as before. The viewer's own Copy link, Share's address and a
-collection's Copy link use the same address.
+Copy link copies a link that names the target by its id alone, `/view/<uid>` (`viewLinkUrl`), so it
+survives a move or a rename of the target or of any folder above it (NXSAT-922). The page there
+reads the target with the `breadcrumb` enricher and opens it where it is now:
+
+- a file the viewer can show (`linkOpensInViewer`), in a folder the user can read: Browse at that
+  folder with `?preview=<uid>` (`BROWSE_PREVIEW_PARAM`). Browse takes the parameter off the address
+  and opens the full-screen viewer on that file among the folder's files, reading it on its own
+  when it is not on the page listed;
+- the same file in a folder the user cannot read: the viewer on the file alone, with no Previous or
+  Next file. Nuxeo's trail stops at the first ancestor the user cannot read, so the title bar links
+  the folders it names and shows each other as "…", without its name. Browse sends a link back here
+  the same way (`VIEW_LINK_ALONE_STATE`) when it cannot list the folder;
+- a file the viewer can show that is in the trash or is a version (`linkOpensAlone`): the viewer on
+  it alone, whatever its folder, read-only and with no More actions. A banner under the title bar
+  (the `nxsViewerBanner` slot of `nxs-viewer`) says "This file is in the trash." with Restore for a
+  user who may write the file (NXSAT-933), or "You are viewing version 1.0. It is read-only."
+  (NXSAT-934). Hiding the actions is presentation only: Nuxeo refuses a change to either;
+- anything else (a folder, a collection, a Note, a file with no content): where every list opens
+  it, `documentNavigationUrl`;
+- a target the user cannot read: "You do not have access", without its name; one that no longer
+  exists: "This file does not exist or was deleted." and the way to the dashboard, not its folder.
+
+Every redirect replaces the link's page in the history. A read that ends after the viewer was
+opened on something else meanwhile (from the Clipboard or Favorites drawer) neither redirects nor
+opens: the page offers the link's document instead. Until a document's `breadcrumb` trail arrives,
+the viewer's location shows every folder as "…", and following one of its links in another tab
+(Ctrl, Cmd or Shift) leaves the viewer open. The viewer's own Copy link, Share's address (in the viewer and on the document page)
+and a collection's Copy link use the same link; Share names it "Copy link to <name>".
+
+Earlier links open the same way (NXSAT-937, NXSAT-938). Web UI's addresses, which Nuxeo writes in its
+notification emails, `#!/doc/<repository>/<uid>` and `#!/doc/<uid>`, redirect to `/view/<uid>`
+(`WEB_UI_DOCUMENT_ROUTES`, declared before the shell; the repository is not used). A bare
+`/doc/<uid>` brought in from outside the app (a new tab, an email, an address typed or pasted over
+the app) goes to `/view/<uid>` too (`legacyDocLink`, a `canActivate` on the `doc` route), so a file
+opens in the viewer and anything else comes back to its document page. The app's own way to the
+document page is unchanged: a navigation it makes, Back or Forward to a page it opened, a reload of
+one (Angular's `navigationId` in the history entry tells them apart), and any `/doc/<uid>` with a
+query (`?open=`, `?p=`). The document page is retired after the Beta.
+
+**The viewer's page (NXSAT-936).** Copy link in the full-screen viewer adds the page on screen of a
+file with pages, past page 1: `/view/<uid>?page=5` (`VIEW_LINK_PAGE_PARAM`;
+`documentLink(doc, page)`, `viewLinkUrl(uid, page)`). It stores the page only, not the zoom, a
+rotation or the Properties panel. Copy link anywhere else (Browse, a collection, Share) gives the
+link without a page. The page is a query parameter, not a `#page=5` fragment, because the
+application routes on the address's hash (`#/view/<uid>?page=5`): the router reads a query inside
+it, while a second `#` would be the route's own fragment. Opening the link, the page goes with the
+file: to Browse as `?preview=<uid>&previewPage=5` (`BROWSE_PREVIEW_PAGE_PARAM`, not `page`, which
+would read as a page of the listing), which Browse takes off the address with `preview`, and to the
+viewer on the file alone. `linkPage` reads it: a whole number from 1, anything else is ignored. The
+viewer opens there once the stage knows the file's page count (`NxsViewerOpenRequest.page`, carried
+on `NxsViewerSession.page`); a page past the last opens at page 1, and a file without pages ignores
+it. Stepping to another file starts it at page 1. The page on screen is the title bar context's
+`page` (`NxsViewerTitleBar.page`).
 
 **In the full-screen viewer (NXSAT-872).** The viewer's More actions menu is this slot resolved for
 the file on screen: `document` is the file, read in full, `selectionCount` is 1, and the flags are

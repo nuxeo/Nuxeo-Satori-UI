@@ -5,6 +5,7 @@ import { authGuard, loginGuard } from './auth/auth.guards';
 import { ContractsPageComponent } from './features/contracts/contracts-page.component';
 import { RETIRED_ROUTES } from './retired-routes';
 import { themingGuard } from './theme/theming.guard';
+import { WEB_UI_DOCUMENT_ROUTES, legacyDocLink } from './view-link/legacy-links';
 
 const placeholder = () =>
   import('./placeholder-page.component').then((m) => m.PlaceholderPageComponent);
@@ -12,6 +13,9 @@ const placeholder = () =>
 const notFound = () => import('./not-found-page.component').then((m) => m.NotFoundPageComponent);
 
 export const routes: Routes = [
+  // Web UI's document addresses, from Nuxeo's notification emails: before the shell, whose `**`
+  // would otherwise take them.
+  ...WEB_UI_DOCUMENT_ROUTES,
   {
     path: 'login',
     loadComponent: () => import('./login/login-page.component').then((m) => m.LoginPageComponent),
@@ -21,6 +25,9 @@ export const routes: Routes = [
     path: '',
     loadComponent: () => import('./shell/app-shell.component').then((m) => m.AppShellComponent),
     canActivate: [authGuard],
+    // The shell is reused between its children and for a query change, so its guard would run
+    // once. On every navigation it takes a share token out of the address (NXSAT-931).
+    runGuardsAndResolvers: 'always',
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {
@@ -75,8 +82,20 @@ export const routes: Routes = [
       { path: 'doc', pathMatch: 'full', loadComponent: notFound },
       {
         path: 'doc',
+        // A bare `/doc/<uid>` opened from outside the app opens where a copied link does.
+        canActivate: [legacyDocLink],
+        // `:uid` is the child's: with the default (`paramsChange`), this reused parent would not run
+        // its guard from `/doc/a` to `/doc/b`, a second link pasted over a document page.
+        runGuardsAndResolvers: 'always',
         loadChildren: () =>
           import('@agentic-ui/feature-document-detail').then((m) => m.documentDetailRoutes),
+      },
+      // A copied link: a document by its id alone, opened where it is now. `/view` alone has no
+      // child to match, so it falls through to `**`.
+      {
+        path: 'view/:uid',
+        loadComponent: () =>
+          import('./view-link/view-link-page.component').then((m) => m.ViewLinkPageComponent),
       },
       {
         path: 'documents',

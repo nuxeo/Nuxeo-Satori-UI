@@ -85,15 +85,67 @@ export function readLandingPathFromBrowserUrl(
   }
 }
 
-/** Forgets any remembered share landing. Called on every share exchange, sign-in and sign-out. */
+/**
+ * Session-storage key set to `'1'` when a share link's token signed no one in. Nuxeo revokes a
+ * recipient's token when their last share ends or is removed, and then answers it as it answers no
+ * token at all: 401, or Anonymous on a server with anonymous access. Neither the end date nor who
+ * shared the file reaches the client, so the pages that read this (the sign-in page, and the
+ * document page, a library, under the same literal) say only that the share ended or was removed.
+ */
+export const ENDED_SHARE_LINK_STORAGE_KEY = 'nxs.sharedLinkEnded';
+
+/**
+ * Forgets any remembered share landing, and any ended link. Called on every share exchange, sign-in
+ * and sign-out.
+ */
 export function clearSharedDocumentLanding(): void {
   if (typeof window === 'undefined') {
     return;
   }
   try {
     window.sessionStorage.removeItem(SHARED_DOCUMENT_STORAGE_KEY);
+    window.sessionStorage.removeItem(ENDED_SHARE_LINK_STORAGE_KEY);
   } catch {
     // Storage can be blocked; there is then nothing to forget.
+  }
+}
+
+/** Remembers that the share link this tab opened signed no one in. */
+export function rememberEndedShareLink(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(ENDED_SHARE_LINK_STORAGE_KEY, '1');
+  } catch {
+    // Storage can be blocked; the pages then say only what they say without a link.
+  }
+}
+
+/**
+ * Forgets an ended link alone, keeping any share landing. For a session established some other way
+ * (an SSO sign-in, a Nuxeo cookie): the notice was about the link, not about that user.
+ */
+export function clearEndedShareLink(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(ENDED_SHARE_LINK_STORAGE_KEY);
+  } catch {
+    // Storage can be blocked; there is then nothing to forget.
+  }
+}
+
+/** Whether the share link this tab opened signed no one in, since the last sign-in or sign-out. */
+export function readEndedShareLink(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    return window.sessionStorage.getItem(ENDED_SHARE_LINK_STORAGE_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 

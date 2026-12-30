@@ -28,11 +28,12 @@ export {
 export { ViewerPageThumbnailComponent } from './lib/viewer-file-stage/viewer-page-thumbnail.component';
 export { VIEWER_PDF_ASSETS_URL, type ViewerFilePdf } from './lib/viewer-file-stage/viewer-pdf';
 export { ViewerHostComponent } from './lib/viewer-host/viewer-host.component';
+export { ViewerOpenLink } from './lib/viewer-host/viewer-open-link';
 export {
   VIEWER_ADD_TO_COLLECTION_DIALOG_ID,
   type ViewerAddToCollectionData,
 } from './lib/viewer-host/viewer-document-actions.service';
-export { viewerShowsFile } from './lib/viewer-host/viewer-document';
+export { viewerPreviewsFile, viewerShowsFile } from './lib/viewer-host/viewer-document';
 export {
   DocumentOpener,
   type DocumentOpenOptions,
@@ -48,7 +49,14 @@ export {
 } from './lib/export-dialog/export-dialog.component';
 export { ExportService, type ExportRequest } from './lib/export-dialog/export.service';
 export {
+  BROWSE_PREVIEW_PAGE_PARAM,
   BROWSE_PREVIEW_PARAM,
+  VIEW_LINK_ALONE_STATE,
+  VIEW_LINK_PAGE_PARAM,
+  linkOpensAlone,
+  linkOpensInViewer,
+  linkPage,
+  viewLinkUrl,
   DocumentActionsService,
 } from './lib/document-actions/document-actions.service';
 export {

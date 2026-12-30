@@ -82,6 +82,19 @@ describe('NxsViewerLauncher', () => {
     expect(launcher.isOpen()).toBe(true);
   });
 
+  it('carries the page a link asks for to the session, and none when it asks for none (NXSAT-936)', () => {
+    expect(launcher.open({ visibleFiles: [a, b], file: b, page: 5 })).toEqual({
+      id: 1,
+      files: [a, b],
+      index: 1,
+      page: 5,
+    });
+    // Load-bearing: the old session had no page for the host to open the file at.
+    expect(launcher.session()?.page).toBe(5);
+    launcher.open({ visibleFiles: [a, b], file: a });
+    expect(launcher.session()).toEqual({ id: 2, files: [a, b], index: 0 });
+  });
+
   it('puts focus back on the first return target still on the page', () => {
     const eye = button();
     const row = button();

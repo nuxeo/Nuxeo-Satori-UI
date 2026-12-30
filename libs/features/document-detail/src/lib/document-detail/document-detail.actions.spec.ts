@@ -1221,15 +1221,15 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
   });
 
   describe('share and export', () => {
-    it('hands the share dialog this document title and the current URL', async () => {
+    it("hands the share dialog this document's title and its copied link, as Copy link gives it", async () => {
       await build(doc({ title: 'Shared thing' }));
 
       component.shareDocument();
 
-      expect(lastDialogData()).toEqual({
-        title: 'Shared thing',
-        url: window.location.href,
-      });
+      // Load-bearing: the page's own address (`/doc/doc-1`, with any tab) is not the copied link.
+      const { title, url } = lastDialogData() as { title: string; url: string };
+      expect(title).toBe('Shared thing');
+      expect(new URL(url).pathname + new URL(url).hash).toMatch(/\/view\/doc-1$/);
     });
 
     it('exports each requested format through the matching service call', async () => {

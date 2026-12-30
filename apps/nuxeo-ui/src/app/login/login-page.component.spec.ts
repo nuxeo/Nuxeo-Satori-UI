@@ -9,6 +9,7 @@ import { AppConfigService, DEFAULT_APP_BOOTSTRAP_CONFIG } from '@nuxeo/satori-pl
 import type { NuxeoSamlLoginEndpoint } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { AuthService, SignInError } from '../auth/auth.service';
+import { POST_LOGIN_RETURN_STORAGE_KEY, PostLoginReturnService } from '../auth/post-login-return';
 import { LoginPageComponent } from './login-page.component';
 import { testTranslateModule } from '../i18n/translate-testing';
 
@@ -67,7 +68,9 @@ function canTakeFocus(element: Element): boolean {
 describe('LoginPageComponent', () => {
   let fixture: ComponentFixture<LoginPageComponent>;
   let component: LoginPageComponent;
-  let auth: jasmine.SpyObj<Pick<AuthService, 'login' | 'startSamlLogin' | 'samlLoginOptions'>>;
+  let auth: jasmine.SpyObj<
+    Pick<AuthService, 'login' | 'startSamlLogin' | 'samlLoginOptions' | 'shareLinkEnded'>
+  >;
   const brandingLogo = signal<{ url: string; alt: string } | null>(null);
   const bootstrap = signal(DEFAULT_APP_BOOTSTRAP_CONFIG);
   const samlEndpoint: NuxeoSamlLoginEndpoint = {
@@ -79,8 +82,9 @@ describe('LoginPageComponent', () => {
   beforeEach(async () => {
     brandingLogo.set(null);
     bootstrap.set(DEFAULT_APP_BOOTSTRAP_CONFIG);
-    auth = jasmine.createSpyObj('AuthService', ['login', 'startSamlLogin']);
+    auth = jasmine.createSpyObj('AuthService', ['login', 'startSamlLogin', 'shareLinkEnded']);
     auth.login.and.returnValue(of(undefined));
+    auth.shareLinkEnded.and.returnValue(false);
     Object.defineProperty(auth, 'samlLoginOptions', {
       get: () => signal([]),
     });
@@ -97,6 +101,8 @@ describe('LoginPageComponent', () => {
           'app.login-page.copyright-c-1992-2026-hyland-software':
             'Copyright (C) 1992–2026 Hyland Software, Inc.',
           'login.skip-link': 'Skip to sign in',
+          'app.login-page.share-link-ended':
+            'This share has ended or was removed. Ask the person who shared it with you for a new link.',
         }),
         LoginPageComponent,
       ],
@@ -124,6 +130,26 @@ describe('LoginPageComponent', () => {
     fixture = TestBed.createComponent(LoginPageComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  describe('a share link that has ended (NXSAT-931)', () => {
+    const notice = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('nxs-banner.login-share-ended');
+
+    it('says the link ended and who can send a new one, above the sign-in form', () => {
+      auth.shareLinkEnded.and.returnValue(true);
+      fixture = TestBed.createComponent(LoginPageComponent);
+      fixture.detectChanges();
+
+      // Load-bearing: the old page showed only the sign-in form, with no word of the link.
+      expect(notice()).not.toBeNull();
+      expect(notice()?.textContent).toContain('This share has ended or was removed.');
+      expect(notice()?.textContent).toContain('Ask the person who shared it with you');
+    });
+
+    it('says nothing on an ordinary sign-in (control)', () => {
+      expect(notice()).toBeNull();
+    });
   });
 
   describe('brand (branding.logo)', () => {
@@ -514,6 +540,50 @@ describe('LoginPageComponent', () => {
 
     expect(auth.login).toHaveBeenCalledWith(MOCK_LOGIN_USER, MOCK_LOGIN_SECRET, false);
     expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
+  });
+
+  describe('after sign-in (NXSAT-932)', () => {
+    const UID = '5f1c2b3a-0000-4000-8000-000000000001';
+
+    async function signIn(): Promise<jasmine.Spy> {
+      const router = TestBed.inject(Router);
+      const navigate = spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
+      component.form.setValue({ username: MOCK_LOGIN_USER, password: MOCK_LOGIN_SECRET });
+      component.submit();
+      await Promise.resolve();
+      return navigate;
+    }
+
+    afterEach(() => sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY));
+
+    it('opens the link that was requested while signed out', async () => {
+      TestBed.inject(PostLoginReturnService).remember(`/view/${UID}`, null);
+      expect(await signIn()).toHaveBeenCalledWith(`/view/${UID}`);
+    });
+
+    it('returns the same user to the page open when the session expired', async () => {
+      TestBed.inject(PostLoginReturnService).remember(`/browse/ws?preview=${UID}`, MOCK_LOGIN_USER);
+      expect(await signIn()).toHaveBeenCalledWith(`/browse/ws?preview=${UID}`);
+    });
+
+    it('sends a different user to the default page instead', async () => {
+      TestBed.inject(PostLoginReturnService).remember(`/view/${UID}`, 'someone-else');
+      expect(await signIn()).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('never opens an address outside the application', async () => {
+      sessionStorage.setItem(
+        POST_LOGIN_RETURN_STORAGE_KEY,
+        JSON.stringify({ path: '//evil.example/', user: null }),
+      );
+      expect(await signIn()).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('falls back to sso.postLoginPath rather than a hardcoded page', async () => {
+      const returns = TestBed.inject(PostLoginReturnService);
+      spyOn(returns, 'defaultPath').and.returnValue('/tasks');
+      expect(await signIn()).toHaveBeenCalledWith('/tasks');
+    });
   });
 
   it('does not submit when fields are empty', () => {

@@ -3,12 +3,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   effect,
   computed,
   inject,
   linkedSignal,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
@@ -27,10 +30,12 @@ import {
 } from 'rxjs';
 
 import {
+  NxsBannerComponent,
   NxsPropertiesPanelComponent,
   NxsSpinnerComponent,
   NxsViewerComponent,
   NxsViewerLauncher,
+  NxsViewerBannerDirective,
   NxsViewerPageThumbnailDirective,
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
@@ -40,6 +45,8 @@ import {
   nxsHeaderActionPressed,
   nxsVersionLabel,
   provideNxsToast,
+  type NxsBannerAction,
+  type NxsPanelSource,
   type NxsToolbarAction,
   type NxsViewerTitleBar,
 } from '@nuxeo/satori-platform/components';
@@ -57,14 +64,16 @@ import {
   DocumentDetailService,
   PERMISSION_DENIED_KEY,
   addClipboardDocs,
+  canWriteDocument,
   readClipboardDocs,
   removeClipboardDoc,
   watchClipboard,
   isPermissionDeniedError,
+  publishedSourceUid,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { DocumentActionsService } from '../document-actions/document-actions.service';
+import { DocumentActionsService, viewLinkUrl } from '../document-actions/document-actions.service';
 import { viewerFileKind, viewerMainFile } from '../viewer-file-stage/viewer-file-kind';
 import {
   ViewerFileStageComponent,
@@ -74,6 +83,7 @@ import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-t
 import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
 import { ViewerDialogs } from './viewer-dialogs';
 import { ViewerDocumentActions } from './viewer-document-actions.service';
+import { ViewerOpenLink } from './viewer-open-link';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
 /** The open session, its files narrowed to documents. */
@@ -81,6 +91,8 @@ interface HostSession {
   readonly id: number;
   readonly files: readonly NuxeoDocument[];
   readonly index: number;
+  /** The page a link asked to open the first file at (`NxsViewerOpenRequest.page`). */
+  readonly page?: number;
 }
 
 /**
@@ -114,6 +126,14 @@ interface ViewerMenu {
 
 /** Where a result is said: the viewer's note, from the title bar's `let-bar` or the viewer itself. */
 type ViewerNote = Pick<NxsViewerTitleBar, 'note'>;
+
+/** What the banner under the title bar says about the file on screen, and what it offers. */
+interface ViewerNotice {
+  readonly message: string;
+  readonly actions: readonly NxsBannerAction[];
+}
+/** The bar's note and the page on screen, which Copy link names. */
+type ViewerLinkBar = Pick<NxsViewerTitleBar, 'note' | 'page'>;
 
 /** The title bar's action IDs, in the bar's order. */
 export const VIEWER_HOST_ACTION_IDS = {
@@ -245,6 +265,8 @@ function urlPath(url: string): string {
  * - **Title bar**: `nxs-viewer-title-bar`, with the file's location, name and type, Previous and
  *   Next file, Full screen, Copy link, Download, Print, the Properties toggle, More actions and
  *   Close preview. At 720px or narrower Full screen, Copy link and Print move into More actions.
+ *   For an external share recipient there is no location, no Previous or Next file, no Copy
+ *   link, no More actions and no Close preview (NXSAT-931); the Properties panel is read-only for everyone.
  * - **Print** (`ViewerPrint`): the PDF's pages (an Office file's `pdf` rendition) or the picture,
  *   alone, never the application around it. Disabled, as Download is without a file, for a video, a
  *   file the stage cannot show, and while the file loads. A print still being prepared is cancelled
@@ -281,9 +303,11 @@ function urlPath(url: string): string {
   selector: 'lib-viewer-host',
   standalone: true,
   imports: [
+    NxsBannerComponent,
     NxsPropertiesPanelComponent,
     NxsSpinnerComponent,
     NxsViewerComponent,
+    NxsViewerBannerDirective,
     NxsViewerPageThumbnailDirective,
     NxsViewerPropertiesDirective,
     NxsViewerStageDirective,
@@ -340,7 +364,28 @@ export class ViewerHostComponent {
     const opened = session.files[session.index];
     const files = session.files.filter(isViewerDocument);
     const index = files.findIndex((file) => file === opened);
-    return index < 0 ? null : { id: session.id, files, index };
+    if (index < 0) return null;
+    return session.page === undefined
+      ? { id: session.id, files, index }
+      : { id: session.id, files, index, page: session.page };
+  });
+
+  private readonly viewer = viewChild(NxsViewerComponent);
+  private readonly injector = inject(Injector);
+
+  /**
+   * The page a link asked for, while the file it opened on waits for its page count: taken once the
+   * stage has made out the file, and dropped when the user steps to another file first.
+   */
+  private readonly startPage = linkedSignal<
+    HostSession | null,
+    { readonly uid: string; readonly page: number } | null
+  >({
+    source: this.session,
+    computation: (session) => {
+      const uid = session?.files[session.index]?.uid;
+      return session?.page && uid ? { uid, page: session.page } : null;
+    },
   });
 
   /** The session's files that were removed while it was open (moved to the trash, say). */
@@ -442,14 +487,119 @@ export class ViewerHostComponent {
     );
   });
 
+  /**
+   * An external share recipient, a `transient/` principal (`app.rules.isExternalUser`), sees the one
+   * file shared with them (NXSAT-931): no More actions, whose entries (Add to collection, Start
+   * Process, Share and the rest) act on a repository the read-only recipient cannot change; no
+   * Copy link, as the address carries no token and would open for no one else; no location, as
+   * they can open none of its folders; and no Previous or Next file. Nor does it close, from Close preview or Escape: the recipient has no page of the app to
+   * go back to, and closing left them on the document page behind it, with its tabs, location and
+   * inline preview. Escape still leaves full screen. Presentation only: Nuxeo refuses what the
+   * recipient may not do whatever the viewer offers.
+   */
+  protected readonly external = computed(() =>
+    this.extensions.evaluateRule({ type: 'app.rules.isExternalUser' }, this.ruleContext.context()),
+  );
+
+  /**
+   * The copied link of the file on screen, at its page, for a session expiry to save
+   * (`ViewerOpenLink`). None for an external share recipient, whose sign-in is the link's own.
+   */
+  private readonly openAddress = computed<string | null>(() => {
+    if (!this.session() || this.external()) return null;
+    // The file stepped to, not the one read in full before it, which lags until the next read.
+    const doc = this.file();
+    if (!doc) return null;
+    // A link's page the viewer has not gone to yet (the file still loading): that page, not page 1.
+    const start = this.startPage();
+    if (start?.uid === doc.uid) return viewLinkUrl(doc.uid, start.page);
+    return viewLinkUrl(doc.uid, this.paged() ? this.viewer()?.currentPage() : null);
+  });
+
   protected readonly location = computed(() => {
     const doc = this.current();
-    return doc ? viewerLocation(doc) : [];
+    return doc && !this.external() ? viewerLocation(doc) : [];
   });
 
   protected readonly versionLabel = computed(() => {
     const doc = this.current();
     return doc ? nxsVersionLabel(doc) : '';
+  });
+
+  /** The uid of a Restore from the trash in flight. */
+  private readonly restoring = signal<string | null>(null);
+
+  /**
+   * Whether the file on screen is one nobody changes from here: a file in the trash (NXSAT-933) or
+   * a version (NXSAT-934). The viewer then offers only its own actions, which read the file, and no
+   * More actions menu. Presentation only: Nuxeo refuses a change to either, whatever is offered.
+   */
+  private readonly readOnly = computed(() => {
+    const doc = this.current();
+    return doc?.isTrashed === true || doc?.isVersion === true;
+  });
+
+  /**
+   * The banner under the title bar, or `null`: "This file is in the trash", with Restore for a user
+   * who may write the file (NXSAT-933), or which version is on screen (NXSAT-934).
+   */
+  protected readonly notice = computed<ViewerNotice | null>(() => {
+    this.strings();
+    // The full read once it has arrived, which carries the user's permissions; the listed entry
+    // before, which offers no Restore.
+    const doc = this.current();
+    if (!doc) return null;
+    const t = (key: string, params?: Record<string, string>) =>
+      this.translate.instant(`shared-ui.viewer-host.${key}`, params) as string;
+    if (doc.isTrashed === true) {
+      const actions: NxsBannerAction[] =
+        canWriteDocument(doc) && !this.external()
+          ? [
+              {
+                label: t('restore'),
+                icon: 'restore',
+                emphasis: 'outlined',
+                // Any restore in flight, as `restore` takes one at a time: another file's included.
+                disabled: this.restoring() !== null,
+                cssClass: 'lib-viewer-host__restore',
+                press: () => this.restore(doc),
+              },
+            ]
+          : [];
+      return { message: t('in-trash'), actions };
+    }
+    if (doc.isVersion === true) {
+      return { message: t('viewing-version', { version: nxsVersionLabel(doc) }), actions: [] };
+    }
+    return null;
+  });
+
+  /** On a published copy, the uid of the document it was published from (`publishedSourceUid`). */
+  private readonly sourceUid = computed(() => publishedSourceUid(this.current()));
+
+  /**
+   * The source of the file on screen as read by the user, with the uid it was read for. Read once
+   * per source, not again when the file is re-read; stepping to another file drops a read still
+   * on its way.
+   */
+  private readonly sourceRead = toSignal(
+    toObservable(this.sourceUid).pipe(
+      switchMap((uid) =>
+        uid ? this.detail.getPublishedSource(uid).pipe(map((doc) => ({ uid, doc }))) : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  /**
+   * The Properties panel's Source document link: on a published copy whose source the user can
+   * read, and only then. `getPublishedSource` answers `null` for a source the user may not read
+   * (or one deleted or in the trash), so no link leads to an error and its name is not shown.
+   */
+  protected readonly source = computed<NxsPanelSource | null>(() => {
+    const read = this.sourceRead();
+    if (!read?.doc || read.uid !== this.sourceUid()) return null;
+    return { uid: read.doc.uid, title: read.doc.title };
   });
 
   /** Bumped when the language or its strings change, so the action labels are read again. */
@@ -571,7 +721,10 @@ export class ViewerHostComponent {
     const labels = this.labels();
     const canDownload = this.canDownload();
     const canPrint = this.canPrint();
-    const menu = this.menu()?.entries ?? [];
+    const external = this.external();
+    // A recipient gets the viewer's own actions only (see `external`), and so does a file in the
+    // trash or a version (see `readOnly`).
+    const menu = external || this.readOnly() ? [] : (this.menu()?.entries ?? []);
     const make = (fullscreen: boolean, propertiesOpen: boolean): readonly NxsToolbarAction[] => [
       {
         id: VIEWER_HOST_ACTION_IDS.fullscreen,
@@ -580,7 +733,16 @@ export class ViewerHostComponent {
         group: 'screen',
         pressed: fullscreen,
       },
-      { id: VIEWER_HOST_ACTION_IDS.copyLink, label: labels.copyLink, icon: 'url', group: 'file' },
+      ...(external
+        ? []
+        : [
+            {
+              id: VIEWER_HOST_ACTION_IDS.copyLink,
+              label: labels.copyLink,
+              icon: 'url',
+              group: 'file',
+            },
+          ]),
       {
         id: VIEWER_HOST_ACTION_IDS.download,
         label: labels.download,
@@ -626,6 +788,7 @@ export class ViewerHostComponent {
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
   constructor() {
+    this.destroyRef.onDestroy(inject(ViewerOpenLink).provide(this.openAddress));
     // A dialog opened from the viewer belongs to its session: when the session ends or another
     // replaces it (sign-out, session expiry, a menu entry leading to another page), it closes,
     // so none stays over what comes next with the last session's file.
@@ -695,6 +858,33 @@ export class ViewerHostComponent {
       else if (change.kind === 'updated' && change.uid === this.file()?.uid) {
         this.reread.update((count) => count + 1);
       }
+    });
+
+    // A link's page, once the stage knows how many pages the file has: past the last, or for a
+    // file without pages, it stays at page 1. After the render that gives the viewer the count,
+    // or the viewer would clamp the page to the one it knew before.
+    effect(() => {
+      const start = this.startPage();
+      const file = this.file();
+      const layout = this.layout();
+      if (!start) return;
+      untracked(() => {
+        if (file?.uid !== start.uid) {
+          this.startPage.set(null);
+          return;
+        }
+        if (!layout || layout.state === 'loading') return;
+        this.startPage.set(null);
+        if (!layout.paged || start.page < 2 || start.page > layout.pageCount) return;
+        const sessionId = this.session()?.id;
+        afterNextRender(
+          () => {
+            if (this.session()?.id !== sessionId || this.file()?.uid !== start.uid) return;
+            this.viewer()?.goToPage(start.page);
+          },
+          { injector: this.injector },
+        );
+      });
     });
 
     // Start Process and Manage Versions take the user to the document's page; the
@@ -915,13 +1105,50 @@ export class ViewerHostComponent {
   }
 
   /**
+   * Restores the trashed file on screen. The file is read again once Nuxeo has it back, so the
+   * banner goes and the actions come back; the viewer's note says how it went, unless the viewer has
+   * moved to another file or session meanwhile, where it would be said of the wrong file. The change
+   * is announced either way, so every page showing the file reads it again.
+   */
+  private restore(doc: NuxeoDocument): void {
+    if (this.restoring()) return;
+    this.restoring.set(doc.uid);
+    const name = doc.title || doc.uid;
+    const session = this.session()?.id;
+    const stillOnIt = () => this.session()?.id === session && this.file()?.uid === doc.uid;
+    this.detail
+      .restoreFromTrash(doc.uid)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.restoring.set(null);
+          this.changes.updated(doc.uid);
+          if (!stillOnIt()) return;
+          this.viewer()?.note(
+            this.translate.instant('shared-ui.viewer-host.restored', { name }) as string,
+          );
+        },
+        error: () => {
+          this.restoring.set(null);
+          if (!stillOnIt()) return;
+          this.viewer()?.note(
+            this.translate.instant('shared-ui.viewer-host.restore-failed', { name }) as string,
+          );
+        },
+      });
+  }
+
+  /**
    * The file on screen's address on the clipboard, said in the viewer's note. From the file as
    * read in full: a search result is listed without its properties, and its link depends on them.
+   * A file with pages is linked at the page on screen, so the link opens there; not its zoom,
+   * rotation or Properties panel.
    */
-  protected copyLink(bar: ViewerNote): void {
+  protected copyLink(bar: ViewerLinkBar): void {
     const file = this.current();
     if (!file) return;
-    const copied = this.clipboard.copy(this.fileActions.documentLink(file));
+    const page = this.paged() ? bar.page : null;
+    const copied = this.clipboard.copy(this.fileActions.documentLink(file, page));
     bar.note(
       this.translate.instant(
         copied ? 'shared-ui.viewer-host.link-copied' : 'shared-ui.viewer-host.link-copy-failed',
@@ -958,6 +1185,20 @@ export class ViewerHostComponent {
    * opened over it names the old session, and the launcher leaves the new one open.
    */
   protected close(sessionId: number | string | null): void {
+    // An external recipient's viewer is the page (see `external`).
+    if (this.external()) return;
     this.launcher.close(sessionId);
+  }
+
+  /**
+   * Opens a published copy's source on its document page, as Browse opens a document, and closes
+   * the viewer. The route listener closes it only when the path changes, so a copy previewed over
+   * its own source's page (from the Clipboard drawer, say) is closed here once the navigation ends.
+   */
+  protected openSource(source: NxsPanelSource): void {
+    const session = this.session();
+    void this.router.navigate(['/doc', source.uid]).then(() => {
+      if (session && this.session()?.id === session.id) this.launcher.close(session.id);
+    });
   }
 }

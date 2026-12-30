@@ -28,6 +28,7 @@ import {
   EXTENSION_SLOTS,
   ExtensionActionRegistry,
   ExtensionComponentRegistry,
+  ExtensionRuleContextService,
   ExtensionSlotRegistry,
   PACKAGED_HEADER_ACTIONS,
   provideSatoriExtensions,
@@ -53,6 +54,7 @@ import {
   ViewerDocumentActions,
 } from './viewer-document-actions.service';
 import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
+import { ViewerOpenLink } from './viewer-open-link';
 import { ViewerPermissionsScreenComponent } from './viewer-permissions-screen.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
@@ -115,6 +117,8 @@ describe('ViewerHostComponent', () => {
   let detail: {
     getFullDocument: ReturnType<typeof vi.fn>;
     fetchBlob: ReturnType<typeof vi.fn>;
+    getPublishedSource: ReturnType<typeof vi.fn>;
+    restoreFromTrash: ReturnType<typeof vi.fn>;
   };
   let printer: { print: ReturnType<typeof vi.fn> };
 
@@ -147,6 +151,8 @@ describe('ViewerHostComponent', () => {
       // Never answers unless a test says otherwise: the listed document is what shows.
       getFullDocument: vi.fn(() => NEVER),
       fetchBlob: vi.fn(() => of(new Blob(['%PDF'], { type: 'application/pdf' }))),
+      getPublishedSource: vi.fn(() => of(null)),
+      restoreFromTrash: vi.fn(() => of(null)),
     };
     printer = { print: vi.fn(() => of(undefined)) };
     Element.prototype.scrollIntoView = () => undefined;
@@ -252,6 +258,20 @@ describe('ViewerHostComponent', () => {
       expect(viewers.getState()).toBe(MatDialogState.OPEN);
       viewers.close();
     });
+  });
+
+  it('draws Previous file and Next file only when there is more than one file to step through', async () => {
+    const steps = (): number =>
+      el().querySelectorAll('.nxs-viewer-title-bar__previous, .nxs-viewer-title-bar__next').length;
+    await open([file('a')]);
+    // A file opened on its own, as a link to a file in a folder the user cannot read is.
+    expect(steps()).toBe(0);
+    expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+
+    launcher.close();
+    await settle();
+    await open([file('a'), file('b')]);
+    expect(steps()).toBe(2);
   });
 
   it('narrows the launcher’s files to documents, without casting what is not one', async () => {
@@ -431,28 +451,141 @@ describe('ViewerHostComponent', () => {
     action('viewer.copyLink').click();
     await settle();
     expect(copy).toHaveBeenCalledTimes(1);
-    // The file in the viewer over its folder, where a click on it in Browse opens it.
+    // The file on screen, by its id: the link finds its folder when it is opened.
     const url = new URL(copy.mock.calls[0][0] as string);
-    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
-    expect(url.searchParams.get('preview')).toBe('b');
+    expect(url.pathname).toMatch(/\/view\/b$/);
     expect(el().querySelector('[role="status"]')?.textContent).toContain('Link copied');
   });
 
-  it('copies the link of a search result as read in full, which a sparse listing cannot decide', async () => {
-    const full = file('s');
-    // As Search lists it: no properties, so whether the viewer can show it is not known yet.
-    const sparse = { ...full, properties: {} };
-    detail.getFullDocument.mockReturnValue(of(full));
-    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
-    await open([sparse]);
+  describe('Copy link names the page on screen (NXSAT-936)', () => {
+    const copied = (copy: ReturnType<typeof vi.spyOn>): URL =>
+      new URL(copy.mock.calls.at(-1)?.[0] as string);
 
-    action('viewer.copyLink').click();
-    await settle();
+    it('adds the page of a file with pages, and nothing on page 1', async () => {
+      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+      await open([file('a'), file('b')], file('b'));
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
 
-    // Load-bearing: from the sparse file this would be `/doc/s`.
-    const url = new URL(copy.mock.calls[0][0] as string);
-    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
-    expect(url.searchParams.get('preview')).toBe('s');
+      // Page 1, as opened: the link is the plain one.
+      action('viewer.copyLink').click();
+      await settle();
+      expect(copied(copy).pathname).toMatch(/\/view\/b$/);
+      expect(copied(copy).search).toBe('');
+
+      // Load-bearing: the old code copied `/view/b` whatever page was on screen.
+      viewerOf().goToPage(5);
+      await settle();
+      action('viewer.copyLink').click();
+      await settle();
+      expect(copied(copy).pathname).toMatch(/\/view\/b$/);
+      expect(copied(copy).searchParams.get('page')).toBe('5');
+      // The page only: not the zoom, a rotation or the Properties panel.
+      expect([...copied(copy).searchParams.keys()]).toEqual(['page']);
+    });
+
+    it('adds no page for a file without pages', async () => {
+      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+      await open([file('a')], file('a'));
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      action('viewer.copyLink').click();
+      await settle();
+      expect(copied(copy).search).toBe('');
+    });
+  });
+
+  describe('the open file’s link, for a session expiry to keep (NXSAT-932)', () => {
+    const link = () => TestBed.inject(ViewerOpenLink).address();
+
+    it('names the file on screen and its page, and nothing once closed', async () => {
+      const files = [file('a'), file('b')];
+      await open(files, files[0]);
+      // Load-bearing: Browse takes `preview` off its address, so expiry saved only the folder.
+      expect(link()).toBe('/view/a');
+
+      button('Next file').click();
+      await settle();
+      expect(link()).toBe('/view/b');
+
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      viewerOf().goToPage(5);
+      await settle();
+      expect(link()).toBe('/view/b?page=5');
+
+      launcher.close();
+      await settle();
+      expect(link()).toBeNull();
+    });
+
+    it('keeps a link’s page while the file is still loading, before the viewer has gone there', async () => {
+      const files = [file('a')];
+      launcher.open({ visibleFiles: files, file: files[0], page: 5 });
+      await settle();
+      // Load-bearing: the page count is not known yet, so the link was saved at page 1.
+      expect(link()).toBe('/view/a?page=5');
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      expect(link()).toBe('/view/a?page=5');
+    });
+
+    it('names none for an external share recipient, whose sign-in is the link’s own', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a')], file('a'));
+      expect(link()).toBeNull();
+    });
+  });
+
+  describe('a link’s page (NXSAT-936)', () => {
+    const pageOnScreen = (): number | undefined => stage()?.stage().page;
+
+    async function openAt(files: readonly NuxeoDocument[], at: NuxeoDocument, page: number) {
+      launcher.open({ visibleFiles: files, file: at, page });
+      await settle();
+    }
+
+    it('opens the file at that page once its page count is known', async () => {
+      await openAt([file('a'), file('b')], file('b'), 4);
+      // Still loading: the page waits rather than being clamped to the one page known so far.
+      stage()?.layoutChange.emit({ state: 'loading', paged: false, pageCount: 1, pdf: null });
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      await settle();
+      // Load-bearing: the old host never asked the viewer for any page but 1.
+      expect(pageOnScreen()).toBe(4);
+    });
+
+    it('opens at page 1 when the file has fewer pages', async () => {
+      await openAt([file('a')], file('a'), 9);
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+    });
+
+    it('ignores the page for a file without pages', async () => {
+      await openAt([file('a')], file('a'), 3);
+      stage()?.layoutChange.emit(ready(false));
+      await settle();
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+    });
+
+    it('is for the file the link names only: the next file starts at page 1', async () => {
+      const files = [file('a'), file('b')];
+      await openAt(files, files[0], 3);
+      // Stepped past before its page count was known: the page is dropped, not given to b.
+      button('Next file').click();
+      await settle();
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      await settle();
+      expect(pageOnScreen()).toBe(1);
+    });
   });
 
   it('reads a document listed without the stage’s schemas in full, and drops an answer for a file stepped past', async () => {
@@ -540,22 +673,128 @@ describe('ViewerHostComponent', () => {
     expect(stage()?.document()).toBe(listed);
   });
 
-  it('names the file’s location from the breadcrumb titles, else the path', () => {
-    expect(viewerLocation(file('a'))).toEqual(['default-domain', 'workspaces', 'Claims']);
+  describe('for an external share recipient (NXSAT-931)', () => {
+    const crumbs = () => el().querySelector('nxs-viewer-title-bar nxs-breadcrumbs');
+
+    it('offers Copy link, the file’s location and Previous and Next to a signed-in user', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
+      await open([file('a'), file('b')], file('a'));
+      // The control: the same files, the same viewer, only the user differs.
+      expect(action('viewer.copyLink')).not.toBeNull();
+      expect(crumbs()).not.toBeNull();
+      expect(button('Previous file')).not.toBeNull();
+      expect(button('Next file')).not.toBeNull();
+    });
+
+    it('hides Copy link, the file’s location and Previous and Next, and keeps Download and Properties', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a'), file('b')], file('a'));
+
+      // Load-bearing: the address carries no token, so it would open for no one else.
+      expect(action('viewer.copyLink')).toBeNull();
+      // Load-bearing: the folders are ones the recipient cannot open, and the share is one file.
+      expect(crumbs()).toBeNull();
+      expect(button('Previous file')).toBeNull();
+      expect(button('Next file')).toBeNull();
+      // What the recipient still has: the file, its download and its properties.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+      expect(action('viewer.download')).not.toBeNull();
+      expect(action('viewer.properties')).not.toBeNull();
+    });
+
+    it('stays open: no Close preview, and Escape does not close it (NXSAT-931)', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      const close = vi.spyOn(launcher, 'close');
+      await open([file('a')], file('a'));
+      // Load-bearing: closing left the recipient on the document page behind, with its tabs,
+      // location and inline preview, none of which is theirs to use.
+      expect(button('Close preview')).toBeNull();
+      const screen = el().querySelector('[role="dialog"]') as HTMLElement;
+      screen.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(close).not.toHaveBeenCalled();
+      expect(viewer()).not.toBeNull();
+    });
+
+    it('still closes for a signed-in user, from Close preview and from Escape', async () => {
+      // The control for the test above: the same viewer, only the user differs.
+      TestBed.inject(ExtensionRuleContextService).username.set('jdoe');
+      await open([file('a')], file('a'));
+      expect(button('Close preview')).not.toBeNull();
+      const screen = el().querySelector('[role="dialog"]') as HTMLElement;
+      screen.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(viewer()).toBeNull();
+    });
+
+    it('shows the Properties panel read-only: no field, editor or collection action in it', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a')], file('a'));
+      const panel = el().querySelector('nxs-properties-panel') as HTMLElement | null;
+      expect(panel).not.toBeNull();
+      // Not a change: the viewer's panel projects no editor for anyone. Asserted so it stays so.
+      expect(panel?.querySelector('input, textarea, select, [contenteditable="true"]')).toBeNull();
+      expect(panel?.querySelector('button')).toBeNull();
+    });
+  });
+
+  it('names no folder while nothing says which the user can read', () => {
+    // Load-bearing: a listing or a search result has no trail, and its path names folders the user
+    // may not be allowed to see.
+    expect(viewerLocation(file('a'))).toEqual([{ label: '…' }, { label: '…' }, { label: '…' }]);
+  });
+
+  it('links each folder the breadcrumb names, under its title, and hides the name of each it leaves out', () => {
+    const trail = (...entries: { path: string; title?: string }[]) =>
+      file('a', { contextParameters: { breadcrumb: { entries } } } as Partial<NuxeoDocument>);
+    // Every ancestor readable: links to Browse, under their titles; a blank title keeps the name.
     expect(
       viewerLocation(
-        file('a', {
-          contextParameters: {
-            breadcrumb: {
-              entries: [
-                { path: '/default-domain', title: 'Domain' },
-                { path: '/default-domain/workspaces', title: 'Workspaces' },
-              ],
-            },
-          },
-        } as Partial<NuxeoDocument>),
+        trail(
+          { path: '/default-domain', title: 'Domain' },
+          { path: '/default-domain/workspaces', title: ' ' },
+          { path: '/default-domain/workspaces/Claims', title: 'Claims' },
+          { path: '/default-domain/workspaces/Claims/a', title: 'a' },
+        ),
       ),
-    ).toEqual(['Domain', 'Workspaces', 'Claims']);
+    ).toEqual([
+      { label: 'Domain', routerLink: ['/browse', 'default-domain'] },
+      { label: 'workspaces', routerLink: ['/browse', 'default-domain', 'workspaces'] },
+      { label: 'Claims', routerLink: ['/browse', 'default-domain', 'workspaces', 'Claims'] },
+    ]);
+    // The file's folder unreadable: Nuxeo's trail is the file alone, and no folder is named.
+    expect(
+      viewerLocation(trail({ path: '/default-domain/workspaces/Claims/a', title: 'a' })),
+    ).toEqual([{ label: '…' }, { label: '…' }, { label: '…' }]);
+  });
+
+  it('opens a folder of the location in Browse, closing the viewer even over that folder', async () => {
+    // The viewer over the file's own folder: following its link is no navigation, so only the
+    // title bar's word closes the viewer.
+    await TestBed.inject(Router).navigateByUrl('/browse/default-domain/workspaces/Claims');
+    const opened = full('a', {
+      contextParameters: {
+        breadcrumb: {
+          entries: [
+            { path: '/default-domain', title: 'Domain' },
+            { path: '/default-domain/workspaces', title: 'Workspaces' },
+            { path: '/default-domain/workspaces/Claims', title: 'Claims' },
+          ],
+        },
+      },
+    } as Partial<NuxeoDocument>);
+    detail.getFullDocument.mockReturnValue(of(opened));
+    await open([file('a')], file('a'));
+    const link = [
+      ...document.querySelectorAll<HTMLAnchorElement>('nxs-viewer-title-bar nav a'),
+    ].find((anchor) => anchor.textContent?.trim() === 'Claims');
+    expect(link?.getAttribute('href')).toBe('/browse/default-domain/workspaces/Claims');
+    link!.click();
+    await settle();
+    expect(launcher.session()).toBeNull();
+  });
+
+  it('reads whether a file needs a full read from the stage’s schemas', () => {
     expect(viewerNeedsFullDocument(file('a'))).toBe(false);
     expect(viewerNeedsFullDocument(file('a', { properties: {} }))).toBe(true);
   });
@@ -921,6 +1160,138 @@ describe('ViewerHostComponent', () => {
       return ran;
     }
 
+    describe('a file in the trash or a version (NXSAT-933, NXSAT-934)', () => {
+      const notice = (): HTMLElement | null => el().querySelector('.lib-viewer-host__notice');
+      const restore = (): HTMLButtonElement | null =>
+        el().querySelector('.lib-viewer-host__notice .lib-viewer-host__restore');
+
+      it('shows a file that is not in the trash with no banner and its More actions (control)', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        await open([file('a')]);
+        expect(notice()).toBeNull();
+        expect(menuIds().length).toBeGreaterThan(0);
+      });
+
+      it('says a file is in the trash, offers Restore to a user who may change it, and no More actions', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        await open([file('a', { isTrashed: true })]);
+        // Load-bearing: the trashed file opened with nothing to say so, and its actions on offer.
+        expect(notice()?.textContent).toContain('This file is in the trash.');
+        // Its text after the icon's ligature.
+        expect(restore()?.textContent?.trim()).toMatch(/\bRestore$/);
+        expect(menuIds()).toEqual([]);
+        // What it keeps: the viewer's own actions, which only read the file.
+        expect(action('viewer.download')).not.toBeNull();
+        expect(action('viewer.properties')).not.toBeNull();
+      });
+
+      it('offers no Restore to a user who may only read the file', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true, contextParameters: { permissions: ['Read'] } })),
+        );
+        await open([file('a', { isTrashed: true })]);
+        expect(notice()?.textContent).toContain('This file is in the trash.');
+        expect(restore()).toBeNull();
+      });
+
+      it('restores the file, reads it again and drops the banner once it is back', async () => {
+        register();
+        let trashed = true;
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: trashed })),
+        );
+        detail.restoreFromTrash.mockImplementation(() => {
+          trashed = false;
+          return of(full('a'));
+        });
+        await open([file('a', { isTrashed: true })]);
+        restore()?.click();
+        await settle();
+        expect(detail.restoreFromTrash).toHaveBeenCalledWith('a');
+        expect(notice()).toBeNull();
+        expect(menuIds().length).toBeGreaterThan(0);
+        expect(el().textContent).toContain('Restored “a.pdf” from the trash.');
+      });
+
+      it('says so when the restore fails, and keeps the banner', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        detail.restoreFromTrash.mockReturnValue(throwError(() => new Error('refused')));
+        await open([file('a', { isTrashed: true })]);
+        restore()?.click();
+        await settle();
+        expect(el().textContent).toContain('“a.pdf” could not be restored.');
+        expect(notice()?.textContent).toContain('This file is in the trash.');
+        expect(restore()?.disabled).toBe(false);
+      });
+
+      it('offers no Restore that would do nothing while another file’s restore is still running', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        const pending = new Subject<unknown>();
+        detail.restoreFromTrash.mockReturnValue(pending);
+        await open([file('a', { isTrashed: true })]);
+        restore()?.click();
+        await settle();
+        launcher.close();
+        await settle();
+        await open([file('b', { isTrashed: true })]);
+        // Load-bearing: B's Restore was enabled, and pressing it did nothing while A's ran.
+        expect(restore()?.disabled).toBe(true);
+        pending.next(full('a'));
+        pending.complete();
+        await settle();
+        expect(restore()?.disabled).toBe(false);
+      });
+
+      it('says how a restore went only over the file it was for', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        for (const answer of ['restored', 'failed'] as const) {
+          const pending = new Subject<unknown>();
+          detail.restoreFromTrash.mockReturnValue(pending);
+          await open([file('a', { isTrashed: true })]);
+          restore()?.click();
+          await settle();
+          launcher.close();
+          await settle();
+          await open([file('b')]);
+          if (answer === 'restored') pending.next(full('a'));
+          else pending.error(new Error('refused'));
+          await settle();
+          // Load-bearing: A's result was said over B.
+          expect(el().textContent, answer).not.toContain('a.pdf” from the trash');
+          expect(el().textContent, answer).not.toContain('“a.pdf” could not be restored');
+          launcher.close();
+          await settle();
+        }
+      });
+
+      it('names the version on screen, read-only, with no More actions', async () => {
+        register();
+        const version = {
+          isVersion: true,
+          properties: { ...file('a').properties, 'uid:major_version': 1, 'uid:minor_version': 2 },
+        };
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid, version)));
+        await open([file('a', version)]);
+        expect(notice()?.textContent).toContain('You are viewing version 1.2. It is read-only.');
+        expect(el().querySelector('.lib-viewer-host__restore')).toBeNull();
+        expect(menuIds()).toEqual([]);
+      });
+    });
+
     /** Browse's More actions for a file the user may change: what every page offers now. */
     const BROWSE_MENU = [
       'app.headerActions.startProcess',
@@ -1149,6 +1520,26 @@ describe('ViewerHostComponent', () => {
           opened.push({ component, data: config?.data });
           return { afterClosed: () => of(closeWith) };
         }) as never);
+      });
+
+      it('offers an external share recipient no More actions, picker registered (NXSAT-931)', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+        const rules = TestBed.inject(ExtensionRuleContextService);
+        rules.username.set('jdoe');
+        await open([file('a')], file('a'));
+        // The control: the same viewer, picker and handlers offer it to a signed-in user.
+        expect(menuIds()).toContain('app.headerActions.addToCollection');
+
+        rules.username.set('transient/guest@example.com');
+        await settle();
+        // Load-bearing: the recipient was offered Add to collection, Start Process, Share and the
+        // rest, which a read-only recipient cannot use.
+        expect(menuIds()).toEqual([]);
+        expect(el().querySelector('nxs-viewer-title-bar .nxs-document-toolbar__more')).toBeNull();
+        // What the recipient keeps: the viewer's own actions.
+        expect(action('viewer.download')).not.toBeNull();
+        expect(action('viewer.properties')).not.toBeNull();
       });
 
       it('opens the picker for the file on screen, not the page’s selection', async () => {
@@ -1672,6 +2063,105 @@ describe('ViewerHostComponent', () => {
       await TestBed.inject(Router).navigateByUrl('/doc/a?open=versions');
       await settle();
       expect(viewer()).toBeNull();
+    });
+  });
+
+  describe('Source document of a published copy', () => {
+    /** A published copy in a section, as Nuxeo lists it: a proxy naming its live source. */
+    const published = (uid: string, source = 'live-1'): NuxeoDocument =>
+      file(uid, {
+        path: `/default-domain/sections/Board/${uid}`,
+        isProxy: true,
+        proxyTargetId: `${source}-version`,
+        versionableId: source,
+      });
+    const source = (uid = 'live-1'): NuxeoDocument =>
+      file(uid, { title: 'Board pack (working copy)' });
+    /** The value of the Properties panel's Source document row, or `null` when there is none. */
+    const sourceRow = (): HTMLElement | null => {
+      const row = [...el().querySelectorAll<HTMLElement>('.nxs-properties-panel__row')].find(
+        (node) =>
+          node.querySelector('.nxs-properties-panel__label')?.textContent?.trim() ===
+          'Source document',
+      );
+      return (row?.querySelector('dd') as HTMLElement | null) ?? null;
+    };
+
+    it('links a published copy to its source when the user can read it', async () => {
+      detail.getPublishedSource.mockReturnValue(of(source()));
+      await open([published('p')]);
+      expect(detail.getPublishedSource).toHaveBeenCalledWith('live-1');
+      expect(sourceRow()?.querySelector('button')?.textContent?.trim()).toBe(
+        'Board pack (working copy)',
+      );
+    });
+
+    it('opens the source on its document page, as Browse opens a document, and closes', async () => {
+      detail.getPublishedSource.mockReturnValue(of(source()));
+      await open([published('p')]);
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate');
+      sourceRow()?.querySelector('button')?.click();
+      await settle();
+      expect(navigate).toHaveBeenCalledWith(['/doc', 'live-1']);
+      await fixture.whenStable();
+      await settle();
+      expect(router.url).toBe('/doc/live-1');
+      expect(viewer()).toBeNull();
+    });
+
+    it('closes when the source’s page is already the page behind the viewer', async () => {
+      // A published copy previewed from the Clipboard drawer while on its source's page: the
+      // navigation changes no path, so the route listener alone would leave the copy covering it.
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/doc/live-1');
+      detail.getPublishedSource.mockReturnValue(of(source()));
+      await open([published('p')]);
+      expect(viewer()).not.toBeNull();
+      sourceRow()?.querySelector('button')?.click();
+      await fixture.whenStable();
+      await settle();
+      expect(router.url).toBe('/doc/live-1');
+      expect(viewer()).toBeNull();
+    });
+
+    it('shows no link, and not the source’s name, when the user cannot read the source', async () => {
+      // `getPublishedSource` answers null for Nuxeo's 403, a deleted source and one in the trash.
+      detail.getPublishedSource.mockReturnValue(of(null));
+      await open([published('p')]);
+      expect(detail.getPublishedSource).toHaveBeenCalledWith('live-1');
+      expect(sourceRow()).toBeNull();
+      expect(el().textContent).not.toContain('Board pack (working copy)');
+    });
+
+    it('asks nothing for a document that is not a published copy, nor a version', async () => {
+      await open([file('a'), file('v', { isVersion: true, versionableId: 'live-1' })]);
+      viewerOf().index.set(1);
+      await settle();
+      expect(detail.getPublishedSource).not.toHaveBeenCalled();
+      expect(sourceRow()).toBeNull();
+    });
+
+    it('drops a source that answers after the user stepped to another file', async () => {
+      const late = new Subject<NuxeoDocument | null>();
+      detail.getPublishedSource.mockReturnValueOnce(late);
+      await open([published('p'), file('b')]);
+      viewerOf().index.set(1);
+      await settle();
+      late.next(source());
+      await settle();
+      expect(sourceRow()).toBeNull();
+    });
+
+    it('follows the file on screen: each published copy shows its own source', async () => {
+      detail.getPublishedSource.mockImplementation((uid: string) =>
+        of(file(uid, { title: `Source ${uid}` })),
+      );
+      await open([published('p', 'live-1'), published('q', 'live-2')]);
+      expect(sourceRow()?.textContent?.trim()).toBe('Source live-1');
+      viewerOf().index.set(1);
+      await settle();
+      expect(sourceRow()?.textContent?.trim()).toBe('Source live-2');
     });
   });
 });

@@ -17,12 +17,16 @@ import {
 import {
   AUTH_TOKEN_HEADER,
   readShareTokenFromBrowserUrl,
+  clearEndedShareLink,
   clearSharedDocumentLanding,
   readLandingPathFromBrowserUrl,
+  readEndedShareLink,
+  rememberEndedShareLink,
   rememberSharedDocumentLanding,
   stripShareTokenFromBrowserUrl,
 } from './share-token.util';
 import { NUXEO_COOKIE_SESSION_ONLY, NUXEO_ESTABLISH_BROWSER_SESSION } from './nuxeo-auth.context';
+import { PostLoginReturnService } from './post-login-return';
 
 import { NxsViewerLauncher } from '@nuxeo/satori-platform/components';
 
@@ -95,6 +99,11 @@ function readUsernameFromMe(me: unknown): string | null {
     if (typeof u === 'string' && u.length > 0) return u;
   }
   return null;
+}
+
+/** Whether `/me` answered for the anonymous user (`isAnonymous`), whom no credential signs in. */
+function isAnonymousMe(me: unknown): boolean {
+  return !!me && typeof me === 'object' && (me as Record<string, unknown>)['isAnonymous'] === true;
 }
 
 /** Default Nuxeo built-in admin user id — used if `/me` omits `isAdministrator`. */
@@ -290,6 +299,7 @@ export class AuthService {
   private readonly samlEndpoints = inject(NUXEO_SAML_LOGIN_ENDPOINTS);
   private readonly ssoPostLoginPath = inject(NUXEO_SSO_POST_LOGIN_PATH);
   private readonly ssoReturnQueryParam = inject(NUXEO_SSO_RETURN_QUERY_PARAM);
+  private readonly returns = inject(PostLoginReturnService);
 
   /**
    * Set once `/nuxeo/logout` has answered 404, so the probe is not repeated.
@@ -307,8 +317,19 @@ export class AuthService {
 
   private readonly state = signal<StoredSession | null>(null);
   private hydration$: Observable<void> | null = null;
+
+  /** The share token the current session came from, when a share link signed it in (NXSAT-931). */
+  private sessionShareTokenValue: string | null = null;
+  /**
+   * The last share-token exchange was refused: answered as Anonymous, or with 401 or 403. Not set
+   * for a network failure or a server error, after which the link may still work.
+   */
+  private shareTokenRejected = false;
+
   /** In-memory token for Instant Share / external permission links (Nuxeo TOKEN_AUTH). */
   private shareAuthTokenValue: string | null = null;
+  /** See {@link droppedSessionUsername}. */
+  private droppedSessionUser: string | null = null;
 
   readonly samlLoginOptions = computed(() => this.samlEndpoints);
 
@@ -563,6 +584,19 @@ export class AuthService {
     localStorage.removeItem(STORAGE_KEY);
   }
 
+  /** Whether this page load has started hydrating, so a later address is no first address. */
+  hydrationStarted(): boolean {
+    return this.hydration$ !== null;
+  }
+
+  /**
+   * The share token the current session came from: `authGuard` loads the page again for any other
+   * (NXSAT-931). Null for a session no share link signed in.
+   */
+  sessionShareToken(): string | null {
+    return this.sessionShareTokenValue;
+  }
+
   /**
    * Run once per app load: validate stored session or detect Nuxeo SSO cookie via `/me`.
    */
@@ -570,6 +604,25 @@ export class AuthService {
     if (this.hydration$) return this.hydration$;
     this.hydration$ = defer(() => this.runHydration()).pipe(shareReplay(1));
     return this.hydration$;
+  }
+
+  /**
+   * The user whose stored session this page load found no longer valid, or `null` — set only when
+   * hydration drops a session, never by an explicit sign-out. The auth guard ties the address it
+   * saves to this user, so a session that expired between page loads is returned to like one that
+   * expired while the page was open: to the same user only (NXSAT-932).
+   */
+  droppedSessionUsername(): string | null {
+    return this.droppedSessionUser;
+  }
+
+  /**
+   * Whether the share link this tab opened signed no one in (NXSAT-931): Nuxeo revoked its token,
+   * which it does when the recipient's last share ends or is removed. Cleared on sign-in and
+   * sign-out. Nothing more is known: neither the share's end date nor who sent it reaches the client.
+   */
+  shareLinkEnded(): boolean {
+    return readEndedShareLink();
   }
 
   /** Token from an external share email link, used only during TOKEN_AUTH bootstrap. */
@@ -585,7 +638,17 @@ export class AuthService {
       return this.authenticateWithShareToken(shareToken).pipe(
         // After the exchange, so the principal is the one the link was issued to. A failed exchange
         // reaches here with no username and so remembers nothing.
-        tap(() => rememberSharedDocumentLanding(landing, this.username())),
+        tap(() => {
+          rememberSharedDocumentLanding(landing, this.username());
+          // A token Nuxeo no longer knows signs no one in: the share ended or was removed. Not for
+          // a network or server failure, which says nothing of the share.
+          if (this.shareTokenRejected) rememberEndedShareLink();
+          // The share link is where its recipient is going. An address saved earlier in the tab (an
+          // ordinary link opened signed out, saved for whoever signs in next) would otherwise take
+          // them elsewhere on the first guarded navigation (NXSAT-932, review of PR 888). A failed
+          // exchange leaves the user signed out, and the guard saves the link opened instead.
+          if (this.isAuthenticated()) this.returns.forget();
+        }),
         switchMap(() => (this.isAuthenticated() ? of(undefined) : this.runHydration())),
       );
     }
@@ -606,7 +669,12 @@ export class AuthService {
           map(() => undefined),
           catchError((err) => {
             if (this.isInvalidBasicAuthResponse(err)) {
-              this.logout();
+              // Usually the interceptor has already expired the session on this 401, and saved
+              // the address being opened; a second sign-out here would forget it (review of PR
+              // 888). Sign out only if nothing has yet.
+              if (this.state() !== null) this.logout();
+              // After `logout()`, which clears it.
+              this.droppedSessionUser = existing.username;
             }
             return of(undefined);
           }),
@@ -617,6 +685,7 @@ export class AuthService {
         tap((me) => {
           const user = readUsernameFromMe(me);
           if (!user) {
+            this.droppedSessionUser = existing.username;
             this.state.set(null);
             this.clearStorage();
             return;
@@ -630,9 +699,11 @@ export class AuthService {
           };
           this.state.set(cookieSession);
           this.persistCookie(cookieSession);
+          if (!isAnonymousMe(me)) clearEndedShareLink();
         }),
         map(() => undefined),
         catchError(() => {
+          this.droppedSessionUser = existing.username;
           this.state.set(null);
           this.clearStorage();
           return this.tryEstablishCookieSessionOnly();
@@ -658,6 +729,8 @@ export class AuthService {
           };
           this.state.set(session);
           this.persistCookie(session);
+          // Someone signed in (an SSO session, say): an earlier ended link is not about them.
+          if (!isAnonymousMe(me)) clearEndedShareLink();
         }),
         map(() => undefined),
         catchError(() => of(undefined)),
@@ -716,7 +789,9 @@ export class AuthService {
     this.clearSignedOut();
     this.state.set(null);
     this.clearStorage();
+    this.sessionShareTokenValue = null;
     this.shareAuthTokenValue = trimmed;
+    this.shareTokenRejected = false;
 
     const headers = new HttpHeaders({
       Accept: 'application/json',
@@ -730,8 +805,12 @@ export class AuthService {
       })
       .pipe(
         tap((me) => {
-          const user = readUsernameFromMe(me);
+          // A revoked token is answered as no token at all: on a server with anonymous access,
+          // as Anonymous. That is not the recipient the link was for.
+          const anonymous = isAnonymousMe(me);
+          const user = anonymous ? null : readUsernameFromMe(me);
           if (!user) {
+            this.shareTokenRejected = anonymous;
             this.clearShareAuth();
             return;
           }
@@ -745,9 +824,12 @@ export class AuthService {
           this.state.set(session);
           this.persistCookie(session);
           this.clearShareAuth();
+          this.sessionShareTokenValue = trimmed;
         }),
         map(() => undefined),
-        catchError(() => {
+        catchError((err: unknown) => {
+          const status = err instanceof HttpErrorResponse ? err.status : 0;
+          this.shareTokenRejected = status === 401 || status === 403;
           this.clearShareAuth();
           return of(undefined);
         }),
@@ -760,6 +842,7 @@ export class AuthService {
   login(username: string, password: string, remember: boolean): Observable<void> {
     // Drop any prior session so Nuxeo requests use only the new credentials.
     this.clearShareAuth();
+    this.sessionShareTokenValue = null;
     this.state.set(null);
     this.clearStorage();
     this.hydration$ = null;
@@ -819,6 +902,10 @@ export class AuthService {
   logout(): void {
     this.clearUserScopedUiState();
     this.clearShareAuth();
+    // An explicit sign-out returns nobody anywhere. Session expiry saves its address after this.
+    this.returns.forget();
+    this.droppedSessionUser = null;
+    this.sessionShareTokenValue = null;
     this.state.set(null);
     this.clearStorage();
     this.markSignedOut();
@@ -856,7 +943,8 @@ export class AuthService {
         tap((me) => this.applyBasicSessionFromMe(session, me)),
         map(() => undefined),
         catchError((err) => {
-          if (this.isInvalidBasicAuthResponse(err)) {
+          // As in hydration: not a second sign-out after the interceptor's expiry.
+          if (this.isInvalidBasicAuthResponse(err) && this.state() !== null) {
             this.logout();
           }
           return of(undefined);

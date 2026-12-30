@@ -187,6 +187,9 @@ readonly propertiesOpen = linkedSignal({
 - **`[nxsViewerProperties]`** gets `let-index` and fills the 368px panel. Without it there is no
   panel, whatever `propertiesOpen` says.
 - **`[nxsViewerPageThumbnail]`** is passed to the Pages column for each page's thumbnail.
+- **`[nxsViewerBanner]`** is drawn across the screen under the title bar, for a notice about the
+  file on screen: an `nxs-banner` such as "This file is in the trash". The template decides when
+  it has something to say; when it renders nothing, the area takes no space.
 
 ### A note with an action
 
@@ -208,6 +211,11 @@ export const usageNoteAction = `bar.note(this.translate.instant('…added-to-cli
 The viewer reads nothing from Nuxeo. The host gives it the page count once the stage knows it (a
 PDF rendition's page count, for example) and fills every slot. What a document page shows, and
 how much of a large file is fetched, is still open with product.
+
+The host can read back the page on screen: `currentPage` is a read-only signal, from 1, that goes
+back to 1 whenever the file changes. The slots get it too, as `page` in their context. Nuxeo's
+viewer host uses it to keep a link to the file and its page beyond the viewer, which a session
+expiry saves for after sign-in.
 
 ## Theming
 

@@ -477,6 +477,7 @@
       "password": "Password",
       "password-is-required": "Password is required",
       "password-required": "Password (required)",
+      "share-link-ended": "This share has ended or was removed. Ask the person who shared it with you for a new link.",
       "sign-in-credentials": "Sign in credentials",
       "username": "Username",
       "username-is-required": "Username is required",
@@ -580,7 +581,16 @@
       "sign-out": "Sign out",
       "stay-signed-in": "Stay signed in"
     },
-    "title": "Hyland Nuxeo"
+    "title": "Hyland Nuxeo",
+    "view-link": {
+      "failed": "This link could not be opened",
+      "go-to-dashboard": "Go to the dashboard",
+      "missing": "This file does not exist or was deleted.",
+      "open": "Open",
+      "open-file": "Open file",
+      "reading": "Opening the link",
+      "share-ended": "This share has ended or was removed. Ask the person who shared it with you for a new link."
+    }
   },
   "assets": {
     "asset-search-results": {
@@ -1592,6 +1602,7 @@
       "search-failed-try-again": "Search failed. Try again.",
       "section-not-found": "Section not found",
       "selected-documents-have-no-insertable-image-url": "Selected documents have no insertable image URL",
+      "share-ended": "This share has ended or was removed. Ask the person who shared it with you for a new link.",
       "similar-doc-search-failed": "Similar doc search failed",
       "summary-generation-failed": "Summary generation failed",
       "tag-suggestion-failed": "Tag suggestion failed",
@@ -2516,6 +2527,7 @@
       "publications": "Publications",
       "remove-from-collection": "Remove from {{ name }}",
       "running": "Running",
+      "source": "Source document",
       "state": "State",
       "subjects": "Subjects",
       "tags": "Tags",
@@ -3352,7 +3364,7 @@
     "share-dialog": {
       "close": "Close",
       "copy-link": "Copy link",
-      "internal-access-link-to": "Internal access link to {{ name }}.",
+      "internal-access-link-to": "Copy link to {{ name }}.",
       "share-link": "Share link",
       "share-the-document": "Share the Document"
     },
@@ -3486,6 +3498,11 @@
       "already-on-clipboard": "“{{ name }}” is already on the clipboard.",
       "not-added-to-clipboard": "“{{ name }}” could not be added to the clipboard.",
       "undo": "Undo",
+      "in-trash": "This file is in the trash.",
+      "restore": "Restore",
+      "restored": "Restored “{{ name }}” from the trash.",
+      "restore-failed": "“{{ name }}” could not be restored.",
+      "viewing-version": "You are viewing version {{ version }}. It is read-only.",
       "undo-add-to-clipboard": "Undo adding “{{ name }}” to the clipboard",
       "removed-from-clipboard": "Removed “{{ name }}” from the clipboard.",
       "not-removed-from-clipboard": "“{{ name }}” could not be removed from the clipboard."

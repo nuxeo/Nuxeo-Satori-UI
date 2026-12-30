@@ -14,7 +14,7 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   AppExtensionsService,
   EXTENSION_SLOTS,
@@ -100,6 +100,7 @@ import {
   removeClipboardDoc,
   watchClipboard,
   renderTrustedHtml,
+  publishedSourceUid,
   toBrowseRouterUrl,
   trustObjectUrl,
   type ClipboardDoc,
@@ -151,7 +152,9 @@ import {
   type VideoSource,
   provideSatoriDateAdapter,
   provideTranslatedDatepickerIntl,
+  DocumentActionsService,
   DocumentOpener,
+  viewerPreviewsFile,
 } from '@nuxeo/satori-platform/ui';
 import {
   AddToCollectionDialogComponent,
@@ -186,6 +189,7 @@ import {
   NxsPermissionsPanelComponent,
   NxsPropertiesPanelComponent,
   type NxsPanelCollection,
+  type NxsPanelSource,
   NxsSpinnerComponent,
   NxsBannerComponent,
   NxsTabsComponent,
@@ -206,6 +210,7 @@ import {
   type NxsBannerAction,
   type NxsToolbarAction,
   type NxsVocabularyLabel,
+  NxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
 
 export interface SectionNode {
@@ -213,6 +218,13 @@ export interface SectionNode {
   children: SectionNode[];
   expanded: boolean;
 }
+
+/**
+ * Session-storage key the app shell sets to `'1'` when a share link's token signed no one in. The
+ * app cannot be imported from a feature library, so the literal is repeated: keep it in step with
+ * `ENDED_SHARE_LINK_STORAGE_KEY` in the app's `share-token.util.ts`.
+ */
+const ENDED_SHARE_LINK_STORAGE_KEY = 'nxs.sharedLinkEnded';
 
 const TAG_CATEGORIES: SatTagCategory[] = [
   'yellow',
@@ -331,6 +343,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly opener = inject(DocumentOpener);
+  private readonly documentActions = inject(DocumentActionsService);
   private readonly browseService = inject(BrowseService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly collectionService = inject(CollectionService);
@@ -380,6 +393,24 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
         return;
       }
       this.refreshCollections();
+    });
+  });
+
+  private readonly viewerLauncher = inject(NxsViewerLauncher, { optional: true });
+  /**
+   * The uid of the shared file opened in the viewer, whose page preview waits for the viewer to
+   * close (NXSAT-931), so the page and the viewer do not each fetch and prepare the same file. The
+   * metadata poll keeps the document current meanwhile but loads no preview; on close the page loads
+   * the document as it stands then, with any picture views or transcodings generated since.
+   */
+  private blobAfterViewer: string | null = null;
+  private readonly loadBlobOnceViewerCloses = effect(() => {
+    if (this.viewerLauncher?.session()) return;
+    untracked(() => {
+      const uid = this.blobAfterViewer;
+      this.blobAfterViewer = null;
+      const doc = this.doc();
+      if (uid && uid === this.docUid && doc?.uid === uid) this.loadBlob(doc);
     });
   });
 
@@ -806,6 +837,32 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     return d.isCheckedOut ? `${label}+` : label;
   });
 
+  /** On a published copy, the uid of the document it was published from (`publishedSourceUid`). */
+  private readonly publishedSourceUid = computed(() => publishedSourceUid(this.doc()));
+
+  /** The source as read by the user, with the uid it was read for; once per source. */
+  private readonly publishedSourceRead = toSignal(
+    toObservable(this.publishedSourceUid).pipe(
+      switchMap((uid) =>
+        uid
+          ? this.detailService.getPublishedSource(uid).pipe(map((source) => ({ uid, source })))
+          : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  /**
+   * The Properties panel's Source document link: on a published copy whose source the user can
+   * read, and only then. `getPublishedSource` answers `null` for a source the user may not read
+   * (or one deleted or in the trash), so no link leads to an error and its name is not shown.
+   */
+  readonly publishedSource = computed<NxsPanelSource | null>(() => {
+    const read = this.publishedSourceRead();
+    if (!read?.source || read.uid !== this.publishedSourceUid()) return null;
+    return { uid: read.source.uid, title: read.source.title };
+  });
+
   /** A banner's message and actions, translated and read afresh when the page's state changes. */
   readonly trashedBanner = computed<DocumentBanner>(() => {
     this.translationTick();
@@ -1106,6 +1163,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       this.freshNoteDocument = this.readFreshNoteNavigationState();
       this.resetState();
       this.releaseLockRequest();
+      // Another document: a recipient coming back to a shared file opens it in the viewer again.
+      // A read again of the same one (after an action) does not (review of PR 892).
+      if (uid !== this.docUid) this.sharedFileOpened = null;
       this.docUid = uid;
       this.loadVocabularies();
       this.loadDocument(uid);
@@ -1375,13 +1435,16 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.syncActionStates(doc);
           this.loading.set(false);
           this.openRequestedOnLoad();
+          const inViewer = this.openSharedFileInViewer(doc);
           if (this.activeTabId() === 'app.tabs.permissions') {
             this.reloadDocumentPermissions();
           }
           if (this.panelSubTab() === 'activity' && !this.panelActivityLoaded) {
             this.loadPanelActivity();
           }
-          this.loadBlob(doc);
+          // The viewer prepares its own preview: the page's waits until it closes.
+          if (inViewer) this.blobAfterViewer = doc.uid;
+          else this.loadBlob(doc);
           if (this.freshNoteDocument && documentTypeTraits(doc.type).view === 'noteEditor') {
             this.focusNoteEditor.set(true);
             this.freshNoteDocument = false;
@@ -1394,11 +1457,57 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
         },
         error: (err: unknown) => {
           if (!isCurrent()) return;
-          this.errorStatus.set(nxsErrorStatus(err));
-          this.error.set(this.translate.instant('document-detail.message.failed-to-load-document'));
+          const status = nxsErrorStatus(err);
+          this.errorStatus.set(status);
+          this.error.set(
+            this.translate.instant(
+              this.isEndedShare(status)
+                ? 'document-detail.message.share-ended'
+                : 'document-detail.message.failed-to-load-document',
+            ),
+          );
           this.loading.set(false);
         },
       });
+  }
+
+  /** The document the viewer was last opened on for an external share recipient. */
+  private sharedFileOpened: string | null = null;
+
+  /** A `transient/` principal: the one Nuxeo signs an external share recipient in as. */
+  private isExternalRecipient(): boolean {
+    return (this.currentUsername() ?? '').startsWith('transient/');
+  }
+
+  /**
+   * An external share recipient sees the shared file in the full-screen viewer (NXSAT-931), alone:
+   * the share is that one file, so there is nothing to step to. Once per document, so a read again
+   * after an action does not open it over the page the recipient closed it to. A document the viewer
+   * has no preview for (a ZIP, a PDF over its size limit) stays on its page. Presentation only: what
+   * the recipient may do is Nuxeo's to refuse. Whether the viewer is now open on it.
+   */
+  private openSharedFileInViewer(doc: NuxeoDocument): boolean {
+    if (!this.isExternalRecipient() || !viewerPreviewsFile(doc)) return false;
+    if (this.sharedFileOpened === doc.uid) return false;
+    this.sharedFileOpened = doc.uid;
+    this.opener.open(doc);
+    return !!this.viewerLauncher?.session();
+  }
+
+  /**
+   * Whether a refused or missing document is a share that has ended or been removed: refused to an
+   * external recipient, or opened by a share link that signed no one in, which Nuxeo does once it has
+   * revoked the recipient's token. Nuxeo answers both without the share's end date or its sender,
+   * so the page cannot name them.
+   */
+  private isEndedShare(status: number): boolean {
+    if (status !== 403 && status !== 404) return false;
+    if (this.isExternalRecipient()) return true;
+    try {
+      return window.sessionStorage.getItem(ENDED_SHARE_LINK_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
   }
 
   /* ─── Workflow / Task methods ─── */
@@ -1808,6 +1917,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       this.extractPictureMetadata(doc, picViews);
     }
     this.extractVideoInfo(doc);
+    // The viewer is showing this file: the page's preview is loaded, from this document, once it
+    // closes (NXSAT-931). Keep the metadata current, load nothing for the hidden preview.
+    if (this.blobAfterViewer === doc.uid) return;
     const transcodedVideos = doc.properties['vid:transcodedVideos'] as
       Array<Record<string, unknown>> | undefined;
     if (transcodedVideos?.length && this.videoSources().length === 0 && !this.blobUrl()) {
@@ -3131,6 +3243,11 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/collections', collection.uid]);
   }
 
+  /** Opens a published copy's source on its document page, as Browse opens a document. */
+  openPublishedSource(source: NxsPanelSource): void {
+    void this.router.navigate(['/doc', source.uid]);
+  }
+
   /** Takes this document out of a collection, with Undo. The document itself is not deleted. */
   removeFromCollection(collection: NxsPanelCollection): void {
     // One change at a time: a second press (or its Undo) must not overlap a removal on its way.
@@ -3325,11 +3442,13 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Share's address is the document's copied link, the one Copy link gives everywhere else. */
   shareDocument(): void {
+    const doc = this.doc();
     this.dialog.open(ShareDialogComponent, {
       data: {
-        title: this.doc()?.title ?? this.translate.instant('document-detail.share-fallback-title'),
-        url: window.location.href,
+        title: doc?.title ?? this.translate.instant('document-detail.share-fallback-title'),
+        url: doc ? this.documentActions.documentLink(doc) : window.location.href,
       } satisfies ShareDialogData,
       width: '520px',
     });

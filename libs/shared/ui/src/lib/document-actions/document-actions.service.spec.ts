@@ -8,7 +8,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { DocumentActionsService } from './document-actions.service';
+import {
+  DocumentActionsService,
+  linkOpensAlone,
+  linkOpensInViewer,
+  linkPage,
+  viewLinkUrl,
+} from './document-actions.service';
 
 const doc = (overrides: Partial<NuxeoDocument>): NuxeoDocument =>
   ({
@@ -47,56 +53,77 @@ describe('DocumentActionsService', () => {
     service = TestBed.inject(DocumentActionsService);
   });
 
-  it('links a document without a file to its page, a folder to Browse and a collection to Collections', () => {
-    expect(service.documentLink(doc({}))).toMatch(/\/app\/doc\/u-1$/);
-    expect(
-      service.documentLink(doc({ type: 'Folder', path: '/default-domain/workspaces/Legal' })),
-    ).toMatch(/\/app\/browse\/default-domain\/workspaces\/Legal$/);
-    expect(service.documentLink(doc({ type: 'Collection', uid: 'c-1' }))).toMatch(
-      /\/app\/collections\/c-1$/,
-    );
+  it('links every document by its id alone, so a move or a rename does not break the link', () => {
+    const pdf = doc({
+      properties: { 'file:content': { name: 'Contract.pdf', 'mime-type': 'application/pdf' } },
+    });
+    // Load-bearing: `/doc/u-1` is the old document page, and a folder's path breaks when it moves.
+    expect(new URL(service.documentLink(pdf)).pathname).toBe('/app/view/u-1');
+    expect(service.documentLink(pdf)).not.toContain('Legal');
+    for (const other of [
+      doc({}),
+      doc({ type: 'Folder', path: '/default-domain/workspaces/Legal', uid: 'f-1' }),
+      doc({ type: 'Collection', uid: 'c-1' }),
+      doc({ type: 'Favorites', uid: 'fav-1', path: '/default-domain/UserWorkspaces/me/Favorites' }),
+      { ...pdf, isVersion: true },
+      { ...pdf, isTrashed: true },
+    ]) {
+      expect(new URL(service.documentLink(other)).pathname).toBe(`/app/view/${other.uid}`);
+    }
   });
 
-  describe('a file the viewer can show', () => {
-    const pdf = (overrides: Partial<NuxeoDocument> = {}): NuxeoDocument =>
-      doc({
-        properties: { 'file:content': { name: 'Contract.pdf', 'mime-type': 'application/pdf' } },
-        ...overrides,
-      });
-
-    it('links it to the viewer over its folder in Browse, where a click on it opens it', () => {
-      const url = new URL(service.documentLink(pdf()));
-      // Load-bearing: `/doc/u-1` is the old document page.
-      expect(url.pathname).toBe('/app/browse/default-domain/workspaces/Legal');
-      expect(url.searchParams.get('preview')).toBe('u-1');
+  it('opens from a link in the viewer only a file it can show, in a folder, not a version or trashed', () => {
+    const pdf = doc({
+      properties: { 'file:content': { name: 'Contract.pdf', 'mime-type': 'application/pdf' } },
     });
-
-    it('keeps the document page for a version or a trashed file, which no folder lists', () => {
-      expect(service.documentLink(pdf({ isVersion: true }))).toMatch(/\/app\/doc\/u-1$/);
-      expect(service.documentLink(pdf({ isTrashed: true }))).toMatch(/\/app\/doc\/u-1$/);
-    });
-
-    it('keeps its folder’s name readable and its own name out of the address', () => {
-      const url = new URL(
-        service.documentLink(pdf({ path: '/default-domain/workspaces/Legal & Tax/Contract' })),
-      );
-      expect(decodeURIComponent(url.pathname)).toBe(
-        '/app/browse/default-domain/workspaces/Legal & Tax',
-      );
-    });
+    expect(linkOpensInViewer(pdf)).toBe(true);
+    expect(linkOpensInViewer(doc({}))).toBe(false);
+    expect(linkOpensInViewer({ ...pdf, isVersion: true })).toBe(false);
+    expect(linkOpensInViewer({ ...pdf, isTrashed: true })).toBe(false);
+    expect(linkOpensInViewer({ ...pdf, path: '' })).toBe(false);
+    expect(linkOpensInViewer(doc({ type: 'Folder' }))).toBe(false);
   });
 
-  it('links a Favorites document to Browse, as every list opens it', () => {
-    expect(
-      service.documentLink(
-        doc({ type: 'Favorites', path: '/default-domain/UserWorkspaces/me/Favorites' }),
-      ),
-    ).toMatch(/\/app\/browse\/default-domain\/UserWorkspaces\/me\/Favorites$/);
+  it('opens alone in the viewer a file it can show that is in the trash or a version, and nothing else', () => {
+    const pdf = doc({
+      properties: { 'file:content': { name: 'Contract.pdf', 'mime-type': 'application/pdf' } },
+    });
+    expect(linkOpensAlone({ ...pdf, isTrashed: true })).toBe(true);
+    expect(linkOpensAlone({ ...pdf, isVersion: true })).toBe(true);
+    // Neither: the link opens it over its folder instead.
+    expect(linkOpensAlone(pdf)).toBe(false);
+    // Nothing for the viewer to show, trashed or not.
+    expect(linkOpensAlone(doc({ isTrashed: true }))).toBe(false);
+    expect(linkOpensAlone(doc({ type: 'Folder', isTrashed: true }))).toBe(false);
+  });
+
+  it('keeps an id that is not a plain word to one segment of the address', () => {
+    expect(viewLinkUrl('a/b?c')).toBe('/view/a%2Fb%3Fc');
+  });
+
+  it('names a page past 1 in a query, which the hash-routed address keeps (NXSAT-936)', () => {
+    // Load-bearing: the old link had no page at all.
+    expect(viewLinkUrl('u-1', 5)).toBe('/view/u-1?page=5');
+    expect(viewLinkUrl('u-1', 1)).toBe('/view/u-1');
+    expect(viewLinkUrl('u-1', null)).toBe('/view/u-1');
+    expect(viewLinkUrl('u-1')).toBe('/view/u-1');
+    const url = new URL(service.documentLink(doc({}), 5));
+    expect(url.pathname).toBe('/app/view/u-1');
+    expect(url.searchParams.get('page')).toBe('5');
+  });
+
+  it('reads a link’s page only as a whole number from 1 (NXSAT-936)', () => {
+    expect(linkPage('5')).toBe(5);
+    expect(linkPage('12')).toBe(12);
+    for (const bad of [null, undefined, '', '0', '-2', '2.5', '05', 'abc', '1e3', ['5'], 5]) {
+      expect(linkPage(bad)).toBeNull();
+    }
+    expect(linkPage('9'.repeat(20))).toBeNull();
   });
 
   it('puts the link on the clipboard, and says whether it got there', () => {
     expect(service.copyLink(doc({}))).toBe(true);
-    expect(copy).toHaveBeenCalledWith(expect.stringMatching(/\/doc\/u-1$/));
+    expect(copy).toHaveBeenCalledWith(expect.stringMatching(/\/view\/u-1$/));
 
     copy.mockReturnValueOnce(false);
     expect(service.copyLink(doc({}))).toBe(false);

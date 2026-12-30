@@ -302,6 +302,7 @@ export {
   isRecordDocument,
   READ_WRITE_DOCUMENT,
 } from './lib/utils/document-permissions';
+export { publishedSourceUid } from './lib/utils/published-source';
 export {
   buildDocumentCompareSections,
   formatCompareDate,

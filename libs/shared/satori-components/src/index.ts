@@ -155,6 +155,7 @@ export {
   NxsViewerComponent,
 } from './lib/viewer/viewer.component';
 export {
+  NxsViewerBannerDirective,
   NxsViewerPropertiesDirective,
   NxsViewerStageDirective,
   NxsViewerTitleBarDirective,
@@ -181,6 +182,7 @@ export {
 export {
   NxsPropertiesPanelComponent,
   type NxsPanelCollection,
+  type NxsPanelSource,
   type NxsVocabularyLabel,
 } from './lib/properties-panel/properties-panel.component';
 export { nxsPropertyText } from './lib/properties-panel/property-text';

@@ -8,6 +8,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -68,6 +69,18 @@ export class NxsBreadcrumbsComponent implements NxsBreadcrumbsInputs {
    * own "Show more breadcrumbs".
    */
   readonly moreLabel = input('');
+  /**
+   * A link in the trail or in its "…" menu was followed in this tab: a plain primary click, not one
+   * that opens it in another tab or window (Ctrl, Cmd, Shift or Alt, or another button), as
+   * `RouterLink` tells them apart. The item as given.
+   */
+  readonly followed = output<NxsBreadcrumbItem>();
+
+  protected follow(event: MouseEvent, item: NxsBreadcrumbItem): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    this.followed.emit(item);
+  }
 
   protected readonly name = computed(() => nxsVisibleText(this.label()));
   protected readonly ownMoreLabel = computed(() => nxsVisibleText(this.moreLabel()));

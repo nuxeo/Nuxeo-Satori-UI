@@ -19,13 +19,28 @@
         [docType]="current()?.type ?? 'File'"
         [canPrevious]="bar.canPrevious"
         [canNext]="bar.canNext"
+        [fileSteps]="!external() && bar.count > 1"
+        [closable]="!external()"
         [actions]="actions(bar)"
         [overflowWhenNarrow]="overflowWhenNarrow"
         (previousFile)="bar.previous()"
         (nextFile)="bar.next()"
         (selected)="run($event, bar)"
         (closePreview)="bar.close()"
+        (locationFollowed)="bar.close()"
       />
+    </ng-template>
+
+    <ng-template nxsViewerBanner>
+      @if (notice(); as notice) {
+        <nxs-banner
+          class="lib-viewer-host__notice"
+          tone="info"
+          announce="status"
+          [message]="notice.message"
+          [actions]="notice.actions"
+        />
+      }
     </ng-template>
 
     <ng-template nxsViewerStage let-stage>
@@ -48,6 +63,8 @@
         class="lib-viewer-host__properties"
         [document]="document() ? current() : null"
         [versionLabel]="versionLabel()"
+        [source]="source()"
+        (sourceOpened)="openSource($event)"
       />
     </ng-template>
 

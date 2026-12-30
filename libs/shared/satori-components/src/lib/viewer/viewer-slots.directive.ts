@@ -24,6 +24,11 @@ export interface NxsViewerTitleBar {
   readonly index: number;
   /** How many files the viewer steps through. */
   readonly count: number;
+  /**
+   * The page on screen, from 1, as the page indicator shows it: 1 for a file without pages. A
+   * link to the file can carry it, so it opens there (`NxsViewerOpenRequest.page`).
+   */
+  readonly page: number;
   /** Whether Previous file can go back: not on the first file, nor while a property is edited. */
   readonly canPrevious: boolean;
   /** Whether Next file can go on: not on the last file, nor while a property is edited. */
@@ -127,4 +132,15 @@ export class NxsViewerPropertiesDirective {
   ): _context is NxsViewerPropertiesContext {
     return true;
   }
+}
+
+/**
+ * A notice about the file on screen, drawn across the screen under the title bar:
+ * `<ng-template nxsViewerBanner>…</ng-template>`, usually an `nxs-banner` such as "This file is
+ * in the trash". The template decides when it has something to say; with nothing in it the viewer
+ * draws nothing there.
+ */
+@Directive({ selector: 'ng-template[nxsViewerBanner]', standalone: true })
+export class NxsViewerBannerDirective {
+  readonly template = inject<TemplateRef<void>>(TemplateRef);
 }

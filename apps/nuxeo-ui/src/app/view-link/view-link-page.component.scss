@@ -1,0 +1,14 @@
+.view-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 2rem 1.5rem;
+}
+
+.view-link__title {
+  margin: 0;
+  font: var(--mat-sys-title-large);
+  overflow-wrap: anywhere;
+  text-align: center;
+}

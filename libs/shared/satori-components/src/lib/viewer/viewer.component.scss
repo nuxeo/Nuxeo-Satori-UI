@@ -39,6 +39,16 @@
   min-inline-size: 0;
 }
 
+// A notice about the file, such as "This file is in the trash": the full width of the screen, under
+// the title bar, taking the space it needs from the canvas below it. Nothing when it is empty.
+.nxs-viewer__banner {
+  flex: none;
+
+  &:empty {
+    display: none;
+  }
+}
+
 .nxs-viewer__body {
   position: relative;
   display: flex;

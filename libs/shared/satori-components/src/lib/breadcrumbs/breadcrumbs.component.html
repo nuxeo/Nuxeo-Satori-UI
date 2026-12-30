@@ -28,6 +28,7 @@
                 class="nxs-breadcrumbs__link"
                 [routerLink]="entry.item.routerLink"
                 [queryParams]="entry.item.queryParams"
+                (click)="follow($event, entry.item)"
                 [attr.title]="last || entry.index === 0 ? entry.item.label : null"
                 >{{ entry.item.label }}</a
               >
@@ -36,6 +37,7 @@
               <a
                 class="nxs-breadcrumbs__link"
                 [href]="entry.item.href"
+                (click)="follow($event, entry.item)"
                 [attr.title]="last || entry.index === 0 ? entry.item.label : null"
                 >{{ entry.item.label }}</a
               >
@@ -64,12 +66,16 @@
     @for (item of hiddenItems(); track $index) {
       @switch (linkKind(item)) {
         @case ('router') {
-          <a mat-menu-item [routerLink]="item.routerLink" [queryParams]="item.queryParams">{{
-            item.label
-          }}</a>
+          <a
+            mat-menu-item
+            [routerLink]="item.routerLink"
+            [queryParams]="item.queryParams"
+            (click)="follow($event, item)"
+            >{{ item.label }}</a
+          >
         }
         @case ('href') {
-          <a mat-menu-item [href]="item.href">{{ item.label }}</a>
+          <a mat-menu-item [href]="item.href" (click)="follow($event, item)">{{ item.label }}</a>
         }
         @default {
           <button mat-menu-item type="button" disabled>{{ item.label }}</button>

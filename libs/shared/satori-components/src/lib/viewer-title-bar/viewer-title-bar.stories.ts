@@ -98,7 +98,7 @@ function inBox(width: number): Story['render'] {
     template: `<div style="width: ${width}px">
       <nxs-viewer-title-bar
         [location]="location" [name]="name" [docType]="docType"
-        [canPrevious]="canPrevious" [canNext]="canNext"
+        [canPrevious]="canPrevious" [canNext]="canNext" [fileSteps]="fileSteps"
         [actions]="actions" [overflowWhenNarrow]="overflowWhenNarrow" [label]="label"
         (previousFile)="previousFile()" (nextFile)="nextFile()"
         (selected)="selected($event)" (closePreview)="closePreview()"
@@ -128,6 +128,7 @@ const meta: Meta<NxsViewerTitleBarComponent> = {
     docType: 'File',
     canPrevious: true,
     canNext: true,
+    fileSteps: true,
     actions: viewerActions(),
     overflowWhenNarrow: OVERFLOW_WHEN_NARROW,
     label: '',
@@ -145,6 +146,11 @@ const meta: Meta<NxsViewerTitleBarComponent> = {
     docType: { control: 'text', description: 'The Nuxeo document type, for the file’s icon.' },
     canPrevious: { control: 'boolean', description: 'Whether there is a file before this one.' },
     canNext: { control: 'boolean', description: 'Whether there is a file after this one.' },
+    fileSteps: {
+      control: 'boolean',
+      description:
+        'Whether the file is one of several. `false` draws no Previous file or Next file.',
+    },
     actions: {
       control: 'object',
       description:
@@ -233,6 +239,16 @@ export const FirstFile: Story = {
     await expect(canvas.getByRole('button', { name: 'Previous file' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Next file' })).toBeEnabled();
     await expect(args.previousFile).not.toHaveBeenCalled();
+  },
+};
+
+/** A file shown on its own, with nothing before or after it: no Previous file or Next file. */
+export const OnItsOwn: Story = {
+  args: { fileSteps: false, canPrevious: false, canNext: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Previous file' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Next file' })).toBeNull();
   },
 };
 
