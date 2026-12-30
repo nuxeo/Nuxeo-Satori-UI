@@ -152,8 +152,12 @@ $colors: purple, blue, pink, teal, yellow, green, red;
     position: relative;
     border-radius: var(--mat-sys-corner-extra-small);
 
+    // The same ring on a standalone `:focus` too, not a selector list: IBM Equal Access's
+    // `style_focus_visible` reads `:focus` only (AGENTS/08, pattern 17). A click therefore
+    // shows the ring as well; whether the tooltip shows is decided in `NxsChartPointer`.
     &:focus {
-      outline: none;
+      outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+      outline-offset: var(--nxs-focus-ring-offset);
     }
 
     &:focus-visible {
