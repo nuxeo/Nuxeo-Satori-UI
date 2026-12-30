@@ -1075,6 +1075,32 @@ The account button at the end of the header with its flyout open: the person's a
 
 The page gives it the person's details and handles what it reports: the theme choice, and a menu entry such as Settings or Sign out. An entry the page lists as not available shows a message in the flyout instead. A page that wants a shorter flyout lists the rows to leave out in `hiddenItems`, by ID: `title`, `department`, `company`, `email`, `copy-email`, `time-zone`, `location`, `dark-theme` or any menu entry.
 
+### Widget card
+
+| Field           | Value                           |
+| --------------- | ------------------------------- |
+| Component       | `NxsWidgetCardComponent`        |
+| Registered ID   | —                               |
+| With Satori     | Same component; theme only      |
+| Storybook story | `primitives-widget-card--ready` |
+
+![Widget card: without Satori on the left, with Satori on the right](widget-card-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same white card in both, with a ranked list in its body. Its loading spinner and its error banner are the library's own spinner and banner, so they follow the theme the same way.
+
+### Ranked list
+
+| Field           | Value                         |
+| --------------- | ----------------------------- |
+| Component       | `NxsRankedListComponent`      |
+| Registered ID   | —                             |
+| With Satori     | Same component; theme only    |
+| Storybook story | `tables-ranked-list--default` |
+
+![Ranked list: without Satori on the left, with Satori on the right](ranked-list-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same table in both. Only the font and the link and line colours follow the theme.
+
 <!-- satori:comparison:components -->
 
 ## Full screenshots
@@ -1194,6 +1220,8 @@ The components in the library today:
 | Asset grid                      | `nxs.components.assetGrid`                                                                                                   | Same component; theme only   |
 | Asset facets drawer             | `nxs.components.assetFacetsDrawer`                                                                                           | Same component; theme only   |
 | Profile flyout                  | `nxs.components.profileFlyout`                                                                                               | Same component; theme only   |
+| Widget card                     | —                                                                                                                            | Same component; theme only   |
+| Ranked list                     | —                                                                                                                            | Same component; theme only   |
 
 This table and the screenshots are kept current as components are added.
 

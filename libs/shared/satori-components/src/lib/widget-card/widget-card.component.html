@@ -1,0 +1,66 @@
+<div class="nxs-widget-card__header">
+  @switch (level()) {
+    @case (1) {
+      <h1 class="nxs-widget-card__heading" [id]="headingId" tabindex="-1">{{ heading() }}</h1>
+    }
+    @case (2) {
+      <h2 class="nxs-widget-card__heading" [id]="headingId" tabindex="-1">{{ heading() }}</h2>
+    }
+    @case (4) {
+      <h4 class="nxs-widget-card__heading" [id]="headingId" tabindex="-1">{{ heading() }}</h4>
+    }
+    @case (5) {
+      <h5 class="nxs-widget-card__heading" [id]="headingId" tabindex="-1">{{ heading() }}</h5>
+    }
+    @case (6) {
+      <h6 class="nxs-widget-card__heading" [id]="headingId" tabindex="-1">{{ heading() }}</h6>
+    }
+    @default {
+      <h3 class="nxs-widget-card__heading" [id]="headingId" tabindex="-1">{{ heading() }}</h3>
+    }
+  }
+  @if (headerAction(); as headerActionTemplate) {
+    <div class="nxs-widget-card__header-action">
+      <ng-container [ngTemplateOutlet]="headerActionTemplate" />
+    </div>
+  }
+</div>
+@if (shownState() === 'ready' && ownSummary()) {
+  <p class="nxs-widget-card__summary">{{ ownSummary() }}</p>
+}
+<div class="nxs-widget-card__body" [attr.aria-labelledby]="headingId" role="group">
+  <!--
+    One live region for the whole life of the card, so a reader hears "Loading…" and then "No data
+    in this period" as the text changes. A region inserted with its text already in it is often not
+    announced at all.
+  -->
+  <div class="nxs-widget-card__status" role="status">
+    @switch (shownState()) {
+      @case ('loading') {
+        <nxs-spinner diameter="24" />
+        <span>{{ 'satori-components.widget-card.loading' | translate }}</span>
+      }
+      @case ('empty') {
+        {{ ownEmptyMessage() || ('satori-components.widget-card.empty' | translate) }}
+      }
+    }
+  </div>
+  @switch (shownState()) {
+    @case ('error') {
+      @let tryAgain = 'satori-components.widget-card.try-again' | translate;
+      <nxs-banner
+        class="nxs-widget-card__error"
+        tone="error"
+        announce="alert"
+        [message]="ownErrorMessage() || ('satori-components.widget-card.error' | translate)"
+        [actions]="[{ label: tryAgain, emphasis: 'text', press: pressRetry }]"
+      />
+    }
+    @case ('ready') {
+      @if (content(); as contentTemplate) {
+        <ng-container [ngTemplateOutlet]="contentTemplate" />
+      }
+      <ng-content />
+    }
+  }
+</div>

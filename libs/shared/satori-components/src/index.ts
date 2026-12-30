@@ -341,6 +341,15 @@ export {
   type NxsTrashListResults,
   type NxsTrashListView,
 } from './lib/trash-list/trash-list.component';
+export {
+  NxsWidgetCardComponent,
+  type NxsWidgetCardState,
+} from './lib/widget-card/widget-card.component';
+export {
+  NxsRankedListComponent,
+  nxsRankedListItems,
+  type NxsRankedListItem,
+} from './lib/ranked-list/ranked-list.component';
 // satori:export:components — `satori-component` inserts above this line
 
 export { TranslatedDatepickerIntl } from './lib/date-input/translated-datepicker-intl';

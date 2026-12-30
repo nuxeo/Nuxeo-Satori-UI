@@ -1,0 +1,84 @@
+// The Analytics card (guide layout.md, Analytics: white cards) with the Dashboard widget card's
+// shape (components.md, Card; layout.md, Dashboard): radius 12px, padding 16px, 12px between its
+// parts, a 40px header row with an 8px gap and a 16px/24px weight-500 heading.
+//
+// A flex column that fills the cell its grid gives it, so every card in a row is as tall as the
+// tallest and the body takes what is left.
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nxs-card-inner-gap);
+  min-width: 0;
+  padding: var(--nxs-card-padding);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+}
+
+.nxs-widget-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--nxs-widget-header-height);
+}
+
+// Doubled class: the app theme's `html[data-app-theme] .mat-typography h3` (0-2-2) otherwise
+// outranks a single class and renders the heading at display size (AGENTS/00-architecture.md).
+.nxs-widget-card__heading.nxs-widget-card__heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+  color: var(--mat-sys-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.nxs-widget-card__header-action {
+  flex-shrink: 0;
+}
+
+// Secondary text (guide foundations.md, Typography: 14px, on-surface-variant).
+.nxs-widget-card__summary {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.nxs-widget-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// GAP: the guide gives no layout for a card's loading and empty states. Centred body text on the
+// 4px grid until design answers. Kept in the tree when empty (no `display: none`), so it stays a
+// live region a reader is listening to.
+.nxs-widget-card__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+  text-align: center;
+}
+
+:host([data-state='loading']) .nxs-widget-card__status,
+:host([data-state='empty']) .nxs-widget-card__status {
+  flex: 1;
+  padding-block: 24px;
+}
+
+// The heading takes focus only from the card itself, after Try again (tabindex -1, never by Tab).
+// IBM Equal Access's style_focus_visible reads `:focus` only, so the ring is drawn on both.
+.nxs-widget-card__heading.nxs-widget-card__heading:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset);
+}
+
+.nxs-widget-card__heading.nxs-widget-card__heading:focus-visible {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset);
+}

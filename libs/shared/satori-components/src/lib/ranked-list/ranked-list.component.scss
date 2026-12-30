@@ -1,0 +1,96 @@
+// A widget table (guide layout.md, Dashboard: "Widget rows 32px, 12px/500 headers, 13px cells";
+// foundations.md, Typography: widget table cells 13px/400 on-surface), with the list rule's 1px
+// outline-variant line between rows (layout.md, Document lists).
+//
+// GAP, on the 4px grid until design answers: the header row's height (the widget row height), no
+// inline padding of its own (the card around it already pads 16px), 12px between the columns, the
+// count end-aligned in tabular figures and as wide as its widest number.
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.nxs-ranked-list__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+// The row's line is inside its 32px, as the guide measures a row.
+th,
+td {
+  box-sizing: border-box;
+  height: var(--nxs-widget-row-height);
+  padding: 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  text-align: start;
+  vertical-align: middle;
+}
+
+thead th {
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// The cells' 13px has no Material type role, so the size is set once here on the body's roles.
+tbody th,
+tbody td {
+  font: var(--mat-sys-body-medium);
+  font-size: 13px;
+  color: var(--mat-sys-on-surface);
+}
+
+// A row header is bold by default; in a ranked list it reads as an ordinary cell.
+tbody th {
+  font-weight: 400;
+}
+
+.nxs-ranked-list__label-header,
+.nxs-ranked-list__label {
+  // The label takes every pixel the count does not. `max-width: 0` lets an automatic table shrink
+  // the column below its text's width, so a long label truncates instead of widening the table.
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The count column is as wide as its header or its widest number: the label gives way first.
+.nxs-ranked-list__value-header,
+.nxs-ranked-list__value {
+  width: 1%;
+  padding-inline-start: 12px;
+  text-align: end;
+  white-space: nowrap;
+}
+
+// Tabular figures, so counts line up digit under digit. On selectors that outrank the cells' `font`
+// shorthands above, which reset every `font-variant-*` and would otherwise win.
+thead th.nxs-ranked-list__value-header,
+tbody td.nxs-ranked-list__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.nxs-ranked-list__link {
+  // A block as wide as the cell that truncates itself, so its focus ring, drawn inside it, is inside
+  // the cell too and the cell's overflow does not cut off its end.
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mat-sys-primary);
+  text-decoration: underline;
+}
+
+// Inside a dense row the ring is drawn inside the link, so the row's overflow does not clip it
+// (guide foundations.md, Focus). IBM Equal Access's style_focus_visible reads `:focus` only, so the
+// ring is drawn on both, each in a rule of its own: the checker does not resolve a selector list.
+.nxs-ranked-list__link:focus {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset-inset);
+}
+
+.nxs-ranked-list__link:focus-visible {
+  outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+  outline-offset: var(--nxs-focus-ring-offset-inset);
+}

@@ -1,0 +1,35 @@
+@if (rows().length) {
+  <table class="nxs-ranked-list__table" [attr.aria-label]="name() || null">
+    <thead>
+      <tr>
+        <th scope="col" class="nxs-ranked-list__label-header">{{ labelHeader() }}</th>
+        <th scope="col" class="nxs-ranked-list__value-header">{{ valueHeader() }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track $index) {
+        <tr class="nxs-ranked-list__row">
+          <th scope="row" class="nxs-ranked-list__label" [title]="row.item.label">
+            @switch (row.kind) {
+              @case ('router') {
+                <a
+                  class="nxs-ranked-list__link"
+                  [routerLink]="row.item.routerLink"
+                  [queryParams]="row.item.queryParams"
+                  >{{ row.item.label }}</a
+                >
+              }
+              @case ('href') {
+                <a class="nxs-ranked-list__link" [href]="row.item.href">{{ row.item.label }}</a>
+              }
+              @default {
+                {{ row.item.label }}
+              }
+            }
+          </th>
+          <td class="nxs-ranked-list__value">{{ row.value }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
