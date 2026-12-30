@@ -808,6 +808,21 @@ describe('BrowseComponent — header action handlers', () => {
       component.trashEntry(file2);
       expect(changes.at(-1)).toEqual({ uid: file2.uid, kind: 'removed' });
     });
+
+    it('reports a move as moved, so the viewer steps on to the next file (NXSAT-941)', async () => {
+      await target();
+      const changes: DocumentChange[] = [];
+      TestBed.inject(DocumentChanges).changes.subscribe((change) => changes.push(change));
+      dialogResult = {
+        uid: 'dest-1',
+        title: 'Archive',
+        path: '/default-domain/workspaces/Archive',
+      };
+      execute('move');
+      expect(browse()['moveDocuments']).toHaveBeenCalledWith([file2.uid], 'dest-1');
+      // Load-bearing: `moved`, not `updated`, which leaves the viewer on the moved file.
+      expect(changes).toEqual([{ uid: file2.uid, kind: 'moved' }]);
+    });
   });
 
   describe('Permissions on a folder', () => {

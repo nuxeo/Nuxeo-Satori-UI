@@ -5310,11 +5310,12 @@ interface DocumentChange {
     readonly kind: DocumentChangeKind;
     }
 }
-type DocumentChangeKind = 'created' | 'removed' | 'updated';
+type DocumentChangeKind = 'created' | 'moved' | 'removed' | 'updated';
 class DocumentChanges {
     readonly inFlight: Signal<ReadonlySet<string>>;
     readonly changes: Observable<DocumentChange>;
     updated(uid: string): void;
+    moved(uid: string): void;
     created(uid: string): void;
     removed(uid: string): void;
     begin(uid: string): void;
