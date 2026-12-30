@@ -1,7 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
+
+import { ViewerOpenLink } from '@nuxeo/satori-platform/ui';
 
 import { AuthService } from './auth.service';
 import { POST_LOGIN_RETURN_STORAGE_KEY, PostLoginReturnService } from './post-login-return';
@@ -75,6 +78,27 @@ describe('SessionTimeoutService', () => {
     service.start();
     service.expireDueToServer();
     expect(returns.destination('alice')).toBe('/view/5f1c2b3a-0000-4000-8000-000000000001');
+  });
+
+  it('saves the file open in the viewer, at its page, over the page behind it (NXSAT-932)', () => {
+    // As Browse leaves it: the folder in the address, the file and its page in the viewer only.
+    Object.defineProperty(router, 'url', { value: '/browse/default-domain/workspaces/Claims' });
+    TestBed.inject(ViewerOpenLink).provide(signal('/view/f-1?page=3'));
+    service.start();
+    service.expireDueToServer();
+    // Load-bearing: the folder alone was saved, and signing back in lost the file and its page.
+    expect(TestBed.inject(PostLoginReturnService).destination('alice')).toBe('/view/f-1?page=3');
+  });
+
+  it('still saves a navigation in flight before the open file (NXSAT-932)', () => {
+    const navigation = Object.getOwnPropertyDescriptor(router, 'currentNavigation')!
+      .get as jasmine.Spy;
+    navigation.and.returnValue(() => ({ finalUrl: {} }));
+    router.serializeUrl.and.returnValue('/doc/next');
+    TestBed.inject(ViewerOpenLink).provide(signal('/view/f-1?page=3'));
+    service.start();
+    service.expireDueToServer();
+    expect(TestBed.inject(PostLoginReturnService).destination('alice')).toBe('/doc/next');
   });
 
   it('closes every open dialog before going to sign-in, so none stays over it (NXSAT-932)', () => {

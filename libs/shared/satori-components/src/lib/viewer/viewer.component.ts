@@ -249,6 +249,12 @@ export class NxsViewerComponent {
 
   /** Each of these starts again whenever the file changes. */
   protected readonly page = linkedSignal({ source: this.file, computation: () => 1 });
+  /**
+   * The page on screen, from 1, read-only: back to 1 whenever the file changes. For a host that keeps
+   * an address to the file and its page beyond the viewer, such as the link a session expiry saves
+   * for after sign-in. `goToPage` changes it.
+   */
+  readonly currentPage = this.page.asReadonly();
   protected readonly zoom = linkedSignal({
     source: this.file,
     computation: () => NXS_VIEWER_ZOOM_DEFAULT,

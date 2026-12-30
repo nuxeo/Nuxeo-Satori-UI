@@ -1529,6 +1529,20 @@ describe('NxsViewerComponent', () => {
     expect(barPage()).toBe('1');
   });
 
+  it('tells its host the page on screen, for an address that outlives the session (NXSAT-932)', async () => {
+    await render();
+    const viewer = fixture.debugElement.query(By.directive(NxsViewerComponent))
+      .componentInstance as NxsViewerComponent;
+    expect(viewer.currentPage()).toBe(1);
+    viewer.goToPage(3);
+    await render();
+    // Load-bearing: the page was the title bar's alone, so a session expiry could not keep it.
+    expect(viewer.currentPage()).toBe(3);
+    host.index.set(1);
+    await render();
+    expect(viewer.currentPage()).toBe(1);
+  });
+
   it('keeps the page, the selection and a waiting jump within a page count that shrinks', async () => {
     host.drawn.set([1, 2, 3]);
     await render();

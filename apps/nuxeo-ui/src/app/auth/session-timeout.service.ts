@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 
+import { ViewerOpenLink } from '@nuxeo/satori-platform/ui';
+
 import { AuthService } from './auth.service';
 import { PostLoginReturnService } from './post-login-return';
 import {
@@ -19,6 +21,7 @@ export class SessionTimeoutService {
   private readonly dialog = inject(MatDialog);
   private readonly config = inject(SESSION_TIMEOUT_CONFIG);
   private readonly returns = inject(PostLoginReturnService);
+  private readonly openLink = inject(ViewerOpenLink);
 
   private running = false;
   private warningTimer: ReturnType<typeof setTimeout> | null = null;
@@ -140,9 +143,15 @@ export class SessionTimeoutService {
     // `authGuard`, when `router.url` is still `/`, and the redirect below then cancels the guard
     // before it can save anything (review of PR 888).
     // `finalUrl` once redirects have been applied, which they have by the time guards run.
+    //
+    // Otherwise the file open in the full-screen viewer, at its page, when there is one: the page
+    // behind it does not always say (Browse takes `?preview=` off its address once it has opened
+    // the file), and stepping to another file or page changes nothing in it (review of PR 892).
     const navigation = this.router.currentNavigation();
     const inFlight = navigation?.finalUrl ?? navigation?.extractedUrl;
-    const openAddress = inFlight ? this.router.serializeUrl(inFlight) : this.router.url;
+    const openAddress = inFlight
+      ? this.router.serializeUrl(inFlight)
+      : (this.openLink.address() ?? this.router.url);
     const user = this.auth.username();
     this.auth.logout();
     this.returns.remember(openAddress, user);

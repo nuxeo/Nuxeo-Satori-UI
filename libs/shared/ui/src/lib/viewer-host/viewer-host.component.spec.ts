@@ -54,6 +54,7 @@ import {
   ViewerDocumentActions,
 } from './viewer-document-actions.service';
 import { VIEWER_MENU_EXCLUDED_ACTIONS, ViewerHostComponent } from './viewer-host.component';
+import { ViewerOpenLink } from './viewer-open-link';
 import { ViewerPermissionsScreenComponent } from './viewer-permissions-screen.component';
 
 /** The stage, replaced: what it was given, and its two outputs to emit from the test. */
@@ -491,6 +492,37 @@ describe('ViewerHostComponent', () => {
       action('viewer.copyLink').click();
       await settle();
       expect(copied(copy).search).toBe('');
+    });
+  });
+
+  describe('the open file’s link, for a session expiry to keep (NXSAT-932)', () => {
+    const link = () => TestBed.inject(ViewerOpenLink).address();
+
+    it('names the file on screen and its page, and nothing once closed', async () => {
+      const files = [file('a'), file('b')];
+      await open(files, files[0]);
+      // Load-bearing: Browse takes `preview` off its address, so expiry saved only the folder.
+      expect(link()).toBe('/view/a');
+
+      button('Next file').click();
+      await settle();
+      expect(link()).toBe('/view/b');
+
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      viewerOf().goToPage(5);
+      await settle();
+      expect(link()).toBe('/view/b?page=5');
+
+      launcher.close();
+      await settle();
+      expect(link()).toBeNull();
+    });
+
+    it('names none for an external share recipient, whose sign-in is the link’s own', async () => {
+      TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
+      await open([file('a')], file('a'));
+      expect(link()).toBeNull();
     });
   });
 

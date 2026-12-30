@@ -73,7 +73,7 @@ import {
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { DocumentActionsService } from '../document-actions/document-actions.service';
+import { DocumentActionsService, viewLinkUrl } from '../document-actions/document-actions.service';
 import { viewerFileKind, viewerMainFile } from '../viewer-file-stage/viewer-file-kind';
 import {
   ViewerFileStageComponent,
@@ -83,6 +83,7 @@ import { ViewerPageThumbnailComponent } from '../viewer-file-stage/viewer-page-t
 import { ViewerPrint, viewerCanPrint } from '../viewer-file-stage/viewer-print';
 import { ViewerDialogs } from './viewer-dialogs';
 import { ViewerDocumentActions } from './viewer-document-actions.service';
+import { ViewerOpenLink } from './viewer-open-link';
 import { isViewerDocument, viewerLocation, viewerNeedsFullDocument } from './viewer-document';
 
 /** The open session, its files narrowed to documents. */
@@ -500,6 +501,18 @@ export class ViewerHostComponent {
     this.extensions.evaluateRule({ type: 'app.rules.isExternalUser' }, this.ruleContext.context()),
   );
 
+  /**
+   * The copied link of the file on screen, at its page, for a session expiry to save
+   * (`ViewerOpenLink`). None for an external share recipient, whose sign-in is the link's own.
+   */
+  private readonly openAddress = computed<string | null>(() => {
+    if (!this.session() || this.external()) return null;
+    // The file stepped to, not the one read in full before it, which lags until the next read.
+    const doc = this.file();
+    if (!doc) return null;
+    return viewLinkUrl(doc.uid, this.paged() ? this.viewer()?.currentPage() : null);
+  });
+
   protected readonly location = computed(() => {
     const doc = this.current();
     return doc && !this.external() ? viewerLocation(doc) : [];
@@ -771,6 +784,7 @@ export class ViewerHostComponent {
   private readonly readKey = computed(() => ({ file: this.file(), reread: this.reread() }));
 
   constructor() {
+    this.destroyRef.onDestroy(inject(ViewerOpenLink).provide(this.openAddress));
     // A dialog opened from the viewer belongs to its session: when the session ends or another
     // replaces it (sign-out, session expiry, a menu entry leading to another page), it closes,
     // so none stays over what comes next with the last session's file.

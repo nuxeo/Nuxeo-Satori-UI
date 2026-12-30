@@ -3982,6 +3982,7 @@ class NxsViewerComponent {
     protected readonly properties: import("@angular/core").Signal<NxsViewerPropertiesDirective | undefined>;
     protected readonly pageThumbnail: import("@angular/core").Signal<NxsViewerPageThumbnailDirective | undefined>;
     protected readonly page: import("@angular/core").WritableSignal<number>;
+    readonly currentPage: import("@angular/core").Signal<number>;
     protected readonly zoom: import("@angular/core").WritableSignal<number>;
     protected readonly rotations: import("@angular/core").WritableSignal<NxsViewerRotations>;
     protected readonly selectedPages: import("@angular/core").WritableSignal<readonly number[]>;
@@ -6572,7 +6573,7 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-100 exported symbol(s).
+101 exported symbol(s).
 
 ```ts
 const BROWSE_PREVIEW_PAGE_PARAM = "previewPage";
@@ -7602,6 +7603,13 @@ class ViewerHostComponent {
     protected openSource(source: NxsPanelSource): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<ViewerHostComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<ViewerHostComponent, "lib-viewer-host", never, {}, {}, never, never, true, never>;
+    }
+}
+class ViewerOpenLink {
+    readonly address: Signal<string | null>;
+    provide(link: Signal<string | null>): () => void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<ViewerOpenLink, never>;
+    static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
 }
 class ViewerPageThumbnailComponent {
