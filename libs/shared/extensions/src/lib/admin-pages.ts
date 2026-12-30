@@ -98,20 +98,24 @@ export const PACKAGED_ADMIN_PAGES: readonly AdminPageDescriptor[] = [
 ];
 
 /**
- * Whether `path` can be an admin page: one or more plain segments under `/administration/`.
+ * Whether `path` can be an admin page: one or more plain segments under `/administration/`, each
+ * made of ASCII letters, digits and `- . _ ~` (the characters the router writes back unchanged).
  *
  * The landing guard navigates to the first page and the shell compares paths to the URL, so a path
  * the router would read differently from the string is refused rather than listed:
  * `/administration` itself, `/administration/` and `/administration//` (all the root, so the landing
  * would redirect to itself or to "not found"), a query or fragment (never equal to the current
- * path, so never highlighted), matrix parameters (`;a=1`, which the router cannot parse) and `.` or
- * `..` segments. Anything that is not a string is refused too: a manifest entry is unchecked JSON.
+ * path, so never highlighted), matrix parameters and parentheses (`;a=1`, `x(y)`: router syntax),
+ * characters the router re-encodes (a space, `é`, `+`), `%` escapes (`%zz` cannot be parsed) and `.`
+ * or `..` segments. Anything that is not a string is refused too: a manifest entry is unchecked JSON.
  */
 export function isAdminPagePath(path: unknown): path is string {
   return typeof path === 'string' && ADMIN_PAGE_PATH.test(path);
 }
 
-const ADMIN_PAGE_PATH = new RegExp(`^${ADMIN_PAGES_ROOT}(?:/(?!\\.{1,2}(?:/|$))[^/?#;]+)+$`);
+const ADMIN_PAGE_PATH = new RegExp(
+  `^${ADMIN_PAGES_ROOT}(?:/(?!\\.{1,2}(?:/|$))[A-Za-z0-9._~-]+)+$`,
+);
 
 /**
  * Whether `url` is inside Administration.

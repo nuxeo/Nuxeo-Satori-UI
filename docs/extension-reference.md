@@ -771,9 +771,11 @@ select on narrow screens, and the subtitle in each page's header.
 A power user sees Users & Groups, Vocabularies and Audit. Both rules fail closed.
 
 Each descriptor has `label`, optional `labelKey`, optional `descriptionKey` (the subtitle) and
-`path`. A path must be one or more plain segments under `/administration/`, such as
-`/administration/retention`. An entry outside it is dropped, and so is `/administration` itself, a
-trailing or doubled slash, a query, a fragment, matrix parameters (`;a=1`) and `.` or `..` segments. The page that is current is the one whose path is the longest prefix of the URL, so a
+`path`. A path must be one or more segments under `/administration/`, such as
+`/administration/retention`, each made of ASCII letters, digits and `- . _ ~`. Anything else is
+dropped: a path outside Administration, `/administration` itself, a trailing or doubled slash, a
+query, a fragment, matrix parameters (`;a=1`), parentheses, spaces, accented letters, `+`, `%`
+escapes, and `.` or `..` segments. The page that is current is the one whose path is the longest prefix of the URL, so a
 user's detail page keeps Users & Groups current.
 
 **Hiding a page hides the entry, not the route.** Analytics, Cloud Services and NXQL Search keep

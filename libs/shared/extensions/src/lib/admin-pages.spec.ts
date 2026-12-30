@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { DefaultUrlSerializer } from '@angular/router';
 import { signal } from '@angular/core';
 
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
@@ -7,6 +8,7 @@ import {
   APP_ADMIN_PAGES,
   PACKAGED_ADMIN_PAGES,
   adminPageForUrl,
+  isAdminPagePath,
   isAdministrationUrl,
 } from './admin-pages';
 import { AppExtensionsService } from './app-extensions.service';
@@ -142,9 +144,38 @@ describe('APP_ADMIN_PAGES', () => {
       { id: 'acme.admin.pageQuery', label: 'Page query', path: '/administration/audit?tab=1' },
       { id: 'acme.admin.dotDot', label: 'Dot dot', path: '/administration/..' },
       { id: 'acme.admin.dot', label: 'Dot', path: '/administration/./audit' },
+      { id: 'acme.admin.aux', label: 'Aux', path: '/administration/x(y)' },
+      { id: 'acme.admin.auxOutlet', label: 'Aux outlet', path: '/administration/(aux:x)' },
+      { id: 'acme.admin.space', label: 'Space', path: '/administration/a b' },
+      { id: 'acme.admin.accent', label: 'Accent', path: '/administration/\u00e9' },
+      { id: 'acme.admin.plus', label: 'Plus', path: '/administration/a+b' },
+      { id: 'acme.admin.percent', label: 'Percent', path: '/administration/%zz' },
+      { id: 'acme.admin.escaped', label: 'Escaped', path: '/administration/a%20b' },
       { id: 'acme.admin.lookalike', label: 'Lookalike', path: '/administrationx' },
     ]);
     expect(ids()).toEqual([]);
+  });
+
+  // The shell compares a page's path to the router's URL as strings, and the landing guard navigates
+  // to it, so every path the check accepts must come back from the router exactly as written.
+  it('accepts only characters the router writes back unchanged', () => {
+    const serializer = new DefaultUrlSerializer();
+    const rewritten: string[] = [];
+    let accepted = 0;
+    for (let code = 32; code < 127; code++) {
+      const path = `/administration/a${String.fromCharCode(code)}b`;
+      if (!isAdminPagePath(path)) continue;
+      accepted++;
+      let out: string;
+      try {
+        out = serializer.serialize(serializer.parse(path));
+      } catch {
+        out = 'unparseable';
+      }
+      if (out !== path) rewritten.push(`${path} -> ${out}`);
+    }
+    expect(rewritten).toEqual([]);
+    expect(accepted).toBe(67); // letters, digits, - . _ ~, and / for a nested path
   });
 
   it('keeps a plain nested path under Administration', () => {
