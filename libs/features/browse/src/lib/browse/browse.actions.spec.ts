@@ -885,37 +885,6 @@ describe('BrowseComponent — actions', () => {
 
   // ── Tags ──
 
-  it('applies the tag editor response without reloading the document', () => {
-    component.currentDoc.set(folder);
-    component.onTagsChange(folder.uid, ['legal', 'urgent']);
-    expect(component.tags()).toEqual(['legal', 'urgent']);
-    expect(component.currentDoc()?.title).toBe(folder.title);
-    expect(browse.getByPath).not.toHaveBeenCalled();
-  });
-
-  it('ignores a tag editor response after navigating to another document', () => {
-    component.currentDoc.set(folder);
-    component.onTagsChange('previous-folder', ['stale']);
-    expect(component.currentDoc()).toBe(folder);
-    expect(component.tags()).toEqual([]);
-  });
-
-  it('does not recreate a document when tags arrive after it was cleared', () => {
-    component.onTagsChange(folder.uid, ['stale']);
-    expect(component.currentDoc()).toBeNull();
-  });
-
-  it('allows tag editing only for writable documents that are not versions or proxies', () => {
-    component.currentDoc.set(folder);
-    expect(component.canTag()).toBe(true);
-    component.currentDoc.set({ ...folder, isVersion: true });
-    expect(component.canTag()).toBe(false);
-    component.currentDoc.set({ ...folder, isProxy: true });
-    expect(component.canTag()).toBe(false);
-    component.currentDoc.set({ ...folder, contextParameters: { permissions: ['Read'] } });
-    expect(component.canTag()).toBe(false);
-  });
-
   // ── Details side panel ──
 
   it('togglePanel opens and closes the details panel', () => {
@@ -930,14 +899,6 @@ describe('BrowseComponent — actions', () => {
     component.togglePanel();
     component.closePanel();
     expect(component.panelOpen()).toBe(false);
-  });
-
-  it('switchPanelSubTab records the chosen sub-tab', () => {
-    component.switchPanelSubTab('tags');
-    expect(component.panelSubTab()).toBe('tags');
-
-    component.switchPanelSubTab('activity');
-    expect(component.panelSubTab()).toBe('activity');
   });
 
   it('setViewMode switches between the list and card layouts', () => {
@@ -976,12 +937,6 @@ describe('BrowseComponent — actions', () => {
   it('falls back to the raw id when the vocabulary has no label for it', () => {
     expect(component.eventLabel('somethingUnmapped')).toBe('somethingUnmapped');
     expect(component.categoryLabel('unknownCategory')).toBe('unknownCategory');
-  });
-
-  it('activityLabel prefers the client reason recorded on the audit entry', () => {
-    expect(
-      component.activityLabel(auditEntry({ id: 1, extended: { clientReason: 'bulk-edit' } })),
-    ).toBeTruthy();
   });
 
   it('reports an empty history for a document the user cannot read', () => {
@@ -1112,48 +1067,6 @@ describe('BrowseComponent — actions', () => {
   });
 
   // ── Side-panel activity ──
-
-  it('reports no recent activity for a folder the user cannot read', () => {
-    component.currentDoc.set(doc({ ...folder, contextParameters: { permissions: [] } }));
-    component.activityEntries.set([auditEntry({ id: 9 })]);
-
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({
-        folder: doc({ ...folder, contextParameters: { permissions: [] } }),
-        entries: [],
-        totalSize: 0,
-      }),
-    );
-    browse.getFolderContext.mockReturnValue(of(folder));
-    component.loadContent();
-
-    expect(detail.getAuditLog).not.toHaveBeenCalled();
-    expect(component.activityEntries()).toEqual([]);
-    expect(component.activityLoading()).toBe(false);
-  });
-
-  it('clears the activity loading flag when the activity query fails', () => {
-    browse.getBrowseFolderContents.mockReturnValue(of({ folder, entries: [], totalSize: 0 }));
-    browse.getFolderContext.mockReturnValue(of(folder));
-    detail.getAuditLog.mockReturnValue(throwError(() => ({ status: 500 })));
-
-    component.loadContent();
-
-    expect(component.activityLoading()).toBe(false);
-    expect(component.activityEntries()).toEqual([]);
-  });
-
-  it('populates the activity panel from the audit log of the browsed folder', () => {
-    browse.getBrowseFolderContents.mockReturnValue(of({ folder, entries: [], totalSize: 0 }));
-    browse.getFolderContext.mockReturnValue(of(folder));
-    detail.getAuditLog.mockReturnValue(of({ ...emptyAuditLog, entries: [auditEntry({ id: 7 })] }));
-
-    component.loadContent();
-
-    expect(detail.getAuditLog).toHaveBeenCalledWith('ws-1', 5, 0);
-    expect(component.activityEntries().map((e) => e.id)).toEqual([7]);
-    expect(component.activityLoading()).toBe(false);
-  });
 
   // ── Breadcrumbs ──
 

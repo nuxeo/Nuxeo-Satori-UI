@@ -14,24 +14,6 @@ const LIBRARY_SCSS = join(
 );
 
 describe('DocumentDetailComponent — panel close focus ring (NXENG-830)', () => {
-  it('wires the details panel close control to closePropertiesPanel, with its name', () => {
-    const html = readFileSync(join(import.meta.dirname, 'document-detail.html'), 'utf8');
-    const tag = html.match(/<nxs-details-panel\b[^>]*>/)?.[0] ?? '';
-    expect(tag).toContain('class="properties-panel"');
-    expect(tag).toContain('(closed)="closePropertiesPanel()"');
-    expect(tag).toContain(
-      '[closeLabel]="\'document-detail.document-detail.close-panel\' | translate"',
-    );
-  });
-
-  it('pins the details panel ring token to the light-panel muted colour', () => {
-    const host = readFileSync(join(import.meta.dirname, 'document-detail.scss'), 'utf8');
-    const panel = host.match(/\.properties-panel\s*\{[^}]+\}/s)?.[0] ?? '';
-    expect(panel).toMatch(
-      /--nxs-details-panel-muted:\s*var\(--document-detail-properties-label-muted\)/,
-    );
-  });
-
   it('the details panel declares a standalone :focus ring on its close control', () => {
     const library = readFileSync(LIBRARY_SCSS, 'utf8');
     expect(library).toMatch(/\.nxs-details-panel__close:focus\s*\{/);

@@ -1055,171 +1055,6 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
     });
   });
 
-  describe('the Collections section of the Properties panel', () => {
-    const board = { uid: 'c-1', title: 'Board pack' };
-    const withCollections = (): NuxeoDocument =>
-      doc({
-        contextParameters: {
-          permissions: ['Read', 'Write', 'Everything'],
-          collections: [
-            { uid: 'c-1', title: 'Board pack', type: 'Collection' },
-            { uid: 'c-2', title: 'Launch', type: 'Collection' },
-          ],
-        },
-      });
-    const collectionUids = (): string[] =>
-      ((component.doc()?.contextParameters?.['collections'] ?? []) as { uid: string }[]).map(
-        (c) => c.uid,
-      );
-
-    it('opens a collection on its own page', async () => {
-      await build();
-      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-
-      component.openCollection(board);
-
-      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-1']);
-    });
-
-    it('takes the document out of the collection, drops it from the section at once and offers Undo', async () => {
-      await build(withCollections());
-
-      component.removeFromCollection(board);
-
-      expect(mockCollections.removeMembers).toHaveBeenCalledWith('c-1', ['doc-1']);
-      expect(collectionUids()).toEqual(['c-2']);
-      expect(toast.show).toHaveBeenCalledTimes(1);
-      const [message, options] = toast.show.mock.calls[0];
-      expect(message).toBe('Removed from “Board pack”. The file is not deleted.');
-      expect(options.action.label).toBe('Undo');
-    });
-
-    it('takes no second removal while one is on its way, and takes one once it has ended', async () => {
-      await build(withCollections());
-      const first = new Subject<void>();
-      mockCollections.removeMembers.mockReturnValue(first);
-
-      component.removeFromCollection(board);
-      expect(component.collectionBusy()).toBe(true);
-      component.removeFromCollection({ uid: 'c-2', title: 'Launch' });
-      expect(mockCollections.removeMembers).toHaveBeenCalledTimes(1);
-
-      first.next();
-      first.complete();
-      expect(component.collectionBusy()).toBe(false);
-      mockCollections.removeMembers.mockReturnValue(of(undefined));
-      component.removeFromCollection({ uid: 'c-2', title: 'Launch' });
-      expect(mockCollections.removeMembers).toHaveBeenCalledTimes(2);
-    });
-
-    it('takes no removal while Undo is putting the document back', async () => {
-      await build(withCollections());
-      const putBack = new Subject<void>();
-      mockDetailService.addToCollection.mockReturnValue(putBack);
-      component.removeFromCollection(board);
-      mockCollections.removeMembers.mockClear();
-
-      toast.show.mock.calls[0][1].action.run();
-      expect(component.collectionBusy()).toBe(true);
-      component.removeFromCollection(board);
-      expect(mockCollections.removeMembers).not.toHaveBeenCalled();
-
-      putBack.next();
-      putBack.complete();
-      expect(component.collectionBusy()).toBe(false);
-    });
-
-    it('puts the document back when Undo is pressed', async () => {
-      await build(withCollections());
-      component.removeFromCollection(board);
-
-      toast.show.mock.calls[0][1].action.run();
-
-      expect(mockDetailService.addToCollection).toHaveBeenCalledWith('doc-1', 'c-1');
-    });
-
-    it('says so, and leaves the section alone, when the removal fails', async () => {
-      await build(withCollections());
-      mockCollections.removeMembers.mockReturnValue(throwError(() => new Error('denied')));
-
-      component.removeFromCollection(board);
-
-      expect(toast.error).toHaveBeenCalledWith('The change could not be made. Try again.');
-      expect(collectionUids()).toEqual(['c-1', 'c-2']);
-    });
-
-    it('does not edit another document’s section when a removal finishes after navigating away', async () => {
-      await build(withCollections());
-      const finished = new Subject<void>();
-      mockCollections.removeMembers.mockReturnValue(finished);
-
-      component.removeFromCollection(board);
-      (component as unknown as { docUid: string }).docUid = 'doc-2';
-      finished.next();
-      finished.complete();
-
-      expect(collectionUids()).toEqual(['c-1', 'c-2']);
-    });
-
-    it('keeps the newest read of the collections when an older one answers last', async () => {
-      await build(withCollections());
-      const older = new Subject<NuxeoDocument>();
-      const newer = new Subject<NuxeoDocument>();
-      mockDetailService.getFullDocument.mockReturnValueOnce(older).mockReturnValueOnce(newer);
-      const refresh = (
-        component as unknown as { refreshCollections(): void }
-      ).refreshCollections.bind(component);
-
-      refresh();
-      refresh();
-      newer.next(
-        doc({
-          contextParameters: { collections: [{ uid: 'c-new', title: 'N', type: 'Collection' }] },
-        }),
-      );
-      older.next(
-        doc({
-          contextParameters: { collections: [{ uid: 'c-old', title: 'O', type: 'Collection' }] },
-        }),
-      );
-
-      expect(collectionUids()).toEqual(['c-new']);
-    });
-
-    it('reads the collections again when one changes elsewhere, but not on load', async () => {
-      await build(withCollections());
-      mockDetailService.getFullDocument.mockClear();
-      TestBed.tick();
-      expect(mockDetailService.getFullDocument).not.toHaveBeenCalled();
-
-      mockDetailService.getFullDocument.mockReturnValue(
-        of(
-          doc({
-            contextParameters: {
-              collections: [{ uid: 'c-3', title: 'New one', type: 'Collection' }],
-            },
-          }),
-        ),
-      );
-      mockCollections.changes.set(new Map([['c-3', 1]]));
-      TestBed.tick();
-
-      expect(mockDetailService.getFullDocument).toHaveBeenCalledWith('doc-1');
-      expect(collectionUids()).toEqual(['c-3']);
-    });
-
-    it('keeps the collections it shows when reading them again fails, without an unhandled error', async () => {
-      await build(withCollections());
-      mockDetailService.getFullDocument.mockReturnValue(throwError(() => new Error('offline')));
-
-      expect(() =>
-        (component as unknown as { refreshCollections(): void }).refreshCollections(),
-      ).not.toThrow();
-
-      expect(collectionUids()).toEqual(['c-1', 'c-2']);
-    });
-  });
-
   describe('share and export', () => {
     it('hands the share dialog this document title and the current URL', async () => {
       await build(doc({ title: 'Shared thing' }));
@@ -1850,7 +1685,7 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       component.closePropertiesPanel();
       expect(component.propertiesPanelOpen()).toBe(false);
 
-      component.openPropertiesPanel();
+      component.propertiesPanelOpen.set(true);
       expect(component.propertiesPanelOpen()).toBe(true);
     });
 
@@ -1859,7 +1694,7 @@ describe('DocumentDetailComponent — toolbar actions and dialogs', () => {
       expect(component.detailsPanelToggleLabelKey()).toBe('document-detail.hide-details');
       component.closePropertiesPanel();
       expect(component.detailsPanelToggleLabelKey()).toBe('document-detail.show-details');
-      component.openPropertiesPanel();
+      component.propertiesPanelOpen.set(true);
       expect(component.detailsPanelToggleLabelKey()).toBe('document-detail.hide-details');
     });
 

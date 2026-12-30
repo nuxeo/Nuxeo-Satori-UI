@@ -3,6 +3,8 @@ import {
   Component,
   DestroyRef,
   type DoCheck,
+  ElementRef,
+  Injector,
   booleanAttribute,
   computed,
   effect,
@@ -37,7 +39,11 @@ import {
   type L10nDirectoryEntry,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
-import { NxsPickerControl, nxsPickerProviders } from '../pickers/picker-control';
+import {
+  NxsPickerControl,
+  nxsFocusAfterAboveRemoval,
+  nxsPickerProviders,
+} from '../pickers/picker-control';
 import { NxsVocabularyRequests } from './vocabulary-requests';
 
 let nextId = 0;
@@ -107,6 +113,19 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
   readonly multiple = input(false, { transform: booleanAttribute });
   /** Help under the field, already translated. */
   readonly hint = input('');
+  /** Text inside the empty field, already translated, such as "Choose a category". */
+  readonly placeholder = input('');
+  /**
+   * With `multiple`: lists the chosen entries above the field, one per row with its own remove
+   * button, and keeps the field a plain input, as the UX prototype's Categories editor in the
+   * properties panel. Off by default, where each choice is a chip inside the field.
+   */
+  readonly chipsAbove = input(false, { transform: booleanAttribute });
+  /**
+   * What joins a two-level entry's parent and child labels: `Art/Architecture` by default, as Web
+   * UI shows them; the properties panel passes `' / '`, as the UX prototype does.
+   */
+  readonly pathSeparator = input('/');
   /**
    * A message under the field, already translated — the server's reason for refusing the value,
    * say. Shown while the form marks the field invalid and the field has no error of its own.
@@ -124,6 +143,8 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
   private readonly directories: Pick<DirectoryService, 'getEntries' | 'getAllL10nEntries'> =
     inject(NxsVocabularyRequests, { optional: true }) ?? inject(DirectoryService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly input = viewChild(MatInput);
   private readonly grid = viewChild(MatChipGrid);
   private readonly control = new NxsPickerControl<string | readonly string[] | null>();
@@ -259,6 +280,14 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
     if (this.loaded().status === 'failed') this.reload(this.directory());
   }
 
+  /**
+   * What the autocomplete writes into the field once an entry is chosen: its label for one value, and
+   * nothing for several, whose choices show as chips or rows. Without it the autocomplete wrote the
+   * stored id (`africa/Kenya`) into the plain field of `chipsAbove`, where `text` was already empty.
+   */
+  protected readonly shownInField = (id: string | null): string =>
+    this.multiple() || !id ? '' : this.labelOf(id);
+
   protected choose(id: string): void {
     if (this.multiple()) {
       this.commit([...this.chosen(), id]);
@@ -271,6 +300,12 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
 
   protected remove(id: string): void {
     this.commit(this.chosen().filter((chosen) => chosen !== id));
+  }
+
+  /** An entry's remove button above the field (`chipsAbove`): focus stays in the list or the field. */
+  protected removeAbove(id: string, index: number): void {
+    this.remove(id);
+    nxsFocusAfterAboveRemoval(this.host.nativeElement, index, this.injector);
   }
 
   protected clear(): void {
@@ -296,7 +331,9 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
 
   private load(directory: string): Observable<Loaded> {
     const loaded: Observable<Loaded> = directoryUsesL10nLabel(directory)
-      ? this.directories.getAllL10nEntries(directory).pipe(map(hierarchical))
+      ? this.directories
+          .getAllL10nEntries(directory)
+          .pipe(map((entries) => hierarchical(entries, this.pathSeparator())))
       : this.directories.getEntries(directory).pipe(
           map((entries): Loaded => {
             const labels = new Map(entries.map((entry) => [entry.id, directoryPickerLabel(entry)]));
@@ -330,7 +367,7 @@ export class NxsVocabularySelectComponent implements ControlValueAccessor, Valid
  * entry has that id, as the search facets read it. An ambiguous one is left as it is, rather than
  * shown under the wrong parent.
  */
-function hierarchical(entries: L10nDirectoryEntry[]): Loaded {
+function hierarchical(entries: L10nDirectoryEntry[], separator = '/'): Loaded {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const idCount = new Map<string, number>();
   for (const entry of entries) idCount.set(entry.id, (idCount.get(entry.id) ?? 0) + 1);
@@ -352,7 +389,7 @@ function hierarchical(entries: L10nDirectoryEntry[]): Loaded {
     selectable.map((entry) => [
       valueOf(entry),
       entry.properties.parent
-        ? `${parentLabel(entry.properties.parent)}/${l10nEntryLabel(entry)}`
+        ? `${parentLabel(entry.properties.parent)}${separator}${l10nEntryLabel(entry)}`
         : l10nEntryLabel(entry),
     ]),
   );

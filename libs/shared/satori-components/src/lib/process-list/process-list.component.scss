@@ -1,0 +1,54 @@
+// The prototype's Linked processes list: a name with its status at the end of the row, no keylines.
+:host {
+  display: block;
+  color: var(--mat-sys-on-surface);
+}
+
+.nxs-process-list__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nxs-process-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 12px;
+  font: var(--mat-sys-body-medium);
+}
+
+.nxs-process-list__name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.nxs-process-list__status {
+  flex: none;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+// `:host` so it outranks the app's `html[data-app-theme] .mat-typography p` margin, as in comments.
+:host .nxs-process-list__empty {
+  margin: 12px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+// The comma between name and status: heard, not seen. Its own rule rather than the CDK's
+// `cdk-visually-hidden`, which a host (Storybook, for one) may not load, and then the comma shows.
+.nxs-process-list__pause {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

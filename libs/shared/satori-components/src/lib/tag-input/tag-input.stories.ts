@@ -65,14 +65,14 @@ export const KeyboardContract: Story = {
     await userEvent.type(field, 'con', { skipClick: true });
     const body = within(canvasElement.ownerDocument.body);
     const suggestion = await body.findByRole('option', { name: 'contract' });
-    const typed = body.getByRole('option', { name: 'Add “con”' });
+    // The "Add" row comes last, after the matches, as in the prototype.
+    const options = body.getAllByRole('option');
+    await expect(options.at(-1)).toHaveAccessibleName('Add “con”');
     // CDK resets its active item after the async suggestion list has rendered.
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
     await expect(field).not.toHaveAttribute('aria-activedescendant');
-    fireEvent.keyDown(field, { key: 'ArrowDown', keyCode: 40 });
-    await waitFor(() => expect(field).toHaveAttribute('aria-activedescendant', typed.id));
     fireEvent.keyDown(field, { key: 'ArrowDown', keyCode: 40 });
     await waitFor(() => expect(field).toHaveAttribute('aria-activedescendant', suggestion.id));
     fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });

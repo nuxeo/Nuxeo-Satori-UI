@@ -16,7 +16,11 @@ import {
   openDocumentCompareDialog,
   trashSelectedDocumentsConfirmData,
 } from '@nuxeo/satori-platform/ui';
-import { nxsOpenPublishDialog } from '@nuxeo/satori-platform/components';
+import {
+  NXS_ADD_TO_COLLECTION_DIALOG_ID,
+  nxsOpenPublishDialog,
+  type NxsAddToCollectionDialogData,
+} from '@nuxeo/satori-platform/components';
 import {
   ExtensionComponentRegistry,
   type ExtensionActionHandler,
@@ -171,6 +175,9 @@ export class BulkAddToClipboardActionService implements ExtensionActionHandler {
 /**
  * Put the selected documents in collections, chosen in the Add-to-collection picker. The picker
  * makes each change as it is ticked and says what happened, so nothing is left to do afterwards.
+ * The picker is whatever {@link NXS_ADD_TO_COLLECTION_DIALOG_ID} resolves to, as the viewer's
+ * Properties panel opens it, so a customer's re-registration replaces it here too; the document
+ * page's own picker when nothing is registered.
  */
 @Injectable({ providedIn: 'root' })
 export class BulkAddToCollectionActionService implements ExtensionActionHandler {
@@ -178,6 +185,7 @@ export class BulkAddToCollectionActionService implements ExtensionActionHandler 
   private readonly dialog = inject(MatDialog);
   private readonly translate = inject(TranslateService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly components = inject(ExtensionComponentRegistry);
 
   execute(): void {
     const targets = this.selection.targets();
@@ -196,16 +204,19 @@ export class BulkAddToCollectionActionService implements ExtensionActionHandler 
       return;
     }
 
-    void import('@agentic-ui/feature-document-detail').then(
-      ({ AddToCollectionDialogComponent }) => {
-        this.dialog.open(AddToCollectionDialogComponent, {
-          width: '480px',
-          data: {
-            documents: selected.map((item) => ({ id: item.id, title: item.name })),
-          },
-        });
-      },
-    );
+    const picker = this.components.has(NXS_ADD_TO_COLLECTION_DIALOG_ID)
+      ? this.components.resolve(NXS_ADD_TO_COLLECTION_DIALOG_ID)
+      : import('@agentic-ui/feature-document-detail').then((m) => m.AddToCollectionDialogComponent);
+    void picker.then((component) => {
+      if (!component) return;
+      this.dialog.open<unknown, NxsAddToCollectionDialogData>(component, {
+        // The theme's dialog width, as the document page's and the viewer's.
+        width: 'var(--nxs-dialog-width, 480px)',
+        data: {
+          documents: selected.map((item) => ({ id: item.id, title: item.name })),
+        },
+      });
+    });
   }
 }
 

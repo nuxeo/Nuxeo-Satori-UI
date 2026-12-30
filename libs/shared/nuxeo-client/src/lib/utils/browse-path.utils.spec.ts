@@ -3,6 +3,7 @@ import {
   browseTreeContextPath,
   cumulativeNuxeoPathPrefixes,
   decodeNuxeoPathSegment,
+  documentLocation,
   expandableNuxeoPathPrefixes,
   normalizeNuxeoPath,
   nuxeoBreadcrumbTitles,
@@ -225,6 +226,40 @@ describe('browse-path.utils', () => {
       expect(isCollectionDocument({ type: 'File', facets: ['Collection'] })).toBe(true);
       expect(isCollectionDocument({ type: 'File' }, 'Collection')).toBe(true);
       expect(isCollectionDocument({ type: 'File' })).toBe(false);
+    });
+  });
+
+  describe('documentLocation', () => {
+    it('names each folder above the document by its path segment, root left out', () => {
+      expect(documentLocation({ path: '/default-domain/workspaces/My%20Claims/a.pdf' })).toEqual([
+        'default-domain',
+        'workspaces',
+        'My Claims',
+      ]);
+    });
+
+    it('prefers the breadcrumb title of an ancestor and keeps the segment for the rest', () => {
+      const ancestor = (path: string, title: string): NuxeoDocument => ({
+        uid: path,
+        title,
+        type: 'Folder',
+        path,
+        lastModified: '2026-01-01T00:00:00.000Z',
+        properties: {},
+      });
+      expect(
+        documentLocation({
+          path: '/default-domain/workspaces/claims/a.pdf',
+          contextParameters: {
+            breadcrumb: { entries: [ancestor('/default-domain/workspaces/claims', 'Claims 2026')] },
+          },
+        }),
+      ).toEqual(['default-domain', 'workspaces', 'Claims 2026']);
+    });
+
+    it('is empty for a document with no path or at the root', () => {
+      expect(documentLocation(null)).toEqual([]);
+      expect(documentLocation({ path: '/a.pdf' })).toEqual([]);
     });
   });
 

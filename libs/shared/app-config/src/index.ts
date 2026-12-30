@@ -7,6 +7,7 @@ export {
   type AppBootstrapConfig,
   type AppBrandingConfig,
   type AppBrandingLogo,
+  type AppCommentsConfig,
   type AppIntegrationsConfig,
   type AppSessionConfig,
   type AppSsoConfig,

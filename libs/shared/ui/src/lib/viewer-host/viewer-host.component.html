@@ -10,6 +10,7 @@
     [zoomable]="zoomable()"
     [(propertiesOpen)]="propertiesOpen"
     [label]="current()?.title ?? ''"
+    [editing]="editing()"
     (closed)="close($event)"
   >
     <ng-template nxsViewerTitleBar let-bar>
@@ -44,11 +45,20 @@
     </ng-template>
 
     <ng-template nxsViewerProperties>
-      <nxs-properties-panel
-        class="lib-viewer-host__properties"
-        [document]="document() ? current() : null"
-        [versionLabel]="versionLabel()"
-      />
+      <div class="lib-viewer-host__details">
+        <lib-extension-outlet
+          #detailsPanelOutlet
+          [componentId]="detailsPanelId"
+          [componentInputs]="detailsInputs()"
+        />
+        @if (detailsPanelOutlet.unresolved()) {
+          <nxs-properties-panel
+            class="lib-viewer-host__properties"
+            [document]="document() ? current() : null"
+            [versionLabel]="versionLabel()"
+          />
+        }
+      </div>
     </ng-template>
 
     <ng-template nxsViewerPageThumbnail let-page>

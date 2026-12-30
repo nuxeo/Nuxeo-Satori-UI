@@ -18,6 +18,7 @@ import {
   type NuxeoComment,
   type NuxeoDocument,
   type NuxeoDocumentList,
+  UserService,
 } from '@nuxeo/satori-platform/nuxeo-client';
 
 import { NxsToastService } from '../toast/toast.service';
@@ -80,6 +81,8 @@ const httpError = (status: number) => new HttpErrorResponse({ status });
       [readOnly]="readOnly()"
       [pageSize]="pageSize()"
       [maxChars]="maxChars()"
+      [inputMaxLength]="inputMaxLength()"
+      [primaryActions]="primaryActions()"
       (threadChange)="thread = $event"
     >
       <ng-template nxsCommentExtra let-comment>
@@ -93,12 +96,15 @@ class HostComponent {
   readonly readOnly = signal(false);
   readonly pageSize = signal(10);
   readonly maxChars = signal(256);
+  readonly inputMaxLength = signal<number | null>(null);
+  readonly primaryActions = signal(true);
   thread: readonly NuxeoComment[] = [];
 }
 
 describe('NxsCommentsComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
+  let getUser: ReturnType<typeof vi.fn>;
   let username: string | null;
   let administrator: boolean;
   let documents: {
@@ -155,6 +161,13 @@ describe('NxsCommentsComponent', () => {
   }
 
   beforeEach(async () => {
+    getUser = vi.fn((id: string) =>
+      id === 'asmith'
+        ? of({ 'entity-type': 'user', id, properties: { firstName: 'Alice', lastName: 'Smith' } })
+        : id === 'gone'
+          ? throwError(() => httpError(404))
+          : of({ 'entity-type': 'user', id, properties: { firstName: '', lastName: '' } }),
+    );
     username = 'jdoe';
     administrator = false;
     documents = {
@@ -171,6 +184,7 @@ describe('NxsCommentsComponent', () => {
         provideZonelessChangeDetection(),
         provideNoopAnimations(),
         { provide: DocumentDetailService, useValue: documents },
+        { provide: UserService, useValue: { getUser } },
         { provide: CURRENT_USERNAME, useValue: () => username },
         {
           provide: ADMIN_ACCESS_CHECKS,
@@ -294,9 +308,20 @@ describe('NxsCommentsComponent', () => {
       expect(el().querySelector('.nxs-comments__text')?.textContent?.trim()).toBe(long);
     });
 
+    it('draws Post filled where it is the page’s main action, and tonal where it is not', async () => {
+      await mount(list());
+      const post = (): HTMLButtonElement =>
+        el().querySelector('.nxs-comments__post') as HTMLButtonElement;
+      expect(post().classList).toContain('mat-mdc-unelevated-button');
+      fixture.componentInstance.primaryActions.set(false);
+      await settle();
+      expect(post().classList).toContain('mat-tonal-button');
+      expect(post().classList).not.toContain('mat-mdc-unelevated-button');
+    });
+
     it('says when there are no comments', async () => {
       await mount(list());
-      expect(el().textContent).toContain('No comments yet');
+      expect(el().textContent).toContain('There are no comments yet');
     });
 
     it('renders the projected template under each comment and reply', async () => {
@@ -352,6 +377,74 @@ describe('NxsCommentsComponent', () => {
     });
   });
 
+  // Nuxeo sanitizes a comment into HTML before storing it, and the panel printed that HTML.
+  describe('text as Nuxeo stores it (NXSAT-939 F3)', () => {
+    const STORED = 'Please check &#64;QA &amp; R&amp;D <i>you</i> <b>not bold</b>';
+    const READ = 'Please check @QA & R&D you not bold';
+
+    it('shows a stored comment as text: codes decoded, tags dropped, nothing rendered', async () => {
+      await mount(list(entry('c1', 'jdoe', STORED)));
+      expect(texts('.nxs-comments__body')).toEqual([READ]);
+      expect(el().querySelector('.nxs-comments__body i, .nxs-comments__body b')).toBeNull();
+    });
+
+    it('keeps a stored line break or paragraph as a new line', async () => {
+      await mount(
+        list(entry('c1', 'jdoe', 'one<br>two'), entry('c2', 'jdoe', '<p>three</p><p>four</p>')),
+      );
+      expect(all('.nxs-comments__body').map((n) => n.textContent)).toEqual([
+        'one\ntwo',
+        'three\nfour',
+      ]);
+    });
+
+    it('shows a new comment and a new reply as text, as Nuxeo answers them', async () => {
+      await mount();
+      documents.createComment.mockReturnValue(of(created('c3', 'Mail ops&#64;example.com')));
+      await type(commentBox(), 'Mail ops@example.com');
+      await ctrlEnter(commentBox());
+      expect(texts('.nxs-comments__text').at(-1)).toBe('Mail ops@example.com');
+
+      documents.createReply.mockReturnValue(of(created('r9', 'R&amp;D agrees', 'c2')));
+      all('.nxs-comments__reply')[1].click();
+      await settle();
+      const box = el().querySelector<HTMLTextAreaElement>('textarea[id*="-reply-c2"]');
+      await type(box as HTMLTextAreaElement, 'R&D agrees');
+      button('Post reply')?.click();
+      await settle();
+      expect(texts('.nxs-comments__comment--reply .nxs-comments__text')).toEqual(['R&D agrees']);
+    });
+
+    it('opens Edit on the text, sends nothing for an unchanged one, and shows the saved one as text', async () => {
+      await mount(list(entry('c1', 'jdoe', STORED)));
+      (await menuFor('Please check'))[0].click();
+      await settle();
+      const box = el().querySelector<HTMLTextAreaElement>('textarea[id$="-edit-c1"]');
+      expect(box?.value).toBe(READ);
+      await ctrlEnter(box as HTMLTextAreaElement);
+      expect(documents.updateComment).not.toHaveBeenCalled();
+
+      documents.updateComment.mockReturnValue(of(created('c1', 'Checked &#64;QA')));
+      (await menuFor('Please check'))[0].click();
+      await settle();
+      const again = el().querySelector<HTMLTextAreaElement>('textarea[id$="-edit-c1"]');
+      await type(again as HTMLTextAreaElement, 'Checked @QA');
+      await ctrlEnter(again as HTMLTextAreaElement);
+      expect(documents.updateComment).toHaveBeenCalledWith(DOC, 'c1', 'Checked @QA');
+      expect(texts('.nxs-comments__text')[0]).toBe('Checked @QA');
+    });
+
+    it('counts the text, not the codes, when cutting a long comment short', async () => {
+      documents.getAllComments.mockReturnValue(of(list(entry('c1', 'jdoe', '&amp;'.repeat(10)))));
+      fixture = TestBed.createComponent(HostComponent);
+      host = fixture.componentInstance;
+      host.maxChars.set(10);
+      await settle();
+      expect(button('Show all')).toBeUndefined();
+      expect(texts('.nxs-comments__body')).toEqual(['&'.repeat(10)]);
+    });
+  });
+
   describe('who may change what', () => {
     it('offers Edit and Delete on the user’s own comments only', async () => {
       await mount();
@@ -387,7 +480,7 @@ describe('NxsCommentsComponent', () => {
       await mount();
       expect(all('.nxs-comments__reply').map((b) => b.getAttribute('aria-label'))).toEqual([
         'Reply to jdoe',
-        'Reply to asmith',
+        'Reply to Alice Smith',
       ]);
       el().querySelector<HTMLButtonElement>('.nxs-comments__summary')?.click();
       await settle();
@@ -395,13 +488,55 @@ describe('NxsCommentsComponent', () => {
     });
   });
 
+  describe('authors (C1)', () => {
+    it('shows each author by name with their initials, read once per author', async () => {
+      await mount(
+        list(
+          entry('c1', 'asmith', 'One'),
+          entry('c2', 'asmith', 'Two'),
+          entry('c3', 'jdoe', 'Three'),
+        ),
+      );
+      expect(texts('.nxs-comments__author')).toEqual(['Alice Smith', 'Alice Smith', 'jdoe']);
+      expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['AS', 'AS', 'J']);
+      expect(getUser).toHaveBeenCalledTimes(2);
+      expect(texts('.nxs-comments__time')).toHaveLength(3);
+      expect(texts('.nxs-comments__text')).toEqual(['One', 'Two', 'Three']);
+    });
+
+    it('takes a one-word name’s own initial, not the username’s', async () => {
+      getUser.mockImplementation((id: string) =>
+        of({ 'entity-type': 'user', id, properties: { firstName: 'Bob', lastName: '' } }),
+      );
+      await mount(list(entry('c1', 'admin', 'Hello')));
+      expect(texts('.nxs-comments__author')).toEqual(['Bob']);
+      expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['B']);
+    });
+
+    it('keeps the username for a user who cannot be read', async () => {
+      await mount(list(entry('c1', 'gone', 'Left the company')));
+      expect(texts('.nxs-comments__author')).toEqual(['gone']);
+      expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['G']);
+    });
+
+    it('shows a username that names an object member as itself (review 5034009473)', async () => {
+      await mount(
+        list(
+          entry('c1', 'constructor', 'One'),
+          entry('c2', 'toString', 'Two'),
+          entry('c3', 'gone', 'Three'),
+        ),
+      );
+      expect(texts('.nxs-comments__author')).toEqual(['constructor', 'toString', 'gone']);
+      expect(texts('.nxs-comments__comment nxs-avatar')).toEqual(['C', 'T', 'G']);
+    });
+  });
+
   describe('writing', () => {
     it('adds a comment at the end with Ctrl+Enter and empties the box', async () => {
       await mount();
       documents.createComment.mockReturnValue(of(created('c3', 'Third comment')));
-      expect(button('Add comment')).toBeUndefined();
       await type(commentBox(), '  Third comment  ');
-      expect(button('Add comment')).toBeDefined();
       await ctrlEnter(commentBox());
       expect(documents.createComment).toHaveBeenCalledWith(DOC, 'Third comment');
       expect(texts('.nxs-comments__text').at(-1)).toBe('Third comment');
@@ -409,15 +544,47 @@ describe('NxsCommentsComponent', () => {
       expect(host.thread.map((c) => c.id)).toContain('c3');
     });
 
-    it('does not send a blank comment, and Clear empties the box', async () => {
+    it('labels the box "Add a comment" and keeps Post disabled until it holds text (C2)', async () => {
       await mount();
+      expect(commentBox().labels?.[0]?.textContent?.trim()).toBe('Add a comment');
+      expect(button('Post')?.disabled).toBe(true);
       await type(commentBox(), '   ');
+      expect(button('Post')?.disabled).toBe(true);
       await ctrlEnter(commentBox());
       expect(documents.createComment).not.toHaveBeenCalled();
-      await type(commentBox(), 'Never mind');
-      button('Clear')?.click();
+      documents.createComment.mockReturnValue(of(created('c3', 'Posted')));
+      await type(commentBox(), 'Posted');
+      expect(button('Post')?.disabled).toBe(false);
+      button('Post')?.click();
       await settle();
-      expect(commentBox().value).toBe('');
+      expect(documents.createComment).toHaveBeenCalledWith(DOC, 'Posted');
+      expect(button('Post')?.disabled).toBe(true);
+    });
+
+    it('sets no limit and shows no count by default', async () => {
+      await mount();
+      expect(commentBox().getAttribute('maxlength')).toBeNull();
+      expect(el().querySelector('.nxs-comments__count')).toBeNull();
+    });
+
+    it('with inputMaxLength, caps every box, counts under it and will not post past it (C3)', async () => {
+      await mount();
+      host.inputMaxLength.set(250);
+      await settle();
+      expect(commentBox().getAttribute('maxlength')).toBe('250');
+      expect(el().querySelector('.nxs-comments__count')?.textContent?.trim()).toBe('0 / 250');
+      // maxlength stops typing, not a value set by script: the component still refuses it.
+      await type(commentBox(), 'x'.repeat(251));
+      expect(el().querySelector('.nxs-comments__count')?.textContent?.trim()).toBe('251 / 250');
+      expect(el().querySelector('.nxs-comments__count--over')).not.toBeNull();
+      expect(button('Post')?.disabled).toBe(true);
+      await ctrlEnter(commentBox());
+      expect(documents.createComment).not.toHaveBeenCalled();
+      await type(commentBox(), 'x'.repeat(250));
+      expect(button('Post')?.disabled).toBe(false);
+      all('.nxs-comments__reply')[0].click();
+      await settle();
+      expect(el().querySelector('textarea[id*="-reply-"]')?.getAttribute('maxlength')).toBe('250');
     });
 
     it('opens the replies from Reply, focuses the reply box and adds the reply under its comment', async () => {
@@ -429,7 +596,7 @@ describe('NxsCommentsComponent', () => {
       expect(box).not.toBeNull();
       expect(document.activeElement).toBe(box);
       await type(box as HTMLTextAreaElement, 'New reply');
-      button('Add reply')?.click();
+      button('Post reply')?.click();
       await settle();
       expect(documents.createReply).toHaveBeenCalledWith(DOC, 'c2', 'New reply');
       expect(texts('.nxs-comments__comment--reply .nxs-comments__text')).toEqual(['New reply']);
@@ -675,7 +842,7 @@ describe('NxsCommentsComponent', () => {
       await ctrlEnter(commentBox());
       await ctrlEnter(commentBox());
       expect(documents.createComment).toHaveBeenCalledTimes(1);
-      expect(button('Add comment')?.disabled).toBe(true);
+      expect(button('Post')?.disabled).toBe(true);
       pending.next(created('c3', 'Once'));
       pending.complete();
       await settle();

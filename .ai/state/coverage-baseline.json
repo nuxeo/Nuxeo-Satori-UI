@@ -64,6 +64,14 @@
       "sTotal": 2,
       "sCovered": 2
     },
+    "details-panel": {
+      "lines": 96.69,
+      "statements": 96.69,
+      "branches": 80.63,
+      "functions": 97.17,
+      "sTotal": 272,
+      "sCovered": 263
+    },
     "document-detail": {
       "lines": 87.0,
       "statements": 87.0,

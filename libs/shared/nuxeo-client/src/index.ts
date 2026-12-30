@@ -184,6 +184,7 @@ export {
   browseTreeContextPath,
   cumulativeNuxeoPathPrefixes,
   decodeNuxeoPathSegment,
+  documentLocation,
   expandableNuxeoPathPrefixes,
   normalizeNuxeoPath,
   nuxeoBreadcrumbTitles,

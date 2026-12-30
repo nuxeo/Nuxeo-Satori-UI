@@ -1039,23 +1039,39 @@ at the table below, conflating the two.
 
 Components are referenced by ID and must already be compiled in. Contributing a new one is Layer 2.
 
-| Component ID                           | Renders                                                                                                                                                  |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.sidebar.assets`                   | Asset facet filters                                                                                                                                      |
-| `app.sidebar.searchFilters`            | Search filter panel                                                                                                                                      |
-| `app.sidebar.trashFilters`             | Trash filter panel                                                                                                                                       |
-| `app.page.contracts`                   | A full-page surface, for the `routes` slot                                                                                                               |
-| `nxs.components.permissionsPanel`      | Local and inherited permissions in the document-detail, browse and collection Permissions tabs                                                           |
-| `nxs.components.adminUsersGroupsPage`  | The users and groups administration screen at `/administration/users-groups`: search, recently created, and create, edit and delete for users and groups |
-| `nxs.components.adminUserDetailsPage`  | One user at `/administration/users-groups/user/:userId`: profile, groups, and direct and group permissions                                               |
-| `nxs.components.adminGroupDetailsPage` | One group at `/administration/users-groups/group/:groupId`: members, nested groups, and permissions                                                      |
-| `nxs.components.publishDialog`         | The Publish dialog that `app.toolbar.publish` and `app.bulkActions.publish` both open                                                                    |
-| `nxs.components.taskDetail`            | The task panel of the Tasks page at `/tasks/:taskId`: a task's actions, abandon, delegate, reassign, workflow graph                                      |
-| `nxs.components.trashList`             | The trash at `/trash`: trashed documents as a table, grid or list, with restore (and Undo) and permanent delete for one document or a selection          |
-| `nxs.components.storyboard`            | The strip of frames under a video that seeks it, wherever the document viewer shows a video — the document page's View tab and the asset screens         |
-| `nxs.components.assetGrid`             | The cards of the asset search screen's grid view at `/documents`: thumbnail, name, type pill and the selection checkbox                                  |
-| `nxs.components.profileFlyout`         | The account profile flyout opened from the avatar at the end of the header: identity, email, time zone, Dark theme switch and the profile menu           |
-| `nxs.components.assetFacetsDrawer`     | The faceted filter panel inside the assets drawer: full-text box, a collapsible group per facet with its counts, and reset / save-as / search            |
+| Component ID                           | Renders                                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app.sidebar.assets`                   | Asset facet filters                                                                                                                                                            |
+| `app.sidebar.searchFilters`            | Search filter panel                                                                                                                                                            |
+| `app.sidebar.trashFilters`             | Trash filter panel                                                                                                                                                             |
+| `app.page.contracts`                   | A full-page surface, for the `routes` slot                                                                                                                                     |
+| `nxs.components.permissionsPanel`      | Local and inherited permissions in the document-detail, browse and collection Permissions tabs                                                                                 |
+| `nxs.components.detailsPanel`          | The document properties panel of `/browse`, the document page and the viewer: General info, Collections, Attachments and the other sections, inline Edit, and the Comments tab |
+| `nxs.components.adminUsersGroupsPage`  | The users and groups administration screen at `/administration/users-groups`: search, recently created, and create, edit and delete for users and groups                       |
+| `nxs.components.adminUserDetailsPage`  | One user at `/administration/users-groups/user/:userId`: profile, groups, and direct and group permissions                                                                     |
+| `nxs.components.adminGroupDetailsPage` | One group at `/administration/users-groups/group/:groupId`: members, nested groups, and permissions                                                                            |
+| `nxs.components.publishDialog`         | The Publish dialog that `app.toolbar.publish` and `app.bulkActions.publish` both open                                                                                          |
+| `nxs.components.addToCollectionDialog` | The Add to collection dialog the viewer's properties panel opens, for the document on screen                                                                                   |
+| `nxs.components.taskDetail`            | The task panel of the Tasks page at `/tasks/:taskId`: a task's actions, abandon, delegate, reassign, workflow graph                                                            |
+| `nxs.components.trashList`             | The trash at `/trash`: trashed documents as a table, grid or list, with restore (and Undo) and permanent delete for one document or a selection                                |
+| `nxs.components.storyboard`            | The strip of frames under a video that seeks it, wherever the document viewer shows a video — the document page's View tab and the asset screens                               |
+| `nxs.components.assetGrid`             | The cards of the asset search screen's grid view at `/documents`: thumbnail, name, type pill and the selection checkbox                                                        |
+| `nxs.components.profileFlyout`         | The account profile flyout opened from the avatar at the end of the header: identity, email, time zone, Dark theme switch and the profile menu                                 |
+| `nxs.components.assetFacetsDrawer`     | The faceted filter panel inside the assets drawer: full-text box, a collapsible group per facet with its counts, and reset / save-as / search                                  |
+
+`nxs.components.detailsPanel` is one panel for three hosts. Browse and the document page render it
+beside their content, and the viewer renders it in its Properties pane, so re-registering the ID from
+your library (section 14) replaces it in all three. Its inputs are `NxsDetailsPanelInputs`, exported
+from `@nuxeo/satori-platform/components` with the ID: `document`, `closable` (the viewer passes
+`false`), `headingLevel`, and the callbacks `onClose`, `onEditingChange`, `onCollectionOpen`,
+`onAddToCollection` and `onSaved`. They are callbacks rather than outputs because an outlet sets
+inputs only. A host that gets `onEditingChange(true)` keeps the panel on that document until it gets
+`false`: Browse stops following the selection and the viewer disables Previous and Next. The viewer
+sets `--nxs-properties-panel-surface` and `--nxs-panel-section-surface` on its pane, so the panel
+is white with grey sections there. When nothing
+resolves the ID, Browse and the document page show the packaged panel and the viewer shows the
+read-only `nxs-properties-panel`. The panel resolves the `documentMetadata` and `documentEdit`
+slots (sections 9b and 9c) itself, so they apply whichever host shows it.
 
 `app.page.contracts` is the first component registered for the **`routes`** slot rather than for a
 drawer, and it exists because that slot went live with **no component in the product able to serve

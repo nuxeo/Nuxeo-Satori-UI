@@ -1,3 +1,4 @@
+@use '../../styles/chip-field';
 // As wide as the form needs, and never wider than the pane MatDialog gives the dialog.
 :host {
   display: block;
@@ -48,3 +49,5 @@
   font: var(--mat-sys-body-medium);
   color: var(--mat-sys-error);
 }
+
+@include chip-field.inline-input;

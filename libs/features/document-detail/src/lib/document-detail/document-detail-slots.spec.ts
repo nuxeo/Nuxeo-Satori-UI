@@ -29,6 +29,7 @@ import { vi, type Mock } from 'vitest';
 import { resolve } from 'node:path';
 import { compile } from 'sass';
 import {
+  NXS_DETAILS_PANEL_ID,
   NXS_PRIMITIVE_IDS,
   NxsBreadcrumbsComponent,
   NxsDeletePermissionDialogComponent,
@@ -183,6 +184,22 @@ class AcmeTrailComponent {
 class AcmeTagComponent {
   readonly label = input('');
   readonly color = input('');
+}
+
+/** A customer's properties panel, registered under `nxs.components.detailsPanel`. */
+@Component({
+  standalone: true,
+  selector: 'lib-test-acme-details-panel',
+  template: '<p class="acme-details-panel">{{ document()?.title }}</p>',
+})
+class AcmeDetailsPanelComponent {
+  readonly document = input<NuxeoDocument | null>(null);
+  readonly headingLevel = input(3);
+  readonly onClose = input<(() => void) | null>(null);
+  readonly onEditingChange = input<((editing: boolean) => void) | null>(null);
+  readonly onCollectionOpen = input<((uid: string) => void) | null>(null);
+  readonly onAddToCollection = input<((doc: NuxeoDocument) => void) | null>(null);
+  readonly onSaved = input<((doc: NuxeoDocument) => void) | null>(null);
 }
 
 /** A customer's avatar, registered under `nxs.primitives.avatar`. */
@@ -438,16 +455,99 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
     });
   });
 
+  /**
+   * NXSAT-912. The page renders its properties panel by `nxs.components.detailsPanel`, so a
+   * customer's registration replaces it; with none, the packaged panel renders.
+   */
+  describe('properties panel by registered ID', () => {
+    const acme = (): AcmeDetailsPanelComponent =>
+      fixture.debugElement.query(By.directive(AcmeDetailsPanelComponent))
+        ?.componentInstance as AcmeDetailsPanelComponent;
+    async function settleOutlets(): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    async function renderRegistered(): Promise<void> {
+      await render({}, doc(), { [NXS_DETAILS_PANEL_ID]: AcmeDetailsPanelComponent });
+      await settleOutlets();
+    }
+
+    it('renders the registered panel for the document, and not the packaged one', async () => {
+      await renderRegistered();
+      expect(
+        fixture.nativeElement.querySelector('.properties-panel .acme-details-panel'),
+      ).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.properties-panel lib-details-panel')).toBeNull();
+      expect(acme().document()?.uid).toBe('doc-1');
+      expect(acme().headingLevel()).toBe(2);
+    });
+
+    it('renders the packaged panel when nothing is registered under the ID', async () => {
+      await render({});
+      expect(
+        fixture.nativeElement.querySelector('.properties-panel lib-details-panel'),
+      ).not.toBeNull();
+    });
+
+    it('takes a saved title into the header', async () => {
+      await renderRegistered();
+      const saved = { ...doc(), title: 'Renamed', properties: { 'dc:title': 'Renamed' } };
+      acme().onSaved()?.(saved);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.header-title')?.textContent?.trim()).toBe(
+        'Renamed',
+      );
+    });
+
+    it('opens a collection at its own page, and Add to collection in the page’s picker', async () => {
+      await renderRegistered();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      acme().onCollectionOpen()?.('c-1');
+      expect(navigate).toHaveBeenCalledWith(['/collections', 'c-1']);
+
+      const closed = new Subject<boolean | undefined>();
+      const picker = vi
+        .spyOn(fixture.componentInstance, 'openAddToCollectionDialog')
+        .mockReturnValue({ afterClosed: () => closed } as never);
+      const answer = acme().onAddToCollection()?.(doc()) as Promise<boolean>;
+      expect(picker).toHaveBeenCalledTimes(1);
+      // Escape after a tick: the picker applied it at once, so the panel reads itself again.
+      closed.next(undefined);
+      closed.complete();
+      await expect(answer).resolves.toBe(true);
+    });
+
+    it('closes from the panel, and focus goes back to the toggle', async () => {
+      await renderRegistered();
+      document.body.appendChild(fixture.nativeElement);
+      try {
+        acme().onClose()?.();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('.properties-panel')).toBeNull();
+        expect(document.activeElement).toBe(
+          fixture.nativeElement.querySelector('.panel-toggle-btn'),
+        );
+      } finally {
+        fixture.nativeElement.remove();
+      }
+    });
+  });
+
   describe('accessibility', () => {
     it('names the properties sidebar landmark', async () => {
       await render({});
 
+      // The registered panel's frame (NXSAT-912), named for the document it describes.
       const panel = fixture.nativeElement.querySelector(
-        'nxs-details-panel.properties-panel',
+        '.properties-panel nxs-details-panel',
       ) as HTMLElement;
       expect(panel).toBeTruthy();
       expect(panel.getAttribute('role')).toBe('complementary');
-      expect(panel.getAttribute('aria-label')).toBe('Document properties');
+      expect(panel.getAttribute('aria-label')).toBe(
+        `Details of ${fixture.componentInstance.doc()?.title}`,
+      );
     });
 
     it('sets data-satori-tablist-keydown on the detail tablist (NXENG-821)', async () => {
@@ -469,139 +569,10 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
 
     it('offers Comments only on a document with the Commentable facet, as Web UI does', async () => {
       await render({});
-      expect(viewLabels()).toEqual(['Properties', 'Activity']);
+      expect(viewLabels()).toEqual(['Properties']);
 
       await render({}, doc({ facets: ['Commentable'] }));
-      expect(viewLabels()).toEqual(['Properties', 'Comments', 'Activity']);
-    });
-
-    describe('comments', () => {
-      async function showComments(): Promise<HTMLElement | null> {
-        fixture.componentInstance.switchPanelSubTab('comments');
-        fixture.detectChanges();
-        await fixture.whenStable();
-        fixture.detectChanges();
-        return fixture.nativeElement.querySelector('.properties-panel nxs-comments');
-      }
-
-      it('shows the open document’s thread and keeps it for the sentiment analysis', async () => {
-        mockDetailService.getAllComments.mockReturnValueOnce(
-          of({
-            entries: [
-              commentEntry('c1', 'top level'),
-              commentEntry('r1', 'a reply', 'c1'),
-              commentEntry('r2', 'another reply', 'c1'),
-            ],
-          }),
-        );
-        await render({}, doc({ facets: ['Commentable'] }));
-
-        const thread = await showComments();
-
-        expect(mockDetailService.getAllComments).toHaveBeenCalledWith('doc-1');
-        expect(thread?.textContent).toContain('top level');
-        expect(thread?.textContent).toContain('2 replies');
-        expect(fixture.componentInstance.comments().map((c) => c.id)).toEqual(['c1', 'r1', 'r2']);
-      });
-
-      it('lets a reader without Write comment, as Web UI does', async () => {
-        await render(
-          {},
-          doc({ facets: ['Commentable'], contextParameters: { permissions: ['Read'] } }),
-        );
-
-        const thread = await showComments();
-
-        expect(thread?.querySelector('textarea')).not.toBeNull();
-      });
-
-      it('shows a sentiment result under the comment it is about', async () => {
-        mockDetailService.getAllComments.mockReturnValueOnce(
-          of({ entries: [commentEntry('c1', 'great work')] }),
-        );
-        await render({}, doc({ facets: ['Commentable'] }));
-        fixture.componentInstance.aiSentimentMap.set({
-          c1: { id: 'c1', sentiment: 'positive', summary: 'Praise for the work' },
-        });
-
-        const thread = await showComments();
-
-        const sentiment = thread?.querySelector('.comment-sentiment');
-        expect(sentiment?.textContent).toContain('positive');
-        expect(sentiment?.textContent).toContain('Praise for the work');
-      });
-    });
-
-    describe('tags', () => {
-      const editor = (): HTMLElement | null =>
-        fixture.nativeElement.querySelector('.properties-panel nxs-tag-editor');
-      const tagged = (over: Partial<NuxeoDocument> = {}): NuxeoDocument =>
-        doc({ facets: ['NXTag'], properties: { 'nxtag:tags': [{ label: 'q3' }] }, ...over });
-
-      it('offers the tag editor in the panel’s Tags field to a user with Write', async () => {
-        await render({}, tagged());
-
-        expect(editor()?.closest('dd')).not.toBeNull();
-        expect(editor()?.querySelector('input')).not.toBeNull();
-        expect(editor()?.textContent).toContain('q3');
-      });
-
-      it('shows the tags read-only to a reader, as Web UI does', async () => {
-        await render({}, tagged({ contextParameters: { permissions: ['Read'] } }));
-
-        expect(editor()?.querySelector('input')).toBeNull();
-        expect(editor()?.textContent).toContain('q3');
-      });
-
-      it('shows the tags read-only on a version and on a proxy, whatever the permissions', async () => {
-        await render({}, tagged({ isVersion: true }));
-        expect(editor()?.querySelector('input')).toBeNull();
-
-        await render({}, tagged({ isProxy: true }));
-        expect(editor()?.querySelector('input')).toBeNull();
-      });
-
-      it('shows no Tags field on a document without the NXTag facet', async () => {
-        await render({}, doc());
-        expect(editor()).toBeNull();
-      });
-    });
-
-    it('lists the collections the document is in, leaving out Favorites (NXSAT-191)', async () => {
-      await render(
-        {},
-        doc({
-          contextParameters: {
-            permissions: ['Read'],
-            collections: [
-              { uid: 'fav-1', title: 'My Favorites', type: 'Favorites' },
-              { uid: 'col-1', title: 'Project Alpha', type: 'Collection' },
-            ],
-          },
-        }),
-      );
-
-      const panel = fixture.nativeElement.querySelector('.detail-properties') as HTMLElement;
-      expect(panel.textContent).toContain('Project Alpha');
-      expect(panel.textContent).not.toContain('My Favorites');
-    });
-
-    it('says the file is in no collection when Favorites is the only membership, and still offers Add to collection', async () => {
-      await render(
-        {},
-        doc({
-          contextParameters: {
-            permissions: ['Read'],
-            collections: [{ uid: 'fav-1', title: 'My Favorites', type: 'Favorites' }],
-          },
-        }),
-      );
-
-      const panel = fixture.nativeElement.querySelector('.detail-properties') as HTMLElement;
-      expect(panel.querySelectorAll('.nxs-properties-panel__collection').length).toBe(0);
-      expect(panel.textContent).not.toContain('My Favorites');
-      expect(panel.textContent).toContain('This file is not in any collection');
-      expect(panel.querySelector('.nxs-properties-panel__add-collection')).toBeTruthy();
+      expect(viewLabels()).toEqual(['Properties', 'Comments']);
     });
 
     it('puts focus back on the toggle when the panel closes', async () => {
@@ -643,7 +614,9 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
     }
 
     const layoutIn = (): HTMLElement | null =>
-      fixture.nativeElement.querySelector('nxs-details-panel.properties-panel lib-document-layout');
+      fixture.nativeElement.querySelector(
+        '.properties-panel lib-details-panel lib-document-layout',
+      );
 
     it('shows a Claim the fields of its own schema, with its values', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -894,7 +867,8 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
     it('moves the Satori strip when the page selects a tab itself', async () => {
       await render({}, doc(), {}, SATORI);
 
-      fixture.componentInstance.goToPublishingTab();
+      const page = fixture.componentInstance;
+      page.onTabChange(page.detailTabs().findIndex((tab) => tab.id === 'app.tabs.publishing'));
       await settle();
 
       const selected = tabsOutlet().querySelector('a[satNavigationTab][aria-selected="true"]');
@@ -1590,7 +1564,7 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       expect(tabLabels()).toEqual(['View', 'Annotations', 'Permissions', 'History', 'Publishing']);
       expect(actionIds()).toContain('app.toolbar.edit');
       expect(
-        fixture.nativeElement.querySelector('nxs-details-panel.properties-panel'),
+        fixture.nativeElement.querySelector('.properties-panel lib-details-panel'),
       ).toBeTruthy();
 
       const annotations = [...fixture.nativeElement.querySelectorAll('.mat-mdc-tab')].find((el) =>
@@ -1876,22 +1850,6 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       expect(viewBody().querySelector('.document-view-outlet')).toBeNull();
     });
 
-    it('shows the note format row for a Note only', async () => {
-      await render({}, note());
-      expect(propLabels()).toContain('Format');
-
-      await render({}, doc({ type: 'File' }));
-      expect(propLabels()).not.toContain('Format');
-    });
-
-    it('shows the file name only for a document with a stored main file (NXSAT-190)', async () => {
-      await render({}, note());
-      expect(propLabels()).not.toContain('File name');
-
-      await render({}, doc({ properties: file('a.pdf', 'application/pdf') }));
-      expect(propLabels()).toContain('File name');
-    });
-
     it('offers the main-file controls on a File but not on a Note in the Annotations tab', async () => {
       await render({}, doc({ type: 'File' }));
       await openTab('Annotations');
@@ -2113,23 +2071,6 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       ]);
     });
 
-    it('renders the activity avatars through nxs.primitives.avatar', async () => {
-      await render({}, doc(), { [NXS_PRIMITIVE_IDS.avatar]: AcmeAvatarComponent });
-      const component = fixture.componentInstance;
-      component.switchPanelSubTab('activity');
-      component.panelActivityLoading.set(false);
-      component.panelActivity.set([
-        { id: 1, principalName: 'alice', eventId: 'documentModified' } as AuditEntry,
-      ]);
-      fixture.detectChanges();
-
-      const avatar = fixture.nativeElement.querySelector(
-        '.activity-card .acme-avatar',
-      ) as HTMLElement;
-      expect(avatar?.textContent?.trim()).toBe('alice');
-      expect(avatar.dataset['size']).toBe('28');
-    });
-
     it('renders the AI primary category through nxs.primitives.tag', async () => {
       await render({}, doc(), { [NXS_PRIMITIVE_IDS.tag]: AcmeTagComponent });
       // The AI Insights tab is gated on the AI feature flag, which this file otherwise leaves off.
@@ -2168,12 +2109,10 @@ describe('DocumentDetailComponent — rendered Layer 1 slots', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const tag = fixture.nativeElement.querySelector(
-        'nxs-properties-panel [nxsVersion] .acme-tag',
-      ) as HTMLElement;
+      const tag = fixture.nativeElement.querySelector('.header-version .acme-tag') as HTMLElement;
       expect(tag?.textContent?.trim()).toBe('1.0');
       expect(tag.dataset['color']).toBe('gray');
-      expect(fixture.nativeElement.querySelector('[nxsVersion] nxs-tag')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.header-version nxs-tag')).toBeNull();
     });
   });
 });

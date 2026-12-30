@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AppBootstrapConfig,
   type AppBrandingConfig,
+  type AppCommentsConfig,
   DEFAULT_APP_BOOTSTRAP_CONFIG,
   describeBrandingLogoRefusal,
   describeSsoEndpointPathForm,
@@ -1043,6 +1044,45 @@ describe('mergeBootstrapConfig', () => {
         session: { idleTimeoutMs: -1, warningBeforeMs: 'soon' },
       }).session,
     ).toEqual(DEFAULT_APP_BOOTSTRAP_CONFIG.session);
+  });
+
+  it('reads the comment limit, keeps the default for anything but a whole positive number', () => {
+    expect(DEFAULT_APP_BOOTSTRAP_CONFIG.comments).toEqual({ maxLength: null });
+    expect(
+      mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, { comments: { maxLength: 1000 } })
+        .comments,
+    ).toEqual({ maxLength: 1000 });
+    for (const maxLength of [0, -5, 2.5, '500', Number.POSITIVE_INFINITY]) {
+      expect(
+        mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, { comments: { maxLength } }).comments,
+      ).toEqual({ maxLength: null });
+    }
+    // A later fragment's null puts the compiled default back.
+    const set = mergeBootstrapConfig(DEFAULT_APP_BOOTSTRAP_CONFIG, { comments: { maxLength: 80 } });
+    expect(mergeBootstrapConfig(set, { comments: { maxLength: null } }).comments).toEqual({
+      maxLength: null,
+    });
+    expect(mergeBootstrapConfig(set, { comments: 'long' }).comments).toEqual({ maxLength: 80 });
+  });
+
+  it('keeps the rest of the comments config when it merges the limit (review 5032835979)', () => {
+    // A field AppCommentsConfig does not have yet, standing for one it gains later.
+    const base = {
+      ...DEFAULT_APP_BOOTSTRAP_CONFIG,
+      comments: { maxLength: 80, later: 'kept' } as AppCommentsConfig,
+    };
+    expect(mergeBootstrapConfig(base, { comments: { maxLength: 40 } }).comments).toEqual({
+      maxLength: 40,
+      later: 'kept',
+    });
+    expect(mergeBootstrapConfig(base, { comments: { maxLength: null } }).comments).toEqual({
+      maxLength: null,
+      later: 'kept',
+    });
+    expect(mergeBootstrapConfig(base, { comments: { maxLength: -1 } }).comments).toEqual({
+      maxLength: 80,
+      later: 'kept',
+    });
   });
 
   it('keeps only SSO endpoints that can actually be navigated to', () => {

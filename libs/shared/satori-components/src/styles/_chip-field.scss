@@ -1,0 +1,20 @@
+// A chip field keeps its text input on the chips' line while there is room, as Material lays it
+// out with the input inside the grid. The input is a sibling of the grid here, not inside it: a
+// grid may hold only rows (axe aria-required-children). So the field's infix is the wrapping row
+// the grid's own chip list used to be; Material's `flex: 1 0 150px` on the input then decides when
+// it wraps. Include it in a component whose template has a `mat-chip-grid`.
+@mixin inline-input {
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  :host ::ng-deep .mat-mdc-form-field-infix:has(> .mat-mdc-chip-grid) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+  }
+
+  // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
+  :host ::ng-deep .mat-mdc-form-field-infix > .mat-mdc-chip-grid {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}

@@ -18,14 +18,6 @@ const editorTemplatePath = join(
 );
 
 describe('Document detail tag combobox label (NXSAT-540)', () => {
-  it('renders the tag field through nxs-tag-editor in the properties panel’s Tags row', () => {
-    const html = readFileSync(templatePath, 'utf8');
-    const open = html.indexOf('<nxs-tag-editor');
-    expect(open, 'nxs-tag-editor in the page').toBeGreaterThan(-1);
-    const tag = html.slice(open, html.indexOf('/>', open) + 2);
-    expect(tag).toMatch(/\bnxsTags\b/);
-  });
-
   it('names the chip grid and the combobox input', () => {
     const editor = readFileSync(editorTemplatePath, 'utf8');
 

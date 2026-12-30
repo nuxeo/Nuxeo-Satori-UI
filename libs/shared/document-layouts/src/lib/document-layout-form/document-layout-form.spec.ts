@@ -187,6 +187,60 @@ describe('DocumentLayoutFormComponent', () => {
       expect(input$('claim:number')).toBeNull();
     });
 
+    it('leaves the Dublin Core fields to a host that draws its own (the Properties panel)', async () => {
+      await render({ mode: 'edit', document: CLAIM, dublinCore: false });
+      expect(input$('dc:title')).toBeNull();
+      expect(input$('claim:number')?.value).toBe('CLM-1');
+    });
+
+    it('leaves out the fields the host draws, and a section left with none', async () => {
+      const listed = layout('edit', {
+        source: 'contributed',
+        sections: [
+          {
+            id: 'claim',
+            label: { keys: [], fallback: 'Claim' },
+            fields: [
+              {
+                xpath: 'dc:title',
+                definition: { type: 'string' },
+                label: { keys: [], fallback: 'Title' },
+              },
+              {
+                xpath: 'claim:number',
+                definition: { type: 'string' },
+                label: { keys: [], fallback: 'Number' },
+              },
+            ],
+          },
+          {
+            id: 'image',
+            label: { keys: [], fallback: 'Image' },
+            fields: [
+              {
+                xpath: 'imd:pixel_xdimension',
+                definition: { type: 'long' },
+                label: { keys: [], fallback: 'Width' },
+              },
+            ],
+          },
+        ],
+      });
+      await render(
+        {
+          mode: 'edit',
+          document: CLAIM,
+          dublinCore: false,
+          omitFields: ['dc:title', 'imd:pixel_xdimension'],
+        },
+        of(listed),
+      );
+      expect(input$('dc:title')).toBeNull();
+      expect(input$('imd:pixel_xdimension')).toBeNull();
+      expect(input$('claim:number')).not.toBeNull();
+      expect(host().textContent).not.toContain('Image');
+    });
+
     it('shows a spinner while the layout resolves', async () => {
       const pending = new Subject<ResolvedLayout | null>();
       await render({ mode: 'edit', document: CLAIM }, pending);

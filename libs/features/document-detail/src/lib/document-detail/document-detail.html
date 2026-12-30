@@ -27,6 +27,29 @@
     </button>
     <div class="header-info">
       <div class="header-title" role="heading" aria-level="1">{{ doc()!.title }}</div>
+      <!-- The version control left the properties panel, which every host shares (NXSAT-912). -->
+      <div class="header-version">
+        <!-- A publication has no versions of its own to pick from; Web UI shows a tag too. -->
+        @if (doc()!.isProxy) {
+          <span class="detail-version-tag">
+            <lib-extension-outlet
+              #versionTagOutlet
+              [componentId]="primitiveIds.tag"
+              [componentInputs]="{ label: versionLabel(), color: 'gray' }"
+            />
+            @if (versionTagOutlet.unresolved()) {
+              <nxs-tag [label]="versionLabel()" color="gray" />
+            }
+          </span>
+        } @else {
+          <nxs-manage-versions
+            [document]="doc()!"
+            (versionSelected)="openVersion($event)"
+            (latestSelected)="showLatestVersion()"
+            (versionCreated)="onVersionCreated()"
+          />
+        }
+      </div>
       @let trailLabel = 'document-detail.document-detail.breadcrumbs' | translate;
       <div class="detail-breadcrumbs">
         <lib-extension-outlet
@@ -1100,248 +1123,29 @@
       </div>
     </div>
 
-    <!-- Right: details panel (persists across all tabs) -->
+    <!--
+      Right: the properties panel (persists across all tabs), by registered ID so a customer
+      library can replace it (NXSAT-912). The packaged panel is the fallback.
+    -->
     @if (propertiesPanelOpen()) {
-      <nxs-details-panel
-        class="properties-panel"
-        [heading]="fileName()"
-        [label]="'document-detail.document-detail.document-properties' | translate"
-        [closeLabel]="'document-detail.document-detail.close-panel' | translate"
-        [tabs]="panelViews()"
-        [selected]="activePanelView()"
-        (selectedChange)="switchPanelSubTab($event)"
-        (closed)="closePropertiesPanel()"
-      >
-        @switch (activePanelView()) {
-          @case ('properties') {
-            <nxs-properties-panel
-              class="detail-properties"
-              [document]="doc()"
-              [vocabularyLabel]="vocabularyLabel()"
-              [processRunning]="documentWorkflows().length > 0"
-              [versionLabel]="versionLabel()"
-              [publications]="publicationCount()"
-              [format]="isNoteDocument() ? noteFormatDisplay() : ''"
-              [collectionActions]="true"
-              [collectionsBusy]="collectionBusy()"
-              (publicationsSelected)="goToPublishingTab()"
-              (collectionOpened)="openCollection($event)"
-              (collectionRemoved)="removeFromCollection($event)"
-              (addToCollectionRequested)="openAddToCollectionDialog()"
-            >
-              @if (doc(); as versioned) {
-                <!-- A publication has no versions of its own to pick from; Web UI shows a tag too. -->
-                @if (versioned.isProxy) {
-                  <span nxsVersion class="detail-version-tag">
-                    <lib-extension-outlet
-                      #versionTagOutlet
-                      [componentId]="primitiveIds.tag"
-                      [componentInputs]="{ label: versionLabel(), color: 'gray' }"
-                    />
-                    @if (versionTagOutlet.unresolved()) {
-                      <nxs-tag [label]="versionLabel()" color="gray" />
-                    }
-                  </span>
-                } @else {
-                  <nxs-manage-versions
-                    nxsVersion
-                    [document]="versioned"
-                    (versionSelected)="openVersion($event)"
-                    (latestSelected)="showLatestVersion()"
-                    (versionCreated)="onVersionCreated()"
-                  />
-                }
-              }
-              @if (doc(); as tagged) {
-                <nxs-tag-editor
-                  nxsTags
-                  [documentUid]="tagged.uid"
-                  [tags]="tags()"
-                  [readOnly]="!canTag()"
-                  (tagsChange)="setTags($event)"
-                />
-              }
-              <lib-document-layout
-                [document]="doc()"
-                mode="metadata"
-                [style.--document-layout-label-color]="'var(--document-detail-properties-label-muted)'"
-              />
-
-              <div class="prop-section-divider"></div>
-
-              <div class="section-title" role="heading" aria-level="4">
-                {{ 'document-detail.document-detail.attachments' | translate }}
-              </div>
-              @if (attachments().length === 0) {
-                <p class="section-empty">
-                  {{ 'document-detail.document-detail.there-are-no-attachments' | translate }}
-                </p>
-              } @else {
-                @for (att of attachments(); track att.index) {
-                  <div class="attachment-card">
-                    <div class="attachment-info">
-                      <span class="attachment-name">{{ att.name }}</span>
-                      <span class="attachment-size">{{ formatBytes(att.size) }}</span>
-                    </div>
-                    <div class="attachment-actions">
-                      <button
-                        mat-icon-button
-                        [matTooltip]="
-                          'document-detail.document-detail.open-in-nuxeo-drive' | translate
-                        "
-                        [attr.aria-label]="
-                          'document-detail.document-detail.open-in-nuxeo-drive' | translate
-                        "
-                        (click)="openDriveDialog()"
-                      >
-                        <mat-icon svgIcon="open_full" />
-                      </button>
-                      <button
-                        mat-icon-button
-                        [matTooltip]="'document-detail.document-detail.preview' | translate"
-                        [attr.aria-label]="'document-detail.document-detail.preview' | translate"
-                        (click)="previewAttachment(att)"
-                      >
-                        <mat-icon svgIcon="view" />
-                      </button>
-                      <button
-                        mat-icon-button
-                        [matTooltip]="'document-detail.document-detail.download' | translate"
-                        [attr.aria-label]="'document-detail.document-detail.download' | translate"
-                        (click)="downloadAttachment(att.url, att.name)"
-                      >
-                        <mat-icon svgIcon="download" />
-                      </button>
-                      @if (canWriteDoc()) {
-                        <button
-                          mat-icon-button
-                          [matMenuTriggerFor]="attMenu"
-                          [matTooltip]="'document-detail.document-detail.more' | translate"
-                          [attr.aria-label]="
-                            'document-detail.document-detail.more-actions' | translate
-                          "
-                        >
-                          <mat-icon svgIcon="more_vert" />
-                        </button>
-                        <mat-menu #attMenu="matMenu">
-                          <button mat-menu-item (click)="openReplaceDialog(att)">
-                            <mat-icon svgIcon="search" />
-                            <span>{{ 'document-detail.document-detail.replace' | translate }}</span>
-                          </button>
-                          <button mat-menu-item (click)="openRemoveDialog(att)">
-                            <mat-icon svgIcon="circle_x" />
-                            <span>{{ 'document-detail.document-detail.remove' | translate }}</span>
-                          </button>
-                        </mat-menu>
-                      }
-                    </div>
-                  </div>
-                }
-              }
-
-              @if (canWriteDoc()) {
-                <label class="upload-attachment-zone">
-                  <span class="upload-link">{{
-                    'document-detail.document-detail.upload-attachment' | translate
-                  }}</span>
-                  <input #attachmentInput type="file" hidden (change)="uploadAttachment($event)" />
-                </label>
-              }
-            </nxs-properties-panel>
-          }
-          @case ('comments') {
-            <div class="comments-panel">
-              @if (featureFlags.aiEnabled() && comments().length > 0) {
-                <div class="sentiment-toolbar">
-                  <button
-                    class="ai-sentiment-btn"
-                    (click)="analyzeCommentSentiment()"
-                    [disabled]="aiSentimentLoading()"
-                  >
-                    @if (aiSentimentLoading()) {
-                      <mat-spinner
-                        diameter="16"
-                        [attr.aria-label]="'document-detail.document-detail.loading' | translate"
-                      />
-                    } @else {
-                      <mat-icon svgIcon="ai" />
-                    }
-                    {{ 'document-detail.document-detail.analyze-sentiment' | translate }}
-                  </button>
-                </div>
-
-                @if (aiThreadSummary()) {
-                  <div class="sentiment-summary-panel">
-                    <div class="sentiment-summary-header">
-                      <mat-icon svgIcon="chat" />
-                      <span>{{
-                        'document-detail.document-detail.thread-summary' | translate
-                      }}</span>
-                    </div>
-                    <p class="sentiment-summary-text">{{ aiThreadSummary() }}</p>
-                  </div>
-                }
-              }
-              @if (doc(); as commented) {
-                <nxs-comments [documentUid]="commented.uid" (threadChange)="comments.set($event)">
-                  <ng-template nxsCommentExtra let-comment>
-                    @if (aiSentimentMap()[comment.id]; as sent) {
-                      <div class="comment-sentiment">
-                        <span class="sentiment-badge sentiment-{{ sent.sentiment }}">
-                          {{ sent.sentiment }}
-                        </span>
-                        @if (sent.summary; as sentSummary) {
-                          <p class="sentiment-inline-summary">
-                            <mat-icon class="sentiment-inline-icon" svgIcon="ai" />
-                            {{ sentSummary }}
-                          </p>
-                        }
-                      </div>
-                    }
-                  </ng-template>
-                </nxs-comments>
-              }
-            </div>
-          }
-          @case ('activity') {
-            <div class="activity-panel">
-              @if (panelActivityLoading()) {
-                <div class="panel-loading">
-                  <nxs-spinner
-                    diameter="28"
-                    [label]="'document-detail.document-detail.loading' | translate"
-                  />
-                </div>
-              } @else {
-                @for (entry of panelActivity(); track $index) {
-                  <div class="activity-card">
-                    @let color = avatarColor(entry.principalName);
-                    <lib-extension-outlet
-                      #avatarOutlet
-                      [componentId]="primitiveIds.avatar"
-                      [componentInputs]="{ initials: entry.principalName, color, size: '28' }"
-                    />
-                    @if (avatarOutlet.unresolved()) {
-                      <nxs-avatar [initials]="entry.principalName" [color]="color" size="28" />
-                    }
-                    <div class="activity-info">
-                      <span class="activity-user">{{ entry.principalName }}</span>
-                      <span class="activity-action">{{ activityLabel(entry) }}</span>
-                      <span class="activity-time">{{ relativeTime(entry.eventDate) }}</span>
-                    </div>
-                  </div>
-                }
-
-                @if (panelActivity().length === 0) {
-                  <p class="section-empty">
-                    {{ 'document-detail.document-detail.no-recent-activity' | translate }}
-                  </p>
-                }
-              }
-            </div>
-          }
+      @let details = detailsInputs();
+      <div class="properties-panel">
+        <lib-extension-outlet
+          #detailsPanelOutlet
+          [componentId]="detailsPanelId"
+          [componentInputs]="details"
+        />
+        @if (detailsPanelOutlet.unresolved()) {
+          <lib-details-panel
+            [document]="details.document"
+            [headingLevel]="details.headingLevel"
+            [onClose]="details.onClose"
+            [onCollectionOpen]="details.onCollectionOpen"
+            [onAddToCollection]="details.onAddToCollection"
+            [onSaved]="details.onSaved"
+          />
         }
-      </nxs-details-panel>
+      </div>
     }
   </div>
 }

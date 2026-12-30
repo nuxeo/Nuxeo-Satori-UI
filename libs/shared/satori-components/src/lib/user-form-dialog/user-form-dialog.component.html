@@ -95,22 +95,23 @@
             </button>
           </mat-chip-row>
         }
-        <input
-          name="groupSearch"
-          [placeholder]="
-            groups().length ? '' : ('satori-components.user-form-dialog.search-groups' | translate)
-          "
-          [matChipInputFor]="groupChipGrid"
-          [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
-          [matAutocomplete]="groupAuto"
-          [disabled]="saving()"
-          [ngModel]="groupQuery()"
-          (focus)="onGroupInputFocus()"
-          (ngModelChange)="onGroupSearch($event)"
-          (keydown)="onGroupInputKeydown($event)"
-          (matChipInputTokenEnd)="addGroupFromInput($event)"
-        />
       </mat-chip-grid>
+      <!-- A sibling of the grid, not inside it: a grid may hold only rows (axe aria-required-children). -->
+      <input
+        name="groupSearch"
+        [placeholder]="
+          groups().length ? '' : ('satori-components.user-form-dialog.search-groups' | translate)
+        "
+        [matChipInputFor]="groupChipGrid"
+        [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+        [matAutocomplete]="groupAuto"
+        [disabled]="saving()"
+        [ngModel]="groupQuery()"
+        (focus)="onGroupInputFocus()"
+        (ngModelChange)="onGroupSearch($event)"
+        (keydown)="onGroupInputKeydown($event)"
+        (matChipInputTokenEnd)="addGroupFromInput($event)"
+      />
       <mat-hint>
         @if (loadingGroupOptions()) {
           {{ 'satori-components.user-form-dialog.loading-groups' | translate }}

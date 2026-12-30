@@ -20,7 +20,7 @@ const meta: Meta<NxsDetailsPanelComponent> = {
   render: (args) => ({
     props: args,
     template: `
-      <nxs-details-panel [heading]="heading" [label]="label" [tabs]="tabs" [(selected)]="selected" [closeLabel]="closeLabel" (closed)="closed()" style="width: 380px; height: 260px; border: 1px solid var(--mat-sys-outline-variant)">
+      <nxs-details-panel [heading]="heading" [label]="label" [tabs]="tabs" [(selected)]="selected" [closeLabel]="closeLabel" [closable]="closable" [tabsDisabled]="tabsDisabled" (closed)="closed()" style="width: 380px; height: 260px; border: 1px solid var(--mat-sys-outline-variant)">
         <p>The {{ selected }} view's content, projected by the page.</p>
       </nxs-details-panel>
     `,
@@ -31,6 +31,8 @@ const meta: Meta<NxsDetailsPanelComponent> = {
     tabs: VIEWS,
     selected: 'properties',
     closeLabel: '',
+    closable: true,
+    tabsDisabled: false,
     closed: fn(),
   },
   argTypes: {
@@ -48,6 +50,14 @@ const meta: Meta<NxsDetailsPanelComponent> = {
     closeLabel: {
       control: 'text',
       description: 'The close button’s name. Blank falls back to “Close details”.',
+    },
+    closable: {
+      control: 'boolean',
+      description: 'Whether the header has a close button. Off where the host has its own toggle.',
+    },
+    tabsDisabled: {
+      control: 'boolean',
+      description: 'Disables every tab while the selected view is being edited.',
     },
     closed: { control: false, description: 'The close button was pressed.' },
   },
@@ -93,5 +103,29 @@ export const SwitchedFromTheKeyboard: Story = {
     canvas.getByRole('button', { name: 'Close details' }).focus();
     await userEvent.keyboard('{Enter}');
     await expect(args.closed).toHaveBeenCalledTimes(1);
+  },
+};
+
+/**
+ * While a view is being edited: the item's icon before a long name that wraps, Cancel and Save
+ * pinned under the tabs, the tabs disabled, and no close button because the host has its own toggle.
+ */
+export const WhileEditing: Story = {
+  args: { closable: false, tabsDisabled: true, tabs: VIEWS.slice(0, 2) },
+  render: (args) => ({
+    props: args,
+    template: `
+      <nxs-details-panel [heading]="heading" [label]="label" [tabs]="tabs" [(selected)]="selected" [closable]="closable" [tabsDisabled]="tabsDisabled" style="width: 368px; height: 320px; border: 1px solid var(--mat-sys-outline-variant); --nxs-details-panel-title-size: 20px; --nxs-details-panel-title-line-height: 28px; --nxs-details-panel-title-weight: 400; --nxs-details-panel-title-wrap: normal">
+        <svg nxsDetailsPanelIcon width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2" fill="currentColor" opacity="0.6" /></svg>
+        <span nxsDetailsPanelActions><button type="button">Cancel</button> <button type="button">Save</button></span>
+        <p>The {{ selected }} view's content, projected by the page.</p>
+      </nxs-details-panel>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Close details' })).toBeNull();
+    for (const tab of canvas.getAllByRole('tab')) await expect(tab).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Save' })).toBeVisible();
   },
 };

@@ -317,6 +317,67 @@ export default async function run(page, h) {
     await h.screenshot('a11y-document-detail-replace-main-file');
   }
 
+  await h.step('Document detail — the properties panel, read and edit (NXSAT-912)');
+  // The panel's conformance verdict is this layer's (docs/accessibility.md, "The rule"). The e2e
+  // suite also runs axe over it, with the lockfile's engine rather than the pinned one, and only
+  // records what it finds.
+  if (docUid) {
+    await h.goToDoc(docUid);
+    const panel = page.locator('lib-details-panel');
+    const panelShown = await panel
+      .getByText('General info')
+      .first()
+      .waitFor({ state: 'visible', timeout: 30_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    h.check(
+      'the properties panel is open on the document page',
+      panelShown,
+      'lib-details-panel did not show its General info section — the panel was NOT scanned',
+    );
+    if (panelShown) {
+      await h.expectNoA11yViolations('properties panel, read mode: no WCAG 2.1 AA violations', {
+        ...SCAN,
+        include: 'lib-details-panel',
+      });
+      await h.screenshot('a11y-properties-panel-read');
+      const edit = panel.getByRole('button', { name: 'Edit', exact: true });
+      const canEdit = (await edit.count()) > 0;
+      h.check(
+        'the properties panel offers Edit on a writable File',
+        canEdit,
+        'no Edit button in lib-details-panel — edit mode was NOT scanned',
+      );
+      if (canEdit) {
+        await edit.click();
+        const editing = await panel
+          .getByLabel('Description')
+          .first()
+          .waitFor({ state: 'visible', timeout: 15_000 })
+          .then(
+            () => true,
+            () => false,
+          );
+        h.check(
+          'edit mode was entered (the Description field is shown)',
+          editing,
+          'Edit was pressed but no Description field appeared — edit mode was NOT scanned',
+        );
+        if (editing) {
+          await h.expectNoA11yViolations('properties panel, edit mode: no WCAG 2.1 AA violations', {
+            ...SCAN,
+            include: 'lib-details-panel',
+          });
+          await h.screenshot('a11y-properties-panel-edit');
+        }
+        // Nothing is saved: Cancel leaves the document as it was.
+        await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+      }
+    }
+  }
+
   await h.step('Keyboard reachability of the primary navigation');
   // Distinct from an axe scan: axe checks markup, this checks that a keyboard user can actually
   // get to the nav. A focusable element behind a pointer-only handler passes every static rule.

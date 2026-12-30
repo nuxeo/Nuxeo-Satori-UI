@@ -1,0 +1,80 @@
+@if (items().length > 0) {
+  <ul class="nxs-attachment-list__list">
+    @for (item of items(); track item.id) {
+      <li class="nxs-attachment-list__row" [class.nxs-attachment-list__row--fresh]="isFresh(item)">
+        <mat-icon class="nxs-attachment-list__icon" aria-hidden="true" [svgIcon]="iconOf(item)" />
+        <span class="nxs-attachment-list__text">
+          <span class="nxs-attachment-list__name">{{ item.name }}</span>
+          @if (sizeText(item.size); as size) {
+            <span class="nxs-attachment-list__size">{{ size }}</span>
+          }
+        </span>
+        <!-- Waits while busy too: a write in flight can move the files a row's position names. -->
+        <button
+          mat-icon-button
+          type="button"
+          class="nxs-attachment-list__download"
+          [attr.aria-label]="
+            'satori-components.attachment-list.download' | translate: { name: item.name }
+          "
+          [disabled]="busy()"
+          (click)="download.emit(item)"
+        >
+          <mat-icon svgIcon="download" aria-hidden="true" />
+        </button>
+        @if (!readOnly()) {
+          <button
+            mat-icon-button
+            type="button"
+            class="nxs-attachment-list__remove"
+            [attr.aria-label]="
+              'satori-components.attachment-list.remove' | translate: { name: item.name }
+            "
+            [disabled]="busy()"
+            (click)="remove.emit(item)"
+          >
+            <!-- The prototype's close cross at 24px, as the row's Download beside it. -->
+            <mat-icon svgIcon="x_large" aria-hidden="true" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="nxs-attachment-list__empty">
+    {{ 'satori-components.attachment-list.empty' | translate }}
+  </p>
+}
+
+@if (!readOnly()) {
+  <button
+    type="button"
+    class="nxs-attachment-list__zone"
+    [id]="zoneId"
+    [class.nxs-attachment-list__zone--over]="drop.over()"
+    [class.nxs-attachment-list__zone--error]="!!error()"
+    [disabled]="busy()"
+    [attr.aria-describedby]="error() ? errorId : null"
+    (click)="choose()"
+  >
+    <mat-icon class="nxs-attachment-list__zone-icon" svgIcon="upload" aria-hidden="true" />
+    <span>{{ 'satori-components.attachment-list.upload' | translate }}</span>
+    <!-- Angular drops the whitespace between elements; without this the name reads "attachmentor". -->
+    {{ ' ' }}
+    <span class="nxs-attachment-list__hint">{{
+      'satori-components.attachment-list.drop-hint' | translate
+    }}</span>
+  </button>
+  <!-- Always in the page, so a message put into it is announced. -->
+  <p class="nxs-attachment-list__error" role="alert" [id]="errorId">{{ error() }}</p>
+  <input
+    #picker
+    type="file"
+    multiple
+    class="nxs-attachment-list__input"
+    tabindex="-1"
+    aria-hidden="true"
+    [attr.aria-labelledby]="zoneId"
+    (change)="onPicked($event)"
+  />
+}

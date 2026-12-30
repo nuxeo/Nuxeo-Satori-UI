@@ -2,8 +2,9 @@
  * NXENG-858 / NXENG-891 / NXENG-895 — the field labels (Title, Description, …) of the real
  * `nxs-properties-panel` inside `.properties-panel`, under every compiled palette
  * (IBM 1792790291, 2951482449, 2993932592). Karma loads `apps/nuxeo-ui/src/styles.scss`, so
- * `data-app-theme` resolves real token pairs. Host tokens come from `:host` in
- * `document-detail.scss` (no inline overrides on the test host).
+ * `data-app-theme` resolves real token pairs. The panel follows the theme since NXSAT-912: the
+ * page no longer forces it to a fixed white surface in dark theme, so the label is checked against
+ * the theme's own panel surface.
  */
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -147,20 +148,6 @@ describe('Document detail prop-label contrast by theme (NXENG-858, NXENG-891, NX
 
       try {
         const host = fixture.nativeElement as HTMLElement;
-        expect(
-          getComputedStyle(host)
-            .getPropertyValue('--document-detail-properties-label-muted')
-            .trim(),
-        )
-          .withContext('label token must come from document-detail.scss :host')
-          .toBe('#5c5f6b');
-        expect(
-          getComputedStyle(host)
-            .getPropertyValue('--document-detail-properties-panel-surface')
-            .trim(),
-        )
-          .withContext('panel surface token must come from document-detail.scss :host')
-          .toBe('#ffffff');
 
         const panel = host.querySelector('.properties-panel') as HTMLElement | null;
         const propLabel = host.querySelector(
@@ -183,15 +170,6 @@ describe('Document detail prop-label contrast by theme (NXENG-858, NXENG-891, NX
             `prop-label on properties-panel in ${label}: ${getComputedStyle(propLabel).color} vs ${panelBg}`,
           )
           .toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT);
-
-        if (theme === 'dark') {
-          expect(panelBg)
-            .withContext('properties panel stays a fixed light surface in dark theme')
-            .toBe('rgb(255, 255, 255)');
-          expect(getComputedStyle(propLabel).color)
-            .withContext('label must not inherit light-theme variant on the light strip')
-            .toBe('rgb(92, 95, 107)');
-        }
       } finally {
         fixture.nativeElement.remove();
       }

@@ -9,8 +9,9 @@ import {
   signal,
   computed,
   effect,
-  untracked,
   ElementRef,
+  Injector,
+  afterNextRender,
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -37,8 +38,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatMenuModule } from '@angular/material/menu';
-import { MatDialogModule, MatDialog } from '@angular/material/dialog';
+import { MatDialogModule, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -48,16 +48,10 @@ import {
   NuxeoDocument,
   NuxeoAce,
   NuxeoAcl,
-  AuditEntry,
   BrowseService,
   CollectionService,
-  DirectoryEntry,
   DocumentDetailService,
   DirectoryService,
-  L10nDirectoryEntry,
-  formatHierarchicalL10nLabel,
-  resolveNatureLabel,
-  NuxeoComment,
   NuxeoApiBase,
   TaskService,
   NuxeoTask,
@@ -65,7 +59,6 @@ import {
   NuxeoWorkflow,
   NuxeoWorkflowModel,
   CURRENT_USERNAME,
-  avatarColor,
   ARenderService,
   NUXEO_API_ORIGIN,
   navigableUrlOrNull,
@@ -74,14 +67,11 @@ import {
   TagService,
   canManageDocumentPermissions,
   canPublishDocument,
-  canTagDocument,
   canWriteDocument,
   canRemoveDocument,
-  canViewDocumentAuditLog,
   hasDocumentPermission,
   WRITE_VERSION,
   mergeDocumentPermissionsContext,
-  auditActivityLabel,
   resolveAcePrincipal,
   PERMISSION_DENIED_KEY,
   isPermissionDeniedError,
@@ -90,7 +80,6 @@ import {
   isCollectionDocument,
   BrowseContextService,
   decodeNuxeoPathSegment,
-  noteFormatLabel,
   parentNuxeoFolderPath,
   renderNoteMarkdown,
   isMailSendError,
@@ -103,7 +92,6 @@ import {
   toBrowseRouterUrl,
   trustObjectUrl,
   type ClipboardDoc,
-  formatRelativeTime,
   permissionRightLabel,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { SAT_BANNER_IMPORTS } from '@hylandsoftware/satori-ui/banner';
@@ -118,13 +106,10 @@ import {
   type SuggestedTag,
   type ClassifyResponse,
   type SimilarDoc,
-  type SentimentItem,
-  type SentimentResponse,
 } from '@agentic-ui/shared/ai-client';
-import { DocumentLayoutComponent } from '@agentic-ui/shared/document-layouts';
 import {
+  firstValueFrom,
   catchError,
-  finalize,
   forkJoin,
   map,
   merge,
@@ -162,30 +147,26 @@ import { ReplaceAttachmentDialogComponent } from '../replace-attachment-dialog/r
 import { RemoveAttachmentDialogComponent } from '../remove-attachment-dialog/remove-attachment-dialog';
 import { EditDocumentDialogComponent } from '../edit-document-dialog/edit-document-dialog';
 import { NoteEditorComponent } from '../note-editor/note-editor';
+import { DetailsPanelComponent } from '@agentic-ui/shared/details-panel';
 import { documentTypeTraits, type PackagedDocumentView } from './document-type-traits';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
+  NXS_DETAILS_PANEL_ID,
   NXS_PERMISSIONS_PANEL_ID,
+  type NxsDetailsPanelInputs,
   nxsOpenPublishDialog,
-  NxsCommentExtraDirective,
   NXS_PRIMITIVE_IDS,
-  NxsAvatarComponent,
   NxsBreadcrumbsComponent,
-  NxsCommentsComponent,
-  NxsTagEditorComponent,
   NxsDeletePermissionDialogComponent,
   NxsShareExternalDialogComponent,
   NxsUpdatePermissionDialogComponent,
-  NxsDetailsPanelComponent,
   NxsDocumentHistoryComponent,
   NxsDocumentToolbarComponent,
   NxsDriveDialogComponent,
   NxsManageVersionsComponent,
   NxsErrorStateComponent,
   NxsPermissionsPanelComponent,
-  NxsPropertiesPanelComponent,
-  type NxsPanelCollection,
   NxsSpinnerComponent,
   NxsBannerComponent,
   NxsTabsComponent,
@@ -197,7 +178,6 @@ import {
   provideNxsToast,
   type NxsBreadcrumbItem,
   type NxsDeletePermissionDialogData,
-  type NxsDetailsPanelTab,
   type NxsDriveDialogData,
   type NxsShareExternalDialogData,
   type NxsUpdatePermissionDialogData,
@@ -205,7 +185,6 @@ import {
   type NxsTab,
   type NxsBannerAction,
   type NxsToolbarAction,
-  type NxsVocabularyLabel,
 } from '@nuxeo/satori-platform/components';
 
 export interface SectionNode {
@@ -271,17 +250,11 @@ interface DocumentBanner {
   selector: 'lib-document-detail',
   standalone: true,
   imports: [
-    NxsCommentExtraDirective,
-    NxsAvatarComponent,
     NxsBreadcrumbsComponent,
-    NxsCommentsComponent,
-    NxsTagEditorComponent,
-    NxsDetailsPanelComponent,
     NxsDocumentHistoryComponent,
     NxsDocumentToolbarComponent,
     NxsErrorStateComponent,
     NxsManageVersionsComponent,
-    NxsPropertiesPanelComponent,
     NxsSpinnerComponent,
     NxsTabsComponent,
     NxsTagComponent,
@@ -294,15 +267,14 @@ interface DocumentBanner {
     MatButtonModule,
     MatProgressSpinnerModule,
     MatTooltipModule,
-    MatMenuModule,
     MatDialogModule,
     MatDividerModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    DocumentLayoutComponent,
     DocumentViewerComponent,
     ExtensionOutletComponent,
+    DetailsPanelComponent,
     NxsPermissionsPanelComponent,
     NoteEditorComponent,
     SAT_BANNER_IMPORTS,
@@ -355,33 +327,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   readonly featureFlags = inject(AiFeatureFlagService);
 
   readonly doc = signal<NuxeoDocument | null>(null);
-
-  /**
-   * Publish the focused document to the extension rule context.
-   *
-   * `app.rules.canWrite`, `canRemove`, `canAddChildren`, `canManagePermissions`,
-   * `hasDocument`, `isType`, `hasFacet`, `isNote` and the two trash rules all read
-   * `ExtensionRuleContext.document`. Nothing populated it before, so every one
-   * of them answered `false` while the reference doc described them as working.
-   * This page is the only surface with a single document in focus, so it is the
-   * one that owns the write; `ngOnDestroy` clears it again.
-   */
-  /**
-   * Reads the collections again when one changes anywhere (this page's picker, a collection page,
-   * the bulk action), so the Collections section in the Properties panel is never out of date.
-   * The first run is the starting value, not a change.
-   */
-  private collectionChangesSeen = false;
-  private readonly refreshCollectionsOnChange = effect(() => {
-    this.collectionService.changes();
-    untracked(() => {
-      if (!this.collectionChangesSeen) {
-        this.collectionChangesSeen = true;
-        return;
-      }
-      this.refreshCollections();
-    });
-  });
 
   private readonly publishDocumentToRuleContext = effect(() =>
     this.extensionRuleContext.document.set(this.doc()),
@@ -570,32 +515,8 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   /** Bumped when the ARender previewer URL changes so the iframe is recreated (avoids stale session / wrong doc). */
   readonly arenderReloadId = signal(0);
   readonly propertiesPanelOpen = signal(true);
-  readonly panelSubTab = signal<'properties' | 'comments' | 'activity'>('properties');
   private readonly panelToggle = viewChild('panelToggle', { read: ElementRef });
   private readonly publicationsHeading = viewChild('publicationsHeading', { read: ElementRef });
-  /** Web UI's side pane offers Comments only on a document with the `Commentable` facet. */
-  readonly panelViews = computed<readonly NxsDetailsPanelTab[]>(() => {
-    this.translationTick();
-    const view = (id: string) => ({
-      id,
-      label: this.translate.instant(`document-detail.document-detail.${id}`),
-    });
-    const commentable = this.doc()?.facets?.includes('Commentable') ?? false;
-    return [view('properties'), ...(commentable ? [view('comments')] : []), view('activity')];
-  });
-  readonly activePanelView = computed(() => {
-    const selected = this.panelSubTab();
-    return this.panelViews().some((view) => view.id === selected) ? selected : 'properties';
-  });
-  readonly vocabularyLabel = computed<NxsVocabularyLabel>(() => {
-    const nature = this.natureVocabulary();
-    const coverage = this.coverageVocabulary();
-    const subjects = this.subjectVocabulary();
-    return (directory, id) =>
-      directory === 'nature'
-        ? resolveNatureLabel(id, nature)
-        : formatHierarchicalL10nLabel(id, directory === 'l10ncoverage' ? coverage : subjects);
-  });
   /**
    * The unwrapped object URL behind `blobUrl`. Public and a signal because the template forwards
    * it to `lib-document-viewer[rawBlobUrl]` for the three `SecurityContext.NONE` bindings
@@ -617,10 +538,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   private docUid = '';
   /** Token of the newest `loadDocument` read; the page is reused across `:uid` changes. */
   private documentLoadGeneration = 0;
-  /** A change to this document's collections (a removal, or its Undo) is on its way. */
-  readonly collectionBusy = signal(false);
-  /** Token of the newest read or edit of the Collections section, so an older answer cannot overwrite it. */
-  private collectionsGeneration = 0;
   private metadataRefreshAttempt = 0;
   private blobLoadGeneration = 0;
   /** Set when navigating here immediately after create/import with a main blob. */
@@ -640,23 +557,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   readonly aiSimilarDocs = signal<SimilarDoc[]>([]);
   readonly aiSimilarLoading = signal(false);
   readonly aiError = signal<string | null>(null);
-
-  readonly aiSentimentMap = signal<Record<string, SentimentItem>>({});
-  readonly aiThreadSummary = signal<string | null>(null);
-  readonly aiSentimentLoading = signal(false);
-  // Loaded from the Nuxeo `nature` directory for metadata display.
-  // Refreshed on each document navigation (Nuxeo Web UI parity).
-  readonly natureVocabulary = signal<DirectoryEntry[]>([]);
-  readonly coverageVocabulary = signal<L10nDirectoryEntry[]>([]);
-  readonly subjectVocabulary = signal<L10nDirectoryEntry[]>([]);
-
-  /** The thread `nxs-comments` loaded, comments and replies, for the sentiment analysis. */
-  readonly comments = signal<readonly NuxeoComment[]>([]);
-
-  // Panel activity state (recent activity for the side panel)
-  readonly panelActivity = signal<AuditEntry[]>([]);
-  readonly panelActivityLoading = signal(false);
-  private panelActivityLoaded = false;
 
   readonly currentMajor = computed(() => {
     const d = this.doc();
@@ -711,10 +611,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   readonly activeTabIndex = signal(0);
   readonly permissionsLoading = signal(false);
 
-  /** The `eventTypes` vocabulary's labels, for the side panel's activity; read once. */
-  private readonly eventTypeLabels = signal(new Map<string, string>());
-  private eventTypesRequested = false;
-
   // Publishing tab state
   readonly publishedDocs = signal<NuxeoDocument[]>([]);
   readonly publishLoading = signal(false);
@@ -735,7 +631,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
 
   /** A document whose body is note text, edited in the note editor, with no main file. */
   readonly isNoteDocument = computed(() => this.packagedDocumentView() === 'noteEditor');
-  readonly noteFormatDisplay = computed(() => noteFormatLabel(this.mimeType()));
   readonly noteEditorBody = computed(() => this.noteContent() ?? '');
   /** Parent folder for note RTE image uploads (Web UI stores uploaded pictures in the repository). */
   readonly noteImageUploadParentPath = computed(() => {
@@ -874,16 +769,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
 
   readonly bannerId = NXS_PRIMITIVE_IDS.banner;
 
-  readonly publicationCount = computed(() => this.publishedDocs().length);
-
-  readonly tags = computed(() => {
-    const d = this.doc();
-    if (!d) return [];
-    const raw = d.properties['nxtag:tags'] as Array<{ label: string }> | string[] | null;
-    if (!raw) return [];
-    return raw.map((t) => (typeof t === 'string' ? t : t.label));
-  });
-
   readonly fileMimeType = computed(() => {
     const d = this.doc();
     if (!d) return '';
@@ -895,22 +780,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       Array<Record<string, unknown>> | undefined;
     const pictureContent = pictureViews?.[0]?.['content'] as Record<string, unknown> | undefined;
     return (pictureContent?.['mime-type'] as string) ?? '';
-  });
-
-  readonly attachments = computed(() => {
-    const d = this.doc();
-    if (!d) return [];
-    const files = d.properties['files:files'] as Array<{ file: Record<string, unknown> }> | null;
-    if (!files) return [];
-    return files
-      .filter((f) => f.file)
-      .map((f, i) => ({
-        index: i,
-        name: (f.file['name'] as string) ?? 'Untitled',
-        size: Number(f.file['length'] ?? 0),
-        mimeType: (f.file['mime-type'] as string) ?? '',
-        url: (f.file['data'] as string) ?? '',
-      }));
   });
 
   // Permissions tab computed
@@ -963,8 +832,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
   /** The panel's writes can change the external-user shares this tab reads itself. */
   readonly onPermissionsChanged = () => this.reloadDocumentPermissions();
   readonly canWriteDoc = computed(() => !this.isVersionView() && canWriteDocument(this.doc()));
-  /** Web UI's `isTaggable`: Write on the document itself, not a version or a proxy. */
-  readonly canTag = computed(() => canTagDocument(this.doc()));
   readonly canRemoveDoc = computed(() => canRemoveDocument(this.doc()));
 
   /** `Document.RestoreVersion` is checked against `WriteVersion`, not `Write`. */
@@ -1107,7 +974,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       this.resetState();
       this.releaseLockRequest();
       this.docUid = uid;
-      this.loadVocabularies();
       this.loadDocument(uid);
     });
   }
@@ -1132,33 +998,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     return historyState?.freshNote === true;
   }
 
-  /** Pre-loads vocabulary data for metadata display (live queries). */
-  private loadVocabularies(): void {
-    this.directoryService
-      .getEntries('nature')
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (entries) => this.natureVocabulary.set(entries),
-        error: () => this.natureVocabulary.set([]),
-      });
-
-    forkJoin({
-      coverage: this.directoryService.getAllL10nEntries('l10ncoverage'),
-      subjects: this.directoryService.getAllL10nEntries('l10nsubjects'),
-    })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ coverage, subjects }) => {
-          this.coverageVocabulary.set(coverage);
-          this.subjectVocabulary.set(subjects);
-        },
-        error: () => {
-          this.coverageVocabulary.set([]);
-          this.subjectVocabulary.set([]);
-        },
-      });
-  }
-
   private resetState(): void {
     this.arenderRequestId += 1;
     this.arenderLoading.set(false);
@@ -1172,15 +1011,11 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     this.blobLoading.set(false);
     this.arenderUrl.set(null);
     this.error.set(null);
-    this.comments.set([]);
-    this.panelActivity.set([]);
-    this.panelActivityLoaded = false;
     this.actionInProgress.set(null);
     this.showStartProcessPanel.set(false);
     this.documentTasks.set([]);
     this.documentWorkflows.set([]);
     this.dismissedWorkflowIds.set(new Set());
-    this.panelSubTab.set('properties');
     this.permissionsTabLoaded = false;
     this.publishTabLoaded = false;
     this.historyShown.set(this.activeTabId() === 'app.tabs.history');
@@ -1309,30 +1144,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     this.aiChatService.openPanel({ docId: this.docUid ?? undefined, page: this.router.url });
   }
 
-  analyzeCommentSentiment(): void {
-    const allComments = this.comments();
-    if (!allComments.length) return;
-    this.aiSentimentLoading.set(true);
-    this.aiSentimentMap.set({});
-    this.aiThreadSummary.set(null);
-
-    const payload = allComments.map((c) => ({ id: c.id, text: c.text }));
-    this.aiGateway.analyzeSentiment(payload).subscribe({
-      next: (res: SentimentResponse) => {
-        const map: Record<string, SentimentItem> = {};
-        for (const item of res.sentiments) {
-          map[item.id] = item;
-        }
-        this.aiSentimentMap.set(map);
-        this.aiThreadSummary.set(res.threadSummary);
-        this.aiSentimentLoading.set(false);
-      },
-      error: () => {
-        this.aiSentimentLoading.set(false);
-      },
-    });
-  }
-
   ngOnDestroy(): void {
     // Leaving the last viewed document in the context would let a rule on
     // another page answer about a document the user is no longer looking at.
@@ -1377,9 +1188,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           this.openRequestedOnLoad();
           if (this.activeTabId() === 'app.tabs.permissions') {
             this.reloadDocumentPermissions();
-          }
-          if (this.panelSubTab() === 'activity' && !this.panelActivityLoaded) {
-            this.loadPanelActivity();
           }
           this.loadBlob(doc);
           if (this.freshNoteDocument && documentTypeTraits(doc.type).view === 'noteEditor') {
@@ -1715,10 +1523,10 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
 
   /**
    * What `?open=` asked for, once the document has loaded: `permissions` selects the Permissions
-   * tab, `startProcess` opens the Start Process panel, `versions` opens the properties panel, which
-   * holds the versions, `history` opens the History tab. Browse's header sends its Permissions,
-   * History, Start Process and Manage Versions here (NXSAT-882), since Browse has none of them for a
-   * document. The parameter is then
+   * tab, `startProcess` opens the Start Process panel, `versions` moves focus to the version control
+   * in the header (NXSAT-912: it left the properties panel, which every host shares), `history`
+   * opens the History tab. Browse's header sends its Permissions, History, Start Process and Manage
+   * Versions here (NXSAT-882), since Browse has none of them for a document. The parameter is then
    * dropped from the address, so a reload or Back does not open it again.
    */
   private openRequestedOnLoad(): void {
@@ -1742,7 +1550,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     } else if (open === 'startProcess') {
       this.openStartProcess();
     } else if (open === 'versions') {
-      this.openPropertiesPanel();
+      this.focusVersions();
     }
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -2530,9 +2338,7 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       });
   }
 
-  avatarColor = avatarColor;
-
-  /** The breadcrumbs, the AI category tag and the activity avatars render by these IDs. */
+  /** The breadcrumbs, the AI category tag and the version tag render by these IDs. */
   readonly primitiveIds = NXS_PRIMITIVE_IDS;
 
   tagCategory(index: number): SatTagCategory {
@@ -2688,13 +2494,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
 
   publishedDate(doc: NuxeoDocument): string {
     return (doc.properties?.['dc:modified'] as string) ?? doc.lastModified ?? '';
-  }
-
-  goToPublishingTab(): void {
-    // By id, not by literal 4: a manifest that hides or reorders a tab moves it.
-    const index = this.detailTabs().findIndex((tab) => tab.id === 'app.tabs.publishing');
-    if (index < 0) return;
-    this.onTabChange(index);
   }
 
   unpublishDocument(proxyDoc: NuxeoDocument): void {
@@ -3126,133 +2925,18 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** The Collections section of the Properties panel: a collection's name opens it. */
-  openCollection(collection: NxsPanelCollection): void {
-    void this.router.navigate(['/collections', collection.uid]);
-  }
-
-  /** Takes this document out of a collection, with Undo. The document itself is not deleted. */
-  removeFromCollection(collection: NxsPanelCollection): void {
-    // One change at a time: a second press (or its Undo) must not overlap a removal on its way.
-    if (this.collectionBusy()) return;
-    this.collectionBusy.set(true);
-    const uid = this.docUid;
-    const loadGeneration = this.documentLoadGeneration;
-    this.collectionService
-      .removeMembers(collection.uid, [uid])
-      .pipe(
-        finalize(() => this.collectionBusy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: () => {
-          // The section changes at once; the reload the change causes then confirms it.
-          // Only while the document the change was for is still the one on screen: a removal that
-          // finishes after the user opened another document must not edit that one's section.
-          const current = this.doc();
-          const listed = current?.contextParameters?.['collections'];
-          const stillHere =
-            uid === this.docUid &&
-            loadGeneration === this.documentLoadGeneration &&
-            current?.uid === uid;
-          if (stillHere && current && Array.isArray(listed)) {
-            this.collectionsGeneration++;
-            this.doc.set({
-              ...current,
-              contextParameters: {
-                ...current.contextParameters,
-                collections: listed.filter(
-                  (entry) => (entry as { uid?: string })?.uid !== collection.uid,
-                ),
-              },
-            });
-          }
-          this.toast.show(
-            this.translate.instant('document-detail.message.removed-from-collection', {
-              name: collection.title,
-            }),
-            {
-              action: {
-                label: this.translate.instant('document-detail.message.undo'),
-                run: () => this.putBackInCollection(uid, collection),
-              },
-            },
-          );
-        },
-        error: () => {
-          this.toast.error(
-            this.translate.instant('document-detail.message.collection-change-failed'),
-          );
-          this.refreshCollections();
-        },
-      });
-  }
-
-  private putBackInCollection(uid: string, collection: NxsPanelCollection): void {
-    // Undo is a change too: removals wait until it ends, so one cannot take the document out again
-    // while it is being put back.
-    this.collectionBusy.set(true);
-    this.detailService
-      .addToCollection(uid, collection.uid)
-      .pipe(
-        finalize(() => this.collectionBusy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        error: () => {
-          this.toast.error(
-            this.translate.instant('document-detail.message.collection-change-failed'),
-          );
-          this.refreshCollections();
-        },
-      });
-  }
-
-  /** Reads the document's collections again and shows them, leaving the rest of the page alone. */
-  private refreshCollections(): void {
-    const uid = this.docUid;
-    if (!uid || !this.doc()) return;
-    const loadGeneration = this.documentLoadGeneration;
-    const refreshGeneration = ++this.collectionsGeneration;
-    this.detailService
-      .getFullDocument(uid)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (fresh) => {
-          const current = this.doc();
-          // The newest answer for this document and this visit to it: not one for another document,
-          // not one from before the page was reloaded, and not one an overlapping read has passed.
-          if (
-            !current ||
-            current.uid !== uid ||
-            uid !== this.docUid ||
-            loadGeneration !== this.documentLoadGeneration ||
-            refreshGeneration !== this.collectionsGeneration
-          ) {
-            return;
-          }
-          this.doc.set({
-            ...current,
-            contextParameters: {
-              ...current.contextParameters,
-              collections: fresh.contextParameters?.['collections'],
-            },
-          });
-        },
-        // A failed read leaves the memberships already shown as they are. They were right a moment
-        // ago and the next change or visit reads them again.
-        error: () => undefined,
-      });
-  }
-
-  openAddToCollectionDialog(): void {
+  openAddToCollectionDialog(): MatDialogRef<AddToCollectionDialogComponent, boolean> {
     // The picker makes each change as it is ticked and says what happened itself.
-    this.dialog.open(AddToCollectionDialogComponent, {
-      width: '480px',
-      data: {
-        documents: [{ id: this.docUid, title: this.doc()?.title ?? this.docUid }],
-      } satisfies AddToCollectionDialogData,
-    });
+    return this.dialog.open<AddToCollectionDialogComponent, AddToCollectionDialogData, boolean>(
+      AddToCollectionDialogComponent,
+      {
+        // The theme's dialog width (`--nxs-dialog-width`, 480px within the screen), as the viewer's.
+        width: 'var(--nxs-dialog-width, 480px)',
+        data: {
+          documents: [{ id: this.docUid, title: this.doc()?.title ?? this.docUid }],
+        } satisfies AddToCollectionDialogData,
+      },
+    );
   }
 
   openEditDialog(): void {
@@ -3274,7 +2958,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
         this.browseContext.setFromDocument(updatedDoc);
         this.doc.set(updatedDoc);
         this.syncActionStates(updatedDoc);
-        this.loadVocabularies();
         this.toast.show(this.translate.instant('browse.message.document-updated'));
         this.loadDocument(this.docUid);
       });
@@ -3398,19 +3081,12 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
           anchor.download = this.fileName();
           anchor.click();
           URL.revokeObjectURL(objectUrl);
-          this.refreshPanelActivityIfVisible();
         },
         error: () =>
           this.toast.error(
             this.translate.instant('document-detail.message.failed-to-download-document'),
           ),
       });
-  }
-
-  private refreshPanelActivityIfVisible(): void {
-    if (this.panelSubTab() !== 'activity') return;
-    this.panelActivityLoaded = false;
-    this.loadPanelActivity();
   }
 
   previewMainBlob(): void {
@@ -3507,82 +3183,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       if (!pics?.length) return null;
     }
     return 'file:content';
-  }
-
-  // ── Panel Sub-Tab Switching ──
-
-  switchPanelSubTab(tab: string): void {
-    if (tab !== 'properties' && tab !== 'comments' && tab !== 'activity') return;
-    this.panelSubTab.set(tab);
-    if (tab === 'activity' && !this.panelActivityLoaded) {
-      this.loadPanelActivity();
-    }
-  }
-
-  /**
-   * Localised by `Intl.RelativeTimeFormat` rather than by a catalogue — see
-   * `formatRelativeTime` for why a key per unit cannot express Polish or Arabic plurals.
-   */
-  relativeTime(dateStr: string): string {
-    return formatRelativeTime(dateStr, this.translate.getCurrentLang() ?? 'en');
-  }
-
-  // ── Panel Activity ──
-
-  loadPanelActivity(): void {
-    if (!this.docUid) return;
-    this.loadEventTypeLabels();
-
-    const doc = this.doc();
-    if (!doc) {
-      this.panelActivityLoading.set(false);
-      return;
-    }
-
-    if (!canViewDocumentAuditLog(doc)) {
-      this.panelActivity.set([]);
-      this.panelActivityLoading.set(false);
-      this.panelActivityLoaded = true;
-      return;
-    }
-
-    this.panelActivityLoading.set(true);
-    const requestedFor = this.docUid;
-    const generation = this.documentLoadGeneration;
-    this.detailService
-      .getAuditLog(requestedFor, 20, 0)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          if (requestedFor !== this.docUid || generation !== this.documentLoadGeneration) return;
-          this.panelActivity.set(res.entries);
-          this.panelActivityLoading.set(false);
-          this.panelActivityLoaded = true;
-        },
-        error: () => {
-          if (requestedFor === this.docUid && generation === this.documentLoadGeneration) {
-            this.panelActivityLoading.set(false);
-          }
-        },
-      });
-  }
-
-  activityLabel(entry: AuditEntry): string {
-    return auditActivityLabel(entry, this.eventTypeLabels());
-  }
-
-  /** The activity list names an event by its vocabulary label once the vocabulary is read. */
-  private loadEventTypeLabels(): void {
-    if (this.eventTypesRequested) return;
-    this.eventTypesRequested = true;
-    this.directoryService
-      .getEventTypes()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (types) =>
-          this.eventTypeLabels.set(new Map(types.map((t) => [t.id, t.displayLabel]))),
-        error: () => (this.eventTypesRequested = false),
-      });
   }
 
   // ── Versioning ──
@@ -3734,41 +3334,6 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     return rends.map((r) => ({ name: r.name, label: labelMap[r.name] ?? r.name }));
   }
 
-  previewAttachment(att: { name: string; url: string; mimeType: string }): void {
-    this.http
-      .get(att.url, { responseType: 'blob' })
-      // Without this, navigating away while the request is in flight still mints an object URL and
-      // opens a dialog after teardown — the URL is only revoked by the dialog that never opened.
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (blob) => {
-          const objectUrl = URL.createObjectURL(blob);
-          const safeUrl = trustObjectUrl(this.sanitizer, objectUrl);
-          this.dialog.open(AttachmentPreviewDialogComponent, {
-            width: '90vw',
-            maxWidth: '1200px',
-            maxHeight: '95vh',
-            panelClass: 'preview-dialog-panel',
-            data: {
-              name: att.name,
-              mimeType: att.mimeType,
-              // The served type, not the metadata one — the iframe gate needs what the browser
-              // will actually parse by.
-              blobType: blob.type,
-              blobUrl: safeUrl,
-              rawUrl: objectUrl,
-              // Minted just above for this dialog, so the dialog revokes it on close.
-              ownsRawUrl: true,
-            },
-          });
-        },
-        error: () =>
-          this.toast.error(
-            this.translate.instant('document-detail.message.failed-to-load-preview'),
-          ),
-      });
-  }
-
   openDriveDialog(): void {
     // Drive opens the folder that holds the document.
     const docPath = this.doc()?.path ?? '';
@@ -3853,104 +3418,11 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       });
   }
 
-  uploadAttachment(event: Event): void {
-    if (!this.requireWritePermission()) {
-      (event.target as HTMLInputElement).value = '';
-      return;
-    }
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    this.actionInProgress.set('upload');
-
-    this.detailService.uploadAttachment(this.docUid, file).subscribe({
-      next: () => {
-        this.actionInProgress.set(null);
-        this.toast.show(`"${file.name}" attached`);
-        this.loadDocument(this.docUid);
-      },
-      error: () => {
-        this.actionInProgress.set(null);
-        this.toast.error(
-          this.translate.instant('document-detail.message.failed-to-upload-attachment'),
-        );
-      },
-    });
-    input.value = '';
-  }
-
   formatBytes(bytes: number): string {
     if (bytes === 0) return '0 B';
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  downloadAttachment(url: string, name: string): void {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.target = '_blank';
-    a.click();
-  }
-
-  openReplaceDialog(att: { index: number; name: string }): void {
-    if (!this.requireWritePermission()) return;
-    const ref = this.dialog.open(ReplaceAttachmentDialogComponent, {
-      width: '480px',
-      data: { fileName: att.name },
-    });
-    ref
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((file: File | null) => {
-        if (!file) return;
-        this.actionInProgress.set('replace');
-        this.detailService
-          .replaceAttachment(this.docUid, att.index, file)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({
-            next: () => {
-              this.actionInProgress.set(null);
-              this.toast.show(`"${att.name}" replaced`);
-              this.loadDocument(this.docUid);
-            },
-            error: () => {
-              this.actionInProgress.set(null);
-              this.toast.error(
-                this.translate.instant('document-detail.message.failed-to-replace-attachment'),
-              );
-            },
-          });
-      });
-  }
-
-  openRemoveDialog(att: { index: number; name: string }): void {
-    if (!this.requireWritePermission()) return;
-    const ref = this.dialog.open(RemoveAttachmentDialogComponent, { width: '400px' });
-    ref
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((confirmed: boolean) => {
-        if (!confirmed) return;
-        this.actionInProgress.set('remove');
-        this.detailService
-          .removeAttachment(this.docUid, att.index)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({
-            next: () => {
-              this.actionInProgress.set(null);
-              this.toast.show(`"${att.name}" removed`);
-              this.loadDocument(this.docUid);
-            },
-            error: () => {
-              this.actionInProgress.set(null);
-              this.toast.error(
-                this.translate.instant('document-detail.message.failed-to-remove-attachment'),
-              );
-            },
-          });
-      });
   }
 
   openReplaceMainFileDialog(): void {
@@ -4025,7 +3497,62 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
     (this.panelToggle()?.nativeElement as HTMLElement | undefined)?.focus();
   }
 
-  openPropertiesPanel(): void {
-    this.propertiesPanelOpen.set(true);
+  // ── Properties panel (NXSAT-912) ──
+
+  /** The panel is rendered by ID, so a customer library can replace it on this page too. */
+  readonly detailsPanelId = NXS_DETAILS_PANEL_ID;
+  private readonly injector = inject(Injector);
+
+  /** The panel's inputs, one object per document so the outlet does not set them on every pass. */
+  readonly detailsInputs = computed(
+    () =>
+      ({
+        document: this.doc(),
+        headingLevel: 2,
+        onClose: this.onDetailsClose,
+        onCollectionOpen: this.onDetailsCollectionOpen,
+        onAddToCollection: this.onDetailsAddToCollection,
+        onSaved: this.onDetailsSaved,
+      }) satisfies NxsDetailsPanelInputs,
+  );
+
+  protected readonly onDetailsClose = (): void => this.closePropertiesPanel();
+  protected readonly onDetailsCollectionOpen = (uid: string): void => {
+    void this.router.navigate(['/collections', uid]);
+  };
+  /**
+   * The panel reads itself again once the dialog closes, however it closes: the picker applies each
+   * tick at once, so Escape after a tick has changed the document's collections too.
+   */
+  protected readonly onDetailsAddToCollection = (): Promise<boolean> =>
+    firstValueFrom(this.openAddToCollectionDialog().afterClosed()).then(() => true);
+  /**
+   * The panel saved the document, or changed its attachments: the header's title and the page's
+   * copy take what was stored. Its `lastModified` is the panel's, so the panel does not read again.
+   */
+  protected readonly onDetailsSaved = (saved: NuxeoDocument): void => {
+    this.doc.update((doc) =>
+      doc && doc.uid === saved.uid
+        ? {
+            ...doc,
+            title: saved.title,
+            lastModified: saved.lastModified ?? doc.lastModified,
+            properties: { ...doc.properties, ...saved.properties },
+          }
+        : doc,
+    );
+  };
+
+  /** Manage Versions from another page: the header's version control, once it is drawn. */
+  private focusVersions(): void {
+    afterNextRender(
+      () =>
+        (
+          document.querySelector(
+            '.header-version .nxs-manage-versions__trigger',
+          ) as HTMLElement | null
+        )?.focus(),
+      { injector: this.injector },
+    );
   }
 }
