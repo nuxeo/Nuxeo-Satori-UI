@@ -41,8 +41,11 @@ describe('NxsLineChartComponent', () => {
   /** Focus from the keyboard: jsdom reports a dispatched focus as not `:focus-visible`. */
   const keyboardFocus = (): void => {
     const target = image();
-    target.matches = (selector: string) =>
-      selector === ':focus-visible' || Element.prototype.matches.call(target, selector);
+    Object.defineProperty(target, 'matches', {
+      configurable: true,
+      value: (selector: string): boolean =>
+        selector === ':focus-visible' || Element.prototype.matches.call(target, selector),
+    });
     target.dispatchEvent(new FocusEvent('focus'));
     fixture.detectChanges();
   };

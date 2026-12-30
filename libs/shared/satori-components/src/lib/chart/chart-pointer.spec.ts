@@ -89,7 +89,7 @@ describe('NxsChartPointer', () => {
   /** An element whose focus, like a click's, is not `:focus-visible`. */
   const clicked = (): HTMLElement => {
     const element = document.createElement('div');
-    element.matches = () => false;
+    Object.defineProperty(element, 'matches', { configurable: true, value: () => false });
     return element;
   };
 
