@@ -775,15 +775,17 @@ Each descriptor has `label`, optional `labelKey`, optional `descriptionKey` (the
 `/administration/retention`, each made of ASCII letters, digits and `- . _ ~`. Anything else is
 dropped: a path outside Administration, `/administration` itself, a trailing or doubled slash, a
 query, a fragment, matrix parameters (`;a=1`), parentheses, spaces, accented letters, `+`, `%`
-escapes, and `.` or `..` segments. The page that is current is the one whose path is the longest prefix of the URL, so a
-user's detail page keeps Users & Groups current.
+escapes, and `.` or `..` segments. The page that is current is the one whose path is the longest
+prefix of the URL, so a user's detail page keeps Users & Groups current.
 
 **Hiding a page hides the entry, not the route.** Analytics, Cloud Services and NXQL Search keep
 `fullAdministratorGuard` on their routes, and Nuxeo checks every call.
 
 Adding a page of your own takes two entries: a route (section 11) serving your Layer 2
 component, and the descriptor that lists it. The route's path is relative; the descriptor's is
-absolute.
+absolute. Nothing checks that the two match: a descriptor without its route is still
+listed, opens "not found", and, when it is the first page listed, is where `/administration`
+lands.
 
 **What a page of your own does not get.** A manifest route is added beside the packaged
 Administration routes, not inside them, so:
