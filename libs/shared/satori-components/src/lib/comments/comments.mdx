@@ -29,6 +29,11 @@ to add, reply and edit. It is the counterpart of Web UI's `nuxeo-document-commen
   under each one, "12 / 250". Nuxeo sets no limit on `comment:text`, so there is none by default.
   This is separate from `maxChars`: a comment longer than 256 characters is cut short behind "Show
   all" when it is shown.
+- **Text as it was written.** Nuxeo stores a comment as sanitized HTML, so `@` and `&` come back as
+  `&#64;` and `&amp;`, and allowed tags such as `<b>` are kept. Every comment is shown, cut short and
+  opened for editing as plain text: codes decoded, tags dropped, a line break kept as a new line. It
+  is never rendered as HTML. What the sanitizer already removed cannot come back: `a<b` is stored as
+  `a<b></b>` and reads as `a`.
 - **Authors by name.** Each comment shows its author's name and initials ("Jane Doe", "JD"), read
   once per author. A user with no name on file, or who cannot be read, shows by username.
 - **Room for more.** A projected `nxsCommentExtra` template renders under each comment and reply,

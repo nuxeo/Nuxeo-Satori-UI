@@ -62,6 +62,7 @@ import { nxsInitial, nxsPropertyText } from '../properties-panel/property-text';
 import { NxsSpinnerComponent } from '../spinner/spinner.component';
 import { provideNxsToast, NxsToastService } from '../toast/toast.service';
 import { NxsCommentExtraDirective } from './comment-extra.directive';
+import { nxsCommentText } from './comment-text';
 
 /** A comment as the panel shows it: the top-level comments in order, each with its replies. */
 interface NxsThread {
@@ -88,12 +89,18 @@ const toComment = (entry: NuxeoDocument, documentUid: string): NuxeoComment => {
   return {
     id: entry.uid,
     parentId: text(properties, 'comment:parentId') || documentUid,
-    text: text(properties, 'comment:text'),
+    text: nxsCommentText(text(properties, 'comment:text')),
     author: text(properties, 'comment:author'),
     creationDate: text(properties, 'comment:creationDate') || text(properties, 'dc:created'),
     ...(modified ? { modificationDate: modified } : {}),
   };
 };
+
+/** A comment Nuxeo returned from a write, its text as a person reads it, as `toComment` gives it. */
+const readable = (comment: NuxeoComment): NuxeoComment => ({
+  ...comment,
+  text: nxsCommentText(comment.text ?? ''),
+});
 
 /**
  * Splits a document's comments into top-level comments and their replies. A reply to a reply,
@@ -372,7 +379,7 @@ export class NxsCommentsComponent {
     if (!this.postable(value) || this.saving()) return;
     const uid = this.documentUid();
     this.save(this.documents.createComment(uid, value), 'add', false, (comment) => {
-      this.comments.update((list) => [...list, { ...comment, parentId: uid }]);
+      this.comments.update((list) => [...list, { ...readable(comment), parentId: uid }]);
       this.newText.set('');
     });
   }
@@ -387,7 +394,7 @@ export class NxsCommentsComponent {
       (reply) => {
         this.replies.update((map) => ({
           ...map,
-          [parent.id]: [...(map[parent.id] ?? []), { ...reply, parentId: parent.id }],
+          [parent.id]: [...(map[parent.id] ?? []), { ...readable(reply), parentId: parent.id }],
         }));
         this.setReplyText(parent.id, '');
       },
@@ -440,7 +447,11 @@ export class NxsCommentsComponent {
       'edit',
       parent !== null,
       (updated) => {
-        const merged: NuxeoComment = { ...comment, ...updated, parentId: comment.parentId };
+        const merged: NuxeoComment = {
+          ...comment,
+          ...readable(updated),
+          parentId: comment.parentId,
+        };
         if (parent) {
           this.replies.update((map) => ({
             ...map,

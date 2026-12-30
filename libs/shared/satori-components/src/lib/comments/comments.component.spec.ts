@@ -377,6 +377,74 @@ describe('NxsCommentsComponent', () => {
     });
   });
 
+  // Nuxeo sanitizes a comment into HTML before storing it, and the panel printed that HTML.
+  describe('text as Nuxeo stores it (NXSAT-939 F3)', () => {
+    const STORED = 'Please check &#64;QA &amp; R&amp;D <i>you</i> <b>not bold</b>';
+    const READ = 'Please check @QA & R&D you not bold';
+
+    it('shows a stored comment as text: codes decoded, tags dropped, nothing rendered', async () => {
+      await mount(list(entry('c1', 'jdoe', STORED)));
+      expect(texts('.nxs-comments__body')).toEqual([READ]);
+      expect(el().querySelector('.nxs-comments__body i, .nxs-comments__body b')).toBeNull();
+    });
+
+    it('keeps a stored line break or paragraph as a new line', async () => {
+      await mount(
+        list(entry('c1', 'jdoe', 'one<br>two'), entry('c2', 'jdoe', '<p>three</p><p>four</p>')),
+      );
+      expect(all('.nxs-comments__body').map((n) => n.textContent)).toEqual([
+        'one\ntwo',
+        'three\nfour',
+      ]);
+    });
+
+    it('shows a new comment and a new reply as text, as Nuxeo answers them', async () => {
+      await mount();
+      documents.createComment.mockReturnValue(of(created('c3', 'Mail ops&#64;example.com')));
+      await type(commentBox(), 'Mail ops@example.com');
+      await ctrlEnter(commentBox());
+      expect(texts('.nxs-comments__text').at(-1)).toBe('Mail ops@example.com');
+
+      documents.createReply.mockReturnValue(of(created('r9', 'R&amp;D agrees', 'c2')));
+      all('.nxs-comments__reply')[1].click();
+      await settle();
+      const box = el().querySelector<HTMLTextAreaElement>('textarea[id*="-reply-c2"]');
+      await type(box as HTMLTextAreaElement, 'R&D agrees');
+      button('Post reply')?.click();
+      await settle();
+      expect(texts('.nxs-comments__comment--reply .nxs-comments__text')).toEqual(['R&D agrees']);
+    });
+
+    it('opens Edit on the text, sends nothing for an unchanged one, and shows the saved one as text', async () => {
+      await mount(list(entry('c1', 'jdoe', STORED)));
+      (await menuFor('Please check'))[0].click();
+      await settle();
+      const box = el().querySelector<HTMLTextAreaElement>('textarea[id$="-edit-c1"]');
+      expect(box?.value).toBe(READ);
+      await ctrlEnter(box as HTMLTextAreaElement);
+      expect(documents.updateComment).not.toHaveBeenCalled();
+
+      documents.updateComment.mockReturnValue(of(created('c1', 'Checked &#64;QA')));
+      (await menuFor('Please check'))[0].click();
+      await settle();
+      const again = el().querySelector<HTMLTextAreaElement>('textarea[id$="-edit-c1"]');
+      await type(again as HTMLTextAreaElement, 'Checked @QA');
+      await ctrlEnter(again as HTMLTextAreaElement);
+      expect(documents.updateComment).toHaveBeenCalledWith(DOC, 'c1', 'Checked @QA');
+      expect(texts('.nxs-comments__text')[0]).toBe('Checked @QA');
+    });
+
+    it('counts the text, not the codes, when cutting a long comment short', async () => {
+      documents.getAllComments.mockReturnValue(of(list(entry('c1', 'jdoe', '&amp;'.repeat(10)))));
+      fixture = TestBed.createComponent(HostComponent);
+      host = fixture.componentInstance;
+      host.maxChars.set(10);
+      await settle();
+      expect(button('Show all')).toBeUndefined();
+      expect(texts('.nxs-comments__body')).toEqual(['&'.repeat(10)]);
+    });
+  });
+
   describe('who may change what', () => {
     it('offers Edit and Delete on the user’s own comments only', async () => {
       await mount();
