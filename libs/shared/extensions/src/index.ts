@@ -92,4 +92,12 @@ export {
   PACKAGED_SEARCH_QUEUE_ITEM,
   type NavItemDescriptor,
 } from './lib/nav-items';
+export {
+  ADMIN_PAGES_ROOT,
+  APP_ADMIN_PAGES,
+  PACKAGED_ADMIN_PAGES,
+  adminPageForUrl,
+  isAdministrationUrl,
+  type AdminPageDescriptor,
+} from './lib/admin-pages';
 export { DescriptorLabelPipe, type LabelledDescriptor } from './lib/descriptor-label.pipe';

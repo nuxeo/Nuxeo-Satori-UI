@@ -31,7 +31,6 @@ $sev-low-bg: #eff6ff;
 
 /* ───── Page layout ───── */
 .audit-page {
-  padding: var(--admin-space-4, 1.25rem) var(--admin-space-5, 1.5rem) 2rem;
   max-width: 1280px;
 }
 
@@ -40,12 +39,6 @@ $sev-low-bg: #eff6ff;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 1rem;
-}
-
-.audit-page__title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 500;
 }
 
 /* ═══════════════════════════════════════════════
@@ -532,10 +525,6 @@ $sev-low-bg: #eff6ff;
 }
 
 @media (max-width: 900px) {
-  .audit-page {
-    padding: 1rem;
-  }
-
   .ai-anomaly-cards {
     grid-template-columns: 1fr;
   }

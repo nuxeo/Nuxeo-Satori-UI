@@ -352,6 +352,28 @@
       "parent": "Parent",
       "save": "Save",
       "select-a-parent": "Select a Parent"
+    },
+    "pages": {
+      "nav-label": "Administration",
+      "select-label": "Administration page",
+      "analytics": {
+        "description": "How the repository is used and what it holds."
+      },
+      "users-groups": {
+        "description": "The people and groups who can sign in."
+      },
+      "vocabularies": {
+        "description": "Controlled lists of values used by document properties."
+      },
+      "audit": {
+        "description": "A record of what people did, and when."
+      },
+      "cloud-services": {
+        "description": "Other services this repository connects to, and the apps allowed to use it."
+      },
+      "nxql-search": {
+        "description": "Query the repository directly with NXQL."
+      }
     }
   },
   "administration": {

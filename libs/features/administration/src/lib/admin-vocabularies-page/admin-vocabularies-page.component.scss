@@ -1,20 +1,5 @@
 .voc-page {
-  padding: var(--admin-space-4, 1.25rem) var(--admin-space-5, 1.5rem) 2rem;
   max-width: 1200px;
-}
-
-.voc-page__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.voc-page__title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 500;
 }
 
 .voc-card {
@@ -101,10 +86,4 @@
   align-items: center;
   flex-wrap: nowrap;
   gap: 0;
-}
-
-@media (max-width: 900px) {
-  .voc-page {
-    padding: 1rem;
-  }
 }

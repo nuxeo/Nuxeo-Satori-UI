@@ -4518,11 +4518,21 @@ function provideNxsSatoriIllustrations(): EnvironmentProviders;
 
 ## @nuxeo/satori-platform/extensions
 
-74 exported symbol(s).
+80 exported symbol(s).
 
 ```ts
+const ADMIN_PAGES_ROOT = "/administration";
+const APP_ADMIN_PAGES: InjectionToken<Signal<readonly AdminPageDescriptor[]>>;
 const APP_NAV_ITEMS: InjectionToken<Signal<readonly NavItemDescriptor[]>>;
 const APP_SEARCH_QUEUE_ITEM: InjectionToken<Signal<NavItemDescriptor | null>>;
+interface AdminPageDescriptor extends ExtensionElement {
+    readonly label: string;
+    readonly labelKey?: string;
+    readonly descriptionKey?: string;
+    readonly path: string;
+    readonly rule?: ExtensionRule;
+    }
+}
 class AppExtensionsService {
     readonly config: import("@angular/core").Signal<ExtensionConfig>;
     readonly missingLayers: import("@angular/core").Signal<readonly string[]>;
@@ -4580,6 +4590,7 @@ const EMPTY_EXTENSION_RULE_CONTEXT: ExtensionRuleContext;
 const EXTENSION_SLOTS: {
     readonly navbar: "navbar";
     readonly sidebar: "sidebar";
+    readonly adminPages: "adminPages";
     readonly routes: "routes";
     readonly toolbar: "toolbar";
     readonly contextMenu: "contextMenu";
@@ -4813,6 +4824,7 @@ interface NavItemDescriptor extends ExtensionElement {
     readonly rule?: ExtensionRule;
     }
 }
+const PACKAGED_ADMIN_PAGES: readonly AdminPageDescriptor[];
 const PACKAGED_BROWSE_COLUMNS: readonly ExtensionColumnDescriptor[];
 const PACKAGED_BROWSE_CONTEXT_MENU: readonly ExtensionActionDescriptor[];
 const PACKAGED_BULK_ACTIONS: readonly ExtensionActionDescriptor[];
@@ -4871,6 +4883,7 @@ interface SatoriExtensionContributions {
     }
 }
 type SatoriExtensionContributor = SatoriExtensionContributions | (() => SatoriExtensionContributions);
+function adminPageForUrl(pages: readonly AdminPageDescriptor[], url: string): AdminPageDescriptor | null;
 function descriptorLabel(descriptor: {
     readonly label: string;
     readonly labelKey?: string;
@@ -4879,6 +4892,7 @@ function descriptorLabel(descriptor: {
 function extensionRoutePathRejection(path: unknown): string | null;
 function extensionRoutes(descriptors: readonly ExtensionRouteDescriptor[]): Routes;
 function headerActionGroups(entries: readonly (string | Pick<ExtensionActionDescriptor, 'group' | 'id'>)[]): readonly (string | undefined)[];
+function isAdministrationUrl(url: string): boolean;
 function mergeExtensionConfigs(...layers: readonly ExtensionConfig[]): ExtensionConfig;
 function partitionExtensionRouteDescriptors(descriptors: readonly ExtensionRouteDescriptor[]): PartitionedExtensionRoutes;
 function provideExtensionRoutes(options?: ExtensionRoutesOptions): EnvironmentProviders;
@@ -6528,9 +6542,46 @@ function writeClipboardDocs(docs: ClipboardDoc[]): boolean;
 
 ## @nuxeo/satori-platform/ui
 
-92 exported symbol(s).
+94 exported symbol(s).
 
 ```ts
+class AdminPageNavComponent {
+    readonly pages: import("@angular/core").InputSignal<readonly AdminPageDescriptor[]>;
+    readonly currentId: import("@angular/core").InputSignal<string | null>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<AdminPageNavComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<AdminPageNavComponent, "lib-admin-page-nav", never, {
+    "pages": {
+    "alias": "pages";
+    "required": true;
+    "isSignal": true;
+    };
+    "currentId": {
+    "alias": "currentId";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
+class AdminPageSelectComponent {
+    readonly pages: import("@angular/core").InputSignal<readonly AdminPageDescriptor[]>;
+    readonly currentId: import("@angular/core").InputSignal<string | null>;
+    protected open(change: MatSelectChange<string>): void;
+    static ɵfac: i0.ɵɵFactoryDeclaration<AdminPageSelectComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<AdminPageSelectComponent, "lib-admin-page-select", never, {
+    "pages": {
+    "alias": "pages";
+    "required": true;
+    "isSignal": true;
+    };
+    "currentId": {
+    "alias": "currentId";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
 const BROWSE_PREVIEW_PARAM = "preview";
 class BackTitleComponent {
     readonly title: import("@angular/core").InputSignal<string>;

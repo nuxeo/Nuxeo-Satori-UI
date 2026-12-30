@@ -342,7 +342,7 @@ that is not `true` or `false` is ignored, and a later fragment's value wins.
 
 ## 2. Slots
 
-A slot is a named, ordered list of descriptors. Sixteen exist for Beta, of which ten
+A slot is a named, ordered list of descriptors. Seventeen exist for Beta, of which eleven
 carry packaged entries.
 
 | Slot                   | What it addresses                                                    | Status in Beta                                     |
@@ -352,6 +352,7 @@ carry packaged entries.
 | `collection-actions`   | The collection page's header actions                                 | **Populated** — 9 packaged actions, section 5a     |
 | `collection-card-menu` | The menu on each collection card                                     | **Populated** — 4 packaged actions, section 5a     |
 | `sidebar`              | Drawer content behind a navbar entry                                 | Resolves; **no packaged entries** — see section 6  |
+| `adminPages`           | The pages of Administration: its column, select and subtitles        | **Populated** — 6 packaged pages, section 3a       |
 | `routes`               | Application routes                                                   | Resolves; **no packaged entries** — see section 11 |
 | `toolbar`              | Document-detail toolbar and overflow menu                            | **Populated** — 16 packaged actions, section 8     |
 | `contextMenu`          | The browse "More actions" menu                                       | **Populated** — 4 packaged actions, section 10     |
@@ -749,6 +750,60 @@ Adding an entry:
 `hasDrawer: true` opens the secondary drawer. Its content comes from the `sidebar` slot — see
 section 6. Without a registered sidebar component the drawer shows a placeholder, which is a
 supported state but not a useful one.
+
+---
+
+## 3a. `adminPages` — the pages of Administration
+
+Registered by `PACKAGED_ADMIN_PAGES` in `libs/shared/extensions/src/lib/admin-pages.ts` and read
+through `APP_ADMIN_PAGES`. One list drives the Administration column, the "Administration page"
+select on narrow screens, and the subtitle in each page's header.
+
+| ID                        | Label          | Path                             | Order | Rule                                |
+| ------------------------- | -------------- | -------------------------------- | ----- | ----------------------------------- |
+| `app.admin.analytics`     | Analytics      | `/administration/analytics`      | 10    | `app.rules.isAdministrator`         |
+| `app.admin.usersGroups`   | Users & Groups | `/administration/users-groups`   | 20    | `app.rules.hasAdministrationAccess` |
+| `app.admin.vocabularies`  | Vocabularies   | `/administration/vocabularies`   | 30    | `app.rules.hasAdministrationAccess` |
+| `app.admin.audit`         | Audit          | `/administration/audit`          | 40    | `app.rules.hasAdministrationAccess` |
+| `app.admin.cloudServices` | Cloud Services | `/administration/cloud-services` | 50    | `app.rules.isAdministrator`         |
+| `app.admin.nxqlSearch`    | NXQL Search    | `/administration/nxql-search`    | 60    | `app.rules.isAdministrator`         |
+
+A power user sees Users & Groups, Vocabularies and Audit. Both rules fail closed.
+
+Each descriptor has `label`, optional `labelKey`, optional `descriptionKey` (the subtitle) and
+`path`. A path must be under `/administration/`; an entry outside it, or `/administration` itself,
+is dropped. The page that is current is the one whose path is the longest prefix of the URL, so a
+user's detail page keeps Users & Groups current.
+
+**Hiding a page hides the entry, not the route.** Analytics, Cloud Services and NXQL Search keep
+`fullAdministratorGuard` on their routes, and Nuxeo checks every call.
+
+Adding a page of your own takes two entries: a route (section 11) serving your Layer 2
+component, and the descriptor that lists it. The route's path is relative; the descriptor's is
+absolute.
+
+```json
+{
+  "slots": {
+    "routes": [
+      {
+        "id": "acme.routes.retention",
+        "path": "administration/retention",
+        "componentId": "acme.components.retention"
+      }
+    ],
+    "adminPages": [
+      {
+        "id": "acme.admin.retention",
+        "label": "Retention",
+        "path": "/administration/retention",
+        "order": 45,
+        "rule": "app.rules.hasAdministrationAccess"
+      }
+    ]
+  }
+}
+```
 
 ---
 

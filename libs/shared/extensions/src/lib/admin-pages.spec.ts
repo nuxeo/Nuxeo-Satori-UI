@@ -1,0 +1,191 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+
+import { AppConfigService } from '@nuxeo/satori-platform/app-config';
+
+import {
+  APP_ADMIN_PAGES,
+  PACKAGED_ADMIN_PAGES,
+  adminPageForUrl,
+  isAdministrationUrl,
+} from './admin-pages';
+import { AppExtensionsService } from './app-extensions.service';
+import { ExtensionRuleContextService } from './extension-rule-context.service';
+import { ExtensionRuleRegistry } from './extension-rules';
+import { EXTENSION_SLOTS } from './extension-slots';
+
+describe('APP_ADMIN_PAGES', () => {
+  const manifest = signal<{ extensionLayers: readonly unknown[] }>({ extensionLayers: [] });
+  const hasAccess = signal(false);
+
+  const setAdmin = (value: boolean) =>
+    TestBed.inject(ExtensionRuleContextService).isAdministrator.set(value);
+  const ids = () => TestBed.inject(APP_ADMIN_PAGES)().map((page) => page.id);
+
+  beforeEach(() => {
+    manifest.set({ extensionLayers: [] });
+    hasAccess.set(false);
+    TestBed.configureTestingModule({
+      providers: [{ provide: AppConfigService, useValue: { manifest } }],
+    });
+    // `app.rules.isAdministrator` is packaged and reads the rule context; the other rule is
+    // registered by the app shell, so the test registers it the same way.
+    TestBed.inject(ExtensionRuleRegistry).registerRules({
+      'app.rules.hasAdministrationAccess': () => hasAccess(),
+    });
+  });
+
+  it('lists all six pages, in order, for a full administrator', () => {
+    setAdmin(true);
+    hasAccess.set(true);
+    expect(ids()).toEqual([
+      'app.admin.analytics',
+      'app.admin.usersGroups',
+      'app.admin.vocabularies',
+      'app.admin.audit',
+      'app.admin.cloudServices',
+      'app.admin.nxqlSearch',
+    ]);
+  });
+
+  it('lists only the three power-user pages for a power user', () => {
+    hasAccess.set(true);
+    expect(ids()).toEqual(['app.admin.usersGroups', 'app.admin.vocabularies', 'app.admin.audit']);
+  });
+
+  it('lists nothing for a user with no administration access', () => {
+    expect(ids()).toEqual([]);
+  });
+
+  it('fails closed when the access rules are not registered', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: AppConfigService, useValue: { manifest } }],
+    });
+    // The registry seeds these ids as security-relevant, so missing means deny.
+    expect(TestBed.inject(ExtensionRuleRegistry).has('app.rules.hasAdministrationAccess')).toBe(
+      false,
+    );
+    expect(ids()).not.toContain('app.admin.usersGroups');
+  });
+
+  it('follows the sign-in state, because the result is a signal', () => {
+    const pages = TestBed.inject(APP_ADMIN_PAGES);
+    expect(pages()).toHaveLength(0);
+    hasAccess.set(true);
+    expect(pages()).toHaveLength(3);
+    setAdmin(true);
+    expect(pages()).toHaveLength(6);
+  });
+
+  it('lets a manifest hide, reorder and relabel a page by id', () => {
+    setAdmin(true);
+    hasAccess.set(true);
+    manifest.set({
+      extensionLayers: [
+        {
+          overrides: {
+            'app.admin.cloudServices': { visible: false },
+            'app.admin.audit': { order: 1, label: 'Activity log' },
+          },
+        },
+      ],
+    });
+    const pages = TestBed.inject(APP_ADMIN_PAGES)();
+    expect(pages.map((page) => page.id)).not.toContain('app.admin.cloudServices');
+    expect(pages[0]).toEqual(
+      expect.objectContaining({ id: 'app.admin.audit', label: 'Activity log' }),
+    );
+  });
+
+  it('adds a customer page contributed through the manifest', () => {
+    hasAccess.set(true);
+    manifest.set({
+      extensionLayers: [
+        {
+          slots: {
+            adminPages: [
+              {
+                id: 'acme.admin.retention',
+                label: 'Retention',
+                path: '/administration/retention',
+                order: 45,
+                rule: 'app.rules.hasAdministrationAccess',
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(ids()).toEqual([
+      'app.admin.usersGroups',
+      'app.admin.vocabularies',
+      'app.admin.audit',
+      'acme.admin.retention',
+    ]);
+  });
+
+  it('drops a contributed page whose path is outside Administration', () => {
+    TestBed.inject(AppExtensionsService).register(EXTENSION_SLOTS.adminPages, [
+      { id: 'acme.admin.elsewhere', label: 'Elsewhere', path: '/browse' },
+      { id: 'acme.admin.root', label: 'Root', path: '/administration' },
+      { id: 'acme.admin.lookalike', label: 'Lookalike', path: '/administrationx' },
+    ]);
+    expect(ids()).toEqual([]);
+  });
+
+  it('every packaged page lives under /administration and carries a rule', () => {
+    for (const page of PACKAGED_ADMIN_PAGES) {
+      expect(page.path.startsWith('/administration/')).toBe(true);
+      expect(page.rule).toBeDefined();
+      expect(page.labelKey).toMatch(/^drawer\.administration-/);
+      expect(page.descriptionKey).toMatch(/^admin\.pages\..+\.description$/);
+    }
+  });
+});
+
+describe('isAdministrationUrl', () => {
+  it.each([
+    ['/administration', true],
+    ['/administration/analytics', true],
+    ['/administration/users-groups/user/jdoe?tab=groups', true],
+    ['/administration#x', true],
+    ['/administrationx', false],
+    ['/settings', false],
+    ['/', false],
+  ])('%s → %s', (url, expected) => {
+    expect(isAdministrationUrl(url)).toBe(expected);
+  });
+});
+
+describe('adminPageForUrl', () => {
+  const pages = PACKAGED_ADMIN_PAGES;
+
+  it('matches the page itself', () => {
+    expect(adminPageForUrl(pages, '/administration/audit')?.id).toBe('app.admin.audit');
+  });
+
+  it('keeps Users & Groups current on a user or group detail page', () => {
+    expect(adminPageForUrl(pages, '/administration/users-groups/user/jdoe')?.id).toBe(
+      'app.admin.usersGroups',
+    );
+    expect(adminPageForUrl(pages, '/administration/users-groups/group/members?x=1')?.id).toBe(
+      'app.admin.usersGroups',
+    );
+  });
+
+  it('prefers the longest matching path', () => {
+    const nested = [
+      ...pages,
+      { id: 'acme.admin.auditExport', label: 'Export', path: '/administration/audit/export' },
+    ];
+    expect(adminPageForUrl(nested, '/administration/audit/export/1')?.id).toBe(
+      'acme.admin.auditExport',
+    );
+  });
+
+  it('returns null for the landing path and for look-alike prefixes', () => {
+    expect(adminPageForUrl(pages, '/administration')).toBeNull();
+    expect(adminPageForUrl(pages, '/administration/auditx')).toBeNull();
+  });
+});

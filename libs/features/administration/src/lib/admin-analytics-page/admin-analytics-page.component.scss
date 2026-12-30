@@ -1,5 +1,4 @@
 .admin-page {
-  padding: var(--admin-space-4, 1.25rem) var(--admin-space-5, 1.5rem) 2rem;
   max-width: 1100px;
 }
 
@@ -8,12 +7,6 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 0.5rem;
-}
-
-.admin-page__title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 500;
 }
 
 .admin-tabs {
@@ -84,12 +77,6 @@
 .mini-table td.mat-mdc-cell {
   padding-top: var(--admin-row-padding-y, 0.68rem);
   padding-bottom: var(--admin-row-padding-y, 0.68rem);
-}
-
-@media (max-width: 900px) {
-  .admin-page {
-    padding: 1rem;
-  }
 }
 
 .ai-tab-icon {
