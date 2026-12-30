@@ -132,9 +132,26 @@ describe('APP_ADMIN_PAGES', () => {
       // The root with a query or fragment is still the root, not a page of its own.
       { id: 'acme.admin.rootQuery', label: 'Root query', path: '/administration?tab=1' },
       { id: 'acme.admin.rootFragment', label: 'Root fragment', path: '/administration#top' },
+      // Paths the router reads as the root, cannot parse, or that never equal the current URL.
+      { id: 'acme.admin.rootSlash', label: 'Root slash', path: '/administration/' },
+      { id: 'acme.admin.rootSlashQuery', label: 'Root slash query', path: '/administration/?x' },
+      { id: 'acme.admin.rootDoubleSlash', label: 'Root double slash', path: '/administration//' },
+      { id: 'acme.admin.emptySegment', label: 'Empty segment', path: '/administration/a//b' },
+      { id: 'acme.admin.matrix', label: 'Matrix', path: '/administration/;a=1' },
+      { id: 'acme.admin.matrixPage', label: 'Matrix page', path: '/administration/audit;a=1' },
+      { id: 'acme.admin.pageQuery', label: 'Page query', path: '/administration/audit?tab=1' },
+      { id: 'acme.admin.dotDot', label: 'Dot dot', path: '/administration/..' },
+      { id: 'acme.admin.dot', label: 'Dot', path: '/administration/./audit' },
       { id: 'acme.admin.lookalike', label: 'Lookalike', path: '/administrationx' },
     ]);
     expect(ids()).toEqual([]);
+  });
+
+  it('keeps a plain nested path under Administration', () => {
+    TestBed.inject(AppExtensionsService).register(EXTENSION_SLOTS.adminPages, [
+      { id: 'acme.admin.nested', label: 'Nested', path: '/administration/acme/retention-1.2' },
+    ]);
+    expect(ids()).toEqual(['acme.admin.nested']);
   });
 
   it('drops a manifest entry whose path is missing or not a string, without throwing', () => {

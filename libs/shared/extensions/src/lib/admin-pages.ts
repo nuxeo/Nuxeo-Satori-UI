@@ -98,6 +98,22 @@ export const PACKAGED_ADMIN_PAGES: readonly AdminPageDescriptor[] = [
 ];
 
 /**
+ * Whether `path` can be an admin page: one or more plain segments under `/administration/`.
+ *
+ * The landing guard navigates to the first page and the shell compares paths to the URL, so a path
+ * the router would read differently from the string is refused rather than listed:
+ * `/administration` itself, `/administration/` and `/administration//` (all the root, so the landing
+ * would redirect to itself or to "not found"), a query or fragment (never equal to the current
+ * path, so never highlighted), matrix parameters (`;a=1`, which the router cannot parse) and `.` or
+ * `..` segments. Anything that is not a string is refused too: a manifest entry is unchecked JSON.
+ */
+export function isAdminPagePath(path: unknown): path is string {
+  return typeof path === 'string' && ADMIN_PAGE_PATH.test(path);
+}
+
+const ADMIN_PAGE_PATH = new RegExp(`^${ADMIN_PAGES_ROOT}(?:/(?!\\.{1,2}(?:/|$))[^/?#;]+)+$`);
+
+/**
  * Whether `url` is inside Administration.
  *
  * Matches `/administration` itself and anything under it, and nothing that merely starts with the
@@ -144,14 +160,7 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
           .resolve<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages, ruleContext.context())
           // A manifest entry is unchecked JSON: one without a string `path` is dropped rather than
           // allowed to throw here, because the shell reads this list on every route.
-          .filter(
-            (page) =>
-              typeof page.path === 'string' &&
-              isAdministrationUrl(page.path) &&
-              // The root itself is the landing redirect, not a page, however it is written
-              // (`/administration?x`, `/administration#y`).
-              page.path.split(/[?#]/, 1)[0] !== ADMIN_PAGES_ROOT,
-          ),
+          .filter((page) => isAdminPagePath(page.path)),
       );
     },
   },

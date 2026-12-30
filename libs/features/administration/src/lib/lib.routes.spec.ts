@@ -4,7 +4,11 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ExtensionRuleRegistry } from '@nuxeo/satori-platform/extensions';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ADMIN_ACCESS_CHECKS, fullAdministratorGuard } from '@nuxeo/satori-platform/nuxeo-client';
+import {
+  ADMIN_ACCESS_CHECKS,
+  CURRENT_USERNAME,
+  fullAdministratorGuard,
+} from '@nuxeo/satori-platform/nuxeo-client';
 import { adminPagesLandingGuard, administrationRoutes } from './lib.routes';
 import { AdministrationShellComponent } from './administration-shell/administration-shell.component';
 import { AdminAnalyticsPageComponent } from './admin-analytics-page/admin-analytics-page.component';
@@ -51,13 +55,16 @@ describe('administrationRoutes', () => {
     const manifest = signal<{ extensionLayers: readonly unknown[] }>({ extensionLayers: [] });
     const isAdmin = signal(false);
     const hasAccess = signal(false);
+    const username = signal<string | null>(null);
     let signedInAsAdmin = true;
+    let signedInAs = 'Administrator';
 
     const land = async () => {
       TestBed.configureTestingModule({
         providers: [
           provideZonelessChangeDetection(),
           { provide: AppConfigService, useValue: { manifest } },
+          { provide: CURRENT_USERNAME, useValue: () => username() },
           {
             provide: ADMIN_ACCESS_CHECKS,
             useValue: {
@@ -74,6 +81,7 @@ describe('administrationRoutes', () => {
                 async () => {
                   await new Promise((resolve) => setTimeout(resolve));
                   isAdmin.set(signedInAsAdmin);
+                  username.set(signedInAs);
                   hasAccess.set(true);
                   return true;
                 },
@@ -85,6 +93,7 @@ describe('administrationRoutes', () => {
       });
       TestBed.inject(ExtensionRuleRegistry).registerRules({
         'app.rules.hasAdministrationAccess': () => hasAccess(),
+        'acme.rules.isPilot': (context) => context.user.username === 'pilot',
       });
       const router = TestBed.inject(Router);
       await router.navigateByUrl('/administration');
@@ -95,8 +104,10 @@ describe('administrationRoutes', () => {
       TestBed.resetTestingModule();
       isAdmin.set(false);
       hasAccess.set(false);
+      username.set(null);
       manifest.set({ extensionLayers: [] });
       signedInAsAdmin = true;
+      signedInAs = 'Administrator';
     });
 
     it('opens the first page the manifest leaves listed, not a hidden one', async () => {
@@ -109,6 +120,28 @@ describe('administrationRoutes', () => {
     it('opens the page a manifest moves to the top', async () => {
       manifest.set({ extensionLayers: [{ overrides: { 'app.admin.audit': { order: 1 } } }] });
       expect(await land()).toBe('/administration/audit');
+    });
+
+    it('judges a rule that reads the username for the signed-in user', async () => {
+      manifest.set({
+        extensionLayers: [
+          {
+            slots: {
+              adminPages: [
+                {
+                  id: 'acme.admin.pilot',
+                  label: 'Pilot',
+                  path: '/administration/vocabularies',
+                  order: 1,
+                  rule: 'acme.rules.isPilot',
+                },
+              ],
+            },
+          },
+        ],
+      });
+      signedInAs = 'pilot';
+      expect(await land()).toBe('/administration/vocabularies');
     });
 
     it('opens Analytics for an administrator and Users & Groups for a power user', async () => {
