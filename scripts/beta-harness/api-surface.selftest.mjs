@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -26,6 +34,11 @@ function fixture(t) {
   const dist = join(root, 'dist', 'libs', 'platform');
   const docs = join(root, 'docs', 'api');
   for (const dir of [scripts, dist, docs]) mkdirSync(dir, { recursive: true });
+  symlinkSync(
+    join(import.meta.dirname, '..', '..', 'node_modules'),
+    join(root, 'node_modules'),
+    'junction',
+  );
   const script = join(scripts, 'api-surface.mjs');
   copyFileSync(new URL('./api-surface.mjs', import.meta.url), script);
   writeFileSync(
@@ -100,6 +113,23 @@ interface Fixture { helper: Helper; }`,
 }
 
 for (const [label, source] of [
+  [
+    'helper name used only as a member name',
+    `import * as material from '@angular/material/select';
+interface Helper { change(event: material.MatSelectChange): void; }
+interface Fixture { Helper: string; }`,
+  ],
+  [
+    'helper name shadowed by a type parameter',
+    `import * as material from '@angular/material/select';
+interface Helper { change(event: material.MatSelectChange): void; }
+interface Fixture<Helper> { value: Helper; }`,
+  ],
+  [
+    'namespace-looking string literal',
+    `import * as material from '@angular/material/select';
+type Fixture = "material.MatSelectChange";`,
+  ],
   [
     'multi-line metadata-only',
     `import * as material from '@angular/material/select';

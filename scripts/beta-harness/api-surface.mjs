@@ -42,6 +42,7 @@ import { spawnToolSync } from './package-command.mjs';
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import ts from 'typescript';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const DIST = join(ROOT, 'dist', 'libs', 'platform');
@@ -230,14 +231,10 @@ const DECLARATION = new RegExp(
  * stripped, which is reliable on emitted declarations — they contain no
  * expressions, no template literals and no regex literals to confuse it.
  */
-function declarationsIn(text, onDeclaration = () => {}) {
+function declarationsIn(text) {
   const clean = stripComments(text);
   const lines = clean.split('\n');
   const found = new Map();
-  const record = (name, signature) => {
-    found.set(name, signature);
-    onDeclaration(name, signature);
-  };
 
   for (let index = 0; index < lines.length; index += 1) {
     const match = DECLARATION.exec(lines[index].trim());
@@ -245,7 +242,7 @@ function declarationsIn(text, onDeclaration = () => {}) {
     const [, kind, name, rest] = match;
 
     if (unclosedDepth(lines[index]) <= 0) {
-      record(name, `${kind} ${name}${normalise(rest)}`);
+      found.set(name, `${kind} ${name}${normalise(rest)}`);
       continue;
     }
 
@@ -282,7 +279,7 @@ function declarationsIn(text, onDeclaration = () => {}) {
     // is what turned `const EXTENSION_SLOTS: {` into `const EXTENSION_SLOTS:` and made
     // the opener — object vs tuple — invisible. Collapse whitespace only.
     const header = `${kind} ${name}${rest.replace(/\s+/g, ' ').trimEnd()}`;
-    record(name, [header, ...members, closer].join('\n'));
+    found.set(name, [header, ...members, closer].join('\n'));
   }
 
   return found;
@@ -430,28 +427,68 @@ const KNOWN_THIRD_PARTY_TYPES = new Set([
   '@angular/material/sort Sort',
 ]);
 
-function withoutAngularMetadata(signature) {
-  let metadata = false;
-  let depth = 0;
-  return signature
-    .split('\n')
-    .filter((line) => {
-      if (/^\s*static\s+ɵ/.test(line)) metadata = true;
-      if (!metadata) return true;
-      // Metadata can span several lines with semicolons inside input descriptors.
-      const clean = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|=>/g, '');
-      depth += unclosedDepth(clean);
-      for (const char of clean) {
-        if (char === '<') depth += 1;
-        if (char === '>') depth -= 1;
-      }
-      if (depth <= 0 && /;\s*$/.test(line)) {
-        metadata = false;
-        depth = 0;
-      }
-      return false;
-    })
-    .join('\n');
+function namespaceThirdPartyTypes(text, file) {
+  // Bind local declarations only: no dependency resolution or external type checking.
+  const options = { noLib: true, noResolve: true };
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const program = ts.createProgram([file], options, {
+    ...ts.createCompilerHost(options),
+    getSourceFile: (name) => (name === file ? source : undefined),
+    fileExists: (name) => name === file,
+    readFile: (name) => (name === file ? text : undefined),
+  });
+  const checker = program.getTypeChecker();
+  const namespaces = new Map();
+  for (const node of source.statements) {
+    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+    const binding = node.importClause?.namedBindings;
+    if (
+      binding &&
+      ts.isNamespaceImport(binding) &&
+      THIRD_PARTY_TYPE_MODULE.test(node.moduleSpecifier.text)
+    ) {
+      namespaces.set(checker.getSymbolAtLocation(binding.name), node.moduleSpecifier.text);
+    }
+  }
+  const module = checker.getSymbolAtLocation(source);
+  const pending = module ? [...checker.getExportsOfModule(module)] : [];
+  const seen = new Set();
+  const found = new Set();
+  function reference(entity) {
+    const members = [];
+    while (ts.isQualifiedName(entity) || ts.isPropertyAccessExpression(entity)) {
+      members.unshift((entity.right ?? entity.name).text);
+      entity = entity.left ?? entity.expression;
+    }
+    const symbol = checker.getSymbolAtLocation(entity);
+    if (!symbol) return;
+    const imported = namespaces.get(symbol);
+    if (imported && members.length) found.add(`${imported} ${members[0]}`);
+    else pending.push(symbol);
+  }
+  function visit(node) {
+    const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) ?? [] : [];
+    if (modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.PrivateKeyword)) return;
+    if (
+      ts.isPropertyDeclaration(node) &&
+      node.name.getText(source).startsWith('ɵ') &&
+      modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword)
+    ) {
+      return;
+    }
+    if (ts.isTypeReferenceNode(node)) reference(node.typeName);
+    else if (ts.isTypeQueryNode(node)) reference(node.exprName);
+    else if (ts.isExpressionWithTypeArguments(node)) reference(node.expression);
+    ts.forEachChild(node, visit);
+  }
+  while (pending.length) {
+    let symbol = pending.pop();
+    if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    if (seen.has(symbol)) continue;
+    seen.add(symbol);
+    for (const declaration of symbol.declarations ?? []) visit(declaration);
+  }
+  return found;
 }
 
 function thirdPartyTypes() {
@@ -476,37 +513,7 @@ function thirdPartyTypes() {
         if (THIRD_PARTY_TYPE_MODULE.test(match[1]))
           found.set(`${match[1]} ${match[2]}`, entry.subpath);
       }
-      const namespaces = new Map();
-      for (const match of text.matchAll(
-        /import\s+(?:type\s+)?\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*["']([^"']+)["']/g,
-      )) {
-        if (THIRD_PARTY_TYPE_MODULE.test(match[2])) namespaces.set(match[1], match[2]);
-      }
-      // Keep every merged declaration and follow exported signatures through local helper types.
-      // Angular's generated static ɵ metadata is implementation, not a public type reference.
-      const declarations = new Map();
-      declarationsIn(text, (name, signature) => {
-        const parts = declarations.get(name) ?? [];
-        parts.push(withoutAngularMetadata(signature));
-        declarations.set(name, parts);
-      });
-      const pending = [...exportedNames(text)];
-      const seen = new Set();
-      while (pending.length) {
-        const name = pending.pop();
-        if (seen.has(name)) continue;
-        seen.add(name);
-        const signature = (declarations.get(name) ?? []).join('\n');
-        for (const match of signature.matchAll(
-          /(?<![\w$])([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)/g,
-        )) {
-          const module = namespaces.get(match[1]);
-          if (module) found.set(`${module} ${match[2]}`, entry.subpath);
-        }
-        for (const [reference] of signature.matchAll(/[A-Za-z_$][\w$]*/g)) {
-          if (declarations.has(reference) && !seen.has(reference)) pending.push(reference);
-        }
-      }
+      for (const key of namespaceThirdPartyTypes(text, file)) found.set(key, entry.subpath);
     }
   }
   return found;
