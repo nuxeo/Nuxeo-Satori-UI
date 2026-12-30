@@ -177,8 +177,10 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
 );
 
 /**
- * Every admin page, packaged, a customer layer's replacement or added by the manifest, with the
- * manifest's patches and relabels applied, but before visibility and rules. The header reads it to
+ * Every admin page this user may see, packaged, a customer layer's replacement or added by the
+ * manifest, with the manifest's patches and relabels applied, including the ones the manifest
+ * hides. Rule-denied and disabled pages are left out, as they are from {@link APP_ADMIN_PAGES}, so
+ * the header never names a page this user is not allowed, whether or not a route serves it. The header reads it to
  * name a page whose entry is hidden but whose route still opens; the column and the select read
  * {@link APP_ADMIN_PAGES} only.
  *
@@ -192,10 +194,14 @@ export const APP_REGISTERED_ADMIN_PAGES = new InjectionToken<
   factory: () => {
     const listed = inject(APP_ADMIN_PAGES);
     const extensions = inject(AppExtensionsService);
+    const ruleContext = inject(ExtensionRuleContextService);
     return computed(() => {
       listed();
       return extensions
-        .resolveIncludingHidden<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages)
+        .resolveIncludingHidden<AdminPageDescriptor>(
+          EXTENSION_SLOTS.adminPages,
+          ruleContext.context(),
+        )
         .filter((page) => isAdminPagePath(page.path));
     });
   },

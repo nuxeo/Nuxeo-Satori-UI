@@ -397,11 +397,13 @@ describe('ExtensionSlotRegistry', () => {
     ]);
   });
 
-  it('resolveIncludingHidden keeps hidden, disabled and manifest-added entries, patched', () => {
+  it('resolveIncludingHidden keeps hidden and manifest-added entries, patched, but not disabled or denied ones', () => {
+    TestBed.inject(ExtensionRuleRegistry).registerRules({ 'test.rules.deny': () => false });
     registry.register<TestAction>(EXTENSION_SLOTS.toolbar, [
       { id: 'app.toolbar.shown', order: 20 },
       { id: 'app.toolbar.hidden', order: 10 },
       { id: 'app.toolbar.disabled', disabled: true, order: 30 },
+      { id: 'app.toolbar.denied', rule: 'test.rules.deny', order: 35 },
     ]);
     const manifest = overrides({
       byId: { 'app.toolbar.hidden': { visible: false, label: 'Relabelled' } },
@@ -414,7 +416,6 @@ describe('ExtensionSlotRegistry', () => {
     expect(all.map((a) => a.id)).toEqual([
       'app.toolbar.hidden',
       'app.toolbar.shown',
-      'app.toolbar.disabled',
       'acme.toolbar.added',
     ]);
     expect(all[0].label).toBe('Relabelled');

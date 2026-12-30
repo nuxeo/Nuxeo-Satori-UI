@@ -160,9 +160,40 @@ describe('APP_ADMIN_PAGES', () => {
       extensionLayers: [{ overrides: { 'app.admin.audit': { visible: false } } }],
     });
     expect(ids()).not.toContain('app.admin.audit');
+    TestBed.inject(ExtensionRuleRegistry).registerRules({
+      'app.rules.hasAdministrationAccess': () => hasAccess(),
+    });
+    setAdmin(true);
+    hasAccess.set(true);
     const registered = TestBed.inject(APP_REGISTERED_ADMIN_PAGES)();
     expect(registered).toHaveLength(6);
     expect(adminPageForUrl(registered, '/administration/audit')?.label).toBe('Activity log');
+  });
+
+  // The header must never name a page this user is not allowed, even on a URL no route serves.
+  it('leaves rule-denied pages out of the registered pages, hidden or not', () => {
+    manifest.set({
+      extensionLayers: [
+        {
+          slots: {
+            adminPages: [
+              {
+                id: 'acme.admin.retention',
+                label: 'Retention',
+                path: '/administration/retention',
+                rule: 'app.rules.hasAdministrationAccess',
+              },
+            ],
+          },
+          overrides: { 'acme.admin.retention': { visible: false } },
+        },
+      ],
+    });
+    const registered = TestBed.inject(APP_REGISTERED_ADMIN_PAGES);
+    expect(adminPageForUrl(registered(), '/administration/retention')).toBeNull();
+    expect(adminPageForUrl(registered(), '/administration/analytics')).toBeNull();
+    hasAccess.set(true);
+    expect(adminPageForUrl(registered(), '/administration/retention')?.label).toBe('Retention');
   });
 
   it('keeps a hidden manifest-only page, and a relabel of a hidden page, among the registered pages', () => {

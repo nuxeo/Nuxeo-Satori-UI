@@ -245,12 +245,15 @@ export class AppExtensionsService {
   }
 
   /**
-   * Every descriptor of a slot, manifest additions and overrides applied, hidden and rule-denied
-   * entries included. See {@link ExtensionSlotRegistry.resolveIncludingHidden}: for naming a
-   * reachable entry whose listing is hidden, never for listing.
+   * {@link resolve}, keeping the entries the manifest hides. See
+   * {@link ExtensionSlotRegistry.resolveIncludingHidden}: for naming a reachable entry whose listing
+   * is hidden, never for listing.
    */
-  resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId): readonly T[] {
-    return this.slots.resolveIncludingHidden<T>(slot, this.overrides());
+  resolveIncludingHidden<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    context?: ExtensionRuleContext,
+  ): readonly T[] {
+    return this.slots.resolveIncludingHidden<T>(slot, this.overrides(), context);
   }
 
   /**

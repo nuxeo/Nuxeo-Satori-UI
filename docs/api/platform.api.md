@@ -4545,7 +4545,7 @@ class AppExtensionsService {
     register<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
     registerRules(evaluators: Readonly<Record<string, ExtensionRuleEvaluator>>): void;
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
-    resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId): readonly T[];
+    resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
     resolveDetailed<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly {
     readonly element: T;
     readonly applies: boolean;
@@ -4799,7 +4799,7 @@ class ExtensionSlotRegistry {
     readonly element: T;
     readonly applies: boolean;
     }[];
-    resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides): readonly T[];
+    resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly T[];
     static ɵfac: i0.ɵɵFactoryDeclaration<ExtensionSlotRegistry, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }

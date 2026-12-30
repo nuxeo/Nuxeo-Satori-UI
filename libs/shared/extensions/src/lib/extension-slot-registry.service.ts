@@ -142,17 +142,20 @@ export class ExtensionSlotRegistry {
   }
 
   /**
-   * Every descriptor of a slot, registered and manifest-added, with the manifest's per-id patches
-   * and overrides applied but **nothing removed**: hidden, disabled and rule-denied entries stay,
-   * ordered as {@link resolve} orders them. For a surface that must name an entry the user can
-   * still reach though its listing is hidden, never for one that lists entries.
+   * {@link resolve}, but keeping the entries the manifest hides (`visible: false`): registered and
+   * manifest-added descriptors, patched and overridden, with disabled and rule-denied entries still
+   * removed. For a surface that must name an entry the user can still reach though its listing is
+   * hidden, never for one that lists entries.
    */
   resolveIncludingHidden<T extends ExtensionElement>(
     slot: ExtensionSlotId,
     overrides: ExtensionSlotOverrides = NO_EXTENSION_SLOT_OVERRIDES,
+    context: ExtensionRuleContext = EMPTY_EXTENSION_RULE_CONTEXT,
   ): readonly T[] {
     return this.merge<T>(slot, overrides)
       .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]).value)
+      .filter(filterEnabled)
+      .filter((entry) => this.rules.evaluate(readRule(entry), context))
       .sort(sortByOrder);
   }
 
