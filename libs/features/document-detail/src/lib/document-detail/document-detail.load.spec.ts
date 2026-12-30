@@ -1111,6 +1111,29 @@ describe('DocumentDetailComponent — load chain', () => {
       expect(open).toHaveBeenCalledTimes(1);
     });
 
+    it('opens a shared file again after the recipient went to another shared document and back', async () => {
+      currentUser = RECIPIENT;
+      const a = pdf();
+      const open = await land(of(a));
+      expect(open).toHaveBeenCalledTimes(1);
+
+      // B: a shared ZIP, which stays on its page.
+      const b = doc({
+        uid: 'doc-2',
+        properties: { 'file:content': fileContent('application/zip', 'b.zip') },
+      });
+      mockDetailService.getFullDocument.mockReturnValue(of(b));
+      routeParams.next(convertToParamMap({ uid: 'doc-2' }));
+      await fixture.whenStable();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      // Back to A: load-bearing, the marker still named A and its viewer stayed closed.
+      mockDetailService.getFullDocument.mockReturnValue(of(a));
+      routeParams.next(convertToParamMap({ uid: 'doc-1' }));
+      await fixture.whenStable();
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+
     it('leaves a signed-in user on the document page (control)', async () => {
       const open = await land(of(pdf()));
       expect(open).not.toHaveBeenCalled();

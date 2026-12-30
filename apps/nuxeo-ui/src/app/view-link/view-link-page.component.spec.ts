@@ -354,6 +354,23 @@ describe('ViewLinkPageComponent', () => {
       });
     });
 
+    it('reads the same link again when another parameter changes while it is still read', async () => {
+      read.and.returnValue(new Subject<NuxeoDocument>());
+      await land('/view/a?page=2');
+      const file = withTrail(pdf(), `${CLAIMS}/a`);
+      read.and.returnValue(of(file));
+      await land('/view/a?page=2&x=1');
+      // Load-bearing: the navigation dropped the read, and the same link started none; it stayed loading.
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(launcher.session()?.files).toEqual([file]);
+
+      read.and.returnValue(new Subject<NuxeoDocument>());
+      await land('/view/b');
+      read.and.returnValue(of(withTrail(pdf({ uid: 'b' }), `${CLAIMS}/b`)));
+      await land('/view/b#top');
+      expect(read).toHaveBeenCalledTimes(4);
+    });
+
     it('reads the link once when another parameter changes (control)', async () => {
       read.and.returnValue(of(withTrail(pdf(), `${CLAIMS}/a`)));
       await land('/view/a?page=2');
@@ -465,6 +482,16 @@ describe('ViewLinkPageComponent', () => {
       // Load-bearing: it opened a "No preview" viewer the recipient cannot close.
       expect(launcher.session()).toBeNull();
       expect(router.url).toBe('/doc/a');
+    });
+
+    it('opens the shared file alone even when the recipient can read its folder', async () => {
+      user = 'transient/r@example.invalid';
+      const file = withTrail(pdf(), '/default-domain', CLAIMS, `${CLAIMS}/a`);
+      read.and.returnValue(of(file));
+      await land('/view/a');
+      // Load-bearing: it went to Browse, whose viewer steps through the folder's files.
+      expect(router.url).toBe('/view/a');
+      expect(launcher.session()?.files).toEqual([file]);
     });
 
     it('still opens a file it previews alone in the viewer (control)', async () => {

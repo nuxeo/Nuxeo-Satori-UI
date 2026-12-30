@@ -28,8 +28,10 @@ export function enteredFromOutside(navigation: Navigation | null, historyState: 
 
 /**
  * `/doc/<uid>` from outside the app, the link every earlier copy and Web UI gave, opens where a
- * copied link opens: `/view/<uid>`, which shows a file in the full-screen viewer and sends anything
- * the viewer does not take (a folder, a Note, a version, a trashed file) back to the document page.
+ * copied link opens: `/view/<uid>`. That shows a file in the full-screen viewer, over its folder or
+ * alone; a version or a file in the trash the viewer can show alone, read-only, under a banner; and
+ * sends anything else where every list opens it (`documentNavigationUrl`): a folder to Browse, a
+ * Note or a file the viewer cannot show to its document page.
  *
  * Only the bare link: the app still opens the document page itself, at a tab (`?open=`, `?p=`) or
  * not, until that page is retired after the Beta.

@@ -510,6 +510,9 @@ export class ViewerHostComponent {
     // The file stepped to, not the one read in full before it, which lags until the next read.
     const doc = this.file();
     if (!doc) return null;
+    // A link's page the viewer has not gone to yet (the file still loading): that page, not page 1.
+    const start = this.startPage();
+    if (start?.uid === doc.uid) return viewLinkUrl(doc.uid, start.page);
     return viewLinkUrl(doc.uid, this.paged() ? this.viewer()?.currentPage() : null);
   });
 
@@ -556,7 +559,8 @@ export class ViewerHostComponent {
                 label: t('restore'),
                 icon: 'restore',
                 emphasis: 'outlined',
-                disabled: this.restoring() === doc.uid,
+                // Any restore in flight, as `restore` takes one at a time: another file's included.
+                disabled: this.restoring() !== null,
                 cssClass: 'lib-viewer-host__restore',
                 press: () => this.restore(doc),
               },
@@ -1101,19 +1105,17 @@ export class ViewerHostComponent {
   }
 
   /**
-   * The file on screen's address on the clipboard, said in the viewer's note. From the file as
-   * read in full: a search result is listed without its properties, and its link depends on them.
-   * A file with pages is linked at the page on screen, so the link opens there; not its zoom,
-   * rotation or Properties panel.
-   */
-  /**
    * Restores the trashed file on screen. The file is read again once Nuxeo has it back, so the
-   * banner goes and the actions come back; the viewer's note says how it went.
+   * banner goes and the actions come back; the viewer's note says how it went, unless the viewer has
+   * moved to another file or session meanwhile, where it would be said of the wrong file. The change
+   * is announced either way, so every page showing the file reads it again.
    */
   private restore(doc: NuxeoDocument): void {
     if (this.restoring()) return;
     this.restoring.set(doc.uid);
     const name = doc.title || doc.uid;
+    const session = this.session()?.id;
+    const stillOnIt = () => this.session()?.id === session && this.file()?.uid === doc.uid;
     this.detail
       .restoreFromTrash(doc.uid)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1121,12 +1123,14 @@ export class ViewerHostComponent {
         next: () => {
           this.restoring.set(null);
           this.changes.updated(doc.uid);
+          if (!stillOnIt()) return;
           this.viewer()?.note(
             this.translate.instant('shared-ui.viewer-host.restored', { name }) as string,
           );
         },
         error: () => {
           this.restoring.set(null);
+          if (!stillOnIt()) return;
           this.viewer()?.note(
             this.translate.instant('shared-ui.viewer-host.restore-failed', { name }) as string,
           );
@@ -1134,6 +1138,12 @@ export class ViewerHostComponent {
       });
   }
 
+  /**
+   * The file on screen's address on the clipboard, said in the viewer's note. From the file as
+   * read in full: a search result is listed without its properties, and its link depends on them.
+   * A file with pages is linked at the page on screen, so the link opens there; not its zoom,
+   * rotation or Properties panel.
+   */
   protected copyLink(bar: ViewerLinkBar): void {
     const file = this.current();
     if (!file) return;

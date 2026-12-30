@@ -519,6 +519,17 @@ describe('ViewerHostComponent', () => {
       expect(link()).toBeNull();
     });
 
+    it('keeps a link’s page while the file is still loading, before the viewer has gone there', async () => {
+      const files = [file('a')];
+      launcher.open({ visibleFiles: files, file: files[0], page: 5 });
+      await settle();
+      // Load-bearing: the page count is not known yet, so the link was saved at page 1.
+      expect(link()).toBe('/view/a?page=5');
+      stage()?.layoutChange.emit(ready(true, 7));
+      await settle();
+      expect(link()).toBe('/view/a?page=5');
+    });
+
     it('names none for an external share recipient, whose sign-in is the link’s own', async () => {
       TestBed.inject(ExtensionRuleContextService).username.set('transient/guest@example.com');
       await open([file('a')], file('a'));
@@ -1219,6 +1230,52 @@ describe('ViewerHostComponent', () => {
         expect(el().textContent).toContain('“a.pdf” could not be restored.');
         expect(notice()?.textContent).toContain('This file is in the trash.');
         expect(restore()?.disabled).toBe(false);
+      });
+
+      it('offers no Restore that would do nothing while another file’s restore is still running', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        const pending = new Subject<unknown>();
+        detail.restoreFromTrash.mockReturnValue(pending);
+        await open([file('a', { isTrashed: true })]);
+        restore()?.click();
+        await settle();
+        launcher.close();
+        await settle();
+        await open([file('b', { isTrashed: true })]);
+        // Load-bearing: B's Restore was enabled, and pressing it did nothing while A's ran.
+        expect(restore()?.disabled).toBe(true);
+        pending.next(full('a'));
+        pending.complete();
+        await settle();
+        expect(restore()?.disabled).toBe(false);
+      });
+
+      it('says how a restore went only over the file it was for', async () => {
+        register();
+        detail.getFullDocument.mockImplementation((uid: string) =>
+          of(full(uid, { isTrashed: true })),
+        );
+        for (const answer of ['restored', 'failed'] as const) {
+          const pending = new Subject<unknown>();
+          detail.restoreFromTrash.mockReturnValue(pending);
+          await open([file('a', { isTrashed: true })]);
+          restore()?.click();
+          await settle();
+          launcher.close();
+          await settle();
+          await open([file('b')]);
+          if (answer === 'restored') pending.next(full('a'));
+          else pending.error(new Error('refused'));
+          await settle();
+          // Load-bearing: A's result was said over B.
+          expect(el().textContent, answer).not.toContain('a.pdf” from the trash');
+          expect(el().textContent, answer).not.toContain('“a.pdf” could not be restored');
+          launcher.close();
+          await settle();
+        }
       });
 
       it('names the version on screen, read-only, with no More actions', async () => {

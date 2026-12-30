@@ -14,13 +14,14 @@ import { MatButtonModule } from '@angular/material/button';
 import {
   ActivatedRoute,
   NavigationCancel,
+  NavigationEnd,
   NavigationError,
   NavigationStart,
   Router,
   type UrlTree,
 } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { combineLatest, distinctUntilChanged, filter, map, type Subscription } from 'rxjs';
+import { distinctUntilChanged, filter, map, merge, type Subscription } from 'rxjs';
 
 import {
   NxsErrorStateComponent,
@@ -128,13 +129,16 @@ export class ViewLinkPageComponent {
     // page loads this one stays, and its answer would otherwise redirect over the user's choice.
     // Another link (`/view/b`) is a navigation too: its own read starts once it is activated. A
     // navigation that then fails or is cancelled (a guard says no, a bundle does not load) leaves
-    // this page on screen, so what it dropped starts again.
+    // this page on screen, so what it dropped starts again. So does one that keeps this link, only
+    // another parameter or the fragment changing: it reuses this page and starts no read of its own
+    // (review of PR 892).
     let dropped = false;
     this.router.events
       .pipe(
         filter(
           (event) =>
             event instanceof NavigationStart ||
+            event instanceof NavigationEnd ||
             event instanceof NavigationCancel ||
             event instanceof NavigationError,
         ),
@@ -161,15 +165,21 @@ export class ViewLinkPageComponent {
     // (`/view/a?page=2` to `?page=5`) reuses this component and changes only the query, so the
     // id alone would miss it, and a read still running when it began would stay dropped (review of
     // PR 892). Other parameters do not read it again.
-    combineLatest([this.route.paramMap, this.route.queryParamMap])
+    // Read from the snapshot, which the router has updated before either map emits: a navigation
+    // that changes both (`/view/a?page=2` to `/view/b`) is then one change, not two reads.
+    merge(this.route.paramMap, this.route.queryParamMap)
       .pipe(
-        map(([params, query]) => [params.get('uid'), linkPage(query.get(VIEW_LINK_PAGE_PARAM))]),
+        map(() => [this.route.snapshot.paramMap.get('uid'), this.linkPage()] as const),
         distinctUntilChanged(
           ([uid, page], [nextUid, nextPage]) => uid === nextUid && page === nextPage,
         ),
         takeUntilDestroyed(),
       )
-      .subscribe(() => this.read());
+      .subscribe(() => {
+        // Another link, or another page: its own read, so the dropped one is not started as well.
+        dropped = false;
+        this.read();
+      });
     // Once Open file is drawn, so closing the viewer puts focus there rather than on the page's body:
     // on a link just loaded, nothing on the page had focus to go back to.
     effect(() => {
@@ -246,7 +256,9 @@ export class ViewLinkPageComponent {
       return;
     }
     const folder = parentNuxeoFolderPath(doc.path);
-    if (!this.sentAlone() && folderReadable(doc, folder)) {
+    // A recipient's share is that one file: never its folder's files around it in the viewer, which
+    // its arrow keys would step through even with Previous and Next hidden (review of PR 892).
+    if (!this.externalRecipient() && !this.sentAlone() && folderReadable(doc, folder)) {
       const tree = this.router.parseUrl(toBrowseRouterUrl(folder));
       const page = this.linkPage();
       tree.queryParams = {

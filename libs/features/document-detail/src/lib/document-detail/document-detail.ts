@@ -1163,6 +1163,9 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
       this.freshNoteDocument = this.readFreshNoteNavigationState();
       this.resetState();
       this.releaseLockRequest();
+      // Another document: a recipient coming back to a shared file opens it in the viewer again.
+      // A read again of the same one (after an action) does not (review of PR 892).
+      if (uid !== this.docUid) this.sharedFileOpened = null;
       this.docUid = uid;
       this.loadVocabularies();
       this.loadDocument(uid);

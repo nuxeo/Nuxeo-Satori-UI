@@ -584,9 +584,6 @@ export class AuthService {
     localStorage.removeItem(STORAGE_KEY);
   }
 
-  /**
-   * Run once per app load: validate stored session or detect Nuxeo SSO cookie via `/me`.
-   */
   /** Whether this page load has started hydrating, so a later address is no first address. */
   hydrationStarted(): boolean {
     return this.hydration$ !== null;
@@ -600,6 +597,9 @@ export class AuthService {
     return this.sessionShareTokenValue;
   }
 
+  /**
+   * Run once per app load: validate stored session or detect Nuxeo SSO cookie via `/me`.
+   */
   ensureHydrated(): Observable<void> {
     if (this.hydration$) return this.hydration$;
     this.hydration$ = defer(() => this.runHydration()).pipe(shareReplay(1));
