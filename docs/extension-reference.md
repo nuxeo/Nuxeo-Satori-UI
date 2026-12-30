@@ -782,6 +782,17 @@ Adding a page of your own takes two entries: a route (section 11) serving your L
 component, and the descriptor that lists it. The route's path is relative; the descriptor's is
 absolute.
 
+**What a page of your own does not get.** A manifest route is added beside the packaged
+Administration routes, not inside them, so:
+
+- **No route guard.** The descriptor's `rule` only decides who sees the entry in the column and
+  the select. Anyone signed in who opens `/#/administration/<name>` gets your component, and a
+  manifest route cannot carry a guard of its own. Your component must check access itself, and
+  every Nuxeo call it makes is still checked by the server, which is the actual control.
+- **No page frame.** The packaged pages sit in a frame with a `24px 32px` gutter. Yours renders
+  in the shell's page area directly, so give it that padding yourself. The Administration header,
+  the column and the current entry still appear, because those follow the URL.
+
 ```json
 {
   "slots": {

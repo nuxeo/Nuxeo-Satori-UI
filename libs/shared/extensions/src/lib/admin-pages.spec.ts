@@ -134,6 +134,24 @@ describe('APP_ADMIN_PAGES', () => {
     expect(ids()).toEqual([]);
   });
 
+  it('drops a manifest entry whose path is missing or not a string, without throwing', () => {
+    hasAccess.set(true);
+    manifest.set({
+      extensionLayers: [
+        {
+          slots: {
+            adminPages: [
+              { id: 'acme.admin.noPath', label: 'No path' },
+              { id: 'acme.admin.numberPath', label: 'Number path', path: 42 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(() => ids()).not.toThrow();
+    expect(ids()).toEqual(['app.admin.usersGroups', 'app.admin.vocabularies', 'app.admin.audit']);
+  });
+
   it('every packaged page lives under /administration and carries a rule', () => {
     for (const page of PACKAGED_ADMIN_PAGES) {
       expect(page.path.startsWith('/administration/')).toBe(true);

@@ -63,6 +63,7 @@ import {
   APP_SEARCH_QUEUE_ITEM,
   DescriptorLabelPipe,
   ExtensionOutletComponent,
+  ADMIN_PAGES_ROOT,
   adminPageForUrl,
   isAdministrationUrl,
   PACKAGED_NAV_ITEMS,
@@ -80,6 +81,7 @@ import {
   ADMIN_WIDTH_QUERIES,
   adminLayout,
   adminRailAction,
+  adminRailOwnership,
   adminWantsRail,
   adminWidthBand,
 } from './admin-layout';
@@ -478,6 +480,16 @@ export class AppShellComponent implements OnDestroy {
       });
     });
 
+    // The automatic collapse stops being the shell's as soon as the user expands the navigation
+    // (the rail button, the menu button or Escape all go through the same state), so a later
+    // collapse of theirs is never undone on widening or leaving.
+    effect(() => {
+      const navCollapsed = this.platformNavCollapsed();
+      untracked(() => {
+        this.autoCollapsedForAdmin = adminRailOwnership(this.autoCollapsedForAdmin, navCollapsed);
+      });
+    });
+
     window.addEventListener('storage', this.storageListener);
     window.addEventListener('clipboard-changed', this.clipboardChangedListener);
     window.addEventListener('favorites-changed', this.favoritesChangedListener);
@@ -579,7 +591,9 @@ export class AppShellComponent implements OnDestroy {
     // Administration has no drawer: its pages are in the column beside the page. It opens on the
     // first page this user may see, so a manifest that hides or reorders pages moves the landing
     // page with them. The route guards still decide what opens.
-    if (item.id === 'app.navbar.administration') {
+    // Only the packaged destination lands on the first page; a manifest that points the entry
+    // elsewhere is honoured below like any other entry.
+    if (item.id === 'app.navbar.administration' && item.path === ADMIN_PAGES_ROOT) {
       event.preventDefault();
       this.drawerOpen.set(false);
       this.activeDrawerItem.set(null);

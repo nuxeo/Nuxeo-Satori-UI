@@ -5,7 +5,8 @@
 .admin-page__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  // The page's title moved to the shell header (NXSAT-942); the button keeps its place at the end.
+  justify-content: flex-end;
   margin-bottom: 0.5rem;
 }
 

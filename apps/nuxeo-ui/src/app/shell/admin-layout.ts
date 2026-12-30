@@ -6,8 +6,10 @@
  * - 901 to 1100px: the main navigation drops to its icon rail while Administration is open, so the
  *   column (208px) can stay. If the user expands the navigation there, the select replaces the
  *   column.
- * - 721 to 900px: the column (232px) stays beside the page. (The guide makes the main navigation an
- *   overlay drawer here; this app keeps its own 675px rule, decision D1.)
+ * - 721 to 900px: the column (232px) stays beside the page. The guide makes the main navigation an
+ *   overlay drawer here, so the column never shares the width with it. This app keeps its own 675px
+ *   rule (decision D1), so the navigation docks here and can be expanded; when it is, the select
+ *   replaces the column as it does at 901 to 1100px, or the page would be left about 280px.
  * - 720px and under: the select replaces the column.
  */
 
@@ -48,8 +50,11 @@ export function adminLayout(state: {
   if (!state.inAdministration || state.pageCount === 0) return NONE;
   switch (state.band) {
     case 'wide':
-    case 'medium':
       return { column: true, compactColumn: false, select: false };
+    case 'medium':
+      return state.navCollapsed
+        ? { column: true, compactColumn: false, select: false }
+        : { column: false, compactColumn: false, select: true };
     case 'mid':
       return state.navCollapsed
         ? { column: true, compactColumn: true, select: false }
@@ -69,8 +74,13 @@ export function adminLayout(state: {
  * again.
  *
  * `autoCollapsed` is the shell's own record that the current collapse is its doing. The guide says
- * the automatic collapse is not remembered as the user's choice, so on leaving it is undone, and
- * only a collapse of the shell's own is.
+ * the automatic collapse is not remembered as the user's choice, so it is undone when the user
+ * leaves Administration or widens the window, and only a collapse of the shell's own is.
+ *
+ * Narrowing is not widening: it never gives the navigation back. Between 721 and 900px it would
+ * dock expanded beside the column, and at 720px and under the same state opens the mobile overlay
+ * over the page. The shell keeps its claim instead, and gives the navigation back once the window
+ * is wide enough again (or, between 721 and 900px, once the user has left Administration).
  */
 export function adminRailAction(state: {
   readonly inAdministration: boolean;
@@ -82,8 +92,20 @@ export function adminRailAction(state: {
 }): 'collapse' | 'restore' | 'none' {
   const wantsRail = state.inAdministration && state.band === 'mid';
   if (wantsRail && !state.wantedRail) return state.navCollapsed ? 'none' : 'collapse';
-  if (!wantsRail && state.wantedRail && state.autoCollapsed) return 'restore';
+  const roomForExpandedNav =
+    state.band === 'wide' ||
+    state.band === 'mid' ||
+    (state.band === 'medium' && !state.inAdministration);
+  if (!wantsRail && state.autoCollapsed && roomForExpandedNav) return 'restore';
   return 'none';
+}
+
+/**
+ * Whether the current collapse is still the shell's own. It stops being so the moment the nav is
+ * expanded by anyone, so a collapse that follows is the user's and is left alone.
+ */
+export function adminRailOwnership(autoCollapsed: boolean, navCollapsed: boolean): boolean {
+  return autoCollapsed && navCollapsed;
 }
 
 /** Whether Administration wants the rail in this state; the shell keeps it for the next call. */

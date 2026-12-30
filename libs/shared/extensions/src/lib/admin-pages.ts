@@ -142,7 +142,14 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
       return computed(() =>
         extensions
           .resolve<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages, ruleContext.context())
-          .filter((page) => isAdministrationUrl(page.path) && page.path !== ADMIN_PAGES_ROOT),
+          // A manifest entry is unchecked JSON: one without a string `path` is dropped rather than
+          // allowed to throw here, because the shell reads this list on every route.
+          .filter(
+            (page) =>
+              typeof page.path === 'string' &&
+              isAdministrationUrl(page.path) &&
+              page.path !== ADMIN_PAGES_ROOT,
+          ),
       );
     },
   },

@@ -1,4 +1,4 @@
-import { adminLayout, adminRailAction, adminWidthBand } from './admin-layout';
+import { adminLayout, adminRailAction, adminRailOwnership, adminWidthBand } from './admin-layout';
 
 describe('adminWidthBand', () => {
   it('puts each band edge on the side the guide gives it', () => {
@@ -26,16 +26,31 @@ describe('adminLayout', () => {
     expect(adminLayout({ ...base, band: 'narrow', pageCount: 0 }).select).toBeFalse();
   });
 
-  it('shows the full-width column over 1100px and between 721 and 900px, whatever the nav', () => {
-    for (const band of ['wide', 'medium'] as const) {
-      for (const navCollapsed of [true, false]) {
-        expect(adminLayout({ ...base, band, navCollapsed })).toEqual({
-          column: true,
-          compactColumn: false,
-          select: false,
-        });
-      }
+  it('shows the full-width column over 1100px, whatever the nav', () => {
+    for (const navCollapsed of [true, false]) {
+      expect(adminLayout({ ...base, band: 'wide', navCollapsed })).toEqual({
+        column: true,
+        compactColumn: false,
+        select: false,
+      });
     }
+  });
+
+  it('between 721 and 900px shows the full-width column beside a collapsed nav', () => {
+    expect(adminLayout({ ...base, band: 'medium', navCollapsed: true })).toEqual({
+      column: true,
+      compactColumn: false,
+      select: false,
+    });
+  });
+
+  it('between 721 and 900px swaps the column for the select when the docked nav is expanded', () => {
+    // D1 keeps the nav docked down to 676px, so the column beside it left the page about 280px.
+    expect(adminLayout({ ...base, band: 'medium', navCollapsed: false })).toEqual({
+      column: false,
+      compactColumn: false,
+      select: true,
+    });
   });
 
   it('between 901 and 1100px shows the 208px column beside the rail', () => {
@@ -93,16 +108,51 @@ describe('adminRailAction', () => {
     expect(adminRailAction({ ...inside, navCollapsed: false, autoCollapsed: true })).toBe('none');
   });
 
-  it('restores its own collapse on leaving Administration, or on leaving the band', () => {
+  it('restores its own collapse on leaving Administration, or on widening past 1100px', () => {
     for (const state of [
       { inAdministration: false, band: 'mid' },
+      { inAdministration: false, band: 'medium' },
       { inAdministration: true, band: 'wide' },
-      { inAdministration: true, band: 'medium' },
     ] as const) {
       expect(
         adminRailAction({ ...state, navCollapsed: true, autoCollapsed: true, wantedRail: true }),
       ).toBe('restore');
     }
+  });
+
+  it('never restores on narrowing out of the band, and keeps its claim for later', () => {
+    // At 721 to 900px the nav would dock expanded beside the column; at 720px and under the same
+    // state opens the mobile overlay over the page.
+    for (const band of ['medium', 'narrow'] as const) {
+      expect(
+        adminRailAction({
+          inAdministration: true,
+          band,
+          navCollapsed: true,
+          autoCollapsed: true,
+          wantedRail: true,
+        }),
+      ).toBe('none');
+    }
+    expect(
+      adminRailAction({
+        inAdministration: false,
+        band: 'narrow',
+        navCollapsed: true,
+        autoCollapsed: true,
+        wantedRail: false,
+      }),
+    ).toBe('none');
+    // Narrowed to 850px, then widened past 1100px: the claim kept is honoured then.
+    expect(
+      adminRailAction({
+        inAdministration: true,
+        band: 'wide',
+        navCollapsed: true,
+        autoCollapsed: true,
+        wantedRail: false,
+      }),
+    ).toBe('restore');
   });
 
   it('never restores a collapse that was not its own', () => {
@@ -131,5 +181,34 @@ describe('adminRailAction', () => {
         ).toBe('none');
       }
     }
+  });
+});
+
+describe('adminRailOwnership', () => {
+  it('keeps the shell’s collapse while the nav stays collapsed', () => {
+    expect(adminRailOwnership(true, true)).toBeTrue();
+  });
+
+  it('gives the collapse up once the nav is expanded, so the user’s next collapse is theirs', () => {
+    // Review of PR 894: auto-collapse at 1000px, expand, collapse again, widen past 1100px. The
+    // user's collapse must stand.
+    let owned = true;
+    owned = adminRailOwnership(owned, false); // the user expands
+    owned = adminRailOwnership(owned, true); // and collapses again
+    expect(owned).toBeFalse();
+    expect(
+      adminRailAction({
+        inAdministration: true,
+        band: 'wide',
+        navCollapsed: true,
+        autoCollapsed: owned,
+        wantedRail: true,
+      }),
+    ).toBe('none');
+  });
+
+  it('never claims a collapse it did not make', () => {
+    expect(adminRailOwnership(false, true)).toBeFalse();
+    expect(adminRailOwnership(false, false)).toBeFalse();
   });
 });

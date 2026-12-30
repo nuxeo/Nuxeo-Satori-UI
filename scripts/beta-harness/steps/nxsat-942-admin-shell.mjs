@@ -572,6 +572,193 @@ export default async function run(page, h) {
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(1500);
 
+  await h.step(
+    'Review of PR 894: a hidden page still gets the select, a custom destination is kept',
+  );
+  manifestBody = configResponse('manifest', {
+    customer: [
+      {
+        version: 1,
+        extensions: {
+          overrides: { 'app.admin.audit': { visible: false } },
+          slots: {
+            navbar: [{ id: 'app.navbar.administration', path: '/administration/vocabularies' }],
+          },
+        },
+      },
+    ],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, h, '/administration/audit');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  const hiddenPage = await page.evaluate(() => ({
+    hash: location.hash,
+    select: !!document.querySelector('lib-admin-page-select'),
+    value: document
+      .querySelector('lib-admin-page-select .mat-mdc-select-value')
+      ?.textContent.trim(),
+  }));
+  h.check(
+    'at 390px on a page the manifest hid, the select is still offered, with no page chosen',
+    hiddenPage.hash === '#/administration/audit' && hiddenPage.select && !hiddenPage.value,
+    JSON.stringify(hiddenPage),
+  );
+  await h.screenshot('390-hidden-page-keeps-select');
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await open(page, h, '/dashboard');
+  await page.locator('[data-nav-id="app.navbar.administration"]').click();
+  await page
+    .waitForFunction(() => location.hash === '#/administration/vocabularies', null, {
+      timeout: 15000,
+    })
+    .catch(() => {});
+  const destination = await page.evaluate(() => location.hash);
+  h.check(
+    'a manifest that points the Administration entry elsewhere is honoured',
+    destination === '#/administration/vocabularies',
+    destination,
+  );
+  manifestBody = null;
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+
+  await h.step('Review of PR 894: the user’s own collapse is never undone');
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await open(page, h, '/dashboard');
+  if (await page.locator(EXPAND).count()) await page.locator(EXPAND).click();
+  await page.waitForTimeout(400);
+  await open(page, h, '/administration/audit');
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.waitForTimeout(600);
+  const autoCollapsed = await layout(page);
+  await page.locator(EXPAND).click(); // the user expands
+  await page.waitForTimeout(500);
+  await page.locator('[data-automation-id="platform-nav-collapse-button"]').click(); // and collapses
+  await page.waitForTimeout(500);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.waitForTimeout(600);
+  const afterWiden = await layout(page);
+  h.check(
+    'auto-collapse, then expand and collapse by hand, then widen: the nav stays collapsed',
+    !autoCollapsed.navExpanded && !afterWiden.navExpanded,
+    JSON.stringify({ autoCollapsed, afterWiden }),
+  );
+
+  await h.step('Review of PR 894: header buttons keep their place, detail pages keep the gutter');
+  for (const [path, selector] of [
+    ['/administration/analytics', '.admin-page__header'],
+    ['/administration/audit', '.audit-page__header'],
+  ]) {
+    await open(page, h, path);
+    const edge = await page.evaluate((sel) => {
+      const header = document.querySelector(sel);
+      const button = header?.querySelector('button');
+      return {
+        header: Math.round(header?.getBoundingClientRect().right ?? -1),
+        button: Math.round(button?.getBoundingClientRect().right ?? -2),
+      };
+    }, selector);
+    h.check(
+      `${path}: the header button sits at the right end of its row`,
+      edge.header === edge.button,
+      JSON.stringify(edge),
+    );
+  }
+  for (const [path, host] of [
+    ['/administration/users-groups/user/Administrator', 'nxs-admin-user-details-page'],
+    ['/administration/users-groups/group/administrators', 'nxs-admin-group-details-page'],
+  ]) {
+    await open(page, h, path);
+    await page.waitForSelector(host, { timeout: 15000 }).catch(() => {});
+    const gutter = await page.evaluate((sel) => {
+      const frame = document.querySelector('.admin-shell__main');
+      const element = document.querySelector(sel);
+      const f = frame && getComputedStyle(frame);
+      const e = element && getComputedStyle(element);
+      return {
+        frame: f && `${f.paddingTop} ${f.paddingRight} ${f.paddingBottom} ${f.paddingLeft}`,
+        page: e && `${e.paddingTop} ${e.paddingRight} ${e.paddingBottom} ${e.paddingLeft}`,
+      };
+    }, host);
+    h.check(
+      `${path}: one 24px 32px gutter, from the frame alone`,
+      gutter.frame === '24px 32px 24px 32px' && gutter.page === '0px 0px 0px 0px',
+      JSON.stringify(gutter),
+    );
+  }
+  await h.screenshot('1400-group-detail-gutter');
+
+  // ── Blind pre-PR review: narrowing is not widening, and D1's docked nav at 721–900px ─────────
+  /** From the Dashboard at 1400px with the nav expanded, into Administration at 1000px. */
+  const autoCollapsedAt1000 = async () => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await open(page, h, '/dashboard');
+    if (!(await layout(page)).navExpanded) {
+      await page.locator(EXPAND).click();
+      await page.waitForTimeout(400);
+    }
+    await open(page, h, '/administration/vocabularies');
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.waitForTimeout(600);
+    return layout(page);
+  };
+
+  await h.step('Narrowing out of 901–1100px never gives the nav back');
+  l = await autoCollapsedAt1000();
+  h.check('precondition: at 1000px the shell collapsed the nav', !l.navExpanded, JSON.stringify(l));
+  await page.setViewportSize({ width: 850, height: 800 });
+  await page.waitForTimeout(600);
+  l = await layout(page);
+  h.check(
+    'narrowing to 850px keeps the nav collapsed and the 232px column',
+    !l.navExpanded && l.column && l.columnWidth === 232 && !l.select,
+    JSON.stringify(l),
+  );
+  await h.screenshot('850-after-narrowing-nav-kept-collapsed');
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.waitForTimeout(600);
+  l = await layout(page);
+  h.check(
+    'widening past 1100px from there still gives the expanded nav back',
+    l.navExpanded && l.column && l.columnWidth === 232,
+    JSON.stringify(l),
+  );
+  l = await autoCollapsedAt1000();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.waitForTimeout(600);
+  l = await layout(page);
+  h.check(
+    'narrowing to 600px does not open the mobile navigation over the page',
+    !l.navExpanded && l.select,
+    JSON.stringify(l),
+  );
+  await h.screenshot('600-after-narrowing-no-overlay');
+
+  await h.step('Between 721 and 900px, expanding the docked nav swaps the column for the select');
+  await page.setViewportSize({ width: 800, height: 800 });
+  await open(page, h, '/administration/vocabularies');
+  l = await layout(page);
+  if (!l.navExpanded) {
+    await page.locator(EXPAND).click();
+    await page.waitForTimeout(500);
+  }
+  l = await layout(page);
+  h.check(
+    'at 800px with the nav expanded: the select, no column',
+    l.navExpanded && !l.column && l.select,
+    JSON.stringify(l),
+  );
+  await h.screenshot('800-expanded-nav-select');
+  await page.locator('[data-automation-id="platform-nav-collapse-button"]').click();
+  await page.waitForTimeout(400);
+  l = await layout(page);
+  h.check(
+    'collapsing it again brings the 232px column back',
+    !l.navExpanded && l.column && l.columnWidth === 232 && !l.select,
+    JSON.stringify(l),
+  );
+
   await h.step('Outside Administration nothing of it shows');
   await page.setViewportSize({ width: 1400, height: 900 });
   await open(page, h, '/dashboard');

@@ -411,18 +411,20 @@
         </mat-sidenav>
 
         <mat-sidenav-content>
+          <!-- The select shows whenever the layout asks for it, even on an Administration URL no
+               listed page owns (a page a manifest hid, still reachable by URL). -->
+          @if (adminLayout().select) {
+            <lib-admin-page-select
+              class="admin-page-select-row"
+              [pages]="adminPages()"
+              [currentId]="currentAdminPage()?.id ?? null"
+            />
+          }
           @if (currentAdminPage(); as adminPage) {
             <!-- The top of an Administration page: the page's name for screen readers (the header
                  says "Administration"), the page select where the column does not fit, and the
                  page's one-line description as the subtitle. -->
             <h2 class="cdk-visually-hidden">{{ adminPage | descriptorLabel }}</h2>
-            @if (adminLayout().select) {
-              <lib-admin-page-select
-                class="admin-page-select-row"
-                [pages]="adminPages()"
-                [currentId]="adminPage.id"
-              />
-            }
             @if (adminPage.descriptionKey) {
               <lib-page-intro [subtitle]="adminPage.descriptionKey | translate" />
             }
