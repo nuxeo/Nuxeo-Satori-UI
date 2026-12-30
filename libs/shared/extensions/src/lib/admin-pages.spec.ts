@@ -7,6 +7,7 @@ import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
   APP_ADMIN_PAGES,
   APP_REGISTERED_ADMIN_PAGES,
+  type AdminPageDescriptor,
   PACKAGED_ADMIN_PAGES,
   adminPageForUrl,
   isAdminPagePath,
@@ -17,6 +18,9 @@ import { ExtensionRuleContextService } from './extension-rule-context.service';
 import { ExtensionRuleRegistry } from './extension-rules';
 import { EXTENSION_SLOTS } from './extension-slots';
 import { provideSatoriExtensions } from './provide-satori-extensions';
+
+/** A customer layer's descriptor, typed as one, since `slots` takes the base element type. */
+const page = (descriptor: AdminPageDescriptor): AdminPageDescriptor => descriptor;
 
 describe('APP_ADMIN_PAGES', () => {
   const manifest = signal<{ extensionLayers: readonly unknown[] }>({ extensionLayers: [] });
@@ -112,13 +116,13 @@ describe('APP_ADMIN_PAGES', () => {
         provideSatoriExtensions({
           slots: {
             adminPages: [
-              {
+              page({
                 id: 'app.admin.audit',
                 label: 'Activity log',
                 path: '/administration/activity',
                 order: 40,
                 rule: 'app.rules.hasAdministrationAccess',
-              },
+              }),
             ],
           },
         }),
@@ -146,7 +150,7 @@ describe('APP_ADMIN_PAGES', () => {
         provideSatoriExtensions({
           slots: {
             adminPages: [
-              { id: 'app.admin.audit', label: 'Activity log', path: '/administration/audit' },
+              page({ id: 'app.admin.audit', label: 'Activity log', path: '/administration/audit' }),
             ],
           },
         }),
