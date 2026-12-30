@@ -804,6 +804,64 @@ export default async function run(page, h) {
   );
   await h.screenshot('1400-back-from-browse-no-drawer');
 
+  await h.step('A detail page has one h1, and no subtitle borrowed from the list page');
+  await page.setViewportSize({ width: 1400, height: 900 });
+  for (const [path, host] of [
+    ['/administration/users-groups/user/Administrator', 'nxs-admin-user-details-page'],
+    ['/administration/users-groups/group/administrators', 'nxs-admin-group-details-page'],
+  ]) {
+    await open(page, h, path);
+    await page.waitForSelector(`${host} h2`, { timeout: 15000 }).catch(() => {});
+    const headings = await page.evaluate(
+      (sel) => ({
+        h1: [...document.querySelectorAll('h1')].map((e) => e.textContent.trim()),
+        name: document.querySelector(`${sel} h2`)?.textContent.trim(),
+        subtitle: !!document.querySelector('mat-sidenav-content lib-page-intro'),
+      }),
+      host,
+    );
+    h.check(
+      `${path}: one h1 ("Administration"), the name as an h2, no list-page subtitle`,
+      JSON.stringify(headings.h1) === '["Administration"]' && !!headings.name && !headings.subtitle,
+      JSON.stringify(headings),
+    );
+  }
+
+  await h.step('Reaching /administration by URL lands where the nav entry does');
+  await open(page, h, '/dashboard');
+  await h.goTo('/#/administration');
+  await page
+    .waitForFunction(() => location.hash !== '#/administration', null, { timeout: 15000 })
+    .catch(() => {});
+  let landing = await page.evaluate(() => location.hash);
+  h.check(
+    'by URL, with no manifest, it lands on Analytics',
+    landing === '#/administration/analytics',
+    landing,
+  );
+  manifestBody = configResponse('manifest', {
+    customer: [
+      { version: 1, extensions: { overrides: { 'app.admin.analytics': { visible: false } } } },
+    ],
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  await open(page, h, '/dashboard');
+  await h.goTo('/#/administration');
+  await page
+    .waitForFunction(() => location.hash !== '#/administration', null, { timeout: 15000 })
+    .catch(() => {});
+  await page.waitForTimeout(500);
+  landing = await page.evaluate(() => location.hash);
+  h.check(
+    'with Analytics hidden by the manifest, it lands on the first listed page, Users & Groups',
+    landing === '#/administration/users-groups',
+    landing,
+  );
+  manifestBody = null;
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+
   await h.step('Outside Administration nothing of it shows');
   await page.setViewportSize({ width: 1400, height: 900 });
   await open(page, h, '/dashboard');

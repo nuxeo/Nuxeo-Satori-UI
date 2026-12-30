@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, viewChild } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -27,9 +27,24 @@ export class AdminPageSelectComponent {
   /** The id of the page on screen, or `null` on a URL no listed page owns. */
   readonly currentId = input<string | null>(null);
 
-  /** Takes the chosen page's id, not Material's event, so no Material type is in this API. */
+  private readonly select = viewChild.required(MatSelect);
+
+  /**
+   * Takes the chosen page's id, not Material's event, so no Material type is in this API.
+   *
+   * A route guard can refuse the page, or send the user back where they were (a manifest may list a
+   * page for someone its guard keeps out). `currentId` then does not change, so its binding never
+   * corrects the select, which would go on showing the refused page. So it is put back by hand
+   * whenever the user did not end up on the page they chose.
+   */
   protected open(id: string): void {
     const page = this.pages().find((candidate) => candidate.id === id);
-    if (page) void this.router.navigateByUrl(page.path);
+    if (!page) return;
+    void this.router.navigateByUrl(page.path).then(() => {
+      const path = this.router.url.split(/[?#]/, 1)[0];
+      if (path !== page.path && !path.startsWith(`${page.path}/`)) {
+        this.select().value = this.currentId();
+      }
+    });
   }
 }

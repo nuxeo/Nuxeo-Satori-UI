@@ -303,6 +303,10 @@ export class AppShellComponent implements OnDestroy {
       ? adminHeaderPage(this.adminPages(), PACKAGED_ADMIN_PAGES, this.currentUrl())
       : null,
   );
+  /** Whether the URL is the header page's own, rather than a page beneath it such as a user's. */
+  protected readonly headerOnPageItself = computed(
+    () => this.headerAdminPage()?.path === this.currentUrl(),
+  );
   /** The window's width, updated when it crosses one of the guide's Administration band edges. */
   private readonly windowWidth = signal(window.innerWidth);
   /**

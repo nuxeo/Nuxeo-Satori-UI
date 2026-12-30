@@ -425,7 +425,9 @@
                  says "Administration"), the page select where the column does not fit, and the
                  page's one-line description as the subtitle. -->
             <h2 class="cdk-visually-hidden">{{ adminPage | descriptorLabel }}</h2>
-            @if (adminPage.descriptionKey) {
+            <!-- The description is the page's own: a user's or a group's detail page under
+                 Users & Groups is not described by the list page's sentence. -->
+            @if (adminPage.descriptionKey && headerOnPageItself()) {
               <lib-page-intro [subtitle]="adminPage.descriptionKey | translate" />
             }
           }

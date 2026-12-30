@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { APP_ADMIN_PAGES } from '@nuxeo/satori-platform/extensions';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { fullAdministratorGuard } from '@nuxeo/satori-platform/nuxeo-client';
 import { administrationRoutes } from './lib.routes';
@@ -34,12 +35,30 @@ describe('administrationRoutes', () => {
     expect(parentRoute.children?.length).toBe(9);
   });
 
-  it('should redirect from empty path to analytics', () => {
+  it('redirects the empty path to the first listed admin page, else to analytics', () => {
     const parentRoute = administrationRoutes[0];
     const redirectRoute = parentRoute.children?.[0];
     expect(redirectRoute?.path).toBe('');
     expect(redirectRoute?.pathMatch).toBe('full');
-    expect(redirectRoute?.redirectTo).toBe('analytics');
+    const redirect = redirectRoute?.redirectTo as () => string;
+    const landing = (pages: readonly { id: string; label: string; path: string }[]) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: APP_ADMIN_PAGES, useValue: signal(pages) }],
+      });
+      return TestBed.runInInjectionContext(() => redirect());
+    };
+    // A manifest that hides Analytics moves the landing page with it, as the nav entry does.
+    expect(
+      landing([
+        {
+          id: 'app.admin.usersGroups',
+          label: 'Users & Groups',
+          path: '/administration/users-groups',
+        },
+      ]),
+    ).toBe('/administration/users-groups');
+    expect(landing([])).toBe('analytics');
   });
 
   // The three administrator-only routes below compare `canActivate` to `[fullAdministratorGuard]`

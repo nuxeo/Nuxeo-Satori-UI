@@ -30,7 +30,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "KI-Audit-Anomalien",
-      "analytics": "Analysen",
       "click-scan-for-anomalies-to-run": "Klicken Sie auf „Nach Anomalien suchen“, um eine KI-gestützte Audit-Analyse auszuführen.",
       "count": "Anzahl",
       "distribution-analytics-is-disabled-because-the": "Die Verteilungsanalyse ist deaktiviert, da die aktuelle Abfrage die Dienstqualität beeinträchtigen würde. Wählen Sie einen anderen Pfad (unterhalb des Domänenstamms).",
@@ -61,7 +60,6 @@
       "all-actions": "Alle Aktionen",
       "all-categories": "Alle Kategorien",
       "apply": "Anwenden",
-      "audit": "Prüfung",
       "category": "Kategorie",
       "clear-ai-filters": "KI-Filter löschen",
       "close-ai-summary": "KI-Zusammenfassung schließen",
@@ -287,10 +285,7 @@
     },
     "no-permissions-for": "{{ name }} hat keine Berechtigungen.",
     "page-title": {
-      "administration": "Administration",
-      "cloud-services": "Cloud-Dienste",
-      "group-named": "Gruppe: {{ name }}",
-      "user-named": "Benutzer: {{ name }}"
+      "administration": "Administration"
     },
     "user-form-dialog": {
       "cancel": "Abbrechen",

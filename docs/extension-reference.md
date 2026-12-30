@@ -1123,6 +1123,12 @@ Components are referenced by ID and must already be compiled in. Contributing a 
 | `nxs.components.profileFlyout`         | The account profile flyout opened from the avatar at the end of the header: identity, email, time zone, Dark theme switch and the profile menu           |
 | `nxs.components.assetFacetsDrawer`     | The faceted filter panel inside the assets drawer: full-text box, a collapsible group per facet with its counts, and reset / save-as / search            |
 
+**The three administration components render no page heading and no outer padding** (since
+NXSAT-942). Inside Administration the frame gives them both: the 24px 32px gutter, the
+"Administration" header and the page name for screen readers. A user's or group's name is an `h2`.
+A route of your own that mounts one outside Administration must add the padding and a heading
+itself.
+
 `app.page.contracts` is the first component registered for the **`routes`** slot rather than for a
 drawer, and it exists because that slot went live with **no component in the product able to serve
 it** — live and unusable, which is the "registered surface with no consumer" failure this programme

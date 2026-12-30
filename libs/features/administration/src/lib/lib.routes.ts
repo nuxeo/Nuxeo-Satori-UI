@@ -1,4 +1,6 @@
+import { inject } from '@angular/core';
 import { Route } from '@angular/router';
+import { APP_ADMIN_PAGES } from '@nuxeo/satori-platform/extensions';
 import { fullAdministratorGuard } from '@nuxeo/satori-platform/nuxeo-client';
 import { AdministrationShellComponent } from './administration-shell/administration-shell.component';
 import { AdminAnalyticsPageComponent } from './admin-analytics-page/admin-analytics-page.component';
@@ -15,7 +17,14 @@ export const administrationRoutes: Route[] = [
     path: '',
     component: AdministrationShellComponent,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'analytics' },
+      // The first page this user may see, in the `adminPages` order, so a reload, a bookmark or a
+      // typed `/administration` lands where the nav entry does. A manifest that hides or reorders
+      // pages moves both. The guards below still decide what opens.
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: () => inject(APP_ADMIN_PAGES)()[0]?.path ?? 'analytics',
+      },
       {
         path: 'analytics',
         component: AdminAnalyticsPageComponent,
