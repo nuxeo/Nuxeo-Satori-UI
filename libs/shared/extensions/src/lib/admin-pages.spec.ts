@@ -15,6 +15,7 @@ import { AppExtensionsService } from './app-extensions.service';
 import { ExtensionRuleContextService } from './extension-rule-context.service';
 import { ExtensionRuleRegistry } from './extension-rules';
 import { EXTENSION_SLOTS } from './extension-slots';
+import { provideSatoriExtensions } from './provide-satori-extensions';
 
 describe('APP_ADMIN_PAGES', () => {
   const manifest = signal<{ extensionLayers: readonly unknown[] }>({ extensionLayers: [] });
@@ -98,6 +99,40 @@ describe('APP_ADMIN_PAGES', () => {
     expect(pages[0]).toEqual(
       expect.objectContaining({ id: 'app.admin.audit', label: 'Activity log' }),
     );
+  });
+
+  // A customer layer runs in an environment initializer, before anything reads the page list, and
+  // the packaged pages are registered on that first read. They must not replace the customer's.
+  it("keeps a customer layer's replacement of a packaged page", () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AppConfigService, useValue: { manifest } },
+        provideSatoriExtensions({
+          slots: {
+            adminPages: [
+              {
+                id: 'app.admin.audit',
+                label: 'Activity log',
+                path: '/administration/activity',
+                order: 40,
+                rule: 'app.rules.hasAdministrationAccess',
+              },
+            ],
+          },
+        }),
+      ],
+    });
+    TestBed.inject(ExtensionRuleRegistry).registerRules({
+      'app.rules.hasAdministrationAccess': () => hasAccess(),
+    });
+    hasAccess.set(true);
+    const audit = TestBed.inject(APP_ADMIN_PAGES)().find((page) => page.id === 'app.admin.audit');
+    expect(audit).toEqual(
+      expect.objectContaining({ label: 'Activity log', path: '/administration/activity' }),
+    );
+    // The other packaged pages are still there.
+    expect(ids()).toEqual(['app.admin.usersGroups', 'app.admin.vocabularies', 'app.admin.audit']);
   });
 
   it('adds a customer page contributed through the manifest', () => {

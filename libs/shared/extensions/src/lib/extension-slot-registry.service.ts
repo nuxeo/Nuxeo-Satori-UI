@@ -82,6 +82,21 @@ export class ExtensionSlotRegistry {
     this.slots.set(slot, merged);
   }
 
+  /**
+   * Contribute packaged descriptors that a layer may already have replaced.
+   *
+   * Adds only the ids the slot does not hold yet. For packaged entries registered lazily, the
+   * first time something reads the slot, which is after every `provideSatoriExtensions` layer
+   * has run: `register` would put the packaged descriptor back over a customer's replacement.
+   */
+  registerDefaults<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void {
+    const held = new Set((this.slots.get(slot) ?? []).map((entry) => entry.id));
+    this.register(
+      slot,
+      entries.filter((entry) => !held.has(entry.id)),
+    );
+  }
+
   /** Slot ids with at least one registered descriptor, for the reference doc. */
   registeredSlotIds(): readonly ExtensionSlotId[] {
     return [...this.slots.keys()].sort();

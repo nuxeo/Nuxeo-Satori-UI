@@ -770,6 +770,10 @@ select on narrow screens, and the subtitle in each page's header.
 
 A power user sees Users & Groups, Vocabularies and Audit. Both rules fail closed.
 
+A Layer 2 library can replace a packaged page by registering a descriptor with the same ID in
+`provideSatoriExtensions({ slots: { adminPages: [...] } })`. The packaged pages are added only
+for the IDs nothing has registered yet, so the replacement is the one listed.
+
 Each descriptor has `label`, optional `labelKey`, optional `descriptionKey` (the subtitle) and
 `path`. A path must be one or more segments under `/administration/`, such as
 `/administration/retention`, each made of ASCII letters, digits and `- . _ ~`. Anything else is

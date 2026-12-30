@@ -4789,6 +4789,7 @@ interface ExtensionSlotOverrides {
 }
 class ExtensionSlotRegistry {
     register<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
+    registerDefaults<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
     registeredSlotIds(): readonly ExtensionSlotId[];
     registeredIds(slot: ExtensionSlotId): readonly string[];
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly T[];

@@ -382,4 +382,18 @@ describe('ExtensionSlotRegistry', () => {
       expect(resolved.filter((a) => a.id === 'acme.toolbar.archive')).toHaveLength(1);
     });
   });
+
+  it('registerDefaults adds only the ids a slot does not hold yet', () => {
+    registry.register<TestAction>(EXTENSION_SLOTS.toolbar, [
+      { id: 'app.toolbar.delete', label: 'Customer delete' },
+    ]);
+    registry.registerDefaults<TestAction>(EXTENSION_SLOTS.toolbar, [
+      { id: 'app.toolbar.delete', label: 'Packaged delete' },
+      { id: 'app.toolbar.share', label: 'Packaged share' },
+    ]);
+    expect(registry.resolve<TestAction>(EXTENSION_SLOTS.toolbar).map((a) => a.label)).toEqual([
+      'Customer delete',
+      'Packaged share',
+    ]);
+  });
 });

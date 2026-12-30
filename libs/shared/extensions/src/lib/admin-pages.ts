@@ -2,6 +2,7 @@ import { InjectionToken, computed, inject, type Signal } from '@angular/core';
 
 import { AppExtensionsService } from './app-extensions.service';
 import { ExtensionRuleContextService } from './extension-rule-context.service';
+import { ExtensionSlotRegistry } from './extension-slot-registry.service';
 import type { ExtensionRule } from './extension-rules';
 import { EXTENSION_SLOTS, type ExtensionElement } from './extension-slots';
 
@@ -158,7 +159,12 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
     factory: () => {
       const extensions = inject(AppExtensionsService);
       const ruleContext = inject(ExtensionRuleContextService);
-      extensions.register(EXTENSION_SLOTS.adminPages, PACKAGED_ADMIN_PAGES);
+      // Defaults, not `register`: this runs on first read, after the `provideSatoriExtensions`
+      // layers, so a customer's replacement of a packaged page id must survive it.
+      inject(ExtensionSlotRegistry).registerDefaults(
+        EXTENSION_SLOTS.adminPages,
+        PACKAGED_ADMIN_PAGES,
+      );
       return computed(() =>
         extensions
           .resolve<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages, ruleContext.context())
