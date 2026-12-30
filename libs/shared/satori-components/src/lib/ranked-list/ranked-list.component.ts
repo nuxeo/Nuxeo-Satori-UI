@@ -155,9 +155,9 @@ function kindOf(item: NxsRankedListItem): RowKind {
 }
 
 /**
- * A router link the router can resolve: a non-empty string, or a non-empty array of strings and
- * finite numbers. An empty one resolves to the current page, a link that goes nowhere; an object or
- * a null among the segments makes the router throw.
+ * A router link the router can resolve: a string with visible text, or a non-empty array of
+ * strings with visible text and finite numbers. An empty or blank one resolves to the current page,
+ * a link that goes nowhere; an object or a null among the segments makes the router throw.
  */
 function isRouterLink(link: unknown): link is string | readonly (string | number)[] {
   if (typeof link === 'string') return nxsVisibleText(link) !== '';
@@ -165,7 +165,9 @@ function isRouterLink(link: unknown): link is string | readonly (string | number
     Array.isArray(link) &&
     link.length > 0 &&
     link.every(
-      (part) => typeof part === 'string' || (typeof part === 'number' && Number.isFinite(part)),
+      (part) =>
+        (typeof part === 'string' && nxsVisibleText(part) !== '') ||
+        (typeof part === 'number' && Number.isFinite(part)),
     )
   );
 }

@@ -261,7 +261,7 @@ describe('NxsRankedListComponent', () => {
       expect(root().querySelector('tbody a')?.getAttribute('href')).not.toMatch(/^javascript:/);
     });
 
-    it.each(['', [], null])(
+    it.each(['', [], null, [''], ['   '], ['/browse', ' \u200b ']])(
       'renders text for an empty routerLink (%j), which would link to the current page',
       async (routerLink) => {
         await show([

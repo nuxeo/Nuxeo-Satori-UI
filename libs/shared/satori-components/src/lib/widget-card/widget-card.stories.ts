@@ -11,11 +11,31 @@ import {
 import { NxsWidgetCardComponent } from './widget-card.component';
 
 const TOP_DOWNLOADS: readonly NxsRankedListItem[] = [
-  { label: 'Contract 2026-114.pdf', value: 1284, routerLink: '/browse/contract' },
-  { label: 'Invoice approval guide.docx', value: 932, routerLink: '/browse/guide' },
-  { label: 'Brand assets.zip', value: 517, routerLink: '/browse/brand' },
-  { label: 'Quarterly report Q3.xlsx', value: 260, routerLink: '/browse/q3' },
-  { label: 'Onboarding checklist.pdf', value: 88, routerLink: '/browse/onboarding' },
+  {
+    label: 'Contract 2026-114.pdf',
+    value: 1284,
+    routerLink: '/browse',
+    queryParams: { doc: 'contract' },
+  },
+  {
+    label: 'Invoice approval guide.docx',
+    value: 932,
+    routerLink: '/browse',
+    queryParams: { doc: 'guide' },
+  },
+  { label: 'Brand assets.zip', value: 517, routerLink: '/browse', queryParams: { doc: 'brand' } },
+  {
+    label: 'Quarterly report Q3.xlsx',
+    value: 260,
+    routerLink: '/browse',
+    queryParams: { doc: 'q3' },
+  },
+  {
+    label: 'Onboarding checklist.pdf',
+    value: 88,
+    routerLink: '/browse',
+    queryParams: { doc: 'onboarding' },
+  },
 ];
 
 /**
