@@ -35,7 +35,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "Anomalie audit IA",
-      "analytics": "Analisi",
       "click-scan-for-anomalies-to-run": "Fai clic su \"Scansiona anomalie\" per eseguire l'analisi audit basata su IA.",
       "count": "Conteggio",
       "distribution-analytics-is-disabled-because-the": "L'analisi della distribuzione è disabilitata perché la query corrente influirebbe sulla qualità del servizio. Seleziona un altro percorso (più in profondità rispetto alla radice del dominio).",
@@ -66,7 +65,6 @@
       "all-actions": "Tutte le azioni",
       "all-categories": "Tutte le categorie",
       "apply": "Applica",
-      "audit": "Audit",
       "category": "Categoria",
       "clear-ai-filters": "Cancella filtri IA",
       "close-ai-summary": "Chiudi riepilogo IA",
@@ -292,10 +290,7 @@
     },
     "no-permissions-for": "{{ name }} non dispone di autorizzazioni.",
     "page-title": {
-      "administration": "Amministrazione",
-      "cloud-services": "Servizi cloud",
-      "group-named": "Gruppo: {{ name }}",
-      "user-named": "Utente: {{ name }}"
+      "administration": "Amministrazione"
     },
     "user-form-dialog": {
       "cancel": "Annulla",

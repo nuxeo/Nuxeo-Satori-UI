@@ -1,0 +1,77 @@
+// The Administration column. Every value is from the design guide (repo
+// ShaneMaciakHyland/Hyland-Nuxeo-Product-UX-Design), cited by file and line, except those marked
+// GAP: the guide states no value for them, so they are placeholders on the 4px grid, raised with
+// design, and declared once here so the answer is a one-line change.
+:host {
+  // layout.md:91 (232px); layout.md:102 (208px between 901 and 1100px, set by the shell).
+  --admin-page-nav-width: 232px;
+  // components.md:145 and layout.md:91.
+  --admin-page-nav-item-height: 48px;
+  --admin-page-nav-item-radius: 24px;
+  // GAP: item padding, gap between items, column padding.
+  --admin-page-nav-item-padding-inline: 16px;
+  --admin-page-nav-item-gap: 4px;
+  --admin-page-nav-padding-block: 16px;
+  --admin-page-nav-padding-inline: 8px;
+
+  display: block;
+  box-sizing: border-box;
+  inline-size: var(--admin-page-nav-width);
+  flex-shrink: 0;
+  // layout.md:91: sticky, scrolls on its own.
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100%;
+  overflow-y: auto;
+  padding: var(--admin-page-nav-padding-block) var(--admin-page-nav-padding-inline);
+  // layout.md:91: surface-container-low with a 1px outline-variant right edge.
+  background: var(--mat-sys-surface-container-low);
+  border-inline-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.admin-page-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-page-nav-item-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-page-nav__item {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--admin-page-nav-item-height);
+  padding-inline: var(--admin-page-nav-item-padding-inline);
+  border-radius: var(--admin-page-nav-item-radius);
+  // components.md:145: 14px text. foundations.md:12: nav text is 14px/20px, weight 500, on-surface.
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+
+  // foundations.md:57: on-surface at 8% over the element, drawn as a layer so it sits over the
+  // current page's fill too.
+  &:hover {
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent),
+      color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent)
+    );
+  }
+
+  // foundations.md:54: 2px primary ring, drawn inside on nav items.
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+// components.md:145: the current page on secondary-container. Text colour is on-secondary-container,
+// as with every other secondary-container fill in the guide (components.md:31, :90).
+.admin-page-nav__item--current {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}

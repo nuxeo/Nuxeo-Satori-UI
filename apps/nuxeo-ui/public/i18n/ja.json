@@ -30,7 +30,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "AI 監査の異常",
-      "analytics": "分析",
       "click-scan-for-anomalies-to-run": "「異常をスキャン」をクリックして、AI による監査分析を実行します。",
       "count": "件数",
       "distribution-analytics-is-disabled-because-the": "現在のクエリはサービス品質に影響するため、分布分析は無効になっています。別のパス (ドメインルートより深い階層) を選択してください。",
@@ -61,7 +60,6 @@
       "all-actions": "すべてのアクション",
       "all-categories": "すべてのカテゴリ",
       "apply": "適用",
-      "audit": "監査",
       "category": "カテゴリ",
       "clear-ai-filters": "AI フィルタを消去",
       "close-ai-summary": "AI 要約を閉じる",
@@ -287,10 +285,7 @@
     },
     "no-permissions-for": "{{ name }} には権限がありません。",
     "page-title": {
-      "administration": "管理",
-      "cloud-services": "クラウドサービス",
-      "group-named": "グループ: {{ name }}",
-      "user-named": "ユーザー: {{ name }}"
+      "administration": "管理"
     },
     "user-form-dialog": {
       "cancel": "キャンセル",

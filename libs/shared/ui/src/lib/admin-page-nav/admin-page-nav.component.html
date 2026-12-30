@@ -1,0 +1,16 @@
+<nav class="admin-page-nav" [attr.aria-label]="'admin.pages.nav-label' | translate">
+  <ul class="admin-page-nav__list">
+    @for (page of pages(); track page.id) {
+      <li>
+        <a
+          class="admin-page-nav__item"
+          [class.admin-page-nav__item--current]="page.id === currentId()"
+          [routerLink]="page.path"
+          [attr.aria-current]="page.id === currentId() ? 'page' : null"
+          [attr.data-admin-page-id]="page.id"
+          >{{ page | descriptorLabel }}</a
+        >
+      </li>
+    }
+  </ul>
+</nav>

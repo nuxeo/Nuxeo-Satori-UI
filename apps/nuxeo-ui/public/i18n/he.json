@@ -35,7 +35,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "חריגות ביקורת AI",
-      "analytics": "אנליטיקה",
       "click-scan-for-anomalies-to-run": "לחץ על \"סרוק לאיתור חריגות\" להרצת ניתוח ביקורת מבוסס AI.",
       "count": "ספירה",
       "distribution-analytics-is-disabled-because-the": "אנליטיקת ההפצה מושבתת מכיוון שהשאילתה הנוכחית תשפיע על איכות השירות. בחר נתיב אחר (עמוק יותר משורש התחום).",
@@ -66,7 +65,6 @@
       "all-actions": "כל הפעולות",
       "all-categories": "כל הקטגוריות",
       "apply": "החל",
-      "audit": "ביקורת",
       "category": "קטגוריה",
       "clear-ai-filters": "נקה מסננים של AI",
       "close-ai-summary": "סגור סיכום AI",
@@ -292,10 +290,7 @@
     },
     "no-permissions-for": "ל-{{ name }} אין הרשאות.",
     "page-title": {
-      "administration": "ניהול",
-      "cloud-services": "שירותי ענן",
-      "group-named": "קבוצה: {{ name }}",
-      "user-named": "משתמש: {{ name }}"
+      "administration": "ניהול"
     },
     "user-form-dialog": {
       "cancel": "ביטול",
