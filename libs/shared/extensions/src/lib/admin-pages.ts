@@ -148,7 +148,9 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
             (page) =>
               typeof page.path === 'string' &&
               isAdministrationUrl(page.path) &&
-              page.path !== ADMIN_PAGES_ROOT,
+              // The root itself is the landing redirect, not a page, however it is written
+              // (`/administration?x`, `/administration#y`).
+              page.path.split(/[?#]/, 1)[0] !== ADMIN_PAGES_ROOT,
           ),
       );
     },

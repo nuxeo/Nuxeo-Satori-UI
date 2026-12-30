@@ -129,6 +129,9 @@ describe('APP_ADMIN_PAGES', () => {
     TestBed.inject(AppExtensionsService).register(EXTENSION_SLOTS.adminPages, [
       { id: 'acme.admin.elsewhere', label: 'Elsewhere', path: '/browse' },
       { id: 'acme.admin.root', label: 'Root', path: '/administration' },
+      // The root with a query or fragment is still the root, not a page of its own.
+      { id: 'acme.admin.rootQuery', label: 'Root query', path: '/administration?tab=1' },
+      { id: 'acme.admin.rootFragment', label: 'Root fragment', path: '/administration#top' },
       { id: 'acme.admin.lookalike', label: 'Lookalike', path: '/administrationx' },
     ]);
     expect(ids()).toEqual([]);
