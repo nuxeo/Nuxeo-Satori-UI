@@ -420,7 +420,7 @@
               [currentId]="currentAdminPage()?.id ?? null"
             />
           }
-          @if (currentAdminPage(); as adminPage) {
+          @if (headerAdminPage(); as adminPage) {
             <!-- The top of an Administration page: the page's name for screen readers (the header
                  says "Administration"), the page select where the column does not fit, and the
                  page's one-line description as the subtitle. -->

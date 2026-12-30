@@ -1,6 +1,6 @@
 <mat-form-field appearance="outline" subscriptSizing="dynamic" class="admin-page-select">
   <mat-label>{{ 'admin.pages.select-label' | translate }}</mat-label>
-  <mat-select [value]="currentId()" (selectionChange)="open($event)">
+  <mat-select [value]="currentId()" (selectionChange)="open($event.value)">
     @for (page of pages(); track page.id) {
       <mat-option [value]="page.id" [attr.data-admin-page-id]="page.id">{{
         page | descriptorLabel

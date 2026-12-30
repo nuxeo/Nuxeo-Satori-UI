@@ -1,4 +1,12 @@
-import { adminLayout, adminRailAction, adminRailOwnership, adminWidthBand } from './admin-layout';
+import { PACKAGED_ADMIN_PAGES } from '@nuxeo/satori-platform/extensions';
+
+import {
+  adminHeaderPage,
+  adminLayout,
+  adminRailAction,
+  adminRailOwnership,
+  adminWidthBand,
+} from './admin-layout';
 
 describe('adminWidthBand', () => {
   it('puts each band edge on the side the guide gives it', () => {
@@ -210,5 +218,32 @@ describe('adminRailOwnership', () => {
   it('never claims a collapse it did not make', () => {
     expect(adminRailOwnership(false, true)).toBeFalse();
     expect(adminRailOwnership(false, false)).toBeFalse();
+  });
+});
+
+describe('adminHeaderPage', () => {
+  const withoutAudit = PACKAGED_ADMIN_PAGES.filter((page) => page.id !== 'app.admin.audit');
+
+  it('names a page a manifest hid, when its route still opens', () => {
+    // Hiding Audit removes it from the column and the select; its own heading is gone, so the
+    // header is the only thing left to say which page this is.
+    expect(adminHeaderPage(withoutAudit, PACKAGED_ADMIN_PAGES, '/administration/audit')?.id).toBe(
+      'app.admin.audit',
+    );
+  });
+
+  it('prefers the listed page, so a manifest relabel shows in the header', () => {
+    const relabelled = PACKAGED_ADMIN_PAGES.map((page) =>
+      page.id === 'app.admin.audit' ? { ...page, label: 'Activity log' } : page,
+    );
+    expect(adminHeaderPage(relabelled, PACKAGED_ADMIN_PAGES, '/administration/audit')?.label).toBe(
+      'Activity log',
+    );
+  });
+
+  it('names nothing on a URL no page owns', () => {
+    expect(
+      adminHeaderPage(withoutAudit, PACKAGED_ADMIN_PAGES, '/administration/nowhere'),
+    ).toBeNull();
   });
 });

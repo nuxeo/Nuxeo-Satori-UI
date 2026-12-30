@@ -1,3 +1,5 @@
+import { adminPageForUrl, type AdminPageDescriptor } from '@nuxeo/satori-platform/extensions';
+
 /**
  * How Administration lays out at each window width (design guide, layout.md, "Administration across
  * widths", 16 Dec 2026). Pure, so every band is unit-tested without a browser.
@@ -114,4 +116,20 @@ export function adminWantsRail(state: {
   readonly band: AdminWidthBand;
 }): boolean {
   return state.inAdministration && state.band === 'mid';
+}
+
+/**
+ * The page the header names: the listed page that owns the URL, or, when a manifest hides that
+ * page but its route still opens, the packaged page that owns it. Hiding an entry hides it from the
+ * column and the select only; the page itself has no heading of its own any more, so without this
+ * a hidden page that is still reachable (Audit, say) is named by nothing but "Administration".
+ * The column and the select keep using the listed pages alone, so the hidden page is never shown
+ * as current there.
+ */
+export function adminHeaderPage(
+  listed: readonly AdminPageDescriptor[],
+  packaged: readonly AdminPageDescriptor[],
+  url: string,
+): AdminPageDescriptor | null {
+  return adminPageForUrl(listed, url) ?? adminPageForUrl(packaged, url);
 }

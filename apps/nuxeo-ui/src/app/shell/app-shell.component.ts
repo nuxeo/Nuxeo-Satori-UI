@@ -64,6 +64,7 @@ import {
   DescriptorLabelPipe,
   ExtensionOutletComponent,
   ADMIN_PAGES_ROOT,
+  PACKAGED_ADMIN_PAGES,
   adminPageForUrl,
   isAdministrationUrl,
   PACKAGED_NAV_ITEMS,
@@ -79,6 +80,7 @@ import { AppThemeService } from '../theme/app-theme.service';
 import { drawerToOpenForRoute } from './drawer-route-match';
 import {
   ADMIN_WIDTH_QUERIES,
+  adminHeaderPage,
   adminLayout,
   adminRailAction,
   adminRailOwnership,
@@ -294,6 +296,12 @@ export class AppShellComponent implements OnDestroy {
   /** The Administration page on screen; a user's detail page belongs to Users & Groups. */
   protected readonly currentAdminPage = computed(() =>
     this.inAdministration() ? adminPageForUrl(this.adminPages(), this.currentUrl()) : null,
+  );
+  /** The page the header names, which is also a page a manifest hid but whose route still opens. */
+  protected readonly headerAdminPage = computed(() =>
+    this.inAdministration()
+      ? adminHeaderPage(this.adminPages(), PACKAGED_ADMIN_PAGES, this.currentUrl())
+      : null,
   );
   /** The window's width, updated when it crosses one of the guide's Administration band edges. */
   private readonly windowWidth = signal(window.innerWidth);
@@ -656,7 +664,10 @@ export class AppShellComponent implements OnDestroy {
       this.drawerOpen.set(searchItem !== null);
       return;
     }
-    if (currentPath === '/search') {
+    // Administration has its own column instead of a drawer, so a drawer is closed however the user
+    // arrives: the nav, Back or Forward, a deep link or a reload. Only closing it in the nav click
+    // left Browse open beside the column after Back.
+    if (currentPath === '/search' || isAdministrationUrl(currentPath)) {
       this.activeDrawerItem.set(null);
       this.drawerOpen.set(false);
       return;

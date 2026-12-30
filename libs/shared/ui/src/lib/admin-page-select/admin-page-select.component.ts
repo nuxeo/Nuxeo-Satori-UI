@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule, type MatSelectChange } from '@angular/material/select';
+import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -27,8 +27,9 @@ export class AdminPageSelectComponent {
   /** The id of the page on screen, or `null` on a URL no listed page owns. */
   readonly currentId = input<string | null>(null);
 
-  protected open(change: MatSelectChange<string>): void {
-    const page = this.pages().find((candidate) => candidate.id === change.value);
+  /** Takes the chosen page's id, not Material's event, so no Material type is in this API. */
+  protected open(id: string): void {
+    const page = this.pages().find((candidate) => candidate.id === id);
     if (page) void this.router.navigateByUrl(page.path);
   }
 }

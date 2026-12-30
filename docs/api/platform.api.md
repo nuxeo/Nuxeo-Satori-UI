@@ -6566,7 +6566,7 @@ class AdminPageNavComponent {
 class AdminPageSelectComponent {
     readonly pages: import("@angular/core").InputSignal<readonly AdminPageDescriptor[]>;
     readonly currentId: import("@angular/core").InputSignal<string | null>;
-    protected open(change: MatSelectChange<string>): void;
+    protected open(id: string): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<AdminPageSelectComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<AdminPageSelectComponent, "lib-admin-page-select", never, {
     "pages": {

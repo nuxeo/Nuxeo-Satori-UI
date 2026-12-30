@@ -606,6 +606,26 @@ export default async function run(page, h) {
   );
   await h.screenshot('390-hidden-page-keeps-select');
   await page.setViewportSize({ width: 1400, height: 900 });
+  await page.waitForTimeout(500);
+  const hiddenHeader = await page.evaluate(() => ({
+    h2: document.querySelector('mat-sidenav-content > h2.cdk-visually-hidden')?.textContent.trim(),
+    subtitle: !!document.querySelector('mat-sidenav-content lib-page-intro'),
+    listed: [...document.querySelectorAll('lib-admin-page-nav a')].map(
+      (a) => a.dataset.adminPageId,
+    ),
+    current: document.querySelector('lib-admin-page-nav a[aria-current="page"]')?.dataset
+      .adminPageId,
+  }));
+  h.check(
+    'a page the manifest hid is still named in the header: hidden h2 "Audit" and its subtitle',
+    hiddenHeader.h2 === 'Audit' && hiddenHeader.subtitle,
+    JSON.stringify(hiddenHeader),
+  );
+  h.check(
+    'and it stays out of the column, with nothing marked current there',
+    !hiddenHeader.listed.includes('app.admin.audit') && !hiddenHeader.current,
+    JSON.stringify(hiddenHeader),
+  );
   await open(page, h, '/dashboard');
   await page.locator('[data-nav-id="app.navbar.administration"]').click();
   await page
@@ -758,6 +778,31 @@ export default async function run(page, h) {
     !l.navExpanded && l.column && l.columnWidth === 232 && !l.select,
     JSON.stringify(l),
   );
+
+  await h.step('Back from Browse into Administration closes the Browse drawer');
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await open(page, h, '/administration/vocabularies');
+  await page.locator('[data-nav-id="app.navbar.browse"]').click();
+  await page
+    .waitForFunction(() => location.hash.startsWith('#/browse'), null, { timeout: 15000 })
+    .catch(() => {});
+  await page.waitForTimeout(800);
+  l = await layout(page);
+  h.check('precondition: Browse opened its drawer', l.drawerOpen, JSON.stringify(l));
+  await page.goBack();
+  await page
+    .waitForFunction(() => location.hash === '#/administration/vocabularies', null, {
+      timeout: 15000,
+    })
+    .catch(() => {});
+  await page.waitForTimeout(800);
+  l = await layout(page);
+  h.check(
+    'after Back, Administration shows its column and no drawer',
+    l.column && !l.drawerOpen,
+    JSON.stringify(l),
+  );
+  await h.screenshot('1400-back-from-browse-no-drawer');
 
   await h.step('Outside Administration nothing of it shows');
   await page.setViewportSize({ width: 1400, height: 900 });
