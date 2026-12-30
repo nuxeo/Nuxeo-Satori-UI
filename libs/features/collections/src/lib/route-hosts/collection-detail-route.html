@@ -1,0 +1,7 @@
+<lib-collection-detail
+  [collectionId]="uid()"
+  (backToCollections)="toCollections()"
+  (screenRequested)="openScreen($event)"
+  (locationRequested)="openLocation($event)"
+  (deleted)="toCollections()"
+/>

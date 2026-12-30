@@ -5,12 +5,13 @@ import {
   inject,
   input,
   provideZonelessChangeDetection,
+  signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap, type ParamMap } from '@angular/router';
-import { BehaviorSubject, Subject, of, throwError, type Observable } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NO_ROUTER_PROVIDERS } from '../testing/no-router';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
 import {
   NxsDocumentHistoryComponent,
@@ -20,7 +21,11 @@ import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 import { ExternalSharesComponent, PageHeaderService } from '@nuxeo/satori-platform/ui';
 
-import { CollectionScreenComponent, type CollectionScreenKind } from './collection-screen';
+import {
+  CollectionScreenComponent,
+  type CollectionScreenBack,
+  type CollectionScreenKind,
+} from './collection-screen';
 
 @Component({ selector: 'nxs-permissions-panel', standalone: true, template: 'panel' })
 class PanelStub {
@@ -54,37 +59,48 @@ class OutletStub {
   template: `
     <div class="header"><ng-container [ngTemplateOutlet]="header.template()" /></div>
     <div class="actions"><ng-container [ngTemplateOutlet]="header.actions()" /></div>
-    <lib-collection-screen />
+    <lib-collection-screen
+      [collectionId]="uid()"
+      [screen]="screen()"
+      [fromCard]="fromCard()"
+      (back)="backs.push($event)"
+    />
   `,
 })
 class HostComponent {
   readonly header = inject(PageHeaderService);
+  readonly uid = signal('c-1');
+  readonly screen = signal<CollectionScreenKind>('permissions');
+  readonly fromCard = signal(false);
+  readonly backs: CollectionScreenBack[] = [];
 }
 
 const DOC = { uid: 'c-1', title: 'Brand assets', type: 'Collection' } as NuxeoDocument;
 
 describe('CollectionScreenComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
-  let navigate: ReturnType<typeof vi.fn>;
   let details: { getFullDocument: ReturnType<typeof vi.fn> };
-  let query: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  const host = (): HostComponent => fixture.componentInstance;
+
+  /** Moves the screen to another collection, as its host does when the address changes. */
+  function goTo(uid: string): void {
+    host().uid.set(uid);
+    fixture.detectChanges();
+  }
 
   async function render(
     kind: CollectionScreenKind | null,
     from: string | null = null,
-    params: Observable<ParamMap> = of(convertToParamMap({ uid: 'c-1' })),
+    uid = 'c-1',
   ): Promise<void> {
-    query.next(convertToParamMap(from ? { from } : {}));
-    TestBed.overrideProvider(ActivatedRoute, {
-      useValue: {
-        data: of(kind ? { screen: kind } : {}),
-        paramMap: params,
-        queryParamMap: query,
-      },
-    });
     fixture = TestBed.createComponent(HostComponent);
+    // No kind given: the component's own default, Permissions, is what is drawn.
+    if (kind) host().screen.set(kind);
+    host().fromCard.set(from === 'card');
+    host().uid.set(uid);
     fixture.detectChanges();
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve));
@@ -93,16 +109,14 @@ describe('CollectionScreenComponent', () => {
   }
 
   beforeEach(async () => {
-    query = new BehaviorSubject(convertToParamMap({}));
-    navigate = vi.fn().mockResolvedValue(true);
     details = { getFullDocument: vi.fn(() => of(DOC)) };
     await TestBed.configureTestingModule({
       imports: [testTranslateModule(), HostComponent],
       providers: [
         provideZonelessChangeDetection(),
         { provide: DocumentDetailService, useValue: details },
-        { provide: Router, useValue: { navigateByUrl: navigate } },
-        { provide: ActivatedRoute, useValue: {} },
+        // No Router or ActivatedRoute: the screen takes inputs and emits `back`.
+        ...NO_ROUTER_PROVIDERS,
       ],
     })
       .overrideComponent(CollectionScreenComponent, {
@@ -156,13 +170,21 @@ describe('CollectionScreenComponent', () => {
     expect(el().querySelector('lib-external-shares')).toBeNull();
   });
 
+  it('renders and emits with no Router or ActivatedRoute available', async () => {
+    await render('history');
+    expect(el().querySelector('nxs-document-history')).not.toBeNull();
+
+    (el().querySelector('.header button') as HTMLButtonElement).click();
+    expect(host().backs).toHaveLength(1);
+  });
+
   it('goes back to the collection, and names it', async () => {
     await render('permissions');
     const back = el().querySelector('.header button') as HTMLButtonElement;
 
     expect(back.getAttribute('aria-label')).toBe('Back to “Brand assets”');
     back.click();
-    expect(navigate).toHaveBeenCalledWith('/collections/c-1');
+    expect(host().backs).toEqual([{ toGrid: false, uid: 'c-1' }]);
   });
 
   it('goes back to the grid when it was opened from a card’s menu', async () => {
@@ -171,7 +193,7 @@ describe('CollectionScreenComponent', () => {
 
     expect(back.getAttribute('aria-label')).toBe('Back to all collections');
     back.click();
-    expect(navigate).toHaveBeenCalledWith('/collections');
+    expect(host().backs).toEqual([{ toGrid: true, uid: 'c-1' }]);
   });
 
   it('says it could not load the collection, and draws no content', async () => {
@@ -182,14 +204,14 @@ describe('CollectionScreenComponent', () => {
     expect(el().querySelector('nxs-permissions-panel')).toBeNull();
   });
 
-  it('is the Permissions screen when the route does not say which', async () => {
+  it('is the Permissions screen when it is not told which', async () => {
     await render(null);
 
     expect(el().querySelector('nxs-permissions-panel')).not.toBeNull();
   });
 
   it('reads nothing without a collection id, and says nothing is wrong', async () => {
-    await render('permissions', null, of(convertToParamMap({})));
+    await render('permissions', null, '');
 
     expect(details.getFullDocument).not.toHaveBeenCalled();
     expect(el().querySelector('nxs-error-state')).toBeNull();
@@ -212,15 +234,13 @@ describe('CollectionScreenComponent', () => {
 
   describe('when the person moves to another collection before an answer comes', () => {
     it('keeps the collection it is on, not the late answer for the one it left', async () => {
-      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
       const late = new Subject<NuxeoDocument>();
       details.getFullDocument.mockImplementation((uid: string) =>
         uid === 'first' ? late : of({ ...DOC, uid: 'second', title: 'Second' }),
       );
-      await render('permissions', null, params);
+      await render('permissions', null, 'first');
 
-      params.next(convertToParamMap({ uid: 'second' }));
-      fixture.detectChanges();
+      goTo('second');
       await fixture.whenStable();
       late.next({ ...DOC, uid: 'first', title: 'First' });
       fixture.detectChanges();
@@ -228,16 +248,37 @@ describe('CollectionScreenComponent', () => {
       expect(el().querySelector('lib-page-intro')?.textContent).toContain('Second');
     });
 
+    it('does not bring a collection back when the host cleared the id before its answer', async () => {
+      const late = new Subject<NuxeoDocument>();
+      details.getFullDocument.mockImplementation(() => late);
+      await render('permissions', null, 'first');
+
+      goTo('');
+      await fixture.whenStable();
+      late.next({ ...DOC, uid: 'first', title: 'First' });
+      fixture.detectChanges();
+
+      expect(el().querySelector('lib-page-intro')?.textContent ?? '').not.toContain('First');
+    });
+
+    it('clears the collection shown when the host clears the id', async () => {
+      await render('permissions', null, 'c-1');
+      expect(el().querySelector('lib-page-intro')?.textContent).toContain('Brand assets');
+
+      goTo('');
+      await fixture.whenStable();
+
+      expect(el().querySelector('lib-page-intro')?.textContent ?? '').not.toContain('Brand assets');
+    });
+
     it('does not show an error from the collection it left', async () => {
-      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
       const late = new Subject<NuxeoDocument>();
       details.getFullDocument.mockImplementation((uid: string) =>
         uid === 'first' ? late : of(DOC),
       );
-      await render('permissions', null, params);
+      await render('permissions', null, 'first');
 
-      params.next(convertToParamMap({ uid: 'second' }));
-      fixture.detectChanges();
+      goTo('second');
       await fixture.whenStable();
       late.error({ status: 500 });
       fixture.detectChanges();
@@ -246,32 +287,29 @@ describe('CollectionScreenComponent', () => {
     });
 
     it('does not show the name of the collection it left while the next one loads', async () => {
-      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
       const next = new Subject<NuxeoDocument>();
       details.getFullDocument.mockImplementation((uid: string) =>
         uid === 'first' ? of({ ...DOC, uid: 'first', title: 'First' }) : next,
       );
-      await render('permissions', null, params);
+      await render('permissions', null, 'first');
       expect(el().querySelector('lib-page-intro')?.textContent).toContain('First');
 
-      params.next(convertToParamMap({ uid: 'second' }));
-      fixture.detectChanges();
+      goTo('second');
 
       expect(el().querySelector('lib-page-intro')?.textContent).not.toContain('First');
     });
 
     it('takes the newest answer when the person goes there and back before the first comes', async () => {
-      const params = new BehaviorSubject(convertToParamMap({ uid: 'first' }));
       const stale = new Subject<NuxeoDocument>();
       const fresh = new Subject<NuxeoDocument>();
       let reads = 0;
       details.getFullDocument.mockImplementation((uid: string) =>
         uid === 'first' ? (++reads === 1 ? stale : fresh) : of({ ...DOC, uid: 'second' }),
       );
-      await render('permissions', null, params);
+      await render('permissions', null, 'first');
 
-      params.next(convertToParamMap({ uid: 'second' }));
-      params.next(convertToParamMap({ uid: 'first' }));
+      goTo('second');
+      goTo('first');
       fresh.next({ ...DOC, uid: 'first', title: 'Newest' });
       stale.next({ ...DOC, uid: 'first', title: 'Stale' });
       fixture.detectChanges();
