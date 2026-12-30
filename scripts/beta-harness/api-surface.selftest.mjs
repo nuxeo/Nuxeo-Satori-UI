@@ -78,6 +78,44 @@ declare class Fixture {
 
 for (const [label, source] of [
   [
+    'merged declarations',
+    `interface Fixture { change(event: material.MatSelectChange): void; }
+interface Fixture { label: string; }`,
+  ],
+  [
+    'reachable helper',
+    `interface Helper { change(event: material.MatSelectChange): void; }
+interface Fixture { helper: Helper; }`,
+  ],
+]) {
+  test(`rejects namespace references in ${label}`, (t) => {
+    const { write, run, snapshot } = fixture(t);
+    const before = readFileSync(snapshot, 'utf8');
+    write(`import * as material from '@angular/material/select';\n${source}`);
+    const result = run(['--update']);
+    assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+    assert.ok(result.stderr.includes('@angular/material/select MatSelectChange'), result.stderr);
+    assert.equal(readFileSync(snapshot, 'utf8'), before);
+  });
+}
+
+for (const [label, source] of [
+  [
+    'multi-line metadata-only',
+    `import * as material from '@angular/material/select';
+declare class Fixture {
+    static ɵcmp: i0.ɵɵComponentDeclaration<Fixture, "fixture", never, {
+        "label": { "alias": "label"; "required": false; };
+    }, {}, never, never, true, [typeof material.MatSelect]>;
+}`,
+  ],
+  [
+    'unreachable helper',
+    `import * as material from '@angular/material/select';
+interface Helper { change(event: material.MatSelectChange): void; }
+declare class Fixture {}`,
+  ],
+  [
     'metadata-only',
     `import * as material from '@angular/material/select';
 declare class Fixture {

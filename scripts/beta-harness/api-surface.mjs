@@ -230,10 +230,14 @@ const DECLARATION = new RegExp(
  * stripped, which is reliable on emitted declarations — they contain no
  * expressions, no template literals and no regex literals to confuse it.
  */
-function declarationsIn(text) {
+function declarationsIn(text, onDeclaration = () => {}) {
   const clean = stripComments(text);
   const lines = clean.split('\n');
   const found = new Map();
+  const record = (name, signature) => {
+    found.set(name, signature);
+    onDeclaration(name, signature);
+  };
 
   for (let index = 0; index < lines.length; index += 1) {
     const match = DECLARATION.exec(lines[index].trim());
@@ -241,7 +245,7 @@ function declarationsIn(text) {
     const [, kind, name, rest] = match;
 
     if (unclosedDepth(lines[index]) <= 0) {
-      found.set(name, `${kind} ${name}${normalise(rest)}`);
+      record(name, `${kind} ${name}${normalise(rest)}`);
       continue;
     }
 
@@ -278,7 +282,7 @@ function declarationsIn(text) {
     // is what turned `const EXTENSION_SLOTS: {` into `const EXTENSION_SLOTS:` and made
     // the opener — object vs tuple — invisible. Collapse whitespace only.
     const header = `${kind} ${name}${rest.replace(/\s+/g, ' ').trimEnd()}`;
-    found.set(name, [header, ...members, closer].join('\n'));
+    record(name, [header, ...members, closer].join('\n'));
   }
 
   return found;
@@ -426,6 +430,30 @@ const KNOWN_THIRD_PARTY_TYPES = new Set([
   '@angular/material/sort Sort',
 ]);
 
+function withoutAngularMetadata(signature) {
+  let metadata = false;
+  let depth = 0;
+  return signature
+    .split('\n')
+    .filter((line) => {
+      if (/^\s*static\s+ɵ/.test(line)) metadata = true;
+      if (!metadata) return true;
+      // Metadata can span several lines with semicolons inside input descriptors.
+      const clean = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|=>/g, '');
+      depth += unclosedDepth(clean);
+      for (const char of clean) {
+        if (char === '<') depth += 1;
+        if (char === '>') depth -= 1;
+      }
+      if (depth <= 0 && /;\s*$/.test(line)) {
+        metadata = false;
+        depth = 0;
+      }
+      return false;
+    })
+    .join('\n');
+}
+
 function thirdPartyTypes() {
   const found = new Map();
   for (const entry of entries) {
@@ -454,16 +482,30 @@ function thirdPartyTypes() {
       )) {
         if (THIRD_PARTY_TYPE_MODULE.test(match[2])) namespaces.set(match[1], match[2]);
       }
-      // Scan signatures, not import lines: namespace imports also serve Angular's generated
-      // one-line static ɵ metadata, which describes implementation rather than public types.
-      const signatures = [...declarationsIn(text).values()]
-        .join('\n')
-        .replace(/^\s*static\s+ɵ.*$/gm, '');
-      for (const match of signatures.matchAll(
-        /(?<![\w$])([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)/g,
-      )) {
-        const module = namespaces.get(match[1]);
-        if (module) found.set(`${module} ${match[2]}`, entry.subpath);
+      // Keep every merged declaration and follow exported signatures through local helper types.
+      // Angular's generated static ɵ metadata is implementation, not a public type reference.
+      const declarations = new Map();
+      declarationsIn(text, (name, signature) => {
+        const parts = declarations.get(name) ?? [];
+        parts.push(withoutAngularMetadata(signature));
+        declarations.set(name, parts);
+      });
+      const pending = [...exportedNames(text)];
+      const seen = new Set();
+      while (pending.length) {
+        const name = pending.pop();
+        if (seen.has(name)) continue;
+        seen.add(name);
+        const signature = (declarations.get(name) ?? []).join('\n');
+        for (const match of signature.matchAll(
+          /(?<![\w$])([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)/g,
+        )) {
+          const module = namespaces.get(match[1]);
+          if (module) found.set(`${module} ${match[2]}`, entry.subpath);
+        }
+        for (const [reference] of signature.matchAll(/[A-Za-z_$][\w$]*/g)) {
+          if (declarations.has(reference) && !seen.has(reference)) pending.push(reference);
+        }
       }
     }
   }
