@@ -1,0 +1,70 @@
+<div class="nxs-donut-chart__body">
+  <div
+    class="nxs-donut-chart__frame nxs-chart-focus"
+    role="img"
+    tabindex="0"
+    [attr.aria-label]="description()"
+    (focus)="pointer.focus($event.target)"
+    (blur)="pointer.blur()"
+    (keydown)="pointer.keydown($event)"
+    (mouseleave)="pointer.leave()"
+  >
+    <svg
+      class="nxs-donut-chart__ring"
+      aria-hidden="true"
+      [attr.width]="geometry.size"
+      [attr.height]="geometry.size"
+      [attr.viewBox]="viewBox"
+    >
+      @if (isEmpty()) {
+        <circle
+          class="nxs-donut-chart__track"
+          fill="none"
+          [attr.cx]="center"
+          [attr.cy]="center"
+          [attr.r]="radius"
+          [attr.stroke-width]="geometry.ring"
+        />
+      }
+      @for (slice of slices(); track $index) {
+        <circle
+          class="nxs-donut-chart__slice"
+          [class]="slice.markClass"
+          fill="none"
+          [attr.cx]="center"
+          [attr.cy]="center"
+          [attr.r]="radius"
+          [attr.stroke-width]="geometry.ring"
+          [attr.stroke-dasharray]="slice.dashArray"
+          [attr.stroke-dashoffset]="slice.dashOffset"
+          [attr.transform]="rotation"
+          (mousemove)="hover($index)"
+        />
+      }
+    </svg>
+    @if (tooltip(); as tip) {
+      <div
+        class="nxs-chart-tooltip"
+        aria-hidden="true"
+        [style.left.%]="tip.x"
+        [style.top.%]="tip.y"
+        [style.transform]="tip.shift"
+      >
+        <span class="nxs-chart-tooltip__row">
+          <span class="nxs-chart-tooltip__swatch" [class]="tip.swatchClass"></span>
+          {{ tip.text }}
+        </span>
+      </div>
+    }
+  </div>
+  <ul class="nxs-chart-legend">
+    @for (row of legend(); track $index) {
+      <li class="nxs-chart-legend__item">
+        <span class="nxs-chart-legend__swatch" [class]="row.swatchClass" aria-hidden="true"></span>
+        <span class="nxs-chart-legend__label">{{ row.label }}</span>
+        <span class="nxs-chart-legend__value">{{ row.value }}</span>
+      </li>
+    }
+  </ul>
+</div>
+<span class="nxs-chart-live" aria-live="polite">{{ announcement() }}</span>

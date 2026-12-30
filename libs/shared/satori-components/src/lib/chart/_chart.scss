@@ -1,0 +1,204 @@
+// What the chart components share: their sizes, declared once, and the rules every chart draws
+// with. Values marked GAP are not in the design guide; they are proposed on its 4px grid and listed
+// for design (Shane) in the pull request. The rest cite the guide.
+
+// ---- Sizes ---------------------------------------------------------------------------------
+$gap: 16px; // between a chart's parts: drawing, legend, note (foundations.md:22, card gap)
+$gap-inner: 12px; // inside a part (foundations.md:22, inside a card)
+$legend-gap: 8px; // GAP: between legend rows, and swatch to name
+$swatch-size: 12px; // GAP: legend swatch
+$legend-min-width: 160px; // GAP: narrower than this, a donut's legend wraps under the ring
+$plot-height: 160px; // GAP: the plot of a line or column chart
+$bar-thickness: 8px; // GAP: a horizontal bar
+$row-height: 32px; // a horizontal bar's row, as a widget row (layout.md:70)
+$column-max-width: 24px; // components.md:98, Charts: bars max 24px wide
+$column-gap: 2px; // components.md:98: 2px gap
+$mark-radius: 4px; // components.md:98: 4px rounded data end
+$line-width: 2px; // GAP: a line chart's stroke
+$point-size: 8px; // GAP: the marker on a line's point under the tooltip
+$tooltip-offset: 8px; // GAP: between a mark and its tooltip
+
+// ---- Colours -------------------------------------------------------------------------------
+// One class per categorical colour, so a mark wears it as `currentColor`: a ring's stroke, a bar's
+// fill, a swatch's background. Text never wears a series colour (components.md:98): only marks and
+// swatches take these classes.
+$colors: purple, blue, pink, teal, yellow, green, red;
+
+@mixin marks {
+  @each $color in $colors {
+    .nxs-chart-mark--#{$color} {
+      color: var(--nxs-chart-#{$color});
+    }
+  }
+}
+
+// ---- Legend --------------------------------------------------------------------------------
+// A list: swatch, name, value. Names in on-surface, values in on-surface-variant
+// (foundations.md:12-13), with tabular figures so the values line up.
+@mixin legend {
+  .nxs-chart-legend {
+    display: flex;
+    flex-direction: column;
+    gap: $legend-gap;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nxs-chart-legend__item {
+    display: grid;
+    grid-template-columns: $swatch-size minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: $legend-gap;
+    font: var(--mat-sys-body-medium);
+  }
+
+  .nxs-chart-legend__swatch {
+    inline-size: $swatch-size;
+    block-size: $swatch-size;
+    border-radius: var(--mat-sys-corner-extra-small);
+    background: currentcolor;
+  }
+
+  .nxs-chart-legend__label {
+    color: var(--mat-sys-on-surface);
+    overflow-wrap: anywhere;
+  }
+
+  .nxs-chart-legend__value {
+    color: var(--mat-sys-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}
+
+// ---- Plot ----------------------------------------------------------------------------------
+// The frame a line or column chart draws in: value labels on the left, the plot with hairline
+// gridlines at four equal steps from 0 (components.md:98), and the first and last category below.
+@mixin plot {
+  // Laid out left to right in every language: the SVG line always runs left to right, so the
+  // category labels under it, the columns and the axis must too, or in Hebrew and Arabic the first
+  // and last labels would sit at the wrong ends. Each label keeps its own text direction.
+  .nxs-chart-plot {
+    direction: ltr;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: $plot-height auto;
+    column-gap: $legend-gap;
+    row-gap: $legend-gap;
+    // The top tick is centred on the top gridline, so half of it rises above the plot. This room
+    // keeps it inside the box the focus ring is drawn around.
+    padding-block-start: calc(var(--mat-sys-body-small-line-height) / 2);
+  }
+
+  .nxs-chart-plot__axis {
+    position: relative;
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  // The widest label, invisible, gives the axis its width; the visible ones are placed on top.
+  .nxs-chart-plot__axis-sizer {
+    visibility: hidden;
+  }
+
+  .nxs-chart-plot__tick {
+    position: absolute;
+    inset-inline-end: 0;
+    transform: translateY(50%);
+  }
+
+  .nxs-chart-plot__area {
+    position: relative;
+  }
+
+  .nxs-chart-plot__gridline {
+    position: absolute;
+    inset-inline: 0;
+    border-block-start: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  .nxs-chart-plot__tick,
+  .nxs-chart-plot__categories > * {
+    unicode-bidi: plaintext;
+  }
+
+  .nxs-chart-plot__categories {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    gap: $legend-gap;
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  .nxs-chart-note {
+    margin: 0;
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+// ---- Tooltip, focus and announcements ----------------------------------------------------------
+// A chart is one focus stop; its tooltip shows on hover and keyboard focus (components.md:98). The
+// guide gives the tooltip no values, so it wears the plain tooltip's roles, as Satori's tooltip does:
+// inverse-surface fill, inverse-on-surface text, body-small type, the extra-small corner. Its padding
+// (4px 8px) is a GAP on the 4px grid. Focus is the guide's 2px primary ring, 2px out
+// (foundations.md:54).
+@mixin interaction {
+  .nxs-chart-focus {
+    position: relative;
+    border-radius: var(--mat-sys-corner-extra-small);
+
+    &:focus {
+      outline: none;
+    }
+
+    &:focus-visible {
+      outline: var(--nxs-focus-ring-width) solid var(--mat-sys-primary);
+      outline-offset: var(--nxs-focus-ring-offset);
+    }
+  }
+
+  .nxs-chart-tooltip {
+    position: absolute;
+    z-index: var(--nxs-z-menu);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-block-start: calc(-1 * #{$tooltip-offset});
+    padding: 4px 8px;
+    border-radius: var(--mat-sys-corner-extra-small);
+    background: var(--mat-sys-inverse-surface);
+    color: var(--mat-sys-inverse-on-surface);
+    font: var(--mat-sys-body-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .nxs-chart-tooltip__row {
+    display: flex;
+    align-items: center;
+    gap: $legend-gap;
+  }
+
+  .nxs-chart-tooltip__swatch {
+    inline-size: $swatch-size;
+    block-size: $swatch-size;
+    border-radius: var(--mat-sys-corner-extra-small);
+    background: currentcolor;
+  }
+
+  // Read by screen readers only: the mark the arrow keys moved to.
+  .nxs-chart-live {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

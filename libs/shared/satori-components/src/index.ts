@@ -341,6 +341,19 @@ export {
   type NxsTrashListResults,
   type NxsTrashListView,
 } from './lib/trash-list/trash-list.component';
+export {
+  NXS_CHART_COLORS,
+  type NxsChartColor,
+  type NxsChartDatum,
+  type NxsChartSeries,
+  type NxsChartValueFormatter,
+} from './lib/chart/chart-geometry';
+export { NxsDonutChartComponent } from './lib/donut-chart/donut-chart.component';
+export {
+  NxsBarChartComponent,
+  type NxsBarChartOrientation,
+} from './lib/bar-chart/bar-chart.component';
+export { NxsLineChartComponent } from './lib/line-chart/line-chart.component';
 // satori:export:components — `satori-component` inserts above this line
 
 export { TranslatedDatepickerIntl } from './lib/date-input/translated-datepicker-intl';

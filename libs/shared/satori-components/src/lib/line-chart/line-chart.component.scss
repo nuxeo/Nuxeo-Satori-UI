@@ -1,0 +1,42 @@
+@use '../chart/chart';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: chart.$gap;
+}
+
+@include chart.marks;
+@include chart.legend;
+@include chart.plot;
+@include chart.interaction;
+
+// The lines stretch to the plot; the stroke keeps its width however the plot is stretched, and may
+// draw past the plot's edge so a line at 0 or at the top is not cut in half.
+.nxs-line-chart__lines {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.nxs-line-chart__line {
+  stroke: currentcolor;
+  stroke-width: chart.$line-width;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+// The point under the tooltip on each line: a dot in the line's colour, ringed in the surface colour
+// so it stands off the line.
+.nxs-line-chart__point {
+  position: absolute;
+  inline-size: chart.$point-size;
+  block-size: chart.$point-size;
+  border-radius: var(--mat-sys-corner-full);
+  background: currentcolor;
+  box-shadow: 0 0 0 2px var(--mat-sys-surface);
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+}

@@ -1,0 +1,96 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as LineChartStories from './line-chart.stories';
+
+<Meta of={LineChartStories} name="Overview" />
+
+# Line chart
+
+One or more lines over a sequence of categories, such as documents created and modified per day.
+It is one of three chart components, with the
+[donut chart](?path=/docs/components-charts-donut-chart--overview) and the
+[bar chart](?path=/docs/components-charts-bar-chart--overview). It takes plain labels and numbers,
+so any page can use it.
+
+## Key features
+
+- **Plain data.** Category labels in order, and one or more series of one value per category, all
+  already translated. It knows nothing about what is measured.
+- **A value axis.** Four equal steps from 0 with hairline gridlines, as the guide's chart rule
+  gives them, and the first and last category under the plot.
+- **Satori's categorical colours, in the guide's order.** One per series; a series can name its
+  own. Text never wears a series colour.
+- **A legend with values.** Each series' name, latest value and highest value. A tooltip gives
+  every series' value at the category under the pointer or picked with the keyboard, with a marker
+  on each line.
+- **Light and dark.** The colours come from `--nxs-chart-*`, which follow the page's colour
+  scheme.
+
+## Demo showcase
+
+<Canvas of={LineChartStories.Default} />
+
+## Usage
+
+<Source
+  language="typescript"
+  dark
+  code={`import { NxsLineChartComponent } from '@nuxeo/satori-platform/components';`}
+/>
+
+export const usageHtml = `<nxs-line-chart
+  [label]="'acme.analytics.per-day' | translate"
+  [categories]="days()"
+  [series]="createdAndModified()"
+/>`;
+
+<Source language="html" dark code={usageHtml} />
+
+`label` is required: it starts the chart's text description. `categories` is an array of labels;
+`series` an array of `{ label, values, color? }`, one value per category. `valueFormatter` turns a
+value into text. The component's own words are translated under `satori-components.chart.*`.
+
+## Where its data comes from
+
+Its inputs, and nothing else. Each series gets exactly one value per category: a value past the
+last category is dropped, and a missing, negative or non-numeric value reads as 0.
+
+## Examples
+
+### One series
+
+<Canvas of={LineChartStories.OneSeries} />
+
+### One category
+
+A single value is drawn as a level line across the plot, since a point alone draws nothing.
+
+<Canvas of={LineChartStories.OneCategory} />
+
+### No data
+
+<Canvas of={LineChartStories.NoData} />
+
+### Dark
+
+<Canvas of={LineChartStories.Dark} />
+
+## Accessibility
+
+- **A text description.** The plot is an image (`role="img"`) whose `aria-label` is the label and,
+  for each series, its latest value and its highest with where it was. Without categories it says
+  "No data".
+- **One focus stop.** The plot takes focus once, with the focus ring. The arrow keys move between
+  categories, Home and End go to the first and last, and Escape hides the tooltip.
+- **Tooltips on hover and on keyboard focus.** The tooltip is visual only (`aria-hidden`); a
+  polite live region announces the category the keyboard moves to with every series' value, for
+  example "March: Created: 12, Modified: 30". Focus from a click shows no tooltip until a key is
+  pressed.
+- **Colour is not the only cue.** Each line is named in the legend beside its values, and in the
+  tooltip beside its swatch.
+
+## Sizes the design guide does not give yet
+
+The plot's height (160px), the line's width (2px), the point marker (8px), the legend swatch (12px)
+and its spacing (8px), and the tooltip's padding (4px by 8px) and offset (8px) are proposed on the
+guide's 4px grid and sent to design.

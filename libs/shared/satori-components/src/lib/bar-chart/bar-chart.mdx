@@ -1,0 +1,108 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as BarChartStories from './bar-chart.stories';
+
+<Meta of={BarChartStories} name="Overview" />
+
+# Bar chart
+
+Bars for comparing amounts: a list of rows with a bar each, such as the top creators, or columns on
+a value axis, such as calls per hour. It is one of three chart components, with the
+[donut chart](?path=/docs/components-charts-donut-chart--overview) and the
+[line chart](?path=/docs/components-charts-line-chart--overview). It takes plain labels and
+numbers, so any page can use it.
+
+## Key features
+
+- **Two orientations.** `horizontal`, the default, is a bar list: name, bar and value on each 32px
+  row, the bars scaled to the largest value. `vertical` is a column chart.
+- **Columns to the guide's chart rule.** Up to 24px wide, 2px apart, with a 4px rounded top, on a
+  value axis of four equal steps from 0 with hairline gridlines. The first and last labels sit under
+  the plot, and a note names the highest column.
+- **One measure, one colour.** Every bar wears the first categorical colour, purple, unless a datum
+  names its own. Text never wears a series colour.
+- **Every value reachable.** A bar list prints each value; a column chart prints its axis and the
+  highest, and a tooltip gives any column's value on hover or from the keyboard.
+- **Light and dark.** The colours come from `--nxs-chart-*`, which follow the page's colour
+  scheme.
+
+## Demo showcase
+
+<Canvas of={BarChartStories.Default} />
+
+## Usage
+
+<Source
+  language="typescript"
+  dark
+  code={`import { NxsBarChartComponent } from '@nuxeo/satori-platform/components';`}
+/>
+
+export const usageHtml = `<nxs-bar-chart
+  [label]="'acme.analytics.calls-per-hour' | translate"
+  [data]="callsPerHour()"
+  orientation="vertical"
+/>`;
+
+<Source language="html" dark code={usageHtml} />
+
+`label` is required: it starts the chart's text description. `data` is an array of
+`{ label, value, color? }`. `orientation` is `horizontal` or `vertical`; any other value draws the
+bar list. `valueFormatter` works as on the donut chart.
+The component's own words are translated under `satori-components.chart.*`.
+
+## Where its data comes from
+
+Its inputs, and nothing else. A value that is negative, not a number or missing is shown and drawn
+as 0, and an entry that is not an object is skipped.
+
+## Examples
+
+### Columns
+
+<Canvas of={BarChartStories.Columns} />
+
+### A few columns
+
+Each column sits centred in an equal share of the plot, and none is wider than 24px.
+
+<Canvas of={BarChartStories.FewColumns} />
+
+### Colours a page chooses
+
+<Canvas of={BarChartStories.OwnColour} />
+
+### No data
+
+<Canvas of={BarChartStories.NoData} />
+
+### Columns at 0
+
+An empty plot on an axis from 0 to 4, and no note.
+
+<Canvas of={BarChartStories.ColumnsAllZero} />
+
+### Dark
+
+<Canvas of={BarChartStories.Dark} />
+
+<Canvas of={BarChartStories.DarkColumns} />
+
+## Accessibility
+
+- **A text description.** The list or the plot is an image (`role="img"`) whose `aria-label` is the
+  label and every bar with its value. With no bars it says "No data".
+- **One focus stop.** The list or the plot takes focus once, with the focus ring. The arrow keys
+  move between bars, Home and End go to the first and last, and Escape hides the tooltip.
+- **Tooltips on hover and on keyboard focus.** The tooltip is visual only (`aria-hidden`); a
+  polite live region announces the bar the keyboard moves to. Focus from a click shows no tooltip
+  until a key is pressed.
+- **Colour is not the only cue.** Each bar is named beside its value, in the list and in the
+  tooltip.
+
+## Sizes the design guide does not give yet
+
+The bar list's bar thickness (8px), the plot's height (160px), the label spacing (8px), and the
+tooltip's padding (4px by 8px) and offset (8px) are proposed on the guide's 4px grid and sent to
+design. The columns' width, gap and rounded end, the
+gridlines and the four axis steps are the guide's Dashboard chart rule.
