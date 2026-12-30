@@ -4,6 +4,7 @@ import {
   nxsChartAxisMax,
   nxsChartCategories,
   nxsChartLines,
+  nxsChartMax,
   nxsChartPeak,
   nxsChartShares,
   nxsChartTicks,
@@ -68,7 +69,7 @@ interface Tick {
   styleUrl: './line-chart.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Escape hides a hovered tooltip even while focus is elsewhere (WCAG 1.4.13, dismissible).
-  host: { class: 'nxs-line-chart', '(document:keydown.escape)': 'pointer.escape()' },
+  host: { class: 'nxs-line-chart', '(document:keydown.escape)': 'pointer.dismissFromPage()' },
 })
 export class NxsLineChartComponent {
   private readonly text = injectNxsChartText();
@@ -93,7 +94,7 @@ export class NxsLineChartComponent {
     nxsChartLines(this.series(), this.categoryLabels().length),
   );
   private readonly axisMax = computed(() =>
-    nxsChartAxisMax(Math.max(0, ...this.lines().flatMap((line) => line.values))),
+    nxsChartAxisMax(nxsChartMax(this.lines().map((line) => line.values))),
   );
   private readonly format = (value: number): string =>
     this.text.format(value, this.valueFormatter());
@@ -165,7 +166,10 @@ export class NxsLineChartComponent {
     });
   });
 
-  protected readonly pointer = new NxsChartPointer(() => this.categoryLabels().length);
+  /** Without a line there is no value to point at, whatever the categories: "No data". */
+  protected readonly pointer = new NxsChartPointer(() =>
+    this.lines().length ? this.categoryLabels().length : 0,
+  );
 
   /** The pointer is over the plot: the tooltip goes to the nearest category. */
   protected hover(event: MouseEvent): void {
@@ -199,7 +203,7 @@ export class NxsLineChartComponent {
         bottom: shares[i],
       })),
       x,
-      y: 100 - Math.max(0, ...shares),
+      y: 100 - shares.reduce((max, share) => Math.max(max, share), 0),
       shift: nxsChartTooltipShift(x),
     };
   });

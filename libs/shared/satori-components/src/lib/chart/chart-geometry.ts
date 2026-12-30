@@ -306,6 +306,17 @@ export function nxsLinePoints(values: readonly number[], axisMax: number): strin
     .join(' ');
 }
 
+/**
+ * The largest value across several lists, 0 with none above it. A loop, not `Math.max(...values)`:
+ * spreading a long series passes one argument per value, and past the engine's limit (about
+ * 130,000 in Node, less in some browsers) that throws a `RangeError`.
+ */
+export function nxsChartMax(lists: readonly (readonly number[])[]): number {
+  let max = 0;
+  for (const values of lists) for (const value of values) if (value > max) max = value;
+  return max;
+}
+
 /** The largest value, and the first category where it occurs. `-1` with no values. */
 export function nxsChartPeak(values: readonly number[]): { value: number; index: number } {
   return values.reduce(

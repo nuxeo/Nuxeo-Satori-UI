@@ -11,6 +11,7 @@ import {
   nxsChartItems,
   nxsChartLabel,
   nxsChartLines,
+  nxsChartMax,
   nxsChartPeak,
   nxsChartShares,
   nxsChartTicks,
@@ -230,6 +231,20 @@ describe('the value axis', () => {
       { value: 150, percent: 75 },
       { value: 200, percent: 100 },
     ]);
+  });
+});
+
+describe('nxsChartMax', () => {
+  it('gives the largest value across every list, 0 with nothing above it', () => {
+    expect(nxsChartMax([[1, 7], [3], []])).toBe(7);
+    expect(nxsChartMax([])).toBe(0);
+    expect(nxsChartMax([[0, 0]])).toBe(0);
+  });
+
+  it('handles more values than a spread into Math.max can take', () => {
+    // 2,000,000 values: `Math.max(...values)` throws a RangeError well before this.
+    const long = new Array<number>(1_000_000).fill(1);
+    expect(nxsChartMax([long, [...long.slice(1), 9]])).toBe(9);
   });
 });
 

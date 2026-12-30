@@ -67,7 +67,7 @@ interface Tick {
   styleUrl: './bar-chart.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Escape hides a hovered tooltip even while focus is elsewhere (WCAG 1.4.13, dismissible).
-  host: { class: 'nxs-bar-chart', '(document:keydown.escape)': 'pointer.escape()' },
+  host: { class: 'nxs-bar-chart', '(document:keydown.escape)': 'pointer.dismissFromPage()' },
 })
 export class NxsBarChartComponent {
   private readonly text = injectNxsChartText();

@@ -169,6 +169,14 @@ describe('NxsDonutChartComponent', () => {
     expect(tooltip()).toBeUndefined();
   });
 
+  it('leaves Escape to the rest of the page while no tooltip shows', async () => {
+    await render();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+    // A document listener returning false would make Angular cancel the key for every control.
+    expect(escape.defaultPrevented).toBe(false);
+  });
+
   it('hides a hovered tooltip on Escape with focus elsewhere on the page', async () => {
     await render();
     slices()[1].dispatchEvent(new MouseEvent('mousemove'));

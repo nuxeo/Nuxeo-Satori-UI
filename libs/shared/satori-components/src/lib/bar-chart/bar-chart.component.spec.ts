@@ -176,6 +176,14 @@ describe('NxsBarChartComponent', () => {
     });
   });
 
+  it('leaves Escape to the rest of the page while no tooltip shows', async () => {
+    await render();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+    // A document listener returning false would make Angular cancel the key for every control.
+    expect(escape.defaultPrevented).toBe(false);
+  });
+
   it('is one focus stop with no button', async () => {
     await render();
     expect(image().getAttribute('tabindex')).toBe('0');

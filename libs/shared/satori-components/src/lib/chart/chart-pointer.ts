@@ -69,6 +69,14 @@ export class NxsChartPointer {
     return true;
   }
 
+  /**
+   * Escape heard on the document. Returns nothing on purpose: a listener that returns `false`
+   * makes Angular cancel the event, and this one must never take Escape from the rest of the page.
+   */
+  dismissFromPage(): void {
+    this.escape();
+  }
+
   /** The pointer left the chart. */
   leave(): void {
     this.hovered.set(null);

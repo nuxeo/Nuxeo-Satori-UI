@@ -119,6 +119,15 @@ describe('NxsLineChartComponent', () => {
     expect(lines()[0].getAttribute('points')).toBe('0,0 100,100');
   });
 
+  it('offers no marks to the keyboard with categories but no series', async () => {
+    await render([], DAYS);
+    expect(image().getAttribute('aria-label')).toBe('Documents per day: No data');
+    keyboardFocus();
+    press('ArrowRight');
+    expect(tooltip()).toBeNull();
+    expect(live()).toBe('');
+  });
+
   it('says there is no data without categories, and reads bad input without throwing', async () => {
     await render(SERIES, []);
     expect(image().getAttribute('aria-label')).toBe('Documents per day: No data');
@@ -127,6 +136,14 @@ describe('NxsLineChartComponent', () => {
     await render(null, 'not a list');
     expect(image().getAttribute('aria-label')).toBe('Documents per day: No data');
     expect(lines()).toHaveLength(0);
+  });
+
+  it('leaves Escape to the rest of the page while no tooltip shows', async () => {
+    await render();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+    // A document listener returning false would make Angular cancel the key for every control.
+    expect(escape.defaultPrevented).toBe(false);
   });
 
   it('is one focus stop with no button', async () => {

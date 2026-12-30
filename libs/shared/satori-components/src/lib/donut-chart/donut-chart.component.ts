@@ -60,7 +60,7 @@ interface LegendRow {
   styleUrl: './donut-chart.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Escape hides a hovered tooltip even while focus is elsewhere (WCAG 1.4.13, dismissible).
-  host: { class: 'nxs-donut-chart', '(document:keydown.escape)': 'pointer.escape()' },
+  host: { class: 'nxs-donut-chart', '(document:keydown.escape)': 'pointer.dismissFromPage()' },
 })
 export class NxsDonutChartComponent {
   private readonly text = injectNxsChartText();
