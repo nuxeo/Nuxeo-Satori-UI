@@ -192,6 +192,12 @@ function selfTest() {
   );
   console.log(`${fullHash ? 'ok  ' : 'FAIL'}  a full 40-character hash is still caught`);
   if (!fullHash) failed += 1;
+  // The "Tests: N passed" form a test runner prints, as well as "N tests pass".
+  const runnerSummary = checkComment('Tests: 12 passed, all green.').some(
+    (f) => f.id === 'gate-numbers',
+  );
+  console.log(`${runnerSummary ? 'ok  ' : 'FAIL'}  a "Tests: N passed" summary is caught`);
+  if (!runnerSummary) failed += 1;
 
   console.log(failed ? `\n${failed} self-test check(s) failed` : '\nself-test passed');
   return failed ? 1 : 0;

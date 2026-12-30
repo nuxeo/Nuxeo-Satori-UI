@@ -53,7 +53,8 @@ const RULES = [
       /\b(lint|typecheck|guardrails|negative control|verdict)\b/i.test(line) ||
       /\bcoverage\b/i.test(line) ||
       /\b\d+\s*\/\s*\d+\s*(pass(ed)?|tests?|checks?)\b/i.test(line) ||
-      /\b\d+\s+(tests?|specs?)\s+pass/i.test(line),
+      /\b\d+\s+(tests?|specs?)\s+pass/i.test(line) ||
+      /\b(tests?|specs?)\s*:\s*\d+\s+pass(ed)?\b/i.test(line),
   },
   {
     id: 'harness-file',
@@ -191,6 +192,12 @@ function selfTest() {
   );
   console.log(`${fullHash ? 'ok  ' : 'FAIL'}  a full 40-character hash is still caught`);
   if (!fullHash) failed += 1;
+  // The "Tests: N passed" form a test runner prints, as well as "N tests pass".
+  const runnerSummary = checkComment('Tests: 12 passed, all green.').some(
+    (f) => f.id === 'gate-numbers',
+  );
+  console.log(`${runnerSummary ? 'ok  ' : 'FAIL'}  a "Tests: N passed" summary is caught`);
+  if (!runnerSummary) failed += 1;
 
   console.log(failed ? `\n${failed} self-test check(s) failed` : '\nself-test passed');
   return failed ? 1 : 0;
