@@ -64,7 +64,7 @@ import {
   DescriptorLabelPipe,
   ExtensionOutletComponent,
   ADMIN_PAGES_ROOT,
-  PACKAGED_ADMIN_PAGES,
+  APP_REGISTERED_ADMIN_PAGES,
   adminPageForUrl,
   isAdministrationUrl,
   PACKAGED_NAV_ITEMS,
@@ -291,6 +291,8 @@ export class AppShellComponent implements OnDestroy {
    * manifest that hides, reorders or adds a page changes all three.
    */
   protected readonly adminPages = inject(APP_ADMIN_PAGES);
+  /** Every registered admin page, so the header can name one whose entry is hidden. */
+  private readonly registeredAdminPages = inject(APP_REGISTERED_ADMIN_PAGES);
   /** Whether the page on screen is part of Administration. */
   protected readonly inAdministration = computed(() => isAdministrationUrl(this.currentUrl()));
   /** The Administration page on screen; a user's detail page belongs to Users & Groups. */
@@ -300,7 +302,7 @@ export class AppShellComponent implements OnDestroy {
   /** The page the header names, which is also a page a manifest hid but whose route still opens. */
   protected readonly headerAdminPage = computed(() =>
     this.inAdministration()
-      ? adminHeaderPage(this.adminPages(), PACKAGED_ADMIN_PAGES, this.currentUrl())
+      ? adminHeaderPage(this.adminPages(), this.registeredAdminPages(), this.currentUrl())
       : null,
   );
   /** Whether the URL is the header page's own, rather than a page beneath it such as a user's. */

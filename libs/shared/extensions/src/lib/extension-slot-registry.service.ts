@@ -97,6 +97,14 @@ export class ExtensionSlotRegistry {
     );
   }
 
+  /**
+   * The descriptors registered into a slot, in registration order, before overrides, visibility
+   * and rules. For a surface that must name an entry the resolved list leaves out.
+   */
+  registered<T extends ExtensionElement>(slot: ExtensionSlotId): readonly T[] {
+    return [...((this.slots.get(slot) ?? []) as T[])];
+  }
+
   /** Slot ids with at least one registered descriptor, for the reference doc. */
   registeredSlotIds(): readonly ExtensionSlotId[] {
     return [...this.slots.keys()].sort();

@@ -4518,12 +4518,13 @@ function provideNxsSatoriIllustrations(): EnvironmentProviders;
 
 ## @nuxeo/satori-platform/extensions
 
-80 exported symbol(s).
+81 exported symbol(s).
 
 ```ts
 const ADMIN_PAGES_ROOT = "/administration";
 const APP_ADMIN_PAGES: InjectionToken<Signal<readonly AdminPageDescriptor[]>>;
 const APP_NAV_ITEMS: InjectionToken<Signal<readonly NavItemDescriptor[]>>;
+const APP_REGISTERED_ADMIN_PAGES: InjectionToken<Signal<readonly AdminPageDescriptor[]>>;
 const APP_SEARCH_QUEUE_ITEM: InjectionToken<Signal<NavItemDescriptor | null>>;
 interface AdminPageDescriptor extends ExtensionElement {
     readonly label: string;
@@ -4790,6 +4791,7 @@ interface ExtensionSlotOverrides {
 class ExtensionSlotRegistry {
     register<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
     registerDefaults<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
+    registered<T extends ExtensionElement>(slot: ExtensionSlotId): readonly T[];
     registeredSlotIds(): readonly ExtensionSlotId[];
     registeredIds(slot: ExtensionSlotId): readonly string[];
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly T[];

@@ -6,6 +6,7 @@ import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 
 import {
   APP_ADMIN_PAGES,
+  APP_REGISTERED_ADMIN_PAGES,
   PACKAGED_ADMIN_PAGES,
   adminPageForUrl,
   isAdminPagePath,
@@ -133,6 +134,31 @@ describe('APP_ADMIN_PAGES', () => {
     );
     // The other packaged pages are still there.
     expect(ids()).toEqual(['app.admin.usersGroups', 'app.admin.vocabularies', 'app.admin.audit']);
+  });
+
+  // The header names a page whose entry the manifest hides but whose route still opens, from the
+  // registered pages. A customer's replacement must be the one it finds there.
+  it("lists a customer layer's replacement among the registered pages, even when hidden", () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AppConfigService, useValue: { manifest } },
+        provideSatoriExtensions({
+          slots: {
+            adminPages: [
+              { id: 'app.admin.audit', label: 'Activity log', path: '/administration/audit' },
+            ],
+          },
+        }),
+      ],
+    });
+    manifest.set({
+      extensionLayers: [{ overrides: { 'app.admin.audit': { visible: false } } }],
+    });
+    expect(ids()).not.toContain('app.admin.audit');
+    const registered = TestBed.inject(APP_REGISTERED_ADMIN_PAGES)();
+    expect(registered).toHaveLength(6);
+    expect(adminPageForUrl(registered, '/administration/audit')?.label).toBe('Activity log');
   });
 
   it('adds a customer page contributed through the manifest', () => {

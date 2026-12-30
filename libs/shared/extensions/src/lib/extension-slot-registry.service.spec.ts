@@ -396,4 +396,18 @@ describe('ExtensionSlotRegistry', () => {
       'Packaged share',
     ]);
   });
+
+  it('registered returns every descriptor, hidden ones included, as a copy', () => {
+    registry.register<TestAction>(EXTENSION_SLOTS.toolbar, [
+      { id: 'app.toolbar.shown' },
+      { id: 'app.toolbar.hidden', disabled: true },
+    ]);
+    const entries = registry.registered<TestAction>(EXTENSION_SLOTS.toolbar);
+    expect(entries.map((entry) => entry.id)).toEqual(['app.toolbar.shown', 'app.toolbar.hidden']);
+    expect(registry.resolve<TestAction>(EXTENSION_SLOTS.toolbar).map((a) => a.id)).toEqual([
+      'app.toolbar.shown',
+    ]);
+    (entries as TestAction[]).pop();
+    expect(registry.registered(EXTENSION_SLOTS.toolbar)).toHaveLength(2);
+  });
 });

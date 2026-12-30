@@ -120,7 +120,8 @@ export function adminWantsRail(state: {
 
 /**
  * The page the header names: the listed page that owns the URL, or, when a manifest hides that
- * page but its route still opens, the packaged page that owns it. Hiding an entry hides it from the
+ * page but its route still opens, the registered page that owns it (packaged, or a customer
+ * layer's replacement). Hiding an entry hides it from the
  * column and the select only; the page itself has no heading of its own any more, so without this
  * a hidden page that is still reachable (Audit, say) is named by nothing but "Administration".
  * The column and the select keep using the listed pages alone, so the hidden page is never shown
@@ -128,8 +129,8 @@ export function adminWantsRail(state: {
  */
 export function adminHeaderPage(
   listed: readonly AdminPageDescriptor[],
-  packaged: readonly AdminPageDescriptor[],
+  registered: readonly AdminPageDescriptor[],
   url: string,
 ): AdminPageDescriptor | null {
-  return adminPageForUrl(listed, url) ?? adminPageForUrl(packaged, url);
+  return adminPageForUrl(listed, url) ?? adminPageForUrl(registered, url);
 }
