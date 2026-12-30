@@ -67,6 +67,8 @@ export const CATEGORIES = {
   'false-claim': 'The PR body, changelog or docs assert something the diff does not do',
   'dead-branch': 'Code that cannot execute, or a condition that cannot fire',
   scope: 'Unrelated change bundled in, or a change the title does not mention',
+  'unexercised-state':
+    'A state nobody tried — input missing or malformed, a descriptor configured away, automatic state the user then changed, the side effects of a removal, a host or arrival path not checked',
   other: 'Does not fit above — if this grows, add a class',
 };
 
