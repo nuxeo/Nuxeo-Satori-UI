@@ -31,30 +31,31 @@ The other hard stops are `fix-bug`'s Guardrails plus the Stop conditions in Phas
 
 ## Phase map: every phase a feature run goes through
 
-| Phase       | What                                                                       | Where it is defined           |
-| ----------- | -------------------------------------------------------------------------- | ----------------------------- |
-| Setup check | Tools, auth, Node, Docker                                                  | `fix-bug`                     |
-| 0           | Plan (TODO list)                                                           | `fix-bug`                     |
-| 0.5         | Planning workspace outside the repo                                        | **here**                      |
-| 1           | Understand the story, testable acceptance criteria                         | **here**                      |
-| 1.5         | Isolated ticket workspace                                                  | `fix-bug`                     |
-| 1.6         | Prior art: this repo, Satori, Nuxeo server, **classic Web UI**             | **here**                      |
-| 1.7         | Design inputs: prototype, design guide, UX alignment                       | **here**                      |
-| 1.8         | Lessons from the last review in the same area                              | **here**                      |
-| 2           | Baseline capture                                                           | **here**                      |
-| 3           | Branch, from the base chosen in 3.5                                        | `fix-bug`, base from **here** |
-| 3.5         | Design, layer, base branch, dependencies, sub-tasks → **plan review stop** | **here**                      |
-| 4, 4a, 4b   | Build one slice at a time, demo capture, tests                             | **here**                      |
-| 4.5         | Blast radius and API surface                                               | `fix-bug` + **here**          |
-| 5, 5a, 5b   | Gate, coverage, validation                                                 | `fix-bug`                     |
-| 5c          | Docs as deliverables                                                       | **here**                      |
-| 6           | Signed commit + PR, one per slice                                          | `fix-bug`                     |
-| 7, 7a, 7b   | CI, review loop to a zero round                                            | `fix-bug`                     |
-| 7.5         | Jira comment: short, plain, approved                                       | `fix-bug` + timing **here**   |
-| 8           | Definition of Done self-check                                              | `fix-bug`                     |
-| 8.5         | QA hand-off (`create-qa-subtask`)                                          | **here**                      |
-| 9           | Final summary (chat and PR, not Jira)                                      | **here**                      |
-| 10          | Clean up and report                                                        | `fix-bug`                     |
+| Phase       | What                                                             | Where it is defined            |
+| ----------- | ---------------------------------------------------------------- | ------------------------------ |
+| Setup check | Tools, auth, Node, Docker                                        | `fix-bug`                      |
+| 0           | Plan (TODO list)                                                 | `fix-bug`                      |
+| 0.5         | Planning workspace outside the repo                              | **here**                       |
+| 1           | Understand the story, testable acceptance criteria               | **here**                       |
+| 1.4         | Base branch, chosen before anything is captured                  | **here**                       |
+| 1.5         | Isolated ticket workspace, cut from that base (`--base`)         | `fix-bug` + base from **here** |
+| 1.6         | Prior art: this repo, Satori, Nuxeo server, **classic Web UI**   | **here**                       |
+| 1.7         | Design inputs: prototype, design guide, UX alignment             | **here**                       |
+| 1.8         | Lessons from the last review in the same area                    | **here**                       |
+| 2           | Baseline capture                                                 | **here**                       |
+| 3           | Branch: already cut in 1.5, from the base chosen in 1.4          | `fix-bug`, base from **here**  |
+| 3.5         | Design, layer, dependencies, sub-tasks → **plan review stop**    | **here**                       |
+| 4, 4a, 4b   | Build one slice at a time, demo capture, tests                   | **here**                       |
+| 4.5         | Blast radius and API surface                                     | `fix-bug` + **here**           |
+| 5, 5a, 5b   | Gate, coverage, validation                                       | `fix-bug`                      |
+| 5c          | Docs as deliverables                                             | **here**                       |
+| 6           | Signed commit + PR, one per slice                                | `fix-bug`                      |
+| 7, 7a, 7b   | CI, review loop to a zero round                                  | `fix-bug`                      |
+| 7.5         | Jira comment: short, plain, approved; final-state evidence only  | `fix-bug` + override **here**  |
+| 8           | Definition of Done self-check, with the evidence item overridden | `fix-bug` + override **here**  |
+| 8.5         | QA hand-off (`create-qa-subtask`)                                | **here**                       |
+| 9           | Final summary (chat and PR, not Jira)                            | **here**                       |
+| 10          | Clean up and report                                              | `fix-bug`                      |
 
 Record metrics with `--kind feature` so feature runs are never averaged with bug runs:
 
@@ -69,12 +70,12 @@ Do not re-derive these — follow `fix-bug` exactly:
 | Phase                                    | Notes                                                                               |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | Setup check                              | Same prerequisites, including Playwright in the primary checkout                    |
-| 1.5 Ticket workspace                     | Same script, same `--nuxeo shared` default                                          |
+| 1.5 Ticket workspace                     | Same script, same `--nuxeo shared` default, plus `--base` from Phase 1.4            |
 | 5 Local gate (`beta:gate`) + 5a coverage | Same gates. Features add code, so coverage matters more                             |
 | 5b `validate-fix`                        | A new surface is a new accessibility surface                                        |
-| 6 Commit + PR                            | `feat(` not `fix(`, branch `feature/<desc>`, base from Phase 3.5                    |
+| 6 Commit + PR                            | `feat(` not `fix(`, branch `feature/<desc>`, base from Phase 1.4                    |
 | 7 CI + review loop · 10 Cleanup          | Identical, including looping the review to a zero round and publishing the analysis |
-| 7.5 Jira                                 | Same comment rules and approval. When to post is below                              |
+| 7.5 Jira                                 | Same comment rules and approval. When to post, and what to attach, is below         |
 | Time budget, metrics, Guardrails         | Identical, with the budgets below                                                   |
 
 ## What is removed
@@ -144,6 +145,29 @@ but **ambiguity that reads like precision**.
   and the coverage table can cite it.
 - Load `AGENTS/04-feature-scaffold.md` in addition to the usual context.
 
+## Phase 1.4 — Base branch, before the workspace _(adds)_
+
+`fix-bug` assumes `main`. Feature work often targets an integration branch (for example
+`integration/nxsat-ux`), sometimes stacked on another story's open branch. **Ask the user which
+base, and record it** in the progress log. Do it here, before Phase 1.5: the workspace is cut from
+the base, and prior art (1.6) and the baseline (2) are read and captured on it. A workspace cut
+from `main` and switched later has its research and its before capture on the wrong code.
+
+Then create the workspace from that base:
+
+```bash
+bash .cursor/skills/fix-bug/scripts/new-ticket-workspace.sh "$TICKET" \
+  --branch feature/<desc> --base <base>
+```
+
+`--base` fetches `origin/<base>` and cuts the branch from it with no upstream, so a bare
+`git push` cannot land on the base. Without it the script cuts from `origin/main`. And:
+
+- PRs target the base. If stacked, the PR targets the parent branch until that merges, then is
+  retargeted. Only on the user's say-so.
+- Bring in new base commits by **rebase**, not merge, and only when the user agrees. A merge of an
+  integration branch puts other stories' code in your diff, and reviewers then review it.
+
 ## Phase 1.6 — Prior art _(overrides)_
 
 `fix-bug` establishes what correct _is_, because a bug is a deviation from it. A feature has no
@@ -180,17 +204,27 @@ searches behind it.
 
 The ticket says what; the design says how it looks and behaves. Read both before designing code.
 
+**CSS values come from the design guide repository only, never from the prototype.** Sizes,
+spacing, radii, colours, type and breakpoints are read from the guide. The prototype shows
+behaviour, flow, states and proposed copy; no number is taken from it, even when the guide is
+silent.
+
 1. **Prototype.** The ticket usually links a claude.ai artifact. If you cannot open it, ask the
    user for an export and put it in `reference/prototype/`. Find the code for this feature, and
-   write what you rely on (behaviour, sizes, texts, states) into `reference/prototype-excerpts.md`
-   with line anchors. Take behaviour and numbers from it; **never copy its code**.
+   write what you rely on (behaviour, flow, states, texts) into `reference/prototype-excerpts.md`
+   with line anchors. **Never copy its code, and never take a CSS value from it.**
 2. **Design guide.** The source is the designer's repository, `ShaneMaciakHyland/Hyland-Nuxeo-Product-UX-Design`
-   (private). **Refresh the copy from it at the start of every feature.** A copy from an earlier
-   folder is weeks old, and the guide changes almost daily. Record the commit you copied in
-   `reference/ux-guide/SOURCE.txt`, and read its `CHANGELOG.md` entries for the area.
-3. **Alignment table.** Map every number to a token (`--mat-sys-*`, `--sat-sys-*`, `--nxs-*`). Flag
-   values that are off the 8px scale, or that the guide and prototype disagree on. The guide wins
-   over the prototype. A difference from Satori goes to the designer, not overridden in CSS.
+   (private). **Refresh the copy from its latest commit at the start of every feature, and check
+   again before each sub-task.** A copy from an earlier folder is weeks old, and the guide changes
+   almost daily. Record the commit you copied in `reference/ux-guide/SOURCE.txt`, and read its
+   `CHANGELOG.md` entries for the area.
+3. **Alignment table.** List every value the feature needs with its guide `file:line` and its token
+   (`--mat-sys-*`, `--sat-sys-*`, `--nxs-*`). Spacing stays on the guide's 4px grid. Where the
+   guide gives no value, do not fill it from the prototype: ask the designer
+   (`docs/ux-design-guide.md`). If the work cannot wait, use a placeholder on the grid, list it as a
+   gap in the PR, and replace it with the designer's answer. Where the guide contradicts itself, follow the
+   later dated entry and raise it. A difference from Satori goes to the designer, not overridden
+   in CSS.
 4. **Compare ticket, prototype and guide.** Note every difference in the ticket review: a text that
    differs, a state the ticket asks for that the prototype lacks, a control placed elsewhere. Each
    one is an open question or a recorded decision, never a silent choice.
@@ -257,16 +291,9 @@ manifest wiring. Not "all the services, then all the components" — that leaves
 
 ### Base branch
 
-`fix-bug` assumes `main`. Feature work often targets an integration branch (for example
-`integration/nxsat-ux`), sometimes stacked on another story's open branch. **Ask the user which
-base, and record it** in the progress log before the first branch. Then:
-
-- Branch from the latest `origin/<base>` after a `git fetch`. Remove any upstream tracking that
-  points at the base (`git branch --unset-upstream`), so a bare `git push` cannot land on it.
-- PRs target the base. If stacked, the PR targets the parent branch until that merges, then is
-  retargeted. Only on the user's say-so.
-- Bring in new base commits by **rebase**, not merge, and only when the user agrees. A merge of an
-  integration branch puts other stories' code in your diff, and reviewers then review it.
+Settled in Phase 1.4, before the workspace existed. If the design changes it (the story turns
+out to need another story's open branch), stop and ask: a new base means a new workspace and a new
+baseline, not a rebase of this one.
 
 ### New dependencies
 
@@ -358,17 +385,35 @@ For a feature these are part of the work, in the same PR:
 
 A feature whose docs land in a follow-up PR is a feature nobody else can use yet.
 
-## Phase 7.5 — When to post to Jira _(extends)_
+## Phase 7.5 — When to post to Jira, and what to attach _(extends, overrides the uploads)_
 
-The comment rules, the checker and the approval are `fix-bug`'s Phase 7.5, unchanged. What a
-feature adds is timing:
+The comment rules, the checker and the approval are `fix-bug`'s Phase 7.5, unchanged. A feature
+adds timing, and replaces the upload recipe:
 
 - **One comment per PR that changes what a user can do,** after that PR's last review round, not
   while the review is still finding things. On a long review, evidence posted early describes code
   that no longer exists.
 - **A closing comment when the story is done:** what the user can now do, how to try it, and what
   was left out on purpose. Link every PR.
-- Attach images and recordings of the **final** state only.
+- Attach images and recordings of the **final** state only. This **overrides** `fix-bug`'s upload
+  recipe: upload the after half's images and its recording, and **not** the before/after contact
+  sheet or the before recording. The baseline from Phase 2 stays in the evidence folder; it proves
+  the scenes assert the new behaviour, and it is not what the reader of the ticket needs.
+
+  ```bash
+  upload after/$TICKET-after.webm "$TICKET.webm"
+  for f in after/*.png; do upload "$f" "$TICKET-$(basename "${f%.png}" | sed 's/^[0-9]*-//').png"; done
+  ```
+
+  `upload` is `fix-bug`'s helper, unchanged. Confirm what landed with its attachment listing.
+
+## Phase 8 — Definition of Done _(overrides one item)_
+
+`fix-bug`'s Phase 8 table, unchanged except its evidence item, which for a feature reads:
+**final-state evidence in both forms attached to the ticket** (images and the recording, named for
+what they show), **and the Phase 2 baseline captured and kept in the evidence folder**, not
+attached. A feature with no visible surface marks the item NA and says why. Every other item,
+including "no harness artifact attached, none committed", stands as written.
 
 ## Phase 8.5 — QA hand-off _(adds)_
 

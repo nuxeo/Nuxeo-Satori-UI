@@ -25,7 +25,10 @@ const RULES = [
     id: 'commit-hash',
     advice: 'drop the commit hash; link the PR instead',
     // 7-40 hex characters with at least one digit, so plain words ("defaced") do not match.
-    test: (line) => /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/.test(line),
+    // A whole hex token only. A run bordered by a hyphen is a segment of a UUID (a prototype or
+    // artifact link), not a commit, so it is not matched.
+    test: (line) =>
+      /(?<![0-9a-f-])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9a-f-])/i.test(line),
   },
   {
     id: 'local-path',
@@ -129,6 +132,8 @@ function selfTest() {
     '**Not covered:** editing Image info is not possible yet; the server does not allow it.',
     '',
     '**PR:** https://github.com/nuxeo/Nuxeo-Satori-UI/pull/123',
+    '',
+    '**Prototype:** https://claude.ai/public/artifacts/550e8400-e29b-41d4-a716-446655440000',
   ].join('\n');
 
   const bad = {
@@ -172,6 +177,20 @@ function selfTest() {
   );
   console.log(`${hashStillCaught ? 'ok  ' : 'FAIL'}  --allow-long still runs the other checks`);
   if (!hashStillCaught) failed += 1;
+  // A UUID link is not a commit hash, with or without --allow-long (a QA sub-task links the
+  // prototype); a full 40-character hash still is.
+  const uuidLink =
+    'Prototype: https://claude.ai/public/artifacts/550e8400-e29b-41d4-a716-446655440000';
+  const uuidClean = [false, true].every(
+    (allowLong) => !checkComment(uuidLink, { allowLong }).some((f) => f.id === 'commit-hash'),
+  );
+  console.log(`${uuidClean ? 'ok  ' : 'FAIL'}  a UUID link is not taken for a commit hash`);
+  if (!uuidClean) failed += 1;
+  const fullHash = checkComment('Merged as 5a488273f0c1d2e3b4a5968778695a4b3c2d1e0f.').some(
+    (f) => f.id === 'commit-hash',
+  );
+  console.log(`${fullHash ? 'ok  ' : 'FAIL'}  a full 40-character hash is still caught`);
+  if (!fullHash) failed += 1;
 
   console.log(failed ? `\n${failed} self-test check(s) failed` : '\nself-test passed');
   return failed ? 1 : 0;
