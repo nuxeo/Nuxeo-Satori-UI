@@ -153,6 +153,18 @@ describe('NxsLineChartComponent', () => {
     expect(tooltip()).toBeNull();
   });
 
+  it('keeps its category while the pointer moves over the tooltip itself', async () => {
+    await render();
+    const area = host().querySelector('.nxs-chart-plot__area') as HTMLElement;
+    area.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 160 }) as DOMRect;
+    area.dispatchEvent(new MouseEvent('mousemove', { clientX: 110 }));
+    fixture.detectChanges();
+    // Over the tooltip, whose box spills over the next category: it must not jump there.
+    tooltip()?.dispatchEvent(new MouseEvent('mousemove', { clientX: 190, bubbles: true }));
+    fixture.detectChanges();
+    expect(tooltipLines()[0]).toBe('2 Mar');
+  });
+
   it('moves between categories with the keyboard and announces each', async () => {
     await render();
     keyboardFocus();

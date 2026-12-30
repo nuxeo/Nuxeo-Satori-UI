@@ -149,6 +149,25 @@ describe('NxsBarChartComponent', () => {
       expect(texts('.nxs-chart-note')).toEqual(['Highest: Ana, 40h']);
     });
 
+    it('reads a small fraction as itself, not 0, on the axis and in the description', async () => {
+      await render([{ label: 'Errors', value: 0.0002 }], 'vertical');
+      expect(texts('.nxs-chart-plot__tick')).toEqual([
+        '0',
+        '0.00005',
+        '0.0001',
+        '0.00015',
+        '0.0002',
+      ]);
+      expect(image().getAttribute('aria-label')).toBe('Top creators: Errors: 0.0002');
+      expect(texts('.nxs-chart-note')).toEqual(['Highest: Errors, 0.0002']);
+    });
+
+    it('sizes the axis from every label, not only the top one', async () => {
+      await render([{ label: 'Share', value: 1 }], 'vertical');
+      // "0.75" is wider than the top label "1": each label has an invisible copy that sizes the axis.
+      expect(texts('.nxs-chart-plot__axis-sizer')).toEqual(['0', '0.25', '0.5', '0.75', '1']);
+    });
+
     it('shows no note while every value is 0, and keeps a four-step axis', async () => {
       await render([{ label: 'Mon', value: 0 }], 'vertical');
       expect(host().querySelector('.nxs-chart-note')).toBeNull();

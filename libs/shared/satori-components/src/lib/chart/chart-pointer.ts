@@ -8,7 +8,9 @@ import { computed, signal, type Signal } from '@angular/core';
  * A chart is one focus stop, not one per mark: a column chart of 24 hours or a line of 52 weeks
  * would otherwise be 24 or 52 Tab presses to get past. On focus the tooltip shows the first mark
  * (or the one shown last); the arrow keys move it, Home and End go to the ends, and Escape hides it
- * until the next key or pointer move (WCAG 1.4.13, dismissible). The pointer wins while it is over
+ * until a key moves the mark or the pointer reaches another one (WCAG 1.4.13, dismissible). Escape
+ * works with focus anywhere on the page, since a hovered tooltip can cover content while focus is
+ * elsewhere; the charts listen on the document for it. The pointer wins while it is over
  * a mark; a key press takes over from it. Focus from a click shows the keyboard's mark only once a
  * key is pressed.
  *
@@ -49,11 +51,22 @@ export class NxsChartPointer {
     () => this.active() !== null && this.hovered() === null && this.moved(),
   );
 
-  /** The pointer is over mark `index`. A move after Escape shows the tooltip again. */
+  /** The pointer is over mark `index`. After Escape it shows again only on another mark. */
   hover(index: number): void {
+    if (this.dismissed() && this.hovered() === index) return;
     this.hovered.set(index);
     this.moved.set(false);
     this.dismissed.set(false);
+  }
+
+  /**
+   * Escape, from anywhere on the page: hides the tooltip if one shows. Returns whether it did, so
+   * the chart's own key handler can claim the key; a document listener leaves it to others.
+   */
+  escape(): boolean {
+    if (this.active() === null) return false;
+    this.dismissed.set(true);
+    return true;
   }
 
   /** The pointer left the chart. */
@@ -86,9 +99,7 @@ export class NxsChartPointer {
     const count = this.count();
     if (count === 0) return;
     if (event.key === 'Escape') {
-      if (this.active() === null) return;
-      this.dismissed.set(true);
-      event.preventDefault();
+      if (this.escape()) event.preventDefault();
       return;
     }
     const current = Math.min(this.keyboardIndex(), count - 1);

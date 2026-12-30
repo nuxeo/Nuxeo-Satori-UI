@@ -10,7 +10,9 @@
     (mouseleave)="pointer.leave()"
   >
     <div class="nxs-chart-plot__axis">
-      <span class="nxs-chart-plot__axis-sizer">{{ axisSizer() }}</span>
+      @for (tick of ticks(); track $index) {
+        <span class="nxs-chart-plot__axis-sizer" aria-hidden="true">{{ tick.label }}</span>
+      }
       @for (tick of ticks(); track $index) {
         <span class="nxs-chart-plot__tick" [style.bottom.%]="tick.percent">{{ tick.label }}</span>
       }

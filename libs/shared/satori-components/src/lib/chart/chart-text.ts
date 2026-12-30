@@ -11,7 +11,10 @@ export interface NxsChartText {
   readonly translations: Signal<unknown>;
   /** A key from the application's catalogue, as `instant()` gives it. */
   translate(key: string, params?: InterpolationParameters): string;
-  /** A value as text: the page's formatter when it gave one, else a number in the app's locale. */
+  /**
+   * A value as text: the page's formatter when it gave one, else a number in the app's locale.
+   * A fraction keeps three significant digits, so 0.0002 does not read as 0.
+   */
   format(value: number, formatter: NxsChartValueFormatter | null): string;
   /** Parts joined as a list in the app's locale: "a, b and c" in English, "a, b et c" in French. */
   list(parts: readonly string[]): string;
@@ -26,6 +29,9 @@ export function injectNxsChartText(): NxsChartText {
   const translateService = inject(TranslateService);
   const locale = inject(LOCALE_ID);
   const numbers = new Intl.NumberFormat(locale);
+  const fractions = new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 });
+  const formatNumber = (value: number): string =>
+    (value !== 0 && Math.abs(value) < 1 ? fractions : numbers).format(value);
   const lists = new Intl.ListFormat(locale, { type: 'unit', style: 'short' });
   const translations = toSignal(
     merge(translateService.onLangChange, translateService.onTranslationChange),
@@ -34,7 +40,7 @@ export function injectNxsChartText(): NxsChartText {
   return {
     translations,
     translate: (key, params) => translateService.instant(key, params) as string,
-    format: (value, formatter) => (formatter ? formatter(value) : numbers.format(value)),
+    format: (value, formatter) => (formatter ? formatter(value) : formatNumber(value)),
     list: (parts) => lists.format(parts),
   };
 }

@@ -727,7 +727,6 @@ class NxsBarChartComponent {
     protected readonly isVertical: import("@angular/core").Signal<boolean>;
     protected readonly bars: import("@angular/core").Signal<Bar[]>;
     protected readonly ticks: import("@angular/core").Signal<Tick$1[]>;
-    protected readonly axisSizer: import("@angular/core").Signal<string>;
     protected readonly firstLabel: import("@angular/core").Signal<string>;
     protected readonly lastLabel: import("@angular/core").Signal<string>;
     protected readonly note: import("@angular/core").Signal<string>;
@@ -2292,7 +2291,6 @@ class NxsLineChartComponent {
     readonly valueFormatter: import("@angular/core").InputSignal<NxsChartValueFormatter | null>;
     protected readonly paths: import("@angular/core").Signal<Line[]>;
     protected readonly ticks: import("@angular/core").Signal<Tick[]>;
-    protected readonly axisSizer: import("@angular/core").Signal<string>;
     protected readonly firstLabel: import("@angular/core").Signal<string>;
     protected readonly lastLabel: import("@angular/core").Signal<string>;
     protected readonly legend: import("@angular/core").Signal<LegendRow[]>;
@@ -2569,7 +2567,7 @@ class NxsPermissionsPanelComponent {
     readonly variant: import("@angular/core").InputSignal<"embedded" | "screen">;
     readonly inheritanceNote: import("@angular/core").InputSignal<string>;
     readonly addRequest: import("@angular/core").InputSignal<number>;
-    protected readonly sectionLevel: import("@angular/core").Signal<2 | 3>;
+    protected readonly sectionLevel: import("@angular/core").Signal<3 | 2>;
     protected readonly idPrefix: string;
     protected readonly localColumns: string[];
     protected readonly inheritedColumns: string[];

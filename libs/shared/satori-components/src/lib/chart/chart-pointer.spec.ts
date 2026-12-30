@@ -86,6 +86,21 @@ describe('NxsChartPointer', () => {
     expect(pointer.isFromKeyboard()).toBe(true);
   });
 
+  it('hides a hovered tooltip on Escape from the page, until the pointer reaches another mark', () => {
+    expect(pointer.escape()).toBe(false); // nothing shows: the key is left to others
+    pointer.hover(1);
+    expect(pointer.escape()).toBe(true);
+    expect(pointer.active()).toBeNull();
+    pointer.hover(1); // the pointer still moving over the same mark
+    expect(pointer.active()).toBeNull();
+    pointer.hover(2);
+    expect(pointer.active()).toBe(2);
+    pointer.escape();
+    pointer.leave();
+    pointer.hover(2); // left and came back
+    expect(pointer.active()).toBe(2);
+  });
+
   /** An element whose focus, like a click's, is not `:focus-visible`. */
   const clicked = (): HTMLElement => {
     const element = document.createElement('div');

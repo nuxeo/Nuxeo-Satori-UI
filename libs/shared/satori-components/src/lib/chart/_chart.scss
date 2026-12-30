@@ -93,15 +93,20 @@ $colors: purple, blue, pink, teal, yellow, green, red;
 
   .nxs-chart-plot__axis {
     position: relative;
+    display: grid;
+    align-content: start;
     font: var(--mat-sys-body-small);
     color: var(--mat-sys-on-surface-variant);
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
 
-  // The widest label, invisible, gives the axis its width; the visible ones are placed on top.
+  // Every label, invisible and stacked in one cell, so the widest gives the axis its width,
+  // whichever it is once formatted ("0.75" is wider than "1"); the visible ones are placed on top.
   .nxs-chart-plot__axis-sizer {
+    grid-area: 1 / 1;
     visibility: hidden;
+    white-space: nowrap;
   }
 
   .nxs-chart-plot__tick {
@@ -179,8 +184,15 @@ $colors: purple, blue, pink, teal, yellow, green, red;
     color: var(--mat-sys-inverse-on-surface);
     font: var(--mat-sys-body-small);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
+    // As wide as its text, but never wider than the plot it sits in, so the shift that keeps it
+    // inside the plot always can; a long label wraps instead. (An absolute box sized `auto`
+    // would shrink to the room right of its anchor instead.)
+    box-sizing: border-box; // the cap includes the padding
+    inline-size: max-content;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    // The pointer can rest on it without it closing (WCAG 1.4.13, hoverable): it is inside the
+    // chart, so moving onto it is not a `mouseleave`.
   }
 
   .nxs-chart-tooltip__row {
@@ -190,6 +202,7 @@ $colors: purple, blue, pink, teal, yellow, green, red;
   }
 
   .nxs-chart-tooltip__swatch {
+    flex: none;
     inline-size: $swatch-size;
     block-size: $swatch-size;
     border-radius: var(--mat-sys-corner-extra-small);

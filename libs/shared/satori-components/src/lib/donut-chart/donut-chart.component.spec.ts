@@ -169,6 +169,21 @@ describe('NxsDonutChartComponent', () => {
     expect(tooltip()).toBeUndefined();
   });
 
+  it('hides a hovered tooltip on Escape with focus elsewhere on the page', async () => {
+    await render();
+    slices()[1].dispatchEvent(new MouseEvent('mousemove'));
+    fixture.detectChanges();
+    expect(tooltip()).toBe('File: 300');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+    fixture.detectChanges();
+    expect(tooltip()).toBeUndefined();
+    expect(escape.defaultPrevented).toBe(false); // left for a dialog or menu that also wants it
+    slices()[2].dispatchEvent(new MouseEvent('mousemove'));
+    fixture.detectChanges();
+    expect(tooltip()).toBe('Picture: 96');
+  });
+
   it('moves the tooltip from slice to slice with the keyboard, and announces each', async () => {
     await render();
     keyboardFocus();

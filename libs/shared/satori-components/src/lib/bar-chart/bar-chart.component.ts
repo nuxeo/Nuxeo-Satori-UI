@@ -66,7 +66,8 @@ interface Tick {
   templateUrl: './bar-chart.component.html',
   styleUrl: './bar-chart.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'nxs-bar-chart' },
+  // Escape hides a hovered tooltip even while focus is elsewhere (WCAG 1.4.13, dismissible).
+  host: { class: 'nxs-bar-chart', '(document:keydown.escape)': 'pointer.escape()' },
 })
 export class NxsBarChartComponent {
   private readonly text = injectNxsChartText();
@@ -118,8 +119,6 @@ export class NxsBarChartComponent {
       label: this.text.format(tick.value, formatter),
     }));
   });
-  /** The top label, the widest, which sizes the axis. */
-  protected readonly axisSizer = computed(() => this.ticks().at(-1)?.label ?? '');
   protected readonly firstLabel = computed(() => this.items()[0]?.label ?? '');
   protected readonly lastLabel = computed(() => {
     const items = this.items();
