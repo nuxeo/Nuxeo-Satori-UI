@@ -445,6 +445,14 @@ const ALL_GATES = [
   // export without lint/test/build/typecheck noticing, because every in-repo
   // caller is updated in the same commit; the break lands on the customer.
   {
+    id: 'api-surface-selftest',
+    platformSensitive: false,
+    label: 'API surface controls',
+    cmd: 'node',
+    argv: ['--test', 'scripts/beta-harness/api-surface.selftest.mjs'],
+    echoOnPass: true,
+  },
+  {
     id: 'api-surface',
     platformSensitive: true,
     label: 'API surface',

@@ -448,6 +448,23 @@ function thirdPartyTypes() {
         if (THIRD_PARTY_TYPE_MODULE.test(match[1]))
           found.set(`${match[1]} ${match[2]}`, entry.subpath);
       }
+      const namespaces = new Map();
+      for (const match of text.matchAll(
+        /import\s+(?:type\s+)?\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*["']([^"']+)["']/g,
+      )) {
+        if (THIRD_PARTY_TYPE_MODULE.test(match[2])) namespaces.set(match[1], match[2]);
+      }
+      // Scan signatures, not import lines: namespace imports also serve Angular's generated
+      // one-line static ɵ metadata, which describes implementation rather than public types.
+      const signatures = [...declarationsIn(text).values()]
+        .join('\n')
+        .replace(/^\s*static\s+ɵ.*$/gm, '');
+      for (const match of signatures.matchAll(
+        /(?<![\w$])([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)/g,
+      )) {
+        const module = namespaces.get(match[1]);
+        if (module) found.set(`${module} ${match[2]}`, entry.subpath);
+      }
     }
   }
   return found;
