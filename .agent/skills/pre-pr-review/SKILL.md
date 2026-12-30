@@ -1,6 +1,6 @@
 ---
 name: pre-pr-review
-description: Review your own change before opening the pull request, using the defect classes that actually get caught here rather than a generic checklist — comparing code against its own comments, a check's body against its name, the PR description against its diff, and every documented guarantee against the line that enforces it. Use before every `gh pr create`, after the gate is green, and when asked to self-review, pre-review, or "check this before I raise the PR".
+description: Review your own change before opening the pull request, using the defect classes that actually get caught here rather than a generic checklist — an independent reviewer that never sees your reasoning, attacking unowned input, configured-away descriptors, automatic state, removals and every host of a shared change; then comparing code against its own comments, a check's body against its name, the PR description against its diff, and every documented guarantee against the line that enforces it. Use before every `gh pr create`, after the gate is green, and when asked to self-review, pre-review, or "check this before I raise the PR".
 ---
 
 # Review it before the reviewer does
@@ -51,6 +51,58 @@ intention off the page.
 So every check here **compares two artifacts**. That is the only reliable way to see your own
 blind spot: not by looking harder at one thing, but by holding two things that should agree
 next to each other and finding that they do not.
+
+The comparisons have one blind spot of their own: **a state nobody exercised**. Both artifacts
+were written by someone who never pictured that state, so they agree, and both are wrong. The
+independent review below covers that class (`unexercised-state`). Do it first; the comparisons
+come after.
+
+---
+
+## 0. An independent review, before the comparisons — `unexercised-state`
+
+**Hand the change to a reviewer who has not seen your reasoning.** Start a fresh agent (the Agent
+tool with a fresh context, or a new session). **Never a fork:** a fork inherits your beliefs, and
+confirms them. Give it:
+
+- the ticket's acceptance criteria and the design decisions, as the user stated them;
+- the base and head commits (`git diff <base>...HEAD`), and the repository to read;
+- the attack lists below, word for word;
+- this instruction: "Report only defects you can state as a concrete sequence: these inputs or
+  steps, this observed result, where the code says otherwise. Do not report style."
+
+Do **not** give it the PR description, your progress notes, your test results or your evidence.
+Those are your conclusions; a reviewer handed them checks them instead of the code.
+
+The attack lists, each drawn from a miss that reached a human reviewer (PR 894):
+
+1. **Input the code does not own.** List every value read from a manifest, a URL, a server
+   response, storage or configuration. Try each one missing, of the wrong type, empty, duplicated
+   and pointing at something that does not exist. A value typed in TypeScript is still unchecked
+   JSON at runtime. _Missed:_ a manifest entry with no `path` threw on every route.
+2. **Configured away.** For every packaged descriptor, route or option the change reads, hide it,
+   reorder it, relabel it, change its path or deny its rule. Then check every consumer, including
+   the state where nothing is current. _Missed:_ a hidden page lost its select at 390px; a
+   customised nav destination was overridden by a hard-coded landing page.
+3. **Automatic state against the user.** For anything the code sets on the user's behalf
+   (collapse, expand, select, focus, scroll, a default), run: the code acts, the user changes it,
+   the user changes it back, the trigger fires again. Decide who owns the state at each step.
+   _Missed:_ after an automatic collapse, the user's own collapse was undone on widening.
+4. **What a removal leaves behind.** For every element, class, rule or key the change deletes,
+   read what its siblings and parent relied on: `space-between`, `gap`, `:empty`, `nth-child`,
+   test selectors, translation keys, and any `if` that tested it. _Missed:_ removing a title
+   moved the header button from the right edge to the left.
+5. **Every host of a shared change.** For a frame, wrapper, token, slot or style changed for
+   several pages, list **every** route or component it hosts, from the router configuration and
+   a grep, not from memory or from the pages you opened, and check each one. _Missed:_ two detail
+   routes inside the Administration frame kept their own padding, doubling the gutter.
+
+**Then verify each finding yourself.** Reproduce it, or show the line that disproves it. Fix what
+holds, with a test that fails without the fix. A finding the independent reviewer raised and you
+dismissed still goes in the PR description, with the reason.
+
+Record the result: how many it raised, how many held, how many a later reviewer still found. A
+review that finds nothing on a large change is a signal to look at the brief, not a pass.
 
 ---
 
