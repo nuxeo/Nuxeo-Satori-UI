@@ -390,7 +390,8 @@ A feature whose docs land in a follow-up PR is a feature nobody else can use yet
 
 **No PR is opened, and no push made for one, until this is done for the commit you are about to
 push.** It runs last, after the gate is green and the docs are written, so it reviews what ships.
-It also runs again on any later push that adds behaviour, not only on the first.
+It also runs again on any later push that adds behaviour, including a push of review fixes: on
+PR 894 the fix commit went out unreviewed and the next round found three more defects.
 
 **Prepare the review candidate first.** Move Phase 6's staging and signed-commit steps here,
 including its artifact exclusions and signature check, but do not push or open the PR. Commit
@@ -400,9 +401,9 @@ If review fixes change the candidate, commit them and repeat the review before p
 
 1. **Independent review.** Run [`pre-pr-review`](../pre-pr-review/SKILL.md) section 0: a fresh
    agent, **never a fork**, given the ticket's acceptance criteria, the user's decisions, the base
-   and head commits and the five attack lists word for word. Not the PR description, your notes,
+   and head commits and the seven attack lists word for word. Not the PR description, your notes,
    your test results or your evidence. A feature touches manifests, shared frames and automatic
-   state far more than a bug fix does, which is where all six misses on PR 894 were.
+   state far more than a bug fix does, which is where all nine misses on PR 894 were.
 2. **Verify every finding yourself.** Reproduce it, or cite the line that disproves it. Fix what
    holds, with a unit test or evidence check that fails without the fix. Rerun the gates the fix
    touches.
