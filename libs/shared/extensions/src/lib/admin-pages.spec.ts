@@ -165,6 +165,30 @@ describe('APP_ADMIN_PAGES', () => {
     expect(adminPageForUrl(registered, '/administration/audit')?.label).toBe('Activity log');
   });
 
+  it('keeps a hidden manifest-only page, and a relabel of a hidden page, among the registered pages', () => {
+    hasAccess.set(true);
+    manifest.set({
+      extensionLayers: [
+        {
+          slots: {
+            adminPages: [
+              { id: 'acme.admin.retention', label: 'Retention', path: '/administration/retention' },
+            ],
+          },
+          overrides: {
+            'acme.admin.retention': { visible: false },
+            'app.admin.audit': { visible: false, label: 'Activity log' },
+          },
+        },
+      ],
+    });
+    expect(ids()).not.toContain('acme.admin.retention');
+    expect(ids()).not.toContain('app.admin.audit');
+    const registered = TestBed.inject(APP_REGISTERED_ADMIN_PAGES)();
+    expect(adminPageForUrl(registered, '/administration/retention')?.label).toBe('Retention');
+    expect(adminPageForUrl(registered, '/administration/audit')?.label).toBe('Activity log');
+  });
+
   it('adds a customer page contributed through the manifest', () => {
     hasAccess.set(true);
     manifest.set({

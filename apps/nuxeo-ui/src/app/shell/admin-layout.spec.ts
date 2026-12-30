@@ -259,6 +259,29 @@ describe('adminHeaderPage', () => {
     expect(adminHeaderPage(listed, moved, '/administration/audit')?.label).toBe('Audit');
   });
 
+  it('names a hidden page nested under a listed one, not its listed parent', () => {
+    const exportPage = {
+      id: 'acme.admin.export',
+      label: 'Export',
+      path: '/administration/audit/export',
+    };
+    expect(
+      adminHeaderPage(
+        PACKAGED_ADMIN_PAGES,
+        [...PACKAGED_ADMIN_PAGES, exportPage],
+        '/administration/audit/export',
+      )?.label,
+    ).toBe('Export');
+    // Beneath the nested page, it still owns the URL; beside it, Audit does.
+    expect(
+      adminHeaderPage(
+        PACKAGED_ADMIN_PAGES,
+        [...PACKAGED_ADMIN_PAGES, exportPage],
+        '/administration/audit/other',
+      )?.label,
+    ).toBe('Audit');
+  });
+
   it('names nothing on a URL no page owns', () => {
     expect(
       adminHeaderPage(withoutAudit, PACKAGED_ADMIN_PAGES, '/administration/nowhere'),

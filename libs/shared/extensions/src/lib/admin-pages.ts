@@ -177,12 +177,13 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
 );
 
 /**
- * Every admin page registered, packaged or a customer layer's replacement, before the manifest's
- * overrides, visibility and rules. The header reads it to name a page whose entry is hidden but
- * whose route still opens; the column and the select read {@link APP_ADMIN_PAGES} only.
+ * Every admin page, packaged, a customer layer's replacement or added by the manifest, with the
+ * manifest's patches and relabels applied, but before visibility and rules. The header reads it to
+ * name a page whose entry is hidden but whose route still opens; the column and the select read
+ * {@link APP_ADMIN_PAGES} only.
  *
- * The registry is not a signal, so this follows {@link APP_ADMIN_PAGES}, which every registration
- * that matters has preceded (see `registerDefaults`).
+ * It follows the manifest through the overrides signal; it follows {@link APP_ADMIN_PAGES} so the
+ * packaged pages are registered (see `registerDefaults`) before it first reads the slot.
  */
 export const APP_REGISTERED_ADMIN_PAGES = new InjectionToken<
   Signal<readonly AdminPageDescriptor[]>
@@ -190,11 +191,11 @@ export const APP_REGISTERED_ADMIN_PAGES = new InjectionToken<
   providedIn: 'root',
   factory: () => {
     const listed = inject(APP_ADMIN_PAGES);
-    const registry = inject(ExtensionSlotRegistry);
+    const extensions = inject(AppExtensionsService);
     return computed(() => {
       listed();
-      return registry
-        .registered<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages)
+      return extensions
+        .resolveIncludingHidden<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages)
         .filter((page) => isAdminPagePath(page.path));
     });
   },

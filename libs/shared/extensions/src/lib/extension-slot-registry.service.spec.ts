@@ -397,17 +397,26 @@ describe('ExtensionSlotRegistry', () => {
     ]);
   });
 
-  it('registered returns every descriptor, hidden ones included, as a copy', () => {
+  it('resolveIncludingHidden keeps hidden, disabled and manifest-added entries, patched', () => {
     registry.register<TestAction>(EXTENSION_SLOTS.toolbar, [
-      { id: 'app.toolbar.shown' },
-      { id: 'app.toolbar.hidden', disabled: true },
+      { id: 'app.toolbar.shown', order: 20 },
+      { id: 'app.toolbar.hidden', order: 10 },
+      { id: 'app.toolbar.disabled', disabled: true, order: 30 },
     ]);
-    const entries = registry.registered<TestAction>(EXTENSION_SLOTS.toolbar);
-    expect(entries.map((entry) => entry.id)).toEqual(['app.toolbar.shown', 'app.toolbar.hidden']);
-    expect(registry.resolve<TestAction>(EXTENSION_SLOTS.toolbar).map((a) => a.id)).toEqual([
+    const manifest = overrides({
+      byId: { 'app.toolbar.hidden': { visible: false, label: 'Relabelled' } },
+      additions: { [EXTENSION_SLOTS.toolbar]: [{ id: 'acme.toolbar.added', order: 40 }] },
+    });
+    expect(
+      registry.resolve<TestAction>(EXTENSION_SLOTS.toolbar, manifest).map((a) => a.id),
+    ).toEqual(['app.toolbar.shown', 'acme.toolbar.added']);
+    const all = registry.resolveIncludingHidden<TestAction>(EXTENSION_SLOTS.toolbar, manifest);
+    expect(all.map((a) => a.id)).toEqual([
+      'app.toolbar.hidden',
       'app.toolbar.shown',
+      'app.toolbar.disabled',
+      'acme.toolbar.added',
     ]);
-    (entries as TestAction[]).pop();
-    expect(registry.registered(EXTENSION_SLOTS.toolbar)).toHaveLength(2);
+    expect(all[0].label).toBe('Relabelled');
   });
 });

@@ -136,13 +136,12 @@ export function adminHeaderPage(
   registered: readonly AdminPageDescriptor[],
   url: string,
 ): AdminPageDescriptor | null {
-  return (
-    adminPageForUrl(listed, url) ??
-    adminPageForUrl(registered, url) ??
-    // A customer's replacement may move a page to a path of its own; the packaged route it
-    // replaced still opens, and is still that packaged page.
-    adminPageForUrl(PACKAGED_ADMIN_PAGES, url)
-  );
+  // The longest path that owns the URL wins across all three, so a hidden page nested under a
+  // listed one (`/administration/audit/export` under Audit) is named itself, not its parent. On an
+  // equal path the order breaks the tie, because `adminPageForUrl` keeps the first of equal
+  // length: the listed page (with the manifest's relabel and the user's rules), then the
+  // registered one, then the packaged page whose route a customer's replacement moved away from.
+  return adminPageForUrl([...listed, ...registered, ...PACKAGED_ADMIN_PAGES], url);
 }
 
 /**

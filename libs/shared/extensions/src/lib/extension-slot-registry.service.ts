@@ -97,14 +97,6 @@ export class ExtensionSlotRegistry {
     );
   }
 
-  /**
-   * The descriptors registered into a slot, in registration order, before overrides, visibility
-   * and rules. For a surface that must name an entry the resolved list leaves out.
-   */
-  registered<T extends ExtensionElement>(slot: ExtensionSlotId): readonly T[] {
-    return [...((this.slots.get(slot) ?? []) as T[])];
-  }
-
   /** Slot ids with at least one registered descriptor, for the reference doc. */
   registeredSlotIds(): readonly ExtensionSlotId[] {
     return [...this.slots.keys()].sort();
@@ -149,10 +141,38 @@ export class ExtensionSlotRegistry {
     }));
   }
 
+  /**
+   * Every descriptor of a slot, registered and manifest-added, with the manifest's per-id patches
+   * and overrides applied but **nothing removed**: hidden, disabled and rule-denied entries stay,
+   * ordered as {@link resolve} orders them. For a surface that must name an entry the user can
+   * still reach though its listing is hidden, never for one that lists entries.
+   */
+  resolveIncludingHidden<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    overrides: ExtensionSlotOverrides = NO_EXTENSION_SLOT_OVERRIDES,
+  ): readonly T[] {
+    return this.merge<T>(slot, overrides)
+      .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]).value)
+      .sort(sortByOrder);
+  }
+
   private candidates<T extends ExtensionElement>(
     slot: ExtensionSlotId,
     overrides: ExtensionSlotOverrides,
   ): readonly T[] {
+    return this.merge<T>(slot, overrides)
+      .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]))
+      .filter((entry) => entry.visible)
+      .map((entry) => entry.value)
+      .filter(filterEnabled)
+      .sort(sortByOrder);
+  }
+
+  /** Registered descriptors with the manifest's additions merged in, per id, before overrides. */
+  private merge<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    overrides: ExtensionSlotOverrides,
+  ): T[] {
     // The registry stores descriptors as the `ExtensionElement` base type it
     // shares across slots; the caller knows the concrete shape it registered.
     const packaged = (this.slots.get(slot) ?? []) as readonly unknown[] as readonly T[];
@@ -204,13 +224,7 @@ export class ExtensionSlotRegistry {
         };
       } else merged.push(entry);
     }
-
-    return merged
-      .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]))
-      .filter((entry) => entry.visible)
-      .map((entry) => entry.value)
-      .filter(filterEnabled)
-      .sort(sortByOrder);
+    return merged;
   }
 
   private applyOverride<T extends ExtensionElement>(

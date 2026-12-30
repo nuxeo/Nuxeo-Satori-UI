@@ -245,6 +245,15 @@ export class AppExtensionsService {
   }
 
   /**
+   * Every descriptor of a slot, manifest additions and overrides applied, hidden and rule-denied
+   * entries included. See {@link ExtensionSlotRegistry.resolveIncludingHidden}: for naming a
+   * reachable entry whose listing is hidden, never for listing.
+   */
+  resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId): readonly T[] {
+    return this.slots.resolveIncludingHidden<T>(slot, this.overrides());
+  }
+
+  /**
    * {@link resolve} with the entries whose rule refuses kept and marked `applies: false` (NXSAT-906),
    * for the header, which keeps a pinned entry on screen, disabled in the menu, rather than losing it.
    */
