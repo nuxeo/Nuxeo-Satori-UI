@@ -4,10 +4,12 @@ description: >-
   End-to-end agentic playbook for building a feature, enhancement or new module in the
   Nuxeo-Satori-UI Nx/Angular monorepo. Extends the fix-bug skill: inherits its workspace,
   evidence story, gate, PR, CI, Jira and metrics machinery, and overrides the bug-shaped
-  phases with design and layer placement, vertical-slice delivery, extension points, public
-  API review and docs as deliverables. Use when asked to implement a feature or Jira story,
-  build a new module or page, extend an existing feature, or make something customer
-  configurable. Runs fully autonomously (YOLO mode, no confirmation gates).
+  phases with a planning workspace, design inputs (prototype and design guide), prior art from
+  the classic Web UI, layer placement, sub-task and PR slicing, vertical-slice delivery,
+  extension points, public API review, docs as deliverables and a QA hand-off. Use when asked
+  to implement a feature or Jira story, build a new module or page, extend an existing feature,
+  or make something customer configurable. Runs autonomously, with two stops: the user reviews
+  the plan before code, and approves every Jira change.
 ---
 
 # Build a feature — agentic, end-to-end
@@ -17,8 +19,42 @@ description: >-
 > second full playbook would drift from the first within a month, and the half that is wrong
 > is the half you would not notice.
 
-Same YOLO contract: run end to end without pausing between phases. The hard stops are
-`fix-bug`'s Guardrails plus the Stop conditions in Phase 3.5 below.
+Same YOLO contract as `fix-bug`, with **two stops that features always make**:
+
+1. **Plan review (end of Phase 3.5).** A feature has product and design choices a bug fix does not.
+   Show the user the planning workspace (Phase 0.5): the ticket review, the open questions, the
+   design and the sub-tasks. Wait for their answers before Phase 4. Do not build on a guess.
+2. **Every Jira change.** Comments, sub-tasks, field edits, links, transitions: show the exact text
+   and wait for a yes (`fix-bug`, Phase 7.5).
+
+The other hard stops are `fix-bug`'s Guardrails plus the Stop conditions in Phase 3.5 below.
+
+## Phase map: every phase a feature run goes through
+
+| Phase       | What                                                                       | Where it is defined           |
+| ----------- | -------------------------------------------------------------------------- | ----------------------------- |
+| Setup check | Tools, auth, Node, Docker                                                  | `fix-bug`                     |
+| 0           | Plan (TODO list)                                                           | `fix-bug`                     |
+| 0.5         | Planning workspace outside the repo                                        | **here**                      |
+| 1           | Understand the story, testable acceptance criteria                         | **here**                      |
+| 1.5         | Isolated ticket workspace                                                  | `fix-bug`                     |
+| 1.6         | Prior art: this repo, Satori, Nuxeo server, **classic Web UI**             | **here**                      |
+| 1.7         | Design inputs: prototype, design guide, UX alignment                       | **here**                      |
+| 1.8         | Lessons from the last review in the same area                              | **here**                      |
+| 2           | Baseline capture                                                           | **here**                      |
+| 3           | Branch, from the base chosen in 3.5                                        | `fix-bug`, base from **here** |
+| 3.5         | Design, layer, base branch, dependencies, sub-tasks → **plan review stop** | **here**                      |
+| 4, 4a, 4b   | Build one slice at a time, demo capture, tests                             | **here**                      |
+| 4.5         | Blast radius and API surface                                               | `fix-bug` + **here**          |
+| 5, 5a, 5b   | Gate, coverage, validation                                                 | `fix-bug`                     |
+| 5c          | Docs as deliverables                                                       | **here**                      |
+| 6           | Signed commit + PR, one per slice                                          | `fix-bug`                     |
+| 7, 7a, 7b   | CI, review loop to a zero round                                            | `fix-bug`                     |
+| 7.5         | Jira comment: short, plain, approved                                       | `fix-bug` + timing **here**   |
+| 8           | Definition of Done self-check                                              | `fix-bug`                     |
+| 8.5         | QA hand-off (`create-qa-subtask`)                                          | **here**                      |
+| 9           | Final summary (chat and PR, not Jira)                                      | **here**                      |
+| 10          | Clean up and report                                                        | `fix-bug`                     |
 
 Record metrics with `--kind feature` so feature runs are never averaged with bug runs:
 
@@ -30,15 +66,16 @@ node scripts/agent-metrics.mjs start "$TICKET" --kind feature --model <the model
 
 Do not re-derive these — follow `fix-bug` exactly:
 
-| Phase                                      | Notes                                                                               |
-| ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Setup check                                | Same prerequisites, including Playwright in the primary checkout                    |
-| 1.5 Ticket workspace                       | Same script, same `--nuxeo shared` default                                          |
-| 5 Local gate (`beta:gate`) + 5a coverage   | Same gates. Features add code, so coverage matters more                             |
-| 5b `validate-fix`                          | A new surface is a new accessibility surface                                        |
-| 6 Commit + PR                              | `feat(` not `fix(`, branch `feature/<desc>`                                         |
-| 7 CI + review loop · 7.5 Jira · 10 Cleanup | Identical, including looping the review to a zero round and publishing the analysis |
-| Time budget, metrics, Guardrails           | Identical, with the budgets below                                                   |
+| Phase                                    | Notes                                                                               |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| Setup check                              | Same prerequisites, including Playwright in the primary checkout                    |
+| 1.5 Ticket workspace                     | Same script, same `--nuxeo shared` default                                          |
+| 5 Local gate (`beta:gate`) + 5a coverage | Same gates. Features add code, so coverage matters more                             |
+| 5b `validate-fix`                        | A new surface is a new accessibility surface                                        |
+| 6 Commit + PR                            | `feat(` not `fix(`, branch `feature/<desc>`, base from Phase 3.5                    |
+| 7 CI + review loop · 10 Cleanup          | Identical, including looping the review to a zero round and publishing the analysis |
+| 7.5 Jira                                 | Same comment rules and approval. When to post is below                              |
+| Time budget, metrics, Guardrails         | Identical, with the budgets below                                                   |
 
 ## What is removed
 
@@ -55,17 +92,40 @@ red because the feature did not exist yet, which proves nothing about the test.
 
 Features are not bugs and should not be measured against a bug's clock:
 
-| Phase                        | Budget  | On overrun                                                    |
-| ---------------------------- | ------- | ------------------------------------------------------------- |
-| 1–1.6 story, prior art       | ~30 min | Acceptance criteria still ambiguous → stop, per Phase 1a      |
-| 3.5 design + layer placement | ~45 min | Cannot place it in a layer → stop, it is an architecture call |
-| 4 build, per vertical slice  | ~90 min | A slice that will not close → cut its scope, do not extend it |
-| Whole run                    | ~1 day  | More than a day means it should have been several PRs         |
+| Phase                                              | Budget  | On overrun                                                                 |
+| -------------------------------------------------- | ------- | -------------------------------------------------------------------------- |
+| 0.5–1.8 workspace, story, prior art, design inputs | ~1 h    | Acceptance criteria still ambiguous → put it in the questions, per Phase 1 |
+| 3.5 design + layer placement                       | ~45 min | Cannot place it in a layer → stop, it is an architecture call              |
+| 4 build, per vertical slice                        | ~90 min | A slice that will not close → cut its scope, do not extend it              |
+| Whole run                                          | ~1 day  | More than a day means it should have been several PRs                      |
 
 **If the whole thing will not fit in one reviewable PR, say so at Phase 3.5 and deliver slices.**
 A 40-file PR does not get reviewed, it gets approved.
 
 ---
+
+## Phase 0.5 — Planning workspace _(adds)_
+
+A feature runs for days and across several PRs, so its thinking needs somewhere to live that is
+not the chat and not the repo. Create `~/Desktop/agentic-ui-evidence/<TICKET>/` (the evidence root
+`fix-bug` already uses). **Never put it in the repo and never commit it.** Start with these files:
+
+| File                   | What goes in it                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `README.md`            | Read order, current state in two lines                                                                     |
+| `00-context.md`        | Sources read and not read, what exists in the repo, decisions already taken                                |
+| `01-plan.md`           | Phases, what is blocked, what "done" means                                                                 |
+| `03-open-questions.md` | Every question for the user, product or design: who can answer, what it unblocks, the answer when it comes |
+| `04-progress-log.md`   | Status board per sub-task, acceptance coverage table, dated log                                            |
+| `06-ticket-review.md`  | Every acceptance bullet against the repo, the prototype and the data, plus the proposed sub-tasks          |
+| `reference/`           | A copy of the ticket text, the prototype export, the design guide copy                                     |
+
+Copy the structure from the most recent feature folder if one exists, **without** its evidence,
+QA screenshots or review replies. Only the structure and the reusable skills carry over.
+
+Keep each file factual and dated. Record an answer with who gave it and when. When a later finding
+overturns an earlier conclusion, **correct it where it was written and say so in the log**. Do not
+leave the wrong version standing.
 
 ## Phase 1 — Understand the story _(overrides)_
 
@@ -76,8 +136,12 @@ but **ambiguity that reads like precision**.
 - **Restate each acceptance criterion as something testable**, and flag any that is not. "The
   page should be intuitive" is not a criterion; "the filter panel remembers its state across a
   reload" is. Mark each `[from ticket]`, `[derived]` or `[needs decision]`.
-- A `[needs decision]` criterion is a Phase 3.5 stop condition, not something to resolve by
-  picking the reading that is easiest to build.
+- A `[needs decision]` criterion goes into `03-open-questions.md` for the plan review, not
+  something to resolve by picking the reading that is easiest to build.
+- Read the comments as carefully as the description. A comment often adds or questions scope ("check
+  with product whether this tab is needed"). Track that as an open question, not as a settled bullet.
+- Give each bullet an id (`R1`, `S2`…) in `reference/jira-<TICKET>.md` so tests, the ticket review
+  and the coverage table can cite it.
 - Load `AGENTS/04-feature-scaffold.md` in addition to the usual context.
 
 ## Phase 1.6 — Prior art _(overrides)_
@@ -94,9 +158,50 @@ does. **Search before you scaffold.**
 3. Does the **Nuxeo server** already expose what you need? Check `AGENTS/02-nuxeo-apis.md` for
    the endpoint, enricher or automation operation, and probe the running instance to confirm the
    response shape before designing around an assumed one.
+4. How does the **classic Web UI** do it? Most Satori features replace a Web UI screen. Its source
+   (`nuxeo/nuxeo-web-ui`, and `nuxeo/nuxeo-elements` for shared elements) shows which endpoints,
+   queries, page providers and audit events the screen really uses, and how it handles empty data
+   and permissions. Reuse its data path unless there is a reason not to, and write the reason down.
+   If the user has a running Web UI to compare against, look at it.
+
+**Before concluding that the server cannot do something, check a server with the same packages as
+the target.** The local Docker Nuxeo is not the product: it can lack an addon a customer server
+has. A 404 locally means "not installed here", until a server that runs the Web UI feature shows the
+same. Ask the user which environment is the reference, and state which one you checked.
+
+If the server truly lacks an API the feature needs, do not build around it in the client. Use
+[`raise-backend-ticket`](../raise-backend-ticket/SKILL.md) to draft a backend ticket for the user to
+review, and mark the dependent sub-tasks as blocked.
 
 Record what you found and what you are reusing. "Nothing existed" is a claim, and it needs the
 searches behind it.
+
+## Phase 1.7 — Design inputs _(adds)_
+
+The ticket says what; the design says how it looks and behaves. Read both before designing code.
+
+1. **Prototype.** The ticket usually links a claude.ai artifact. If you cannot open it, ask the
+   user for an export and put it in `reference/prototype/`. Find the code for this feature, and
+   write what you rely on (behaviour, sizes, texts, states) into `reference/prototype-excerpts.md`
+   with line anchors. Take behaviour and numbers from it; **never copy its code**.
+2. **Design guide.** The source is the designer's repository, `ShaneMaciakHyland/Hyland-Nuxeo-Product-UX-Design`
+   (private). **Refresh the copy from it at the start of every feature.** A copy from an earlier
+   folder is weeks old, and the guide changes almost daily. Record the commit you copied in
+   `reference/ux-guide/SOURCE.txt`, and read its `CHANGELOG.md` entries for the area.
+3. **Alignment table.** Map every number to a token (`--mat-sys-*`, `--sat-sys-*`, `--nxs-*`). Flag
+   values that are off the 8px scale, or that the guide and prototype disagree on. The guide wins
+   over the prototype. A difference from Satori goes to the designer, not overridden in CSS.
+4. **Compare ticket, prototype and guide.** Note every difference in the ticket review: a text that
+   differs, a state the ticket asks for that the prototype lacks, a control placed elsewhere. Each
+   one is an open question or a recorded decision, never a silent choice.
+
+## Phase 1.8 — Lessons from the last review _(adds)_
+
+Reviewers repeat themselves. Before writing code, read the review threads of the most recent
+merged or open PR in the same area (`gh api --paginate repos/nuxeo/Nuxeo-Satori-UI/pulls/<n>/comments`),
+and the human reviewer's comments first. Turn each recurring point into a rule for this feature,
+for example "no `::ng-deep`", "no function calls in templates", "every size declared once". Apply
+the rules from the first commit. Fixing them in round six is how a PR reaches 19 review rounds.
 
 ## Phase 2 — Baseline capture _(overrides "reproduce")_
 
@@ -149,6 +254,46 @@ State the vertical slices and which PR each lands in. A slice is shippable on it
 leaves `main` green: service method + its tests, then the component that consumes it, then the
 manifest wiring. Not "all the services, then all the components" — that leaves dead code on
 `main` for a week.
+
+### Base branch
+
+`fix-bug` assumes `main`. Feature work often targets an integration branch (for example
+`integration/nxsat-ux`), sometimes stacked on another story's open branch. **Ask the user which
+base, and record it** in the progress log before the first branch. Then:
+
+- Branch from the latest `origin/<base>` after a `git fetch`. Remove any upstream tracking that
+  points at the base (`git branch --unset-upstream`), so a bare `git push` cannot land on it.
+- PRs target the base. If stacked, the PR targets the parent branch until that merges, then is
+  retargeted. Only on the user's say-so.
+- Bring in new base commits by **rebase**, not merge, and only when the user agrees. A merge of an
+  integration branch puts other stories' code in your diff, and reviewers then review it.
+
+### New dependencies
+
+Prefer what the repo and Satori already have. If a new package is still the right call, compare at
+least two options and record them in the planning workspace:
+
+- licence: OSI-approved only; read "SEE LICENSE" before assuming;
+- runtime dependencies pulled in: count them (`npm view <pkg> dependencies`);
+- Angular peer range covering the version the repo is on;
+- maintenance;
+- size;
+- whether its types would leak into a public API.
+
+**The user decides.** Every new entry is lockfile risk (`fix-bug`'s lockfile rules apply in full).
+
+### Sub-tasks
+
+Turn the slices into proposed sub-tasks in `06-ticket-review.md`. For each: what it covers (the
+bullet ids), what it depends on, a size and which PR it lands in. Mark which can run in parallel
+because they touch different files. **Do not create them in Jira.** Creating sub-tasks is a Jira
+change, so it waits for the user's approval of the list.
+
+### Plan review: stop and wait
+
+Show the user the ticket review, the design, the sub-tasks and the open questions, with the
+blocking ones first. Wait for answers. Record each answer in `03-open-questions.md`, with the date
+and who gave it, and update every file it affects. Start Phase 4 only when the user says so.
 
 ### Stop conditions — all of `fix-bug`'s, plus
 
@@ -213,9 +358,29 @@ For a feature these are part of the work, in the same PR:
 
 A feature whose docs land in a follow-up PR is a feature nobody else can use yet.
 
+## Phase 7.5 — When to post to Jira _(extends)_
+
+The comment rules, the checker and the approval are `fix-bug`'s Phase 7.5, unchanged. What a
+feature adds is timing:
+
+- **One comment per PR that changes what a user can do,** after that PR's last review round, not
+  while the review is still finding things. On a long review, evidence posted early describes code
+  that no longer exists.
+- **A closing comment when the story is done:** what the user can now do, how to try it, and what
+  was left out on purpose. Link every PR.
+- Attach images and recordings of the **final** state only.
+
+## Phase 8.5 — QA hand-off _(adds)_
+
+When the last PR is ready for QA, draft the QA sub-task with
+[`create-qa-subtask`](../create-qa-subtask/SKILL.md). It covers what to verify per acceptance
+criterion, how to try each one, and the agreed differences from the ticket. Show it to the user
+before creating it.
+
 ## Phase 9 — Final summary _(overrides)_
 
-`fix-bug`'s nine sections, with three swapped:
+`fix-bug`'s nine sections, printed in chat and used for the PR description (not Jira), with
+three swapped:
 
 - **§3 Root cause** → **Design decision**: the layer, the alternatives rejected, and what a
   customer must do to change this later.
