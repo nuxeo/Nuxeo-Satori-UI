@@ -83,6 +83,21 @@ describe('authGuard and a share token in the address (NXSAT-931)', () => {
     expect(router.url).toBe('/doc/doc-1?preview=f-1');
   });
 
+  it('takes out a token after the fragment, which start-up reads as one too', async () => {
+    // Load-bearing: start-up exchanges `#?token=` and `#&token=`; the guard looked at the query alone,
+    // and the router wrote the token back to the address.
+    await router.navigateByUrl('/view/a#?token=share-abc');
+    expect(location.path()).toBe('/view/a');
+
+    await router.navigateByUrl('/view/b?preview=f-1#&token=share-abc');
+    expect(location.path()).toBe('/view/b?preview=f-1');
+  });
+
+  it('keeps a fragment that carries no token (control)', async () => {
+    await router.navigateByUrl('/view/a#?page=2');
+    expect(location.path()).toBe('/view/a#?page=2');
+  });
+
   it('sends a link whose token signed no one in to the sign-in page, without the token', async () => {
     authenticated = false;
     await router.navigateByUrl('/doc/doc-1?token=revoked');
@@ -237,6 +252,14 @@ describe('authGuard and a later share link, with the real AuthService (NXSAT-931
     http.expectNone(ME);
     expect(auth.username()).toBe('transient/a@example.invalid');
     expect(location.path()).toBe('/doc/doc-1');
+  });
+
+  it('loads it again for a new token that comes after the fragment', async () => {
+    await openFirstLink();
+    await router.navigateByUrl('/doc/doc-2#?token=share-b');
+    // Load-bearing: the guard did not see this form, and B's link opened as A.
+    expect(loaded).toEqual(['/doc/doc-2#?token=share-b']);
+    http.expectNone(ME);
   });
 
   it('loads it again for a new token on the same document, whose page would keep A’s file', async () => {

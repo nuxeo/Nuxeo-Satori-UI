@@ -317,6 +317,40 @@ describe('ViewLinkPageComponent', () => {
       expect(launcher.session()?.page).toBe(5);
     });
 
+    it('opens the new page when only the link’s page changes, once the file is shown', async () => {
+      read.and.returnValue(of(withTrail(pdf(), `${CLAIMS}/a`)));
+      await land('/view/a?page=2');
+      expect(launcher.session()?.page).toBe(2);
+
+      await land('/view/a?page=5');
+      // Load-bearing: the component is reused and only its query changes; the page was ignored.
+      expect(launcher.session()?.page).toBe(5);
+    });
+
+    it('does not stay loading when the page changes while the link is still being read', async () => {
+      read.and.returnValue(new Subject<NuxeoDocument>());
+      await land('/view/a?page=2');
+
+      const file = withTrail(pdf(), `${CLAIMS}/a`);
+      read.and.returnValue(of(file));
+      await land('/view/a?page=5');
+      // Load-bearing: leaving dropped the first read and nothing started another; the spinner stayed.
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(launcher.session()).toEqual({
+        id: jasmine.any(Number),
+        files: [file],
+        index: 0,
+        page: 5,
+      });
+    });
+
+    it('reads the link once when another parameter changes (control)', async () => {
+      read.and.returnValue(of(withTrail(pdf(), `${CLAIMS}/a`)));
+      await land('/view/a?page=2');
+      await land('/view/a?page=2&x=1');
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
     it('ignores a page that is not a whole number from 1', async () => {
       read.and.returnValue(of(withTrail(pdf(), '/default-domain', CLAIMS, `${CLAIMS}/a`)));
       for (const bad of ['0', '-1', 'abc', '2.5']) {

@@ -20,7 +20,7 @@ import {
   type UrlTree,
 } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { filter, type Subscription } from 'rxjs';
+import { combineLatest, distinctUntilChanged, filter, map, type Subscription } from 'rxjs';
 
 import {
   NxsErrorStateComponent,
@@ -146,7 +146,19 @@ export class ViewLinkPageComponent {
           this.read(this.openedBefore);
         }
       });
-    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.read());
+    // The link's document and its page, read again when either changes. A link with another page
+    // (`/view/a?page=2` to `?page=5`) reuses this component and changes only the query, so the
+    // id alone would miss it, and a read still running when it began would stay dropped (review of
+    // PR 892). Other parameters do not read it again.
+    combineLatest([this.route.paramMap, this.route.queryParamMap])
+      .pipe(
+        map(([params, query]) => [params.get('uid'), linkPage(query.get(VIEW_LINK_PAGE_PARAM))]),
+        distinctUntilChanged(
+          ([uid, page], [nextUid, nextPage]) => uid === nextUid && page === nextPage,
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.read());
     // Once Open file is drawn, so closing the viewer puts focus there rather than on the page's body:
     // on a link just loaded, nothing on the page had focus to go back to.
     effect(() => {

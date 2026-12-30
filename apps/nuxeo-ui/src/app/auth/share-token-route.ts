@@ -2,7 +2,17 @@ import { DOCUMENT, LocationStrategy } from '@angular/common';
 import { InjectionToken, inject } from '@angular/core';
 import { RedirectCommand, type Router, type RouterStateSnapshot } from '@angular/router';
 
-import { SHARE_TOKEN_PARAM } from './share-token.util';
+import { withoutShareToken as withoutShareTokenInPath } from './post-login-return';
+import { SHARE_TOKEN_PARAM, readShareTokenFromBrowserUrl } from './share-token.util';
+
+/** Where a router URL is put to be read as the address bar would be: `https://…/#<url>`. */
+const ADDRESS_BAR_ORIGIN = 'https://share-token.invalid/#';
+
+/** The share token start-up would read from `url` in the address bar, in any form it accepts. */
+function tokenReadFrom(url: string): string | null {
+  const token = readShareTokenFromBrowserUrl(`${ADDRESS_BAR_ORIGIN}${url}`);
+  return token && token.trim() ? token.trim() : null;
+}
 
 /**
  * The same page without the share token, when the route being activated still carries one (NXSAT-931).
@@ -15,24 +25,32 @@ import { SHARE_TOKEN_PARAM } from './share-token.util';
  * has not written the token's address yet, so replacing would drop the page before it instead.
  * Every other parameter stays.
  *
+ * Every form start-up exchanges is taken out, not only the query's: a token after the fragment
+ * (`/view/<uid>#?token=…`, `?preview=…#&token=…`) is read by `readShareTokenFromBrowserUrl` too,
+ * and the router would otherwise write it back (review of PR 892). A fragment the stripping cannot
+ * clean is dropped whole rather than kept with the token in it.
+ *
  * `null` when there is no token to remove.
  */
 export function withoutShareToken(
   router: Router,
   state: RouterStateSnapshot,
 ): RedirectCommand | null {
-  const tree = router.parseUrl(state.url);
-  if (!(SHARE_TOKEN_PARAM in tree.queryParams)) return null;
-  const rest = { ...tree.queryParams };
-  delete rest[SHARE_TOKEN_PARAM];
-  tree.queryParams = rest;
-  return new RedirectCommand(tree);
+  const tree = router.parseUrl(withoutShareTokenInPath(state.url));
+  if (SHARE_TOKEN_PARAM in tree.queryParams) {
+    const rest = { ...tree.queryParams };
+    delete rest[SHARE_TOKEN_PARAM];
+    tree.queryParams = rest;
+  }
+  if (tokenReadFrom(router.serializeUrl(tree)) !== null) tree.fragment = null;
+  return router.serializeUrl(tree) === state.url ? null : new RedirectCommand(tree);
 }
 
-/** The share token in a router URL, if it carries one. */
+/** The share token in a router URL, if it carries one: in its query, or after its fragment. */
 export function shareTokenIn(router: Router, url: string): string | null {
   const token: unknown = router.parseUrl(url).queryParams[SHARE_TOKEN_PARAM];
-  return typeof token === 'string' && token.trim() ? token.trim() : null;
+  if (typeof token === 'string' && token.trim()) return token.trim();
+  return tokenReadFrom(url);
 }
 
 /**

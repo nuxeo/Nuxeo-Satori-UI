@@ -13,8 +13,12 @@ import { ChangeDetectionStrategy, Component, provideZonelessChangeDetection } fr
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type Navigation, type Route } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
 
 import { routes } from '../app.routes';
+import { authGuard } from '../auth/auth.guards';
+import { AuthService } from '../auth/auth.service';
+import { POST_LOGIN_RETURN_STORAGE_KEY } from '../auth/post-login-return';
 import { enteredFromOutside, legacyDocLink } from './legacy-links';
 
 @Component({
@@ -118,6 +122,92 @@ describe('earlier document links', () => {
     location.simulateHashChange('/doc/abc?open=permissions');
     await settled();
     expect(router.url).toBe('/doc/abc?open=permissions');
+  });
+});
+
+/**
+ * Signed out, the shell's `authGuard` saves the address and sends the user to sign in before the
+ * `doc` route's own guard runs. The return after sign-in is the app's own navigation, so a bare
+ * `/doc/<uid>` from outside has to be saved as the copied link it stands for (review of PR 892).
+ */
+describe('a bare /doc link opened while signed out', () => {
+  let router: Router;
+  let location: SpyLocation;
+
+  const saved = (): string | undefined =>
+    (
+      JSON.parse(sessionStorage.getItem(POST_LOGIN_RETURN_STORAGE_KEY) ?? 'null') as {
+        path?: string;
+      } | null
+    )?.path;
+
+  beforeEach(async () => {
+    sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY);
+    const realDoc: Route = {
+      ...docRoute,
+      children: [{ path: ':uid', component: DocumentPageStub }],
+    };
+    delete realDoc.loadChildren;
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideLocationMocks(),
+        {
+          provide: AuthService,
+          useValue: {
+            ensureHydrated: () => of(undefined),
+            hydrationStarted: () => true,
+            sessionShareToken: () => null,
+            isAuthenticated: () => false,
+            username: () => null,
+            droppedSessionUsername: () => null,
+          },
+        },
+        provideRouter([
+          { path: 'login', component: ViewLinkStub },
+          {
+            path: '',
+            canActivate: [authGuard],
+            runGuardsAndResolvers: 'always',
+            children: [
+              realDoc,
+              { path: 'view/:uid', component: ViewLinkStub },
+              { path: '**', component: DocumentPageStub },
+            ],
+          },
+        ]),
+      ],
+    });
+    await RouterTestingHarness.create();
+    router = TestBed.inject(Router);
+    location = TestBed.inject(Location) as SpyLocation;
+  });
+
+  afterEach(() => sessionStorage.removeItem(POST_LOGIN_RETURN_STORAGE_KEY));
+
+  it('saves the link a tab was opened at as the copied link, for sign-in to open', async () => {
+    location.go('/doc/abc');
+    router.initialNavigation();
+    await settled();
+    expect(router.url).toBe('/login');
+    // Load-bearing: `/doc/abc` was saved, and sign-in opened the document page.
+    expect(saved()).toBe('/view/abc');
+  });
+
+  it('saves one pasted over the sign-in page the same way', async () => {
+    location.go('/login');
+    router.initialNavigation();
+    await settled();
+    location.simulateHashChange('/doc/def');
+    await settled();
+    expect(saved()).toBe('/view/def');
+  });
+
+  it('saves a document page tab as it is (control)', async () => {
+    location.go('/doc/abc?open=permissions');
+    router.initialNavigation();
+    await settled();
+    expect(saved()).toBe('/doc/abc?open=permissions');
   });
 });
 

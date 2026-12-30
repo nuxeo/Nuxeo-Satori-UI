@@ -1,6 +1,12 @@
 import { Location } from '@angular/common';
 import { inject } from '@angular/core';
-import { Router, type CanActivateFn, type Navigation, type Route } from '@angular/router';
+import {
+  PRIMARY_OUTLET,
+  Router,
+  type CanActivateFn,
+  type Navigation,
+  type Route,
+} from '@angular/router';
 
 import { viewLinkUrl } from '@nuxeo/satori-platform/ui';
 
@@ -39,6 +45,26 @@ export const legacyDocLink: CanActivateFn = (route) => {
   if (!enteredFromOutside(router.currentNavigation(), inject(Location).getState())) return true;
   return router.parseUrl(viewLinkUrl(uid));
 };
+
+/**
+ * The address to save for sign-in to open, for `url` asked for while signed out. A bare
+ * `/doc/<uid>` from outside the app is saved as its copied link, `/view/<uid>`: the shell's
+ * `authGuard` saves the address before `legacyDocLink` runs, and the return after sign-in is the
+ * app's own navigation, which `legacyDocLink` leaves on the document page (review of PR 892).
+ * Anything else, a tab of the document page included, is saved as it is.
+ */
+export function signInReturnAddress(router: Router, url: string, historyState: unknown): string {
+  if (!enteredFromOutside(router.currentNavigation(), historyState)) return url;
+  const tree = router.parseUrl(url);
+  const outlets = Object.keys(tree.root.children);
+  const primary = tree.root.children[PRIMARY_OUTLET];
+  if (outlets.length !== 1 || !primary || Object.keys(primary.children).length) return url;
+  const [doc, uid, ...rest] = primary.segments;
+  if (doc?.path !== 'doc' || !uid?.path || rest.length) return url;
+  if (Object.keys(doc.parameters).length || Object.keys(uid.parameters).length) return url;
+  if (Object.keys(tree.queryParams).length || tree.fragment !== null) return url;
+  return viewLinkUrl(uid.path);
+}
 
 /**
  * Web UI's addresses for a document, which Nuxeo writes in its notification emails:
