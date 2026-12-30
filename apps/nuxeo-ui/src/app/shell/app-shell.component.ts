@@ -81,6 +81,7 @@ import { drawerToOpenForRoute } from './drawer-route-match';
 import {
   ADMIN_WIDTH_QUERIES,
   adminHeaderPage,
+  adminUrlIsPageItself,
   adminLayout,
   adminRailAction,
   adminRailOwnership,
@@ -306,8 +307,8 @@ export class AppShellComponent implements OnDestroy {
       : null,
   );
   /** Whether the URL is the header page's own, rather than a page beneath it such as a user's. */
-  protected readonly headerOnPageItself = computed(
-    () => this.headerAdminPage()?.path === this.currentUrl(),
+  protected readonly headerOnPageItself = computed(() =>
+    adminUrlIsPageItself(this.headerAdminPage(), this.currentUrl()),
   );
   /** The window's width, updated when it crosses one of the guide's Administration band edges. */
   private readonly windowWidth = signal(window.innerWidth);

@@ -144,3 +144,12 @@ export function adminHeaderPage(
     adminPageForUrl(PACKAGED_ADMIN_PAGES, url)
   );
 }
+
+/**
+ * Whether `url` is `page`'s own address rather than a page beneath it (a user's detail page under
+ * Users & Groups), so the header shows the page's one-line description only on the page itself.
+ * The query and fragment are ignored: `/administration/audit#top` is still Audit itself.
+ */
+export function adminUrlIsPageItself(page: AdminPageDescriptor | null, url: string): boolean {
+  return page !== null && page.path === url.split(/[?#]/, 1)[0];
+}

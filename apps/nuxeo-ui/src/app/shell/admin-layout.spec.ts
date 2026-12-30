@@ -2,6 +2,7 @@ import { PACKAGED_ADMIN_PAGES } from '@nuxeo/satori-platform/extensions';
 
 import {
   adminHeaderPage,
+  adminUrlIsPageItself,
   adminLayout,
   adminRailAction,
   adminRailOwnership,
@@ -262,5 +263,22 @@ describe('adminHeaderPage', () => {
     expect(
       adminHeaderPage(withoutAudit, PACKAGED_ADMIN_PAGES, '/administration/nowhere'),
     ).toBeNull();
+  });
+});
+
+describe('adminUrlIsPageItself', () => {
+  const audit = PACKAGED_ADMIN_PAGES.find((page) => page.id === 'app.admin.audit') ?? null;
+  const usersGroups =
+    PACKAGED_ADMIN_PAGES.find((page) => page.id === 'app.admin.usersGroups') ?? null;
+
+  it('is the page itself on its own path, with or without a query or fragment', () => {
+    expect(adminUrlIsPageItself(audit, '/administration/audit')).toBeTrue();
+    expect(adminUrlIsPageItself(audit, '/administration/audit#top')).toBeTrue();
+    expect(adminUrlIsPageItself(audit, '/administration/audit?x=1')).toBeTrue();
+  });
+
+  it('is not the page itself on a page beneath it, or with no page', () => {
+    expect(adminUrlIsPageItself(usersGroups, '/administration/users-groups/user/jdoe')).toBeFalse();
+    expect(adminUrlIsPageItself(null, '/administration/audit')).toBeFalse();
   });
 });
