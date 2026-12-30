@@ -70,18 +70,23 @@
       (focus)="opened()"
       (blur)="blurred()"
     />
-    @if (!multiple() && chosen().length && !isDisabled()) {
-      <button
-        matIconSuffix
-        mat-icon-button
-        type="button"
-        class="nxs-picker__clear"
-        [attr.aria-label]="'satori-components.pickers.clear' | translate"
-        (click)="clear()"
-      >
-        <mat-icon aria-hidden="true" svgIcon="x_large" />
-      </button>
-    }
+  }
+  <!--
+    Its own block, directly under the form field, with one root: Angular projects an element into
+    the field's suffix slot only then. Inside the @else above, beside the input, it was laid out in
+    the input's box instead, on a line of its own under the value (NXSAT-939 F4).
+  -->
+  @if (!multiple() && chosen().length && !isDisabled()) {
+    <button
+      matIconSuffix
+      mat-icon-button
+      type="button"
+      class="nxs-picker__clear"
+      [attr.aria-label]="'satori-components.pickers.clear' | translate"
+      (click)="clear()"
+    >
+      <mat-icon aria-hidden="true" svgIcon="x_large" />
+    </button>
   }
   @if (unmatched()) {
     <mat-error>{{ 'satori-components.pickers.choose-from-list' | translate }}</mat-error>

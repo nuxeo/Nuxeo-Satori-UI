@@ -4,6 +4,7 @@ import {
   attachmentsOf,
   categoriesOf,
   collectionsOf,
+  coverageLabel,
   dublinCore,
   generalInfo,
   imageInfo,
@@ -57,7 +58,25 @@ describe('generalInfo', () => {
       createdBy: 'jsmith',
       location: 'default-domain / workspaces / Claims',
       contributors: ['jsmith', 'akim'],
+      state: '',
+      version: '',
+      created: '',
     });
+  });
+
+  // "If there are more metadata properties show them as well" (NXSAT-939 F4).
+  it('adds the state, the version of a versionable type and the creation date', () => {
+    const live = doc(
+      { state: 'project', facets: ['Versionable'], isCheckedOut: true },
+      { 'uid:major_version': 1, 'uid:minor_version': 2, 'dc:created': '2026-12-29T08:00:00.000Z' },
+    );
+    expect(generalInfo(live)).toMatchObject({
+      state: 'project',
+      version: '1.2+',
+      created: '2026-12-29T08:00:00.000Z',
+    });
+    // A folder is not versionable: no "0.0" for something that has no versions.
+    expect(generalInfo(doc({ type: 'Folder', facets: ['Folderish'] })).version).toBe('');
   });
 
   it('marks a folder, has no size without a main file, and falls back to the listed date', () => {
@@ -145,8 +164,37 @@ describe('imageInfo', () => {
 describe('dublinCore', () => {
   it('shows the same dc:title as General info, with language and rights', () => {
     const d = doc({}, { 'dc:title': 'Claim 42', 'dc:language': 'English', 'dc:rights': '© Acme' });
-    expect(dublinCore(d)).toEqual({ title: 'Claim 42', language: 'English', rights: '© Acme' });
+    expect(dublinCore(d)).toEqual({
+      title: 'Claim 42',
+      language: 'English',
+      rights: '© Acme',
+      nature: '',
+      coverage: '',
+      expires: '',
+    });
     expect(dublinCore(d).title).toBe(generalInfo(d).title);
+  });
+
+  it('reads Nature, Coverage and Expires as Nuxeo stores them (NXSAT-939 F4)', () => {
+    const d = doc(
+      {},
+      {
+        'dc:nature': 'application',
+        'dc:coverage': 'africa/Benin',
+        'dc:expired': '2026-12-31T00:00:00.000Z',
+      },
+    );
+    expect(dublinCore(d)).toMatchObject({
+      nature: 'application',
+      coverage: 'africa/Benin',
+      expires: '2026-12-31T00:00:00.000Z',
+    });
+  });
+
+  it('names a Coverage as Categories names a category, the id while the vocabulary is missing', () => {
+    const entries = [subject('africa', 'Africa'), subject('Benin', 'Benin', 'africa')];
+    expect(coverageLabel('africa/Benin', entries)).toBe('Africa / Benin');
+    expect(coverageLabel('africa/Benin', [])).toBe('africa/Benin');
   });
 });
 

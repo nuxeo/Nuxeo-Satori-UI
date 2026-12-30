@@ -100,6 +100,8 @@ describe('DetailsPanelComponent', () => {
     contentsCount: ReturnType<typeof vi.fn>;
     processes: ReturnType<typeof vi.fn>;
     subjects: ReturnType<typeof vi.fn>;
+    natures: ReturnType<typeof vi.fn>;
+    coverages: ReturnType<typeof vi.fn>;
     attach: ReturnType<typeof vi.fn>;
     removeAttachments: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
@@ -148,6 +150,13 @@ describe('DetailsPanelComponent', () => {
       contentsCount: vi.fn(() => of(3)),
       processes: vi.fn(() => of<DetailsProcess[]>([])),
       subjects: vi.fn(() => of<L10nDirectoryEntry[]>([])),
+      natures: vi.fn(() => of([{ id: 'application', displayLabel: 'Application' }])),
+      coverages: vi.fn(() =>
+        of([
+          { id: 'africa', properties: { id: 'africa', label_en: 'Africa', parent: '' } },
+          { id: 'Benin', properties: { id: 'Benin', label_en: 'Benin', parent: 'africa' } },
+        ]),
+      ),
       attach: vi.fn((_uid: string, files: File[]) =>
         of<AttachResult>({ attached: files, failed: null }),
       ),
@@ -188,6 +197,7 @@ describe('DetailsPanelComponent', () => {
         {
           provide: DirectoryService,
           useValue: {
+            getEntries: () => of([{ id: 'application', displayLabel: 'Application' }]),
             getAllL10nEntries: () =>
               of([
                 { id: 'art', properties: { id: 'art', label_en: 'Art', parent: '' } },
@@ -613,6 +623,8 @@ describe('DetailsPanelComponent', () => {
         ['Created by', 'jsmith'],
         ['Location', 'default-domain / workspaces / finance'],
         ['Contributors', '—'],
+        ['Version', '0.0'],
+        ['Created', '—'],
       ]);
       const layout = fixture.debugElement.query((d) => d.componentInstance instanceof LayoutStub)
         .componentInstance as LayoutStub;
@@ -1086,8 +1098,90 @@ describe('DetailsPanelComponent', () => {
         ['Title', 'Q4'],
         ['Language', 'English'],
         ['Rights', '© Acme'],
+        ['Nature', '—'],
+        ['Coverage', '—'],
+        ['Expires', '—'],
       ]);
       expect(rows('general')[0]).toEqual(['Title', 'Q4']);
+      expect(data.natures).not.toHaveBeenCalled();
+      expect(data.coverages).not.toHaveBeenCalled();
+    });
+
+    // The rows the panel this one replaced showed, which QA found missing (NXSAT-939 F4).
+    it('Dublin Core names Nature and Coverage from their vocabularies, and Expires as its day', async () => {
+      await open(
+        file({
+          properties: {
+            'files:files': [],
+            'dc:nature': 'application',
+            'dc:coverage': 'africa/Benin',
+            // UTC midnight: the day someone picked, the same day in every zone (NXSAT-727).
+            'dc:expired': '2026-12-31T00:00:00.000Z',
+          },
+        }),
+      );
+      expect(rows('dublinCore').slice(3)).toEqual([
+        ['Nature', 'Application'],
+        ['Coverage', 'Africa / Benin'],
+        ['Expires', 'December 31, 2026'],
+      ]);
+      expect(data.natures).toHaveBeenCalledWith('en');
+    });
+
+    it('Dublin Core shows the stored ids while its vocabularies cannot be read', async () => {
+      data.natures.mockReturnValue(of([]));
+      data.coverages.mockReturnValue(of([]));
+      await open(
+        file({
+          properties: {
+            'files:files': [],
+            'dc:nature': 'application',
+            'dc:coverage': 'africa/Benin',
+          },
+        }),
+      );
+      expect(rows('dublinCore').slice(3, 5)).toEqual([
+        ['Nature', 'application'],
+        ['Coverage', 'africa/Benin'],
+      ]);
+    });
+
+    it('General info ends with the state, the version and the creation date', async () => {
+      await open(
+        file({
+          state: 'project',
+          isCheckedOut: true,
+          properties: {
+            'files:files': [],
+            'uid:major_version': 1,
+            'uid:minor_version': 0,
+            'dc:created': '2026-12-29T12:00:00.000Z',
+          },
+        }),
+      );
+      expect(rows('general').slice(-3)).toEqual([
+        ['State', 'Project'],
+        ['Version', '1.0+'],
+        ['Created', 'December 29, 2026'],
+      ]);
+    });
+
+    it('a state a customer lifecycle adds shows as Nuxeo names it; no version row for a folder', async () => {
+      await open(
+        file({
+          uid: 'folder-1',
+          type: 'Folder',
+          facets: ['Folderish'],
+          state: 'underReview',
+          properties: {},
+        }),
+      );
+      const labels = rows('general').map(([label]) => label);
+      expect(rows('general').find(([label]) => label === 'State')).toEqual([
+        'State',
+        'underReview',
+      ]);
+      expect(labels).not.toContain('Version');
     });
   });
 
@@ -1798,11 +1892,64 @@ describe('DetailsPanelComponent', () => {
         'Created by',
         'Location',
         'Contributors',
+        'Version',
+        'Created',
       ]);
       expect(document.activeElement).toBe(field('title'));
       expect(stub().mode()).toBe('edit');
       expect(stub().dublinCore()).toBe(false);
       expect(stub().omitFields()).toContain('dc:title');
+    });
+
+    // Dublin Core's other fields, edited where they are shown (NXSAT-939 F4).
+    describe('Nature, Coverage and Expires', () => {
+      const control = (name: string) =>
+        fixture.debugElement.query(By.css(`[data-field="${name}"]`)).injector.get(NgControl)
+          .control;
+      const stored = () =>
+        doc({
+          'dc:nature': 'application',
+          'dc:coverage': 'africa/Benin',
+          'dc:expired': '2027-01-31T15:45:00.000Z',
+        });
+
+      it('opens on the stored values and sends nothing when they are left alone', async () => {
+        await edit(stored());
+        expect(control('nature')?.value).toBe('application');
+        expect(control('coverage')?.value).toBe('africa/Benin');
+        const day = control('expires')?.value as Date;
+        expect([day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([2027, 0, 31]);
+        await type('rights', 'CC BY');
+        await save();
+        // The stored time of day is kept: only Rights changed.
+        expect(data.save).toHaveBeenCalledWith('file-1', { 'dc:rights': 'CC BY' }, [], []);
+      });
+
+      it('sends a changed Nature, a cleared Coverage and a new Expires day', async () => {
+        await edit(stored());
+        control('nature')?.setValue('article');
+        control('coverage')?.setValue(null);
+        control('expires')?.setValue(new Date(2027, 2, 1));
+        await render();
+        await save();
+        expect(data.save).toHaveBeenCalledWith(
+          'file-1',
+          {
+            'dc:nature': 'article',
+            'dc:coverage': null,
+            'dc:expired': '2027-03-01T00:00:00.000Z',
+          },
+          [],
+          [],
+        );
+      });
+
+      it('leaves them out of the type’s layout form, which would otherwise edit them twice', async () => {
+        await edit(stored());
+        expect(stub().omitFields()).toEqual(
+          expect.arrayContaining(['dc:nature', 'dc:coverage', 'dc:expired']),
+        );
+      });
     });
 
     it('both Title fields edit the same dc:title (Q11)', async () => {

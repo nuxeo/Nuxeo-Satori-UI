@@ -168,6 +168,27 @@
                         <dt>{{ 'details-panel.field.contributors' | translate }}</dt>
                         <dd>{{ info.contributors.length ? info.contributors.join(', ') : '—' }}</dd>
                       </div>
+                      <!--
+                        "If there are more metadata properties show them as well": the rows the
+                        panel this one replaced showed (NXSAT-939 F4). After the ticket's list, so
+                        its order stays as written. Read-only, as Type and Modified are.
+                      -->
+                      @if (stateText(); as state) {
+                        <div data-row="state">
+                          <dt>{{ 'details-panel.field.state' | translate }}</dt>
+                          <dd>{{ state }}</dd>
+                        </div>
+                      }
+                      @if (info.version) {
+                        <div data-row="version">
+                          <dt>{{ 'details-panel.field.version' | translate }}</dt>
+                          <dd>{{ info.version }}</dd>
+                        </div>
+                      }
+                      <div data-row="created">
+                        <dt>{{ 'details-panel.field.created' | translate }}</dt>
+                        <dd>{{ info.created ? (info.created | date: 'longDate') : '—' }}</dd>
+                      </div>
                     </dl>
                   }
                   @if (f) {
@@ -382,6 +403,31 @@
                         <input matInput data-field="rights" [formControl]="f.controls.rights" />
                         <mat-error>{{ fieldError('rights') }}</mat-error>
                       </mat-form-field>
+                      <!-- Dublin Core's other fields a person sets (NXSAT-939 F4); Subjects are Categories. -->
+                      <nxs-vocabulary-select
+                        class="lib-details-panel__field"
+                        data-field="nature"
+                        directory="nature"
+                        [label]="'details-panel.field.nature' | translate"
+                        [error]="fieldError('nature')"
+                        [formControl]="f.controls.nature"
+                      />
+                      <nxs-vocabulary-select
+                        class="lib-details-panel__field"
+                        data-field="coverage"
+                        directory="l10ncoverage"
+                        pathSeparator=" / "
+                        [label]="'details-panel.field.coverage' | translate"
+                        [error]="fieldError('coverage')"
+                        [formControl]="f.controls.coverage"
+                      />
+                      <nxs-date-input
+                        class="lib-details-panel__field"
+                        data-field="expires"
+                        [label]="'details-panel.field.expires' | translate"
+                        [error]="fieldError('expires')"
+                        [formControl]="f.controls.expires"
+                      />
                     </div>
                   } @else if (dc(); as core) {
                     <dl class="lib-details-panel__rows">
@@ -396,6 +442,25 @@
                       <div>
                         <dt>{{ 'details-panel.field.rights' | translate }}</dt>
                         <dd>{{ core.rights || '—' }}</dd>
+                      </div>
+                      <div data-row="nature">
+                        <dt>{{ 'details-panel.field.nature' | translate }}</dt>
+                        <dd>{{ natureText() || '—' }}</dd>
+                      </div>
+                      <div data-row="coverage">
+                        <dt>{{ 'details-panel.field.coverage' | translate }}</dt>
+                        <dd>{{ coverageText() || '—' }}</dd>
+                      </div>
+                      <div data-row="expires">
+                        <dt>{{ 'details-panel.field.expires' | translate }}</dt>
+                        <!--
+                          In UTC: Expires is a day someone picked, stored at that day's UTC midnight,
+                          so it reads as that day in every zone (NXSAT-727). Modified and Created are
+                          instants the server stamped, shown in the reader's zone.
+                        -->
+                        <dd>
+                          {{ core.expires ? (core.expires | date: 'longDate' : 'UTC') : '—' }}
+                        </dd>
                       </div>
                     </dl>
                   }

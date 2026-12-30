@@ -1,4 +1,8 @@
-import { type NxsPanelCollection, nxsPropertyText } from '@nuxeo/satori-platform/components';
+import {
+  type NxsPanelCollection,
+  nxsPropertyText,
+  nxsVersionLabel,
+} from '@nuxeo/satori-platform/components';
 import {
   documentLocation,
   formatHierarchicalL10nLabel,
@@ -32,6 +36,15 @@ export interface DetailsGeneralInfo {
   /** The folders the item is in, outermost first, joined for the row. */
   readonly location: string;
   readonly contributors: readonly string[];
+  /**
+   * The rows past the ticket's list ("if there are more metadata properties show them as well",
+   * NXSAT-939 F4), which the panel this one replaced showed: the lifecycle state as Nuxeo names it
+   * (`project`), the version (`1.2+`, `''` for a type that is not versionable) and the creation
+   * date (ISO, or `''`). Not schema rows: state and version are fields of the document itself.
+   */
+  readonly state: string;
+  readonly version: string;
+  readonly created: string;
 }
 
 export function generalInfo(doc: NuxeoDocument): DetailsGeneralInfo {
@@ -48,6 +61,9 @@ export function generalInfo(doc: NuxeoDocument): DetailsGeneralInfo {
     createdBy: nxsPropertyText(p['dc:creator']),
     location: documentLocation(doc).join(' / '),
     contributors: texts(p['dc:contributors']),
+    state: doc.state ?? '',
+    version: doc.facets?.includes('Versionable') ? nxsVersionLabel(doc) : '',
+    created: nxsPropertyText(p['dc:created']),
   };
 }
 
@@ -117,6 +133,15 @@ export interface DetailsDublinCore {
   readonly title: string;
   readonly language: string;
   readonly rights: string;
+  /**
+   * The other Dublin Core properties a person sets (NXSAT-939 F4). The panel shows them itself, so
+   * the type's generated layout leaves the `dublincore` schema out (`docs/extension-reference.md`,
+   * 9b). Nature and Coverage are vocabulary ids (`application`, `africa/Benin`); Expires is ISO.
+   * Subjects are the Categories section.
+   */
+  readonly nature: string;
+  readonly coverage: string;
+  readonly expires: string;
 }
 
 export function dublinCore(doc: NuxeoDocument): DetailsDublinCore {
@@ -125,7 +150,15 @@ export function dublinCore(doc: NuxeoDocument): DetailsDublinCore {
     title: nxsPropertyText(p['dc:title']) || doc.title,
     language: nxsPropertyText(p['dc:language']),
     rights: nxsPropertyText(p['dc:rights']),
+    nature: nxsPropertyText(p['dc:nature']),
+    coverage: nxsPropertyText(p['dc:coverage']),
+    expires: nxsPropertyText(p['dc:expired']),
   };
+}
+
+/** A Coverage id as its label, `Africa / Benin`, as Categories writes a two-level entry. */
+export function coverageLabel(id: string, entries: readonly L10nDirectoryEntry[]): string {
+  return formatHierarchicalL10nLabel(id, [...entries], CATEGORY_SEPARATOR);
 }
 
 /**

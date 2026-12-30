@@ -18,6 +18,9 @@ export const PANEL_EDITED_FIELDS: readonly string[] = [
   'dc:subjects',
   'dc:language',
   'dc:rights',
+  'dc:nature',
+  'dc:coverage',
+  'dc:expired',
   'imd:pixel_xdimension',
   'imd:pixel_ydimension',
   'imd:date_time_original',
@@ -37,11 +40,16 @@ export interface DetailsDraft {
   readonly dateTime: string;
   readonly language: string;
   readonly rights: string;
+  /** Vocabulary ids as stored (`application`, `africa/Benin`); `''` for none. */
+  readonly nature: string;
+  readonly coverage: string;
+  /** The day Expires names, at local midnight as the date field holds a day; `null` for none. */
+  readonly expires: Date | null;
 }
 
 /** Which of the panel's field groups are on screen: only those are compared and sent. */
 export interface DetailsEditScope {
-  /** Title and Description (General info) and Language and Rights (Dublin Core). Off when a contributed `documentEdit` form owns them (D3). */
+  /** Title and Description (General info) and Dublin Core's fields. Off when a contributed `documentEdit` form owns them (D3). */
   readonly dublinCore: boolean;
   readonly tags: boolean;
   readonly categories: boolean;
@@ -60,6 +68,36 @@ export function localDateTime(iso: string): string {
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`
   );
 }
+
+/**
+ * The calendar day a stored `dc:expired` names, at local midnight, as the date field holds it.
+ *
+ * Read in UTC, as the row shows it: Expires is a day someone picked, stored at that day's UTC
+ * midnight, so its UTC date is that day in every zone (NXSAT-727). `null` for none or unreadable.
+ */
+export function expiresDay(iso: string): Date | null {
+  if (!iso) return null;
+  const instant = new Date(iso);
+  if (Number.isNaN(instant.getTime())) return null;
+  const day = new Date(instant.getUTCFullYear(), instant.getUTCMonth(), instant.getUTCDate());
+  // `new Date` reads a year below 100 as 19xx.
+  day.setFullYear(instant.getUTCFullYear(), instant.getUTCMonth(), instant.getUTCDate());
+  return day;
+}
+
+/** A picked day as Nuxeo stores Expires: that day's UTC midnight, as the Edit dialog writes it. */
+export function expiresInstant(day: Date): string {
+  const instant = new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
+  instant.setUTCFullYear(day.getFullYear(), day.getMonth(), day.getDate());
+  return instant.toISOString();
+}
+
+const sameDay = (a: Date | null, b: Date | null): boolean =>
+  a === null || b === null
+    ? a === b
+    : a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
 
 /** A `datetime-local` value as the ISO date Nuxeo stores; `null` for none. */
 export function isoDateTime(local: string): string | null {
@@ -90,6 +128,9 @@ export function draftOf(doc: NuxeoDocument): DetailsDraft {
     dateTime: localDateTime(nxsPropertyText(p['imd:date_time_original'])),
     language: nxsPropertyText(p['dc:language']),
     rights: nxsPropertyText(p['dc:rights']),
+    nature: nxsPropertyText(p['dc:nature']),
+    coverage: nxsPropertyText(p['dc:coverage']),
+    expires: expiresDay(nxsPropertyText(p['dc:expired'])),
   };
 }
 
@@ -127,6 +168,12 @@ export function draftChanges(
     text('dc:description', draft.description, before.description);
     text('dc:language', draft.language, before.language);
     text('dc:rights', draft.rights, before.rights);
+    text('dc:nature', draft.nature, before.nature);
+    text('dc:coverage', draft.coverage, before.coverage);
+    // Compared by day, not instant: an Expires stored with a time is kept unless its day changed.
+    if (!sameDay(draft.expires, before.expires)) {
+      properties['dc:expired'] = draft.expires ? expiresInstant(draft.expires) : null;
+    }
   }
   if (scope.categories) {
     const was = before.categories;

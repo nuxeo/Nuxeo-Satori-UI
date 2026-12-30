@@ -21,6 +21,9 @@ import { expect, newNuxeoApiContext, test } from './fixtures';
  * - an attachment upload is stored and Undo takes it off;
  * - a comment is posted, and the box stops at 250 characters with a count;
  * - a folder shows its Contents count;
+ * - a comment with @, & and markup reads as text, though Nuxeo stores it as HTML (NXSAT-939 F3);
+ * - Dublin Core shows Nature, Coverage and Expires, a Nature edit is stored, and an Expires left
+ *   alone keeps its stored time (NXSAT-939 F4);
  *
  * Informational, not a verdict: axe runs over the panel in read and edit mode and what it finds is
  * recorded on the test. WCAG conformance is `phase-6-a11y`'s to decide (docs/accessibility.md, "The
@@ -36,12 +39,15 @@ let first: { uid: string; path: string };
 let second: { uid: string; path: string };
 let subfolder: { uid: string; path: string };
 let longTitled: { uid: string; path: string };
+let catalogued: { uid: string; path: string };
 const made: string[] = [];
 
 const FIRST_TITLE = 'A details first.pdf';
 const SECOND_TITLE = 'B details second.pdf';
 const SUBFOLDER_TITLE = 'C details subfolder';
 const NOTE_TITLE = 'inside the subfolder';
+/** A file with the Dublin Core values QA found missing from the panel (NXSAT-939, F4). */
+const CATALOGUED_TITLE = 'D details catalogued.pdf';
 /** About 190 characters, as in the QA report (NXSAT-939, F2). */
 const LONG_TITLE =
   'Board pack Q4 2026 — consolidated financial statements, auditor management letter, ' +
@@ -126,6 +132,12 @@ test.beforeAll(async () => {
   await create(subfolder.path, 'Note', NOTE_TITLE, { 'note:note': 'Agenda' });
   // Next to the folder, not in it, so the folder's listing and the viewer's Next stay as they are.
   longTitled = await create(workspace, 'File', LONG_TITLE);
+  catalogued = await create(workspace, 'File', CATALOGUED_TITLE, {
+    'dc:nature': 'application',
+    'dc:coverage': 'africa/Benin',
+    // A picked day is stored at its UTC midnight; the time here proves a Save does not rewrite it.
+    'dc:expired': '2027-01-31T15:45:00.000Z',
+  });
 });
 
 test.afterAll(async () => {
@@ -139,6 +151,12 @@ const row = (page: Page, title: string): Locator =>
 const panelOf = (page: Page, title: string): Locator =>
   page.getByRole('complementary', { name: `Details of ${title}` });
 const titleBar = (page: Page): Locator => page.locator('nxs-viewer-title-bar');
+/** The value of a section's row, by its label. */
+const rowValue = (panel: Locator, section: string, label: string): Locator =>
+  panel
+    .locator(`nxs-panel-section[data-section="${section}"] dl > div`)
+    .filter({ has: panel.page().locator('dt', { hasText: new RegExp(`^\\s*${label}\\s*$`) }) })
+    .locator('dd');
 
 async function openFolder(page: Page): Promise<void> {
   await page.goto(`/#/browse${folder.path}`, { waitUntil: 'networkidle' });
@@ -379,6 +397,66 @@ test.describe('details panel on the document page', () => {
     expect(box.clipped).toBe(true);
     await expect(title).toHaveAttribute('title', LONG_TITLE);
     await expect(title).toHaveText(LONG_TITLE);
+  });
+
+  test('a comment with @, & and markup reads as text, not as the HTML Nuxeo stores (NXSAT-939 F3)', async ({
+    signedIn: page,
+  }) => {
+    const text = `Please check @QA & R&D <i>you</i> ${Date.now()}`;
+    await page.goto(`/#/doc/${first.uid}`, { waitUntil: 'networkidle' });
+    const panel = panelOf(page, FIRST_TITLE);
+    await panel.getByRole('tab', { name: 'Comments' }).click();
+    await panel.getByLabel('Add a comment').fill(text);
+    await panel.getByRole('button', { name: 'Post', exact: true }).click();
+
+    const read = text.replace('<i>you</i>', 'you');
+    const body = panel.locator('.nxs-comments__body').filter({ hasText: read });
+    // Load-bearing: decoded at once, from Nuxeo's answer to the post, and again after a reload.
+    await expect(body).toHaveText(read);
+    await page.reload({ waitUntil: 'networkidle' });
+    await panelOf(page, FIRST_TITLE).getByRole('tab', { name: 'Comments' }).click();
+    const again = panelOf(page, FIRST_TITLE)
+      .locator('.nxs-comments__body')
+      .filter({ hasText: read });
+    await expect(again).toHaveText(read);
+    await expect(again.locator('i')).toHaveCount(0);
+
+    // Negative check: Nuxeo really does store the codes, so the panel is what decodes them.
+    const comments = await api.get(`/nuxeo/api/v1/id/${first.uid}/@comment`);
+    const storedTexts = ((await comments.json()).entries as { text: string }[]).map((c) => c.text);
+    expect(storedTexts.some((t) => t.includes('&#64;QA &amp; R&amp;D'))).toBe(true);
+  });
+
+  test('Dublin Core shows Nature, Coverage and Expires; General info its state and creation date (NXSAT-939 F4)', async ({
+    signedIn: page,
+  }) => {
+    await page.goto(`/#/doc/${catalogued.uid}`, { waitUntil: 'networkidle' });
+    const panel = panelOf(page, CATALOGUED_TITLE);
+    await expect(panel).toBeVisible();
+    await expect(rowValue(panel, 'general', 'State')).toHaveText('Project');
+    await expect(rowValue(panel, 'general', 'Created')).not.toHaveText('—');
+    // Dublin Core is closed by default.
+    const head = panel.getByRole('button', { name: 'Dublin Core', exact: true });
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+    // Load-bearing: labels from the vocabularies, and the stored day in UTC.
+    await expect(rowValue(panel, 'dublinCore', 'Nature')).toHaveText('Application');
+    await expect(rowValue(panel, 'dublinCore', 'Coverage')).toHaveText('Africa / Benin');
+    await expect(rowValue(panel, 'dublinCore', 'Expires')).toHaveText('January 31, 2027');
+
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    const nature = panel.getByRole('combobox', { name: 'Nature' });
+    await nature.click();
+    await nature.fill('Report');
+    await page.getByRole('option', { name: 'Report', exact: true }).click();
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Changes saved')).toBeVisible();
+
+    // Load-bearing: Nature is stored; Expires, left alone, keeps its time (not rewritten to midnight).
+    await expect.poll(async () => (await stored(catalogued.uid))['dc:nature']).toBe('report');
+    const after = await stored(catalogued.uid);
+    expect(after['dc:expired']).toBe('2027-01-31T15:45:00.000Z');
+    expect(after['dc:coverage']).toBe('africa/Benin');
+    await expect(rowValue(panel, 'dublinCore', 'Nature')).toHaveText('Report');
   });
 
   test('records what axe finds in the panel, read and edit (informational)', async ({

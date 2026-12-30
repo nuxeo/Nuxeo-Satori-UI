@@ -193,6 +193,20 @@ describe('NxsVocabularySelectComponent', () => {
     expect(input().value).toBe('Memo');
   });
 
+  // Inside the input's block it was not projected into the suffix, and sat under the value.
+  it('draws its clear button as the field’s suffix, beside the value, and clears it (NXSAT-939 F4)', async () => {
+    expect(root().querySelector('.nxs-picker__clear')).toBeNull();
+    host.one.setValue('memo');
+    await render();
+    const clear = root().querySelector<HTMLButtonElement>('.nxs-picker__clear');
+    expect(clear?.closest('.mat-mdc-form-field-icon-suffix')).not.toBeNull();
+    expect(clear?.closest('.mat-mdc-form-field-infix')).toBeNull();
+    clear?.click();
+    await render();
+    expect(host.one.value).toBeNull();
+    expect(root().querySelector('.nxs-picker__clear')).toBeNull();
+  });
+
   it('keeps an id the vocabulary no longer has, shown as it is', async () => {
     host.one.setValue('retired');
     await render();

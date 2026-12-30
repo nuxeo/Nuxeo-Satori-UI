@@ -1321,11 +1321,23 @@
       "created-by": "Created by",
       "location": "Location",
       "contributors": "Contributors",
+      "state": "State",
+      "version": "Version",
+      "created": "Created",
       "image-width": "Image width",
       "image-height": "Image height",
       "date-time": "Date and time",
       "language": "Language",
-      "rights": "Rights"
+      "rights": "Rights",
+      "nature": "Nature",
+      "coverage": "Coverage",
+      "expires": "Expires"
+    },
+    "state": {
+      "project": "Project",
+      "approved": "Approved",
+      "obsolete": "Obsolete",
+      "deleted": "Deleted"
     },
     "empty": {
       "tags": "There are currently no tags added",

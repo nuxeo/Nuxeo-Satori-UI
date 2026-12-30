@@ -21,6 +21,7 @@ import {
   TagService,
   WorkflowService,
   escapeNxqlLiteral,
+  type DirectoryEntry,
   type L10nDirectoryEntry,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -65,6 +66,8 @@ export class DetailsPanelData {
   private readonly tags = inject(TagService);
 
   private subjectEntries: Observable<readonly L10nDirectoryEntry[]> | null = null;
+  private coverageEntries: Observable<readonly L10nDirectoryEntry[]> | null = null;
+  private natureEntries = new Map<string, Observable<readonly DirectoryEntry[]>>();
 
   /**
    * How many items a folder holds, counted the way Browse lists them: not trashed, not hidden in
@@ -132,6 +135,38 @@ export class DetailsPanelData {
       shareReplay({ bufferSize: 1, refCount: false }),
     );
     return this.subjectEntries;
+  }
+
+  /** The Coverage (`l10ncoverage`) entries, both levels, read once and shared, as `subjects`. */
+  coverages(): Observable<readonly L10nDirectoryEntry[]> {
+    this.coverageEntries ??= this.directories.getAllL10nEntries('l10ncoverage').pipe(
+      catchError(() => {
+        this.coverageEntries = null;
+        return of<L10nDirectoryEntry[]>([]);
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    return this.coverageEntries;
+  }
+
+  /**
+   * The Nature vocabulary's entries with their labels in `lang`, read once per language and shared.
+   * Its stored labels are message keys (`label.directories.nature.article`); the server's
+   * suggestion answer carries them translated, as the Edit dialog's Nature field shows them.
+   */
+  natures(lang: string): Observable<readonly DirectoryEntry[]> {
+    let entries = this.natureEntries.get(lang);
+    if (!entries) {
+      entries = this.directories.getEntries('nature', lang).pipe(
+        catchError(() => {
+          this.natureEntries.delete(lang);
+          return of<DirectoryEntry[]>([]);
+        }),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+      this.natureEntries.set(lang, entries);
+    }
+    return entries;
   }
 
   /**

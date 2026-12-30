@@ -54,6 +54,7 @@ import {
   NxsAttachmentListComponent,
   NxsCommentsComponent,
   NxsConfirmDialogComponent,
+  NxsDateInputComponent,
   NxsDetailsPanelComponent,
   NxsDocTypeIconComponent,
   NxsPanelSectionComponent,
@@ -75,6 +76,8 @@ import {
   DocumentDetailService,
   canTagDocument,
   canWriteDocument,
+  resolveNatureLabel,
+  type DirectoryEntry,
   type L10nDirectoryEntry,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
@@ -98,6 +101,7 @@ import {
   attachmentsOf,
   categoriesOf,
   collectionsOf,
+  coverageLabel,
   dublinCore,
   generalInfo,
   imageInfo,
@@ -123,6 +127,10 @@ type DetailsForm = FormGroup<{
   dateTime: FormControl<string>;
   language: FormControl<string>;
   rights: FormControl<string>;
+  /** A vocabulary id, as `nxs-vocabulary-select` holds one; `null` once cleared. */
+  nature: FormControl<string | null>;
+  coverage: FormControl<string | null>;
+  expires: FormControl<Date | null>;
 }>;
 type DetailsFieldName = keyof DetailsForm['controls'];
 
@@ -133,6 +141,9 @@ const FIELD_OF: Readonly<Record<string, DetailsFieldName>> = {
   'dc:subjects': 'categories',
   'dc:language': 'language',
   'dc:rights': 'rights',
+  'dc:nature': 'nature',
+  'dc:coverage': 'coverage',
+  'dc:expired': 'expires',
   'imd:pixel_xdimension': 'width',
   'imd:pixel_ydimension': 'height',
   'imd:date_time_original': 'dateTime',
@@ -192,6 +203,7 @@ const wholeNumber = (control: AbstractControl<string>): ValidationErrors | null 
     NxsProcessListComponent,
     NxsTagInputComponent,
     NxsVocabularySelectComponent,
+    NxsDateInputComponent,
     ReactiveFormsModule,
     TranslatePipe,
   ],
@@ -324,6 +336,8 @@ export class DetailsPanelComponent {
     return doc ? tagsOf(doc) : [];
   });
   private readonly subjectEntries = signal<readonly L10nDirectoryEntry[]>([]);
+  private readonly natureEntries = signal<readonly DirectoryEntry[]>([]);
+  private readonly coverageEntries = signal<readonly L10nDirectoryEntry[]>([]);
   protected readonly categories = computed(() => {
     const doc = this.item();
     return doc ? categoriesOf(doc, this.subjectEntries()) : [];
@@ -412,6 +426,29 @@ export class DetailsPanelComponent {
    * send nothing of it.
    */
   protected readonly layoutReady = computed(() => this.layoutForm()?.ready() ?? true);
+  /** Dublin Core's Nature as its label ("Application"); the id while the vocabulary loads or fails. */
+  protected readonly natureText = computed(() => {
+    const id = this.dc()?.nature ?? '';
+    return id ? resolveNatureLabel(id, [...this.natureEntries()]) : '';
+  });
+  /** Dublin Core's Coverage as its label ("Africa / Benin"); the id while the vocabulary loads or fails. */
+  protected readonly coverageText = computed(() => {
+    const id = this.dc()?.coverage ?? '';
+    return id ? coverageLabel(id, this.coverageEntries()) : '';
+  });
+  /**
+   * The lifecycle state as a person reads it: Nuxeo's default states have a label ("Project"); a
+   * state a customer's lifecycle adds is shown as Nuxeo names it.
+   */
+  protected readonly stateText = computed(() => {
+    this.languageTick();
+    const state = this.general()?.state ?? '';
+    if (!state) return '';
+    const key = `details-panel.state.${state}`;
+    const label = this.translate.instant(key);
+    return label && label !== key ? label : state;
+  });
+
   /** Dublin Core's Language as its name ("English"), worked out once per value and UI language. */
   protected readonly languageText = computed(() => {
     this.languageTick();
@@ -527,6 +564,29 @@ export class DetailsPanelComponent {
             }),
         );
       }
+    });
+
+    // Nature's and Coverage's vocabularies, once the Dublin Core section has one to name (F4).
+    // The reads are shared: asking again for the next item costs nothing once one has arrived.
+    effect(() => {
+      this.languageTick();
+      const core = this.sections().includes('dublinCore') ? this.dc() : null;
+      if (!core) return;
+      untracked(() => {
+        if (core.nature) {
+          const lang = this.translate.getCurrentLang() || 'en';
+          this.data
+            .natures(lang)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((entries) => this.natureEntries.set(entries));
+        }
+        if (core.coverage && !this.coverageEntries().length) {
+          this.data
+            .coverages()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((entries) => this.coverageEntries.set(entries));
+        }
+      });
     });
 
     this.destroyRef.onDestroy(() => {
@@ -1156,7 +1216,12 @@ export class DetailsPanelComponent {
     const draft = form.getRawValue() as DetailsDraft;
     const changes = draftChanges(
       doc,
-      { ...draft, categories: draft.categories ?? [] },
+      {
+        ...draft,
+        categories: draft.categories ?? [],
+        nature: draft.nature ?? '',
+        coverage: draft.coverage ?? '',
+      },
       this.editScope(),
     );
     const layoutChanges = layout?.changedProperties() ?? {};
@@ -1412,6 +1477,9 @@ export class DetailsPanelComponent {
       dateTime: new FormControl(draft.dateTime, { nonNullable: true }),
       language: new FormControl(draft.language, { nonNullable: true }),
       rights: new FormControl(draft.rights, { nonNullable: true }),
+      nature: new FormControl<string | null>(draft.nature || null),
+      coverage: new FormControl<string | null>(draft.coverage || null),
+      expires: new FormControl<Date | null>(draft.expires),
     });
     // Angular writes a field's value to its control only, not to another field on the same
     // control, so General info's Title and Dublin Core's are two controls kept equal (Q11).
@@ -1494,6 +1562,9 @@ export class DetailsPanelComponent {
       case 'dcTitle':
       case 'language':
       case 'rights':
+      case 'nature':
+      case 'coverage':
+      case 'expires':
         return scope.dublinCore && this.sections().includes('dublinCore');
       case 'categories':
         return scope.categories;

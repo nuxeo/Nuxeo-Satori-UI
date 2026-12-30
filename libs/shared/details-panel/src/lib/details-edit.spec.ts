@@ -4,6 +4,8 @@ import {
   type DetailsEditScope,
   draftChanges,
   draftOf,
+  expiresDay,
+  expiresInstant,
   hasChanges,
   isoDateTime,
   localDateTime,
@@ -43,7 +45,67 @@ describe('draftOf', () => {
       dateTime: localDateTime('2026-12-01T10:30:00.000Z'),
       language: 'en',
       rights: '',
+      nature: '',
+      coverage: '',
+      expires: null,
     });
+  });
+});
+
+// Dublin Core's other fields a person sets, edited in its section (NXSAT-939 F4).
+describe('Nature, Coverage and Expires', () => {
+  const stored = (): NuxeoDocument =>
+    picture({
+      'dc:nature': 'article',
+      'dc:coverage': 'africa/Benin',
+      'dc:expired': '2027-01-31T00:00:00.000Z',
+    });
+
+  it('starts from the ids and the day Nuxeo holds', () => {
+    const draft = draftOf(stored());
+    expect(draft).toMatchObject({ nature: 'article', coverage: 'africa/Benin' });
+    expect([
+      draft.expires?.getFullYear(),
+      draft.expires?.getMonth(),
+      draft.expires?.getDate(),
+    ]).toEqual([2027, 0, 31]);
+    expect(draftChanges(stored(), draft, ALL).properties).toEqual({});
+  });
+
+  it('sends a changed or cleared vocabulary value, and a new day at its UTC midnight', () => {
+    const doc = stored();
+    const changes = draftChanges(
+      doc,
+      { ...draftOf(doc), nature: 'report', coverage: '', expires: new Date(2027, 1, 14) },
+      ALL,
+    );
+    expect(changes.properties).toEqual({
+      'dc:nature': 'report',
+      'dc:coverage': null,
+      'dc:expired': '2027-02-14T00:00:00.000Z',
+    });
+    expect(draftChanges(doc, { ...draftOf(doc), expires: null }, ALL).properties).toEqual({
+      'dc:expired': null,
+    });
+  });
+
+  it('keeps an Expires stored with a time while its day is unchanged', () => {
+    const doc = picture({ 'dc:expired': '2027-01-31T15:45:00.000Z' });
+    const draft = { ...draftOf(doc), rights: '© Acme' };
+    expect(draftChanges(doc, draft, ALL).properties).toEqual({ 'dc:rights': '© Acme' });
+  });
+
+  it('reads the day in UTC, so it is the same day in every zone', () => {
+    const day = expiresDay('2027-01-31T00:00:00.000Z');
+    expect(day && expiresInstant(day)).toBe('2027-01-31T00:00:00.000Z');
+    expect(expiresDay('')).toBeNull();
+    expect(expiresDay('not a date')).toBeNull();
+  });
+
+  it('leaves them alone when another form owns Dublin Core', () => {
+    const doc = stored();
+    const draft = { ...draftOf(doc), nature: 'report', expires: null };
+    expect(draftChanges(doc, draft, { ...ALL, dublinCore: false }).properties).toEqual({});
   });
 });
 
