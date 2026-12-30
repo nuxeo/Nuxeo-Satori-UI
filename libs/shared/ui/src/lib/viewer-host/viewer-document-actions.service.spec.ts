@@ -292,7 +292,7 @@ describe('ViewerDocumentActions', () => {
   });
 
   describe('Move and Copy', () => {
-    it('moves to the folder chosen, from the one the document is in, and reports it updated', () => {
+    it('moves to the folder chosen, from the one the document is in, and reports it moved', () => {
       dialogResult = of({ uid: 'folder', title: 'Archive', path: '/default-domain/Archive' });
       run('app.headerActions.move', context(file('a')));
       const [, config] = openedWith(NxsFolderPickerDialogComponent) ?? [];
@@ -300,7 +300,8 @@ describe('ViewerDocumentActions', () => {
         '/default-domain/workspaces/Claims',
       );
       expect(browse['moveDocuments']).toHaveBeenCalledWith(['a'], 'folder');
-      expect(seen).toEqual([{ uid: 'a', kind: 'updated' }]);
+      // Load-bearing (NXSAT-941): `moved`, not `updated`, so the viewer steps on to the next file.
+      expect(seen).toEqual([{ uid: 'a', kind: 'moved' }]);
     });
 
     it('reports the copy created, not the document on screen changed: the copy is another document', () => {

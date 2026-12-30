@@ -2310,9 +2310,9 @@ header behaves as before. What changes is an entry **another slot** points at on
 `rowActions` entry with `action: 'app.headerActions.delete'`): it now acts on its row, with the
 row's own favourite, lock and subscription state, where it used to act on the header's targets.
 Browse's context menu has no focused document, so an entry there still acts on the targets. A handler should
-report what it did through `DocumentChanges` (`updated` or `removed`), so the viewer reads the file
-again (a new name, lock or favourite shows at once) or drops it and shows the next file, the
-previous at the end, or closes on the last. The file that takes a removed file's place starts at
+report what it did through `DocumentChanges` (`updated`, `moved` or `removed`), so the viewer reads
+the file again (a new name, lock or favourite shows at once) or, after a move or a trash, drops it
+and shows the next file, the previous at the end, or closes on the last. The file that takes a removed file's place starts at
 page 1, 100% and upright; when a file before the one on screen is removed, the file on screen keeps
 its page, zoom and rotations (the viewer tells files apart by uid, `nxs-viewer`'s `fileKey`, not
 by position). A navigation to another page closes the viewer, so
