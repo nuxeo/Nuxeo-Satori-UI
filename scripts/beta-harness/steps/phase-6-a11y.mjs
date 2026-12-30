@@ -39,8 +39,9 @@
  * The landing page, browse, search, trash, tasks, collections, administration, knowledge discovery
  * and document detail, plus view-mode and column-panel states that a single visit per route does
  * not reach, a Picture document whose `.picture-cards` metadata strip is not reached by opening an
- * arbitrary File blob, and the replace-main-file tooltip. Three of the seven rule classes were only
- * visible in those extra states.
+ * arbitrary File blob, the replace-main-file tooltip, and a File with no main file, whose
+ * "Preview not available" placeholder no other visit reaches (NXSAT-941). Three of the seven rule
+ * classes were only visible in those extra states.
  *
  * The **login surface is still not covered**: this capture signs in before its first scan, and on a
  * guest-enabled Nuxeo an unsigned app does not show the login page either — it signs itself in as
@@ -317,6 +318,28 @@ export default async function run(page, h) {
     await h.screenshot('a11y-document-detail-replace-main-file');
   }
 
+  await h.step(
+    'Document detail — a File with no main file shows its placeholder (NXSAT-941 D3 / WCAG 1.4.3 on .viewer-placeholder)',
+  );
+  // Neither visit above reaches this state: one opens a Picture, the other a File with a main
+  // blob. The placeholder's text was 2.72:1 here, recorded in docs/accessibility.md as found on
+  // the way, and no scan saw it.
+  const emptyUid = await createFileWithoutMainFile(page, h);
+  await h.goToDoc(emptyUid);
+  await h.expectVisible('document detail rendered', 'lib-document-detail');
+  const placeholderVisible = await h.expectVisible(
+    '"Preview not available" placeholder rendered for a File with no main file',
+    'lib-document-viewer .viewer-placeholder p',
+    30_000,
+  );
+  if (placeholderVisible) {
+    await h.expectNoA11yViolations(
+      'document detail (File with no main file): no WCAG 2.1 AA violations',
+      SCAN,
+    );
+    await h.screenshot('a11y-document-detail-no-main-file');
+  }
+
   await h.step('Keyboard reachability of the primary navigation');
   // Distinct from an axe scan: axe checks markup, this checks that a keyboard user can actually
   // get to the nav. A focusable element behind a pointer-only handler passes every static rule.
@@ -519,6 +542,61 @@ async function findPictureWithPictureCardsUid(page, baseUrl) {
       return null;
     }
   }
+}
+
+/** Where the File-with-no-main-file fixture lives: its own folder, touched by this step only. */
+const NO_MAIN_FILE_FOLDER = 'kd-a11y-evidence';
+const NO_MAIN_FILE_DOC = 'file-without-main-file';
+
+/**
+ * A File with no main file, the document page's "Preview not available" state.
+ *
+ * Built through Nuxeo's REST API: this is setup, not the surface under test. The document is
+ * deleted and recreated each run, so a leftover that someone gave a main file cannot hide the
+ * state. Only this folder is touched, and only the document this step creates in it.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ReturnType<import('../helpers.mjs').createHelpers>} h
+ * @returns {Promise<string>}
+ */
+async function createFileWithoutMainFile(page, h) {
+  const api = `${h.baseUrl}/nuxeo/api/v1`;
+  const headers = nuxeoApiRequestHeaders({ 'Content-Type': 'application/json' });
+  // The folder, created if absent. A 409 means it already exists, which is the normal case.
+  await page.request.post(`${api}/path/default-domain/workspaces`, {
+    headers,
+    data: {
+      'entity-type': 'document',
+      name: NO_MAIN_FILE_FOLDER,
+      type: 'Folder',
+      properties: { 'dc:title': 'KD Accessibility Evidence' },
+    },
+    failOnStatusCode: false,
+  });
+  await page.request.delete(
+    `${api}/path/default-domain/workspaces/${NO_MAIN_FILE_FOLDER}/${NO_MAIN_FILE_DOC}`,
+    { headers: nuxeoApiRequestHeaders(), failOnStatusCode: false },
+  );
+  const created = await page.request.post(
+    `${api}/path/default-domain/workspaces/${NO_MAIN_FILE_FOLDER}`,
+    {
+      headers,
+      data: {
+        'entity-type': 'document',
+        name: NO_MAIN_FILE_DOC,
+        type: 'File',
+        properties: { 'dc:title': 'File without a main file (phase-6 a11y)' },
+      },
+      failOnStatusCode: false,
+    },
+  );
+  const uid = (await created.json().catch(() => null))?.uid;
+  h.requirePrecondition(
+    'a File with no main file could be created in Nuxeo',
+    typeof uid === 'string',
+    `POST ${NO_MAIN_FILE_FOLDER} returned ${created.status()} — the placeholder cannot be scanned`,
+  );
+  return uid;
 }
 
 /**
