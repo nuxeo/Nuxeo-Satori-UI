@@ -49,6 +49,7 @@ The other hard stops are `fix-bug`'s Guardrails plus the Stop conditions in Phas
 | 4.5         | Blast radius and API surface                                     | `fix-bug` + **here**           |
 | 5, 5a, 5b   | Gate, coverage, validation                                       | `fix-bug`                      |
 | 5c          | Docs as deliverables                                             | **here**                       |
+| 5d          | **Mandatory** independent pre-PR review, every slice             | **here** + `pre-pr-review`     |
 | 6           | Signed commit + PR, one per slice                                | `fix-bug`                      |
 | 7, 7a, 7b   | CI, review loop to a zero round                                  | `fix-bug`                      |
 | 7.5         | Jira comment: short, plain, approved; final-state evidence only  | `fix-bug` + override **here**  |
@@ -73,7 +74,7 @@ Do not re-derive these — follow `fix-bug` exactly:
 | 1.5 Ticket workspace                     | Same script, same `--nuxeo shared` default, plus `--base` from Phase 1.4            |
 | 5 Local gate (`beta:gate`) + 5a coverage | Same gates. Features add code, so coverage matters more                             |
 | 5b `validate-fix`                        | A new surface is a new accessibility surface                                        |
-| 6 Commit + PR                            | `feat(` not `fix(`, branch `feature/<desc>`, base from Phase 1.4                    |
+| 6 Commit + PR                            | `feat(` not `fix(`, branch `feature/<desc>`, base from Phase 1.4; only after 5d     |
 | 7 CI + review loop · 10 Cleanup          | Identical, including looping the review to a zero round and publishing the analysis |
 | 7.5 Jira                                 | Same comment rules and approval. When to post, and what to attach, is below         |
 | Time budget, metrics, Guardrails         | Identical, with the budgets below                                                   |
@@ -385,6 +386,26 @@ For a feature these are part of the work, in the same PR:
 
 A feature whose docs land in a follow-up PR is a feature nobody else can use yet.
 
+## Phase 5d — Independent pre-PR review _(adds; mandatory, every slice)_
+
+**No PR is opened, and no push made for one, until this is done for the commit you are about to
+push.** It runs last, after the gate is green and the docs are written, so it reviews what ships.
+It also runs again on any later push that adds behaviour, not only on the first.
+
+1. **Independent review.** Run [`pre-pr-review`](../pre-pr-review/SKILL.md) section 0: a fresh
+   agent, **never a fork**, given the ticket's acceptance criteria, the user's decisions, the base
+   and head commits and the five attack lists word for word. Not the PR description, your notes,
+   your test results or your evidence. A feature touches manifests, shared frames and automatic
+   state far more than a bug fix does, which is where all six misses on PR 894 were.
+2. **Verify every finding yourself.** Reproduce it, or cite the line that disproves it. Fix what
+   holds, with a unit test or evidence check that fails without the fix. Rerun the gates the fix
+   touches.
+3. **Then the rest of `pre-pr-review`:** `npm run review:pre-pr` and the four comparisons.
+4. **Record it in the PR description** under "Pre-PR review": how many findings the independent
+   reviewer raised, how many held and were fixed, and each one dismissed, with the reason.
+
+A PR description with no "Pre-PR review" section means this phase was skipped. Phase 8 fails it.
+
 ## Phase 7.5 — When to post to Jira, and what to attach _(extends, overrides the uploads)_
 
 The comment rules, the checker and the approval are `fix-bug`'s Phase 7.5, unchanged. A feature
@@ -414,6 +435,9 @@ adds timing, and replaces the upload recipe:
 what they show), **and the Phase 2 baseline captured and kept in the evidence folder**, not
 attached. A feature with no visible surface marks the item NA and says why. Every other item,
 including "no harness artifact attached, none committed", stands as written.
+
+It also **adds one item, never NA:** every PR of the story ran Phase 5d on its final pushed
+commit, and its description has the "Pre-PR review" section to show it.
 
 ## Phase 8.5 — QA hand-off _(adds)_
 
