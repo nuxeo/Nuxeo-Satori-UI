@@ -241,6 +241,23 @@ describe('adminHeaderPage', () => {
     );
   });
 
+  it("names a customer's replacement over the packaged page it replaced", () => {
+    const replaced = PACKAGED_ADMIN_PAGES.map((page) =>
+      page.id === 'app.admin.audit' ? { ...page, label: 'Activity log' } : page,
+    );
+    expect(adminHeaderPage(withoutAudit, replaced, '/administration/audit')?.label).toBe(
+      'Activity log',
+    );
+  });
+
+  it('still names the packaged page on its route when a replacement moved the page elsewhere', () => {
+    const moved = PACKAGED_ADMIN_PAGES.map((page) =>
+      page.id === 'app.admin.audit' ? { ...page, path: '/administration/audit-log' } : page,
+    );
+    const listed = moved.filter((page) => page.id !== 'app.admin.audit');
+    expect(adminHeaderPage(listed, moved, '/administration/audit')?.label).toBe('Audit');
+  });
+
   it('names nothing on a URL no page owns', () => {
     expect(
       adminHeaderPage(withoutAudit, PACKAGED_ADMIN_PAGES, '/administration/nowhere'),

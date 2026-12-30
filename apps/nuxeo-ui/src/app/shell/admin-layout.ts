@@ -1,4 +1,8 @@
-import { adminPageForUrl, type AdminPageDescriptor } from '@nuxeo/satori-platform/extensions';
+import {
+  PACKAGED_ADMIN_PAGES,
+  adminPageForUrl,
+  type AdminPageDescriptor,
+} from '@nuxeo/satori-platform/extensions';
 
 /**
  * How Administration lays out at each window width (design guide, layout.md, "Administration across
@@ -121,7 +125,7 @@ export function adminWantsRail(state: {
 /**
  * The page the header names: the listed page that owns the URL, or, when a manifest hides that
  * page but its route still opens, the registered page that owns it (packaged, or a customer
- * layer's replacement). Hiding an entry hides it from the
+ * layer's replacement), or, last, the packaged page whose route it is. Hiding an entry hides it from the
  * column and the select only; the page itself has no heading of its own any more, so without this
  * a hidden page that is still reachable (Audit, say) is named by nothing but "Administration".
  * The column and the select keep using the listed pages alone, so the hidden page is never shown
@@ -132,5 +136,11 @@ export function adminHeaderPage(
   registered: readonly AdminPageDescriptor[],
   url: string,
 ): AdminPageDescriptor | null {
-  return adminPageForUrl(listed, url) ?? adminPageForUrl(registered, url);
+  return (
+    adminPageForUrl(listed, url) ??
+    adminPageForUrl(registered, url) ??
+    // A customer's replacement may move a page to a path of its own; the packaged route it
+    // replaced still opens, and is still that packaged page.
+    adminPageForUrl(PACKAGED_ADMIN_PAGES, url)
+  );
 }

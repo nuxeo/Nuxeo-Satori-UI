@@ -773,8 +773,11 @@ A power user sees Users & Groups, Vocabularies and Audit. Both rules fail closed
 A Layer 2 library can replace a packaged page by registering a descriptor with the same ID in
 `provideSatoriExtensions({ slots: { adminPages: [...] } })`. The packaged pages are added only
 for the IDs nothing has registered yet, so the replacement is the one listed, and the one the
-header names. A replacement replaces the whole descriptor, including its `rule`: copy the packaged
-rule from the table above, or a page meant for full administrators is listed for power users too.
+header names. A replacement replaces the whole descriptor, so give it every field from the table
+above that you want to keep: without the packaged `rule`, a page meant for full administrators is
+listed for power users too; without its `order`, it moves to the end of the list, and
+`/administration` no longer lands on it. A replacement with a path of its own needs its own route;
+the packaged route still opens, under the packaged page's name.
 To hide, reorder or relabel a packaged page without replacing it, use the manifest's `overrides`.
 
 Each descriptor has `label`, optional `labelKey`, optional `descriptionKey` (the subtitle) and
