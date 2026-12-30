@@ -14,6 +14,8 @@ import { Subject, of, throwError, type Observable } from 'rxjs';
 import { NxsViewerLauncher, provideNxsViewerLauncher } from '@nuxeo/satori-platform/components';
 import { DocumentDetailService, type NuxeoDocument } from '@nuxeo/satori-platform/nuxeo-client';
 
+import { AuthService } from '../auth/auth.service';
+import { ENDED_SHARE_LINK_STORAGE_KEY } from '../auth/share-token.util';
 import { testTranslateModule } from '../i18n/translate-testing';
 import { ViewLinkPageComponent } from './view-link-page.component';
 
@@ -50,6 +52,8 @@ describe('ViewLinkPageComponent', () => {
   let harness: RouterTestingHarness;
   let router: Router;
   let launcher: NxsViewerLauncher;
+  /** Who is signed in: `transient/…` is how Nuxeo signs in an external share recipient. */
+  let user: string | null;
 
   const text = (): string => (harness.routeNativeElement?.textContent ?? '').replace(/\s+/g, ' ');
 
@@ -61,7 +65,10 @@ describe('ViewLinkPageComponent', () => {
     harness.detectChanges();
   }
 
+  afterEach(() => sessionStorage.removeItem(ENDED_SHARE_LINK_STORAGE_KEY));
+
   beforeEach(async () => {
+    user = 'jdoe';
     read = jasmine.createSpy('getFullDocument');
     await TestBed.configureTestingModule({
       imports: [
@@ -72,6 +79,8 @@ describe('ViewLinkPageComponent', () => {
           'app.view-link.open': 'Open',
           'app.view-link.failed': 'This link could not be opened',
           'satori-components.error-state.forbidden.heading': 'You do not have access',
+          'app.view-link.share-ended':
+            'This share has ended or was removed. Ask the person who shared it with you for a new link.',
         }),
       ],
       providers: [
@@ -99,6 +108,7 @@ describe('ViewLinkPageComponent', () => {
           { path: '**', component: BlankPageComponent },
         ]),
         { provide: DocumentDetailService, useValue: { getFullDocument: read } },
+        { provide: AuthService, useValue: { username: () => user } },
       ],
     }).compileComponents();
     harness = await RouterTestingHarness.create();
@@ -419,6 +429,63 @@ describe('ViewLinkPageComponent', () => {
     home!.click();
     await harness.fixture.whenStable();
     expect(router.url).toBe('/dashboard');
+  });
+
+  describe('an external share recipient (NXSAT-931)', () => {
+    const ENDED = 'This share has ended or was removed.';
+
+    it('says the share ended, not "no access" or "deleted", for a file refused or gone', async () => {
+      user = 'transient/r@example.invalid';
+      for (const status of [403, 404]) {
+        read.and.returnValue(throwError(() => ({ status })));
+        await land(`/view/a${status}`);
+        // Load-bearing: the recipient was told they had no access, or that the file was deleted.
+        expect(text()).withContext(String(status)).toContain(ENDED);
+        expect(text()).not.toContain('You do not have access');
+        expect(text()).not.toContain('does not exist');
+        expect(text()).not.toContain('Secret plan');
+      }
+    });
+
+    it('says so too after a link that signed no one in, on a server with anonymous access', async () => {
+      user = 'Anonymous';
+      sessionStorage.setItem(ENDED_SHARE_LINK_STORAGE_KEY, '1');
+      read.and.returnValue(throwError(() => ({ status: 403 })));
+      await land('/view/a');
+      expect(text()).toContain(ENDED);
+    });
+
+    it('sends a file the viewer has no preview for to its document page', async () => {
+      user = 'transient/r@example.invalid';
+      const zip = pdf({
+        properties: { 'file:content': { name: 'a.zip', 'mime-type': 'application/zip' } },
+      } as Partial<NuxeoDocument>);
+      read.and.returnValue(of(withTrail(zip, `${CLAIMS}/a`)));
+      await land('/view/a');
+      // Load-bearing: it opened a "No preview" viewer the recipient cannot close.
+      expect(launcher.session()).toBeNull();
+      expect(router.url).toBe('/doc/a');
+    });
+
+    it('still opens a file it previews alone in the viewer (control)', async () => {
+      user = 'transient/r@example.invalid';
+      read.and.returnValue(of(withTrail(pdf(), `${CLAIMS}/a`)));
+      await land('/view/a');
+      expect(launcher.session()?.files.length).toBe(1);
+    });
+
+    it('leaves a signed-in employee’s refusal and no-preview file as they were (control)', async () => {
+      read.and.returnValue(throwError(() => ({ status: 403 })));
+      await land('/view/a');
+      expect(text()).toContain('You do not have access');
+
+      const zip = pdf({
+        properties: { 'file:content': { name: 'a.zip', 'mime-type': 'application/zip' } },
+      } as Partial<NuxeoDocument>);
+      read.and.returnValue(of(withTrail(zip, `${CLAIMS}/a`)));
+      await land('/view/b');
+      expect(launcher.session()).not.toBeNull();
+    });
   });
 
   it('offers Retry after a server error, and reads the link again', async () => {

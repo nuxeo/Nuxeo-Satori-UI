@@ -70,11 +70,20 @@ export function signInReturnAddress(router: Router, url: string, historyState: u
  * Web UI's addresses for a document, which Nuxeo writes in its notification emails:
  * `#!/doc/<repository>/<uid>`, and `#!/doc/<uid>`. They open the document's copied link. The
  * repository is not used: Satori reads one.
+ *
+ * The query and fragment go with it, as `retired-routes.ts` keeps them: a share token in the address
+ * (`?token=`) has to reach `authGuard`, which loads the page again for a recipient other than the
+ * one signed in. Dropped, a later share link opened in a tab already signed in opened under the
+ * earlier session (review of PR 892).
  */
+const toViewLink: Route['redirectTo'] = ({ params, queryParams, fragment }) => {
+  const target = inject(Router).parseUrl(viewLinkUrl(params['uid']));
+  target.queryParams = { ...queryParams };
+  target.fragment = fragment;
+  return target;
+};
+
 export const WEB_UI_DOCUMENT_ROUTES: Route[] = [
-  {
-    path: '!/doc/:repository/:uid',
-    redirectTo: ({ params }) => viewLinkUrl(params['uid']),
-  },
-  { path: '!/doc/:uid', redirectTo: ({ params }) => viewLinkUrl(params['uid']) },
+  { path: '!/doc/:repository/:uid', redirectTo: toViewLink },
+  { path: '!/doc/:uid', redirectTo: toViewLink },
 ];

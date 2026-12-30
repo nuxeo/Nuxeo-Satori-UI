@@ -100,6 +100,15 @@ describe('earlier document links', () => {
     expect(router.url).toBe('/view/39ad1c9b-d257');
   });
 
+  it("keeps the query and fragment of Web UI's address, a share token included", async () => {
+    // Load-bearing: both redirects dropped the query, so a later share link opened in a tab already
+    // signed in reached `authGuard` without its token and opened under the previous session.
+    await harness.navigateByUrl('/!/doc/default/abc?token=share-b#top');
+    expect(router.url).toBe('/view/abc?token=share-b#top');
+    await harness.navigateByUrl('/!/doc/abc?token=share-c');
+    expect(router.url).toBe('/view/abc?token=share-c');
+  });
+
   it('opens a bare /doc link pasted in the address bar as the copied link', async () => {
     location.simulateHashChange('/doc/abc');
     await settled();

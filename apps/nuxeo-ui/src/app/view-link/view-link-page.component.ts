@@ -44,13 +44,18 @@ import {
   linkOpensAlone,
   linkOpensInViewer,
   linkPage,
+  viewerPreviewsFile,
 } from '@nuxeo/satori-platform/ui';
+
+import { AuthService } from '../auth/auth.service';
+import { readEndedShareLink } from '../auth/share-token.util';
 
 /**
  * What the page shows: the link being read, or what became of it. `held` is a link read after the
  * user opened something else in the viewer meanwhile: it waits to be opened rather than replace that.
  */
-export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' | 'failed';
+export type ViewLinkState =
+  'reading' | 'alone' | 'held' | 'denied' | 'missing' | 'ended' | 'failed';
 
 /**
  * Where a copied link lands: `/view/<uid>`, a document named by its id alone. It reads the
@@ -70,6 +75,11 @@ export type ViewLinkState = 'reading' | 'alone' | 'held' | 'denied' | 'missing' 
  *   server does not give.
  * - **One that no longer exists**: "This file does not exist or was deleted.", and the way home,
  *   not to its folder.
+ * - **Either, to an external share recipient** (a `transient/` user), or after a share link that
+ *   signed no one in: the share ended or was removed, as the document page says it (NXSAT-931).
+ *   Nuxeo gives neither its end date nor its sender. A file the viewer has no preview for (a ZIP,
+ *   a PDF over its size limit) opens on its document page, as there, not in a viewer the recipient
+ *   cannot close.
  *
  * A link from the viewer names its page (`?page=5`): the viewer opens the file there, over its
  * folder (`?preview=<uid>&previewPage=5`) or alone. Anything else ignores it.
@@ -93,6 +103,7 @@ export class ViewLinkPageComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly detail = inject(DocumentDetailService);
   private readonly launcher = inject(NxsViewerLauncher);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private reading: Subscription | null = null;
   /** Set while this page starts its own redirect, which is not the user leaving it. */
@@ -212,12 +223,19 @@ export class ViewLinkPageComponent {
         },
         error: (error: unknown) => {
           const status = nxsErrorStatus(error);
-          this.state.set(status === 403 ? 'denied' : status === 404 ? 'missing' : 'failed');
+          const refused = status === 403 || status === 404;
+          if (refused && this.shareEnded()) this.state.set('ended');
+          else this.state.set(status === 403 ? 'denied' : status === 404 ? 'missing' : 'failed');
         },
       });
   }
 
   private place(doc: NuxeoDocument): void {
+    // A recipient's viewer cannot be closed: a file it has no preview for opens on its page instead.
+    if (this.externalRecipient() && !viewerPreviewsFile(doc)) {
+      this.redirect(documentNavigationUrl(doc));
+      return;
+    }
     // A trashed file or a version: the viewer on it alone, read-only, under its banner.
     if (linkOpensAlone(doc)) {
       this.showAlone(doc);
@@ -261,6 +279,20 @@ export class ViewLinkPageComponent {
       },
       () => this.state.set('failed'),
     );
+  }
+
+  /** A `transient/` user: the one Nuxeo signs an external share recipient in as. */
+  private externalRecipient(): boolean {
+    return (this.auth.username() ?? '').startsWith('transient/');
+  }
+
+  /**
+   * Whether a refused or missing document is a share that ended or was removed: refused to an
+   * external recipient, or after a share link that signed no one in (Nuxeo then answers as for no
+   * token: Anonymous on a server with anonymous access). As the document page decides it.
+   */
+  private shareEnded(): boolean {
+    return this.externalRecipient() || readEndedShareLink();
   }
 
   /** Whether Browse sent the link back here because it could not list the file's folder. */

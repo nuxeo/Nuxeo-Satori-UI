@@ -588,7 +588,8 @@
       "missing": "This file does not exist or was deleted.",
       "open": "Open",
       "open-file": "Open file",
-      "reading": "Opening the link"
+      "reading": "Opening the link",
+      "share-ended": "This share has ended or was removed. Ask the person who shared it with you for a new link."
     }
   },
   "assets": {

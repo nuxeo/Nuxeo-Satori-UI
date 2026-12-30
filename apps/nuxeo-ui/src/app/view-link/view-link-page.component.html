@@ -36,6 +36,14 @@
         {{ 'app.view-link.go-to-dashboard' | translate }}
       </button>
     }
+    @case ('ended') {
+      <!-- Nuxeo gives neither the share's end date nor its sender, nor the file's name. -->
+      <nxs-error-state
+        [status]="403"
+        [heading]="'app.view-link.share-ended' | translate"
+        [retryable]="false"
+      />
+    }
     @case ('failed') {
       <nxs-error-state
         [status]="500"
