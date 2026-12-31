@@ -10,6 +10,7 @@ describe('administration public API', () => {
   it('keeps a landing route for the bare path, chosen from the listed admin pages', () => {
     const landing = administrationRoutes[0].children?.find((route) => route.path === '');
     expect(landing?.pathMatch).toBe('full');
-    expect(typeof landing?.redirectTo).toBe('function');
+    expect(landing?.redirectTo).toBeUndefined();
+    expect(landing?.canActivate).toHaveLength(1);
   });
 });

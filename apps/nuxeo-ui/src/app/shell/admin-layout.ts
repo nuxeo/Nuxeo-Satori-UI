@@ -1,4 +1,8 @@
-import { adminPageForUrl, type AdminPageDescriptor } from '@nuxeo/satori-platform/extensions';
+import {
+  PACKAGED_ADMIN_PAGES,
+  adminPageForUrl,
+  type AdminPageDescriptor,
+} from '@nuxeo/satori-platform/extensions';
 
 /**
  * How Administration lays out at each window width (design guide, layout.md, "Administration across
@@ -120,7 +124,8 @@ export function adminWantsRail(state: {
 
 /**
  * The page the header names: the listed page that owns the URL, or, when a manifest hides that
- * page but its route still opens, the packaged page that owns it. Hiding an entry hides it from the
+ * page but its route still opens, the registered page that owns it (packaged, or a customer
+ * layer's replacement), or, last, the packaged page whose route it is. Hiding an entry hides it from the
  * column and the select only; the page itself has no heading of its own any more, so without this
  * a hidden page that is still reachable (Audit, say) is named by nothing but "Administration".
  * The column and the select keep using the listed pages alone, so the hidden page is never shown
@@ -128,8 +133,22 @@ export function adminWantsRail(state: {
  */
 export function adminHeaderPage(
   listed: readonly AdminPageDescriptor[],
-  packaged: readonly AdminPageDescriptor[],
+  registered: readonly AdminPageDescriptor[],
   url: string,
 ): AdminPageDescriptor | null {
-  return adminPageForUrl(listed, url) ?? adminPageForUrl(packaged, url);
+  // The longest path that owns the URL wins across all three, so a hidden page nested under a
+  // listed one (`/administration/audit/export` under Audit) is named itself, not its parent. On an
+  // equal path the order breaks the tie, because `adminPageForUrl` keeps the first of equal
+  // length: the listed page (with the manifest's relabel and the user's rules), then the
+  // registered one, then the packaged page whose route a customer's replacement moved away from.
+  return adminPageForUrl([...listed, ...registered, ...PACKAGED_ADMIN_PAGES], url);
+}
+
+/**
+ * Whether `url` is `page`'s own address rather than a page beneath it (a user's detail page under
+ * Users & Groups), so the header shows the page's one-line description only on the page itself.
+ * The query and fragment are ignored: `/administration/audit#top` is still Audit itself.
+ */
+export function adminUrlIsPageItself(page: AdminPageDescriptor | null, url: string): boolean {
+  return page !== null && page.path === url.split(/[?#]/, 1)[0];
 }

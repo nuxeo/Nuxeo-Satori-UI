@@ -2,6 +2,7 @@ import { PACKAGED_ADMIN_PAGES } from '@nuxeo/satori-platform/extensions';
 
 import {
   adminHeaderPage,
+  adminUrlIsPageItself,
   adminLayout,
   adminRailAction,
   adminRailOwnership,
@@ -241,9 +242,66 @@ describe('adminHeaderPage', () => {
     );
   });
 
+  it("names a customer's replacement over the packaged page it replaced", () => {
+    const replaced = PACKAGED_ADMIN_PAGES.map((page) =>
+      page.id === 'app.admin.audit' ? { ...page, label: 'Activity log' } : page,
+    );
+    expect(adminHeaderPage(withoutAudit, replaced, '/administration/audit')?.label).toBe(
+      'Activity log',
+    );
+  });
+
+  it('still names the packaged page on its route when a replacement moved the page elsewhere', () => {
+    const moved = PACKAGED_ADMIN_PAGES.map((page) =>
+      page.id === 'app.admin.audit' ? { ...page, path: '/administration/audit-log' } : page,
+    );
+    const listed = moved.filter((page) => page.id !== 'app.admin.audit');
+    expect(adminHeaderPage(listed, moved, '/administration/audit')?.label).toBe('Audit');
+  });
+
+  it('names a hidden page nested under a listed one, not its listed parent', () => {
+    const exportPage = {
+      id: 'acme.admin.export',
+      label: 'Export',
+      path: '/administration/audit/export',
+    };
+    expect(
+      adminHeaderPage(
+        PACKAGED_ADMIN_PAGES,
+        [...PACKAGED_ADMIN_PAGES, exportPage],
+        '/administration/audit/export',
+      )?.label,
+    ).toBe('Export');
+    // Beneath the nested page, it still owns the URL; beside it, Audit does.
+    expect(
+      adminHeaderPage(
+        PACKAGED_ADMIN_PAGES,
+        [...PACKAGED_ADMIN_PAGES, exportPage],
+        '/administration/audit/other',
+      )?.label,
+    ).toBe('Audit');
+  });
+
   it('names nothing on a URL no page owns', () => {
     expect(
       adminHeaderPage(withoutAudit, PACKAGED_ADMIN_PAGES, '/administration/nowhere'),
     ).toBeNull();
+  });
+});
+
+describe('adminUrlIsPageItself', () => {
+  const audit = PACKAGED_ADMIN_PAGES.find((page) => page.id === 'app.admin.audit') ?? null;
+  const usersGroups =
+    PACKAGED_ADMIN_PAGES.find((page) => page.id === 'app.admin.usersGroups') ?? null;
+
+  it('is the page itself on its own path, with or without a query or fragment', () => {
+    expect(adminUrlIsPageItself(audit, '/administration/audit')).toBeTrue();
+    expect(adminUrlIsPageItself(audit, '/administration/audit#top')).toBeTrue();
+    expect(adminUrlIsPageItself(audit, '/administration/audit?x=1')).toBeTrue();
+  });
+
+  it('is not the page itself on a page beneath it, or with no page', () => {
+    expect(adminUrlIsPageItself(usersGroups, '/administration/users-groups/user/jdoe')).toBeFalse();
+    expect(adminUrlIsPageItself(null, '/administration/audit')).toBeFalse();
   });
 });

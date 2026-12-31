@@ -936,11 +936,12 @@ const CLAIMS = slotClaims();
 for (const claim of CLAIMS) {
   const token = SLOT_CONST(claim.slot);
   // Registered: the slot appears as a key in a `slots:` contribution or a
-  // `register(<slot>, …)` call. Resolved: it appears inside a `resolve(` call.
+  // `register(<slot>, …)` or `registerDefaults(<slot>, …)` call. Resolved: it appears inside a
+  // `resolve(` call.
   const isRegistered = [...sources].some(
     ([, text]) =>
       new RegExp(`\\[${reEscape(token)}\\]\\s*:`).test(text) ||
-      new RegExp(`register\\(\\s*${reEscape(token)}`).test(text),
+      new RegExp(`register(?:Defaults)?\\(\\s*${reEscape(token)}`).test(text),
   );
   const isResolved = [...sources].some(([, text]) =>
     new RegExp(`resolve[^)]*${reEscape(token)}`, 's').test(text),

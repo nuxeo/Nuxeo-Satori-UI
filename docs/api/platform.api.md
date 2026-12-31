@@ -4770,12 +4770,13 @@ function provideNxsSatoriIllustrations(): EnvironmentProviders;
 
 ## @nuxeo/satori-platform/extensions
 
-80 exported symbol(s).
+81 exported symbol(s).
 
 ```ts
 const ADMIN_PAGES_ROOT = "/administration";
 const APP_ADMIN_PAGES: InjectionToken<Signal<readonly AdminPageDescriptor[]>>;
 const APP_NAV_ITEMS: InjectionToken<Signal<readonly NavItemDescriptor[]>>;
+const APP_REGISTERED_ADMIN_PAGES: InjectionToken<Signal<readonly AdminPageDescriptor[]>>;
 const APP_SEARCH_QUEUE_ITEM: InjectionToken<Signal<NavItemDescriptor | null>>;
 interface AdminPageDescriptor extends ExtensionElement {
     readonly label: string;
@@ -4796,6 +4797,7 @@ class AppExtensionsService {
     register<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
     registerRules(evaluators: Readonly<Record<string, ExtensionRuleEvaluator>>): void;
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
+    resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly T[];
     resolveDetailed<T extends ExtensionElement>(slot: ExtensionSlotId, context?: ExtensionRuleContext): readonly {
     readonly element: T;
     readonly applies: boolean;
@@ -5041,6 +5043,7 @@ interface ExtensionSlotOverrides {
 }
 class ExtensionSlotRegistry {
     register<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
+    registerDefaults<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void;
     registeredSlotIds(): readonly ExtensionSlotId[];
     registeredIds(slot: ExtensionSlotId): readonly string[];
     resolve<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly T[];
@@ -5048,6 +5051,7 @@ class ExtensionSlotRegistry {
     readonly element: T;
     readonly applies: boolean;
     }[];
+    resolveIncludingHidden<T extends ExtensionElement>(slot: ExtensionSlotId, overrides?: ExtensionSlotOverrides, context?: ExtensionRuleContext): readonly T[];
     static ɵfac: i0.ɵɵFactoryDeclaration<ExtensionSlotRegistry, never>;
     static ɵprov: i0.ɵɵInjectableDeclaration<any>;
     }
@@ -5576,11 +5580,12 @@ interface DocumentChange {
     readonly kind: DocumentChangeKind;
     }
 }
-type DocumentChangeKind = 'created' | 'removed' | 'updated';
+type DocumentChangeKind = 'created' | 'moved' | 'removed' | 'updated';
 class DocumentChanges {
     readonly inFlight: Signal<ReadonlySet<string>>;
     readonly changes: Observable<DocumentChange>;
     updated(uid: string): void;
+    moved(uid: string): void;
     created(uid: string): void;
     removed(uid: string): void;
     begin(uid: string): void;

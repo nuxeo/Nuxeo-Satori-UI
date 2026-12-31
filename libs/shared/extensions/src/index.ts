@@ -95,6 +95,7 @@ export {
 export {
   ADMIN_PAGES_ROOT,
   APP_ADMIN_PAGES,
+  APP_REGISTERED_ADMIN_PAGES,
   PACKAGED_ADMIN_PAGES,
   adminPageForUrl,
   isAdministrationUrl,

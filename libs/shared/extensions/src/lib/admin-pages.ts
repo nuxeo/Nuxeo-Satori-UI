@@ -2,6 +2,7 @@ import { InjectionToken, computed, inject, type Signal } from '@angular/core';
 
 import { AppExtensionsService } from './app-extensions.service';
 import { ExtensionRuleContextService } from './extension-rule-context.service';
+import { ExtensionSlotRegistry } from './extension-slot-registry.service';
 import type { ExtensionRule } from './extension-rules';
 import { EXTENSION_SLOTS, type ExtensionElement } from './extension-slots';
 
@@ -98,6 +99,26 @@ export const PACKAGED_ADMIN_PAGES: readonly AdminPageDescriptor[] = [
 ];
 
 /**
+ * Whether `path` can be an admin page: one or more plain segments under `/administration/`, each
+ * made of ASCII letters, digits and `- . _ ~` (the characters the router writes back unchanged).
+ *
+ * The landing guard navigates to the first page and the shell compares paths to the URL, so a path
+ * the router would read differently from the string is refused rather than listed:
+ * `/administration` itself, `/administration/` and `/administration//` (all the root, so the landing
+ * would redirect to itself or to "not found"), a query or fragment (never equal to the current
+ * path, so never highlighted), matrix parameters and parentheses (`;a=1`, `x(y)`: router syntax),
+ * characters the router re-encodes (a space, `é`, `+`), `%` escapes (`%zz` cannot be parsed) and `.`
+ * or `..` segments. Anything that is not a string is refused too: a manifest entry is unchecked JSON.
+ */
+export function isAdminPagePath(path: unknown): path is string {
+  return typeof path === 'string' && ADMIN_PAGE_PATH.test(path);
+}
+
+const ADMIN_PAGE_PATH = new RegExp(
+  `^${ADMIN_PAGES_ROOT}(?:/(?!\\.{1,2}(?:/|$))[A-Za-z0-9._~-]+)+$`,
+);
+
+/**
  * Whether `url` is inside Administration.
  *
  * Matches `/administration` itself and anything under it, and nothing that merely starts with the
@@ -138,19 +159,50 @@ export const APP_ADMIN_PAGES = new InjectionToken<Signal<readonly AdminPageDescr
     factory: () => {
       const extensions = inject(AppExtensionsService);
       const ruleContext = inject(ExtensionRuleContextService);
-      extensions.register(EXTENSION_SLOTS.adminPages, PACKAGED_ADMIN_PAGES);
+      // Defaults, not `register`: this runs on first read, after the `provideSatoriExtensions`
+      // layers, so a customer's replacement of a packaged page id must survive it.
+      inject(ExtensionSlotRegistry).registerDefaults(
+        EXTENSION_SLOTS.adminPages,
+        PACKAGED_ADMIN_PAGES,
+      );
       return computed(() =>
         extensions
           .resolve<AdminPageDescriptor>(EXTENSION_SLOTS.adminPages, ruleContext.context())
           // A manifest entry is unchecked JSON: one without a string `path` is dropped rather than
           // allowed to throw here, because the shell reads this list on every route.
-          .filter(
-            (page) =>
-              typeof page.path === 'string' &&
-              isAdministrationUrl(page.path) &&
-              page.path !== ADMIN_PAGES_ROOT,
-          ),
+          .filter((page) => isAdminPagePath(page.path)),
       );
     },
   },
 );
+
+/**
+ * Every admin page this user may see, packaged, a customer layer's replacement or added by the
+ * manifest, with the manifest's patches and relabels applied, including the ones the manifest
+ * hides. Rule-denied and disabled pages are left out, as they are from {@link APP_ADMIN_PAGES}, so
+ * the header never names a page this user is not allowed, whether or not a route serves it. The header reads it to
+ * name a page whose entry is hidden but whose route still opens; the column and the select read
+ * {@link APP_ADMIN_PAGES} only.
+ *
+ * It follows the manifest through the overrides signal; it follows {@link APP_ADMIN_PAGES} so the
+ * packaged pages are registered (see `registerDefaults`) before it first reads the slot.
+ */
+export const APP_REGISTERED_ADMIN_PAGES = new InjectionToken<
+  Signal<readonly AdminPageDescriptor[]>
+>('APP_REGISTERED_ADMIN_PAGES', {
+  providedIn: 'root',
+  factory: () => {
+    const listed = inject(APP_ADMIN_PAGES);
+    const extensions = inject(AppExtensionsService);
+    const ruleContext = inject(ExtensionRuleContextService);
+    return computed(() => {
+      listed();
+      return extensions
+        .resolveIncludingHidden<AdminPageDescriptor>(
+          EXTENSION_SLOTS.adminPages,
+          ruleContext.context(),
+        )
+        .filter((page) => isAdminPagePath(page.path));
+    });
+  },
+});

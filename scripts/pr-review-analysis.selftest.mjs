@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { previouslyMissedFindings, reviewBodyItems } from './pr-review-analysis.mjs';
+import { CATEGORIES, previouslyMissedFindings, reviewBodyItems } from './pr-review-analysis.mjs';
 
 const fixture = (name) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 const withThreads = fixture('copilot-review-previously-missed.txt');
@@ -45,6 +45,10 @@ const same = (got, want) =>
   JSON.stringify(got) === JSON.stringify(want)
     ? ''
     : `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
+
+control('unexercised-state is a publishable review category', 'must report', () =>
+  Object.hasOwn(CATEGORIES, 'unexercised-state') ? '' : 'category is not registered',
+);
 
 control('review with threads keeps its four previously-missed findings', 'must report', () =>
   same(where(reviewBodyItems(withThreads, true)), [

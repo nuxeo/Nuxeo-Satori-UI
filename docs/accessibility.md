@@ -308,10 +308,12 @@ checked against `/me`.
   file input are disabled. The runtime layer would fail it if it reached the state, so the fix
   belongs in the component rather than in a suppression: keep the text at full contrast and let the
   disabled button and the icon carry the state.
-- **Found on the way, not a Storybook observation.** Document detail for a File without a main
-  file shows its viewer placeholder at 2.72:1 (`color-contrast`, `.viewer-placeholder > p`,
-  `#999999` on `#fafafa`). Neither phase-6 visit sees it: one opens a Picture, the other a File
-  with a main blob.
+- **Found on the way, not a Storybook observation — fixed (NXSAT-941, D3).** Document detail for
+  a File without a main file showed its viewer placeholder at 2.72:1 (`color-contrast`,
+  `.viewer-placeholder > p`, `#999999` on `#fafafa`), and the file type under it at 1.84:1. Neither
+  phase-6 visit saw it: one opens a Picture, the other a File with a main blob. Both texts now use
+  `--document-viewer-muted-on-light-surface`, 6.09:1, and `phase-6-a11y` has a third document-detail
+  visit, to a File with no main file it creates, so the runtime layer judges the placeholder.
 
 ## Header action bar — audited 2026-12-11 (NXSAT-881)
 

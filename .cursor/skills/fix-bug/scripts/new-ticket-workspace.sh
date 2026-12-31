@@ -2,7 +2,7 @@
 #
 # Create (or tear down) an isolated workspace for one bug-fix ticket.
 #
-#   new-ticket-workspace.sh <TICKET-ID> [--branch <name>]
+#   new-ticket-workspace.sh <TICKET-ID> [--branch <name>] [--base <branch>]
 #   new-ticket-workspace.sh <TICKET-ID> --remove [--force]
 #
 # A workspace is: its own git worktree, its own dev-server port, its own proxy
@@ -20,6 +20,9 @@
 #
 # Options:
 #   --branch <name>   create/checkout this branch in the worktree (default: fix/<ticket-slug>)
+#   --base <branch>   cut a new branch from origin/<branch> instead of origin/main, untracked so
+#                     a bare `git push` cannot land on the base (feature work on an integration
+#                     or a parent story's branch). Ignored when the branch already exists.
 #   --remove          tear the workspace down (container, worktree, ports). Keeps the evidence.
 #   --force           with --remove, discard uncommitted work in the worktree
 #   --no-install      skip `npm ci` in the worktree (you will have no node_modules)
@@ -44,10 +47,11 @@ usage() {
   cat <<'USAGE'
 Create (or tear down) an isolated workspace for one bug-fix ticket.
 
-  new-ticket-workspace.sh <TICKET-ID> [--branch <name>]
+  new-ticket-workspace.sh <TICKET-ID> [--branch <name>] [--base <branch>]
   new-ticket-workspace.sh <TICKET-ID> --remove [--force]
 
   --branch <name>   create/checkout this branch (default: fix/<ticket-slug>)
+  --base <branch>   cut a new branch from origin/<branch>, untracked (default: main)
   --nuxeo shared    reuse the shared `nuxeo` container, with a per-ticket data root (default)
   --nuxeo own       run a dedicated freshly pulled container for this ticket
   --image <ref>     Nuxeo image for --nuxeo own (default: the shared container's image)
@@ -71,10 +75,11 @@ case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 TICKET="$1"; shift
 [[ "$TICKET" =~ ^[A-Za-z]+-[0-9]+$ ]] || die "ticket id must look like NXSAT-123, got '$TICKET'"
 
-BRANCH=""; REMOVE=0; FORCE=0; INSTALL=1; IMAGE=""; NUXEO_MODE="shared"; PULL=1
+BRANCH=""; BASE="main"; REMOVE=0; FORCE=0; INSTALL=1; IMAGE=""; NUXEO_MODE="shared"; PULL=1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --branch)     BRANCH="${2:?--branch needs a value}"; shift 2 ;;
+    --base)       BASE="${2:?--base needs a branch name}"; shift 2 ;;
     --image)      IMAGE="${2:?--image needs a value}"; shift 2 ;;
     --nuxeo)      NUXEO_MODE="${2:?--nuxeo needs shared|own}"; shift 2 ;;
     --remove)     REMOVE=1; shift ;;
@@ -319,13 +324,19 @@ mkdir -p "$WORKTREE_ROOT" "$EVID"
 if [[ -d "$WT" ]]; then
   note "worktree already exists at $WT — reusing"
 else
-  git -C "$REPO_ROOT" fetch origin main --quiet
+  git -C "$REPO_ROOT" fetch origin "$BASE" --quiet \
+    || die "cannot fetch origin/$BASE — check the --base name"
   if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
     git -C "$REPO_ROOT" worktree add "$WT" "$BRANCH" >/dev/null
-  else
+    [[ "$BASE" == "main" ]] || note "branch $BRANCH already exists — --base $BASE not applied"
+  elif [[ "$BASE" == "main" ]]; then
     git -C "$REPO_ROOT" worktree add -b "$BRANCH" "$WT" origin/main >/dev/null
+  else
+    # --no-track: the new branch must not have the base as its upstream, or a bare `git push`
+    # from the workspace pushes the story's commits straight onto the integration branch.
+    git -C "$REPO_ROOT" worktree add --no-track -b "$BRANCH" "$WT" "origin/$BASE" >/dev/null
   fi
-  note "worktree $WT on branch $BRANCH"
+  note "worktree $WT on branch $BRANCH (from origin/$BASE)"
 fi
 
 # node_modules is 920 MB across ~66k files here, and `npm ci` takes minutes. When the

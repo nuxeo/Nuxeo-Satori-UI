@@ -770,17 +770,38 @@ select on narrow screens, and the subtitle in each page's header.
 
 A power user sees Users & Groups, Vocabularies and Audit. Both rules fail closed.
 
+A Layer 2 library can replace a packaged page by registering a descriptor with the same ID in
+`provideSatoriExtensions({ slots: { adminPages: [...] } })`. The packaged pages are added only
+for the IDs nothing has registered yet, so the replacement is the one listed, and the one the
+header names. A replacement replaces the whole descriptor, so give it every packaged field you
+want to keep, the ones in the table above and the two that are not:
+
+- without the packaged `rule`, a page meant for full administrators is listed for power users too;
+- without its `order`, it moves to the end of the list, so a replacement of the first page is no
+  longer where `/administration` lands;
+- without `labelKey` (`drawer.administration-<page>`), its name is your `label` in every language;
+- without `descriptionKey` (`admin.pages.<page>.description`), the header shows no subtitle.
+
+A replacement with a path of its own needs its own route; the packaged route still opens, under
+the packaged page's name. To hide, reorder or relabel a packaged page without replacing it, use
+the manifest's `overrides`.
+
 Each descriptor has `label`, optional `labelKey`, optional `descriptionKey` (the subtitle) and
-`path`. A path must be under `/administration/`; an entry outside it, or `/administration` itself,
-is dropped. The page that is current is the one whose path is the longest prefix of the URL, so a
-user's detail page keeps Users & Groups current.
+`path`. A path must be one or more segments under `/administration/`, such as
+`/administration/retention`, each made of ASCII letters, digits and `- . _ ~`. Anything else is
+dropped: a path outside Administration, `/administration` itself, a trailing or doubled slash, a
+query, a fragment, matrix parameters (`;a=1`), parentheses, spaces, accented letters, `+`, `%`
+escapes, and `.` or `..` segments. The page that is current is the one whose path is the longest
+prefix of the URL, so a user's detail page keeps Users & Groups current.
 
 **Hiding a page hides the entry, not the route.** Analytics, Cloud Services and NXQL Search keep
 `fullAdministratorGuard` on their routes, and Nuxeo checks every call.
 
 Adding a page of your own takes two entries: a route (section 11) serving your Layer 2
 component, and the descriptor that lists it. The route's path is relative; the descriptor's is
-absolute.
+absolute. Nothing checks that the two match: a descriptor without its route is still
+listed, opens "not found", and, when it is the first page listed, is where `/administration`
+lands.
 
 **What a page of your own does not get.** A manifest route is added beside the packaged
 Administration routes, not inside them, so:
@@ -2382,9 +2403,9 @@ header behaves as before. What changes is an entry **another slot** points at on
 `rowActions` entry with `action: 'app.headerActions.delete'`): it now acts on its row, with the
 row's own favourite, lock and subscription state, where it used to act on the header's targets.
 Browse's context menu has no focused document, so an entry there still acts on the targets. A handler should
-report what it did through `DocumentChanges` (`updated` or `removed`), so the viewer reads the file
-again (a new name, lock or favourite shows at once) or drops it and shows the next file, the
-previous at the end, or closes on the last. The file that takes a removed file's place starts at
+report what it did through `DocumentChanges` (`updated`, `moved` or `removed`), so the viewer reads
+the file again (a new name, lock or favourite shows at once) or, after a move or a trash, drops it
+and shows the next file, the previous at the end, or closes on the last. The file that takes a removed file's place starts at
 page 1, 100% and upright; when a file before the one on screen is removed, the file on screen keeps
 its page, zoom and rotations (the viewer tells files apart by uid, `nxs-viewer`'s `fileKey`, not
 by position). A navigation to another page closes the viewer, so
