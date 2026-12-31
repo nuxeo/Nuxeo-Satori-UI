@@ -2088,6 +2088,15 @@
     "breadcrumbs": {
       "show-more": "Show more breadcrumbs"
     },
+    "chart": {
+      "description": "{{ label }}: {{ values }}",
+      "item": "{{ label }}: {{ value }}",
+      "no-data": "No data",
+      "series-summary": "{{ label }}: latest {{ latest }}, highest {{ highest }} in {{ highestAt }}",
+      "latest-highest": "Latest {{ latest }}, highest {{ highest }}",
+      "highest": "Highest: {{ label }}, {{ value }}",
+      "point": "{{ category }}: {{ values }}"
+    },
     "column-picker": {
       "close": "Close column picker",
       "done": "Done",

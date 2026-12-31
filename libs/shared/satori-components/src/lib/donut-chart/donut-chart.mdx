@@ -1,0 +1,115 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as DonutChartStories from './donut-chart.stories';
+
+<Meta of={DonutChartStories} name="Overview" />
+
+# Donut chart
+
+A ring split into slices, with a legend that lists every slice and its value: how a whole divides
+into parts, such as documents by type. It is one of three chart components, with the
+[bar chart](?path=/docs/components-charts-bar-chart--overview) and the
+[line chart](?path=/docs/components-charts-line-chart--overview), drawn to the design guide's
+Administration chart rule. It takes plain labels and numbers, so any page can use it.
+
+## Key features
+
+- **Plain data.** A label and a value per slice, already translated, and optionally a colour. It
+  knows nothing about what is counted and needs no service.
+- **Satori's categorical colours, in the guide's order.** Purple, blue, pink, teal, yellow, green,
+  red, then purple again. A slice can name its own colour instead. Text never wears a series
+  colour: only the ring and the legend swatches do.
+- **Every value on screen.** The legend shows each slice's name and value, and a tooltip names the
+  slice under the pointer or the one picked with the keyboard.
+- **Clockwise from 12 o'clock.** Each slice is its share of the total, with a small gap between
+  slices. A single slice is the whole ring.
+- **Light and dark.** The colours come from `--nxs-chart-*`, which follow the page's colour
+  scheme.
+
+## Demo showcase
+
+<Canvas of={DonutChartStories.Default} />
+
+## Usage
+
+<Source
+  language="typescript"
+  dark
+  code={`import { NxsDonutChartComponent } from '@nuxeo/satori-platform/components';`}
+/>
+
+<Source
+  language="html"
+  dark
+  code={`<nxs-donut-chart [label]="'acme.analytics.by-type' | translate" [data]="documentsByType()" />`}
+/>
+
+`label` is required: it starts the chart's text description. `data` is an array of
+`{ label, value, color? }`. `valueFormatter` turns a value into text; without one, values are
+numbers in the application's locale (`LOCALE_ID`). The component's own words — the description's
+and the tooltip's wording and "No data" — are translated under `satori-components.chart.*`.
+
+## Where its data comes from
+
+Its inputs, and nothing else. The page fetches and counts; the chart draws. A value that is
+negative, not a number or missing is shown and drawn as 0, and an entry that is not an object is
+skipped, so a server answer of the wrong shape draws an empty chart rather than an error.
+
+## Examples
+
+### Colours a page chooses
+
+A slice that names a colour keeps it. Here, done is teal and overdue is red.
+
+<Canvas of={DonutChartStories.OwnColours} />
+
+### All seven colours
+
+An eighth slice starts again at purple, so a page with more than seven groups the rest into one.
+
+<Canvas of={DonutChartStories.AllColours} />
+
+### One slice
+
+<Canvas of={DonutChartStories.OneSlice} />
+
+### Every value at 0
+
+The ring is an empty track, and the legend lists each slice at 0.
+
+<Canvas of={DonutChartStories.AllZero} />
+
+### No data
+
+<Canvas of={DonutChartStories.NoData} />
+
+### Values the page formats
+
+<Canvas of={DonutChartStories.FormattedValues} />
+
+### Dark
+
+<Canvas of={DonutChartStories.Dark} />
+
+## Accessibility
+
+- **A text description.** The ring is an image (`role="img"`) whose `aria-label` is the label and
+  every slice with its value, for example "Documents by type: File: 1,204, Note: 640". With no
+  slices it says "No data".
+- **Values as text.** The legend is a list a screen reader reads; its swatches are hidden from it.
+- **One focus stop.** The ring takes focus once, with the focus ring. The arrow keys move between
+  slices, Home and End go to the first and last, and Escape hides the tooltip. Tab leaves the chart.
+- **Tooltips on hover and on keyboard focus.** The tooltip is visual only (`aria-hidden`); a
+  polite live region announces the slice the keyboard moves to, so a screen reader hears it once.
+  Focus from a click shows no tooltip until a key is pressed.
+- **Tooltips that stay and go away (WCAG 1.4.13).** The pointer can rest on a tooltip without it
+  closing, and Escape hides it with focus anywhere on the page; it shows again on another mark.
+  A long label wraps inside the chart.
+- **Colour is not the only cue.** Every slice is named beside its value in the legend.
+
+## Sizes the design guide does not give yet
+
+The ring's diameter (128px) and width (24px), the gap between slices (2px), the legend swatch
+(12px) and its spacing (8px), and the tooltip's padding (4px by 8px) and offset (8px) are proposed
+on the guide's 4px grid and sent to design. The tooltip uses Satori's inverse surface roles; the
+guide gives no tooltip values.

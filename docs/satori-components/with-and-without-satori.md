@@ -1075,6 +1075,45 @@ The account button at the end of the header with its flyout open: the person's a
 
 The page gives it the person's details and handles what it reports: the theme choice, and a menu entry such as Settings or Sign out. An entry the page lists as not available shows a message in the flyout instead. A page that wants a shorter flyout lists the rows to leave out in `hiddenItems`, by ID: `title`, `department`, `company`, `email`, `copy-email`, `time-zone`, `location`, `dark-theme` or any menu entry.
 
+### Donut chart
+
+| Field           | Value                                    |
+| --------------- | ---------------------------------------- |
+| Component       | `NxsDonutChartComponent`                 |
+| Registered ID   | —                                        |
+| With Satori     | Same component; theme only               |
+| Storybook story | `components-charts-donut-chart--default` |
+
+![Donut chart: without Satori on the left, with Satori on the right](donut-chart-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same ring, legend and tooltip in both. The slices wear `--nxs-chart-*`, which read Satori's `--sat-sys-cat-*-icon` roles when a theme emits them and the design guide's values otherwise, so the colours match; the theme sets the type and the tooltip.
+
+### Bar chart
+
+| Field           | Value                                  |
+| --------------- | -------------------------------------- |
+| Component       | `NxsBarChartComponent`                 |
+| Registered ID   | —                                      |
+| With Satori     | Same component; theme only             |
+| Storybook story | `components-charts-bar-chart--default` |
+
+![Bar chart: without Satori on the left, with Satori on the right](bar-chart-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same bars, values and tooltip in both. The bars wear `--nxs-chart-*`, so their colour is the same; the theme sets the type and the tooltip.
+
+### Line chart
+
+| Field           | Value                                   |
+| --------------- | --------------------------------------- |
+| Component       | `NxsLineChartComponent`                 |
+| Registered ID   | —                                       |
+| With Satori     | Same component; theme only              |
+| Storybook story | `components-charts-line-chart--default` |
+
+![Line chart: without Satori on the left, with Satori on the right](line-chart-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same lines, axis, legend and tooltip in both. The lines wear `--nxs-chart-*`, so their colours are the same; the theme sets the type and the tooltip.
+
 ### Widget card
 
 | Field           | Value                           |
@@ -1220,6 +1259,9 @@ The components in the library today:
 | Asset grid                      | `nxs.components.assetGrid`                                                                                                   | Same component; theme only   |
 | Asset facets drawer             | `nxs.components.assetFacetsDrawer`                                                                                           | Same component; theme only   |
 | Profile flyout                  | `nxs.components.profileFlyout`                                                                                               | Same component; theme only   |
+| Donut chart                     | —                                                                                                                            | Same component; theme only   |
+| Bar chart                       | —                                                                                                                            | Same component; theme only   |
+| Line chart                      | —                                                                                                                            | Same component; theme only   |
 | Widget card                     | —                                                                                                                            | Same component; theme only   |
 | Ranked list                     | —                                                                                                                            | Same component; theme only   |
 

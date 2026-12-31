@@ -1,0 +1,80 @@
+<div
+  class="nxs-chart-plot nxs-chart-focus"
+  role="img"
+  tabindex="0"
+  [attr.aria-label]="description()"
+  (focus)="pointer.focus($event.target)"
+  (blur)="pointer.blur()"
+  (keydown)="pointer.keydown($event)"
+  (mouseleave)="pointer.leave()"
+>
+  <div class="nxs-chart-plot__axis">
+    @for (tick of ticks(); track $index) {
+      <span class="nxs-chart-plot__axis-sizer" aria-hidden="true">{{ tick.label }}</span>
+    }
+    @for (tick of ticks(); track $index) {
+      <span class="nxs-chart-plot__tick" [style.bottom.%]="tick.percent">{{ tick.label }}</span>
+    }
+  </div>
+  <div class="nxs-chart-plot__area" (mousemove)="hover($event)">
+    @for (tick of ticks(); track $index) {
+      <span class="nxs-chart-plot__gridline" [style.bottom.%]="tick.percent"></span>
+    }
+    <svg
+      class="nxs-line-chart__lines"
+      aria-hidden="true"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+    >
+      @for (path of paths(); track $index) {
+        <polyline
+          class="nxs-line-chart__line"
+          [class]="path.markClass"
+          fill="none"
+          vector-effect="non-scaling-stroke"
+          [attr.points]="path.points"
+        />
+      }
+    </svg>
+    @if (tooltip(); as tip) {
+      @for (marker of tip.markers; track $index) {
+        <span
+          class="nxs-line-chart__point"
+          [class]="marker.markClass"
+          [style.left.%]="tip.x"
+          [style.bottom.%]="marker.bottom"
+        ></span>
+      }
+      <div
+        class="nxs-chart-tooltip"
+        aria-hidden="true"
+        [style.left.%]="tip.x"
+        [style.top.%]="tip.y"
+        [style.transform]="tip.shift"
+        (mousemove)="$event.stopPropagation()"
+      >
+        <span>{{ tip.category }}</span>
+        @for (row of tip.rows; track $index) {
+          <span class="nxs-chart-tooltip__row">
+            <span class="nxs-chart-tooltip__swatch" [class]="row.swatchClass"></span>
+            {{ row.text }}
+          </span>
+        }
+      </div>
+    }
+  </div>
+  <div class="nxs-chart-plot__categories">
+    <span>{{ firstLabel() }}</span>
+    <span>{{ lastLabel() }}</span>
+  </div>
+</div>
+<ul class="nxs-chart-legend">
+  @for (row of legend(); track $index) {
+    <li class="nxs-chart-legend__item">
+      <span class="nxs-chart-legend__swatch" [class]="row.swatchClass" aria-hidden="true"></span>
+      <span class="nxs-chart-legend__label">{{ row.label }}</span>
+      <span class="nxs-chart-legend__value">{{ row.value }}</span>
+    </li>
+  }
+</ul>
+<span class="nxs-chart-live" aria-live="polite">{{ announcement() }}</span>

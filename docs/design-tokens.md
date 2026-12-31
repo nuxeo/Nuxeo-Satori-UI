@@ -6,7 +6,7 @@ The layout, elevation, motion and stacking values from the Nuxeo UX design guide
 `libs/shared/satori-components/src/styles/_tokens.scss`. It is `@use`d once from
 `apps/nuxeo-ui/src/styles.scss` and from both Storybook themes.
 
-## Colour is not here
+## Colour is not here, with two exceptions
 
 Satori already emits the guide's colour roles (`--mat-sys-*`, `--sat-sys-*`) with identical light and dark
 values, so use those. Two guide names map to existing tokens:
@@ -18,6 +18,18 @@ values, so use those. Two guide names map to existing tokens:
 
 Do not copy the guide's `tokens.css`. Its `:root` rules lose to Satori's `html[data-app-theme]` selectors and
 would add a second dark-mode mechanism.
+
+### Except where Satori emits nothing
+
+Two kinds of guide colour role need a token of ours, so `_tokens.scss` declares them:
+
+- `--nxs-on-cat-icon`, the guide's `--sat-sys-on-cat-icon`: white in both schemes.
+- `--nxs-chart-purple`, `-blue`, `-pink`, `-teal`, `-yellow`, `-green` and `-red`, the charts'
+  colours (NXSAT-944). The guide draws charts in `--sat-sys-cat-<colour>-icon`, which the Satori theme
+  emits; the library also renders without Satori (Material only), where no `--sat-sys-*` exists. Each
+  reads Satori's `-icon` token first, so the Satori theme's value wins, and otherwise is the guide's
+  light and dark value inside `light-dark()`. That follows the `color-scheme` each
+  `html[data-app-theme]` already sets, so it adds no second dark-mode mechanism.
 
 ## Rules
 

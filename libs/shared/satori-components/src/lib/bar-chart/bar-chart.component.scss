@@ -1,0 +1,91 @@
+@use '../chart/chart';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: chart.$gap;
+}
+
+@include chart.marks;
+@include chart.plot;
+@include chart.interaction;
+
+// ---- Bar list ------------------------------------------------------------------------------
+// Name, bar, value on one 32px row (layout.md:70, widget rows); the bar has a 4px rounded data end
+// (components.md:98). Names in on-surface, values in on-surface-variant (foundations.md:12-13).
+.nxs-bar-chart__list {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  column-gap: chart.$gap-inner;
+}
+
+.nxs-bar-chart__row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: chart.$row-height;
+  font: var(--mat-sys-body-medium);
+}
+
+.nxs-bar-chart__label {
+  color: var(--mat-sys-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.nxs-bar-chart__track {
+  position: relative;
+  display: flex;
+}
+
+// The list follows the page's writing direction, so in Hebrew or Arabic its bars grow from the
+// right. The tooltip sits at the bar's end in both: placed from the inline start, and shifted back
+// over itself by the same share, towards the start.
+.nxs-bar-chart__tooltip {
+  inset-block-start: 0;
+  inset-inline-start: calc(var(--nxs-bar-chart-at) * 1%);
+  transform: translate(calc(var(--nxs-bar-chart-at) * -1%), -100%);
+
+  &:dir(rtl) {
+    transform: translate(calc(var(--nxs-bar-chart-at) * 1%), -100%);
+  }
+}
+
+.nxs-bar-chart__bar {
+  block-size: chart.$bar-thickness;
+  border-start-end-radius: chart.$mark-radius;
+  border-end-end-radius: chart.$mark-radius;
+  background: currentcolor;
+}
+
+.nxs-bar-chart__value {
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+// ---- Columns -------------------------------------------------------------------------------
+// Up to 24px wide, 2px apart, a 4px rounded data end (components.md:98). Each column sits centred
+// in an equal share of the plot, so a few columns spread out instead of bunching at the start.
+.nxs-bar-chart__columns {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: chart.$column-gap;
+}
+
+.nxs-bar-chart__slot {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-inline-size: 0;
+}
+
+.nxs-bar-chart__column {
+  inline-size: 100%;
+  max-inline-size: chart.$column-max-width;
+  border-start-start-radius: chart.$mark-radius;
+  border-start-end-radius: chart.$mark-radius;
+  background: currentcolor;
+}
