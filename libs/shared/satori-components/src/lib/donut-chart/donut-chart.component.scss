@@ -1,0 +1,41 @@
+@use '../chart/chart';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: chart.$gap;
+}
+
+@include chart.marks;
+@include chart.legend;
+@include chart.interaction;
+
+// The ring and its legend side by side, the legend wrapping under the ring when the card is narrow.
+.nxs-donut-chart__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: chart.$gap;
+}
+
+.nxs-donut-chart__frame {
+  flex: none;
+}
+
+.nxs-donut-chart__ring {
+  display: block;
+}
+
+.nxs-donut-chart__slice {
+  stroke: currentcolor;
+}
+
+// With nothing to draw, the ring is a hairline-coloured track, so the card does not look broken.
+.nxs-donut-chart__track {
+  stroke: var(--mat-sys-outline-variant);
+}
+
+.nxs-chart-legend {
+  flex: 1 1 chart.$legend-min-width;
+  min-inline-size: 0;
+}

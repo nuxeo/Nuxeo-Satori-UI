@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-253 exported symbol(s).
+262 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -203,6 +203,7 @@ const NXS_ADMIN_USERS_GROUPS_PAGE_ID = "nxs.components.adminUsersGroupsPage";
 const NXS_ADMIN_USER_DETAILS_PAGE_ID = "nxs.components.adminUserDetailsPage";
 const NXS_ASSET_FACETS_DRAWER_ID = "nxs.components.assetFacetsDrawer";
 const NXS_ASSET_GRID_ID = "nxs.components.assetGrid";
+const NXS_CHART_COLORS: readonly ["purple", "blue", "pink", "teal", "yellow", "green", "red"];
 const NXS_EMPTY_SEARCH_FILTERS: NxsSearchFilters;
 const NXS_FAVORITES_CHANGED_EVENT = "favorites-changed";
 const NXS_HEADER_ROW_SLOTS = 3;
@@ -718,6 +719,47 @@ interface NxsBannerInputs {
     }
 }
 type NxsBannerTone = 'error' | 'info' | 'warning';
+class NxsBarChartComponent {
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly data: import("@angular/core").InputSignal<readonly NxsChartDatum[]>;
+    readonly orientation: import("@angular/core").InputSignal<NxsBarChartOrientation>;
+    readonly valueFormatter: import("@angular/core").InputSignal<NxsChartValueFormatter | null>;
+    protected readonly isVertical: import("@angular/core").Signal<boolean>;
+    protected readonly bars: import("@angular/core").Signal<Bar[]>;
+    protected readonly ticks: import("@angular/core").Signal<Tick$1[]>;
+    protected readonly firstLabel: import("@angular/core").Signal<string>;
+    protected readonly lastLabel: import("@angular/core").Signal<string>;
+    protected readonly note: import("@angular/core").Signal<string>;
+    protected readonly description: import("@angular/core").Signal<string>;
+    protected readonly pointer: NxsChartPointer;
+    protected readonly tooltip: import("@angular/core").Signal<BarTooltip | null>;
+    protected readonly announcement: import("@angular/core").Signal<string>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsBarChartComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsBarChartComponent, "nxs-bar-chart", never, {
+    "label": {
+    "alias": "label";
+    "required": true;
+    "isSignal": true;
+    };
+    "data": {
+    "alias": "data";
+    "required": false;
+    "isSignal": true;
+    };
+    "orientation": {
+    "alias": "orientation";
+    "required": false;
+    "isSignal": true;
+    };
+    "valueFormatter": {
+    "alias": "valueFormatter";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
+type NxsBarChartOrientation = 'horizontal' | 'vertical';
 interface NxsBreadcrumbItem {
     readonly label: string;
     readonly routerLink?: string | readonly (string | number)[];
@@ -857,6 +899,20 @@ interface NxsChangePasswordDialogData {
     readonly username: string;
     }
 }
+type NxsChartColor = (typeof NXS_CHART_COLORS)[number];
+interface NxsChartDatum {
+    readonly label: string;
+    readonly value: number;
+    readonly color?: NxsChartColor;
+    }
+}
+interface NxsChartSeries {
+    readonly label: string;
+    readonly values: readonly number[];
+    readonly color?: NxsChartColor;
+    }
+}
+type NxsChartValueFormatter = (value: number) => string;
 interface NxsChipItem {
     readonly id: string;
     readonly label: string;
@@ -1801,6 +1857,43 @@ class NxsDomainHintComponent {
     }, {}, never, never, true, never>;
     }
 }
+class NxsDonutChartComponent {
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly data: import("@angular/core").InputSignal<readonly NxsChartDatum[]>;
+    readonly valueFormatter: import("@angular/core").InputSignal<NxsChartValueFormatter | null>;
+    protected readonly geometry: NxsDonutGeometry;
+    protected readonly center: number;
+    protected readonly radius: number;
+    protected readonly viewBox: string;
+    protected readonly rotation: string;
+    protected readonly slices: import("@angular/core").Signal<DonutSlice[]>;
+    protected readonly isEmpty: import("@angular/core").Signal<boolean>;
+    protected readonly legend: import("@angular/core").Signal<LegendRow$1[]>;
+    protected readonly description: import("@angular/core").Signal<string>;
+    protected readonly pointer: NxsChartPointer;
+    protected hover(index: number): void;
+    protected readonly tooltip: import("@angular/core").Signal<DonutTooltip | null>;
+    protected readonly announcement: import("@angular/core").Signal<string>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsDonutChartComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsDonutChartComponent, "nxs-donut-chart", never, {
+    "label": {
+    "alias": "label";
+    "required": true;
+    "isSignal": true;
+    };
+    "data": {
+    "alias": "data";
+    "required": false;
+    "isSignal": true;
+    };
+    "valueFormatter": {
+    "alias": "valueFormatter";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
 class NxsDriveDialogComponent {
     protected readonly packages: readonly DrivePackage[];
     protected readonly checking: import("@angular/core").WritableSignal<boolean>;
@@ -2185,6 +2278,46 @@ class NxsIconComponent {
     };
     "label": {
     "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
+class NxsLineChartComponent {
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly categories: import("@angular/core").InputSignal<readonly string[]>;
+    readonly series: import("@angular/core").InputSignal<readonly NxsChartSeries[]>;
+    readonly valueFormatter: import("@angular/core").InputSignal<NxsChartValueFormatter | null>;
+    protected readonly paths: import("@angular/core").Signal<Line[]>;
+    protected readonly ticks: import("@angular/core").Signal<Tick[]>;
+    protected readonly firstLabel: import("@angular/core").Signal<string>;
+    protected readonly lastLabel: import("@angular/core").Signal<string>;
+    protected readonly legend: import("@angular/core").Signal<LegendRow[]>;
+    protected readonly description: import("@angular/core").Signal<string>;
+    protected readonly pointer: NxsChartPointer;
+    protected hover(event: MouseEvent): void;
+    protected readonly tooltip: import("@angular/core").Signal<LineTooltip | null>;
+    protected readonly announcement: import("@angular/core").Signal<string>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsLineChartComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsLineChartComponent, "nxs-line-chart", never, {
+    "label": {
+    "alias": "label";
+    "required": true;
+    "isSignal": true;
+    };
+    "categories": {
+    "alias": "categories";
+    "required": false;
+    "isSignal": true;
+    };
+    "series": {
+    "alias": "series";
+    "required": false;
+    "isSignal": true;
+    };
+    "valueFormatter": {
+    "alias": "valueFormatter";
     "required": false;
     "isSignal": true;
     };

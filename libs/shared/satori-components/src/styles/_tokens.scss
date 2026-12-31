@@ -1,8 +1,9 @@
 // Layout, elevation, motion and stacking tokens from the Nuxeo UX design guide (draft v0.2).
 //
-// What this file is NOT: colour. Satori already emits the guide's colour roles (`--mat-sys-*`,
-// `--sat-sys-*`), identical in light and dark, so nothing here redeclares one. Two guide names map to
-// existing tokens instead of getting a second copy:
+// What this file is NOT: colour Satori already emits. Satori emits the guide's colour roles
+// (`--mat-sys-*`, `--sat-sys-*`), identical in light and dark, so nothing here redeclares one; only the
+// roles it does not emit are declared, at the end. Two guide names map to existing tokens instead of
+// getting a second copy:
 //   - `--search-hit` / `--search-hit-text`  ->  `--nxs-search-hit` / `--nxs-search-hit-text` (apps/nuxeo-ui/src/styles.scss)
 //   - `--sat-sys-surface-loud`              ->  `--sat-sys-inverse-surface-loud` (Satori's own name)
 //
@@ -88,6 +89,20 @@
 
   // ---- Colour roles Satori does not emit ---------------------------------------------------
   --nxs-on-cat-icon: #fff; // white in both schemes; the guide's --sat-sys-on-cat-icon
+
+  // ---- Chart colours -----------------------------------------------------------------------
+  // The design guide draws charts in `--sat-sys-cat-<colour>-icon` (components.md, Charts). The
+  // Satori theme emits those, but the library also renders without Satori (Material only, where
+  // `@hylandsoftware/satori-ui` is absent) and then no `--sat-sys-*` exists. So each reads Satori's
+  // token when the theme emits it, and otherwise is the guide's own value from its tokens.css, light
+  // then dark; `light-dark()` follows the page's `color-scheme`.
+  --nxs-chart-purple: var(--sat-sys-cat-purple-icon, light-dark(#6966db, #7976ec));
+  --nxs-chart-blue: var(--sat-sys-cat-blue-icon, light-dark(#5384f1, #5f8be9));
+  --nxs-chart-pink: var(--sat-sys-cat-pink-icon, light-dark(#bf55a0, #b34494));
+  --nxs-chart-teal: var(--sat-sys-cat-teal-icon, light-dark(#3a9799, #3a9a7d));
+  --nxs-chart-yellow: var(--sat-sys-cat-yellow-icon, light-dark(#967c39, #9c813d));
+  --nxs-chart-green: var(--sat-sys-cat-green-icon, light-dark(#4d9c4c, #579152));
+  --nxs-chart-red: var(--sat-sys-cat-red-icon, light-dark(#c74f54, #c54b51));
 }
 
 // Reduced motion is decided once, here, instead of in each of the ~80 transition declarations.
