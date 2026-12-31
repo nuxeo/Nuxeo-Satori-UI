@@ -354,6 +354,15 @@ export {
   type NxsBarChartOrientation,
 } from './lib/bar-chart/bar-chart.component';
 export { NxsLineChartComponent } from './lib/line-chart/line-chart.component';
+export {
+  NxsWidgetCardComponent,
+  type NxsWidgetCardState,
+} from './lib/widget-card/widget-card.component';
+export {
+  NxsRankedListComponent,
+  nxsRankedListItems,
+  type NxsRankedListItem,
+} from './lib/ranked-list/ranked-list.component';
 // satori:export:components — `satori-component` inserts above this line
 
 export { TranslatedDatepickerIntl } from './lib/date-input/translated-datepicker-intl';

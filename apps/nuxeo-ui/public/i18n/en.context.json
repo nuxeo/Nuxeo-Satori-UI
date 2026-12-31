@@ -3186,5 +3186,9 @@
   "admin.pages.vocabularies.description": "One-line description of an Administration page, shown as the subtitle under the page header. A full sentence ending with a full stop.",
   "admin.pages.audit.description": "One-line description of an Administration page, shown as the subtitle under the page header. A full sentence ending with a full stop.",
   "admin.pages.cloud-services.description": "One-line description of an Administration page, shown as the subtitle under the page header. A full sentence ending with a full stop.",
-  "admin.pages.nxql-search.description": "One-line description of the NXQL Search page of Administration, shown as the subtitle under the page header. A full sentence ending with a full stop. NXQL = Nuxeo Query Language, the product's own query language: keep the letters as they are."
+  "admin.pages.nxql-search.description": "One-line description of the NXQL Search page of Administration, shown as the subtitle under the page header. A full sentence ending with a full stop. NXQL = Nuxeo Query Language, the product's own query language: keep the letters as they are.",
+  "satori-components.widget-card.loading": "Shown in the middle of a dashboard or Analytics card while its chart, list or number is loading. Proposed text, to confirm with design.",
+  "satori-components.widget-card.empty": "Shown in the middle of an Analytics card when its chart, list or number has nothing to show for the selected date range. Proposed text, to confirm with design.",
+  "satori-components.widget-card.error": "Error banner inside a dashboard or Analytics card when its data failed to load. Followed by a 'Try again' button. Proposed text, to confirm with design.",
+  "satori-components.widget-card.try-again": "Button in the error banner of a dashboard or Analytics card that asks for its data again. Verb, imperative."
 }

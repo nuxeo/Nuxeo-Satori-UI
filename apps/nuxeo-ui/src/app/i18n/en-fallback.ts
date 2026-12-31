@@ -410,6 +410,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'satori-components.group-form-dialog.remove-member': 'Remove {{ name }}',
   'satori-components.manage-versions.loading': 'Loading versions',
   'satori-components.error-state.retry': 'Retry',
+  'satori-components.widget-card.try-again': 'Try again',
   'satori-components.pickers.clear': 'Clear',
   'satori-components.pickers.remove': 'Remove {{ name }}',
   'permissions.add-permission-dialog.hi-could-you-comment-on-this':

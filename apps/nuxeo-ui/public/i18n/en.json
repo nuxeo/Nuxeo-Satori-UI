@@ -3007,6 +3007,12 @@
       "untitled": "Document preview",
       "actions": "Viewer actions",
       "close": "Close preview"
+    },
+    "widget-card": {
+      "loading": "Loading…",
+      "empty": "No data in this period",
+      "error": "Couldn't load this data.",
+      "try-again": "Try again"
     }
   },
   "search": {

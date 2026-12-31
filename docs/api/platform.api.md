@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-262 exported symbol(s).
+267 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -2924,6 +2924,52 @@ interface NxsPublishRendition {
     readonly label: string;
     }
 }
+class NxsRankedListComponent {
+    readonly items: import("@angular/core").InputSignal<readonly NxsRankedListItem[]>;
+    readonly labelHeader: import("@angular/core").InputSignal<string>;
+    readonly valueHeader: import("@angular/core").InputSignal<string>;
+    readonly label: import("@angular/core").InputSignal<string>;
+    readonly maxRows: import("@angular/core").InputSignalWithTransform<number, unknown>;
+    protected readonly name: import("@angular/core").Signal<string>;
+    protected readonly rows: import("@angular/core").Signal<readonly Row[]>;
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsRankedListComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsRankedListComponent, "nxs-ranked-list", never, {
+    "items": {
+    "alias": "items";
+    "required": true;
+    "isSignal": true;
+    };
+    "labelHeader": {
+    "alias": "labelHeader";
+    "required": true;
+    "isSignal": true;
+    };
+    "valueHeader": {
+    "alias": "valueHeader";
+    "required": true;
+    "isSignal": true;
+    };
+    "label": {
+    "alias": "label";
+    "required": false;
+    "isSignal": true;
+    };
+    "maxRows": {
+    "alias": "maxRows";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {}, never, never, true, never>;
+    }
+}
+interface NxsRankedListItem {
+    readonly label: string;
+    readonly value: number;
+    readonly routerLink?: string | readonly (string | number)[];
+    readonly queryParams?: Readonly<Record<string, string | number | boolean>>;
+    readonly href?: string;
+    }
+}
 interface NxsRecentPrincipalRow {
     readonly kind: 'group' | 'user';
     readonly name: string;
@@ -4581,6 +4627,78 @@ class NxsVocabularySelectComponent implements ControlValueAccessor, Validator, D
     }, never, never, true, never>;
     }
 }
+class NxsWidgetCardComponent {
+    readonly heading: InputSignal<string>;
+    readonly headingLevel: InputSignal<NxsHeadingLevel>;
+    readonly summary: InputSignal<string>;
+    readonly state: InputSignal<NxsWidgetCardState>;
+    readonly emptyMessage: InputSignal<string>;
+    readonly errorMessage: InputSignal<string>;
+    readonly retryHandler: InputSignal<(() => void) | null>;
+    readonly headerAction: InputSignal<TemplateRef<unknown> | null>;
+    readonly content: InputSignal<TemplateRef<unknown> | null>;
+    readonly retry: import("@angular/core").OutputEmitterRef<void>;
+    protected readonly headingId: string;
+    protected readonly shownState: import("@angular/core").Signal<NxsWidgetCardState>;
+    protected readonly level: import("@angular/core").Signal<NxsHeadingLevel>;
+    protected readonly ownSummary: import("@angular/core").Signal<string>;
+    protected readonly ownEmptyMessage: import("@angular/core").Signal<string>;
+    protected readonly ownErrorMessage: import("@angular/core").Signal<string>;
+    protected readonly pressRetry: () => void;
+    constructor();
+    static ɵfac: i0.ɵɵFactoryDeclaration<NxsWidgetCardComponent, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<NxsWidgetCardComponent, "nxs-widget-card", never, {
+    "heading": {
+    "alias": "heading";
+    "required": true;
+    "isSignal": true;
+    };
+    "headingLevel": {
+    "alias": "headingLevel";
+    "required": false;
+    "isSignal": true;
+    };
+    "summary": {
+    "alias": "summary";
+    "required": false;
+    "isSignal": true;
+    };
+    "state": {
+    "alias": "state";
+    "required": false;
+    "isSignal": true;
+    };
+    "emptyMessage": {
+    "alias": "emptyMessage";
+    "required": false;
+    "isSignal": true;
+    };
+    "errorMessage": {
+    "alias": "errorMessage";
+    "required": false;
+    "isSignal": true;
+    };
+    "retryHandler": {
+    "alias": "retryHandler";
+    "required": false;
+    "isSignal": true;
+    };
+    "headerAction": {
+    "alias": "headerAction";
+    "required": false;
+    "isSignal": true;
+    };
+    "content": {
+    "alias": "content";
+    "required": false;
+    "isSignal": true;
+    };
+    }, {
+    "retry": "retry";
+    }, never, ["*"], true, never>;
+    }
+}
+type NxsWidgetCardState = 'empty' | 'error' | 'loading' | 'ready';
 class TranslatedDatepickerIntl extends MatDatepickerIntl {
     constructor();
     formatYearRange(start: string, end: string): string;
@@ -4605,6 +4723,7 @@ function nxsOfferedRights(visible: readonly string[] | null | undefined, current
 function nxsOpenPublishDialog(dialog: MatDialog, components: ExtensionComponentRegistry, data: NxsPublishDialogData, options?: NxsOpenPublishDialogOptions): Promise<MatDialogRef<unknown, NxsPublishDialogResult> | undefined>;
 function nxsPropertyText(value: unknown): string;
 function nxsRangeOptions(ranges: readonly string[], aggregation: AggregateResult | undefined): NxsFacetOption[];
+function nxsRankedListItems(items: unknown): readonly NxsRankedListItem[];
 function nxsRotateViewerPages(rotations: NxsViewerRotations, pages: readonly number[]): NxsViewerRotations;
 function nxsSameSearchFilters(a: NxsSearchFilters, b: NxsSearchFilters): boolean;
 function nxsSavedParamsToClear(loaded: Readonly<Record<string, unknown>> | null | undefined): Record<string, string>;

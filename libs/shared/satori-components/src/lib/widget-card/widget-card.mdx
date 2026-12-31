@@ -1,0 +1,109 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as WidgetCardStories from './widget-card.stories';
+
+<Meta of={WidgetCardStories} name="Overview" />
+
+# Widget card
+
+The widget card is the card one widget of a dashboard-like page sits in: a heading, a one-line
+summary, and a body holding the widget's content, such as a chart, a ranked list or a number. While
+the content loads, when there is nothing to show, or when it failed to load, the card shows that
+state in its place. Analytics uses it for every widget.
+
+## Key features
+
+- **One switch for the body.** `state` is `ready`, `loading`, `empty` or `error`. You set it from
+  your own request; the card holds no data and fetches nothing.
+- **Texts ready to use.** "Loading…", "No data in this period" and "Couldn't load this data." with a
+  Try again button come from the application's catalogue. `emptyMessage` and `errorMessage` replace
+  the two texts for a widget that knows better, such as "You don't have access to this data". These
+  texts are proposed and still to be confirmed with design.
+- **Try again calls you.** It calls `retryHandler`, then emits `retry`. Fetch again and set `state`
+  back to `loading`.
+- **The summary follows the content.** It is shown only when `state` is `ready`, so a summary of the
+  previous answer is never left beside a spinner or an error.
+- **Any page.** It knows nothing about Analytics or Nuxeo. Pass the content as projected content or
+  as the `content` template, and a More menu button as the `headerAction` template.
+- **Follows the design guide.** A white card with a 12px radius, 16px padding, 12px between its
+  parts, a 40px header row and a 16px medium heading.
+
+## Demo showcase
+
+<Canvas of={WidgetCardStories.Ready} />
+
+## Usage
+
+<Source
+  language="typescript"
+  dark
+  code={`import { NxsRankedListComponent, NxsWidgetCardComponent } from '@nuxeo/satori-platform/components';`}
+/>
+
+export const usageHtml = `<nxs-widget-card
+  [heading]="'acme.analytics.top-downloads' | translate"
+  [summary]="summary()"
+  [state]="state()"
+  (retry)="reload()"
+>
+  <nxs-ranked-list
+    [items]="downloads()"
+    [labelHeader]="'acme.analytics.document' | translate"
+    [valueHeader]="'acme.analytics.downloads' | translate"
+    [label]="'acme.analytics.top-downloads' | translate"
+  />
+</nxs-widget-card>`;
+
+<Source
+  language="html"
+  dark
+  code={usageHtml}
+/>
+
+`heading` is required. Every text input takes text that is already translated. Used directly, the
+card needs no providers beyond the application's translations.
+
+## Examples
+
+### Loading
+
+<Canvas of={WidgetCardStories.Loading} />
+
+### Nothing in this period
+
+<Canvas of={WidgetCardStories.Empty} />
+
+### Your own empty text
+
+<Canvas of={WidgetCardStories.NoAccess} />
+
+### Failed to load, with Try again
+
+<Canvas of={WidgetCardStories.LoadFailed} />
+
+### With a header action
+
+<Canvas of={WidgetCardStories.WithHeaderAction} />
+
+### In a grid
+
+<Canvas of={WidgetCardStories.InTheGrid} />
+
+## Accessibility
+
+- **Heading.** The heading is a native `<h3>` by default, for cards under a page's tab panel. Set
+  `headingLevel` to one below the heading of the section the cards sit in.
+- **Named content.** The body is a group named by the heading, so a screen reader announces the
+  chart or list with the widget it belongs to.
+- **Loading and empty.** Both texts are spoken from one live region (`role="status"`) that stays in
+  the card for its whole life, so each change is announced. Nothing around it is marked busy, which
+  would let a screen reader hold the announcement back. The spinner beside "Loading…" is
+  decorative, so the text is read once.
+- **Error.** The error banner is an alert, announced as it appears. Try again is a button, reached
+  with Tab and pressed with Enter or Space.
+- **Focus after Try again.** The button goes away with the banner once you move the card on, so the
+  card then moves focus to its own heading, rather than leaving it at the top of the page. It does
+  so only while the user has done nothing since the press: a click anywhere, or focus moving
+  anywhere, cancels it, so a user who has moved on keeps focus where they put it.
+- **Keyboard.** Tab never stops on the card or its heading. Focus moves through its content and its
+  header action in reading order.

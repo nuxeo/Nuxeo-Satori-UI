@@ -1,0 +1,98 @@
+import { Canvas, Meta, Source } from '@storybook/addon-docs/blocks';
+
+import * as RankedListStories from './ranked-list.stories';
+
+<Meta of={RankedListStories} name="Overview" />
+
+# Ranked list
+
+The ranked list is a short table of the top items of something: top downloads, top creators, most
+popular searches. Each row has a label and a count, and the label can link to what it names, such as
+the downloaded document. It usually sits in a widget card.
+
+## Key features
+
+- **Your order.** Rows show in the order you pass them, highest first. The list does not sort them,
+  so ties keep the order your server returned.
+- **Five rows by default.** `maxRows` sets how many show at most.
+- **Safe with server data.** A row with a blank label, or a value that is not a number, is left out,
+  and a link that cannot be followed leaves its label as text. Labels are shown as text, never as
+  markup. Pass every document's name with a fallback (`nxsDocumentName`), so an untitled document
+  keeps its place.
+- **Three kinds of label.** With `routerLink` (and optional `queryParams`) the label navigates in the
+  application; with `href` it is a plain link; with neither it is text. An empty `routerLink` or
+  `href` would link to the current page, so it gives text too.
+- **Counts in the reader's language.** Numbers are formatted in the current language, such as
+  `1,284` in English and `1.284` in German.
+- **Nothing when empty.** With no rows to show it renders nothing, so the widget card around it can
+  show its empty state. Decide the card's `state` with `nxsRankedListItems(items)`, the list's own
+  filter: `empty` when it returns no rows, even if the server sent some.
+- **Fills its container.** The list takes the width its container gives it, such as the body of a
+  widget card in a grid. The label column takes what the count does not; a long label ends in an
+  ellipsis before a count is cut off. In a container that shrinks to its content it has no width
+  of its own to offer, so give it one.
+- **Follows the design guide.** 32px rows, 12px medium column headers and 13px cells, with a 1px
+  line between rows.
+
+## Demo showcase
+
+<Canvas of={RankedListStories.Default} />
+
+## Usage
+
+export const usageImport = `import {
+  NxsRankedListComponent,
+  nxsRankedListItems,
+  type NxsRankedListItem,
+} from '@nuxeo/satori-platform/components';`;
+
+<Source
+  language="typescript"
+  dark
+  code={usageImport}
+/>
+
+export const usageHtml = `<nxs-ranked-list
+  [items]="downloads()"
+  [labelHeader]="'acme.analytics.document' | translate"
+  [valueHeader]="'acme.analytics.downloads' | translate"
+  [label]="'acme.analytics.top-downloads' | translate"
+/>`;
+
+<Source
+  language="html"
+  dark
+  code={usageHtml}
+/>
+
+`items`, `labelHeader` and `valueHeader` are required. A row is
+`{ label, value, routerLink?, queryParams?, href? }`. Rows with router links need the application's
+router, which every page already has.
+
+## Examples
+
+### Labels that link
+
+<Canvas of={RankedListStories.WithLinks} />
+
+### Long labels
+
+<Canvas of={RankedListStories.LongLabels} />
+
+### No rows
+
+<Canvas of={RankedListStories.NoRows} />
+
+### More rows
+
+<Canvas of={RankedListStories.MoreRows} />
+
+## Accessibility
+
+- **A real table.** Column headers are `<th scope="col">` and each label is the row's header
+  (`<th scope="row">`), so a screen reader reads "Contract 2026-114.pdf, Downloads, 1,284".
+- **Name.** `label` names the table. Pass the heading of the card it sits in.
+- **Links.** A linked label is an ordinary link, reached with Tab and followed with Enter. Its focus
+  ring is drawn inside the row so the row does not clip it.
+- **Long labels.** A label too long for the row ends in an ellipsis. The whole label is still read
+  by a screen reader, and is shown as the cell's tooltip.

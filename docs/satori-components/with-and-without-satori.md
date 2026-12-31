@@ -1114,6 +1114,32 @@ The same bars, values and tooltip in both. The bars wear `--nxs-chart-*`, so the
 
 The same lines, axis, legend and tooltip in both. The lines wear `--nxs-chart-*`, so their colours are the same; the theme sets the type and the tooltip.
 
+### Widget card
+
+| Field           | Value                           |
+| --------------- | ------------------------------- |
+| Component       | `NxsWidgetCardComponent`        |
+| Registered ID   | —                               |
+| With Satori     | Same component; theme only      |
+| Storybook story | `primitives-widget-card--ready` |
+
+![Widget card: without Satori on the left, with Satori on the right](widget-card-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same white card in both, with a ranked list in its body. Its loading spinner and its error banner are the library's own spinner and banner, so they follow the theme the same way.
+
+### Ranked list
+
+| Field           | Value                         |
+| --------------- | ----------------------------- |
+| Component       | `NxsRankedListComponent`      |
+| Registered ID   | —                             |
+| With Satori     | Same component; theme only    |
+| Storybook story | `tables-ranked-list--default` |
+
+![Ranked list: without Satori on the left, with Satori on the right](ranked-list-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+The same table in both. Only the font and the link and line colours follow the theme.
+
 <!-- satori:comparison:components -->
 
 ## Full screenshots
@@ -1236,6 +1262,8 @@ The components in the library today:
 | Donut chart                     | —                                                                                                                            | Same component; theme only   |
 | Bar chart                       | —                                                                                                                            | Same component; theme only   |
 | Line chart                      | —                                                                                                                            | Same component; theme only   |
+| Widget card                     | —                                                                                                                            | Same component; theme only   |
+| Ranked list                     | —                                                                                                                            | Same component; theme only   |
 
 This table and the screenshots are kept current as components are added.
 
