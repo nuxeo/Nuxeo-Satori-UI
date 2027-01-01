@@ -5,6 +5,7 @@
   [selectedIndex]="selectedIndex()"
   (selectedIndexChange)="select($event)"
   (selectedTabChange)="select($event.index)"
+  (focusChange)="focused($event.index)"
 >
   @for (tab of tabs(); track tab.id) {
     <mat-tab>

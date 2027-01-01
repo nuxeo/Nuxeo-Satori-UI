@@ -1,0 +1,76 @@
+<div class="anomalies">
+  <div class="anomaly-controls">
+    <mat-form-field appearance="outline" class="time-range-field" subscriptSizing="dynamic">
+      <mat-label>{{ 'admin.admin-analytics-page.time-range' | translate }}</mat-label>
+      <select
+        matNativeControl
+        [ngModel]="aiAnomalyTimeRange()"
+        (ngModelChange)="aiAnomalyTimeRange.set($event)"
+      >
+        <option value="24h">
+          {{ 'admin.admin-analytics-page.last-24-hours' | translate }}
+        </option>
+        <option value="7d">
+          {{ 'admin.admin-analytics-page.last-7-days' | translate }}
+        </option>
+        <option value="30d">
+          {{ 'admin.admin-analytics-page.last-30-days' | translate }}
+        </option>
+      </select>
+    </mat-form-field>
+    <button
+      type="button"
+      mat-flat-button
+      class="ai-scan-btn"
+      [disabled]="aiAnomalyLoading()"
+      (click)="runAnomalyDetection()"
+    >
+      @if (aiAnomalyLoading()) {
+        <mat-spinner
+          diameter="18"
+          [attr.aria-label]="'admin.admin-analytics-page.loading' | translate"
+        ></mat-spinner>
+      } @else {
+        <mat-icon svgIcon="ai" />
+      }
+      {{ 'administration.admin-analytics-page.scan-for-anomalies' | translate }}
+    </button>
+  </div>
+
+  @if (aiAnomalyLoading()) {
+    <div class="center">
+      <mat-spinner
+        diameter="36"
+        [attr.aria-label]="'admin.admin-analytics-page.loading' | translate"
+      />
+    </div>
+  } @else if (aiAnomalySummary()) {
+    <div class="anomaly-summary">
+      <mat-icon svgIcon="info" />
+      <span>{{ aiAnomalySummary() }}</span>
+    </div>
+    @if (aiAnomalies().length) {
+      <div class="anomaly-list">
+        @for (anomaly of aiAnomalies(); track anomaly.description) {
+          <div class="anomaly-card" [attr.data-severity]="severity(anomaly.severity)">
+            <div class="anomaly-header">
+              <span class="anomaly-severity">{{ anomaly.severity | uppercase }}</span>
+              @if (anomaly.timestamp) {
+                <span class="anomaly-time">{{ anomaly.timestamp }}</span>
+              }
+            </div>
+            <p class="anomaly-desc">{{ anomaly.description }}</p>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="muted">
+        {{ 'admin.admin-analytics-page.no-anomalies-detected-your-system-looks' | translate }}
+      </p>
+    }
+  } @else {
+    <p class="muted">
+      {{ 'admin.admin-analytics-page.click-scan-for-anomalies-to-run' | translate }}
+    </p>
+  }
+</div>

@@ -241,10 +241,26 @@
       "vocabulary": "Vocabulary"
     },
     "analytics": {
+      "not-built": "Not built yet.",
+      "range": {
+        "custom": "Custom",
+        "from": "From",
+        "label": "Date range",
+        "last-12-months": "Last 12 months",
+        "last-30-days": "Last 30 days",
+        "last-7-days": "Last 7 days",
+        "problem": {
+          "future": "To can't be after today.",
+          "missing": "Enter a From and a To date.",
+          "order": "From must be on or before To.",
+          "too-long": "The range can be at most 12 months."
+        },
+        "to": "To"
+      },
       "showing-of-total": "Showing {{ shown }} of {{ total }} (most recently modified).",
       "tab": {
-        "document-distribution": "Document Distribution",
-        "repository-content": "Repository Content",
+        "document-distribution": "Document distribution",
+        "repository-content": "Repository content",
         "search": "Search",
         "workflow": "Workflow"
       }

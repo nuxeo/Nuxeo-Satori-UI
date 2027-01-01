@@ -523,6 +523,40 @@ Admin console operations (users, groups, system info).
 
 ---
 
+## AnalyticsPageState (`libs/features/administration/src/lib/admin-analytics-page/analytics-page-state.ts`)
+
+The Analytics page's selected tab and date range (NXSAT-947). Feature-internal: provided by
+`AdminAnalyticsPageComponent`, so the tab bodies (NXSAT-948 to 951) and the data service they call
+(NXSAT-946) read one instance with `inject(AnalyticsPageState)`. The address is the only source of
+truth (`?tab=search&range=30d`, Custom adds `&from=YYYY-MM-DD&to=YYYY-MM-DD`); every writer navigates
+with `replaceUrl`, so reload, a shared link and Back restore the same state.
+
+```typescript
+readonly tabs: Signal<readonly AnalyticsTabDefinition[]>  // the AI tab only while AI is enabled
+readonly tab: Signal<AnalyticsTabDefinition>   // unknown or unavailable → the first tab
+readonly tabId: Signal<AnalyticsTabId>          // 'repository' | 'search' | 'workflow' | 'distribution' | 'ai-anomalies'
+readonly tabIndex: Signal<number>
+readonly choice: Signal<AnalyticsRangeChoice>   // '7d' | '30d' | '12m' | 'custom'; default '30d'
+readonly customFrom: Signal<AnalyticsDay | null>
+readonly customTo: Signal<AnalyticsDay | null>
+readonly rangeProblem: Signal<'missing' | 'order' | 'future' | 'too-long' | null>
+readonly range: Signal<AnalyticsRange | null>   // { from, to } calendar days, browser zone, both included;
+                                                 // null while Custom cannot be used: fetch nothing
+readonly today: Signal<AnalyticsDay>
+
+selectTab(id: string): void
+selectChoice(choice: string): void   // Custom starts from the range on screen
+setCustomFrom(day: AnalyticsDay | null): void
+setCustomTo(day: AnalyticsDay | null): void
+```
+
+Pure helpers in `analytics-range.ts`: `presetAnalyticsRange` (today minus 7 / 30 days / 12 months to
+today, as Web UI counts), `customRangeProblem` (the 12-month rule NXSAT-946's `isValidAnalyticsRange`
+applies), `analyticsDayOf`, `analyticsDayToDate`, `addAnalyticsDays`, `addAnalyticsMonths`.
+`AnalyticsRange` has the same shape as NXSAT-946's; one copy goes once both are merged.
+
+---
+
 ## AppConfigService (`libs/shared/app-config/src/lib/app-config.service.ts`)
 
 Layer 0/1 configuration, loaded once at startup. Import: `@nuxeo/satori-platform/app-config`.

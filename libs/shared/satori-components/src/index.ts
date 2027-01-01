@@ -288,6 +288,7 @@ export {
   type NxsErrorStateInputs,
   type NxsRichTooltipInputs,
   type NxsStatusTagInputs,
+  type NxsTabsActivation,
   type NxsTabsInputs,
   type NxsTagColor,
   type NxsTagInputs,

@@ -27,6 +27,7 @@ const TABS: readonly NxsTab[] = [
     <nxs-satori-tabs
       [tabs]="tabs()"
       [label]="label()"
+      [activation]="activation()"
       [selectedIndex]="index()"
       [body]="withBody() ? body : null"
       [selectHandler]="handler"
@@ -36,6 +37,7 @@ const TABS: readonly NxsTab[] = [
 class HostComponent {
   readonly tabs = signal<readonly NxsTab[]>(TABS);
   readonly label = signal('Document views');
+  readonly activation = signal<'manual' | 'automatic'>('manual');
   readonly index = signal(0);
   readonly withBody = signal(true);
   readonly calls: [string, number][] = [];
@@ -126,6 +128,26 @@ describe('NxsSatoriTabsComponent', () => {
       ['app.tabs.permissions', 1],
       ['acme.tabs.claims', 2],
     ]);
+  });
+
+  it('manual by default: a tab taking focus is not selected', async () => {
+    tabs()[1].focus();
+    await render();
+
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    expect(host.calls).toEqual([]);
+  });
+
+  it('automatic: the tab taking focus is selected at once', async () => {
+    host.activation.set('automatic');
+    await render();
+
+    tabs()[1].focus();
+    await render();
+
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(host.calls).toEqual([['app.tabs.permissions', 1]]);
+    expect(document.activeElement).toBe(tabs()[1]);
   });
 
   it('follows an index the host sets, and reports that change too, as Material does', async () => {
