@@ -47,7 +47,7 @@ import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
 import { confirmCollectionDelete } from '../collection-delete';
-import { itemsText, updatedText } from '../collection-format';
+import { changedRecently, itemsText, updatedText } from '../collection-format';
 import { isSharedCollection } from '../collection-shared';
 import {
   NewCollectionDialogComponent,
@@ -72,9 +72,6 @@ interface CollectionRow {
   /** The card's 3-dot menu: Open, Permissions, History, and Delete for a user who holds Remove. */
   readonly menu: readonly NxsMenuAction[];
 }
-
-/** How long a change made on a collection's own page still counts as "Just now" on the list. */
-const RECENT_CHANGE_MS = 60_000;
 
 /**
  * The Collections landing: a grid of cards that each show what is inside, a Sort by select, a New
@@ -152,8 +149,7 @@ export class CollectionsGridComponent {
     const now = Date.now();
     const changes = new Map(
       [...this.collections.changes()].filter(
-        ([uid, counter]) =>
-          counter > this.changesBefore || now - (changedAt.get(uid) ?? 0) < RECENT_CHANGE_MS,
+        ([uid, counter]) => counter > this.changesBefore || changedRecently(changedAt, uid, now),
       ),
     );
     const deleting = this.deleting();

@@ -160,6 +160,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     updateProperties: vi.fn(),
     findFiles: vi.fn(),
     changes: () => new Map<string, number>(),
+    changedAt: () => new Map<string, number>(),
     recordRemoval: vi.fn(),
     bulkDownload: vi.fn(),
   };
@@ -216,6 +217,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   }
 
   beforeEach(async () => {
+    // A spec may record a change; the next one starts without one.
+    collections.changes = () => new Map<string, number>();
+    collections.changedAt = () => new Map<string, number>();
     vi.clearAllMocks();
     toast = { show: vi.fn(), error: vi.fn() };
     navigate = vi.fn().mockResolvedValue(true);
@@ -349,6 +353,26 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
 
   describe('the line under the title', () => {
     it('tells the size, the last change and who it is shared with', async () => {
+      await render();
+
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        `2 items · Updated ${TODAY_TEXT} · Shared with members`,
+      );
+    });
+
+    it('says "Updated Just now" for a change made in the last minute', async () => {
+      collections.changedAt = () => new Map([['collection-1', Date.now() - 5_000]]);
+      await render();
+
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        '2 items · Updated Just now · Shared with members',
+      );
+    });
+
+    it('reads the date once the change is older than a minute, although it was made this session', async () => {
+      // Renamed earlier in the session and reopened later: the page is drawn again, the minute is up.
+      collections.changes = () => new Map([['collection-1', 1]]);
+      collections.changedAt = () => new Map([['collection-1', Date.now() - 5 * 60_000]]);
       await render();
 
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(

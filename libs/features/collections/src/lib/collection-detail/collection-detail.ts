@@ -115,7 +115,13 @@ import {
   type AddItemsDialogData,
 } from '../add-items-dialog/add-items-dialog';
 import { CollectionTitleComponent } from '../collection-title/collection-title';
-import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
+import {
+  changedRecently,
+  formatFileSize,
+  itemsText,
+  updatedText,
+  whenText,
+} from '../collection-format';
 import { sharedWith } from '../collection-shared';
 import { confirmCollectionDelete } from '../collection-delete';
 
@@ -887,7 +893,8 @@ export class CollectionDetailComponent {
     const doc = this.collection();
     if (!doc) return '';
     const modified = (doc.properties?.['dc:modified'] as string | undefined) ?? doc.lastModified;
-    const justChanged = this.collectionService.changes().has(doc.uid);
+    // The same minute the grid uses, by the time the change was recorded: not for the whole session.
+    const justChanged = changedRecently(this.collectionService.changedAt(), doc.uid);
     const people = sharedWith(doc, this.currentUsername());
     return [
       itemsText(this.translate, this.visibleCount()),

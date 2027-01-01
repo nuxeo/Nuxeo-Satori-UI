@@ -23,6 +23,26 @@ export function whenText(locale: string, iso: string | undefined): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
 }
 
+/**
+ * How long a change made on a collection's own page still counts as "Just now", about as long as the
+ * search index takes to show it. The grid and the collection page share it, so both say the same.
+ */
+export const RECENT_CHANGE_MS = 60_000;
+
+/**
+ * Whether the collection was changed in the last minute, by the time recorded when the change
+ * succeeded. Judged when it is asked, not as time passes, so a page that is drawn again after the
+ * minute reads the date.
+ */
+export function changedRecently(
+  changedAt: ReadonlyMap<string, number>,
+  uid: string,
+  now: number = Date.now(),
+): boolean {
+  const at = changedAt.get(uid);
+  return at !== undefined && now - at < RECENT_CHANGE_MS;
+}
+
 /** "Updated Dec 4, 2026", or "Updated Just now" for a collection changed a moment ago. */
 export function updatedText(
   translate: TranslateService,

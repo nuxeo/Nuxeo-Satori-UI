@@ -66,6 +66,7 @@ const mockCollectionService = {
   bulkDownload: vi.fn((): Observable<Blob> => of(new Blob())),
   getSummaries: vi.fn((): Observable<unknown[]> => of([])),
   changes: () => new Map<string, number>(),
+  changedAt: () => new Map<string, number>(),
 };
 
 const mockDetailService = {

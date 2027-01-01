@@ -70,6 +70,7 @@ const mockCollectionService = {
   removeMembers: vi.fn((): Observable<void> => of(undefined)),
   updateProperties: vi.fn((): Observable<NuxeoDocument> => of({} as NuxeoDocument)),
   changes: () => new Map<string, number>(),
+  changedAt: () => new Map<string, number>(),
   recordRemoval: vi.fn(),
 };
 
