@@ -1360,8 +1360,8 @@ journeyTest('administration', async ({ signedIn: page, a11y }) => {
     host.locator('[role="tab"][aria-selected="true"]'),
     'analytics opens on its first tab',
   ).toHaveText(/Repository content/);
-  // The active panel only: during a tab animation Material keeps the outgoing body too.
-  const panel = host.locator('[role="tabpanel"].mat-mdc-tab-body-active');
+  // The shown panel only: the registered strip keeps a body once shown, hidden while another tab is selected.
+  const panel = host.locator('[role="tabpanel"]:not([hidden])');
   await expect(
     panel.locator('lib-analytics-range-filter mat-select'),
     'the Date range select is shown on Repository content',

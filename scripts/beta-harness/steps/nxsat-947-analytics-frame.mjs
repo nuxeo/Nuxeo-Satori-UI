@@ -7,7 +7,8 @@
  *
  * Load-bearing checks: tab order and labels; the state written to the address on every change, and read back after a
  * real `page.reload()` and in a fresh tab; arrow keys / Home / End selecting at once; the select and the date fields
- * by keyboard; the custom-range refusals; the guide's tab and select values; no page-wide sideways scroll at 390px.
+ * by keyboard; the custom-range refusals; the strip being the registered Satori tabs, and the guide's tab and select
+ * values it meets (the ones it renders differently are notes for design); no page-wide sideways scroll at 390px.
  * Negative checks: no Date range on Document distribution, no history entry added per change, no widget content in
  * a slot, no range for a refused custom range.
  *
@@ -47,8 +48,8 @@ async function query(page) {
   });
 }
 
-/** The visible tab panel (hidden bodies are kept once shown). */
-const PANEL = '[role="tabpanel"].mat-mdc-tab-body-active';
+/** The visible tab panel: Satori's strip keeps a body once shown, hidden while another tab is selected. */
+const PANEL = '[role="tabpanel"]:not([hidden])';
 
 async function frame(page) {
   return page.evaluate((panelSel) => {
@@ -56,13 +57,14 @@ async function frame(page) {
     const panel = document.querySelector(`lib-admin-analytics-page ${panelSel}`);
     return {
       tabs: tabs.map((t) => ({
-        id: t.querySelector('[data-tab-id]')?.getAttribute('data-tab-id'),
+        id:
+          t.getAttribute('data-tab-id') ??
+          t.querySelector('[data-tab-id]')?.getAttribute('data-tab-id'),
         text: t.textContent.trim(),
         selected: t.getAttribute('aria-selected'),
       })),
       focusedTab:
-        document.activeElement?.querySelector?.('[data-tab-id]')?.getAttribute('data-tab-id') ??
-        null,
+        document.activeElement?.closest?.('[data-tab-id]')?.getAttribute('data-tab-id') ?? null,
       panelTab:
         panel?.querySelector('[data-analytics-tab]')?.getAttribute('data-analytics-tab') ?? null,
       hasRange: !!panel?.querySelector('lib-analytics-range-filter'),
@@ -161,61 +163,90 @@ export default async function run(page, h) {
 
   // ── Guide values ────────────────────────────────────────────────────────────────────────────
   await h.step('The tabs and the select measure as the guide states');
+  // The strip is whatever `nxs.primitives.tabs` resolves to (AGENTS/00-architecture.md, rule 9): Satori's
+  // `nxs-satori-tabs` in this app. Where Satori renders a guide value differently the difference is recorded for
+  // design, not overridden (CLAUDE.md); the checks below are the values it does meet.
   const tabValues = await page.evaluate(() => {
-    const header = document.querySelector('lib-admin-analytics-page .mat-mdc-tab-header');
-    const tabs = [...document.querySelectorAll('lib-admin-analytics-page .mat-mdc-tab')];
+    const host = document.querySelector('lib-admin-analytics-page');
+    const strip = host.querySelector('nxs-satori-tabs sat-navigation-tabs');
+    const tabs = [...host.querySelectorAll('[role="tab"]')];
     const sel = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
     const unsel = tabs.find((t) => t.getAttribute('aria-selected') !== 'true');
-    const label = (t) => getComputedStyle(t.querySelector('.mdc-tab__text-label'));
-    const ink = getComputedStyle(sel.querySelector('.mdc-tab-indicator__content'));
+    if (!strip || !sel || !unsel) return { registered: false, strip: !!strip };
     const s = getComputedStyle(sel);
-    const hs = getComputedStyle(header);
+    const hs = getComputedStyle(strip);
+    const ink = getComputedStyle(sel, '::after');
     return {
-      rowHeight: Math.round(header.getBoundingClientRect().height),
+      registered: !!strip && !host.querySelector('nxs-tabs'),
+      rowHeight: Math.round(strip.getBoundingClientRect().height),
       border: `${hs.borderBottomWidth} ${hs.borderBottomStyle} ${hs.borderBottomColor}`,
       tabHeight: Math.round(sel.getBoundingClientRect().height),
       padding: `${s.paddingLeft} ${s.paddingRight}`,
-      font: `${s.fontSize}/${s.lineHeight} ${s.fontWeight} ${s.letterSpacing}`,
-      selectedColor: label(sel).color,
-      unselectedColor: label(unsel).color,
-      indicator: `${ink.borderTopWidth} ${ink.borderTopColor}`,
-      start: Math.round(tabs[0].getBoundingClientRect().left - header.getBoundingClientRect().left),
+      font: `${s.fontSize}/${s.lineHeight} ${s.fontWeight}`,
+      letterSpacing: s.letterSpacing,
+      selectedColor: s.color,
+      unselectedColor: getComputedStyle(unsel).color,
+      indicator: `${ink.height} ${ink.backgroundColor}`,
+      start: Math.round(tabs[0].getBoundingClientRect().left - strip.getBoundingClientRect().left),
     };
   });
   const outlineVariant = await token(page, '--mat-sys-outline-variant', 'borderBottomColor');
   const onSurface = await token(page, '--mat-sys-on-surface');
   const onSurfaceVariant = await token(page, '--mat-sys-on-surface-variant');
   const primary = await token(page, '--mat-sys-primary');
+  const primaryBg = await token(page, '--mat-sys-primary', 'backgroundColor');
   h.check(
-    'tab row 49px with a 1px outline-variant line (components.md:87)',
-    tabValues.rowHeight === 49 && tabValues.border === `1px solid ${outlineVariant}`,
+    "the strip is the registered nxs.primitives.tabs, Satori's, not nxs-tabs written into the page",
+    tabValues.registered,
     JSON.stringify(tabValues),
   );
-  h.check(
-    'tabs 48px high, 24px side padding (components.md:87)',
-    tabValues.tabHeight === 48 && tabValues.padding === '24px 24px',
-    JSON.stringify(tabValues),
-  );
-  h.check(
-    'labels 14px/20px medium, 0.1px letter spacing (components.md:87)',
-    tabValues.font === '14px/20px 500 0.1px',
-    tabValues.font,
-  );
-  h.check(
-    'selected label on-surface, unselected on-surface-variant (components.md:87)',
-    tabValues.selectedColor === onSurface && tabValues.unselectedColor === onSurfaceVariant,
-    JSON.stringify({ ...tabValues, onSurface, onSurfaceVariant }),
-  );
-  h.check(
-    '2px primary indicator under the selected tab (components.md:87)',
-    tabValues.indicator === `2px ${primary}`,
-    tabValues.indicator,
-  );
-  h.check(
-    'tabs sit at the start of the row (Fixed)',
-    tabValues.start === 0,
-    `${tabValues.start}px`,
-  );
+  if (!tabValues.registered) {
+    h.note('No Satori strip to measure, so its guide values were not measured.');
+  } else {
+    h.check(
+      'one 1px outline-variant line under the tab row (components.md:87)',
+      tabValues.border === `1px solid ${outlineVariant}`,
+      tabValues.border,
+    );
+    h.check(
+      'labels 14px/20px medium (components.md:87)',
+      tabValues.font === '14px/20px 500',
+      tabValues.font,
+    );
+    h.check(
+      'a primary indicator under the selected tab (components.md:87)',
+      tabValues.indicator.endsWith(primaryBg),
+      tabValues.indicator,
+    );
+    h.check(
+      'tabs sit at the start of the row (Fixed)',
+      tabValues.start === 0,
+      `${tabValues.start}px`,
+    );
+    // Satori's strip next to the guide: recorded for design (CLAUDE.md), not overridden.
+    const gaps = [
+      [
+        tabValues.tabHeight === 48,
+        `tabs ${tabValues.tabHeight}px high (guide 48px), row ${tabValues.rowHeight}px (guide 49px)`,
+      ],
+      [tabValues.padding === '24px 24px', `side padding ${tabValues.padding} (guide 24px)`],
+      [
+        tabValues.letterSpacing === '0.1px',
+        `letter spacing ${tabValues.letterSpacing} (guide 0.1px)`,
+      ],
+      [
+        tabValues.selectedColor === onSurface && tabValues.unselectedColor === onSurfaceVariant,
+        `selected label ${tabValues.selectedColor}, unselected ${tabValues.unselectedColor} (guide on-surface ${onSurface} / on-surface-variant ${onSurfaceVariant})`,
+      ],
+      [
+        tabValues.indicator.startsWith('2px'),
+        `indicator ${tabValues.indicator.split(' ')[0]} (guide 2px)`,
+      ],
+    ];
+    for (const [meets, text] of gaps) {
+      if (!meets) h.note(`Satori Tabs: ${text}. Flagged to design.`);
+    }
+  }
 
   const field = await page.evaluate((panelSel) => {
     const host = document.querySelector(
@@ -275,25 +306,27 @@ export default async function run(page, h) {
     f.panelTab === 'search' && f.focusedTab === 'search' && q.tab === 'search',
     JSON.stringify({ f: f.panelTab, focus: f.focusedTab, q }),
   );
+  // Satori draws its focus ring as the tab's ::before, not as an outline.
   const ring = await page.evaluate(() => {
-    const s = getComputedStyle(document.activeElement);
+    const a = document.activeElement;
+    const b = getComputedStyle(a, '::before');
     return {
-      style: s.outlineStyle,
-      width: s.outlineWidth,
-      color: s.outlineColor,
-      offset: s.outlineOffset,
-      radius: s.borderTopLeftRadius,
+      focusVisible: a.matches(':focus-visible'),
+      border: `${b.borderTopWidth} ${b.borderTopStyle} ${b.borderTopColor}`,
+      inset: b.top,
+      radius: b.borderTopLeftRadius,
     };
   });
   h.check(
-    'focus ring 2px primary, 12px corners, 6px in (components.md:87)',
-    ring.style === 'solid' &&
-      ring.width === '2px' &&
-      ring.color === primary &&
-      ring.offset === '-6px' &&
-      ring.radius === '12px',
+    'a visible 2px primary focus ring on the focused tab (components.md:87)',
+    ring.focusVisible && ring.border === `2px solid ${primary}`,
     JSON.stringify(ring),
   );
+  if (ring.radius !== '12px' || ring.inset !== '6px') {
+    h.note(
+      `Satori Tabs: focus ring corners ${ring.radius} (guide 12px), drawn ${ring.inset} in (guide 6px). Flagged to design.`,
+    );
+  }
   await h.screenshot('1400-keyboard-focus-search');
   await page.keyboard.press('End');
   await settle(page);
@@ -483,18 +516,25 @@ export default async function run(page, h) {
     const cells = [...document.querySelectorAll('.mat-calendar-body-cell')];
     const at = cells.findIndex((c) => c.querySelector('.mat-calendar-body-today'));
     const next = cells[at + 1];
+    const nextMonth = document.querySelector('.mat-calendar-next-button');
     return {
       todayDisabled: cells[at]?.getAttribute('aria-disabled') === 'true',
+      // The day after today in this month, or null on the month's last day.
       nextDisabled: next ? next.getAttribute('aria-disabled') === 'true' : null,
+      // With the calendar's max at today the next month is out of reach on every day of the month, the last one
+      // included, so this is what proves the bound when no later day is on screen.
+      nextMonthDisabled: nextMonth
+        ? nextMonth.hasAttribute('disabled') || nextMonth.getAttribute('aria-disabled') === 'true'
+        : null,
     };
   });
   h.check(
-    "To's calendar offers today but no later day (Q7d)",
-    !calendar.todayDisabled && calendar.nextDisabled !== false,
+    "To's calendar offers today but no later day, and no later month (Q7d)",
+    !calendar.todayDisabled &&
+      calendar.nextDisabled !== false &&
+      calendar.nextMonthDisabled === true,
     JSON.stringify(calendar),
   );
-  if (calendar.nextDisabled === null)
-    h.note('Today is the last day of the month shown, so no later day was on screen.');
   await page.keyboard.press('Escape');
 
   // ── Widths ──────────────────────────────────────────────────────────────────────────────────
@@ -508,12 +548,17 @@ export default async function run(page, h) {
     await page.setViewportSize({ width: w, height: hgt });
     await settle(page);
     const l = await page.evaluate(() => {
-      const header = document.querySelector('lib-admin-analytics-page .mat-mdc-tab-header');
+      const header = document.querySelector('lib-admin-analytics-page sat-navigation-tabs');
       return {
         pageScroll: document.scrollingElement.scrollWidth > window.innerWidth,
         headerWidth: Math.round(header.getBoundingClientRect().width),
         headerRight: Math.round(header.getBoundingClientRect().right),
         viewport: window.innerWidth,
+        tabRows: new Set(
+          [...header.querySelectorAll('[role="tab"]')].map((t) =>
+            Math.round(t.getBoundingClientRect().top),
+          ),
+        ).size,
       };
     });
     h.check(
@@ -521,6 +566,11 @@ export default async function run(page, h) {
       !l.pageScroll && l.headerRight <= l.viewport,
       JSON.stringify(l),
     );
+    if (l.tabRows > 1) {
+      h.note(
+        `Satori Tabs: at ${w}px the tabs wrap onto ${l.tabRows} rows. Flagged to design.`,
+      );
+    }
     await h.screenshot(`${w}-custom-range`);
   }
 

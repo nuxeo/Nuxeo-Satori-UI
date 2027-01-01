@@ -6,6 +6,9 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AiFeatureFlagService, AiGatewayService } from '@agentic-ui/shared/ai-client';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
+import { provideNxsComponents } from '@nuxeo/satori-platform/components';
+import { provideNxsSatoriComponents } from '@nuxeo/satori-platform/components-satori';
+import { provideSatori } from '@hylandsoftware/satori-ui/providers';
 
 import { AdminAnalyticsPageComponent } from './admin-analytics-page.component';
 import { AnalyticsPageState } from './analytics-page-state';
@@ -221,6 +224,70 @@ describe('AdminAnalyticsPageComponent', () => {
       const problem = filter(root).querySelector('[data-range-problem]');
       expect(problem?.getAttribute('role')).toBe('status');
       expect(problem?.textContent?.trim()).toBe(message);
+    });
+  });
+
+  /**
+   * The strip is rendered by ID, `nxs.primitives.tabs` (AGENTS/00-architecture.md, rule 9): Satori's in the app, a
+   * customer's if one re-registers it, and `nxs-tabs` only when nothing is registered. Each test fails if the page
+   * goes back to `<nxs-tabs>` written into its template.
+   */
+  describe('the tab strip, by registered ID', () => {
+    const outlet = (root: HTMLElement): HTMLElement =>
+      root.querySelector('lib-extension-outlet.analytics-tabs') as HTMLElement;
+    const satoriTabs = (root: HTMLElement): HTMLElement[] => [
+      ...outlet(root).querySelectorAll<HTMLElement>('a[satNavigationTab]'),
+    ];
+
+    function withSatori(): void {
+      TestBed.configureTestingModule({
+        providers: [provideSatori(), provideNxsComponents(), provideNxsSatoriComponents()],
+      });
+    }
+
+    it('falls back to nxs-tabs when nothing registers the ID', async () => {
+      const root = await open('/analytics');
+
+      expect(outlet(root).children).toHaveLength(0);
+      expect(root.querySelector('nxs-tabs.analytics-tabs')).toBeTruthy();
+    });
+
+    it('renders Satori in place of Material once provideNxsSatoriComponents() registers it', async () => {
+      withSatori();
+      const root = await open('/analytics');
+
+      expect(outlet(root).querySelector('nxs-satori-tabs sat-navigation-tabs')).toBeTruthy();
+      expect(root.querySelector('nxs-tabs')).toBeNull();
+      expect(satoriTabs(root).map((t) => t.textContent?.trim())).toEqual([
+        'Repository content',
+        'Search',
+        'Workflow',
+        'Document distribution',
+        'AI Audit Anomalies',
+      ]);
+      expect(root.querySelector('[data-analytics-slot="repository"]')).toBeTruthy();
+    });
+
+    it('selects the Satori tab focus moves to, and writes it to the address', async () => {
+      withSatori();
+      const root = await open('/analytics');
+
+      satoriTabs(root)[1].focus(); // where ArrowRight moves focus
+      await settle();
+
+      expect(query()['tab']).toBe('search');
+      expect(satoriTabs(root)[1].getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('moves the Satori strip when the address changes', async () => {
+      withSatori();
+      const root = await open('/analytics');
+
+      await harness.navigateByUrl('/analytics?tab=workflow');
+      await settle();
+
+      expect(satoriTabs(root)[2].getAttribute('aria-selected')).toBe('true');
+      expect(root.querySelector('[data-analytics-tab="workflow"]')).toBeTruthy();
     });
   });
 });

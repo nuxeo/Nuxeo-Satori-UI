@@ -3,10 +3,11 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map, merge } from 'rxjs';
 import {
-  NxsTabBodyDirective,
+  NXS_PRIMITIVE_IDS,
   NxsTabsComponent,
   type NxsTab,
 } from '@nuxeo/satori-platform/components';
+import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 
 import { AnalyticsAiAnomaliesComponent } from './analytics-ai-anomalies/analytics-ai-anomalies.component';
 import { AnalyticsPageState } from './analytics-page-state';
@@ -18,6 +19,9 @@ import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytic
  * NXSAT-948 to 951, which read the range from `AnalyticsPageState`. The AI audit anomalies tab is the scan this page
  * had before (Q4).
  *
+ * The tab strip is the registered `nxs.primitives.tabs` (AGENTS/00-architecture.md, rule 9), with `nxs-tabs` as the
+ * fallback when nothing is registered.
+ *
  * Who can open it is the route's `fullAdministratorGuard` and the `app.admin.analytics` rule (Q9); this component
  * adds no check of its own.
  */
@@ -26,8 +30,8 @@ import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytic
   standalone: true,
   imports: [
     TranslatePipe,
+    ExtensionOutletComponent,
     NxsTabsComponent,
-    NxsTabBodyDirective,
     AnalyticsRangeFilterComponent,
     AnalyticsAiAnomaliesComponent,
   ],
@@ -38,6 +42,11 @@ import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytic
 })
 export class AdminAnalyticsPageComponent {
   protected readonly state = inject(AnalyticsPageState);
+
+  /** The tabs primitive's ID: the registered implementation renders the strip, `nxs-tabs` when none is. */
+  protected readonly tabsId = NXS_PRIMITIVE_IDS.tabs;
+  /** The outlet binds no outputs, so the selection comes back through this callback. */
+  protected readonly tabSelectHandler = (tab: NxsTab): void => this.state.selectTab(tab.id);
   private readonly translate = inject(TranslateService);
 
   /** Ticks when the language or its catalogue changes, so the `instant` labels below re-run. */

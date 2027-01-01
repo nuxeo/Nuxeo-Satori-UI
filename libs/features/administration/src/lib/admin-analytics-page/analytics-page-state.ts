@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, type Params } from '@angular/router';
 import { AiFeatureFlagService } from '@agentic-ui/shared/ai-client';
@@ -72,18 +72,41 @@ export class AnalyticsPageState {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
-  /** Bumped by the range setters, so they re-read the clock even before the address changes. */
+  /**
+   * Bumped by the range setters, so they re-read the clock even before the address changes, and at each local
+   * midnight, so a page left open overnight moves on to the new day by itself.
+   */
   private readonly clockTick = signal(0);
 
   /**
-   * Today in the browser's time zone. Read when the page opens, on every change of the address (a link followed
-   * after midnight) and on every change of range, so a page left open past midnight uses the new day.
+   * Today in the browser's time zone. Read when the page opens, at each local midnight (a page left open, whose
+   * calendars would otherwise stop at yesterday), on every change of the address (a link followed after midnight)
+   * and on every change of range.
    */
   readonly today = computed(() => {
     this.params();
     this.clockTick();
     return analyticsToday();
   });
+
+  constructor() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const untilMidnight = (): void => {
+      const now = new Date();
+      // The next local midnight, built from the calendar so a clock change does not shift it; a few
+      // milliseconds past it, so the clock is read on the new day.
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(
+        () => {
+          this.clockTick.update((tick) => tick + 1);
+          untilMidnight();
+        },
+        next.getTime() - now.getTime() + 50,
+      );
+    };
+    untilMidnight();
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+  }
 
   /** The tabs this user has: the AI tab only while AI is enabled. */
   readonly tabs = computed(() =>

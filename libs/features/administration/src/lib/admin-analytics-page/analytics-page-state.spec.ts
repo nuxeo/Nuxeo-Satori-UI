@@ -225,6 +225,32 @@ describe('AnalyticsPageState', () => {
     expect(state.range()).toEqual({ from: '2026-12-02', to: '2027-01-01' });
   });
 
+  it('moves to the new day at midnight on a page left open, with no change of address or range', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 30));
+    const state = await open('/analytics?range=custom&from=2026-12-01&to=2026-12-31');
+    const url = TestBed.inject(Router).url;
+    expect(state.today()).toBe('2026-12-31');
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(state.today()).toBe('2027-01-01');
+    expect(TestBed.inject(Router).url).toBe(url);
+    // And again the next night: the timer schedules itself on.
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+    expect(state.today()).toBe('2027-01-02');
+  });
+
+  it('stops its midnight timer when the page goes away', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    await open('/analytics');
+    expect(vi.getTimerCount()).toBe(1);
+
+    harness.fixture.destroy();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('reads today again when the address changes after midnight', async () => {
     const state = await open('/analytics?range=7d');
     expect(state.today()).toBe('2026-12-31'); // read once, as the page on screen has

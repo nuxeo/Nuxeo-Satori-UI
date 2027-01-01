@@ -1,27 +1,46 @@
-<nxs-tabs
+<!-- By ID, so whatever is registered as the tabs renders here: Satori's in our app, or a customer's
+     replacement. The outlet projects nothing and binds no outputs, so the body template and the
+     selection callback go in as inputs. -->
+<lib-extension-outlet
+  #tabsOutlet
   class="analytics-tabs"
-  [tabs]="tabs()"
-  [label]="'drawer.administration-analytics' | translate"
-  activation="automatic"
-  [selectedIndex]="state.tabIndex()"
-  (selectedTabChange)="state.selectTab($event.id)"
->
-  <ng-template nxsTabBody let-tab>
-    <div class="analytics-tab" [attr.data-analytics-tab]="tab.id">
-      @if (ranged(tab.id)) {
-        <lib-analytics-range-filter />
+  [componentId]="tabsId"
+  [componentInputs]="{
+    tabs: tabs(),
+    label: 'drawer.administration-analytics' | translate,
+    activation: 'automatic',
+    selectedIndex: state.tabIndex(),
+    body: analyticsTabBody,
+    selectHandler: tabSelectHandler,
+  }"
+/>
+@if (tabsOutlet.unresolved()) {
+  <nxs-tabs
+    class="analytics-tabs"
+    [tabs]="tabs()"
+    [label]="'drawer.administration-analytics' | translate"
+    activation="automatic"
+    [selectedIndex]="state.tabIndex()"
+    [body]="analyticsTabBody"
+    [selectHandler]="tabSelectHandler"
+  />
+}
+
+<ng-template #analyticsTabBody let-tab>
+  <div class="analytics-tab" [attr.data-analytics-tab]="tab.id">
+    @if (ranged(tab.id)) {
+      <lib-analytics-range-filter />
+    }
+    @switch (tab.id) {
+      @case ('ai-anomalies') {
+        <lib-analytics-ai-anomalies />
       }
-      @switch (tab.id) {
-        @case ('ai-anomalies') {
-          <lib-analytics-ai-anomalies />
-        }
-        @default {
-          <!-- The tab's widgets go here (NXSAT-948 to 951). Nothing is drawn until they are built. -->
-          <section class="analytics-slot" [attr.data-analytics-slot]="tab.id">
-            <p class="analytics-slot__note">{{ 'admin.analytics.not-built' | translate }}</p>
-          </section>
-        }
+      @default {
+        <!-- The tab's widgets go here (NXSAT-948 to 951). Nothing is drawn until they are built. -->
+        <section class="analytics-slot" [attr.data-analytics-slot]="tab.id">
+          <p class="analytics-slot__note">{{ 'admin.analytics.not-built' | translate }}</p>
+        </section>
       }
-    </div>
-  </ng-template>
-</nxs-tabs>
+    }
+  </div>
+</ng-template>
