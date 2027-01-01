@@ -265,47 +265,45 @@ describe('AnalyticsDataService', () => {
     });
 
     it('W4 actions: per user, then per task', async () => {
-      // NXSAT-943's W4 sample splits a count of 1 into three task counts, one of them -1 (four actors). A server
-      // never sends a negative count, so the sample as committed is answered as an error (next test). Here the
-      // impossible task rows are dropped from a copy; the per-user counts and the rest are the sample's own.
+      const d = ready(
+        await run(t, 'W4-actions-per-user', (r) => service.workflowActions(r, MODEL)),
+      );
+      expect(d.actors.map((a) => [a.actor, a.count, a.tasks.map((task) => task.count)])).toEqual([
+        ['user-01', 7, [4, 2, 1]],
+        ['user-02', 4, [2, 1, 1]],
+        ['user-03', 2, [2]],
+        ['user-04', 2, [1, 1]],
+        ['user-05', 1, [1]],
+        ['user-06', 1, [1]],
+        ['user-07', 1, [1]],
+        ['user-08', 1, [1]],
+        ['user-09', 1, [1]],
+        ['user-10', 1, [1]],
+      ]);
+      expect(d.actors[0].tasks).toEqual([
+        { key: 'wf.parallelDocumentReview.chooseParticipants.title', count: 4 },
+        { key: 'wf.parallelDocumentReview.consolidate.title', count: 2 },
+        { key: 'wf.parallelDocumentReview.give_opinion.title', count: 1 },
+      ]);
+      expect(d.total).toBe(21 + 19);
+    });
+
+    it('W4 with a negative task count is an error, never shown as numbers', async () => {
       const f = analyticsFixture(t, 'W4-actions-per-user');
       const response = f.response as {
         aggregations: { by: { buckets: Array<{ by: { buckets: Array<{ doc_count: number }> } }> } };
       };
-      for (const actor of response.aggregations.by.buckets) {
-        actor.by.buckets = actor.by.buckets.filter((task) => task.doc_count >= 0);
-      }
+      response.aggregations.by.buckets[0].by.buckets[0].doc_count = -1;
       const result = firstValueFrom(service.workflowActions(rangeOf(f), MODEL));
-      const req = http.expectOne('/nuxeo/site/es/audit_wf/_search');
-      expect(asWebUi(req.request.body)).toEqual(f.request.body);
-      req.flush(json(response));
-      const d = ready(await result);
-      expect(d.actors).toHaveLength(10);
-      expect(d.actors[0]).toEqual({
-        actor: 'user-01',
-        count: 7,
-        tasks: [
-          { key: 'wf.parallelDocumentReview.chooseParticipants.title', count: 4 },
-          { key: 'wf.parallelDocumentReview.consolidate.title', count: 2 },
-          { key: 'wf.parallelDocumentReview.give_opinion.title', count: 1 },
-        ],
-      });
-      expect(d.total).toBe(21 + 19);
-    });
-
-    it('W4 sample as committed (negative task counts) is an error, never shown as numbers', async () => {
-      expect(await run(t, 'W4-actions-per-user', (r) => service.workflowActions(r, MODEL))).toEqual(
-        {
-          kind: 'error',
-        },
-      );
+      http.expectOne('/nuxeo/site/es/audit_wf/_search').flush(json(response));
+      expect(await result).toEqual({ kind: 'error' });
     });
 
     it('W5 average task duration per user, in ms', async () => {
       const d = ready(
         await run(t, 'W5-avg-task-duration', (r) => service.workflowTaskDuration(r, MODEL)),
       );
-      expect(d.actors[0]).toEqual({ actor: 'user-01', count: 7, averageMs: 699809.1251265763 });
+      expect(d.actors[0]).toEqual({ actor: 'user-01', count: 7, averageMs: 1936996.1761990192 });
     });
   });
 

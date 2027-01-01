@@ -52,7 +52,7 @@
   },
   "status": 200,
   "response": {
-    "took": 55,
+    "took": 42,
     "timed_out": false,
     "_shards": {
       "total": 1,
@@ -77,70 +77,70 @@
             "key": "user-01",
             "doc_count": 7,
             "metrics": {
-              "value": 699809.1251265763
+              "value": 1936996.1761990192
             }
           },
           {
             "key": "user-02",
             "doc_count": 4,
             "metrics": {
-              "value": 759868.3809909215
+              "value": 796691.0445882413
             }
           },
           {
             "key": "user-03",
             "doc_count": 2,
             "metrics": {
-              "value": 1877191.5542807176
+              "value": 1566930.813215114
             }
           },
           {
             "key": "user-04",
             "doc_count": 2,
             "metrics": {
-              "value": 2888752.1035250546
+              "value": 2650418.048291718
             }
           },
           {
             "key": "user-05",
             "doc_count": 1,
             "metrics": {
-              "value": 2295784.5972082587
+              "value": 2628583.977648789
             }
           },
           {
             "key": "user-06",
             "doc_count": 1,
             "metrics": {
-              "value": 2220433.4171932293
+              "value": 699809.1251265763
             }
           },
           {
             "key": "user-07",
             "doc_count": 1,
             "metrics": {
-              "value": 2353846.3881470934
+              "value": 759868.3809909215
             }
           },
           {
             "key": "user-08",
             "doc_count": 1,
             "metrics": {
-              "value": 2098990.5355341253
+              "value": 1877191.5542807176
             }
           },
           {
             "key": "user-09",
             "doc_count": 1,
             "metrics": {
-              "value": 2667798.430111378
+              "value": 2888752.1035250546
             }
           },
           {
             "key": "user-10",
             "doc_count": 1,
             "metrics": {
-              "value": 1275749.7192493947
+              "value": 2295784.5972082587
             }
           }
         ]
