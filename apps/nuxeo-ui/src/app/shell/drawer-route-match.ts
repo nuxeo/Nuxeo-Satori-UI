@@ -17,11 +17,26 @@ export function drawerItemForPath(
   navItems: readonly AppNavItem[],
   path: string,
 ): AppNavItem | null {
-  return (
-    navItems.find(
-      (item) => item.hasDrawer && (path === item.path || path.startsWith(`${item.path}/`)),
-    ) ?? null
-  );
+  const section = sectionForPath(navItems, path);
+  return section?.hasDrawer ? section : null;
+}
+
+/**
+ * The nav section a route belongs to: the item with the LONGEST path that is `path` or a prefix of
+ * it, whatever order the items are listed in, so `/browse/default-domain/contracts` belongs to a
+ * Contracts entry and not to `/browse`. Whether that section has a drawer is the caller's question,
+ * asked after choosing the section, so opening a drawer and closing one never disagree.
+ */
+export function sectionForPath<T extends Pick<AppNavItem, 'path'>>(
+  items: readonly T[],
+  path: string,
+): T | undefined {
+  return items
+    .filter((item) => path === item.path || path.startsWith(`${item.path}/`))
+    .reduce<T | undefined>(
+      (best, item) => (best === undefined || item.path.length > best.path.length ? item : best),
+      undefined,
+    );
 }
 
 /**
@@ -52,3 +67,44 @@ export function drawerToOpenForRoute(
   const owner = drawerItemForPath(navItems, path);
   return owner && active?.path !== owner.path ? owner : null;
 }
+
+/**
+ * Whether a drawer that a ROUTE opened should close now that the route is `path`.
+ *
+ * `drawerToOpenForRoute` opens Browse for a route into `/browse/...` when nothing is open, which
+ * is right for "Open original location" from a collection. That drawer is the route's, not the
+ * user's, and nothing closed it when the route moved on: Back to the collection page, or a
+ * changed URL, left the Browse tree beside it with Browse still highlighted and the page squeezed
+ * (NXSAT-920 item 9).
+ *
+ * `navItems` should include entries a manifest hides: hiding an entry removes it from the sidebar,
+ * not its route. It closes when `path` belongs to a DIFFERENT nav section than the drawer the route opened. A
+ * route in no nav section (a document opened from the tree) leaves it open, so the tree the user
+ * is working from stays, as NXSAT-811 intends. A drawer the user opened is never passed here:
+ * the shell only records a drawer as route-opened when the route opened it.
+ */
+export function routeOpenedDrawerShouldClose(
+  navItems: readonly Pick<AppNavItem, 'path'>[],
+  path: string,
+  routeOpenedPath: string | null,
+): boolean {
+  if (routeOpenedPath === null) return false;
+  // The route redirects to a URL beneath another section and still belongs to this drawer. Judged
+  // on the destination URL, not on the section it falls in: a nested section under /browse (the
+  // user's workspace folder, say) would otherwise make the longest match something else.
+  const redirectsInto = ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? [];
+  if (redirectsInto.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return false;
+  }
+  const section = sectionForPath(navItems, path);
+  return section !== undefined && section.path !== routeOpenedPath;
+}
+
+/**
+ * Sections a drawer's own route redirects into. Personal Space's route lands on the user's
+ * workspace under `/browse/...`; that is the drawer's own page, not the route leaving it, and the
+ * Browse tree must not replace it (NXSAT-811).
+ */
+const ROUTE_REDIRECTS_INTO: Readonly<Record<string, readonly string[]>> = {
+  '/personal-space': ['/browse'],
+};

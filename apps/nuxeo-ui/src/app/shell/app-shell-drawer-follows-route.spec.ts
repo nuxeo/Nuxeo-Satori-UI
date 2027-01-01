@@ -173,4 +173,64 @@ describe('AppShellComponent — the side nav drawer follows the route (NXSAT-811
     expect(component.activeDrawerItem()?.path).toBe('/browse');
     expect(component.drawerOpen()).toBe(true);
   });
+
+  // NXSAT-920 item 9: a drawer the ROUTE opened closes on leaving its section, but only when the
+  // person did not act inside it, and never for the Personal Space redirect.
+  describe('a drawer the route opened (NXSAT-920)', () => {
+    it('closes a route-opened Browse when the route moves to another nav section', () => {
+      navigatedTo('/browse/default-domain/workspaces/QA287');
+      expect(component.activeDrawerItem()?.path).toBe('/browse');
+
+      navigatedTo('/collections/abc');
+
+      expect(component.drawerOpen()).toBe(false);
+      expect(component.activeDrawerItem()).toBeNull();
+    });
+
+    it('keeps a route-opened Favorites when a favorite collection is selected in it', () => {
+      spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      navigatedTo('/favorites');
+      expect(component.activeDrawerItem()?.path).toBe('/favorites');
+
+      component.onNavigateKeepDrawer('/collections/abc');
+      navigatedTo('/collections/abc');
+
+      expect(component.activeDrawerItem()?.path).toBe('/favorites');
+      expect(component.drawerOpen()).toBe(true);
+    });
+
+    it('keeps a route-opened Favorites, not Browse, when a folder is selected in it', () => {
+      spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      navigatedTo('/favorites');
+
+      component.onNavigateKeepDrawer('/browse/default-domain/workspaces/QA287');
+      navigatedTo('/browse/default-domain/workspaces/QA287');
+
+      expect(component.activeDrawerItem()?.path).toBe('/favorites');
+      expect(component.drawerOpen()).toBe(true);
+    });
+
+    it('keeps a route-opened Tasks inbox when a task is selected and its breadcrumb leads into Browse', () => {
+      spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      navigatedTo('/tasks');
+      expect(component.activeDrawerItem()?.path).toBe('/tasks');
+
+      component.onDrawerItemSelected('/tasks/task-1');
+      navigatedTo('/tasks/task-1');
+      navigatedTo('/browse/default-domain/workspaces/QA287');
+
+      expect(component.activeDrawerItem()?.path).toBe('/tasks');
+      expect(component.drawerOpen()).toBe(true);
+    });
+
+    it('keeps a route-opened Personal Space when its route redirects into Browse', () => {
+      navigatedTo('/personal-space');
+      expect(component.activeDrawerItem()?.path).toBe('/personal-space');
+
+      navigatedTo('/browse/default-domain/UserWorkspaces/Administrator');
+
+      expect(component.activeDrawerItem()?.path).toBe('/personal-space');
+      expect(component.drawerOpen()).toBe(true);
+    });
+  });
 });

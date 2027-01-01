@@ -61,6 +61,10 @@ import {
   APP_ADMIN_PAGES,
   APP_NAV_ITEMS,
   APP_SEARCH_QUEUE_ITEM,
+  AppExtensionsService,
+  EXTENSION_SLOTS,
+  ExtensionRuleContextService,
+  type NavItemDescriptor,
   DescriptorLabelPipe,
   ExtensionOutletComponent,
   ADMIN_PAGES_ROOT,
@@ -77,7 +81,7 @@ import { SessionTimeoutService } from '../auth/session-timeout.service';
 import { BrandLogoFallbackDirective } from '../config/brand-logo-fallback.directive';
 import { AppNavItem, SETTINGS_DRAWER_ITEMS, navGroup, toAppNavItem } from '../platform-nav-items';
 import { AppThemeService } from '../theme/app-theme.service';
-import { drawerToOpenForRoute } from './drawer-route-match';
+import { drawerToOpenForRoute, routeOpenedDrawerShouldClose } from './drawer-route-match';
 import {
   ADMIN_WIDTH_QUERIES,
   adminHeaderPage,
@@ -210,6 +214,27 @@ export class AppShellComponent implements OnDestroy {
   private readonly searchQueueDescriptor = inject(APP_SEARCH_QUEUE_ITEM);
   protected readonly navGroup = navGroup;
   protected readonly navItems = computed(() => this.navDescriptors().map(toAppNavItem));
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly extensionRuleContext = inject(ExtensionRuleContextService);
+  /**
+   * Every section a route can belong to, hidden entries included: a manifest hides an entry from
+   * the sidebar, not its route, so a route-opened drawer must still close for it. That is the
+   * merged navbar descriptors including the hidden ones (a customer's own `/contracts` entry too),
+   * with the packaged entries as a fallback. Opening a drawer keeps using the visible `navItems()`.
+   */
+  private readonly routeSections = computed(() => {
+    this.navDescriptors();
+    return [
+      ...this.extensions
+        .resolveIncludingHidden<NavItemDescriptor>(
+          EXTENSION_SLOTS.navbar,
+          this.extensionRuleContext.context(),
+        )
+        .map(toAppNavItem),
+      ...this.navItems(),
+      ...PACKAGED_NAV_ITEMS.map(toAppNavItem),
+    ];
+  });
 
   /**
    * The signed-in person's Nuxeo user record: first and last name, email and company. The
@@ -263,6 +288,12 @@ export class AppShellComponent implements OnDestroy {
   );
   readonly drawerOpen = signal(false);
   readonly activeDrawerItem = signal<AppNavItem | null>(null);
+  /**
+   * The path of the drawer the ROUTE opened (a deep link, a reload, "Open original location"), or
+   * `null` when the user opened, or closed, it. Only a route-opened drawer closes again when the
+   * route moves to another nav section (NXSAT-920 item 9).
+   */
+  private routeOpenedDrawerPath: string | null = null;
   readonly clipboardCount = signal(this.readClipboardCount());
   readonly clipboardBadgeLabel = computed(() => {
     const count = this.clipboardCount();
@@ -583,6 +614,7 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onNavClick(item: AppNavItem, event: Event): void {
+    this.routeOpenedDrawerPath = null;
     this.refreshClipboardCount();
     this.clearGlobalSearch();
     // Choosing a destination collapses the navigation, as below; that collapse is the app's own
@@ -640,6 +672,8 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onDrawerItemSelected(path: string): void {
+    // Selecting an item in the drawer makes it the person's (Tasks stays open for the task's page).
+    this.routeOpenedDrawerPath = null;
     this.clearGlobalSearch();
     const base = path.split('?')[0];
     if (base === '/browse' || base.startsWith('/browse/')) {
@@ -666,6 +700,7 @@ export class AppShellComponent implements OnDestroy {
    */
   private syncDrawerToRoute(currentPath: string): void {
     if (this.router.parseUrl(this.router.url).queryParams['searchQueue'] === 'true') {
+      this.routeOpenedDrawerPath = null;
       const searchItem = this.searchQueueDescriptor();
       this.activeDrawerItem.set(searchItem ? toAppNavItem(searchItem) : null);
       this.drawerOpen.set(searchItem !== null);
@@ -679,6 +714,13 @@ export class AppShellComponent implements OnDestroy {
       this.drawerOpen.set(false);
       return;
     }
+    if (
+      this.drawerOpen() &&
+      routeOpenedDrawerShouldClose(this.routeSections(), currentPath, this.routeOpenedDrawerPath)
+    ) {
+      this.drawerOpen.set(false);
+      this.activeDrawerItem.set(null);
+    }
     const drawer = drawerToOpenForRoute(
       this.navItems(),
       currentPath,
@@ -688,6 +730,7 @@ export class AppShellComponent implements OnDestroy {
     if (drawer) {
       this.activeDrawerItem.set(drawer);
       this.drawerOpen.set(true);
+      this.routeOpenedDrawerPath = drawer.path;
     }
 
     // Navigating away deliberately does not close it: the drawer is the list or tree the user
@@ -700,6 +743,7 @@ export class AppShellComponent implements OnDestroy {
    * of closing it, as the old sidebar button's toggle did.
    */
   openSettingsDrawer(): void {
+    this.routeOpenedDrawerPath = null;
     if (!this.platformNavState.collapsed()) {
       this.platformNavState.toggleCollapsed();
     }
@@ -709,6 +753,9 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onNavigateKeepDrawer(path: string): void {
+    // Choosing something in the drawer makes it the person's: it stays whatever the route does
+    // next, as before NXSAT-920 (a favorite collection, a folder, a document).
+    this.routeOpenedDrawerPath = null;
     this.clearGlobalSearch();
     const base = path.split('?')[0];
     if (base === '/browse' || base.startsWith('/browse/')) {
@@ -718,6 +765,7 @@ export class AppShellComponent implements OnDestroy {
   }
 
   onDrawerClose(): void {
+    this.routeOpenedDrawerPath = null;
     this.drawerOpen.set(false);
     this.activeDrawerItem.set(null);
     this.refreshClipboardCount();

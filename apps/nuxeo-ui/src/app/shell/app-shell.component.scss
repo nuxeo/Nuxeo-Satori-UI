@@ -52,6 +52,13 @@ sat-platform-nav-container.has-selection-topbar {
 .shell-content {
   flex: 1;
   min-height: 0;
+  // The closed AI-chat drawer waits 400px past the right edge (Material parks a closed drawer
+  // with a transform). `overflow: hidden`, which Material sets, hides it but still leaves the
+  // container scrollable: `scrollWidth` was 400px wider than the page, and anything that focused
+  // or scrolled into view inside it (opening a collection) moved the container sideways and hid
+  // the left of the page (NXSAT-920 item 10). `clip` clips the same but is never a scroll
+  // container, so no script or focus change can move it.
+  overflow: clip !important;
 }
 
 sat-platform-nav-main-content {
