@@ -429,13 +429,18 @@ const KNOWN_THIRD_PARTY_TYPES = new Set([
 
 function namespaceThirdPartyTypes(text, file) {
   // Bind local declarations only: no dependency resolution or external type checking.
+  // TypeScript hands the host forward-slash names, so on Windows a raw `file` (backslashes)
+  // would never match and the root declaration would silently be empty.
+  const toPosix = (name) => name.replace(/\\/g, '/');
+  const root = toPosix(file);
+  const isRoot = (name) => toPosix(name) === root;
   const options = { noLib: true, noResolve: true };
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const program = ts.createProgram([file], options, {
+  const source = ts.createSourceFile(root, text, ts.ScriptTarget.Latest, true);
+  const program = ts.createProgram([root], options, {
     ...ts.createCompilerHost(options),
-    getSourceFile: (name) => (name === file ? source : undefined),
-    fileExists: (name) => name === file,
-    readFile: (name) => (name === file ? text : undefined),
+    getSourceFile: (name) => (isRoot(name) ? source : undefined),
+    fileExists: (name) => isRoot(name),
+    readFile: (name) => (isRoot(name) ? text : undefined),
   });
   const checker = program.getTypeChecker();
   const namespaces = new Map();
@@ -463,8 +468,20 @@ function namespaceThirdPartyTypes(text, file) {
     const symbol = checker.getSymbolAtLocation(entity);
     if (!symbol) return;
     const imported = namespaces.get(symbol);
-    if (imported && members.length) found.add(`${imported} ${members[0]}`);
+    // `typeof material` with no member exposes the whole module: report it as `*`.
+    if (imported) found.add(`${imported} ${members[0] ?? '*'}`);
     else pending.push(symbol);
+  }
+  // `import("@angular/material/x").Name`: an inline reference with no import line. Handled here,
+  // inside the reachable, metadata-filtered walk, so one used only in `static ɵcmp` is not reported.
+  function inlineImport(node) {
+    const argument = node.argument;
+    if (!ts.isLiteralTypeNode(argument) || !ts.isStringLiteral(argument.literal)) return;
+    const specifier = argument.literal.text;
+    if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) return;
+    let qualifier = node.qualifier;
+    while (qualifier && ts.isQualifiedName(qualifier)) qualifier = qualifier.left;
+    found.add(`${specifier} ${qualifier?.text ?? '*'}`);
   }
   function visit(node) {
     const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) ?? [] : [];
@@ -479,6 +496,7 @@ function namespaceThirdPartyTypes(text, file) {
     if (ts.isTypeReferenceNode(node)) reference(node.typeName);
     else if (ts.isTypeQueryNode(node)) reference(node.exprName);
     else if (ts.isExpressionWithTypeArguments(node)) reference(node.expression);
+    else if (ts.isImportTypeNode(node)) inlineImport(node);
     ts.forEachChild(node, visit);
   }
   while (pending.length) {
@@ -507,11 +525,6 @@ function thirdPartyTypes() {
             .trim();
           if (name) found.set(`${match[2]} ${name}`, entry.subpath);
         }
-      }
-      // `import("@angular/material/x").Name` inline references, which carry no import line.
-      for (const match of text.matchAll(/import\(\s*["']([^"']+)["']\s*\)\.(\w+)/g)) {
-        if (THIRD_PARTY_TYPE_MODULE.test(match[1]))
-          found.set(`${match[1]} ${match[2]}`, entry.subpath);
       }
       for (const key of namespaceThirdPartyTypes(text, file)) found.set(key, entry.subpath);
     }

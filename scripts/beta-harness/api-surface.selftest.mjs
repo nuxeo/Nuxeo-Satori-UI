@@ -112,6 +112,39 @@ interface Fixture { helper: Helper; }`,
   });
 }
 
+for (const [label, source, key] of [
+  [
+    'reachable inline import',
+    `declare class Fixture {
+    change(event: import('@angular/material/select').MatSelectChange): void;
+}`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    'whole namespace (typeof material)',
+    `import * as material from '@angular/material/select';
+declare const Fixture: typeof material;`,
+    '@angular/material/select *',
+  ],
+  [
+    'whole inline module',
+    `declare const Fixture: typeof import('@angular/material/select');`,
+    '@angular/material/select *',
+  ],
+]) {
+  for (const args of [[], ['--update']]) {
+    test(`rejects ${label} ${args.join(' ')}`, (t) => {
+      const { write, run, snapshot } = fixture(t);
+      const before = readFileSync(snapshot, 'utf8');
+      write(source);
+      const result = run(args);
+      assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+      assert.ok(result.stderr.includes(key), result.stderr);
+      assert.equal(readFileSync(snapshot, 'utf8'), before, 'must not absorb the forbidden type');
+    });
+  }
+}
+
 for (const [label, source] of [
   [
     'helper name used only as a member name',
@@ -151,6 +184,12 @@ declare class Fixture {}`,
 declare class Fixture {
     static ɵcmp: i0.ɵɵComponentDeclaration<Fixture, "fixture", never, {}, {}, never, never, true, [typeof material.MatSelect]>;
     static ɵfac: i0.ɵɵFactoryDeclaration<Fixture, [typeof material.MatSelect]>;
+}`,
+  ],
+  [
+    'inline-import metadata-only',
+    `declare class Fixture {
+    static ɵcmp: i0.ɵɵComponentDeclaration<Fixture, "fixture", never, {}, {}, never, never, true, [typeof import('@angular/material/select').MatSelect]>;
 }`,
   ],
   [
