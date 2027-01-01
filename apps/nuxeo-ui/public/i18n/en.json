@@ -258,6 +258,51 @@
         },
         "to": "To"
       },
+      "search": {
+        "by-type": "Searches by type",
+        "other-searches": "Other searches",
+        "by-hour": "Searches by hour of the day",
+        "terms": "Most popular search terms",
+        "term": "Search",
+        "calls": "Calls",
+        "results": "Number of results",
+        "results-header": "Results",
+        "searches": "Searches",
+        "pages": "Pages viewed",
+        "filters": "Most used filters",
+        "results-range": {
+          "none": "No results",
+          "under-50": "Less than 50",
+          "from-51-to-200": "Between 51 and 200",
+          "from-200-to-1000": "Between 200 and 1000",
+          "over-1000": "More than 1000"
+        },
+        "page-range": {
+          "first": "First page",
+          "second": "Page 2",
+          "from-3-to-5": "Pages 3 to 5",
+          "from-6-to-10": "Pages 6 to 10",
+          "after-10": "After 10 pages"
+        },
+        "filter": {
+          "ecm_fulltext": "Full text",
+          "title": "Title",
+          "dc_title": "Title",
+          "dc_creator": "Author",
+          "dc_created": "Created",
+          "dc_modified": "Modified",
+          "dc_coverage": "Coverage",
+          "dc_nature": "Nature",
+          "dc_subjects": "Subjects",
+          "ecm_tags": "Tags",
+          "ecm_collections": "Collections",
+          "ecm_path": "Location",
+          "ecm_parentId": "Location",
+          "common_size": "Size",
+          "system_primaryType": "Document type",
+          "system_mimetype": "File type"
+        }
+      },
       "showing-of-total": "Showing {{ shown }} of {{ total }} (most recently modified).",
       "tab": {
         "document-distribution": "Document distribution",

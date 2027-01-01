@@ -166,8 +166,9 @@ export function readSeries(
 
 /**
  * S2: searches per hour of the day. The server returns one bucket per hour of the whole period, keyed `"00"` to
- * `"23"` in the requested zone; they are added up into 24 totals, as Web UI's `_aggregatePerHourOfDay` does.
- * `counts[h]` is hour `h`.
+ * `"23"` in the requested zone; they are added up into 24 totals, as Web UI's `_aggregatePerHourOfDay` means to.
+ * `counts[h]` is hour `h`. (Web UI keys its totals by the two-digit string and reads them back by number, so its
+ * screen shows 0 for 00:00 to 09:00 whatever the server answered; NXSAT-949 keeps the real counts.)
  */
 export function readHoursOfDay(
   response: unknown,

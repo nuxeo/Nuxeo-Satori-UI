@@ -1,0 +1,93 @@
+<section class="analytics-search" data-analytics-slot="search">
+  @let byTypeHeading = 'admin.analytics.search.by-type' | translate;
+  <nxs-widget-card
+    data-search-widget="by-type"
+    [heading]="byTypeHeading"
+    [state]="byTypeCard().state"
+    [emptyMessage]="byTypeCard().emptyMessageKey ? (byTypeCard().emptyMessageKey | translate) : ''"
+    [retryHandler]="byType.reload"
+  >
+    @if (byTypeCard().state === 'ready') {
+      <nxs-donut-chart [label]="byTypeHeading" [data]="byTypeCard().rows" />
+    }
+  </nxs-widget-card>
+
+  @let byHourHeading = 'admin.analytics.search.by-hour' | translate;
+  <nxs-widget-card
+    data-search-widget="by-hour"
+    [heading]="byHourHeading"
+    [state]="byHourCard().state"
+    [emptyMessage]="byHourCard().emptyMessageKey ? (byHourCard().emptyMessageKey | translate) : ''"
+    [retryHandler]="byHour.reload"
+  >
+    @if (byHourCard().state === 'ready') {
+      <nxs-bar-chart orientation="vertical" [label]="byHourHeading" [data]="byHourCard().rows" />
+    }
+  </nxs-widget-card>
+
+  @let termsHeading = 'admin.analytics.search.terms' | translate;
+  <nxs-widget-card
+    data-search-widget="terms"
+    [heading]="termsHeading"
+    [state]="termsCard().state"
+    [emptyMessage]="termsCard().emptyMessageKey ? (termsCard().emptyMessageKey | translate) : ''"
+    [retryHandler]="terms.reload"
+  >
+    @if (termsCard().state === 'ready') {
+      <nxs-ranked-list
+        [label]="termsHeading"
+        [labelHeader]="'admin.analytics.search.term' | translate"
+        [valueHeader]="'admin.analytics.search.calls' | translate"
+        [items]="termsCard().rows"
+      />
+    }
+  </nxs-widget-card>
+
+  @let resultsHeading = 'admin.analytics.search.results' | translate;
+  <nxs-widget-card
+    data-search-widget="results"
+    [heading]="resultsHeading"
+    [state]="resultsCard().state"
+    [emptyMessage]="
+      resultsCard().emptyMessageKey ? (resultsCard().emptyMessageKey | translate) : ''
+    "
+    [retryHandler]="results.reload"
+  >
+    @if (resultsCard().state === 'ready') {
+      <nxs-ranked-list
+        [label]="resultsHeading"
+        [labelHeader]="'admin.analytics.search.results-header' | translate"
+        [valueHeader]="'admin.analytics.search.searches' | translate"
+        [items]="resultsCard().rows"
+      />
+    }
+  </nxs-widget-card>
+
+  @let pagesHeading = 'admin.analytics.search.pages' | translate;
+  <nxs-widget-card
+    data-search-widget="pages"
+    [heading]="pagesHeading"
+    [state]="pagesCard().state"
+    [emptyMessage]="pagesCard().emptyMessageKey ? (pagesCard().emptyMessageKey | translate) : ''"
+    [retryHandler]="pages.reload"
+  >
+    @if (pagesCard().state === 'ready') {
+      <nxs-bar-chart [label]="pagesHeading" [data]="pagesCard().rows" />
+    }
+  </nxs-widget-card>
+
+  @let filtersHeading = 'admin.analytics.search.filters' | translate;
+  <nxs-widget-card
+    data-search-widget="filters"
+    [heading]="filtersHeading"
+    [state]="filtersCard().state"
+    [emptyMessage]="
+      filtersCard().emptyMessageKey ? (filtersCard().emptyMessageKey | translate) : ''
+    "
+    [retryHandler]="filters.reload"
+  >
+    @if (filtersCard().state === 'ready') {
+      <nxs-bar-chart [label]="filtersHeading" [data]="filtersCard().rows" />
+    }
+  </nxs-widget-card>
+</section>

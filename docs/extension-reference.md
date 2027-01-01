@@ -839,6 +839,54 @@ Administration routes, not inside them, so:
 
 ---
 
+## 3b. Administration > Analytics > Search — hidden filters and filter names
+
+The Search tab's "Most used filters" chart counts the search fields users filled in, as Nuxeo logs them
+(`<schema>:<field>`, such as `advanced_content:ecm_parentId`). Some of those are the search's own state rather
+than a filter a user chose, so they are left out before the first five are shown. Both the list of hidden
+filters and the names shown are Layer 0: a manifest fragment changes them, with no rebuild.
+
+**Hidden filters.** The manifest's `presets["analytics.search"].hiddenFilters`: a list of patterns, each
+matched against the whole field id, case-sensitive, where `*` stands for any characters.
+
+| Packaged pattern | Hides                                                                |
+| ---------------- | -------------------------------------------------------------------- |
+| `saved:*`        | every field of the `saved` schema: the page number, the stored query |
+| `*:ecm_trashed`  | the trashed flag the search forms send, in any schema                |
+
+Your list **replaces** ours, so repeat the packaged patterns you want to keep; `[]` hides nothing. A
+value that is not a list leaves ours in force, and an entry that is not text, is blank or is longer than
+200 characters is ignored. A later fragment's `analytics.search` replaces an earlier one's as a whole.
+The chart is drawn from the 15 most used filters, so a list that hides more than ten of them leaves fewer
+than five to show.
+
+```json
+{
+  "version": 1,
+  "presets": {
+    "analytics.search": { "hiddenFilters": ["saved:*", "*:ecm_trashed", "*:dc_nature_agg"] }
+  }
+}
+```
+
+**Filter names.** A field is shown by the translation key `admin.analytics.search.filter.<field>`, with
+the schema prefix and a trailing `_agg` dropped: `defaults:dc_creator_agg` reads
+`admin.analytics.search.filter.dc_creator` ("Author"). A field with no entry is shown as its id. Give one
+a name, or rename ours, with the manifest's `labels` (section 2, "Relabelling"), the same in every
+language:
+
+```json
+{ "version": 1, "labels": { "admin.analytics.search.filter.acme_priority": "Priority" } }
+```
+
+Two filters shown with the same name get their id in brackets. Searches logged with no type name
+are labelled by `admin.analytics.search.other-searches` ("Other searches").
+
+**Hiding a filter here is not a security control.** The page is for administrators, and the same counts
+are in the audit index the server lets them read.
+
+---
+
 ## 4. `rules` — the registered predicates
 
 Referenced as a bare string (`"app.rules.canWrite"`) or as an object with parameters

@@ -1,0 +1,13 @@
+// The Search tab's cards (NXSAT-949). The card, the charts and the lists carry the guide's values themselves; this
+// lays them out only.
+:host {
+  display: block;
+}
+
+// A responsive grid of cards, each column at least 340px (layout.md:96), 16px between cards (foundations.md:22).
+// `min(100%, 340px)` keeps one column from overflowing a screen narrower than 340px.
+.analytics-search {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
