@@ -826,13 +826,13 @@ $ai-radius: 14px;
 // the page's own, up to 1000px with one) their measured width would push the search out of view.
 @container shell-workspace (min-width: 701px) {
   sat-app-header.has-page-actions:not(.has-page-title):not(.search-expanded) .header-search {
-    left: min(50%, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px));
+    left: clamp(230px, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px), 50%);
   }
 }
 
 @container shell-workspace (min-width: 1001px) {
   sat-app-header.has-page-actions.has-page-title:not(.search-expanded) .header-search {
-    left: min(50%, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px));
+    left: clamp(230px, calc(100% - var(--shell-page-actions-width, 0px) - 100px - 214px), 50%);
   }
 }
 

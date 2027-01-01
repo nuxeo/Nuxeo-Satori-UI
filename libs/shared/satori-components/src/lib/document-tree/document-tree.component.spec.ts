@@ -837,6 +837,24 @@ describe('NxsDocumentTreeComponent', () => {
       expect(labels()).toContain('Claims');
     });
 
+    it('keeps what the user opened through a second reload made before the first has answered', async () => {
+      await open('/default-domain');
+      (item('Workspaces').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
+      await render();
+      expect(labels()).toContain('Claims');
+
+      const answer = new Subject<{ root: NuxeoDocument; entries: NuxeoDocument[] }>();
+      browse.getNavTreeBootstrap.mockReturnValue(answer);
+      host.tree().reload();
+      host.tree().reload();
+      answer.next({ root: ROOT, entries: [DOMAIN, OTHER_DOMAIN] });
+      await render();
+      await render();
+
+      expect(item('Workspaces').getAttribute('aria-expanded')).toBe('true');
+      expect(labels()).toContain('Claims');
+    });
+
     it('only expands or collapses from the arrow, and opens nothing', async () => {
       await open('/');
       (item('Domain').querySelector('.nxs-document-tree__arrow') as HTMLElement).click();
@@ -863,22 +881,34 @@ describe('NxsDocumentTreeComponent', () => {
       const pageScroll = vi.fn();
       const original = HTMLElement.prototype.scrollIntoView;
       HTMLElement.prototype.scrollIntoView = pageScroll;
-      const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+      const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+      let scroller: HTMLElement | undefined;
+      const measure = vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: Element) {
+          if (this === scroller) return box(0, 300);
+          // The current folder's own row, below the fold; the item holding it also holds its children.
+          if (
+            this.classList.contains('nxs-document-tree__row') &&
+            this.textContent?.trim() === 'Claims'
+          ) {
+            return box(340, 380);
+          }
+          return box(0, 20);
+        });
       try {
         await create('/default-domain', [DOMAIN, OTHER_DOMAIN], CHILDREN, [], 'expand');
-        const scroller = el();
+        scroller = el();
         scroller.style.overflowY = 'auto';
-        Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 900 });
-        Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 300 });
-        scroller.getBoundingClientRect = rect(0, 300);
-        item('Domain').getBoundingClientRect = rect(340, 380);
         scroller.scrollTop = 0;
         host.path.set('/default-domain/workspaces/claims');
         await render();
         await render();
         expect(pageScroll).not.toHaveBeenCalled();
-        expect(scroller.scrollTop).toBeGreaterThanOrEqual(0);
+        // Load-bearing: the row ends 80px below the scroller's bottom, so it scrolls by exactly that.
+        expect(scroller.scrollTop).toBe(80);
       } finally {
+        measure.mockRestore();
         HTMLElement.prototype.scrollIntoView = original;
       }
     });

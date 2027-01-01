@@ -301,7 +301,12 @@ export class NxsDocumentTreeComponent {
   /** Reads the tree again from the repository, as after a folder is created, moved or deleted. */
   reload(): void {
     // The page's tree keeps what the user had open, so a create or a delete does not fold it.
-    if (this.mode() === 'expand') this.pendingReopen = this.expandedPaths();
+    // Only from a tree that exists: a second reload, before the first one's tree has arrived, would
+    // otherwise replace what the user had open with nothing.
+    if (this.mode() === 'expand' && this.root) this.pendingReopen = this.expandedPaths();
+    // A sync still loading folders of the tree being discarded must not settle on the new one, where
+    // it would take the saved paths before the replacement tree is there.
+    this.syncGeneration++;
     this.root = null;
     this.settledPath.set(null);
     this.focusKey.set(null);
@@ -518,7 +523,14 @@ export class NxsDocumentTreeComponent {
         }),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe();
+      .subscribe({
+        // The restored branches may have pushed the folder on screen out of view while they loaded.
+        complete: () => {
+          if (generation === this.syncGeneration && this.mode() === 'expand') {
+            this.scrollCurrentIntoView();
+          }
+        },
+      });
   }
 
   /**
