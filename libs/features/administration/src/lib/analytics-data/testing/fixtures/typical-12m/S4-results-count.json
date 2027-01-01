@@ -1,0 +1,119 @@
+{
+  "name": "S4-results-count",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "search"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "range": {
+            "field": "extended.resultsCount",
+            "ranges": [
+              {
+                "key": "no result",
+                "to": 1
+              },
+              {
+                "key": "less than 50",
+                "from": 1,
+                "to": 50
+              },
+              {
+                "key": "between 51 and 200",
+                "from": 51,
+                "to": 200
+              },
+              {
+                "key": "between 200 and 1000",
+                "from": 201,
+                "to": 1000
+              },
+              {
+                "key": "more than 1000",
+                "from": 1001
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 13,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 10000,
+        "relation": "gte"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "by": {
+        "buckets": [
+          {
+            "key": "no result",
+            "to": 1,
+            "doc_count": 1460
+          },
+          {
+            "key": "less than 50",
+            "from": 1,
+            "to": 50,
+            "doc_count": 12210
+          },
+          {
+            "key": "between 51 and 200",
+            "from": 51,
+            "to": 200,
+            "doc_count": 1335
+          },
+          {
+            "key": "between 200 and 1000",
+            "from": 201,
+            "to": 1000,
+            "doc_count": 420
+          },
+          {
+            "key": "more than 1000",
+            "from": 1001,
+            "doc_count": 275
+          }
+        ]
+      }
+    }
+  }
+}

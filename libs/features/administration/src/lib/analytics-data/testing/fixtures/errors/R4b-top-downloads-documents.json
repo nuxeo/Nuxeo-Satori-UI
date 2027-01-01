@@ -1,0 +1,22 @@
+{
+  "name": "R4b-top-downloads-documents",
+  "scenario": "errors",
+  "range": {
+    "startDate": "2026-12-01",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/search/lang/NXQL/execute",
+    "params": {
+      "query": "SELECT * FROM Document WHERE ecm:uuid IN (<R4 bucket keys>)",
+      "pageSize": "10"
+    }
+  },
+  "status": 500,
+  "response": {
+    "entity-type": "exception",
+    "status": 500,
+    "message": "Internal Server Error"
+  }
+}

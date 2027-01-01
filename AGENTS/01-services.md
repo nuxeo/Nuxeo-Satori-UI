@@ -523,6 +523,31 @@ Admin console operations (users, groups, system info).
 
 ---
 
+## AnalyticsDataService (`libs/features/administration/src/lib/analytics-data/analytics-data.service.ts`)
+
+Administration > Analytics numbers (NXSAT-946), feature-internal (not exported). One method per widget, each
+`Observable<AnalyticsAnswer<T>>` that never errors: `{ kind: 'ready', data } | { kind: 'forbidden' } | { kind:
+'error' }`. Requests are Web UI's queries through `NuxeoApiBase` (see `docs/api-integrations.md`, "Administration —
+Analytics"). `range` is `{ from, to }`, `YYYY-MM-DD` days in the browser's zone, at most 12 months; an invalid range
+answers `error` without a request.
+
+| Method                                                                                                    | Widget                                           |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `documentCount(range)`                                                                                    | R1 documents created in the range                |
+| `documentTypes(range)`, `mimeTypes(range)`, `topCreators(range)`                                          | R2, R3, R5 `AnalyticsGroups` (`groups`, `total`) |
+| `topDownloads(range)`                                                                                     | R4 resolved documents in rank order (20 asked)   |
+| `createdOverTime(range)`, `modifiedOverTime(range)`                                                       | R6, R7 `AnalyticsSeries` (day / week / month)    |
+| `searchesByProvider`, `topSearchTerms`, `searchesByResultCount`, `searchesByPage`, `topFilters` (`range`) | S1, S3-S6 `AnalyticsGroups`                      |
+| `searchesPerHour(range)`                                                                                  | S2 24 hour-of-day totals                         |
+| `workflowModels()`                                                                                        | W1                                               |
+| `workflowDuration`, `workflowInitiators`, `workflowActions`, `workflowTaskDuration` (`range, model`)      | W2-W5                                            |
+
+Wire a widget with `analyticsWidget(params, load, isEmpty)` (`analytics-widget.ts`, injection context): a range
+change drops the previous answer (`switchMap`); `analyticsCardInputs(state)` maps a refusal to the card's empty state
+with `admin.analytics.no-access`.
+
+---
+
 ## AppConfigService (`libs/shared/app-config/src/lib/app-config.service.ts`)
 
 Layer 0/1 configuration, loaded once at startup. Import: `@nuxeo/satori-platform/app-config`.

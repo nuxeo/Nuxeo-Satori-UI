@@ -1,0 +1,113 @@
+{
+  "name": "W3-initiators",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit_wf/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "afterWorkflowStarted"
+              }
+            },
+            {
+              "term": {
+                "extended.modelName": "ParallelDocumentReview"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "terms": {
+            "field": "extended.workflowInitiator"
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 5,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 27,
+        "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "by": {
+        "doc_count_error_upper_bound": 0,
+        "sum_other_doc_count": 6,
+        "buckets": [
+          {
+            "key": "user-01",
+            "doc_count": 7
+          },
+          {
+            "key": "user-02",
+            "doc_count": 4
+          },
+          {
+            "key": "user-03",
+            "doc_count": 2
+          },
+          {
+            "key": "user-04",
+            "doc_count": 2
+          },
+          {
+            "key": "user-05",
+            "doc_count": 1
+          },
+          {
+            "key": "user-06",
+            "doc_count": 1
+          },
+          {
+            "key": "user-07",
+            "doc_count": 1
+          },
+          {
+            "key": "user-08",
+            "doc_count": 1
+          },
+          {
+            "key": "user-09",
+            "doc_count": 1
+          },
+          {
+            "key": "user-10",
+            "doc_count": 1
+          }
+        ]
+      }
+    }
+  }
+}

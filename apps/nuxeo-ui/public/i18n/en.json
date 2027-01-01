@@ -241,6 +241,7 @@
       "vocabulary": "Vocabulary"
     },
     "analytics": {
+      "no-access": "You don't have access to this data",
       "showing-of-total": "Showing {{ shown }} of {{ total }} (most recently modified).",
       "tab": {
         "document-distribution": "Document Distribution",
