@@ -82,6 +82,12 @@ export class NxsDateInputComponent implements ControlValueAccessor, Validator, D
    * say. Shown while the form marks the field invalid and the field has no error of its own.
    */
   readonly error = input('');
+  /**
+   * Hides this field's own refusals — text that is not a date, a date out of range, the form's
+   * errors — until the host stops asking for quiet. For a form that checks nothing before its
+   * primary button is pressed.
+   */
+  readonly quiet = input(false, { transform: booleanAttribute });
   /** Marks the field required. With a form, its `Validators.required` does the same. */
   readonly required = input(false, { transform: booleanAttribute });
   /** Shown but not editable. A form's `disable()` does the same. */
@@ -135,6 +141,7 @@ export class NxsDateInputComponent implements ControlValueAccessor, Validator, D
   );
   protected readonly errorState = {
     isErrorState: () =>
+      !this.quiet() &&
       this.control.wasTouched() &&
       (this.problem() !== null || this.missing() || this.control.formInvalid()),
   };

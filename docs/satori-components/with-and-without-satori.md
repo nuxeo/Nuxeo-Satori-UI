@@ -815,6 +815,21 @@ Changing an external user's share: whose it is, the right, the dates with the en
 
 It replaces the entry in one call, as Web UI does, and writes back a date the user did not change exactly as Nuxeo holds it.
 
+### Permission dialog
+
+| Field           | Value                          |
+| --------------- | ------------------------------ |
+| Component       | `NxsPermissionDialogComponent` |
+| Registered ID   | —                              |
+| With Satori     | Same component; theme only     |
+| Storybook story | `dialogs-permission--add`      |
+
+![Permission dialog: without Satori on the left, with Satori on the right](permission-dialog-side-by-side.png 'Left: without Satori (Material theme). Right: with Satori (Satori theme). Same component, same inputs.')
+
+Adding a permission, or changing one: the people (chosen as chips below their field), the right, the time frame, and an optional email with a message. The same form in both; the theme sets the type, the outlines and the button styles.
+
+Add grants every person chosen the same right, one write each; Edit is the same dialog with the person locked. Nothing is marked wrong until the primary button is pressed, then every problem shows at once.
+
 ### Manage versions
 
 | Field           | Value                                    |
@@ -1176,6 +1191,7 @@ The components in the library today:
 | Delete permission dialog        | —                                                                                                                            | Same component; theme only   |
 | Share with external user dialog | —                                                                                                                            | Same component; theme only   |
 | Update permission dialog        | —                                                                                                                            | Same component; theme only   |
+| Permission dialog               | —                                                                                                                            | Same component; theme only   |
 | Manage versions                 | —                                                                                                                            | Same component; theme only   |
 | Create version dialog           | —                                                                                                                            | Same component; theme only   |
 | Document history                | —                                                                                                                            | Same component; theme only   |

@@ -127,10 +127,12 @@ describe('nxsParseLocaleDate', () => {
     [min]="min()"
     [max]="max()"
     [error]="message()"
+    [quiet]="quiet()"
     [formControl]="expires"
   />`,
 })
 class HostComponent {
+  readonly quiet = signal(false);
   readonly min = signal<Date | null>(null);
   readonly max = signal<Date | null>(null);
   readonly message = signal('');
@@ -362,6 +364,20 @@ describe('NxsDateInputComponent', () => {
     expect(message?.textContent?.trim()).toBe('Required');
     expect(message?.closest('.mat-mdc-form-field-subscript-wrapper')).not.toBeNull();
     expect(input().getAttribute('aria-describedby')).toContain(message?.id);
+  });
+
+  it('shows no refusal of its own while the host asks for quiet, and shows it once it stops', async () => {
+    await setup('fr');
+    host.expires.addValidators(Validators.required);
+    host.expires.updateValueAndValidity();
+    host.quiet.set(true);
+    await render();
+    await leave();
+    expect(root().querySelector('mat-error')).toBeNull();
+
+    host.quiet.set(false);
+    await render();
+    expect(root().querySelector('mat-error')?.textContent?.trim()).toBe('Required');
   });
 
   it('is disabled when the form disables it', async () => {

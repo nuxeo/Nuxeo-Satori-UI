@@ -119,6 +119,10 @@ export class NxsDocumentReferenceInputComponent
   readonly idProperty = input<'uid' | 'path'>('uid');
   /** Help under the field, already translated. */
   readonly hint = input('');
+  /** Text inside the empty field, already translated. */
+  readonly placeholder = input('');
+  /** Why the field was refused, already translated; it turns the field red until it is empty. */
+  readonly error = input('');
   /** Marks the field required. With a form, its `Validators.required` does the same. */
   readonly required = input(false, { transform: booleanAttribute });
   /** Shown but not editable. A form's `disable()` does the same. */
@@ -165,8 +169,9 @@ export class NxsDocumentReferenceInputComponent
   );
   protected readonly errorState = {
     isErrorState: () =>
-      this.control.wasTouched() &&
-      (this.unmatched() || this.missing() || this.control.formInvalid()),
+      this.error() !== '' ||
+      (this.control.wasTouched() &&
+        (this.unmatched() || this.missing() || this.control.formInvalid())),
   };
   protected readonly displayWith = (document: NxsDocumentReference | string | null): string =>
     typeof document === 'string' ? document : (document?.title ?? '');

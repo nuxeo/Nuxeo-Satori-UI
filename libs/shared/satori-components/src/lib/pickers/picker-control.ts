@@ -111,6 +111,15 @@ export class NxsPickerControl<T> {
     return Boolean(this.control?.invalid);
   }
 
+  /**
+   * The form's validators reject the value for a reason other than `ownError`: the picker's own
+   * refusal is the one a field still being typed in may hide, and no other.
+   */
+  formInvalidBesides(ownError: string): boolean {
+    const errors = this.control?.errors;
+    return Boolean(errors) && Object.keys(errors ?? {}).some((key) => key !== ownError);
+  }
+
   /** The form's `required` error, or `required` given to the picker, on an empty value. */
   missing(required: boolean, empty: boolean): boolean {
     return Boolean(this.control?.hasError('required')) || (required && empty);

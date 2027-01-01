@@ -91,6 +91,11 @@ export interface NxsPermissionsSnapshot {
 /**
  * A change the user has staged. Dates are calendar days, `YYYY-MM-DD`; a replacement writes an
  * unchanged day as its target's original instant (see {@link dateToWrite}).
+ *
+ * `exactBegin` and `exactEnd`, when given, are the instants to write instead of the days, and the
+ * days stay what the re-read is checked against. An Undo uses them, so putting an entry back
+ * restores the very instants Nuxeo held, whatever zone they were written in, and not the days
+ * they fall on here.
  */
 export type NxsPermissionChange =
   | {
@@ -100,6 +105,10 @@ export type NxsPermissionChange =
       readonly permission: string;
       readonly begin: string | null;
       readonly end: string | null;
+      readonly exactBegin?: string | null;
+      readonly exactEnd?: string | null;
+      /** Who the entry is granted by, when putting one back that someone else granted. */
+      readonly creator?: string | null;
     }
   | {
       readonly kind: 'replace';
@@ -107,6 +116,8 @@ export type NxsPermissionChange =
       readonly permission: string;
       readonly begin: string | null;
       readonly end: string | null;
+      readonly exactBegin?: string | null;
+      readonly exactEnd?: string | null;
     }
   | { readonly kind: 'remove'; readonly target: NxsAceRow };
 
@@ -117,6 +128,7 @@ export type NxsRefusalReason =
   | 'no-principal'
   | 'undefined-permission'
   | 'invalid-time-frame'
+  | 'last-manager'
   | 'not-applied';
 
 /** An entry the panel will not write, or that the server did not apply, and why. */
@@ -297,6 +309,21 @@ export function refusalsFor(
 }
 
 /**
+ * Refuses a batch that would leave nobody in force with Manage everything, read against the list
+ * the service has just read and is about to write to. The panel checks what it last showed; this is
+ * the check on the list the write is really made against.
+ */
+export function lastManagerRefusal(
+  fresh: NxsPermissionsSnapshot,
+  changes: readonly NxsPermissionChange[],
+): NxsPermissionRefusal | null {
+  if (!leavesNoManager(fresh, changes)) return null;
+  const change = changes.find((item) => item.kind !== 'add');
+  const principal = change && 'target' in change ? change.target.principal : '';
+  return { principal, permission: 'Everything', reason: 'last-manager' };
+}
+
+/**
  * Whether an ACE date and a calendar day name the same day, by the reading the table shows.
  *
  * Nuxeo stores the day as midnight in the server's zone, so a server east or west of UTC returns
@@ -309,20 +336,33 @@ function sameDay(instant: string | null, day: string | null, field: AceDateField
   return instantToDay(instant, field) === day;
 }
 
+/** Whether a row's instant is the one written: to the second when the exact one is given, else by day. */
+function sameMoment(
+  rowValue: string | null,
+  day: string | null,
+  exact: string | null | undefined,
+  field: AceDateField,
+): boolean {
+  if (exact === undefined) return sameDay(rowValue, day, field);
+  if (exact === null || rowValue === null) return exact === rowValue;
+  return rowValue === exact || Date.parse(rowValue) === Date.parse(exact);
+}
+
 function holds(
   rows: readonly NxsAceRow[],
   principal: string,
   permission: string,
   begin: string | null,
   end: string | null,
+  exact: { readonly begin?: string | null; readonly end?: string | null } = {},
 ): boolean {
   return rows.some(
     (row) =>
       row.granted &&
       row.principal === principal &&
       row.permission === permission &&
-      sameDay(row.begin, begin, 'begin') &&
-      sameDay(row.end, end, 'end'),
+      sameMoment(row.begin, begin, exact.begin, 'begin') &&
+      sameMoment(row.end, end, exact.end, 'end'),
   );
 }
 
@@ -341,7 +381,10 @@ export function unconfirmedChanges(
   for (const change of applied) {
     const confirmed =
       change.kind === 'add'
-        ? holds(after.local, change.principal, change.permission, change.begin, change.end)
+        ? holds(after.local, change.principal, change.permission, change.begin, change.end, {
+            begin: change.exactBegin,
+            end: change.exactEnd,
+          })
         : change.kind === 'remove'
           ? !ids.has(change.target.id)
           : !ids.has(change.target.id) &&
@@ -351,6 +394,7 @@ export function unconfirmedChanges(
               change.permission,
               change.begin,
               change.end,
+              { begin: change.exactBegin, end: change.exactEnd },
             );
     if (!confirmed) {
       const principal = change.kind === 'add' ? change.principal : change.target.principal;
@@ -426,3 +470,160 @@ export function dateToWrite(
 ): string | null {
   return day && original && instantToDay(original, field) === day ? original : day;
 }
+
+/**
+ * What to write for a time frame's end the user may have changed: the server's own instant when
+ * `day` is still the day it names, otherwise the last second of `day` in the user's zone, as Web
+ * UI writes an end (`endOf('day')`).
+ *
+ * A bare day would be anchored at the server's midnight, which is when that day starts: an end of
+ * today would already have passed, and an end of any day would stop access a day early.
+ * {@link dayToDate} reads that last second back as the day it closes.
+ */
+export function endToWrite(day: string | null, original: string | null): string | null {
+  if (!day) return null;
+  if (original && instantToDay(original, 'end') === day) return original;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date, 23, 59, 59).toISOString();
+}
+
+/** Whether an entry is in force: a grant, not a denial, that has started and has not ended. */
+export function isInForce(row: NxsAceRow): boolean {
+  return row.granted && (row.status === null || row.status === 'effective');
+}
+
+/** How many entries in force grant Manage everything: the local ones, and the inherited while inherited. */
+export function inForceManagers(snapshot: NxsPermissionsSnapshot): number {
+  const holders = (rows: readonly NxsAceRow[]) =>
+    rows.filter((entry) => entry.permission === 'Everything' && isInForce(entry)).length;
+  return holders(snapshot.local) + (snapshot.inheritanceBlocked ? 0 : holders(snapshot.inherited));
+}
+
+/**
+ * What to write for a time frame's start the user may have changed: the server's own instant when
+ * `day` is still the day it names, otherwise midnight of `day` in the user's zone, as Web UI writes
+ * a start. A bare day would be anchored at the server's midnight, which in another zone is hours
+ * from the user's, so a start of today could still be in the future, and the end, written in the
+ * user's zone, would not agree with it.
+ */
+export function beginToWrite(day: string | null, original: string | null): string | null {
+  if (!day) return null;
+  if (original && instantToDay(original, 'begin') === day) return original;
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date).toISOString();
+}
+
+/** An entry as the `acls` enricher returns it, for the dialog that edits it. */
+export function aceOf(row: NxsAceRow): NuxeoAce {
+  return {
+    id: row.id,
+    username: row.principal,
+    ...(row.principalLabel ? { usernameLabel: row.principalLabel } : {}),
+    externalUser: false,
+    permission: row.permission,
+    granted: row.granted,
+    creator: row.creator,
+    begin: row.begin,
+    end: row.end,
+    status: row.status ?? 'effective',
+  };
+}
+
+/**
+ * Whether an entry's end is the end that was written. An end written as an instant is matched to
+ * the second, since two ends on the same day are different grants; a day, to the day.
+ */
+export function sameEnd(rowEnd: string | null, written: string | null): boolean {
+  if (written && written.includes('T') && rowEnd) return Date.parse(rowEnd) === Date.parse(written);
+  return windowDay(rowEnd, 'end') === windowDay(written, 'end');
+}
+
+/** Whether an entry's start is the start that was written: an instant to the second, a day to the day. */
+export function sameBegin(rowBegin: string | null, written: string | null): boolean {
+  if (written && written.includes('T') && rowBegin) {
+    return Date.parse(rowBegin) === Date.parse(written);
+  }
+  return windowDay(rowBegin, 'begin') === windowDay(written, 'begin');
+}
+
+/**
+ * A time frame's day for comparing windows: a day as it is, an instant as the day the table shows.
+ * A dialog reports the value it wrote, which is either; a row from the server holds instants.
+ */
+export function windowDay(value: string | null, field: AceDateField): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : instantToDay(value, field);
+}
+
+/**
+ * Whether making `changes` would leave nobody in force with Manage everything: it counts the
+ * entries a removal takes away, and those a replacement turns into something else.
+ */
+export function leavesNoManager(
+  fresh: NxsPermissionsSnapshot,
+  changes: readonly NxsPermissionChange[],
+): boolean {
+  const going = new Set(
+    changes
+      .filter(
+        (change) =>
+          change.kind === 'remove' ||
+          (change.kind === 'replace' &&
+            (change.permission !== 'Everything' || !windowInForce(change))),
+      )
+      .map((change) => (change.kind === 'add' ? '' : change.target.id)),
+  );
+  const lost = fresh.local.filter(
+    (entry) => going.has(entry.id) && entry.permission === 'Everything' && isInForce(entry),
+  ).length;
+  return lost > 0 && inForceManagers(fresh) - lost <= 0;
+}
+
+/** Whether the time frame a replacement writes is in force now: started, and not yet ended. */
+export function windowInForce(change: Extract<NxsPermissionChange, { kind: 'replace' }>): boolean {
+  const begin = change.exactBegin !== undefined ? change.exactBegin : change.begin;
+  const end = change.exactEnd !== undefined ? change.exactEnd : change.end;
+  const now = Date.now();
+  const at = (value: string, endOfDay: boolean): number => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return Date.parse(value);
+    const [year, month, day] = value.split('-').map(Number);
+    return endOfDay
+      ? new Date(year, month - 1, day, 23, 59, 59).getTime()
+      : new Date(year, month - 1, day).getTime();
+  };
+  return !(begin && at(begin, false) > now) && !(end && at(end, true) < now);
+}
+
+/**
+ * The entries a block created: the new, permanent ones in force that grant Manage everything,
+ * against the list read just before blocking. Nuxeo's block adds the user who pressed it, as an
+ * entry they wrote themselves, and the administrators group, which has no author. Another manager's
+ * own permanent grant looks like the first, so an entry counts only when it is the person who
+ * blocked: `blocker`, the signed-in user. With no known `blocker` no self-grant counts. An
+ * administrators entry counts when it has no author, or the blocker wrote it. What cannot be
+ * attributed is left alone.
+ */
+export function blockCreatedGrants(
+  after: NxsPermissionsSnapshot,
+  before: ReadonlySet<string>,
+  blocker: string | null,
+): ReadonlySet<string> | null {
+  if (!after.inheritanceBlocked) return null;
+  return new Set(
+    after.local
+      .filter(
+        (entry) =>
+          !before.has(entry.id) &&
+          entry.permission === 'Everything' &&
+          isInForce(entry) &&
+          !entry.begin &&
+          !entry.end &&
+          ((blocker !== null && entry.principal === blocker && entry.creator === blocker) ||
+            (entry.principal === ADMINISTRATORS_GROUP &&
+              (entry.creator === null || (blocker !== null && entry.creator === blocker)))),
+      )
+      .map((entry) => entry.id),
+  );
+}
+
+/** The group Nuxeo's block makes a manager. */
+export const ADMINISTRATORS_GROUP = 'administrators';

@@ -284,3 +284,9 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+// Inheritance is blocked: the design keeps the inherited table and dims it to half strength, to show
+// that it no longer applies.
+.nxs-permissions-panel__table--muted {
+  opacity: 0.5;
+}

@@ -85,6 +85,8 @@ export class CollectionScreenComponent {
   protected readonly addRequests = signal(0);
 
   protected readonly permissionsPanelId = NXS_PERMISSIONS_PANEL_ID;
+  /** The rights the design's Add and Edit permission dialogs offer on a collection. */
+  protected readonly collectionRights = ['Read', 'ReadWrite', 'Everything'];
 
   protected readonly collection = signal<NuxeoDocument | null>(null);
   protected readonly error = signal<NxsErrorStatus | null>(null);
