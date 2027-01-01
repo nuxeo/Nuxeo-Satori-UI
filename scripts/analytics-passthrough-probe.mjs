@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { basicAuthorization, nuxeoCredentialsOrExit } from './beta-harness/nuxeo-credentials.mjs';
 import {
   responsePaths,
+  rangeDifferences,
   shapeDifferences,
 } from '../libs/shared/testing/src/lib/analytics-fixtures/generator/response-paths.mjs';
 import { widgetRequests } from '../libs/shared/testing/src/lib/analytics-fixtures/generator/web-ui-requests.mjs';
@@ -165,12 +166,8 @@ async function main() {
       );
       // A range bucket may lack `from` or `to` (an open range), so the shape check cannot pin them: the request can.
       const ranges = body?.aggs?.by?.range?.ranges;
-      const got = result.json?.aggregations?.by?.buckets;
-      if (
-        ranges &&
-        JSON.stringify(got?.map(({ doc_count: _, ...rest }) => rest)) !== JSON.stringify(ranges)
-      )
-        problems.push('range buckets differ from the ranges the request asks for');
+      if (ranges)
+        problems.push(...rangeDifferences(result.json?.aggregations?.by?.buckets, ranges));
       // The shape check stops at hits.hits[], so a server ignoring `size: 0` and returning raw records would pass
       // it. Every search sends size 0, so every answer must carry none (PR review).
       const hits = result.json?.hits?.hits;

@@ -14,3 +14,7 @@ export declare function shapeDifferences(
     request?: { aggs?: object };
   },
 ): string[];
+export declare function rangeDifferences(
+  buckets: unknown,
+  ranges: readonly { key?: string; from?: number; to?: number }[],
+): string[];

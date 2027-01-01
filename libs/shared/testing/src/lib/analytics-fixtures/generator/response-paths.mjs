@@ -141,3 +141,32 @@ export function shapeDifferences(
   out.push(...elementDifferences(response, expected, skip));
   return out;
 }
+
+/**
+ * Where a range aggregation's buckets depart from the ranges its request asked for: one bucket per range, in
+ * order, with the same `key`, `from` and `to` (an absent bound stays absent). Compared field by field, so the
+ * order a server writes an object's members in does not matter, and never throws on a malformed answer: a
+ * `buckets` that is not a list, or a bucket that is not an object, is reported (PR 900 review).
+ *
+ * @param {unknown} buckets the answer's `aggregations.by.buckets`
+ * @param {{ key?: string, from?: number, to?: number }[]} ranges the request's `aggs.by.range.ranges`
+ * @returns {string[]} one line per difference; empty when they agree
+ */
+export function rangeDifferences(buckets, ranges) {
+  if (!Array.isArray(buckets)) return ['range buckets are not a list'];
+  const out = [];
+  if (buckets.length !== ranges.length)
+    out.push(`${buckets.length} range buckets, the request asks for ${ranges.length}`);
+  buckets.slice(0, ranges.length).forEach((b, i) => {
+    if (b === null || typeof b !== 'object' || Array.isArray(b)) {
+      out.push(`range bucket ${i} is not an object`);
+      return;
+    }
+    for (const field of ['key', 'from', 'to'])
+      if (b[field] !== ranges[i][field])
+        out.push(
+          `range bucket ${i}: ${field} ${b[field]}, the request asks for ${ranges[i][field]}`,
+        );
+  });
+  return out;
+}

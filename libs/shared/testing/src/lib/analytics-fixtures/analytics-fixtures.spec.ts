@@ -11,7 +11,7 @@ import {
   type AnalyticsFixtureScenario,
 } from './analytics-fixtures';
 import { generateAnalyticsFixtures } from './generator/make-fixtures.mjs';
-import { shapeDifferences } from './generator/response-paths.mjs';
+import { rangeDifferences, shapeDifferences } from './generator/response-paths.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const onDisk = (scenario: AnalyticsFixtureScenario): string[] =>
@@ -590,17 +590,43 @@ describe('Analytics fixtures', () => {
     it.each(ANALYTICS_FIXTURE_SCENARIOS)(
       '%s: a range aggregation answers exactly the ranges its request asks for, in order',
       (scenario) => {
-        type Agg = { aggs?: { by?: { range?: { ranges: object[] } } } };
+        type Agg = {
+          aggs?: { by?: { range?: { ranges: { key?: string; from?: number; to?: number }[] } } };
+        };
         const wrong = analyticsFixtureNames(scenario).flatMap((name) => {
           const f = analyticsFixture(scenario, name);
           const ranges = (f.request.body as Agg | undefined)?.aggs?.by?.range?.ranges;
           if (!ranges || f.status !== 200) return [];
-          const got = buckets(scenario, name).map(({ doc_count: _, ...rest }) => rest);
-          return JSON.stringify(got) === JSON.stringify(ranges) ? [] : [name];
+          return rangeDifferences(buckets(scenario, name), ranges).map((d) => `${name}: ${d}`);
         });
         expect(wrong).toEqual([]);
       },
     );
+
+    it('the range comparison reports a malformed answer instead of throwing, and ignores member order', () => {
+      // The probe runs it on a live server's answer, so it must not abort the run (PR 900 review).
+      const ranges = [
+        { key: 'none', to: 1 },
+        { key: 'some', from: 1 },
+      ];
+      expect(rangeDifferences({ not: 'a list' }, ranges)).toEqual(['range buckets are not a list']);
+      expect(rangeDifferences([null, { key: 'some', from: 1, doc_count: 0 }], ranges)).toEqual([
+        'range bucket 0 is not an object',
+      ]);
+      expect(
+        rangeDifferences(
+          [
+            { doc_count: 0, to: 1, key: 'none' },
+            { from: 1, doc_count: 2, key: 'some' },
+          ],
+          ranges,
+        ),
+      ).toEqual([]);
+      expect(rangeDifferences([{ key: 'none', to: 2, doc_count: 0 }], ranges)).toEqual([
+        '1 range buckets, the request asks for 2',
+        'range bucket 0: to 2, the request asks for 1',
+      ]);
+    });
 
     it('empty-30d: every bounded histogram and every range has all its buckets, at 0; the rest have none', () => {
       // Read from each request: extended_bounds and ranges make the server answer every bucket, even with no
