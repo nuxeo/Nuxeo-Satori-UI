@@ -186,6 +186,18 @@ describe('AnalyticsWorkflowTabComponent', () => {
     expect(options.map((o) => text(o))).toEqual(['CustomFlow', 'Serial Document Review']);
   });
 
+  it('lists a model the server sends twice once', async () => {
+    const serial = {
+      name: 'SerialDocumentReview',
+      title: 'wf.serialDocumentReview.SerialDocumentReview',
+    };
+    answers.workflowModels = ready([serial, { ...serial, title: 'other' }]);
+    const root = await open('/analytics?tab=workflow');
+
+    const options = await openSelect(root);
+    expect(options.map((o) => text(o))).toEqual(['Serial Document Review']);
+  });
+
   it('a choice goes to the address and every widget asks again for that model', async () => {
     const root = await open('/analytics?tab=workflow&range=7d');
     service.workflowDuration.mockClear();

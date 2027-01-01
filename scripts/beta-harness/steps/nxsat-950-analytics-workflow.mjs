@@ -55,7 +55,8 @@ async function settle(page) {
       undefined,
       { timeout: 15000 },
     )
-    .catch(() => {});
+    // A card still loading after 15s is not hidden: the checks that read it then fail with what it shows.
+    .catch(() => undefined);
   await page.waitForTimeout(200);
 }
 
@@ -310,7 +311,7 @@ export default async function run(page, h) {
       `${s.initiators} vs ${expectInitiators}`,
     );
     h.check(
-      'W3: the summary counts every start, the groups past the tenth included',
+      'W3: the summary is Web UI’s count of starts (the groups, plus any past the tenth)',
       s.initiatorsSummary ===
         `${number.format(w.initiatorsTotal)} workflow${w.initiatorsTotal === 1 ? '' : 's'} started`,
       s.initiatorsSummary,
@@ -347,21 +348,34 @@ export default async function run(page, h) {
   }
 
   // ── Finished workflows only ──────────────────────────────────────────────────────────────────
-  await h.step('The average counts finished workflows only (negative: a running one is left out)');
+  await h.step(
+    'The average is over finished workflows only, with workflows of the model still running',
+  );
   {
-    const running = await (
-      await page.request.get(new URL('/nuxeo/api/v1/workflow', page.url()).href, {
-        headers: { accept: 'application/json' },
-      })
-    ).json();
-    h.check(
-      'precondition: workflows are still running on this server',
-      (running.entries ?? []).some((e) => e.state === 'running'),
-      JSON.stringify((running.entries ?? []).length),
-    );
-    h.note(
-      'The average is Web UI’s `afterWorkflowFinish` average (checked above); a running workflow has no such event, so it cannot enter it.',
-    );
+    // For each model: how many started and how many finished in the range (Web UI's events), and the average of the
+    // finished ones' durations as the server computes it. The tab's number was checked equal to that average above;
+    // here the range is shown to hold running workflows too, so "finished only" is a real filter, not a vacuous one.
+    for (const model of models) {
+      const count = async (event) => {
+        const res = await page.request.post(
+          new URL('/nuxeo/site/es/audit_wf/_search', page.url()).href,
+          {
+            data: webUiBody(event, model.name, from, to, {
+              n: { value_count: { field: 'eventId' } },
+            }),
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+          },
+        );
+        return (await res.json()).aggregations.n.value;
+      };
+      const started = await count('afterWorkflowStarted');
+      const finished = await count('afterWorkflowFinish');
+      h.check(
+        `${model.label}: ${started} started and ${finished} finished in the range, so some are still running`,
+        started > finished && finished > 0,
+        JSON.stringify({ started, finished }),
+      );
+    }
   }
 
   // ── The address ──────────────────────────────────────────────────────────────────────────────

@@ -116,9 +116,12 @@ export class AnalyticsWorkflowTabComponent {
     () => this.data.workflowModels(),
     analyticsEmpty.list,
   );
+  /** The models, each name once: the answer is unchecked JSON, and the select keys its options by name. */
   private readonly modelList = computed(() => {
     const state = this.models.state();
-    return state.status === 'ready' ? state.data : [];
+    if (state.status !== 'ready') return [];
+    const seen = new Set<string>();
+    return state.data.filter((m) => !seen.has(m.name) && !!seen.add(m.name));
   });
   protected readonly modelOptions = computed(() => {
     this.translationTick();
