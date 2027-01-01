@@ -9,28 +9,65 @@
   class="nxs-column-picker__panel"
   role="dialog"
   aria-modal="true"
-  [attr.aria-label]="'satori-components.column-picker.title' | translate"
+  [attr.aria-labelledby]="headingId"
   tabindex="-1"
   cdkTrapFocus
 >
-  <p class="nxs-column-picker__title">{{ 'satori-components.column-picker.title' | translate }}</p>
-  <div class="nxs-column-picker__list">
-    @for (column of columns(); track column.key) {
+  <div class="nxs-column-picker__head">
+    <!-- Not an `h2` element: the typography reset would give it the display size. -->
+    <p class="nxs-column-picker__title" role="heading" aria-level="2" [id]="headingId">
+      {{ 'satori-components.column-picker.heading' | translate }}
+    </p>
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="'satori-components.column-picker.close-panel' | translate"
+      (click)="cancel()"
+    >
+      <mat-icon svgIcon="x_large" aria-hidden="true" />
+    </button>
+  </div>
+  @if (searchable()) {
+    <div class="nxs-column-picker__search">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'satori-components.column-picker.search' | translate }}</mat-label>
+        <input
+          matInput
+          type="text"
+          autocomplete="off"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+      </mat-form-field>
+    </div>
+  }
+  <div class="nxs-column-picker__list" role="group">
+    @for (column of shownColumns(); track column.key) {
       <mat-checkbox
         class="nxs-column-picker__option"
         [checked]="isChosen(column.key) || isRequired(column.key)"
         [disabled]="isRequired(column.key)"
+        [aria-describedby]="isRequired(column.key) ? noteId : ''"
         (change)="toggle(column.key)"
         >{{ column.label }}</mat-checkbox
       >
+    } @empty {
+      <p class="nxs-column-picker__empty" role="status">
+        {{ 'satori-components.column-picker.no-match' | translate }}
+      </p>
     }
   </div>
+  @if (requiredNames()) {
+    <p class="nxs-column-picker__note" [id]="noteId">
+      {{ 'satori-components.column-picker.required-note' | translate: { name: requiredNames() } }}
+    </p>
+  }
   <div class="nxs-column-picker__actions">
     <button mat-button type="button" (click)="reset()">
       {{ 'satori-components.column-picker.reset' | translate }}
     </button>
     <button mat-flat-button color="primary" type="button" (click)="commit()">
-      {{ 'satori-components.column-picker.done' | translate }}
+      {{ 'satori-components.column-picker.apply' | translate }}
     </button>
   </div>
 </div>

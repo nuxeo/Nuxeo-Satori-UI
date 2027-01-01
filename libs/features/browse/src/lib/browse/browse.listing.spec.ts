@@ -449,14 +449,24 @@ describe('BrowseComponent — rendered document list', () => {
       ...fixture.nativeElement.querySelectorAll(
         'nxs-document-list thead th:not(.nxs-document-list__select):not(.nxs-document-list__actions)',
       ),
-    ].map((el) => (el as HTMLElement).textContent?.trim()) as string[];
+      // A filterable header also holds its funnels' words, so the label is read from its own element.
+    ].map((el) =>
+      (
+        (el as HTMLElement).querySelector('.nxs-document-list__sort, .nxs-document-list__label') ??
+        (el as HTMLElement)
+      ).textContent?.trim(),
+    ) as string[];
   }
 
   function sortControl(label: string): HTMLElement {
+    // Starts with the label: a filterable header also holds its funnels' words. A header with
+    // filters sorts through a button of its own; one without, through Material's container.
     const header = [...fixture.nativeElement.querySelectorAll('nxs-document-list thead th')].find(
-      (el) => (el as HTMLElement).textContent?.trim() === label,
+      (el) => (el as HTMLElement).textContent?.trim().startsWith(label),
     ) as HTMLElement | undefined;
-    const control = header?.querySelector('.mat-sort-header-container') as HTMLElement | null;
+    const control = header?.querySelector(
+      '.mat-sort-header-container, button.nxs-document-list__sort',
+    ) as HTMLElement | null;
     if (!control) throw new Error(`no sort control on ${label}`);
     return control;
   }
@@ -474,6 +484,43 @@ describe('BrowseComponent — rendered document list', () => {
     expect(component.loading()).toBe(true);
     expect(query('nxs-document-list nxs-spinner')).not.toBeNull();
     expect(rowTitles()).toEqual([]);
+  });
+
+  it.each([
+    ['a new order', (c: BrowseComponent) => c.onListSortChange({ key: 'title', direction: 'asc' })],
+    ['another page', (c: BrowseComponent) => c.goToPage(1)],
+    ['another page size', (c: BrowseComponent) => c.setPageSize(100)],
+  ])('keeps the rows on screen, busy, while %s loads', async (_label, change) => {
+    const next = new Subject<never>();
+    browse.getBrowseFolderContents
+      .mockReturnValueOnce(
+        of({ folder, entries: [doc({ uid: 'c-1', title: 'Old order' })], totalSize: 2 }),
+      )
+      .mockReturnValue(next);
+
+    const component = await render();
+    expect(rowTitles()).toEqual(['Old order']);
+
+    change(component);
+    await settle();
+
+    // The list was not swapped for the spinner: the old rows stay, and say they are busy.
+    expect(component.loading()).toBe(false);
+    expect(component.refreshing()).toBe(true);
+    expect(query('nxs-document-list nxs-spinner')).toBeNull();
+    expect(rowTitles()).toEqual(['Old order']);
+    expect(query('nxs-document-list table')?.getAttribute('aria-busy')).toBe('true');
+
+    (next as unknown as Subject<unknown>).next({
+      folder,
+      entries: [doc({ uid: 'c-2', title: 'New order' })],
+      totalSize: 2,
+    });
+    await settle();
+
+    expect(component.refreshing()).toBe(false);
+    expect(rowTitles()).toEqual(['New order']);
+    expect(query('nxs-document-list table')?.getAttribute('aria-busy')).toBeNull();
   });
 
   it('renders one row per child, with the title and the result count', async () => {
@@ -1023,7 +1070,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
 
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settle();
 
     expect(rowTitles()).toEqual(['Q1 Report', 'Q2 Report']);
@@ -1050,7 +1097,7 @@ describe('BrowseComponent — rendered document list', () => {
     browse.getBrowseFolderContents.mockReturnValue(
       of({ folder, entries: [offPage], totalSize: 1, hasNextPage: false, serverFiltered: true }),
     );
-    component.filterText.set('project reports');
+    component.columnFilters.update((f) => ({ ...f, title: 'project reports' }));
     await settleFilter();
 
     expect(rowTitles()).toEqual(['Project Reports']);
@@ -1069,18 +1116,20 @@ describe('BrowseComponent — rendered document list', () => {
     await settle();
     expect(lastRequest().page.currentPageIndex).toBe(2);
 
-    component.filterText.set('report');
-    component.filterType.set('File');
-    component.filterContributor.set('alice');
-    component.filterModifiedFrom.set(new Date(Date.UTC(2026, 9, 21)));
+    component.columnFilters.set({
+      title: 'report',
+      type: ['File'],
+      contributor: ['alice'],
+      modified: { from: '2026-10-21', to: null },
+    });
     await settleFilter();
 
     const [, , page, filters] = browse.getBrowseFolderContents.mock.calls.at(-1) ?? [];
-    expect(filters).toEqual({
+    expect(filters).toMatchObject({
       text: 'report',
-      type: 'File',
-      contributor: 'alice',
-      modifiedFrom: new Date(Date.UTC(2026, 9, 21)),
+      types: ['File'],
+      contributors: ['alice'],
+      modifiedFrom: new Date(2026, 9, 21),
       modifiedTo: null,
     });
     // Page three of one filter is not page three of the next.
@@ -1100,7 +1149,7 @@ describe('BrowseComponent — rendered document list', () => {
     browse.getBrowseFolderContents.mockClear();
 
     for (const text of ['r', 're', 'rep', 'repo', 'repor', 'report']) {
-      component.filterText.set(text);
+      component.columnFilters.update((f) => ({ ...f, title: text }));
       await settle();
     }
     // Nothing yet: the debounce has not elapsed.
@@ -1125,7 +1174,7 @@ describe('BrowseComponent — rendered document list', () => {
 
     const pending = new Subject<never>();
     browse.getBrowseFolderContents.mockReturnValue(pending);
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     expect(component.loading()).toBe(false);
@@ -1139,7 +1188,7 @@ describe('BrowseComponent — rendered document list', () => {
       of({ folder, entries: [], totalSize: 0, serverFiltered: true }),
     );
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     expect(component.filtering()).toBe(false);
@@ -1153,7 +1202,7 @@ describe('BrowseComponent — rendered document list', () => {
     const component = await render();
 
     browse.getBrowseFolderContents.mockReturnValue(throwError(() => new Error('nope')));
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     expect(component.filtering()).toBe(false);
@@ -1183,7 +1232,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
 
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     expect(rowTitles()).toEqual(['Q1 Report', 'Q2 Report']);
@@ -1205,7 +1254,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
 
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     // Not `filteredEntries().length`: the server counted every match, across pages.
@@ -1257,7 +1306,7 @@ describe('BrowseComponent — rendered document list', () => {
         serverFiltered: true,
       }),
     );
-    component.filterType.set('Note');
+    component.columnFilters.update((f) => ({ ...f, type: ['Note'] }));
     await settleFilter();
 
     expect(rowTitles()).toEqual(['A note']);
@@ -1362,7 +1411,7 @@ describe('BrowseComponent — rendered document list', () => {
       of({ folder, entries: [], totalSize: 0, serverFiltered: true }),
     );
     const component = await render();
-    component.filterText.set('pasted');
+    component.columnFilters.update((f) => ({ ...f, title: 'pasted' }));
     await settleFilter();
 
     const context = TestBed.inject(BrowseContextService);
@@ -1392,7 +1441,7 @@ describe('BrowseComponent — rendered document list', () => {
       }),
     );
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
     expect(rowTitles()).toEqual(['Q1 Report']);
 
@@ -1431,7 +1480,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
     const component = await render();
 
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     // Mid-debounce, so the filter reload is replaced before it is even issued.
     component.goToPage(1);
     await settleFilter();
@@ -1448,7 +1497,7 @@ describe('BrowseComponent — rendered document list', () => {
       { provide: ROUTES, multi: true, useValue: [{ path: '**', children: [] }] },
     ]);
 
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     // Let the effect raise it first. Without this the navigation clears the filter before the
     // effect has run, so `filtering` is never true and the assertion below proves nothing — which
     // is what this test did on its first attempt.
@@ -1503,7 +1552,7 @@ describe('BrowseComponent — rendered document list', () => {
         serverFiltered: true,
       }),
     );
-    component.filterText.set('invoice');
+    component.columnFilters.update((f) => ({ ...f, title: 'invoice' }));
     await settleFilter();
 
     // Nothing selected, so there is no target — and `singleTarget()` is null because the
@@ -1539,7 +1588,7 @@ describe('BrowseComponent — rendered document list', () => {
         serverFiltered: true,
       }),
     );
-    component.filterText.set('invoice');
+    component.columnFilters.update((f) => ({ ...f, title: 'invoice' }));
     await settleFilter();
 
     expect(selection.selectedCount()).toBe(0);
@@ -1566,7 +1615,7 @@ describe('BrowseComponent — rendered document list', () => {
       }),
     );
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
     const context = TestBed.inject(BrowseContextService);
 
@@ -1611,7 +1660,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
     browse.restoreDocument.mockReturnValue(of(doc({ uid: 'r-1', title: 'Restored' })));
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     TestBed.inject(BrowseContextService).notifyClipboardPasteComplete({
@@ -1647,7 +1696,7 @@ describe('BrowseComponent — rendered document list', () => {
       of({ folder, entries: [], totalSize: 0, serverFiltered: true }),
     );
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     TestBed.inject(BrowseContextService).notifyClipboardPasteComplete({
@@ -1673,7 +1722,7 @@ describe('BrowseComponent — rendered document list', () => {
       of({ folder, entries: [], totalSize: 0, serverFiltered: true }),
     );
     const component = await render();
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
 
     TestBed.inject(BrowseContextService).notifyClipboardPasteComplete({
@@ -1699,7 +1748,7 @@ describe('BrowseComponent — rendered document list', () => {
     const component = await render();
     // A term the server matched that `toLowerCase().includes()` does not: the dotted capital İ
     // lower-cases to a two-code-point sequence in JS, so this substring is absent from the result.
-    component.filterText.set('diyarbakir');
+    component.columnFilters.update((f) => ({ ...f, title: 'diyarbakir' }));
     await settleFilter();
 
     expect(rowTitles()).toEqual(['DİYARBAKIR']);
@@ -1712,13 +1761,13 @@ describe('BrowseComponent — rendered document list', () => {
     const component = await render([
       { provide: ROUTES, multi: true, useValue: [{ path: '**', children: [] }] },
     ]);
-    component.filterText.set('report');
+    component.columnFilters.update((f) => ({ ...f, title: 'report' }));
     await settleFilter();
     browse.getBrowseFolderContents.mockClear();
 
     await TestBed.inject(Router).navigateByUrl('/browse/default-domain/workspaces/other');
     await settle();
-    expect(component.filterText()).toBe('');
+    expect(component.columnFilters()).toEqual({});
     const afterNavigation = browse.getBrowseFolderContents.mock.calls.length;
 
     // The navigation's own load already carried the cleared filters; clearing them must not ask
@@ -1726,31 +1775,6 @@ describe('BrowseComponent — rendered document list', () => {
     // waited *on*, since the whole assertion is that no request arrives.
     await settleFilterWindow();
     expect(browse.getBrowseFolderContents.mock.calls.length).toBe(afterNavigation);
-  });
-
-  it('offers one control that clears both ends of the Modified range', async () => {
-    browse.getBrowseFolderContents.mockReturnValue(
-      of({ folder, entries: [doc({ uid: 'c-1', title: 'Q1 Report' })], totalSize: 1 }),
-    );
-
-    const component = await render();
-    expect(query('.filter-clear-btn--standalone')).toBeNull();
-
-    component.filterModifiedFrom.set(new Date('2026-10-21T00:00:00Z'));
-    component.filterModifiedTo.set(new Date('2026-10-29T00:00:00Z'));
-    await settle();
-
-    const clear = query('.filter-clear-btn--standalone') as HTMLButtonElement | null;
-    expect(clear).not.toBeNull();
-    expect(clear?.getAttribute('aria-label')).toBe('Clear the modified date range');
-
-    clear!.click();
-    await settle();
-
-    expect(component.filterModifiedFrom()).toBeNull();
-    expect(component.filterModifiedTo()).toBeNull();
-    // And it withdraws once there is nothing to clear.
-    expect(query('.filter-clear-btn--standalone')).toBeNull();
   });
 
   /** A checkbox in the open column picker, by its visible label. */
@@ -1779,13 +1803,13 @@ describe('BrowseComponent — rendered document list', () => {
     await render();
     expect(headerLabels()).toEqual(['Name', 'Modified', 'Size']);
 
-    (query('.gear-btn') as HTMLButtonElement).click();
+    (query('.nxs-document-list__columns') as HTMLButtonElement).click();
     await settle();
     expect(query('nxs-column-picker [role="dialog"]')).not.toBeNull();
 
     pickerCheckbox('Type').click();
     await settle();
-    pickerButton('Done').click();
+    pickerButton('Apply').click();
     await settle();
 
     expect(query('nxs-column-picker')).toBeNull();
@@ -1798,8 +1822,8 @@ describe('BrowseComponent — rendered document list', () => {
       of({ folder, entries: [doc({ uid: 'c-1', title: 'Readme.md' })], totalSize: 1 }),
     );
 
-    const component = await render();
-    (query('.gear-btn') as HTMLButtonElement).click();
+    await render();
+    (query('.nxs-document-list__columns') as HTMLButtonElement).click();
     await settle();
     pickerCheckbox('Type').click();
     await settle();
@@ -1809,7 +1833,7 @@ describe('BrowseComponent — rendered document list', () => {
     );
     await settle();
 
-    expect(component.columnPanelOpen()).toBe(false);
+    expect(query('nxs-column-picker')).toBeNull();
     expect(headerLabels()).not.toContain('Type');
     expect(localStorage.getItem('browse_column_settings')).toBeNull();
   });
@@ -1820,11 +1844,11 @@ describe('BrowseComponent — rendered document list', () => {
     );
 
     await render();
-    (query('.gear-btn') as HTMLButtonElement).click();
+    (query('.nxs-document-list__columns') as HTMLButtonElement).click();
     await settle();
 
     expect(pickerCheckbox('Name').disabled).toBe(true);
-    pickerButton('Done').click();
+    pickerButton('Apply').click();
     await settle();
     expect(headerLabels()).toContain('Name');
   });
@@ -2202,7 +2226,7 @@ describe('BrowseComponent — rendered document list', () => {
           serverFiltered: true,
         }),
       );
-      fixture.componentInstance.filterText.set('project');
+      fixture.componentInstance.columnFilters.set({ title: 'project' });
       await settleFilter();
       await settleOutlets();
 

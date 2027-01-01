@@ -36,18 +36,60 @@ export interface NavTreeBootstrap {
   hasMore?: boolean;
 }
 
-/** The browse toolbar's filters, as the server takes them. */
+/** The size bands a Size filter offers, in bytes: from inclusive, to exclusive, `null` for open. */
+export const BROWSE_SIZE_BANDS: Readonly<
+  Record<BrowseSizeBand, readonly [number | null, number | null]>
+> = {
+  small: [null, 1_048_576],
+  medium: [1_048_576, 10_485_760],
+  large: [10_485_760, 104_857_600],
+  huge: [104_857_600, null],
+};
+
+/** The bands of the Size filter: under 1 MB, 1 to 10 MB, 10 to 100 MB and over 100 MB. */
+export type BrowseSizeBand = 'small' | 'medium' | 'large' | 'huge';
+
+/** The flags a Flags filter offers. */
+export type BrowseFlag = 'locked' | 'favorite';
+
+/**
+ * The browse column filters, as the server takes them.
+ *
+ * Within one list a document matches any value (`IN`); across fields it must match every one.
+ */
 export interface BrowseFolderFilters {
   /** Substring of `dc:title`, matched case-insensitively. */
   text?: string;
   /** Exact `ecm:primaryType`. */
   type?: string;
+  /** Any of these `ecm:primaryType` values. */
+  types?: readonly string[];
   /** Inclusive lower bound on `dc:modified`. */
   modifiedFrom?: Date | null;
   /** Inclusive upper bound on `dc:modified`; the whole of that day counts. */
   modifiedTo?: Date | null;
+  /** Inclusive lower bound on `dc:created`. */
+  createdFrom?: Date | null;
+  /** Inclusive upper bound on `dc:created`; the whole of that day counts. */
+  createdTo?: Date | null;
   /** Substring of `dc:lastContributor`, matched case-insensitively. */
   contributor?: string;
+  /** Any of these `dc:lastContributor` user ids. */
+  contributors?: readonly string[];
+  /** Any of these `dc:creator` user ids. */
+  authors?: readonly string[];
+  /** Any of these `ecm:currentLifeCycleState` values. */
+  states?: readonly string[];
+  /** Any of these `dc:nature` vocabulary ids. */
+  natures?: readonly string[];
+  /** Any of these `dc:coverage` vocabulary ids. */
+  coverages?: readonly string[];
+  /** Any of these `dc:subjects` vocabulary ids. */
+  subjects?: readonly string[];
+  /** Any of these size bands, read from `file:content/length`. A folder has no size and matches none. */
+  sizes?: readonly BrowseSizeBand[];
+  /** Any of these flags: locked, or in the user's Favorites. */
+  flags?: readonly BrowseFlag[];
 }
 
 /** Whether any filter would narrow the listing. */
@@ -58,7 +100,18 @@ export function browseFolderFiltersActive(filters?: BrowseFolderFilters): boolea
     !!filters.type ||
     !!filters.modifiedFrom ||
     !!filters.modifiedTo ||
-    !!filters.contributor?.trim()
+    !!filters.createdFrom ||
+    !!filters.createdTo ||
+    !!filters.contributor?.trim() ||
+    !!filters.types?.length ||
+    !!filters.contributors?.length ||
+    !!filters.authors?.length ||
+    !!filters.states?.length ||
+    !!filters.natures?.length ||
+    !!filters.coverages?.length ||
+    !!filters.subjects?.length ||
+    !!filters.sizes?.length ||
+    !!filters.flags?.length
   );
 }
 
@@ -162,6 +215,19 @@ function isTopLevelDomain(doc: NuxeoDocument | null | undefined): boolean {
 const NULL_REPOSITORY_ROOT_UID = '00000000-0000-0000-0000-000000000000';
 
 /**
+ * What a listing row asks Nuxeo for, beyond its properties: `permissions` for the row's actions,
+ * `favorites` and the lock (`fetch-document: lock`, which Nuxeo otherwise omits) for the Flags
+ * column. Every listing uses the same set so a row reads alike however the page was fetched.
+ */
+const LISTING_ENRICHERS = 'permissions,favorites';
+const LISTING_FETCH = 'lock';
+const LISTING_HEADERS = {
+  properties: '*',
+  'enrichers.document': LISTING_ENRICHERS,
+  'fetch-document': LISTING_FETCH,
+} as const;
+
+/**
  * Adds Nuxeo's `sortBy` and `sortOrder` to a page request: comma-separated lists of the same
  * length, which `@children` and every page provider read the same way.
  */
@@ -187,8 +253,21 @@ function sortValue(doc: NuxeoDocument, property: string): string {
  * server pages and sorts every other listing.
  */
 /** `YYYY-MM-DD HH:mm:ss` in UTC, which is how Nuxeo reads a `TIMESTAMP` literal. */
+/** `field IN ('a', 'b')`, each value escaped as an NXQL literal. */
+function nxqlIn(field: string, values: readonly string[]): string {
+  return `${field} IN (${values.map((value) => `'${escapeNxqlLiteral(value)}'`).join(', ')})`;
+}
+
 function nxqlTimestamp(value: Date): string {
   return value.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/**
+ * The midnight that ends the local calendar day `day` falls on. A day is 23 or 25 hours long on
+ * the two nights the clocks change, so one day on is a step in the calendar, not 86,400,000 ms.
+ */
+function nextLocalMidnight(day: Date): Date {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
 }
 
 function pageOfFullList(
@@ -400,6 +479,50 @@ export class BrowseService {
   }
 
   /**
+   * The people who last changed the documents in a container, for the Last contributor filter.
+   *
+   * The same single bounded request as {@link getBrowseFolderTypes}, asking for the Dublin Core
+   * properties this time, because `dc:lastContributor` is not on the document's top level. A
+   * container with more than {@link BROWSE_TYPE_OPTION_LIMIT} documents offers the people among
+   * the first of them. `SELECT DISTINCT` and `GROUP BY` do not work on `Repository.Query`.
+   */
+  getBrowseFolderContributors(
+    nuxeoPath: string,
+    maxDocuments = BROWSE_TYPE_OPTION_LIMIT,
+  ): Observable<string[]> {
+    const safePath = nuxeoPath.replace(/\/+$/, '') || '/';
+    return this.getByPath(safePath).pipe(
+      switchMap((folder) => {
+        const scopeClause =
+          folder.uid && folder.uid !== 'virtual-root' ? this.filteredScopeClause(folder) : null;
+        if (!scopeClause) return of<string[]>([]);
+        return this.api
+          .post<NuxeoDocumentList>(
+            '/nuxeo/api/v1/automation/Repository.Query',
+            {
+              params: {
+                query: this.buildFilteredChildrenQuery(scopeClause, {}),
+                pageSize: maxDocuments,
+              },
+            },
+            { properties: 'dublincore' },
+          )
+          .pipe(
+            map((list) =>
+              Array.from(
+                new Set(
+                  (list.entries ?? [])
+                    .map((doc) => doc.properties?.['dc:lastContributor'])
+                    .filter((id): id is string => typeof id === 'string' && id !== ''),
+                ),
+              ).sort(),
+            ),
+          );
+      }),
+    );
+  }
+
+  /**
    * The NXQL clause that picks out one container's own listing, or `null` for a container whose
    * listing a query cannot reproduce.
    *
@@ -443,6 +566,7 @@ export class BrowseService {
     scopeClause: string,
     filters: BrowseFolderFilters,
     sort?: BrowseSortEntry[],
+    favoritesId: string | null = null,
   ): string {
     const clauses = [
       scopeClause,
@@ -467,14 +591,53 @@ export class BrowseService {
       clauses.push(`dc:modified >= TIMESTAMP '${nxqlTimestamp(filters.modifiedFrom)}'`);
     }
     if (filters.modifiedTo) {
-      // Exclusive upper bound one day on, so the whole of the chosen day counts — the same
-      // arithmetic the client-side filter used.
-      const endOfDay = new Date(filters.modifiedTo.getTime() + 86_400_000);
-      clauses.push(`dc:modified < TIMESTAMP '${nxqlTimestamp(endOfDay)}'`);
+      // Exclusive upper bound at the next local midnight, so the whole of the chosen day counts,
+      // whether that day is 23, 24 or 25 hours long.
+      clauses.push(
+        `dc:modified < TIMESTAMP '${nxqlTimestamp(nextLocalMidnight(filters.modifiedTo))}'`,
+      );
     }
     const contributor = filters.contributor?.trim();
     if (contributor) {
       clauses.push(`dc:lastContributor ILIKE '%${escapeNxqlPattern(contributor)}%'`);
+    }
+    if (filters.types?.length) clauses.push(nxqlIn('ecm:primaryType', filters.types));
+    if (filters.createdFrom) {
+      clauses.push(`dc:created >= TIMESTAMP '${nxqlTimestamp(filters.createdFrom)}'`);
+    }
+    if (filters.createdTo) {
+      clauses.push(
+        `dc:created < TIMESTAMP '${nxqlTimestamp(nextLocalMidnight(filters.createdTo))}'`,
+      );
+    }
+    if (filters.contributors?.length)
+      clauses.push(nxqlIn('dc:lastContributor', filters.contributors));
+    if (filters.authors?.length) clauses.push(nxqlIn('dc:creator', filters.authors));
+    if (filters.states?.length) clauses.push(nxqlIn('ecm:currentLifeCycleState', filters.states));
+    if (filters.natures?.length) clauses.push(nxqlIn('dc:nature', filters.natures));
+    if (filters.coverages?.length) clauses.push(nxqlIn('dc:coverage', filters.coverages));
+    if (filters.subjects?.length) clauses.push(nxqlIn('dc:subjects', filters.subjects));
+    if (filters.sizes?.length) {
+      const bands = filters.sizes.map((band) => {
+        const [from, to] = BROWSE_SIZE_BANDS[band];
+        const bounds = [
+          from === null ? null : `file:content/length >= ${from}`,
+          to === null ? null : `file:content/length < ${to}`,
+        ].filter((bound): bound is string => bound !== null);
+        return `(${bounds.join(' AND ')})`;
+      });
+      clauses.push(`(${bands.join(' OR ')})`);
+    }
+    if (filters.flags?.length) {
+      const flags = filters.flags.map((flag) =>
+        flag === 'locked'
+          ? 'ecm:lockOwner IS NOT NULL'
+          : // Without a Favorites collection nothing is a favourite: a clause that matches no row.
+            favoritesId
+            ? `collectionMember:collectionIds = '${escapeNxqlLiteral(favoritesId)}'`
+            : "ecm:uuid = 'no-favorites-collection'",
+      );
+      clauses.push(`(${flags.join(' OR ')})`);
     }
 
     const order = (sort ?? [])
@@ -501,28 +664,72 @@ export class BrowseService {
     filters: BrowseFolderFilters,
     pageSize: number,
     page?: BrowsePageRequest,
+    options?: { readonly withLocation?: boolean },
   ): Observable<{ entries: NuxeoDocument[]; totalSize: number; hasNextPage: boolean }> {
-    return this.api
-      .post<NuxeoDocumentList>(
-        '/nuxeo/api/v1/automation/Repository.Query',
-        {
-          params: {
-            query: this.buildFilteredChildrenQuery(scopeClause, filters, page?.sort),
-            pageSize,
-            currentPageIndex: page?.currentPageIndex ?? 0,
+    const favoritesId$ = filters.flags?.includes('favorite')
+      ? this.getFavoritesCollectionId()
+      : of<string | null>(null);
+    return favoritesId$.pipe(
+      switchMap((favoritesId) =>
+        this.api.post<NuxeoDocumentList>(
+          '/nuxeo/api/v1/automation/Repository.Query',
+          {
+            params: {
+              query: this.buildFilteredChildrenQuery(scopeClause, filters, page?.sort, favoritesId),
+              pageSize,
+              currentPageIndex: page?.currentPageIndex ?? 0,
+            },
           },
-        },
-        // The same enricher the unfiltered listing asks for, or a filtered row would carry no
-        // `contextParameters.permissions` and its actions would vanish.
-        { properties: '*', 'enrichers.document': 'permissions' },
-      )
+          // The same enricher the unfiltered listing asks for, or a filtered row would carry no
+          // `contextParameters.permissions` and its actions would vanish. A collection page also
+          // shows each member's folder trail, so it asks for that too.
+          options?.withLocation
+            ? { ...LISTING_HEADERS, 'enrichers.document': `${LISTING_ENRICHERS},breadcrumb` }
+            : { ...LISTING_HEADERS },
+        ),
+      ),
+      map((list) => ({
+        entries: list.entries ?? [],
+        // A real count, unlike `@children`'s `-2`: the provider reports its total across pages.
+        totalSize: list.resultsCount ?? list.totalSize ?? (list.entries ?? []).length,
+        hasNextPage: list.isNextPageAvailable === true,
+      })),
+    );
+  }
+
+  /**
+   * One page of a collection's members narrowed by the column filters, in the order asked for.
+   *
+   * The members are selected by membership (`collectionMember:collectionIds`), the same relation
+   * the unfiltered page provider lists by (see {@link filteredScopeClause}). Each member carries
+   * its folder trail, which the collection page shows under the name. A caller with no active
+   * filter reads the members through `CollectionService.getCollectionMembers` instead.
+   */
+  getFilteredCollectionMembers(
+    collectionUid: string,
+    filters: BrowseFolderFilters,
+    pageSize: number,
+    page?: BrowsePageRequest,
+  ): Observable<{ entries: NuxeoDocument[]; totalSize: number; hasNextPage: boolean }> {
+    return this.getFilteredChildren(
+      `collectionMember:collectionIds = '${escapeNxqlLiteral(collectionUid)}'`,
+      filters,
+      pageSize,
+      page,
+      { withLocation: true },
+    );
+  }
+
+  /** The current user's Favorites collection, or `null` when it cannot be read. */
+  private getFavoritesCollectionId(): Observable<string | null> {
+    return this.api
+      .post<{ uid?: string }>('/nuxeo/api/v1/automation/Favorite.Fetch', {
+        input: 'doc:/',
+        params: {},
+      })
       .pipe(
-        map((list) => ({
-          entries: list.entries ?? [],
-          // A real count, unlike `@children`'s `-2`: the provider reports its total across pages.
-          totalSize: list.resultsCount ?? list.totalSize ?? (list.entries ?? []).length,
-          hasNextPage: list.isNextPageAvailable === true,
-        })),
+        map((doc) => doc?.uid ?? null),
+        catchError(() => of(null)),
       );
   }
 
@@ -599,7 +806,7 @@ export class BrowseService {
       '/nuxeo/api/v1/search/pp/default_content_collection/execute',
       params,
       // `permissions`, as `getChildren` asks for, so a row's actions read its own permissions.
-      { properties: '*', 'enrichers.document': 'permissions' },
+      { ...LISTING_HEADERS },
     );
   }
 
@@ -670,16 +877,20 @@ export class BrowseService {
   private getAccessibleTopLevelNavNodes(
     pageSize: number,
   ): Observable<{ entries: NuxeoDocument[]; hasMore: boolean }> {
-    return this.api
-      .nxqlSearch(BrowseService.ACCESSIBLE_NAV_NODES_NXQL, pageSize, { properties: '*' })
-      .pipe(
-        map((list) => ({
-          entries: this.filterTopLevelNavNodes(list.entries ?? []),
-          // Kept rather than recomputed from the array, which is the whole point: a caller cannot
-          // rediscover "there were more" once the page has been handed over.
-          hasMore: list.isNextPageAvailable === true,
-        })),
-      );
+    return (
+      this.api
+        // The rows are listed as they are anywhere else, so they carry the favorite and the lock the
+        // Flags column and its filter read.
+        .nxqlSearch(BrowseService.ACCESSIBLE_NAV_NODES_NXQL, pageSize, { ...LISTING_HEADERS })
+        .pipe(
+          map((list) => ({
+            entries: this.filterTopLevelNavNodes(list.entries ?? []),
+            // Kept rather than recomputed from the array, which is the whole point: a caller cannot
+            // rediscover "there were more" once the page has been handed over.
+            hasMore: list.isNextPageAvailable === true,
+          })),
+        )
+    );
   }
 
   private filterTopLevelNavNodes(entries: NuxeoDocument[]): NuxeoDocument[] {
@@ -859,14 +1070,12 @@ export class BrowseService {
       sort,
     );
 
+    // Not the full enricher set `getFullDocument` asks for, which would multiply the payload of every
+    // row. Without `permissions` a row carries no `contextParameters.permissions`, and
+    // `hasDocumentPermission` reads that as no permission at all, so row-level actions would
+    // disappear; `favorites` and the lock are what the Flags column reads.
     return this.api.get<NuxeoDocumentList>(`/nuxeo/api/v1/path${safePath}/@children`, params, {
-      properties: '*',
-      // `permissions` only — not the full enricher set `getFullDocument` asks for, which would
-      // multiply the payload of every row. Without it a row carries no
-      // `contextParameters.permissions`, and `hasDocumentPermission` reads that as no permission at
-      // all, so row-level actions would disappear. Asking is cheaper than the alternatives:
-      // guessing, or hardcoding.
-      'enrichers.document': 'permissions',
+      ...LISTING_HEADERS,
     });
   }
 
@@ -930,7 +1139,7 @@ export class BrowseService {
     return this.api.get<NuxeoDocumentList>(
       '/nuxeo/api/v1/search/pp/tree_children/execute',
       params,
-      { properties: '*' },
+      { ...LISTING_HEADERS },
     );
   }
 

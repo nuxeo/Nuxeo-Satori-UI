@@ -13,6 +13,9 @@ import {
   nxsVersionLabel,
   provideNxsToast,
   type NxsBreadcrumbItem,
+  type NxsColumnFilterOption,
+  type NxsColumnFilterValue,
+  type NxsPickableColumn,
   type NxsDetailsPanelTab,
   type NxsDocumentListColumn,
   type NxsDocumentListSort,
@@ -40,6 +43,7 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import {
   catchError,
   concatMap,
+  debounceTime,
   EMPTY,
   expand,
   finalize,
@@ -48,6 +52,7 @@ import {
   Observable,
   of,
   reduce,
+  Subject,
   switchMap,
   type Subscription,
   throwError,
@@ -59,8 +64,13 @@ import { MatDialog } from '@angular/material/dialog';
 
 import {
   NuxeoDocument,
+  BrowseService,
   CollectionService,
+  DirectoryService,
   DocumentChanges,
+  UserService,
+  browseFolderFiltersActive,
+  type BrowseFolderFilters,
   DocumentDetailService,
   avatarColor,
   canWriteDocument,
@@ -116,6 +126,15 @@ import {
 } from '../add-items-dialog/add-items-dialog';
 import { CollectionTitleComponent } from '../collection-title/collection-title';
 import { formatFileSize, itemsText, updatedText, whenText } from '../collection-format';
+import {
+  DEFAULT_MEMBER_COLUMN_KEYS,
+  MEMBER_COLUMN_KEYS,
+  REQUIRED_MEMBER_COLUMN_KEYS,
+  loadMemberFilterOptions,
+  memberColumnLabels,
+  memberFilterDefinitions,
+  memberFiltersOf,
+} from './collection-member-columns';
 import { sharedWith } from '../collection-shared';
 import { confirmCollectionDelete } from '../collection-delete';
 
@@ -124,6 +143,8 @@ import { confirmCollectionDelete } from '../collection-delete';
  * Nuxeo Web UI's collection view also sorts, and `default_content_collection` was checked to accept.
  * Size has no such property, so it does not sort.
  */
+/** How long a changed filter waits before the members are read again. */
+const FILTER_DEBOUNCE_MS = 250;
 /** The most members "Select all items" takes from a collection in one go. */
 const SELECT_ALL_LIMIT = 1000;
 /** The most pages "Select all items" will read, so a part of a collection is never taken for all. */
@@ -187,6 +208,9 @@ export class CollectionDetailComponent {
   private readonly opener = inject(DocumentOpener);
   private readonly documentChanges = inject(DocumentChanges);
   private readonly collectionService = inject(CollectionService);
+  private readonly browseService = inject(BrowseService);
+  private readonly directoryService = inject(DirectoryService);
+  private readonly userService = inject(UserService);
   private readonly detailService = inject(DocumentDetailService);
   private readonly toast = inject(NxsToastService);
   private readonly exports = inject(ExportService);
@@ -217,6 +241,17 @@ export class CollectionDetailComponent {
   /** Which error state `error` shows: the status of the member request that failed. */
   readonly errorStatus = signal<NxsErrorStatus>(500);
   readonly totalSize = signal(0);
+  /**
+   * How many members the collection has with no filter on, from the last unfiltered read. A
+   * filtered `totalSize` counts only what matched, which is not what the subtitle or the "hidden
+   * members" note is about.
+   */
+  private readonly collectionTotal = signal(0);
+  /**
+   * True while another page or a changed filter is on its way: the rows on screen stay, dimmed,
+   * instead of the whole table giving way to the loader.
+   */
+  readonly refreshing = signal(false);
   private readonly pageSizes = inject(PageSizeService);
   /** The page size every list shares: a size chosen on another list is the size here. */
   readonly memberPageSize = this.pageSizes.size;
@@ -229,18 +264,102 @@ export class CollectionDetailComponent {
     this.translate.onLangChange.pipe(map((event) => event.lang)),
     { initialValue: this.translate.getCurrentLang() ?? 'en' },
   );
-  /** The member columns, as the list takes them: translated, each sorted on the server. */
-  readonly memberColumns = computed<readonly NxsDocumentListColumn[]>(() => {
-    this.currentLang();
-    return [
-      { key: 'title', label: this.translate.instant('collections.collection-detail.column-name') },
-      {
-        key: 'modified',
-        label: this.translate.instant('collections.collection-detail.modified'),
-      },
-      { key: 'size', label: this.translate.instant('collections.collection-detail.column-size') },
-    ].map((column) => ({ ...column, sortable: false }));
+  /**
+   * The column filters as the list holds them, by filter key. They belong to the collection on
+   * screen: another collection starts without any.
+   */
+  readonly columnFilters = signal<Readonly<Record<string, NxsColumnFilterValue>>>({});
+  /** The columns shown, in the list's order; Name is always among them. */
+  readonly visibleMemberColumns = signal<readonly string[]>(DEFAULT_MEMBER_COLUMN_KEYS);
+  readonly requiredMemberColumns = REQUIRED_MEMBER_COLUMN_KEYS;
+  readonly defaultMemberColumns = DEFAULT_MEMBER_COLUMN_KEYS;
+
+  /**
+   * The filter key the members on screen were read with. A changed key is a real change; the
+   * `Date` objects behind a range are new instances on every recompute, so the filter object
+   * itself cannot tell.
+   */
+  private loadedFilterKey = JSON.stringify({});
+  private readonly filterChanges$ = new Subject<void>();
+  private readonly reloadWhenFiltersChange = effect(() => {
+    const key = this.filterKey();
+    untracked(() => {
+      if (this.loadedFilterKey === key) return;
+      this.loadedFilterKey = key;
+      // Marked now, not when the debounced read starts: for that quarter second the list still holds
+      // the last answer, and clearing a filter that matched nothing must not read as an empty
+      // collection meanwhile.
+      this.refreshing.set(true);
+      // An answer for the last filter is already stale, and it would land inside the debounce: a
+      // zero-match one would write its empty page and clear `refreshing`, and the page would read as
+      // an empty collection for the moment before the next read starts.
+      this.memberGeneration += 1;
+      this.filterChanges$.next();
+    });
   });
+
+  /** The filters as the server takes them, and as one comparable string. */
+  private readonly currentFilters = computed(() => memberFiltersOf(this.columnFilters()));
+  private readonly filterKey = computed(() => JSON.stringify(this.columnFilters()));
+  readonly filtersActive = computed(() => browseFolderFiltersActive(this.currentFilters()));
+
+  /** Each column's name in the active language; Name, Modified and Size keep this page's own words. */
+  private readonly columnLabels = computed(() => {
+    this.currentLang();
+    const labels = new Map(memberColumnLabels((key) => this.translate.instant(key)));
+    labels.set('title', this.translate.instant('collections.collection-detail.column-name'));
+    labels.set('modified', this.translate.instant('collections.collection-detail.modified'));
+    labels.set('size', this.translate.instant('collections.collection-detail.column-size'));
+    return labels;
+  });
+
+  /** The member columns, as the list takes them: translated, each with the filters its header offers. */
+  readonly memberColumns = computed<readonly NxsDocumentListColumn[]>(() => {
+    const labels = this.columnLabels();
+    const visible = this.visibleMemberColumns();
+    const definitions = memberFilterDefinitions(
+      (field) => labels.get(field) ?? field,
+      (key) => this.translate.instant(`collections.collection-detail.${key}`),
+    );
+    return MEMBER_COLUMN_KEYS.filter((key) => visible.includes(key)).map((key) => ({
+      key,
+      label: labels.get(key) ?? key,
+      sortable: false,
+      filters: definitions[key],
+    }));
+  });
+
+  /** Every column as the picker offers it. */
+  readonly memberPickerColumns = computed<readonly NxsPickableColumn[]>(() => {
+    const labels = this.columnLabels();
+    const visible = this.visibleMemberColumns();
+    return MEMBER_COLUMN_KEYS.map((key) => ({
+      key,
+      label: labels.get(key) ?? key,
+      visible: visible.includes(key),
+    }));
+  });
+
+  /** The user applied a set of columns in the picker. */
+  onColumnsApplied(keys: readonly string[]): void {
+    this.visibleMemberColumns.set(
+      MEMBER_COLUMN_KEYS.filter(
+        (key) => keys.includes(key) || REQUIRED_MEMBER_COLUMN_KEYS.includes(key),
+      ),
+    );
+  }
+
+  /** What a checkbox-list filter offers, read when its box opens. */
+  readonly loadFilterOptions = (key: string): Observable<readonly NxsColumnFilterOption[]> =>
+    loadMemberFilterOptions(key, {
+      browse: this.browseService,
+      users: this.userService,
+      directory: this.directoryService,
+      collectionPath: this.collection()?.path ?? '',
+      lang: this.currentLang(),
+      text: (name) => this.translate.instant(`collections.collection-detail.${name}`),
+      listText: (name) => this.translate.instant(`satori-components.document-list.${name}`),
+    });
   /** Request token for the members load — see `loadMembers`. */
   private memberGeneration = 0;
   /**
@@ -268,7 +387,7 @@ export class CollectionDetailComponent {
 
   private collectionUid = '';
   /** The uid the route asks for, as a signal, for what must follow it. */
-  private readonly requestedUid = signal('');
+  protected readonly requestedUid = signal('');
   /**
    * Whether the details panel may be drawn: the collection held is the one the route asks for. While
    * another collection loads it is still the previous one, which must not be editable; a refresh of
@@ -455,12 +574,28 @@ export class CollectionDetailComponent {
       this.detailsSaved.set(false);
       this.memberCache.set(new Map());
       this.memberPageIndex.set(0);
+      // Filters belong to the collection on screen. The key is reset with them, so clearing is not
+      // seen as a change that asks for the same page again.
+      this.loadedFilterKey = JSON.stringify({});
+      this.columnFilters.set({});
       if (this.collectionUid) {
         this.loadCollection();
         this.loadMembers();
         this.loadOtherNames(this.collectionUid);
       }
     });
+
+    // A changed filter reads the members again from their first page: page three of one filter is
+    // not page three of the next. Debounced, so typing in the name filter is one request, not one
+    // per key; the loader's `memberGeneration` makes a superseded answer harmless.
+    this.filterChanges$
+      .pipe(debounceTime(FILTER_DEBOUNCE_MS), takeUntilDestroyed())
+      .subscribe(() => {
+        this.memberPageIndex.set(0);
+        // What was ticked may not be among the members now shown.
+        this.selection.clear();
+        this.loadMembers(true);
+      });
   }
 
   /** Retry after a transport or permission failure. Not offered for `not-found`, which retrying cannot change. */
@@ -588,7 +723,32 @@ export class CollectionDetailComponent {
     this.isSubscribed.set(Array.isArray(subs) && subs.length > 0);
   }
 
-  loadMembers(): void {
+  /**
+   * One page of a collection's members. With a column filter on, a query narrows them; with none,
+   * the page provider lists them as it always has. Either way each member carries its size, its
+   * folder trail and what the Flags column reads.
+   */
+  private readMembers(
+    uid: string,
+    filters: BrowseFolderFilters,
+    pageSize: number,
+    page: { currentPageIndex: number; sort?: { sortBy: string; sortOrder: 'ASC' | 'DESC' }[] },
+  ): Observable<{ entries: NuxeoDocument[]; totalSize: number; hasNextPage: boolean }> {
+    if (browseFolderFiltersActive(filters)) {
+      return this.browseService.getFilteredCollectionMembers(uid, filters, pageSize, page);
+    }
+    return this.collectionService
+      .getCollectionMembers(uid, pageSize, page, { withLocation: true })
+      .pipe(
+        map((list) => ({
+          entries: list.entries,
+          totalSize: list.totalSize,
+          hasNextPage: (list as { isNextPageAvailable?: boolean }).isNextPageAvailable === true,
+        })),
+      );
+  }
+
+  loadMembers(keepRows = false): void {
     // Claimed at request start, and checked on BOTH callbacks.
     //
     // Navigating A -> B starts two member requests; if B resolves first and A lands afterwards, A
@@ -598,24 +758,24 @@ export class CollectionDetailComponent {
     // and the uid is what the user is actually looking at.
     const generation = ++this.memberGeneration;
     const requestedUid = this.collectionUid;
-    this.loading.set(true);
+    // A new page or filter keeps the rows it replaces; anything else (a first read, a retry, a
+    // refresh after a change) takes the table away while it loads.
+    if (keepRows) this.refreshing.set(true);
+    else this.loading.set(true);
     this.error.set(null);
 
     const sort = this.memberSort();
     const sortBy = sort ? MEMBER_SORT_FIELDS[sort.key] : undefined;
-    this.collectionService
-      .getCollectionMembers(
-        requestedUid,
-        this.memberPageSize(),
-        {
-          currentPageIndex: this.memberPageIndex(),
-          sort:
-            sort && sortBy
-              ? [{ sortBy, sortOrder: sort.direction === 'asc' ? 'ASC' : 'DESC' }]
-              : [],
-        },
-        { withLocation: true },
-      )
+    const page = {
+      currentPageIndex: this.memberPageIndex(),
+      sort:
+        sort && sortBy
+          ? [{ sortBy, sortOrder: sort.direction === 'asc' ? ('ASC' as const) : ('DESC' as const) }]
+          : [],
+    };
+    const filters = this.currentFilters();
+    const filtered = browseFolderFiltersActive(filters);
+    this.readMembers(requestedUid, filters, this.memberPageSize(), page)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
@@ -623,10 +783,10 @@ export class CollectionDetailComponent {
           this.members.set(res.entries);
           this.rememberMembers(res.entries);
           this.totalSize.set(res.totalSize);
-          this.membersHaveNextPage.set(
-            (res as { isNextPageAvailable?: boolean }).isNextPageAvailable === true,
-          );
+          if (!filtered) this.collectionTotal.set(res.totalSize);
+          this.membersHaveNextPage.set(res.hasNextPage);
           this.loading.set(false);
+          this.refreshing.set(false);
         },
         error: (err: unknown) => {
           // Guarded too, and it has to clear `loading` only for the request that still owns it — a
@@ -638,6 +798,7 @@ export class CollectionDetailComponent {
             this.translate.instant('collections.message.failed-to-load-collection-contents'),
           );
           this.loading.set(false);
+          this.refreshing.set(false);
         },
       });
   }
@@ -695,19 +856,15 @@ export class CollectionDetailComponent {
    */
   readonly selectEveryMember = (): Observable<readonly string[]> => {
     const uid = this.collectionUid;
+    // Only the members the filters leave, as the list's own Select all items does.
+    const filters = this.currentFilters();
     const fetchPage = (pageIndex: number) =>
-      this.collectionService
-        .getCollectionMembers(
-          uid,
-          SELECT_ALL_LIMIT,
-          { currentPageIndex: pageIndex },
-          // As a page load asks, so the cache keeps `file:content` for Download and the location.
-          { withLocation: true },
-        )
-        .pipe(map((list) => ({ list, pageIndex })));
+      this.readMembers(uid, filters, SELECT_ALL_LIMIT, { currentPageIndex: pageIndex }).pipe(
+        map((list) => ({ list, pageIndex })),
+      );
     return fetchPage(0).pipe(
       expand(({ list, pageIndex }) => {
-        if (!(list as { isNextPageAvailable?: boolean }).isNextPageAvailable) return EMPTY;
+        if (!list.hasNextPage) return EMPTY;
         if (uid !== this.collectionUid) {
           return throwError(() =>
             Object.assign(new Error('select-all: another collection'), {
@@ -740,7 +897,7 @@ export class CollectionDetailComponent {
   /** The pager moved to another page, or another size, and already holds the new values. */
   onMemberPageChange(): void {
     // The selection stays: it is cleared by Clear selection, a removal, or another collection.
-    this.loadMembers();
+    this.loadMembers(true);
   }
 
   /** A new order starts from the first page. */
@@ -890,7 +1047,8 @@ export class CollectionDetailComponent {
 
   /** What the user can see in the collection: the members read, else the ids the collection holds. */
   private readonly visibleCount = computed(() => {
-    if (!this.loading() && this.totalSize() >= 0 && !this.error()) return this.totalSize();
+    const total = this.filtersActive() ? this.collectionTotal() : this.totalSize();
+    if (!this.loading() && total >= 0 && !this.error()) return total;
     return this.memberIds().length;
   });
 
@@ -900,8 +1058,9 @@ export class CollectionDetailComponent {
 
   /** Members the user cannot see: the collection holds them, but the page provider did not return them. */
   readonly hiddenCount = computed(() => {
-    if (this.loading() || this.error() || this.totalSize() < 0) return 0;
-    return Math.max(0, this.memberIds().length - this.totalSize());
+    const total = this.filtersActive() ? this.collectionTotal() : this.totalSize();
+    if (this.loading() || this.error() || total < 0) return 0;
+    return Math.max(0, this.memberIds().length - total);
   });
 
   /** The text of the "About this collection" tooltip. */
@@ -976,7 +1135,13 @@ export class CollectionDetailComponent {
   /** Whether the collection holds nothing the user can see, once it has been read. */
   readonly isEmpty = computed(
     () =>
-      !this.loading() && !this.error() && this.totalSize() === 0 && this.memberPageIndex() === 0,
+      !this.loading() &&
+      !this.error() &&
+      this.totalSize() === 0 &&
+      this.memberPageIndex() === 0 &&
+      !this.filtersActive() &&
+      // A read that replaces the last answer is on its way: that answer may be the zero a filter gave.
+      !this.refreshing(),
   );
 
   /**

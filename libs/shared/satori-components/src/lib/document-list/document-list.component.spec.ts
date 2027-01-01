@@ -9,6 +9,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import {
   DocumentDetailService,
   SelectionMessageService,
@@ -19,7 +20,13 @@ import { vi } from 'vitest';
 
 import type { NxsMenuAction } from '../action-menu/action-menu.component';
 import type { NxsErrorStatus } from '../error-state/error-status';
+import type {
+  NxsColumnFilterOption,
+  NxsColumnFilterValue,
+} from '../column-filter/column-filter.model';
+import type { NxsPickableColumn } from '../column-picker/column-picker.component';
 import { provideNxsComponents } from '../provide-nxs-components';
+import { NxsToastService } from '../toast/toast.service';
 import {
   NxsDocumentListComponent,
   type NxsDocumentListColumn,
@@ -64,6 +71,8 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [totalSize]="totalSize()"
       [hasNextPage]="hasNextPage()"
       [loading]="loading()"
+      [busy]="busy()"
+      [contextKey]="contextKey()"
       [error]="error()"
       errorHeading="The folder could not be loaded"
       [emptyHeading]="emptyHeading()"
@@ -74,6 +83,12 @@ const COLUMNS: readonly NxsDocumentListColumn[] = [
       [aiSuggestions]="aiSuggestions()"
       [selectAllItems]="selectAllItems()"
       [showSelectionMessage]="showSelectionMessage()"
+      [(filters)]="filters"
+      [loadFilterOptions]="loadFilterOptions()"
+      [pickableColumns]="pickableColumns()"
+      [requiredColumns]="requiredColumns()"
+      [defaultColumns]="defaultColumns()"
+      (columnsChange)="chosenColumns.push($event)"
       (activeRowChange)="activeRows.push($event?.uid ?? null)"
       (rowFocused)="focused.push($event.uid)"
       (sortChange)="sorts.push($event)"
@@ -98,6 +113,8 @@ class HostComponent {
   readonly totalSize = signal(-2);
   readonly hasNextPage = signal(false);
   readonly loading = signal(false);
+  readonly busy = signal(false);
+  readonly contextKey = signal('');
   readonly error = signal<NxsErrorStatus | null>(null);
   readonly emptyHeading = signal('');
   readonly rowActions = signal<Readonly<Record<string, readonly NxsMenuAction[]>>>({});
@@ -108,6 +125,14 @@ class HostComponent {
   readonly activeRows: (string | null)[] = [];
   readonly selectAllItems = signal<(() => Observable<readonly string[]>) | null>(null);
   readonly showSelectionMessage = signal(true);
+  readonly filters = signal<Readonly<Record<string, NxsColumnFilterValue>>>({});
+  readonly loadFilterOptions = signal<
+    ((key: string) => Observable<readonly NxsColumnFilterOption[]>) | null
+  >(null);
+  readonly pickableColumns = signal<readonly NxsPickableColumn[] | null>(null);
+  readonly requiredColumns = signal<readonly string[]>(['title']);
+  readonly defaultColumns = signal<readonly string[]>([]);
+  readonly chosenColumns: (readonly string[])[] = [];
   readonly focused: string[] = [];
   readonly sorts: (NxsDocumentListSort | null)[] = [];
   readonly pages: number[] = [];
@@ -1192,9 +1217,22 @@ describe('NxsDocumentListComponent', () => {
       const grid = (name: string): string => table.style.getPropertyValue(name).trim();
 
       // Checkbox, name, Modified, Size (the host's columns): Modified goes first, then Size.
-      expect(grid('--nxs-document-list-grid')).toBe('40px minmax(0, 1fr) 140px 96px');
-      expect(grid('--nxs-document-list-grid-narrow')).toBe('40px minmax(0, 1fr) 96px');
-      expect(grid('--nxs-document-list-grid-narrowest')).toBe('40px minmax(0, 1fr)');
+      expect(grid('--nxs-document-list-grid')).toBe('40px minmax(164px, 1fr) 140px 96px');
+      expect(grid('--nxs-document-list-grid-narrow')).toBe('40px minmax(164px, 1fr) 96px');
+      expect(grid('--nxs-document-list-grid-narrowest')).toBe('40px minmax(164px, 1fr)');
+    });
+
+    it('keeps the rows as wide as their columns need, so the list scrolls instead of squeezing the name', async () => {
+      host.columns.set([
+        { key: 'title', label: 'Name' },
+        { key: 'modified', label: 'Modified' },
+        { key: 'size', label: 'Size' },
+        { key: 'mystery', label: 'Other' },
+      ]);
+      await render();
+      const table = el().querySelector('table') as HTMLElement;
+      // 40 + 164 + 140 + 96 + 96 (an unnamed column's smallest) and four 16px gaps, 40px of padding.
+      expect(table.style.getPropertyValue('--nxs-document-list-min').trim()).toBe('640px');
     });
 
     it('starts a Shift range from nothing after the page clears a Select all items selection', async () => {
@@ -1282,6 +1320,23 @@ describe('NxsDocumentListComponent', () => {
         'Loading documents',
       );
       expect((el().querySelector('.nxs-pager__previous') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('keeps the rows while busy, marking the table and dimming it, unlike loading', async () => {
+      await render();
+      expect(el().querySelector('table')?.getAttribute('aria-busy')).toBeNull();
+      expect(el().querySelector('.nxs-document-list__frame--busy')).toBeNull();
+
+      host.busy.set(true);
+      await render();
+      expect(rows()).toHaveLength(4);
+      expect(el().querySelector('table')?.getAttribute('aria-busy')).toBe('true');
+      expect(el().querySelector('.nxs-document-list__frame--busy')).not.toBeNull();
+      expect(el().querySelector('[role="progressbar"]')).toBeNull();
+
+      host.busy.set(false);
+      await render();
+      expect(el().querySelector('table')?.getAttribute('aria-busy')).toBeNull();
     });
 
     it('lets a 403 read as a refusal, not as the host’s "could not be loaded"', async () => {
@@ -1405,6 +1460,51 @@ describe('NxsDocumentListComponent', () => {
       ]);
     });
 
+    it('shows the lifecycle state in State, not the nature', async () => {
+      host.columns.set([
+        { key: 'title', label: 'Title' },
+        { key: 'state', label: 'State' },
+        { key: 'nature', label: 'Nature' },
+      ]);
+      host.documents.set([
+        doc(1, { state: 'approved', properties: { 'dc:nature': 'invoice' } }),
+        doc(2, { state: 'project', properties: {} }),
+        doc(3, { state: 'someCustomState', properties: { 'dc:nature': 'article' } }),
+        doc(4, { properties: {} }),
+      ]);
+      await render();
+      const cells = rows().map((row) =>
+        [...row.querySelectorAll('td')].slice(2).map((td) => td.textContent?.trim()),
+      );
+      expect(cells).toEqual([
+        ['Approved', 'invoice'],
+        ['Project', ''],
+        // A state with no wording of its own reads as Nuxeo names it.
+        ['someCustomState', 'article'],
+        ['', ''],
+      ]);
+    });
+
+    it('shows Locked and Favorite in Flags, from the lock and the favorites enricher', async () => {
+      host.columns.set([
+        { key: 'title', label: 'Title' },
+        { key: 'flags', label: 'Flags' },
+      ]);
+      host.documents.set([
+        doc(1),
+        doc(2, { lockOwner: 'Administrator', lockCreated: '2026-01-01T00:00:00.000Z' }),
+        doc(3, { contextParameters: { favorites: { isFavorite: true } } }),
+        doc(4, {
+          lockOwner: 'Administrator',
+          contextParameters: { favorites: { isFavorite: true } },
+        }),
+        doc(5, { contextParameters: { favorites: { isFavorite: false } } }),
+      ]);
+      await render();
+      const cells = rows().map((row) => row.querySelectorAll('td')[2].textContent?.trim());
+      expect(cells).toEqual(['', 'Locked', 'Favorite', 'Locked, Favorite', '']);
+    });
+
     it('falls back to the built-in tag and avatar without the registered components', async () => {
       // The outlet learns the ID is unregistered from a promise, after the first render.
       await new Promise((resolve) => setTimeout(resolve));
@@ -1508,6 +1608,600 @@ describe('NxsDocumentListComponent', () => {
       expect(files.defaultPrevented).toBe(false);
       expect(host.dropped).toEqual([]);
       expect(el().querySelector('.nxs-document-list__drop')).toBeNull();
+    });
+  });
+
+  describe('column filters', () => {
+    const FILTERED: readonly NxsDocumentListColumn[] = [
+      {
+        key: 'title',
+        label: 'Title',
+        sortable: true,
+        filters: [
+          { key: 'title', kind: 'text', title: 'Name', fieldLabel: 'Enter the name' },
+          { key: 'type', kind: 'options', title: 'Type', buttonLabel: 'Type' },
+        ],
+      },
+      { key: 'type', label: 'Kind' },
+      {
+        key: 'modified',
+        label: 'Modified',
+        sortable: true,
+        filters: [{ key: 'modified', kind: 'date-range', title: 'Modified' }],
+      },
+      {
+        key: 'created',
+        label: 'Created',
+        filters: [{ key: 'created', kind: 'date-range', title: 'Created' }],
+      },
+      { key: 'lastContributor', label: 'Last contributor', sortable: true },
+    ];
+    const OPTIONS: readonly NxsColumnFilterOption[] = [
+      { value: 'File', label: 'File' },
+      { value: 'Note', label: 'Note' },
+    ];
+
+    // A filterable header also holds its funnels' words, so its text starts with the label.
+    const headerOf = (label: string): HTMLTableCellElement => {
+      const match = headers().find((th) => th.textContent?.trim().startsWith(label));
+      if (!match) throw new Error(`no header starting ${label}`);
+      return match;
+    };
+    const funnel = (name: string): HTMLButtonElement | null =>
+      el().querySelector(`button.nxs-document-list__filter[aria-label^="${name}"]`);
+    const box = (): HTMLElement | null => document.querySelector('.nxs-column-filter__panel');
+    const boxButton = (text: string): HTMLButtonElement => {
+      const match = [...(box()?.querySelectorAll('button') ?? [])].find(
+        (node) => node.textContent?.trim() === text,
+      );
+      if (!match) throw new Error(`no box button reading ${text}`);
+      return match as HTMLButtonElement;
+    };
+    const boxInput = (): HTMLInputElement =>
+      box()?.querySelector('input[type="text"]') as HTMLInputElement;
+    const boxOptions = (): string[] =>
+      [...(box()?.querySelectorAll('mat-checkbox') ?? [])].map((n) => n.textContent?.trim() ?? '');
+    async function type(text: string): Promise<void> {
+      boxInput().value = text;
+      boxInput().dispatchEvent(new Event('input', { bubbles: true }));
+      await render();
+    }
+    async function openFunnel(name: string): Promise<void> {
+      funnel(name)?.click();
+      await render();
+    }
+
+    beforeEach(async () => {
+      await configure([provideNxsComponents()]);
+      host.columns.set(FILTERED);
+      host.loadFilterOptions.set(() => of(OPTIONS));
+      await render();
+    });
+
+    afterEach(() => {
+      // An open box lives in the overlay, outside the fixture.
+      document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    });
+
+    it('draws a filter that also has a column of its own once, by width: the column’s, with the name’s held back', async () => {
+      // Type has a button on the name and, here, a funnel on its own shown column.
+      host.columns.set([
+        FILTERED[0],
+        { key: 'type', label: 'Kind', filters: [{ key: 'type', kind: 'options', title: 'Type' }] },
+        FILTERED[2],
+      ]);
+      await render();
+
+      const nameButton = headerOf('Title').querySelector('.nxs-document-list__filter--text');
+      expect(nameButton?.classList).toContain('nxs-document-list__filter--fallback');
+      const kindFunnel = headerOf('Kind').querySelector('.nxs-document-list__filter');
+      expect(kindFunnel?.classList).not.toContain('nxs-document-list__filter--fallback');
+    });
+
+    it('does not hold back the name’s Type button when no Type column is there', () => {
+      expect(
+        headerOf('Title').querySelector('.nxs-document-list__filter--text')?.classList,
+      ).not.toContain('nxs-document-list__filter--fallback');
+    });
+
+    it('puts focus back on the funnel when a click on the backdrop closes the box', async () => {
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      await render();
+
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(funnel('Filter by Title'));
+    });
+
+    it('closes an open box when the loader replaces the table, so it cannot be applied to what follows', async () => {
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+
+      host.loading.set(true);
+      await render();
+
+      expect(box()).toBeNull();
+    });
+
+    it('keeps the table, and claims nothing, while the rows that replace an empty answer load', async () => {
+      // A filter matched nothing; clearing it asked for the unfiltered rows, which are not here yet.
+      host.filters.set({ title: 'zzz' });
+      host.documents.set([]);
+      await render();
+      expect(el().querySelector('.nxs-document-list__no-match')).not.toBeNull();
+
+      host.filters.set({});
+      host.busy.set(true);
+      await render();
+
+      // Not the empty-folder message, and not the no-match one: the answer is still on its way.
+      expect(el().querySelector('nxs-empty-state')).toBeNull();
+      expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+      expect(el().querySelector('table')).not.toBeNull();
+      expect(headers().length).toBeGreaterThan(0);
+
+      host.busy.set(false);
+      await render();
+      expect(el().querySelector('nxs-empty-state')).not.toBeNull();
+    });
+
+    it('keeps an open box while the rows stay and only reload (busy)', async () => {
+      await openFunnel('Filter by Title');
+
+      host.busy.set(true);
+      await render();
+
+      expect(box()).not.toBeNull();
+    });
+
+    it('closes an open box when the list becomes another folder’s', async () => {
+      host.contextKey.set('/folder-a');
+      await render();
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+
+      host.contextKey.set('/folder-b');
+      await render();
+
+      expect(box()).toBeNull();
+    });
+
+    describe('Undo after Filters cleared', () => {
+      // The message and its Undo live in the toast service the list provides for itself.
+      const undo = async (): Promise<() => void> => {
+        host.filters.set({ title: 'zzz' });
+        host.documents.set([]);
+        await render();
+        const toast = fixture.debugElement
+          .query(By.css('nxs-document-list'))
+          .injector.get(NxsToastService);
+        const show = vi.spyOn(toast, 'show');
+        (el().querySelector('.nxs-document-list__no-match button') as HTMLButtonElement).click();
+        await render();
+        expect(host.filters()).toEqual({});
+        const options = show.mock.calls.at(-1)?.[1] as { action: { run: () => void } };
+        return options.action.run;
+      };
+
+      it('puts the filters back while nothing has changed', async () => {
+        const run = await undo();
+        run();
+        expect(host.filters()).toEqual({ title: 'zzz' });
+      });
+
+      it('does nothing once the list is another folder’s', async () => {
+        host.contextKey.set('/folder-a');
+        await render();
+        const run = await undo();
+
+        host.contextKey.set('/folder-b');
+        await render();
+        run();
+
+        expect(host.filters()).toEqual({});
+      });
+
+      it('does nothing once a filter was applied since', async () => {
+        const run = await undo();
+        // With no filters and no rows the list is an empty state, not a table: give it rows again.
+        host.documents.set([doc(1)]);
+        await render();
+        await openFunnel('Filter by Title');
+        await type('later');
+        boxButton('Apply').click();
+        await render();
+        expect(host.filters()).toEqual({ title: 'later' });
+
+        run();
+
+        expect(host.filters()).toEqual({ title: 'later' });
+      });
+    });
+
+    it('puts a funnel after the label of each filterable header, named for its column', () => {
+      expect(funnel('Filter by Title')).not.toBeNull();
+      expect(funnel('Filter by Type')).not.toBeNull();
+      expect(funnel('Filter by Modified')).not.toBeNull();
+      expect(funnel('Filter by Created')).not.toBeNull();
+      expect(el().querySelectorAll('button.nxs-document-list__filter')).toHaveLength(4);
+    });
+
+    it('gives a column with no filters a plain header', () => {
+      expect(headerOf('Kind').querySelector('button')).toBeNull();
+      expect(headerOf('Last contributor').querySelector('.nxs-document-list__filter')).toBeNull();
+    });
+
+    it('shows a word beside the funnel that has one', () => {
+      expect(funnel('Filter by Type')?.textContent?.trim()).toBe('Type');
+      expect(funnel('Filter by Title')?.textContent?.trim()).toBe('');
+    });
+
+    it('opens the filter box from its funnel, and marks the funnel expanded', async () => {
+      expect(funnel('Filter by Title')?.getAttribute('aria-expanded')).toBe('false');
+      await openFunnel('Filter by Title');
+      expect(box()).not.toBeNull();
+      expect(box()?.querySelector('.nxs-column-filter__title')?.textContent?.trim()).toBe('Name');
+      expect(funnel('Filter by Title')?.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('closes the box when its funnel is pressed again', async () => {
+      await openFunnel('Filter by Title');
+      await openFunnel('Filter by Title');
+      expect(box()).toBeNull();
+    });
+
+    it('swaps one box for another when a different funnel is pressed', async () => {
+      await openFunnel('Filter by Title');
+      await openFunnel('Filter by Type');
+      expect(box()?.querySelector('.nxs-column-filter__title')?.textContent?.trim()).toBe('Type');
+      expect(document.querySelectorAll('.nxs-column-filter__panel')).toHaveLength(1);
+    });
+
+    it('does not sort when a funnel is pressed', async () => {
+      await openFunnel('Filter by Title');
+      expect(host.sorts).toEqual([]);
+    });
+
+    it('puts what Apply returns in the filters, keyed by the filter, and closes the box', async () => {
+      await openFunnel('Filter by Title');
+      await type('invoice');
+      boxButton('Apply').click();
+      await render();
+      expect(host.filters()).toEqual({ title: 'invoice' });
+      expect(box()).toBeNull();
+    });
+
+    it('marks an applied filter: the label underlined, the funnel solid and pressed', async () => {
+      await openFunnel('Filter by Title');
+      await type('invoice');
+      boxButton('Apply').click();
+      await render();
+      expect(headerOf('Title').querySelector('.nxs-document-list__label--filtered')).not.toBeNull();
+      const applied = funnel('Filter by Title, on');
+      expect(applied?.classList).toContain('nxs-document-list__filter--on');
+      expect(applied?.querySelector('svg.nxs-document-list__filter-solid')).not.toBeNull();
+      expect(funnel('Filter by Modified')?.querySelector('mat-icon')).not.toBeNull();
+    });
+
+    it('underlines the word of a labelled funnel while its own filter is on', async () => {
+      host.filters.set({ type: ['Note'] });
+      await render();
+      expect(funnel('Filter by Type, on')?.classList).toContain('nxs-document-list__filter--on');
+      expect(headerOf('Title').querySelector('.nxs-document-list__label--filtered')).toBeNull();
+    });
+
+    it('starts a box from the applied value', async () => {
+      host.filters.set({ title: 'plan' });
+      await render();
+      await openFunnel('Filter by Title');
+      expect(boxInput().value).toBe('plan');
+    });
+
+    it('drops a filter whose Apply leaves nothing to filter by', async () => {
+      host.filters.set({ title: 'plan' });
+      await render();
+      await openFunnel('Filter by Title');
+      await type('  ');
+      boxButton('Apply').click();
+      await render();
+      expect(host.filters()).toEqual({});
+    });
+
+    it('removes only its own filter on Clear', async () => {
+      host.filters.set({ title: 'plan', type: ['Note'] });
+      await render();
+      await openFunnel('Filter by Title');
+      boxButton('Clear').click();
+      await render();
+      expect(host.filters()).toEqual({ type: ['Note'] });
+      expect(box()).toBeNull();
+    });
+
+    it('asks the host for the options of a checkbox-list filter, by its key', async () => {
+      const load = vi.fn(() => of(OPTIONS));
+      host.loadFilterOptions.set(load);
+      await render();
+      await openFunnel('Filter by Type');
+      expect(load).toHaveBeenCalledWith('type');
+      expect(boxOptions()).toEqual(['File', 'Note']);
+    });
+
+    it('does not ask for options for a text or date filter', async () => {
+      const load = vi.fn(() => of(OPTIONS));
+      host.loadFilterOptions.set(load);
+      await render();
+      await openFunnel('Filter by Title');
+      await openFunnel('Filter by Modified');
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    it('shows the options as they arrive, after saying it is loading', async () => {
+      const options = new Subject<readonly NxsColumnFilterOption[]>();
+      host.loadFilterOptions.set(() => options);
+      await render();
+      await openFunnel('Filter by Type');
+      expect(box()?.textContent).toContain('Loading options');
+      options.next(OPTIONS);
+      await render();
+      expect(box()?.textContent).not.toContain('Loading options');
+      expect(boxOptions()).toEqual(['File', 'Note']);
+    });
+
+    it('says the options could not be loaded when the host fails', async () => {
+      host.loadFilterOptions.set(() => throwError(() => new Error('down')));
+      await render();
+      await openFunnel('Filter by Type');
+      expect(box()?.textContent).toContain('The options could not be loaded.');
+    });
+
+    it('stops listening for options once the box is closed', async () => {
+      const options = new Subject<readonly NxsColumnFilterOption[]>();
+      host.loadFilterOptions.set(() => options);
+      await render();
+      await openFunnel('Filter by Type');
+      await openFunnel('Filter by Type');
+      expect(options.observed).toBe(false);
+    });
+
+    it('offers no options when the host gave no loader', async () => {
+      host.loadFilterOptions.set(null);
+      await render();
+      await openFunnel('Filter by Type');
+      expect(box()?.textContent).toContain('No options.');
+    });
+
+    it('closes on Escape and gives focus back to the funnel', async () => {
+      await openFunnel('Filter by Title');
+      boxInput().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await render();
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(funnel('Filter by Title'));
+    });
+
+    it('closes from the box’s own close button', async () => {
+      await openFunnel('Filter by Title');
+      (box()?.querySelector('button[aria-label="Close"]') as HTMLButtonElement).click();
+      await render();
+      expect(box()).toBeNull();
+    });
+
+    it('closes on a click outside, without applying what was typed', async () => {
+      await openFunnel('Filter by Title');
+      await type('draft');
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      await render();
+      expect(box()).toBeNull();
+      expect(host.filters()).toEqual({});
+    });
+
+    describe('when the filters leave nothing', () => {
+      beforeEach(async () => {
+        host.filters.set({ title: 'zzz' });
+        host.documents.set([]);
+        await render();
+      });
+
+      it('keeps the header, so a filter can be changed, and says nothing matches', () => {
+        expect(funnel('Filter by Title, on')).not.toBeNull();
+        expect(el().querySelector('.nxs-document-list__no-match')?.textContent).toContain(
+          'No items match these filters.',
+        );
+        expect(el().querySelector('nxs-empty-state')).toBeNull();
+      });
+
+      it('moves focus to the header before the message it was pressed in goes', async () => {
+        const clear = el().querySelector(
+          '.nxs-document-list__no-match button',
+        ) as HTMLButtonElement;
+        clear.focus();
+        expect(document.activeElement).toBe(clear);
+
+        clear.click();
+        // The host answers a cleared filter with busy rows, which removes the message.
+        host.busy.set(true);
+        await render();
+
+        expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+        const active = document.activeElement as HTMLElement | null;
+        expect(active).not.toBe(document.body);
+        expect(headerOf('Title').contains(active)).toBe(true);
+      });
+
+      it('does not say nothing matches on a later page that is only empty', async () => {
+        // The last member of a filtered final page was removed: the earlier pages still match.
+        host.pageIndex.set(2);
+        await render();
+        expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+        expect(el().querySelector('table')).not.toBeNull();
+
+        host.pageIndex.set(0);
+        await render();
+        expect(el().querySelector('.nxs-document-list__no-match')).not.toBeNull();
+      });
+
+      it('clears every filter from the message, and says so', async () => {
+        host.filters.set({ title: 'zzz', type: ['Note'] });
+        await render();
+        (el().querySelector('.nxs-document-list__no-match button') as HTMLButtonElement).click();
+        await render();
+        expect(host.filters()).toEqual({});
+      });
+    });
+
+    it('still shows the empty state for an empty list with no filters', async () => {
+      host.filters.set({});
+      host.documents.set([]);
+      await render();
+      expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+      expect(el().querySelector('nxs-empty-state')).not.toBeNull();
+    });
+
+    describe('sorting a filterable header', () => {
+      const sortButton = (label: string): HTMLButtonElement =>
+        headerOf(label).querySelector('button.nxs-document-list__sort') as HTMLButtonElement;
+
+      it('sorts through a button of its own, beside the funnels, not around them', () => {
+        expect(sortButton('Title')).not.toBeNull();
+        expect(sortButton('Title').querySelector('button')).toBeNull();
+        expect(sortButton('Title').getAttribute('aria-label')).toBe('Sort by Title');
+      });
+
+      it('keeps the arrow in the header as a hint until the column is the sort', async () => {
+        const arrow = (): Element | null =>
+          headerOf('Title').querySelector('.nxs-document-list__sort-arrow');
+        // Drawn (so the header keeps its width) but only as a hint, shown on hover and focus.
+        expect(arrow()).not.toBeNull();
+        expect(arrow()?.classList).toContain('nxs-document-list__sort-arrow--hint');
+        expect(arrow()?.getAttribute('aria-hidden')).toBe('true');
+
+        host.sort.set({ key: 'title', direction: 'asc' });
+        await render();
+        expect(arrow()?.classList).not.toContain('nxs-document-list__sort-arrow--hint');
+      });
+
+      it('runs the cycle: ascending, descending, then the source’s own order', async () => {
+        sortButton('Title').click();
+        expect(host.sorts.at(-1)).toEqual({ key: 'title', direction: 'asc' });
+        host.sort.set({ key: 'title', direction: 'asc' });
+        await render();
+        expect(headerOf('Title').getAttribute('aria-sort')).toBe('ascending');
+        expect(headerOf('Title').querySelector('.nxs-document-list__sort-arrow')).not.toBeNull();
+
+        sortButton('Title').click();
+        expect(host.sorts.at(-1)).toEqual({ key: 'title', direction: 'desc' });
+        host.sort.set({ key: 'title', direction: 'desc' });
+        await render();
+        expect(headerOf('Title').getAttribute('aria-sort')).toBe('descending');
+        expect(
+          headerOf('Title').querySelector('.nxs-document-list__sort-arrow--desc'),
+        ).not.toBeNull();
+
+        sortButton('Title').click();
+        expect(host.sorts.at(-1)).toBeNull();
+        host.sort.set(null);
+        await render();
+        expect(headerOf('Title').getAttribute('aria-sort')).toBe('none');
+      });
+
+      it('starts again at ascending when another column was the sort', async () => {
+        host.sort.set({ key: 'modified', direction: 'desc' });
+        await render();
+        sortButton('Title').click();
+        expect(host.sorts.at(-1)).toEqual({ key: 'title', direction: 'asc' });
+      });
+
+      it('announces the order, as the Material header does', async () => {
+        sortButton('Title').click();
+        await render();
+        expect(announce).toHaveBeenCalledWith('Sorted by Title, ascending', 'polite');
+      });
+    });
+  });
+
+  describe('choosing visible columns', () => {
+    const CHOICES: readonly NxsPickableColumn[] = [
+      { key: 'title', label: 'Title', visible: true },
+      { key: 'type', label: 'Type', visible: true },
+      { key: 'modified', label: 'Modified', visible: true },
+      { key: 'lastContributor', label: 'Last contributor', visible: false },
+    ];
+    const chooser = (): HTMLButtonElement | null =>
+      el().querySelector('button.nxs-document-list__columns');
+    const picker = (): HTMLElement | null => el().querySelector('.nxs-column-picker__panel');
+
+    beforeEach(() => configure([provideNxsComponents()]));
+
+    it('has no chooser button until the host offers columns', () => {
+      expect(chooser()).toBeNull();
+      expect(headers().at(-1)?.classList).not.toContain('nxs-document-list__actions');
+    });
+
+    it('ends the header with a button named for what it does, even with no row menus', async () => {
+      host.pickableColumns.set(CHOICES);
+      await render();
+      expect(chooser()?.getAttribute('aria-label')).toBe('Choose visible columns');
+      expect(chooser()?.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(chooser()?.getAttribute('aria-expanded')).toBe('false');
+      expect(headers().at(-1)).toBe(chooser()?.closest('th'));
+    });
+
+    it('opens the panel under the button and marks the button expanded', async () => {
+      host.pickableColumns.set(CHOICES);
+      await render();
+      chooser()?.click();
+      await render();
+      expect(picker()).not.toBeNull();
+      expect(chooser()?.getAttribute('aria-expanded')).toBe('true');
+      expect(picker()?.textContent).toContain('Title is always shown.');
+    });
+
+    it('emits the chosen keys on Apply and closes', async () => {
+      host.pickableColumns.set(CHOICES);
+      host.defaultColumns.set(['title', 'type', 'modified']);
+      await render();
+      chooser()?.click();
+      await render();
+      const boxes = [...(picker()?.querySelectorAll('mat-checkbox') ?? [])];
+      (boxes[3].querySelector('input') as HTMLInputElement).click();
+      await render();
+      const apply = [...(picker()?.querySelectorAll('button') ?? [])].find(
+        (node) => node.textContent?.trim() === 'Apply',
+      ) as HTMLButtonElement;
+      apply.click();
+      await render();
+      expect(host.chosenColumns).toEqual([['title', 'type', 'modified', 'lastContributor']]);
+      expect(picker()).toBeNull();
+    });
+
+    it('closes without emitting on Escape', async () => {
+      host.pickableColumns.set(CHOICES);
+      await render();
+      chooser()?.click();
+      await render();
+      (picker()?.querySelector('input') as HTMLInputElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await render();
+      expect(picker()).toBeNull();
+      expect(host.chosenColumns).toEqual([]);
+    });
+
+    it('closes the panel when the button is pressed again', async () => {
+      host.pickableColumns.set(CHOICES);
+      await render();
+      chooser()?.click();
+      await render();
+      expect(picker()).not.toBeNull();
+      host.pickableColumns.set(CHOICES);
+      chooser()?.click();
+      await render();
+      // Closed: the panel is gone and the button says so, which a present attribute alone would not.
+      expect(picker()).toBeNull();
+      expect(chooser()?.getAttribute('aria-expanded')).toBe('false');
     });
   });
 });

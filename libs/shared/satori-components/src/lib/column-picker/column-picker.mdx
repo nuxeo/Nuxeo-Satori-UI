@@ -11,10 +11,11 @@ Use it for any table whose columns the user may show or hide.
 
 ## Key features
 
-- **Choose, then apply.** Ticking and unticking is held back until **Done**. **Escape** or a click on
+- **Choose, then apply.** Ticking and unticking is held back until **Apply**. **Escape** or a click on
   the backdrop discards the changes, and **Reset** returns to your defaults.
+- **Search.** A Search field narrows a long list of columns by name. Turn it off with `[searchable]="false"`.
 - **Columns that stay.** Columns listed in `required` — usually the title, so no row is left
-  unlabelled — show checked and cannot be switched off.
+  unlabelled — show checked and cannot be switched off, with a note under the list saying so.
 - **Your columns, your storage.** It is given the columns and reports the keys chosen, in the
   columns' own order. Where the columns come from and where the choice is saved stay yours.
 - **A proper dialog.** While open it takes focus, keeps **Tab** inside itself and gives focus back to
@@ -25,7 +26,7 @@ Use it for any table whose columns the user may show or hide.
 
 ## Demo showcase
 
-Tick and untick columns, then select **Done** or press **Escape**. The **Actions** tab logs `apply`
+Tick and untick columns, then select **Apply** or press **Escape**. The **Actions** tab logs `apply`
 and `dismiss`.
 
 <Canvas of={ColumnPickerStories.SomeColumnsHidden} />
@@ -84,7 +85,7 @@ export const usageHtml = `<div class="acme-table" style="position: relative">
   code={usageHtml}
 />
 
-The panel hangs from the top-right corner of its nearest positioned ancestor, so render it inside
+The panel hangs 44px below the top-right corner of its nearest positioned ancestor, under a 40px header row,, so render it inside
 the table's wrapper and give the wrapper `position: relative`. Close it — remove it from the page —
 when it emits `apply` or `dismiss`. Its title and buttons are translated with ngx-translate under
 `satori-components.column-picker.*`; `providePlatformEnglishFallback()` supplies the English when
@@ -103,7 +104,7 @@ your catalogue does not. Column names arrive already translated.
 ## Accessibility
 
 - **Dialog.** The panel has the `dialog` role, is modal, and is named by its title.
-- **Focus.** It takes focus when it opens, keeps **Tab** and **Shift+Tab** inside itself, and returns
+- **Focus.** It takes focus on its Search field when it opens (on the panel itself without one), keeps **Tab** and **Shift+Tab** inside itself, and returns
   focus to the element that had it — your "Manage columns" button — when it closes.
 - **Keyboard.** **Space** ticks or unticks the focused column. **Escape** closes without applying.
 - **Required columns.** A required column's checkbox is checked and disabled, so it is announced as

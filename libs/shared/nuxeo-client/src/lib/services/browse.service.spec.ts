@@ -9,7 +9,14 @@ import { firstValueFrom } from 'rxjs';
 
 import { NUXEO_API_ORIGIN } from '../nuxeo-api.config';
 import type { NuxeoDocument } from '../models/document.model';
-import { BROWSE_TYPE_OPTION_LIMIT, BrowseService } from './browse.service';
+import {
+  BROWSE_TYPE_OPTION_LIMIT,
+  BrowseService,
+  browseFolderFiltersActive,
+} from './browse.service';
+
+/** A local instant as the UTC `TIMESTAMP` literal the query carries. */
+const utc = (value: Date): string => value.toISOString().slice(0, 19).replace('T', ' ');
 
 describe('BrowseService', () => {
   let service: BrowseService;
@@ -437,40 +444,51 @@ describe('BrowseService', () => {
     }
 
     /** Two accessible nodes and `isNextPageAvailable`, i.e. a source with more it cannot reach. */
-    function flushTruncatedNavNodes(): void {
-      httpMock
-        .expectOne(
-          (r) =>
-            r.url === '/nuxeo/api/v1/search/lang/NXQL/execute' &&
-            r.params.get('query')?.includes("ecm:primaryType IN ('Domain', 'Workspace'") === true,
-        )
-        .flush({
-          entries: [
-            {
-              uid: 'ws-1',
-              title: 'One',
-              type: 'Workspace',
-              path: '/default-domain/UserWorkspaces/one',
-              parentRef: 'uwr',
-              properties: {},
-            },
-            {
-              uid: 'ws-2',
-              title: 'Two',
-              type: 'Workspace',
-              path: '/default-domain/UserWorkspaces/two',
-              parentRef: 'uwr',
-              properties: {},
-            },
-          ],
-          totalSize: 2,
-          currentPageSize: 2,
-          currentPageIndex: 0,
-          numberOfPages: 1,
-          // The source holds more than it handed over.
-          isNextPageAvailable: true,
-        });
+    function flushTruncatedNavNodes(inspect?: (request: TestRequest) => void): void {
+      const request = httpMock.expectOne(
+        (r) =>
+          r.url === '/nuxeo/api/v1/search/lang/NXQL/execute' &&
+          r.params.get('query')?.includes("ecm:primaryType IN ('Domain', 'Workspace'") === true,
+      );
+      inspect?.(request);
+      request.flush({
+        entries: [
+          {
+            uid: 'ws-1',
+            title: 'One',
+            type: 'Workspace',
+            path: '/default-domain/UserWorkspaces/one',
+            parentRef: 'uwr',
+            properties: {},
+          },
+          {
+            uid: 'ws-2',
+            title: 'Two',
+            type: 'Workspace',
+            path: '/default-domain/UserWorkspaces/two',
+            parentRef: 'uwr',
+            properties: {},
+          },
+        ],
+        totalSize: 2,
+        currentPageSize: 2,
+        currentPageIndex: 0,
+        numberOfPages: 1,
+        // The source holds more than it handed over.
+        isNextPageAvailable: true,
+      });
     }
+
+    it('reads the rows with the listing headers, so they carry the favorite and the lock', async () => {
+      const result$ = firstValueFrom(service.getBrowseFolderContents('/', 2));
+      reachNavNodesFallback();
+      flushTruncatedNavNodes((request) => {
+        expect(request.request.headers.get('properties')).toBe('*');
+        expect(request.request.headers.get('enrichers.document')).toBe('permissions,favorites');
+        expect(request.request.headers.get('fetch-document')).toBe('lock');
+      });
+      await result$;
+    });
 
     it('offers no next page it cannot deliver', async () => {
       const result$ = firstValueFrom(service.getBrowseFolderContents('/', 2));
@@ -745,6 +763,11 @@ describe('BrowseService', () => {
         r.url === '/nuxeo/api/v1/path/default-domain/UserWorkspaces/user-readonly01/@children' &&
         r.params.get('pageSize') === '50',
     );
+    // A row carries what its actions and the Flags column read: permissions, favorite and the lock
+    // (Nuxeo leaves `lockOwner` out unless `fetch-document: lock` is sent).
+    expect(childrenReq.request.headers.get('properties')).toBe('*');
+    expect(childrenReq.request.headers.get('enrichers.document')).toBe('permissions,favorites');
+    expect(childrenReq.request.headers.get('fetch-document')).toBe('lock');
     childrenReq.flush({
       entries: [
         {
@@ -1235,6 +1258,38 @@ describe('BrowseService', () => {
       };
     }
 
+    it('lists the members of a collection by membership, with their folder trail, and a name filter', () => {
+      const result = firstValueFrom(
+        service.getFilteredCollectionMembers('col-uid', { text: 'logo' }, 25, {
+          currentPageIndex: 2,
+          sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }],
+        }),
+      );
+      const request = httpMock.expectOne(
+        (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+      );
+      const params = (request.request.body as { params: Record<string, unknown> }).params;
+
+      expect(params['query']).toBe(
+        "SELECT * FROM Document WHERE collectionMember:collectionIds = 'col-uid' AND ecm:isTrashed = 0 " +
+          "AND ecm:mixinType != 'HiddenInNavigation' AND dc:title ILIKE '%logo%' ORDER BY dc:title ASC",
+      );
+      expect(params['pageSize']).toBe(25);
+      expect(params['currentPageIndex']).toBe(2);
+      // The collection page shows each member's folder trail, so the rows carry it.
+      expect(request.request.headers.get('enrichers.document')).toBe(
+        'permissions,favorites,breadcrumb',
+      );
+      expect(request.request.headers.get('fetch-document')).toBe('lock');
+      request.flush({ entries: [{ uid: 'm-1' }], resultsCount: 7, isNextPageAvailable: true });
+
+      return expect(result).resolves.toEqual({
+        entries: [{ uid: 'm-1' }],
+        totalSize: 7,
+        hasNextPage: true,
+      });
+    });
+
     it('asks the repository, not the index, and names only verified properties', () => {
       const { query, request } = queryFor({ text: 'report' });
 
@@ -1246,7 +1301,8 @@ describe('BrowseService', () => {
           "AND ecm:mixinType != 'HiddenInNavigation' " +
           "AND dc:title ILIKE '%report%'",
       );
-      expect(request.request.headers.get('enrichers.document')).toBe('permissions');
+      expect(request.request.headers.get('enrichers.document')).toBe('permissions,favorites');
+      expect(request.request.headers.get('fetch-document')).toBe('lock');
       request.flush({
         entries: [],
         resultsCount: 0,
@@ -1261,9 +1317,9 @@ describe('BrowseService', () => {
         {
           text: 'report',
           type: 'File',
-          // 2026-10-21T00:00:00Z and 2026-10-29T00:00:00Z as instants.
-          modifiedFrom: new Date(Date.UTC(2026, 9, 21)),
-          modifiedTo: new Date(Date.UTC(2026, 9, 29)),
+          // Local midnights, as the filter's calendar days are.
+          modifiedFrom: new Date(2026, 9, 21),
+          modifiedTo: new Date(2026, 9, 29),
           contributor: 'admin',
         },
         { currentPageIndex: 0, sort: [{ sortBy: 'dc:title', sortOrder: 'ASC' }] },
@@ -1274,9 +1330,9 @@ describe('BrowseService', () => {
           "AND ecm:mixinType != 'HiddenInNavigation' " +
           "AND dc:title ILIKE '%report%' " +
           "AND ecm:primaryType = 'File' " +
-          "AND dc:modified >= TIMESTAMP '2026-10-21 00:00:00' " +
-          // One day on and exclusive, so the whole of the 29th counts.
-          "AND dc:modified < TIMESTAMP '2026-10-30 00:00:00' " +
+          `AND dc:modified >= TIMESTAMP '${utc(new Date(2026, 9, 21))}' ` +
+          // The next local midnight and exclusive, so the whole of the 29th counts.
+          `AND dc:modified < TIMESTAMP '${utc(new Date(2026, 9, 30))}' ` +
           "AND dc:lastContributor ILIKE '%admin%' " +
           'ORDER BY dc:title ASC',
       );
@@ -1411,6 +1467,217 @@ describe('BrowseService', () => {
         }
       },
     );
+    describe('the column filters', () => {
+      const SCOPE =
+        "SELECT * FROM Document WHERE ecm:parentId = 'ws-uid' AND ecm:isTrashed = 0 " +
+        "AND ecm:mixinType != 'HiddenInNavigation'";
+      const EMPTY = {
+        entries: [],
+        resultsCount: 0,
+        currentPageSize: 0,
+        currentPageIndex: 0,
+        numberOfPages: 0,
+      };
+
+      function clause(filters: Parameters<typeof queryFor>[0]): string {
+        const { query, request } = queryFor(filters);
+        request.flush(EMPTY);
+        return query.slice(SCOPE.length);
+      }
+
+      it('matches any of several types, escaping each', () => {
+        expect(clause({ types: ['Note', "O'Brien"] })).toBe(
+          " AND ecm:primaryType IN ('Note', 'O\\'Brien')",
+        );
+      });
+
+      it('matches any of several people, for the creator and the last contributor', () => {
+        expect(clause({ authors: ['alex', 'sam'], contributors: ['nora'] })).toBe(
+          " AND dc:lastContributor IN ('nora') AND dc:creator IN ('alex', 'sam')",
+        );
+      });
+
+      it('matches lifecycle states and the three vocabularies', () => {
+        expect(
+          clause({
+            states: ['project', 'approved'],
+            natures: ['article'],
+            coverages: ['europe/France'],
+            subjects: ['art/cinema', 'sciences'],
+          }),
+        ).toBe(
+          " AND ecm:currentLifeCycleState IN ('project', 'approved')" +
+            " AND dc:nature IN ('article')" +
+            " AND dc:coverage IN ('europe/France')" +
+            " AND dc:subjects IN ('art/cinema', 'sciences')",
+        );
+      });
+
+      it('bounds the creation date like the modified date: UTC, the whole last day', () => {
+        const text = clause({
+          createdFrom: new Date(2026, 0, 2),
+          createdTo: new Date(2026, 0, 3),
+        });
+        expect(text).toContain(`dc:created >= TIMESTAMP '${utc(new Date(2026, 0, 2))}'`);
+        expect(text).toContain(`dc:created < TIMESTAMP '${utc(new Date(2026, 0, 4))}'`);
+      });
+
+      it('ends the last day at the next local midnight, not 24 hours on', () => {
+        // The day the clocks went forward in New York (2026-03-08) is 23 hours long, and the one they
+        // went back (2026-11-01) 25: adding 86,400,000 ms to the day's start misses the next
+        // midnight by an hour. A calendar step does not, in whatever zone the suite runs.
+        for (const [year, month, day] of [
+          [2026, 2, 8],
+          [2026, 10, 1],
+          [2026, 5, 15],
+        ]) {
+          const text = clause({ createdTo: new Date(year, month, day) });
+          expect(text).toContain(`dc:created < TIMESTAMP '${utc(new Date(year, month, day + 1))}'`);
+        }
+      });
+
+      it('reads each size band from the content length, open at its ends', () => {
+        expect(clause({ sizes: ['small'] })).toBe(' AND ((file:content/length < 1048576))');
+        expect(clause({ sizes: ['medium'] })).toBe(
+          ' AND ((file:content/length >= 1048576 AND file:content/length < 10485760))',
+        );
+        expect(clause({ sizes: ['huge'] })).toBe(' AND ((file:content/length >= 104857600))');
+      });
+
+      it('joins several size bands with OR', () => {
+        expect(clause({ sizes: ['small', 'large'] })).toBe(
+          ' AND ((file:content/length < 1048576) OR ' +
+            '(file:content/length >= 10485760 AND file:content/length < 104857600))',
+        );
+      });
+
+      it('matches a locked document by its lock owner', () => {
+        expect(clause({ flags: ['locked'] })).toBe(' AND (ecm:lockOwner IS NOT NULL)');
+      });
+
+      it('finds the Favorites collection before filtering by favourite', () => {
+        void firstValueFrom(
+          service.getBrowseFolderContents(PATH, 50, undefined, { flags: ['favorite', 'locked'] }),
+        );
+        httpMock.expectOne((r) => r.url === `/nuxeo/api/v1/path${PATH}`).flush(folderDoc);
+        const fetchFavorites = httpMock.expectOne(
+          (r) => r.url === '/nuxeo/api/v1/automation/Favorite.Fetch',
+        );
+        expect(fetchFavorites.request.body).toEqual({ input: 'doc:/', params: {} });
+        fetchFavorites.flush({ uid: 'fav-uid', type: 'Favorites' });
+        const request = httpMock.expectOne(
+          (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+        );
+        const { query } = (request.request.body as { params: { query: string } }).params;
+        expect(query.slice(SCOPE.length)).toBe(
+          " AND (collectionMember:collectionIds = 'fav-uid' OR ecm:lockOwner IS NOT NULL)",
+        );
+        request.flush(EMPTY);
+      });
+
+      it('matches nothing for a favourite when the Favorites collection cannot be read', () => {
+        void firstValueFrom(
+          service.getBrowseFolderContents(PATH, 50, undefined, { flags: ['favorite'] }),
+        );
+        httpMock.expectOne((r) => r.url === `/nuxeo/api/v1/path${PATH}`).flush(folderDoc);
+        httpMock
+          .expectOne((r) => r.url === '/nuxeo/api/v1/automation/Favorite.Fetch')
+          .flush('nope', { status: 500, statusText: 'Server Error' });
+        const request = httpMock.expectOne(
+          (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+        );
+        const { query } = (request.request.body as { params: { query: string } }).params;
+        expect(query).toContain("ecm:uuid = 'no-favorites-collection'");
+        request.flush(EMPTY);
+      });
+
+      it('does not ask for the Favorites collection unless favourites are filtered', () => {
+        clause({ flags: ['locked'] });
+        httpMock.expectNone((r) => r.url === '/nuxeo/api/v1/automation/Favorite.Fetch');
+      });
+
+      it('combines every filter with AND', () => {
+        const text = clause({ text: 'a', types: ['Note'], states: ['project'] });
+        expect(text).toBe(
+          " AND dc:title ILIKE '%a%' AND ecm:primaryType IN ('Note')" +
+            " AND ecm:currentLifeCycleState IN ('project')",
+        );
+      });
+    });
+  });
+
+  describe('browseFolderFiltersActive', () => {
+    it('is false for no filters, blanks and empty lists', () => {
+      expect(browseFolderFiltersActive()).toBe(false);
+      expect(
+        browseFolderFiltersActive({ text: ' ', contributor: ' ', types: [], flags: [], sizes: [] }),
+      ).toBe(false);
+    });
+
+    it.each([
+      ['text', { text: 'a' }],
+      ['type', { type: 'Note' }],
+      ['types', { types: ['Note'] }],
+      ['created from', { createdFrom: new Date() }],
+      ['created to', { createdTo: new Date() }],
+      ['contributors', { contributors: ['a'] }],
+      ['authors', { authors: ['a'] }],
+      ['states', { states: ['project'] }],
+      ['natures', { natures: ['article'] }],
+      ['coverages', { coverages: ['europe'] }],
+      ['subjects', { subjects: ['art'] }],
+      ['sizes', { sizes: ['small'] as const }],
+      ['flags', { flags: ['locked'] as const }],
+    ])('is true for %s', (_name, filters) => {
+      expect(browseFolderFiltersActive(filters)).toBe(true);
+    });
+  });
+
+  describe('getBrowseFolderContributors', () => {
+    const PATH = '/default-domain/workspaces';
+    const folderDoc = {
+      uid: 'ws-uid',
+      title: 'Workspaces',
+      type: 'WorkspaceRoot',
+      path: PATH,
+      properties: {},
+    };
+
+    it('reads the Dublin Core properties of the container and returns its distinct people, sorted', async () => {
+      const result$ = firstValueFrom(service.getBrowseFolderContributors(PATH));
+      httpMock.expectOne((r) => r.url === `/nuxeo/api/v1/path${PATH}`).flush(folderDoc);
+      const request = httpMock.expectOne(
+        (r) => r.url === '/nuxeo/api/v1/automation/Repository.Query',
+      );
+      const { query, pageSize } = (
+        request.request.body as { params: { query: string; pageSize: number } }
+      ).params;
+      expect(query).toBe(
+        "SELECT * FROM Document WHERE ecm:parentId = 'ws-uid' AND ecm:isTrashed = 0 " +
+          "AND ecm:mixinType != 'HiddenInNavigation'",
+      );
+      expect(pageSize).toBe(BROWSE_TYPE_OPTION_LIMIT);
+      expect(request.request.headers.get('properties')).toBe('dublincore');
+      request.flush({
+        entries: [
+          { uid: 'a', type: 'Note', properties: { 'dc:lastContributor': 'sam' } },
+          { uid: 'b', type: 'Note', properties: { 'dc:lastContributor': 'alex' } },
+          { uid: 'c', type: 'Note', properties: { 'dc:lastContributor': 'sam' } },
+          { uid: 'd', type: 'Note', properties: { 'dc:lastContributor': '' } },
+          { uid: 'e', type: 'Note', properties: {} },
+        ],
+        resultsCount: 5,
+      });
+      expect(await result$).toEqual(['alex', 'sam']);
+    });
+
+    it('answers nothing for a container no query reproduces', async () => {
+      const result$ = firstValueFrom(service.getBrowseFolderContributors('/'));
+      httpMock
+        .expectOne((r) => r.url === '/nuxeo/api/v1/path/')
+        .flush({ ...folderDoc, uid: 'virtual-root', type: 'Root' });
+      expect(await result$).toEqual([]);
+    });
   });
 
   describe('getBrowseFolderTypes', () => {

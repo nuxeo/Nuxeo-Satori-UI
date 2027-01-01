@@ -88,6 +88,12 @@ export class NxsDateInputComponent implements ControlValueAccessor, Validator, D
   readonly disabled = input(false, { transform: booleanAttribute });
   /** The date, at local midnight, or `null`. Two-way; a form control carries the same value. */
   readonly value = model<Date | null>(null);
+  /**
+   * Whether the field holds text that is not a date, or a date it refuses. The field reports it
+   * (`[(invalid)]`, or `(invalidChange)`); a host does not set it. Text that is not a date leaves
+   * `value` at `null`, which alone cannot tell "no date" from "a date typed wrong".
+   */
+  readonly invalid = model(false);
 
   private readonly adapter = inject<DateAdapter<unknown>>(DateAdapter);
   private readonly formats = inject(MAT_DATE_FORMATS);
@@ -141,8 +147,11 @@ export class NxsDateInputComponent implements ControlValueAccessor, Validator, D
 
   constructor() {
     effect(() => {
-      this.problem();
-      untracked(() => this.control.revalidate());
+      const refused = this.problem() !== null;
+      untracked(() => {
+        this.invalid.set(refused);
+        this.control.revalidate();
+      });
     });
     // A date set from outside is written into the input. The field's own changes are not: writing
     // `null` while the user types text that is not a date yet would erase what they typed.

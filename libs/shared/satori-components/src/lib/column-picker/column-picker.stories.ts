@@ -53,7 +53,8 @@ export const KeyboardContract: Story = {
     const canvas = within(canvasElement);
     const dialog = canvas.getByRole('dialog');
     await expect(dialog).toHaveAttribute('aria-modal', 'true');
-    await expect(dialog).toHaveFocus();
+    // The search field takes focus: it is what a user opens the panel to use.
+    await expect(canvas.getByRole('textbox', { name: 'Search' })).toHaveFocus();
     await expect(canvas.getByRole('checkbox', { name: 'Title' })).toBeDisabled();
     await userEvent.tab();
     const modified = canvas.getByRole('checkbox', { name: 'Modified' });
@@ -66,8 +67,8 @@ export const KeyboardContract: Story = {
     // This story keeps the panel mounted, exposing the discarded pending selection.
     await waitFor(() => expect(modified).toBeChecked());
     await userEvent.keyboard(' ');
-    const done = canvas.getByRole('button', { name: 'Done' });
-    done.focus();
+    const apply = canvas.getByRole('button', { name: 'Apply' });
+    apply.focus();
     await userEvent.keyboard('{Enter}');
     await expect(args.apply).toHaveBeenCalledWith(['title']);
   },

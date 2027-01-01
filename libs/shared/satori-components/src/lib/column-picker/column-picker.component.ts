@@ -5,6 +5,7 @@ import {
   DOCUMENT,
   ElementRef,
   OnDestroy,
+  booleanAttribute,
   computed,
   inject,
   input,
@@ -13,8 +14,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { TranslatePipe } from '@ngx-translate/core';
 
 /** One column the user may show or hide. */
@@ -44,7 +49,16 @@ export interface NxsPickableColumn {
   standalone: true,
   templateUrl: './column-picker.component.html',
   styleUrl: './column-picker.component.scss',
-  imports: [CdkTrapFocus, MatButtonModule, MatCheckboxModule, TranslatePipe],
+  imports: [
+    CdkTrapFocus,
+    FormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    TranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'nxs-column-picker',
@@ -58,6 +72,8 @@ export class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
   readonly required = input<readonly string[]>([]);
   /** The keys Reset returns to: the host's defaults, not a copy of a packaged list. */
   readonly defaults = input<readonly string[]>([]);
+  /** Shows a Search field over the columns (the design's Choose visible columns has one). */
+  readonly searchable = input(true, { transform: booleanAttribute });
 
   /** Done: the chosen keys, in column order. */
   readonly apply = output<readonly string[]>();
@@ -68,6 +84,23 @@ export class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
   private readonly opener = inject(DOCUMENT).activeElement as HTMLElement | null;
   private readonly pending = signal<readonly string[] | null>(null);
 
+  protected readonly headingId = `nxs-column-picker-${Math.random().toString(36).slice(2, 9)}`;
+  protected readonly noteId = `${this.headingId}-note`;
+  protected readonly search = signal('');
+  /** The columns whose name holds the search text, in the columns' own order. */
+  protected readonly shownColumns = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    const all = this.columns();
+    return term ? all.filter((column) => column.label.toLowerCase().includes(term)) : all;
+  });
+  /** The names of the columns that cannot be switched off, for the note under the list. */
+  protected readonly requiredNames = computed(() =>
+    this.columns()
+      .filter((column) => this.required().includes(column.key))
+      .map((column) => column.label)
+      .join(', '),
+  );
+
   protected readonly chosen = computed<readonly string[]>(
     () =>
       this.pending() ??
@@ -77,7 +110,9 @@ export class NxsColumnPickerComponent implements AfterViewInit, OnDestroy {
   );
 
   ngAfterViewInit(): void {
-    this.panel().nativeElement.focus();
+    // The search field takes focus when there is one: it is what the user opens the panel to use.
+    const root = this.panel().nativeElement;
+    (root.querySelector<HTMLElement>('input[type="text"]') ?? root).focus();
   }
 
   ngOnDestroy(): void {

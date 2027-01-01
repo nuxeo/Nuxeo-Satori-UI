@@ -4,6 +4,18 @@ import angular from '@analogjs/vite-plugin-angular';
 import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { nxCopyAssetsPlugin } from '@nx/vite/plugins/nx-copy-assets.plugin';
 
+/**
+ * Pin the time zone the suite runs in, to one that changes its clocks: the column filters' day
+ * bounds are calendar days, and a day is 23 or 25 hours long on the two nights a year they change.
+ * In UTC, or in a zone with no daylight saving, adding 24 hours and stepping the calendar agree, so
+ * no assertion could tell them apart (the same reasoning as `browse` and `satori-components`,
+ * which pin Asia/Calcutta; see `AGENTS/08-bug-patterns.md` pattern 29).
+ *
+ * It overrides an inherited `TZ`, so the verdict is the same on every machine. `SATORI_TEST_TZ`
+ * asks for another zone, and `nx.json` lists it as an input of the `test` targets.
+ */
+process.env['TZ'] = process.env['SATORI_TEST_TZ'] ?? 'America/New_York';
+
 export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../../node_modules/.vite/libs/shared/nuxeo-client',

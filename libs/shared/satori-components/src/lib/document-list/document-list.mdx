@@ -109,6 +109,10 @@ sort announcements and the keyboard help — are translated with ngx-translate u
 your catalogue does not. A page listing documents lists `provideNxsThumbnailCache()` in its
 providers, as for any `nxs-thumbnail`.
 
+`loading` replaces the rows with the loader: right for a first read, a retry or another folder. For a
+reload that should keep the table, such as a new order, page or filter, leave `loading` off and set
+`busy`: the rows stay, dimmed, and the table is marked `aria-busy` until the new ones arrive.
+
 A column's `key` is one of the packaged columns — `title`, `type`, `modified`, `lastContributor`,
 `created`, `author`, `state`, `version`, `nature`, `coverage`, `subjects` — or the name of a Nuxeo
 property such as `dc:source`, whose value the cell shows as text.

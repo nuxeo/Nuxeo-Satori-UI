@@ -32,11 +32,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import { NxsToastService } from '@nuxeo/satori-platform/components';
 import {
+  BrowseService,
   CURRENT_USERNAME,
   CollectionService,
   DirectoryService,
   DocumentChanges,
   DocumentDetailService,
+  UserService,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
@@ -159,6 +161,17 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     recordRemoval: vi.fn(),
     bulkDownload: vi.fn(),
   };
+  // The column filters read the members with a query, and offer people, types and vocabularies.
+  const browse = {
+    getFilteredCollectionMembers: vi.fn(),
+    getBrowseFolderTypes: vi.fn(() => of(['File', 'Picture'])),
+    getBrowseFolderContributors: vi.fn(() => of(['jdoe'])),
+  };
+  const users = {
+    searchUsersPaged: vi.fn(() =>
+      of({ entries: [{ id: 'jdoe', properties: { firstName: 'Jo', lastName: 'Doe' } }] }),
+    ),
+  };
   const details = {
     getFullDocument: vi.fn(),
     addToCollection: vi.fn(),
@@ -256,6 +269,8 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
         },
         { provide: CURRENT_USERNAME, useValue: () => 'jdoe' },
         { provide: CollectionService, useValue: collections },
+        { provide: BrowseService, useValue: browse },
+        { provide: UserService, useValue: users },
         { provide: DocumentDetailService, useValue: details },
         {
           provide: DirectoryService,
@@ -385,9 +400,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('lists Name, Modified and Size, with the folder under each name', async () => {
       await render();
 
+      // The name's header also holds the Type filter button, which reads as part of its text.
       expect(
         all('nxs-document-list thead th').map((th) => th.textContent?.replace(/\s+/g, ' ').trim()),
-      ).toEqual(expect.arrayContaining(['Name', 'Modified', 'Size']));
+      ).toEqual(expect.arrayContaining(['NameType', 'Modified', 'Size']));
       expect(rows().length).toBe(2);
       expect(rows()[0].textContent).toContain('Guidelines.pdf');
       expect(rows()[0].querySelector('.location')?.textContent?.trim()).toBe(
@@ -1406,6 +1422,269 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(open).toHaveBeenLastCalledWith(
         { targets: [{ uid: 'm-1', title: 'Guidelines.pdf' }], renditions: true },
         expect.any(Function),
+      );
+    });
+  });
+
+  describe('column filters and visible columns', () => {
+    const headerOf = (label: string): HTMLElement | undefined =>
+      all('nxs-document-list thead th').find((th) => th.textContent?.includes(label));
+    const funnels = (th: HTMLElement | undefined): string[] =>
+      [...(th?.querySelectorAll<HTMLElement>('button.nxs-document-list__filter') ?? [])].map(
+        (b) => b.getAttribute('aria-label') ?? '',
+      );
+    const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+    const FILTER_WAIT = 400;
+
+    beforeEach(() => {
+      browse.getFilteredCollectionMembers.mockReturnValue(
+        of({ entries: [LOGO], totalSize: 1, hasNextPage: false }),
+      );
+    });
+
+    it('puts a funnel on the name, the date and the size headers, and a Type button beside the name', async () => {
+      await render();
+
+      expect(funnels(headerOf('Name')).length).toBe(2);
+      expect(
+        headerOf('Name')?.querySelector('.nxs-document-list__filter--text')?.textContent,
+      ).toContain('Type');
+      expect(funnels(headerOf('Modified')).length).toBe(1);
+      expect(funnels(headerOf('Size')).length).toBe(1);
+    });
+
+    it('offers the column picker, with Name locked on and every shared column', async () => {
+      await render();
+
+      expect(one('button.nxs-document-list__columns')).not.toBeNull();
+      expect(component.memberPickerColumns().map((c) => c.key)).toEqual([
+        'title',
+        'type',
+        'modified',
+        'size',
+        'lastContributor',
+        'state',
+        'version',
+        'created',
+        'author',
+        'nature',
+        'coverage',
+        'subjects',
+        'flags',
+      ]);
+      expect(component.requiredMemberColumns).toEqual(['title']);
+      expect(component.visibleMemberColumns()).toEqual(['title', 'modified', 'size']);
+    });
+
+    it('shows the columns the user applies, never without the name', async () => {
+      await render();
+
+      component.onColumnsApplied(['size', 'state', 'flags']);
+      await settle();
+
+      expect(component.visibleMemberColumns()).toEqual(['title', 'size', 'state', 'flags']);
+      expect(all('nxs-document-list thead th').map((th) => th.textContent?.trim())).toEqual(
+        expect.arrayContaining(['Size', 'State', 'Flags']),
+      );
+    });
+
+    it('offers the Type filter on the Type column too, and the list draws one of the two', async () => {
+      await render();
+      expect(funnels(headerOf('Name')).length).toBe(2);
+
+      component.onColumnsApplied(['title', 'type', 'size']);
+      await settle();
+
+      // Both are drawn into the header; the list shows the column's own and hides the name's.
+      expect(funnels(headerOf('Name')).length).toBe(2);
+      const nameType = headerOf('Name')?.querySelector('.nxs-document-list__filter--text');
+      expect(nameType?.classList).toContain('nxs-document-list__filter--fallback');
+      const typeHeader = all('nxs-document-list thead th').find((th) =>
+        th.classList.contains('mat-column-type'),
+      );
+      expect(funnels(typeHeader).length).toBe(1);
+    });
+
+    it('reads the members with a query from their first page when a filter is applied, keeping the rows meanwhile', async () => {
+      await render();
+      const pending = new Subject<{
+        entries: NuxeoDocument[];
+        totalSize: number;
+        hasNextPage: boolean;
+      }>();
+      browse.getFilteredCollectionMembers.mockReturnValue(pending);
+      collections.getCollectionMembers.mockClear();
+
+      component.columnFilters.set({ title: 'logo' });
+      await pause(FILTER_WAIT);
+      await settle();
+
+      expect(browse.getFilteredCollectionMembers).toHaveBeenCalledWith(
+        'collection-1',
+        expect.objectContaining({ text: 'logo' }),
+        50,
+        { currentPageIndex: 0, sort: [] },
+      );
+      expect(collections.getCollectionMembers).not.toHaveBeenCalled();
+      // Not swapped for the loader: the old rows stay, marked busy, until the new ones arrive.
+      expect(component.loading()).toBe(false);
+      expect(component.refreshing()).toBe(true);
+      expect(rows().length).toBe(2);
+      expect(one('nxs-document-list table')?.getAttribute('aria-busy')).toBe('true');
+
+      pending.next({ entries: [LOGO], totalSize: 1, hasNextPage: false });
+      await settle();
+
+      expect(component.refreshing()).toBe(false);
+      expect(rows().length).toBe(1);
+      expect(rows()[0].textContent).toContain('Logo.png');
+    });
+
+    it('goes back to the page provider when the filters are cleared', async () => {
+      await render();
+      component.columnFilters.set({ title: 'logo' });
+      await pause(FILTER_WAIT);
+      await settle();
+      collections.getCollectionMembers.mockClear();
+
+      component.columnFilters.set({});
+      await pause(FILTER_WAIT);
+      await settle();
+
+      expect(collections.getCollectionMembers).toHaveBeenCalledTimes(1);
+      expect(rows().length).toBe(2);
+    });
+
+    it('keeps the list, with its header, when the filters leave nothing, instead of the empty collection', async () => {
+      await render();
+      browse.getFilteredCollectionMembers.mockReturnValue(
+        of({ entries: [], totalSize: 0, hasNextPage: false }),
+      );
+
+      component.columnFilters.set({ title: 'nothing like this' });
+      await pause(FILTER_WAIT);
+      await settle();
+
+      expect(component.isEmpty()).toBe(false);
+      expect(one('nxs-document-list thead')).not.toBeNull();
+      expect(one('nxs-document-list .nxs-document-list__no-match')).not.toBeNull();
+    });
+
+    it('does not show the empty collection while the members come back after a zero-match filter is cleared', async () => {
+      await render();
+      browse.getFilteredCollectionMembers.mockReturnValue(
+        of({ entries: [], totalSize: 0, hasNextPage: false }),
+      );
+      component.columnFilters.set({ title: 'nothing like this' });
+      await pause(FILTER_WAIT);
+      await settle();
+      expect(one('nxs-document-list .nxs-document-list__no-match')).not.toBeNull();
+
+      // Clearing it reads the unfiltered members, which have not arrived yet.
+      const pending = new Subject<{ entries: NuxeoDocument[]; totalSize: number }>();
+      collections.getCollectionMembers.mockReturnValue(pending);
+      component.columnFilters.set({});
+      await settle();
+
+      // Not even for the quarter second before the read starts.
+      expect(component.refreshing()).toBe(true);
+      expect(component.isEmpty()).toBe(false);
+      expect(one('nxs-document-list')).not.toBeNull();
+
+      await pause(FILTER_WAIT);
+      await settle();
+      expect(component.isEmpty()).toBe(false);
+      expect(one('nxs-document-list')).not.toBeNull();
+      expect(one('nxs-empty-state')).toBeNull();
+
+      pending.next({ entries: [GUIDELINES, LOGO], totalSize: 2 });
+      await settle();
+      expect(rows().length).toBe(2);
+    });
+
+    it('ignores a zero-match answer that arrives after its filter was cleared', async () => {
+      await render();
+      const late = new Subject<{
+        entries: NuxeoDocument[];
+        totalSize: number;
+        hasNextPage: boolean;
+      }>();
+      browse.getFilteredCollectionMembers.mockReturnValue(late);
+      component.columnFilters.set({ title: 'nothing like this' });
+      await pause(FILTER_WAIT);
+      await settle();
+      expect(component.refreshing()).toBe(true);
+
+      // The filter is cleared while that request is still out; the read that answers it has not
+      // started either (it waits out the debounce).
+      const unfiltered = new Subject<{ entries: NuxeoDocument[]; totalSize: number }>();
+      collections.getCollectionMembers.mockReturnValue(unfiltered);
+      component.columnFilters.set({});
+      await settle();
+
+      late.next({ entries: [], totalSize: 0, hasNextPage: false });
+      await settle();
+
+      // Its empty page is not written, and it does not end the refresh: no empty collection.
+      expect(component.totalSize()).toBe(2);
+      expect(component.refreshing()).toBe(true);
+      expect(component.isEmpty()).toBe(false);
+      expect(rows().length).toBe(2);
+
+      await pause(FILTER_WAIT);
+      unfiltered.next({ entries: [GUIDELINES, LOGO], totalSize: 2 });
+      await settle();
+      expect(component.refreshing()).toBe(false);
+      expect(rows().length).toBe(2);
+    });
+
+    it('selects only the members the filters leave, for Select all items', async () => {
+      await render();
+      component.columnFilters.set({ state: ['approved'] });
+      await pause(FILTER_WAIT);
+      await settle();
+      browse.getFilteredCollectionMembers.mockClear();
+      browse.getFilteredCollectionMembers.mockReturnValue(
+        of({ entries: [LOGO], totalSize: 1, hasNextPage: false }),
+      );
+
+      const ids = await new Promise<readonly string[]>((resolve) =>
+        component.selectEveryMember().subscribe(resolve),
+      );
+
+      expect(ids).toEqual(['m-2']);
+      expect(browse.getFilteredCollectionMembers).toHaveBeenCalledWith(
+        'collection-1',
+        expect.objectContaining({ states: ['approved'] }),
+        expect.any(Number),
+        { currentPageIndex: 0 },
+      );
+    });
+
+    it('offers people, types and states when a filter box opens', async () => {
+      await render();
+      const options = (key: string): Promise<readonly { value: string; label: string }[]> =>
+        new Promise((resolve) => component.loadFilterOptions(key).subscribe(resolve));
+
+      expect(await options('type')).toEqual([
+        { value: 'File', label: 'File' },
+        { value: 'Picture', label: 'Picture' },
+      ]);
+      expect(await options('author')).toEqual([{ value: 'jdoe', label: 'Jo Doe' }]);
+      expect((await options('state')).map((o) => o.value)).toEqual([
+        'project',
+        'approved',
+        'obsolete',
+        'deleted',
+      ]);
+      expect((await options('size')).map((o) => o.label)).toEqual([
+        'Small (under 1 MB)',
+        'Medium (1 to 10 MB)',
+        'Large (10 to 100 MB)',
+        'Huge (over 100 MB)',
+      ]);
+      expect(browse.getBrowseFolderTypes).toHaveBeenCalledWith(
+        '/default-domain/UserWorkspaces/jdoe/Brand assets',
       );
     });
   });

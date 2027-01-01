@@ -419,7 +419,7 @@ describe('BrowseComponent', () => {
         properties: {},
       },
     ]);
-    component.filterType.set('Folder');
+    component.columnFilters.set({ type: ['Folder'] });
 
     component.deleteDocument();
 
