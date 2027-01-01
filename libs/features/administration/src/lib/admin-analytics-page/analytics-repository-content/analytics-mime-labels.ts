@@ -1,7 +1,7 @@
 /**
  * How Web UI labels a MIME type on its Files by Mime Type chart (NXSAT-948; user decision 2027-01-02: "exactly Web
- * UI's labels"). Generated once from Web UI's `elements/nuxeo-admin/nuxeo-mime-types.js` (nuxeo-web-ui `b358f7ef9`,
- * Apache-2.0; its data is the `mime-db` table) by the rule in its `_types()`:
+ * UI's labels"). Generated once from Web UI's `elements/nuxeo-admin/nuxeo-mime-types.js` (as last changed in nuxeo-web-ui
+ * `62f8e19b0`, Apache-2.0; its data is the `mime-db` table) by the rule in its `_types()`:
  *
  * 1. the type's `name`, when it has one (58 types). These are words, so they are message keys here
  *    (`admin.analytics.repository.mime-type.<key>` in `en.json`), translatable and replaceable like any other text;

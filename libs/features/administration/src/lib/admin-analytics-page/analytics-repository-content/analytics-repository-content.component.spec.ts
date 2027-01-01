@@ -267,6 +267,22 @@ describe('AnalyticsRepositoryContentComponent', () => {
     expect(card(root, 'modified').querySelector('h2')?.textContent?.trim()).toBe(
       'Documents modified per week',
     );
+    // The histograms asked for this range are weekly, so title and data agree. (`match` takes them out of the list.)
+    const weekly = http.match(
+      (req) =>
+        req.url.endsWith('/_all/_search') &&
+        Boolean(
+          (req.body as { aggs: { by?: { date_histogram?: unknown } } }).aggs.by?.date_histogram,
+        ) &&
+        JSON.stringify(req.body).includes('2026-10-01'),
+    );
+    expect(weekly).toHaveLength(2);
+    for (const req of weekly) {
+      expect(
+        (req.request.body as { aggs: { by: { date_histogram: { interval: string } } } }).aggs.by
+          .date_histogram.interval,
+      ).toBe('week');
+    }
     range.set(TWELVE_MONTHS);
     await settle();
     expect(card(root, 'created').querySelector('h2')?.textContent?.trim()).toBe(
@@ -278,7 +294,7 @@ describe('AnalyticsRepositoryContentComponent', () => {
       (req) => req.request.url.endsWith('/_search') && widgetOf(req) !== 'total',
     );
     const open = ranged.filter((req) => !req.cancelled);
-    expect(ranged.filter((req) => req.cancelled).length).toBe(2 * open.length);
+    expect(ranged.filter((req) => req.cancelled).length).toBe(2 * open.length - weekly.length);
     for (const req of open)
       expect(JSON.stringify(req.request.body)).toContain('2025-12-30T00:00:00');
     all.filter((req) => !req.cancelled).forEach((req) => req.flush(json({})));

@@ -55,6 +55,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'admin.analytics.repository.created.day': 'Documents created per day',
   'admin.analytics.repository.created.month': 'Documents created per month',
   'admin.analytics.repository.created.week': 'Documents created per week',
+  'admin.analytics.repository.documents.heading': 'Documents',
   'admin.analytics.repository.document-types.heading': 'Document types',
   'admin.analytics.repository.mime-types.heading': 'Files by type',
   'admin.analytics.repository.modified.day': 'Documents modified per day',

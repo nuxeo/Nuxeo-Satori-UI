@@ -9,7 +9,7 @@
  *   TZ=UTC APP_URL=http://localhost:4262 WEBUI_SRC=<nuxeo-web-ui checkout> \
  *     node scripts/beta-harness/phase-runner.mjs nxsat-948-repository-content
  *
- * Load-bearing checks, for Last 30 days and Last 12 months: Documents "added" is Web UI's Documents number; Document
+ * Load-bearing checks, for Last 30 days (per day), a custom 2 months (per week) and Last 12 months (per month): Documents "added" is Web UI's Documents number; Document
  * types, Files by type (labels included) and the first 5 creators are Web UI's, in Web UI's order; every Top
  * downloads row is a document Web UI counts the same, and opens that document; the line charts add up to Web UI's
  * weekly charts, with one point per day (30 days) or per month (12 months). The range-free total is checked against
@@ -261,27 +261,55 @@ export default async function run(page, h, outDir) {
   );
 
   const comparison = [];
-  for (const [choice, label] of [
-    ['30d', 'Last 30 days'],
-    ['12m', 'Last 12 months'],
-  ]) {
-    await h.step(`${label}: every widget shows Web UI’s numbers`);
+  // The runs: each preset, and a custom 2-month range for the weekly interval. Days are UTC (the run's zone).
+  const iso = (t) => new Date(t).toISOString().slice(0, 10);
+  const now = new Date();
+  const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const today = iso(todayMs);
+  const minusDays = (n) => iso(todayMs - n * 86_400_000);
+  const minusMonths = (n) =>
+    iso(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, now.getUTCDate()));
+  /** Weekly buckets (weeks start on Monday, the first clamped to the range start) the range touches. */
+  const weeksIn = (from, to) => {
+    const monday = (day) => {
+      const t = Date.parse(`${day}T00:00:00Z`);
+      return t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000;
+    };
+    return Math.round((monday(to) - monday(from)) / (7 * 86_400_000)) + 1;
+  };
+  const twoMonths = { from: minusMonths(2), to: today };
+  const runs = [
+    {
+      choice: '30d',
+      label: 'Last 30 days',
+      query: 'range=30d',
+      range: { from: minusDays(30), to: today },
+      interval: 'day',
+      points: 31,
+    },
+    {
+      choice: 'custom-2m',
+      label: `Custom ${twoMonths.from} to ${twoMonths.to}`,
+      query: `range=custom&from=${twoMonths.from}&to=${twoMonths.to}`,
+      range: twoMonths,
+      interval: 'week',
+      points: weeksIn(twoMonths.from, twoMonths.to),
+    },
+    {
+      choice: '12m',
+      label: 'Last 12 months',
+      query: 'range=12m',
+      range: { from: minusMonths(12), to: today },
+      interval: 'month',
+      points: 13,
+    },
+  ];
+  for (const { choice, label, query, range, interval, points } of runs) {
+    await h.step(`${label}: every widget shows the numbers of Web UI’s queries (per ${interval})`);
     await page.setViewportSize({ width: 1400, height: 900 });
-    await page.goto(new URL(`/${PAGE}?tab=repository&range=${choice}`, page.url()).href);
+    await page.goto(new URL(`/${PAGE}?tab=repository&${query}`, page.url()).href);
     await page.waitForSelector('lib-analytics-repository-content', { timeout: 20000 });
     await settle(page);
-    const range = await page.evaluate(() => {
-      // The page's range, from the Date range the page shows (its preset counts back from today).
-      const today = new Date();
-      const day = (d) =>
-        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      return { to: day(today) };
-    });
-    const to = range.to;
-    const [y, m, d] = to.split('-').map(Number);
-    const fromDate =
-      choice === '30d' ? new Date(Date.UTC(y, m - 1, d - 30)) : new Date(Date.UTC(y - 1, m - 1, d));
-    range.from = fromDate.toISOString().slice(0, 10);
 
     await page
       .locator('lib-admin-analytics-page [role="tablist"]')
@@ -302,13 +330,13 @@ export default async function run(page, h, outDir) {
         'Files by type',
         'Top downloads',
         'Top 5 creators',
-        `Documents created per ${choice === '30d' ? 'day' : 'month'}`,
-        `Documents modified per ${choice === '30d' ? 'day' : 'month'}`,
+        `Documents created per ${interval}`,
+        `Documents modified per ${interval}`,
       ]),
       JSON.stringify(ours.headings),
     );
     h.check(
-      `Documents: "added in this period" is Web UI's Documents number (${ours.added} / ${theirs.documents})`,
+      `Documents: "added in this period" is Web UI's Documents query (${ours.added} / ${theirs.documents})`,
       ours.added === theirs.documents,
     );
     h.check(
@@ -316,17 +344,17 @@ export default async function run(page, h, outDir) {
       ours.total === indexTotal && ours.total >= ours.added,
     );
     h.check(
-      'Document types: Web UI’s groups, names and counts, in its order',
+      'Document types: Web UI’s query’s groups, names and counts, in its order',
       same(ours.types, theirs.types),
       JSON.stringify({ ours: ours.types, webUi: theirs.types }),
     );
     h.check(
-      'Files by type: Web UI’s labels and counts, in its order',
+      'Files by type: Web UI’s query, labelled by Web UI’s own MIME table, in its order',
       same(ours.mimeTypes, theirs.mimeTypes),
       JSON.stringify({ ours: ours.mimeTypes, webUi: theirs.mimeTypes }),
     );
     h.check(
-      'Top 5 creators: Web UI’s first 5, in its order',
+      'Top 5 creators: the first 5 of Web UI’s query, in its order',
       same(ours.creators, theirs.creators.slice(0, 5)),
       JSON.stringify({ ours: ours.creators, webUi: theirs.creators }),
     );
@@ -359,7 +387,7 @@ export default async function run(page, h, outDir) {
       .slice(0, 5)
       .map((d) => d.id);
     h.check(
-      'Top downloads: Web UI’s ranking, skipping documents that no longer exist, first 5 (Q23)',
+      'Top downloads: Web UI’s query’s ranking, skipping documents that no longer exist, first 5 (Q23)',
       expected.length > 0 &&
         same(
           ours.downloads.map((r) => r.href?.replace(/^.*\/doc\//, '')),
@@ -380,14 +408,13 @@ export default async function run(page, h, outDir) {
         sum(ours.created) > 0 &&
         sum(ours.modified) > 0,
     );
-    const points = choice === '30d' ? 31 : 13;
     h.check(
-      `Created over time: ${points} points (per ${choice === '30d' ? 'day' : 'month'}), adding up to Web UI's weekly chart`,
+      `Created over time: ${points} points (per ${interval}), adding up to Web UI's weekly query`,
       ours.created.length === points && sum(ours.created) === sum(theirs.created),
       `${ours.created.length} points, ${sum(ours.created)} / Web UI ${sum(theirs.created)} over ${theirs.created.length} weeks`,
     );
     h.check(
-      `Modified over time: ${points} points, adding up to Web UI's weekly chart`,
+      `Modified over time: ${points} points (per ${interval}), adding up to Web UI's weekly query`,
       ours.modified.length === points && sum(ours.modified) === sum(theirs.modified),
       `${ours.modified.length} points, ${sum(ours.modified)} / Web UI ${sum(theirs.modified)}`,
     );
