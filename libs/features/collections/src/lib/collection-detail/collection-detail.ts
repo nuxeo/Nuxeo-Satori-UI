@@ -286,6 +286,10 @@ export class CollectionDetailComponent {
     untracked(() => {
       if (this.loadedFilterKey === key) return;
       this.loadedFilterKey = key;
+      // Marked now, not when the debounced read starts: for that quarter second the list still holds
+      // the last answer, and clearing a filter that matched nothing must not read as an empty
+      // collection meanwhile.
+      this.refreshing.set(true);
       this.filterChanges$.next();
     });
   });
@@ -1131,7 +1135,9 @@ export class CollectionDetailComponent {
       !this.error() &&
       this.totalSize() === 0 &&
       this.memberPageIndex() === 0 &&
-      !this.filtersActive(),
+      !this.filtersActive() &&
+      // A read that replaces the last answer is on its way: that answer may be the zero a filter gave.
+      !this.refreshing(),
   );
 
   /**

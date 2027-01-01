@@ -1018,6 +1018,16 @@ export class BrowseComponent {
   private folderTypesGeneration = 0;
   private readonly folderTypeRequests$ = new Subject<{ path: string; generation: number }>();
 
+  /** The last contributors of the rows on screen, for a listing no query can read them from. */
+  private rowContributors(): string[] {
+    const ids = new Set<string>();
+    for (const entry of this.entries()) {
+      const id = entry.properties?.['dc:lastContributor'];
+      if (typeof id === 'string' && id) ids.add(id);
+    }
+    return Array.from(ids).sort();
+  }
+
   readonly distinctTypes = computed(() => {
     // The union of the fetched set and the page, never one alone. The fetched set is complete but
     // arrives only once the dropdown has been opened, and under an active type filter the page
@@ -1262,9 +1272,12 @@ export class BrowseComponent {
           ),
         );
       case 'contributor':
-        return this.browseService
-          .getBrowseFolderContributors(this.browsePath())
-          .pipe(map((ids) => ids.map((id) => ({ value: id, label: id }))));
+        return this.browseService.getBrowseFolderContributors(this.browsePath()).pipe(
+          // The repository root is the one container no query reproduces, so it answers none: its
+          // rows are all there is, and their contributors are the choices, as its types are.
+          map((ids) => (ids.length > 0 ? ids : this.rowContributors())),
+          map((ids) => ids.map((id) => ({ value: id, label: id }))),
+        );
       case 'state':
         return fixed('state', ['project', 'approved', 'obsolete', 'deleted']);
       case 'size':

@@ -1725,6 +1725,28 @@ describe('NxsDocumentListComponent', () => {
       expect(box()).toBeNull();
     });
 
+    it('keeps the table, and claims nothing, while the rows that replace an empty answer load', async () => {
+      // A filter matched nothing; clearing it asked for the unfiltered rows, which are not here yet.
+      host.filters.set({ title: 'zzz' });
+      host.documents.set([]);
+      await render();
+      expect(el().querySelector('.nxs-document-list__no-match')).not.toBeNull();
+
+      host.filters.set({});
+      host.busy.set(true);
+      await render();
+
+      // Not the empty-folder message, and not the no-match one: the answer is still on its way.
+      expect(el().querySelector('nxs-empty-state')).toBeNull();
+      expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+      expect(el().querySelector('table')).not.toBeNull();
+      expect(headers().length).toBeGreaterThan(0);
+
+      host.busy.set(false);
+      await render();
+      expect(el().querySelector('nxs-empty-state')).not.toBeNull();
+    });
+
     it('keeps an open box while the rows stay and only reload (busy)', async () => {
       await openFunnel('Filter by Title');
 

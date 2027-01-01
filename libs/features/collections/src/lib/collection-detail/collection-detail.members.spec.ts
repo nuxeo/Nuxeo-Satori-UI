@@ -1570,6 +1570,38 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(one('nxs-document-list .nxs-document-list__no-match')).not.toBeNull();
     });
 
+    it('does not show the empty collection while the members come back after a zero-match filter is cleared', async () => {
+      await render();
+      browse.getFilteredCollectionMembers.mockReturnValue(
+        of({ entries: [], totalSize: 0, hasNextPage: false }),
+      );
+      component.columnFilters.set({ title: 'nothing like this' });
+      await pause(FILTER_WAIT);
+      await settle();
+      expect(one('nxs-document-list .nxs-document-list__no-match')).not.toBeNull();
+
+      // Clearing it reads the unfiltered members, which have not arrived yet.
+      const pending = new Subject<{ entries: NuxeoDocument[]; totalSize: number }>();
+      collections.getCollectionMembers.mockReturnValue(pending);
+      component.columnFilters.set({});
+      await settle();
+
+      // Not even for the quarter second before the read starts.
+      expect(component.refreshing()).toBe(true);
+      expect(component.isEmpty()).toBe(false);
+      expect(one('nxs-document-list')).not.toBeNull();
+
+      await pause(FILTER_WAIT);
+      await settle();
+      expect(component.isEmpty()).toBe(false);
+      expect(one('nxs-document-list')).not.toBeNull();
+      expect(one('nxs-empty-state')).toBeNull();
+
+      pending.next({ entries: [GUIDELINES, LOGO], totalSize: 2 });
+      await settle();
+      expect(rows().length).toBe(2);
+    });
+
     it('selects only the members the filters leave, for Select all items', async () => {
       await render();
       component.columnFilters.set({ state: ['approved'] });

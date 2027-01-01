@@ -342,6 +342,31 @@ describe('BrowseComponent — listing state', () => {
       ]);
     });
 
+    it('offers the contributors of the rows when no query can read them (the repository root)', async () => {
+      // The root answers none, so its rows are all there is.
+      browse.getBrowseFolderContributors.mockReturnValueOnce(of([]));
+      component.entries.set([
+        doc({ uid: 'a', title: 'Alpha', properties: { 'dc:lastContributor': 'sam' } }),
+        doc({ uid: 'b', title: 'Beta', properties: { 'dc:lastContributor': 'alex' } }),
+        doc({ uid: 'c', title: 'Gamma', properties: { 'dc:lastContributor': 'sam' } }),
+        doc({ uid: 'd', title: 'Delta', properties: {} }),
+      ]);
+
+      expect(await loaded('contributor')).toEqual([
+        { value: 'alex', label: 'alex' },
+        { value: 'sam', label: 'sam' },
+      ]);
+    });
+
+    it('prefers the folder’s own contributors to the rows when a query could read them', async () => {
+      browse.getBrowseFolderContributors.mockReturnValueOnce(of(['alex']));
+      component.entries.set([
+        doc({ uid: 'a', title: 'Alpha', properties: { 'dc:lastContributor': 'sam' } }),
+      ]);
+
+      expect(await loaded('contributor')).toEqual([{ value: 'alex', label: 'alex' }]);
+    });
+
     it('offers the nature vocabulary, labelled as the directory labels it', async () => {
       directoryEntries.mockReturnValueOnce(
         of([

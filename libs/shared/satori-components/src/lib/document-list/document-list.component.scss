@@ -501,12 +501,13 @@
 // then Size, so the names keep their room. Only the checkbox, the name and the row menu are left at 340px.
 // A filter that has a column of its own as well (Type) is drawn beside the name only once the narrow
 // list has dropped that column, so there is one way to it at any width.
-.nxs-document-list__filter--fallback {
+// Two classes, so it wins over the funnel's own `display` further down whatever the order.
+.nxs-document-list__filter.nxs-document-list__filter--fallback {
   display: none;
 }
 
 @container nxs-doclist (max-width: 520px) {
-  .nxs-document-list__filter--fallback {
+  .nxs-document-list__filter.nxs-document-list__filter--fallback {
     display: inline-flex;
   }
 

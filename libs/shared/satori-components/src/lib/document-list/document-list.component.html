@@ -25,7 +25,7 @@
     retryable
     (retry)="retry.emit()"
   />
-} @else if (documents().length === 0 && !filtersActive()) {
+} @else if (documents().length === 0 && !filtersActive() && !busy()) {
   <!-- An empty page past the first is not an empty folder: the pager says there is nothing more. -->
   @if (page() === 0) {
     <nxs-empty-state
@@ -277,8 +277,9 @@
           (keydown)="onRowKeydown($event, doc, i)"
         ></tr>
       </table>
-      @if (documents().length === 0) {
-        <!-- Filters narrowed the page to nothing: the header stays, so a filter can be changed. -->
+      @if (documents().length === 0 && !busy()) {
+        <!-- Filters narrowed the page to nothing: the header stays, so a filter can be changed. While the
+             rows are on their way (busy) nothing is claimed: the last answer may be the one being replaced. -->
         <div class="nxs-document-list__no-match" role="status">
           <p>{{ 'satori-components.document-list.no-match' | translate }}</p>
           <button mat-button type="button" (click)="clearAllFilters()">
