@@ -100,6 +100,8 @@ type DetailReturn<K extends keyof DocumentDetailService> = ReturnType<DocumentDe
 type DirectoryReturn<K extends keyof DirectoryService> = ReturnType<DirectoryService[K]>;
 
 const browse = {
+  // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+  getNavTreeBootstrap: vi.fn(() => EMPTY),
   getByPath: vi.fn((): BrowseReturn<'getByPath'> => EMPTY),
   getBrowseFolderContents: vi.fn((): BrowseReturn<'getBrowseFolderContents'> => EMPTY),
   // Default EMPTY: the folder scan never resolves, so the toolbar filters fall back to the
@@ -1182,7 +1184,7 @@ describe('BrowseComponent — actions', () => {
 
     // Router links: a crumb navigates in the app, and the router's NavigationEnd moves the tree.
     expect(component.breadcrumbs()).toEqual([
-      { label: 'Root', routerLink: '/browse' },
+      { label: 'Repository', routerLink: '/browse' },
       { label: 'Domain', routerLink: '/browse/default-domain' },
       { label: 'Workspaces', routerLink: '/browse/default-domain/workspaces' },
       { label: 'My Workspace' },
@@ -1198,7 +1200,7 @@ describe('BrowseComponent — actions', () => {
     // Not the defect this replaced, which showed segments even when titles were available: with no
     // enricher the segment is all there is, and a blank crumb would be worse.
     expect(component.breadcrumbs()).toEqual([
-      { label: 'Root', routerLink: '/browse' },
+      { label: 'Repository', routerLink: '/browse' },
       { label: 'default-domain', routerLink: '/browse/default-domain' },
       { label: 'workspaces', routerLink: '/browse/default-domain/workspaces' },
       { label: 'My Workspace' },
@@ -1228,14 +1230,14 @@ describe('BrowseComponent — actions', () => {
     );
 
     expect(component.breadcrumbs().map((c) => c.label)).toEqual([
-      'Root',
+      'Repository',
       'default-domain',
       'Workspaces',
       'My Workspace',
     ]);
   });
 
-  it('keeps the repository root as a single first crumb, labelled from browse.breadcrumb.root', () => {
+  it('keeps the repository root as a single first crumb, labelled from browse.tree.root', () => {
     component.currentDoc.set(
       doc({
         uid: 'dom',
@@ -1256,7 +1258,7 @@ describe('BrowseComponent — actions', () => {
     );
 
     expect(component.breadcrumbs()).toEqual([
-      { label: 'Root', routerLink: '/browse' },
+      { label: 'Repository', routerLink: '/browse' },
       { label: 'Domain' },
     ]);
   });

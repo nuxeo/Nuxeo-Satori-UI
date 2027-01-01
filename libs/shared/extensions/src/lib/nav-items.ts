@@ -104,7 +104,7 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     path: '/browse',
     icon: 'folder',
     order: 30,
-    hasDrawer: true,
+    // No drawer: Browse's folder tree sits in the page itself, beside the folder's contents.
     // Hidden from an external share recipient, who can open none of these (NXSAT-211).
     rule: { type: 'core.not', parameters: ['app.rules.isExternalUser'] },
   },

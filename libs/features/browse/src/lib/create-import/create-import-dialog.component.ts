@@ -95,6 +95,10 @@ export interface CreateImportDialogData {
   /** Import target folder; if omitted, falls back to `DocumentImportService.getDefaultImportParentPath()`. */
   parentPath?: string | null;
   parentTitle?: string;
+  /** The tab it opens on; `create` when omitted. */
+  initialTab?: 'create' | 'import';
+  /** A document type to start creating as soon as the folder's types have loaded, such as `Folder`. */
+  initialType?: string;
 }
 
 export interface CreateImportDialogResult {
@@ -299,6 +303,17 @@ export class CreateImportDialogComponent implements OnInit {
   readonly noteFormatOptions = NOTE_FORMAT_OPTIONS;
 
   constructor() {
+    if (this.data.initialTab) this.activeTab.set(this.data.initialTab);
+    // Start the form for the type the opener asked for, once the folder says it allows it.
+    effect(() => {
+      const wanted = this.data.initialType;
+      const types = this.creatableTypes();
+      if (!wanted || this.initialTypeStarted) return;
+      const match = types.find((candidate) => candidate.type === wanted);
+      if (!match) return;
+      this.initialTypeStarted = true;
+      untracked(() => this.startCreateFromType(match));
+    });
     effect(() => {
       const path = this.parentPath();
       if (!path) return;
@@ -341,6 +356,7 @@ export class CreateImportDialogComponent implements OnInit {
   readonly selectedDocType = signal<DocTypeDef | null>(null);
   readonly parentFolderType = signal<string | null>(null);
   readonly creatableTypes = signal<DocTypeDef[]>([]);
+  private initialTypeStarted = false;
   readonly loadingContext = signal(false);
   readonly typesLoadError = signal<string | null>(null);
 

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslateService } from '@ngx-translate/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, Subject, of } from 'rxjs';
 
 import {
   NXS_PUBLISH_DIALOG_ID,
@@ -192,12 +192,16 @@ describe('BulkAddToCollectionActionService', () => {
 describe('bulk handlers on the targets', () => {
   let targets: { id: string; name: string; preview: null; type?: string }[];
   let snackBar: { open: jasmine.Spy };
+  let snackBarAction: Subject<void>;
   let dialog: { open: jasmine.Spy };
   let detail: { bulkDownload: jasmine.Spy };
 
   beforeEach(() => {
     targets = [];
-    snackBar = { open: jasmine.createSpy('open') };
+    snackBarAction = new Subject<void>();
+    snackBar = {
+      open: jasmine.createSpy('open').and.callFake(() => ({ onAction: () => snackBarAction })),
+    };
     dialog = { open: jasmine.createSpy('open') };
     detail = { bulkDownload: jasmine.createSpy('bulkDownload').and.returnValue(EMPTY) };
     localStorage.removeItem(CLIPBOARD_STORAGE_KEY);
@@ -225,7 +229,37 @@ describe('bulk handlers on the targets', () => {
     expect(JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]')).toEqual([
       { uid: 'doc-1', title: 'Contract.pdf', type: 'File' },
     ]);
-    expect(snackBar.open.calls.mostRecent().args[0]).toBe('t:common.count.added-to-clipboard-one');
+    // One document: its name, and Undo in place of Dismiss.
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe(
+      't:shared-ui.viewer-host.added-to-clipboard',
+    );
+    expect(snackBar.open.calls.mostRecent().args[1]).toBe('t:shared-ui.viewer-host.undo');
+  });
+
+  it('Add to Clipboard Undo takes that one document off the clipboard again, and nothing else', () => {
+    localStorage.setItem(
+      CLIPBOARD_STORAGE_KEY,
+      JSON.stringify([{ uid: 'earlier', title: 'Earlier' }]),
+    );
+    targets = [{ id: 'doc-1', name: 'Contract.pdf', preview: null, type: 'File' }];
+    TestBed.inject(BulkAddToClipboardActionService).execute();
+    expect(JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]').length).toBe(2);
+
+    snackBarAction.next();
+
+    expect(JSON.parse(localStorage.getItem(CLIPBOARD_STORAGE_KEY) ?? '[]')).toEqual([
+      { uid: 'earlier', title: 'Earlier' },
+    ]);
+  });
+
+  it('Add to Clipboard offers no Undo for a document that was already there', () => {
+    localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify([{ uid: 'doc-1', title: 'One' }]));
+    targets = [{ id: 'doc-1', name: 'One', preview: null }];
+    TestBed.inject(BulkAddToClipboardActionService).execute();
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe(
+      't:app.message.selected-items-are-already-in-clipboard',
+    );
+    expect(snackBar.open.calls.mostRecent().args[1]).toBe('t:common.dismiss');
   });
 
   it('Add to Clipboard adds every target not there yet, and says when all are there', () => {

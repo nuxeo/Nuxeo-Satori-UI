@@ -43,12 +43,12 @@ test.describe('browse', () => {
     //
     // A row cannot be rendered without a document, so this cannot pass on the empty state.
     await expectRowWithData(page, 'lib-browse', rootChild.title);
-    // `Create / Import` is a toolbar action, and its presence is the healthy case: it needs
-    // the loaded folder and the caller's AddChildren permission. The comment that stood
-    // here called it "the empty-state copy the app shows for a folder with no children"
-    // whose "presence at the root would mean the listing failed" — the opposite of what the
-    // line asserts, and wrong about what the string is.
-    await expect(page.locator('lib-browse')).toContainText('Create / Import');
+    // Upload and Create are the design's two menu buttons in the app header, and their presence is
+    // the healthy case: they need the loaded folder and the caller's AddChildren permission.
+    // (They were one `Create / Import` button inside the page until NXSAT-913.)
+    const header = page.locator('.header-actions');
+    await expect(header.getByRole('button', { name: /^Upload/ })).toBeVisible();
+    await expect(header.getByRole('button', { name: /^Create/ })).toBeVisible();
   });
 
   test('offers navigation into the repository tree', async ({ signedIn: page }) => {

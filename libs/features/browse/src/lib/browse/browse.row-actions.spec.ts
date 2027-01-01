@@ -29,7 +29,6 @@ import {
 } from '@nuxeo/satori-platform/nuxeo-client';
 import {
   NxsFolderPickerDialogComponent,
-  NxsRenameDialogComponent,
   NxsToastService,
   provideNxsViewerLauncher,
 } from '@nuxeo/satori-platform/components';
@@ -97,6 +96,8 @@ describe('BrowseComponent — row actions', () => {
   let dialogResult: unknown;
   const dialogOpen = vi.fn();
   const browse = {
+    // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+    getNavTreeBootstrap: vi.fn(() => EMPTY),
     getByPath: vi.fn(() => of(folder)),
     // Never resolves on purpose: the folder scan stays pending, so the toolbar filters fall back to
     // the loaded page exactly as they did before cross-folder filtering existed.
@@ -205,17 +206,9 @@ describe('BrowseComponent — row actions', () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
-  it('renders the menu on the row, named for it, and runs the chosen entry', async () => {
-    const trigger = fixture.nativeElement.querySelector(
-      'tr[data-uid="report"] nxs-action-menu button',
-    ) as HTMLButtonElement;
-    expect(trigger.getAttribute('aria-label')).toBe('Actions for Report');
-    trigger.click();
-    await settle();
-    (document.querySelector('[data-action-id="app.rowActions.rename"]') as HTMLElement).click();
-    expect(dialogOpen).toHaveBeenCalledWith(NxsRenameDialogComponent, {
-      data: { documentId: 'report', title: 'Report' },
-    });
+  it('draws no menu on the row: the design has none, and the header acts on the row', () => {
+    expect(fixture.nativeElement.querySelector('tr[data-uid="report"] nxs-action-menu')).toBeNull();
+    expect(fixture.nativeElement.querySelector('th.nxs-document-list__actions')).toBeNull();
   });
 
   it('downloads the row’s file under its own name, and revokes the URL', () => {

@@ -79,6 +79,15 @@ const meta: Meta<NxsDocumentTreeComponent> = {
       control: 'text',
       description: 'The tree’s accessible name, already translated. Required.',
     },
+    mode: {
+      control: 'inline-radio',
+      options: ['drill', 'expand'],
+      description:
+        '`drill` is the nav drawer’s tree, one folder at a time. `expand` is the page tree of the design, whole from the root.',
+    },
+    rootLabel: { control: 'text', description: 'The root row’s name, already translated.' },
+    showIcons: { control: 'boolean', description: 'A folder icon before each name.' },
+    indent: { control: 'number', description: 'The indent of each level, in pixels.' },
     currentPath: {
       control: 'select',
       options: [
@@ -93,7 +102,7 @@ const meta: Meta<NxsDocumentTreeComponent> = {
   },
   render: (args) => ({
     props: args,
-    template: `<div style="width: 280px"><nxs-document-tree [label]="label" [currentPath]="currentPath" (navigate)="navigate($event)" /></div>`,
+    template: `<div style="width: 300px"><nxs-document-tree [label]="label" [mode]="mode ?? 'drill'" [rootLabel]="rootLabel ?? null" [showIcons]="showIcons ?? false" [indent]="indent ?? 16" [currentPath]="currentPath" (navigate)="navigate($event)" /></div>`,
   }),
 };
 
@@ -126,6 +135,33 @@ export const KeyboardExpansion: Story = {
     await waitFor(() => expect(rows[rows.length - 1]).toHaveFocus());
     await userEvent.keyboard('{Home}');
     await waitFor(() => expect(rows[0]).toHaveFocus());
+  },
+};
+
+/**
+ * The page tree of the design's Browse (`mode="expand"`): the whole tree from the root, open down to
+ * the folder on screen with its siblings kept, a folder icon on each row, 24px per level. A click on
+ * a folder opens it and expands its next level; a second click on the open folder folds it.
+ */
+export const PageTree: Story = {
+  args: {
+    mode: 'expand',
+    rootLabel: 'Repository',
+    showIcons: true,
+    indent: 24,
+    currentPath: '/default-domain/workspaces/claims',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const current = await canvas.findByRole('treeitem', { current: 'page' });
+    await expect(canvas.getByText('Repository')).toBeInTheDocument();
+    // The siblings stay in view, which the drawer's tree hides.
+    await expect(canvas.getByText('Legal')).toBeInTheDocument();
+    await expect(canvas.getByText('Sections')).toBeInTheDocument();
+    await expect(current).toHaveAttribute('aria-expanded', 'true');
+    const row = current.querySelector(':scope > .nxs-document-tree__row') as HTMLElement;
+    await userEvent.click(row);
+    await waitFor(() => expect(current).toHaveAttribute('aria-expanded', 'false'));
   },
 };
 

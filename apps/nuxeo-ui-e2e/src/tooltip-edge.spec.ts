@@ -61,18 +61,19 @@ test('More actions’ tooltip at the right edge of the header stays inside the w
   expect(box, 'the tooltip should be laid out').not.toBeNull();
   expect(box!.x, 'the tooltip starts inside the window').toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width, 'the tooltip ends inside the window').toBeLessThanOrEqual(width);
-  // It opens to the left of the button, not over it.
-  const button = (await more.boundingBox())!;
-  expect(box!.x + box!.width).toBeLessThanOrEqual(button.x + 1);
+  // Since NXSAT-913 the avatar sits after More actions, as in the design, so the button is no longer
+  // at the window's edge and its tooltip fits centred below it: the guarantee is that it stays inside.
   await page.screenshot({ path: testInfo.outputPath('more-actions-tooltip.png') });
 
-  // Load-bearing for the style fix, and negative for the edge: Upload with Nuxeo Drive has room on
+  // Load-bearing for the style fix, and negative for the edge: Add to collection has room on
   // both sides, so its tooltip stays below it, centred on it. While a leaked `position: fixed` made
   // every tooltip measure 0px wide, Material started this one at the button's centre instead.
   await page.mouse.move(0, 0);
-  const upload = page.getByRole('button', { name: 'Upload with Nuxeo Drive' });
+  const upload = page.locator('.header-actions__bar').getByRole('button', {
+    name: 'Add to collection',
+  });
   await upload.hover();
-  const below = page.locator('.mat-mdc-tooltip').filter({ hasText: 'Upload with Nuxeo Drive' });
+  const below = page.locator('.mat-mdc-tooltip').filter({ hasText: 'Add to collection' });
   await expect(below).toBeVisible();
   const uploadBox = (await upload.boundingBox())!;
   const belowBox = (await below.boundingBox())!;

@@ -54,7 +54,7 @@
         <div
           class="nxs-document-tree__row"
           [class.nxs-document-tree__row--current]="row.key === currentKey()"
-          [style.padding-inline-start.px]="8 + (depth - 1) * 16"
+          [style.padding-inline-start.px]="8 + (depth - 1) * indent()"
         >
           @if (node.loading) {
             <nxs-spinner class="nxs-document-tree__toggle" diameter="14" />
@@ -67,6 +67,9 @@
             />
           } @else {
             <span class="nxs-document-tree__toggle" aria-hidden="true"></span>
+          }
+          @if (showIcons()) {
+            <mat-icon class="nxs-document-tree__folder" aria-hidden="true" svgIcon="folder" />
           }
           <span class="nxs-document-tree__label">{{ nodeLabel(node) }}</span>
         </div>
@@ -90,7 +93,7 @@
                 >
                   <div
                     class="nxs-document-tree__row nxs-document-tree__row--error"
-                    [style.padding-inline-start.px]="8 + depth * 16"
+                    [style.padding-inline-start.px]="8 + depth * indent()"
                   >
                     <mat-icon
                       class="nxs-document-tree__toggle"

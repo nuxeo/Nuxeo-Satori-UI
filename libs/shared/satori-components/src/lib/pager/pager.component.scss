@@ -6,6 +6,8 @@
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-medium);
   font-size: 12px;
+  line-height: normal;
+  letter-spacing: normal;
 }
 
 .nxs-pager__nav {
@@ -63,7 +65,9 @@
   --mat-form-field-outlined-hover-outline-color: var(--mat-sys-outline);
   --mat-form-field-outlined-label-text-populated-size: 12px;
   --mat-select-trigger-text-size: 12px;
-  --mat-select-enabled-trigger-text-color: var(--mat-sys-on-surface);
+  --mat-select-enabled-trigger-text-color: var(--mat-sys-on-surface-variant);
+  --mat-select-trigger-text-tracking: normal;
+  --mat-select-trigger-text-line-height: normal;
 
   width: 67px;
   font-size: 12px;

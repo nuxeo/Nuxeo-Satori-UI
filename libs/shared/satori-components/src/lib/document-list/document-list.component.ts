@@ -238,6 +238,11 @@ export class NxsDocumentListComponent {
   readonly errorHeading = input('');
   /** The empty state's heading, already translated. Blank says "Nothing here yet". */
   readonly emptyHeading = input('');
+  /**
+   * How an empty list says so. `illustrated` (the default) is the centred icon and heading. `plain`
+   * is the design's Browse strip: one line of text on the low surface, 12px radius.
+   */
+  readonly emptyVariant = input<'illustrated' | 'plain'>('illustrated');
   /** An optional second line for the empty state, already translated. */
   readonly emptyMessage = input('');
   /** The level of the empty and error states' headings in the page outline. */
@@ -408,7 +413,10 @@ export class NxsDocumentListComponent {
     const onPage = new Set(this.pageIds());
     return this.selectedIds().filter((id) => onPage.has(id)).length;
   });
-  /** The words beside a list of several pages: what is selected, and where. */
+  /**
+   * The words above a list once something is selected: how many, and where, with Clear selection
+   * beside them. A list of one page says the count only; "this page" means nothing there.
+   */
   protected readonly selectionMessage = computed(() => {
     // "Select all items" reads every page, which can take a while: say so, or it looks as if the
     // menu did nothing.
@@ -416,7 +424,7 @@ export class NxsDocumentListComponent {
       return { key: 'satori-components.document-list.selecting-all', params: {} };
     }
     const count = this.selectedCount();
-    if (!this.hasScopeMenu() || count === 0) return null;
+    if (count === 0) return null;
     const pages = this.pageCount();
     const scope = this.scope();
     if (pages !== null && scope === 'all') {
@@ -425,7 +433,7 @@ export class NxsDocumentListComponent {
     const onPage = this.selectedOnThisPage();
     // The page's own wording only while every selected row is on this page: a selection that also
     // holds rows from other pages says its full count, as that is what an action will act on.
-    if (pages !== null && scope === 'page' && onPage > 0 && onPage === count) {
+    if (pages !== null && pages > 1 && scope === 'page' && onPage > 0 && onPage === count) {
       return {
         key:
           onPage === 1
@@ -499,7 +507,10 @@ export class NxsDocumentListComponent {
       // Read the catalogue signal too, so a language switch re-words a selection that did not change.
       this.translations();
       const message = this.selectionMessage();
-      const text = message ? this.translate.instant(message.key, message.params) : null;
+      // The shell's bar speaks of a selection across pages, as it always has. The count of a single
+      // page is only said above the list.
+      const text =
+        message && this.hasScopeMenu() ? this.translate.instant(message.key, message.params) : null;
       untracked(() => this.selectionMessages.message.set(text));
     });
     this.destroyRef.onDestroy(() => this.selectionMessages.message.set(null));

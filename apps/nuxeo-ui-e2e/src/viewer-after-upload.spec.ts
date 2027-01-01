@@ -91,10 +91,14 @@ test.afterAll(async () => {
 const viewer = (page: Page) => page.locator('nxs-viewer [role="dialog"]');
 const fileName = (page: Page) => page.locator('nxs-viewer-title-bar h2');
 
-async function openCreateImport(page: Page): Promise<void> {
+async function openCreateImport(page: Page, menu: 'Upload' | 'Create' = 'Upload'): Promise<void> {
   await page.goto(`/#/browse${folder.path}`, { waitUntil: 'networkidle' });
   await expect(page.getByText(EXISTING)).toBeVisible();
-  await page.getByRole('button', { name: 'Create / Import' }).click();
+  // The design's two menus in the app header (NXSAT-913) replaced the one Create / Import button.
+  await page.getByRole('button', { name: new RegExp(`^${menu}`) }).click();
+  await page
+    .getByRole('menuitem', { name: menu === 'Upload' ? 'Upload File' : 'Create Document…' })
+    .click();
   await expect(createImport(page)).toBeVisible();
 }
 
@@ -131,7 +135,7 @@ test.describe('after an upload in Browse', () => {
   });
 
   test('a Note created with New still opens its document page', async ({ signedIn: page }) => {
-    await openCreateImport(page);
+    await openCreateImport(page, 'Create');
     const dialog = createImport(page);
     await dialog.getByRole('tab', { name: 'Create' }).click();
     await dialog

@@ -1365,7 +1365,10 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
             void this.router.navigate(['/collections', doc.uid], { replaceUrl: true });
             return;
           }
-          if (isFolderishDocument(doc) && doc.path) {
+          // A folder already shown here (opened for Permissions or History) stays through a refresh,
+          // such as after Edit is saved: `?open=` has been dropped from the address by then.
+          const shownHere = this.doc()?.uid === doc.uid;
+          if (isFolderishDocument(doc) && doc.path && !shownHere && !this.asksForFolderSection()) {
             this.browseContext.setFromDocument(doc);
             void this.router.navigateByUrl(this.browseUrlForPath(doc.path), { replaceUrl: true });
             return;
@@ -1721,6 +1724,15 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
    * document. The parameter is then
    * dropped from the address, so a reload or Back does not open it again.
    */
+  /**
+   * Permissions or History asked for on a folder (`?open=`): Browse has no tab for either, so the
+   * folder stays on this page, which has both, instead of being sent back to Browse.
+   */
+  private asksForFolderSection(): boolean {
+    const open = this.route.snapshot.queryParamMap.get('open');
+    return open === 'permissions' || open === 'history';
+  }
+
   private openRequestedOnLoad(): void {
     const open = this.route.snapshot.queryParamMap.get('open');
     if (!open) return;

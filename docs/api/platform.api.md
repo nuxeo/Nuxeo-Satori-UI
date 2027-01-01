@@ -1328,6 +1328,7 @@ class NxsDocumentListComponent {
     readonly error: import("@angular/core").InputSignal<NxsErrorStatus | null>;
     readonly errorHeading: import("@angular/core").InputSignal<string>;
     readonly emptyHeading: import("@angular/core").InputSignal<string>;
+    readonly emptyVariant: import("@angular/core").InputSignal<"illustrated" | "plain">;
     readonly emptyMessage: import("@angular/core").InputSignal<string>;
     readonly stateHeadingLevel: import("@angular/core").InputSignal<NxsHeadingLevel>;
     readonly rowActions: import("@angular/core").InputSignal<Readonly<Record<string, readonly NxsMenuAction[]>>>;
@@ -1513,6 +1514,11 @@ class NxsDocumentListComponent {
     };
     "emptyHeading": {
     "alias": "emptyHeading";
+    "required": false;
+    "isSignal": true;
+    };
+    "emptyVariant": {
+    "alias": "emptyVariant";
     "required": false;
     "isSignal": true;
     };
@@ -1747,6 +1753,10 @@ class NxsDocumentToolbarComponent implements NxsActionBarInputs {
 class NxsDocumentTreeComponent {
     readonly currentPath: import("@angular/core").InputSignal<string>;
     readonly label: import("@angular/core").InputSignal<string>;
+    readonly mode: import("@angular/core").InputSignal<"drill" | "expand">;
+    readonly rootLabel: import("@angular/core").InputSignal<string | null>;
+    readonly showIcons: import("@angular/core").InputSignal<boolean>;
+    readonly indent: import("@angular/core").InputSignal<number>;
     readonly navigate: import("@angular/core").OutputEmitterRef<NuxeoDocument>;
     protected readonly status: import("@angular/core").WritableSignal<"error" | "loading" | "ready">;
     protected readonly loadError: import("@angular/core").WritableSignal<NxsErrorStatus>;
@@ -1774,6 +1784,26 @@ class NxsDocumentTreeComponent {
     "label": {
     "alias": "label";
     "required": true;
+    "isSignal": true;
+    };
+    "mode": {
+    "alias": "mode";
+    "required": false;
+    "isSignal": true;
+    };
+    "rootLabel": {
+    "alias": "rootLabel";
+    "required": false;
+    "isSignal": true;
+    };
+    "showIcons": {
+    "alias": "showIcons";
+    "required": false;
+    "isSignal": true;
+    };
+    "indent": {
+    "alias": "indent";
+    "required": false;
     "isSignal": true;
     };
     }, {

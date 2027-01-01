@@ -125,3 +125,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+// The page tree of the design (`mode="expand"`): 40px rows, a 24px arrow box, a primary folder
+// icon, and an 8% on-surface tint under the pointer. The row height is a custom property so a
+// host can set its own.
+:host(.nxs-document-tree--expand) {
+  line-height: normal;
+  letter-spacing: normal;
+
+  .nxs-document-tree__row {
+    min-height: var(--nxs-document-tree-row-height, 40px);
+    padding-inline-end: 12px;
+    border-radius: 0;
+
+    &:hover {
+      background: color-mix(in srgb, var(--mat-sys-on-surface) 8%, transparent);
+    }
+  }
+
+  .nxs-document-tree__row--current:hover {
+    background: var(--mat-sys-primary-container);
+  }
+
+  .nxs-document-tree__toggle {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+  }
+
+  .nxs-document-tree__arrow {
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.nxs-document-tree__folder {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: 4px;
+  color: var(--mat-sys-primary);
+}

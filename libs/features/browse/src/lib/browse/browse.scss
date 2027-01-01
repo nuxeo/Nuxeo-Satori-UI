@@ -1,16 +1,73 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  box-sizing: border-box;
   height: 100%;
+  // The design's page: the tree and contents sit in a card inset from the page edges, the page
+  // surface showing around it, under a line saying what the page is.
+  padding: 0 0 24px;
   // The design's Browse box: one `surface-container-lowest` surface for the folder tree and the contents,
   // on a `surface` page (validation finding 6). The tree is painted by the shell drawer in the same token.
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--mat-sys-surface);
+}
+
+// The design's text has the browser's own line height and no tracking; the app's typography tokens
+// add a 20-24px line and up to 0.5px of tracking, so the description and the card say so again.
+.browse-intro,
+.browse-layout {
+  line-height: normal;
+  letter-spacing: normal;
+}
+
+// The intro row has its own 32px at the sides; the card sits under it with the same 32px.
+.browse-intro {
+  flex: 0 0 auto;
 }
 
 .browse-container {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   height: 100%;
-  padding: 16px 24px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+}
+
+// ── Tree beside the contents (the design's Browse, NXSAT-913) ──
+// A 300px tree on the left with a 1px divider, the folder's header, breadcrumb and contents on the
+// right. Under 720px the tree stacks above the contents, as the design does.
+.browse-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  margin: 0 32px;
+  border-radius: 12px;
+  overflow: clip;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.browse-tree-pane {
+  min-height: 0;
+  padding: 8px 0;
+  overflow: auto;
+  border-inline-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+// Under 760px of page width, which is a tablet's portrait width less the navigation rail.
+@container (max-width: 760px) {
+  .browse-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .browse-tree-pane {
+    max-height: 240px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
 }
 
 // ── Header ──
@@ -22,8 +79,32 @@
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  // The design's icon buttons are 4px apart, and the primary action is 8px from the first of them.
+  gap: 4px;
   flex-shrink: 0;
+
+  > button[mat-flat-button] {
+    margin-inline-end: 4px;
+  }
+
+  // The design's Upload and Create: 40px pills, the label and a 24px arrow 8px apart.
+  > button.header-menu-button {
+    height: 40px;
+    padding-inline: 18px 8px;
+    gap: 8px;
+
+    .mat-icon {
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      font-size: 24px;
+    }
+  }
+
+  // The icon grey of the guide's icon button, as the action bar's own buttons have it.
+  > button[mat-icon-button] {
+    color: var(--nxs-icon-button-color, var(--mat-sys-on-surface-variant));
+  }
 }
 
 // UX guide, Layout, "App header": the 1px divider between the create and upload actions and the
@@ -32,7 +113,7 @@
 .header-actions__divider {
   width: 1px;
   height: 32px;
-  margin: 0 6px;
+  margin: 0 8px;
   background: var(--mat-sys-outline-variant);
   flex-shrink: 0;
 }
@@ -46,18 +127,57 @@
   padding-bottom: 12px;
   flex-shrink: 0;
 
+  // The design's crumb trail (NXSAT-913): 28px items, 4px 6px of padding, an 8px radius, no
+  // underline, a pill of primary at 8% under the pointer, 16px chevrons in on-surface-variant 4px
+  // apart, and the current page at weight 500 in on-surface. Satori draws its trail differently
+  // (underlined links, 24px chevrons), so this restyles it for Browse and is raised with design.
+  // The theme's `.mat-body-medium` sets the line and the tracking, so the selector names both classes.
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .sat-breadcrumbs-chevron {
-    display: none;
+  ::ng-deep .sat-breadcrumbs-nav.mat-body-medium {
+    line-height: normal;
+    letter-spacing: normal;
   }
 
   /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
-  ::ng-deep .sat-breadcrumbs-list li:not(:last-child)::after {
-    content: '›';
-    margin-left: 4px;
-    color: currentColor;
-    opacity: 0.75;
-    line-height: 1;
+  ::ng-deep .sat-breadcrumbs-list {
+    gap: 4px;
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  ::ng-deep .sat-breadcrumbs-list li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  ::ng-deep .sat-breadcrumbs-list a {
+    padding: 4px 6px;
+    border-radius: 8px;
+    color: var(--mat-sys-primary);
+    text-decoration: none;
+
+    &:hover {
+      background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+    }
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  ::ng-deep .sat-breadcrumbs-list a[aria-current='page'] {
+    color: var(--mat-sys-on-surface);
+    font-weight: 500;
+
+    &:hover {
+      background: none;
+    }
+  }
+
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  ::ng-deep .sat-breadcrumbs-chevron {
+    width: 16px;
+    height: 16px;
+    color: var(--mat-sys-on-surface-variant);
   }
 }
 
@@ -134,6 +254,14 @@
   ::ng-deep .mat-mdc-tab-body-wrapper {
     flex: 1;
     overflow: auto;
+  }
+
+  // The View tab's list takes the height left under its toolbar, so its rows scroll inside it and
+  // the pager stays under them in the design, not below the fold.
+  /* stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides */
+  ::ng-deep .mat-mdc-tab-body-content {
+    display: flex;
+    flex-direction: column;
   }
 }
 
@@ -469,7 +597,9 @@
 }
 
 .browse-document-list {
-  flex: 1;
+  // The pager sits under the last row, as the design has it, and the rows scroll inside the list
+  // once the page is full.
+  flex: 0 1 auto;
   min-height: 0;
 }
 
@@ -719,10 +849,12 @@
   display: contents;
 }
 
+// `contain`, not `cover`: a document with no preview of its own gets Nuxeo's generic file picture,
+// which `cover` blew up to the frame's width and cut at the top and bottom.
 .card-thumb-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .card-thumb-icon {

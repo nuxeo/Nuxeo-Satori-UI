@@ -1,27 +1,19 @@
 import {
-  NxsDateInputComponent,
   NXS_PERMISSIONS_PANEL_ID,
   NXS_PRIMITIVE_IDS,
-  NxsActionMenuComponent,
   NxsAvatarComponent,
   NxsBreadcrumbsComponent,
-  NxsCardComponent,
-  NxsColumnPickerComponent,
   NxsDocumentListComponent,
   NxsDocumentToolbarComponent,
-  NxsDomainHintComponent,
+  NxsDocumentTreeComponent,
   NxsDriveDialogComponent,
   NxsFolderPickerDialogComponent,
   NxsRenameDialogComponent,
   NxsErrorStateComponent,
-  NxsFolderHeaderComponent,
-  NxsPagerComponent,
-  NxsPermissionsPanelComponent,
   NxsShareExternalDialogComponent,
   NxsSpinnerComponent,
   NxsTagComponent,
   NxsTagEditorComponent,
-  NxsThumbnailComponent,
   NxsUpdatePermissionDialogComponent,
   NxsUploadQueue,
   NxsUploadQueueComponent,
@@ -65,6 +57,8 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
+  type TemplateRef,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, UrlTree } from '@angular/router';
@@ -123,6 +117,7 @@ import {
   BrowseContextService,
   ClipboardTargetService,
   decodeNuxeoPathSegment,
+  documentNavigationUrl,
   nuxeoBreadcrumbTitles,
   parseBrowseNuxeoPathFromRouterUrl,
   isBrowseRouterUrl,
@@ -188,6 +183,9 @@ import {
   BROWSE_PREVIEW_PARAM,
   DocumentOpener,
   viewerShowsFile,
+  PageIntroComponent,
+  SelectionClearComponent,
+  bindPageHeader,
 } from '@nuxeo/satori-platform/ui';
 
 import {
@@ -254,10 +252,6 @@ const SORT_FIELDS: Readonly<Record<string, string>> = {
   author: 'dc:creator',
 };
 
-/** The Permissions tab's place in the tab group: View, Permissions, History, Trash. */
-const PERMISSIONS_TAB_INDEX = 1;
-const HISTORY_TAB_INDEX = 2;
-
 /**
  * Session-storage key the app shell writes the share link's landing path under. Duplicated as a
  * literal in apps/nuxeo-ui/src/app/auth/share-token.util.ts because a feature library cannot import the
@@ -314,22 +308,17 @@ function documentToggleFlags(
     provideNxsThumbnailCache(),
   ],
   imports: [
-    NxsDateInputComponent,
-    NxsActionMenuComponent,
     NxsAvatarComponent,
     NxsBreadcrumbsComponent,
-    NxsCardComponent,
-    NxsColumnPickerComponent,
     NxsDocumentListComponent,
     NxsDocumentToolbarComponent,
-    NxsDomainHintComponent,
+    NxsDocumentTreeComponent,
+    PageIntroComponent,
+    SelectionClearComponent,
     NxsErrorStateComponent,
-    NxsFolderHeaderComponent,
-    NxsPagerComponent,
     NxsSpinnerComponent,
     NxsTagComponent,
     NxsTagEditorComponent,
-    NxsThumbnailComponent,
     NxsUploadQueueComponent,
     DocTypeLabelPipe,
     TranslatePipe,
@@ -351,7 +340,6 @@ function documentToggleFlags(
     MatSelectModule,
     MatChipsModule,
     ExtensionOutletComponent,
-    NxsPermissionsPanelComponent,
   ],
   templateUrl: './browse.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -447,6 +435,11 @@ export class BrowseComponent {
    */
   private readonly pendingPasteList = signal<NuxeoDocument[]>([]);
   readonly browsePath = signal('/');
+  /** The page's folder tree. It reads the repository itself and follows `browsePath`. */
+  private readonly folderTree = viewChild(NxsDocumentTreeComponent);
+  /** The page's actions, which the app header draws (the design keeps them there). */
+  private readonly headerActionsTemplate = viewChild<TemplateRef<unknown>>('headerActions');
+  private lastSeenTreeRefreshTick = -1;
   private readonly browsePath$ = new Subject<{
     nuxeoPath: string;
     pageIndex: number;
@@ -1177,7 +1170,7 @@ export class BrowseComponent {
     // never ends at the folder shown before it.
     const path = doc?.path ?? this.unopenedPath();
     const crumbs: NxsBreadcrumbItem[] = [
-      { label: this.translate.instant('browse.breadcrumb.root'), routerLink: '/browse' },
+      { label: this.translate.instant('browse.tree.root'), routerLink: '/browse' },
     ];
     if (!path || path === '/') return crumbs;
     // Ancestor titles as Web UI renders them, from the `breadcrumb` enricher on the same fetch that
@@ -1401,6 +1394,8 @@ export class BrowseComponent {
   }
 
   constructor() {
+    // The actions go in the app header, and the page says the selection itself in its intro row.
+    bindPageHeader({ actions: this.headerActionsTemplate, ownsSelection: true });
     this.registerContextMenuHandlers();
     this.trackHeaderTargets();
     const initialPath = parseBrowseNuxeoPathFromRouterUrl(this.router.url);
@@ -1505,8 +1500,6 @@ export class BrowseComponent {
         this.currentDoc.set(folder);
         this.openedPath = payload.nuxeoPath;
         if (folderChanged && this.activeTabIndex() === 1) this.loadPermissions();
-        // Permissions or History on a folder row opens that folder at that tab.
-        this.showWantedTab();
         this.unopenedPath.set(null);
         this.browseContext.setFromNuxeoPath(folder.path);
         this.entries.set(entries);
@@ -1583,6 +1576,15 @@ export class BrowseComponent {
       });
 
     this.browsePath$.next({ nuxeoPath: initialPath, pageIndex: 0 });
+
+    // A create, move, paste or delete asks for the tree to be read again.
+    effect(() => {
+      const tick = this.browseContext.treeRefreshTick();
+      const previousTick = this.lastSeenTreeRefreshTick;
+      this.lastSeenTreeRefreshTick = tick;
+      if (previousTick < 0 || tick === previousTick) return;
+      untracked(() => this.folderTree()?.reload());
+    });
 
     effect(() => {
       const tick = this.browseContext.contentRefreshTick();
@@ -2593,7 +2595,7 @@ export class BrowseComponent {
     return this.isBrowseFolderish(this.currentDoc());
   }
 
-  openCreateImportDialog(): void {
+  openCreateImportDialog(options?: { tab?: 'create' | 'import'; type?: string }): void {
     const doc = this.currentDoc();
     if (!doc || !this.isBrowseFolderish(doc)) {
       this.toast.show(this.translate.instant('browse.message.open-a-folder-to-create-or-import'));
@@ -2613,7 +2615,12 @@ export class BrowseComponent {
         height: '680px',
         maxWidth: '95vw',
         maxHeight: '95vh',
-        data: { parentPath: doc.path, parentTitle: doc.title },
+        data: {
+          parentPath: doc.path,
+          parentTitle: doc.title,
+          ...(options?.tab ? { initialTab: options.tab } : {}),
+          ...(options?.type ? { initialType: options.type } : {}),
+        },
       })
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -3389,44 +3396,21 @@ export class BrowseComponent {
     void this.router.navigate(['/doc', doc.uid], { queryParams: { open } });
   }
 
-  /** Permissions: a folder's in Browse's own Permissions tab, a document's on its page. */
+  /** Permissions: Browse has no Permissions tab any more, so the item's own page opens at it. */
   openPermissions(doc: NuxeoDocument): void {
-    this.openFolderTab(doc, 'permissions');
+    this.openOnDocumentPage(doc, 'permissions');
   }
 
-  /** History: a folder's in Browse's own History tab, a document's on its page. */
+  /** History: Browse has no History tab any more, so the item's own page opens at it. */
   openHistory(doc: NuxeoDocument): void {
-    this.openFolderTab(doc, 'history');
+    this.openOnDocumentPage(doc, 'history');
   }
 
-  /**
-   * A folder's Permissions or History tab in Browse, opening the folder first when it is not the
-   * one shown; a document has neither tab here, so its page opens at it.
-   */
-  private openFolderTab(doc: NuxeoDocument, tab: 'permissions' | 'history'): void {
-    if (!this.isFolderish(doc) || !doc.path) {
-      this.openOnDocumentPage(doc, tab);
-      return;
-    }
-    this.tabWanted = tab === 'permissions' ? PERMISSIONS_TAB_INDEX : HISTORY_TAB_INDEX;
-    if (nuxeoPathsEqualFlexible(doc.path, this.currentDoc()?.path ?? '')) {
-      this.showWantedTab();
-      return;
-    }
-    this.browseContext.setFromNuxeoPath(doc.path);
-    // Segments, not a string: a folder named with `?`, `#` or `%` would otherwise be read as part of
-    // the address's query, fragment or an escape.
-    void this.router.navigate(['/browse', ...doc.path.split('/').filter(Boolean)]);
-  }
-
-  /** The tab Permissions or History asked for on a folder, taken up once that folder is open. */
-  private tabWanted: number | null = null;
-
-  private showWantedTab(): void {
-    if (this.tabWanted === null) return;
-    const index = this.tabWanted;
-    this.tabWanted = null;
-    this.onTabChange(index);
+  /** A folder chosen in the tree opens in this page; the repository root opens plain `/browse`. */
+  onFolderTreeNavigate(doc: NuxeoDocument): void {
+    const path = doc.path || '/';
+    this.browseContext.setFromNuxeoPath(path);
+    void this.router.navigateByUrl(path === '/' ? '/browse' : documentNavigationUrl(doc));
   }
 
   /** Edit: a collection's own dialog, else the metadata dialog, for a target or the folder open. */

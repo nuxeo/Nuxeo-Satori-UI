@@ -49,6 +49,8 @@ function doc(overrides: Partial<NuxeoDocument> & Pick<NuxeoDocument, 'uid'>): Nu
 }
 
 const mockBrowseService = {
+  // The page's folder tree reads the repository; it stays loading, which no spec here looks at.
+  getNavTreeBootstrap: vi.fn(() => EMPTY),
   getByPath: vi.fn((): ReturnType<BrowseService['getByPath']> => notConnected()),
   // Never resolves on purpose: the folder scan stays pending, so the toolbar filters fall back to
   // the loaded page exactly as they did before cross-folder filtering existed.
@@ -321,7 +323,7 @@ describe('BrowseComponent', () => {
     });
 
     expect(component.breadcrumbs()).toEqual([
-      { label: 'Root', routerLink: '/browse' },
+      { label: 'Repository', routerLink: '/browse' },
       { label: 'Renamed Domain' },
     ]);
   });
@@ -338,7 +340,7 @@ describe('BrowseComponent', () => {
 
     expect(() => component.breadcrumbs()).not.toThrow();
     expect(component.breadcrumbs()).toEqual([
-      { label: 'Root', routerLink: '/browse' },
+      { label: 'Repository', routerLink: '/browse' },
       { label: 'Current Folder' },
     ]);
   });
