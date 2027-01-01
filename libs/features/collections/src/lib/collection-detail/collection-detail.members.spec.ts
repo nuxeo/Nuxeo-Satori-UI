@@ -1272,8 +1272,10 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     it('keeps the date the server gives the rename, so the subtitle does not fall back to the one before', async () => {
       // Last changed Dec 3, renamed at the time the server answers with. The rename was recorded a
       // while ago, so "Just now" is over and the subtitle reads the date of the collection.
-      const earlier = '2026-12-03T10:00:00Z';
-      const renamed = '2026-12-04T09:30:00Z';
+      // Built in local time, as the page writes dates in local time: a UTC fixture would read a day
+      // earlier in a timezone far enough west.
+      const earlier = new Date(2026, 11, 3, 12).toISOString();
+      const renamed = new Date(2026, 11, 4, 12).toISOString();
       await render(
         collectionDoc(['m-1', 'm-2'], {
           lastModified: earlier,
