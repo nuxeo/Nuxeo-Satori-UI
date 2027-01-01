@@ -39,3 +39,10 @@
 # The prototype's page templates are fragments (head.html opens the document, tail.html closes it),
 # which the Angular HTML parser rejects, and lint-staged runs prettier on every staged *.html.
 /docs/prototype/
+
+# Generated Analytics fixtures (NXSAT-943). `analytics-fixtures.spec.ts` regenerates them and requires
+# the committed files to be byte-for-byte what the seeded generator writes; that equality is the check
+# that no hand edit or real value got in. Prettier puts short arrays on one line where
+# `JSON.stringify` does not, so formatting a staged fixture would turn that check red.
+/libs/shared/testing/src/lib/analytics-fixtures/*/*.json
+/libs/shared/testing/src/lib/analytics-fixtures/shape.json

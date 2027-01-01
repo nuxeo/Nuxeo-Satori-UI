@@ -1,0 +1,1482 @@
+{
+  "R1-total": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.metrics": [
+      "object"
+    ],
+    "$.aggregations.metrics.value": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "R2-types": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "R3-mime-types": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "R4-top-downloads": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "R4b-top-downloads-documents": {
+    "$": [
+      "object"
+    ],
+    "$.currentPageIndex": [
+      "number"
+    ],
+    "$.currentPageOffset": [
+      "number"
+    ],
+    "$.currentPageSize": [
+      "number"
+    ],
+    "$.entity-type": [
+      "string"
+    ],
+    "$.entries": [
+      "array"
+    ],
+    "$.entries[]": [
+      "object"
+    ],
+    "$.entries[].changeToken": [
+      "string"
+    ],
+    "$.entries[].entity-type": [
+      "string"
+    ],
+    "$.entries[].facets": [
+      "array"
+    ],
+    "$.entries[].facets[]": [
+      "string"
+    ],
+    "$.entries[].hasLegalHold": [
+      "boolean"
+    ],
+    "$.entries[].isCheckedOut": [
+      "boolean"
+    ],
+    "$.entries[].isProxy": [
+      "boolean"
+    ],
+    "$.entries[].isRecord": [
+      "boolean"
+    ],
+    "$.entries[].isTrashed": [
+      "boolean"
+    ],
+    "$.entries[].isUnderRetentionOrLegalHold": [
+      "boolean"
+    ],
+    "$.entries[].isVersion": [
+      "boolean"
+    ],
+    "$.entries[].lastModified": [
+      "string"
+    ],
+    "$.entries[].parentRef": [
+      "string"
+    ],
+    "$.entries[].path": [
+      "string"
+    ],
+    "$.entries[].repository": [
+      "string"
+    ],
+    "$.entries[].retainUntil": [
+      "null"
+    ],
+    "$.entries[].schemas": [
+      "array"
+    ],
+    "$.entries[].schemas[]": [
+      "object"
+    ],
+    "$.entries[].schemas[].name": [
+      "string"
+    ],
+    "$.entries[].schemas[].prefix": [
+      "string"
+    ],
+    "$.entries[].state": [
+      "string"
+    ],
+    "$.entries[].title": [
+      "string"
+    ],
+    "$.entries[].type": [
+      "string"
+    ],
+    "$.entries[].uid": [
+      "string"
+    ],
+    "$.errorMessage": [
+      "null"
+    ],
+    "$.hasError": [
+      "boolean"
+    ],
+    "$.isLastPageAvailable": [
+      "boolean"
+    ],
+    "$.isNextPageAvailable": [
+      "boolean"
+    ],
+    "$.isPaginable": [
+      "boolean"
+    ],
+    "$.isPreviousPageAvailable": [
+      "boolean"
+    ],
+    "$.isSortable": [
+      "boolean"
+    ],
+    "$.maxPageSize": [
+      "number"
+    ],
+    "$.numberOfPages": [
+      "number"
+    ],
+    "$.pageCount": [
+      "number"
+    ],
+    "$.pageIndex": [
+      "number"
+    ],
+    "$.pageSize": [
+      "number"
+    ],
+    "$.resultsCount": [
+      "number"
+    ],
+    "$.resultsCountLimit": [
+      "number"
+    ],
+    "$.totalSize": [
+      "number"
+    ]
+  },
+  "R5-creators": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "R6-created-per-week": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key_as_string": [
+      "string"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "R7-modified-per-week": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key_as_string": [
+      "string"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "S1-by-page-provider": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "S2-per-hour": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key_as_string": [
+      "string"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "S3-fulltext-terms": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "S4-results-count": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].from": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.buckets[].to": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "S5-page-index": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].from": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.buckets[].to": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "S6-filters": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "W1-workflow-models": {
+    "$": [
+      "object"
+    ],
+    "$.entity-type": [
+      "string"
+    ],
+    "$.entries": [
+      "array"
+    ],
+    "$.entries[]": [
+      "object"
+    ],
+    "$.entries[].attachedDocumentIds": [
+      "array"
+    ],
+    "$.entries[].entity-type": [
+      "string"
+    ],
+    "$.entries[].graphResource": [
+      "string"
+    ],
+    "$.entries[].id": [
+      "string"
+    ],
+    "$.entries[].initiator": [
+      "null"
+    ],
+    "$.entries[].name": [
+      "string"
+    ],
+    "$.entries[].state": [
+      "string"
+    ],
+    "$.entries[].title": [
+      "string"
+    ],
+    "$.entries[].variables": [
+      "object"
+    ],
+    "$.entries[].variables.end_date": [
+      "null"
+    ],
+    "$.entries[].variables.index": [
+      "number"
+    ],
+    "$.entries[].variables.initiatorComment": [
+      "null"
+    ],
+    "$.entries[].variables.participants": [
+      "array"
+    ],
+    "$.entries[].variables.review_result": [
+      "null"
+    ],
+    "$.entries[].variables.review_result_file": [
+      "null"
+    ],
+    "$.entries[].variables.validationOrReview": [
+      "null",
+      "string"
+    ],
+    "$.entries[].workflowModelName": [
+      "string"
+    ]
+  },
+  "W2-avg-workflow-length": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.metrics": [
+      "object"
+    ],
+    "$.aggregations.metrics.value": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "W3-initiators": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "W4-actions-per-user": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[].by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.buckets[].by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "W5-avg-task-duration": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "string"
+    ],
+    "$.aggregations.by.buckets[].metrics": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].metrics.value": [
+      "number"
+    ],
+    "$.aggregations.by.doc_count_error_upper_bound": [
+      "number"
+    ],
+    "$.aggregations.by.sum_other_doc_count": [
+      "number"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "satori-R6-created-per-day": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key_as_string": [
+      "string"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  },
+  "satori-R6-created-per-month": {
+    "$": [
+      "object"
+    ],
+    "$._shards": [
+      "object"
+    ],
+    "$._shards.failed": [
+      "number"
+    ],
+    "$._shards.skipped": [
+      "number"
+    ],
+    "$._shards.successful": [
+      "number"
+    ],
+    "$._shards.total": [
+      "number"
+    ],
+    "$.aggregations": [
+      "object"
+    ],
+    "$.aggregations.by": [
+      "object"
+    ],
+    "$.aggregations.by.buckets": [
+      "array"
+    ],
+    "$.aggregations.by.buckets[]": [
+      "object"
+    ],
+    "$.aggregations.by.buckets[].doc_count": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key": [
+      "number"
+    ],
+    "$.aggregations.by.buckets[].key_as_string": [
+      "string"
+    ],
+    "$.hits": [
+      "object"
+    ],
+    "$.hits.hits": [
+      "array"
+    ],
+    "$.hits.max_score": [
+      "number"
+    ],
+    "$.hits.total": [
+      "object"
+    ],
+    "$.hits.total.relation": [
+      "string"
+    ],
+    "$.hits.total.value": [
+      "number"
+    ],
+    "$.timed_out": [
+      "boolean"
+    ],
+    "$.took": [
+      "number"
+    ]
+  }
+}

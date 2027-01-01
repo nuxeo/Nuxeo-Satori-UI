@@ -1,0 +1,103 @@
+{
+  "name": "R3-mime-types",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/_all/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "range": {
+                "dc:created": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "terms": {
+            "field": "file:content.mime-type"
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 36,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 1158,
+        "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "by": {
+        "doc_count_error_upper_bound": 0,
+        "sum_other_doc_count": 6,
+        "buckets": [
+          {
+            "key": "application/pdf",
+            "doc_count": 330
+          },
+          {
+            "key": "image/jpeg",
+            "doc_count": 155
+          },
+          {
+            "key": "image/png",
+            "doc_count": 99
+          },
+          {
+            "key": "application/vnd.oasis.opendocument.text",
+            "doc_count": 73
+          },
+          {
+            "key": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "doc_count": 58
+          },
+          {
+            "key": "text/plain",
+            "doc_count": 49
+          },
+          {
+            "key": "video/mp4",
+            "doc_count": 43
+          },
+          {
+            "key": "text/x-freemarker",
+            "doc_count": 33
+          },
+          {
+            "key": "application/msword",
+            "doc_count": 32
+          },
+          {
+            "key": "audio/mpeg",
+            "doc_count": 28
+          }
+        ]
+      }
+    }
+  }
+}

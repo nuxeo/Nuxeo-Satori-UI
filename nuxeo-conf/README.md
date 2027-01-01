@@ -4,14 +4,19 @@ Files in this folder are **Nuxeo server** configuration, not Angular config.
 They are meant to be copied into the `nuxeo` docker container at
 `/etc/nuxeo/conf.d/` where Nuxeo merges them into the effective `nuxeo.conf`.
 
+The `*.conf` files are copied in as they are (`new-ticket-workspace.sh` copies every one). A file ending in
+`.conf.sample` is for a different server and is never copied automatically: `70-opensearch1-passthrough.conf.sample`
+is only for the throwaway OpenSearch 1 Nuxeo in `docs/opensearch-setup.md`, which mounts it by name.
+
 ## Layout
 
-| File                        | Tracked? | Purpose                                                     |
-| --------------------------- | -------- | ----------------------------------------------------------- |
-| `40-mail.sample.conf`       | yes      | Template for local SMTP via Mailpit (User.Invite / alerts)  |
-| `40-mail.conf`              | **no**   | Your local mail settings (gitignored)                       |
-| `50-hyland-cic.sample.conf` | yes      | Template with every property name + safe placeholder values |
-| `50-hyland-cic.conf`        | **no**   | Your local copy with real tenant credentials (gitignored)   |
+| File                                     | Tracked? | Purpose                                                                                                                            |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `40-mail.sample.conf`                    | yes      | Template for local SMTP via Mailpit (User.Invite / alerts)                                                                         |
+| `40-mail.conf`                           | **no**   | Your local mail settings (gitignored)                                                                                              |
+| `50-hyland-cic.sample.conf`              | yes      | Template with every property name + safe placeholder values                                                                        |
+| `50-hyland-cic.conf`                     | **no**   | Your local copy with real tenant credentials (gitignored)                                                                          |
+| `70-opensearch1-passthrough.conf.sample` | yes      | For a separate Nuxeo with the `/site/es` passthrough (Analytics); no credentials, mounted as it is. See `docs/opensearch-setup.md` |
 
 The `.gitignore` allows only `*.sample.conf` to be committed — any file
 matching `*.conf` is ignored. Never rename the real file to drop the
