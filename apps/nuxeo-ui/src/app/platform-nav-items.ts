@@ -73,50 +73,6 @@ export function visibleSettingsDrawerItems(themingEnabled: boolean): DrawerLinkI
     : SETTINGS_DRAWER_ITEMS.filter((item) => item.path !== THEMES_SETTINGS_PATH);
 }
 
-export const ADMINISTRATION_DRAWER_ITEMS: DrawerLinkItem[] = [
-  {
-    labelKey: 'drawer.administration-analytics',
-    label: 'Analytics',
-    path: '/administration/analytics',
-  },
-  {
-    labelKey: 'drawer.administration-users-groups',
-    label: 'Users & Groups',
-    path: '/administration/users-groups',
-  },
-  {
-    labelKey: 'drawer.administration-vocabularies',
-    label: 'Vocabularies',
-    path: '/administration/vocabularies',
-  },
-  { labelKey: 'drawer.administration-audit', label: 'Audit', path: '/administration/audit' },
-  {
-    labelKey: 'drawer.administration-cloud-services',
-    label: 'Cloud Services',
-    path: '/administration/cloud-services',
-  },
-  {
-    labelKey: 'drawer.administration-nxql-search',
-    label: 'NXQL Search',
-    path: '/administration/nxql-search',
-  },
-];
-
-/** Limited administration menu for `powerusers` (matches classic Web UI). */
-export const POWERUSER_ADMINISTRATION_DRAWER_ITEMS: DrawerLinkItem[] = [
-  {
-    labelKey: 'drawer.administration-users-groups',
-    label: 'Users & Groups',
-    path: '/administration/users-groups',
-  },
-  {
-    labelKey: 'drawer.administration-vocabularies',
-    label: 'Vocabularies',
-    path: '/administration/vocabularies',
-  },
-  { labelKey: 'drawer.administration-audit', label: 'Audit', path: '/administration/audit' },
-];
-
 /** Registered IDs retain grouping when a customer overrides a route. */
 export function navGroup(id: string): number {
   if (

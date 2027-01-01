@@ -30,7 +30,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "AI-controleafwijkingen",
-      "analytics": "Analyse",
       "click-scan-for-anomalies-to-run": "Klik op \"Scannen op afwijkingen\" om een AI-analyse van de controle uit te voeren.",
       "count": "Aantal",
       "distribution-analytics-is-disabled-because-the": "Distributieanalyse is uitgeschakeld omdat de huidige query de kwaliteit van de service zou beïnvloeden. Selecteer een ander pad (dieper dan de hoofdmap van het domein).",
@@ -61,7 +60,6 @@
       "all-actions": "Alle acties",
       "all-categories": "Alle categorieën",
       "apply": "Toepassen",
-      "audit": "Controle",
       "category": "Categorie",
       "clear-ai-filters": "AI-filters wissen",
       "close-ai-summary": "AI-samenvatting sluiten",
@@ -287,10 +285,7 @@
     },
     "no-permissions-for": "{{ name }} heeft geen rechten.",
     "page-title": {
-      "administration": "Beheer",
-      "cloud-services": "Cloudservices",
-      "group-named": "Groep: {{ name }}",
-      "user-named": "Gebruiker: {{ name }}"
+      "administration": "Beheer"
     },
     "user-form-dialog": {
       "cancel": "Annuleren",

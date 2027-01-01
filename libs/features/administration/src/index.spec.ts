@@ -7,11 +7,10 @@ describe('administration public API', () => {
     expect(administrationRoutes[0].component).toBe(AdministrationShellComponent);
   });
 
-  it('preserves the analytics landing route', () => {
-    expect(administrationRoutes[0].children).toContainEqual({
-      path: '',
-      pathMatch: 'full',
-      redirectTo: 'analytics',
-    });
+  it('keeps a landing route for the bare path, chosen from the listed admin pages', () => {
+    const landing = administrationRoutes[0].children?.find((route) => route.path === '');
+    expect(landing?.pathMatch).toBe('full');
+    expect(landing?.redirectTo).toBeUndefined();
+    expect(landing?.canActivate).toHaveLength(1);
   });
 });

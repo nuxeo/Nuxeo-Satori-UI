@@ -62,11 +62,19 @@ sat-platform-nav-container.has-selection-topbar {
 }
 
 sat-platform-nav-main-content {
-  container: shell-workspace / inline-size;
   display: flex;
-  flex-direction: column;
   height: 100%;
   min-width: 0;
+}
+
+// Header and page, beside the Administration column when it shows. The container pages query.
+.shell-workspace {
+  container: shell-workspace / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
 }
 
 // Satori 1.0 exposes only an overlay container. The app's desktop design requires
@@ -90,6 +98,18 @@ sat-platform-nav-main-content {
   :host ::ng-deep .app-navigation-layout > .sat-platform-nav-backdrop {
     display: none;
   }
+}
+
+// Between 901 and 1100px the Administration column is 208px (design guide, layout.md:102). The
+// column declares its width once, as a custom property; this sets the narrower value.
+.admin-page-column--compact {
+  --admin-page-nav-width: 208px;
+}
+
+// The page select where the column does not fit: the page gutter at the sides and above
+// (foundations.md:21, 32px and 24px).
+.admin-page-select-row {
+  padding: 24px 32px 0;
 }
 
 sat-app-header {

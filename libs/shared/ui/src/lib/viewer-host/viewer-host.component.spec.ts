@@ -1645,6 +1645,36 @@ describe('ViewerHostComponent', () => {
       expect(viewer()).toBeNull();
     });
 
+    it('steps on after a move as after a trash: the next file, the previous at the end, and closes on the last', async () => {
+      // NXSAT-941 (D4): the moved file has left the list the viewer was opened on.
+      const changes = TestBed.inject(DocumentChanges);
+      register(HEADER_IDS, (id, context) => {
+        if (id === 'app.headerActions.move' && context.document) {
+          changes.moved(context.document.uid);
+        }
+      });
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      const files = [file('a'), file('b'), file('c')];
+      await open(files, files[1]);
+      const close = vi.spyOn(launcher, 'close');
+
+      await choose('app.headerActions.move');
+      // Load-bearing: b is no longer on screen; c, which followed it, is.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('c.pdf');
+      expect(viewerOf().count()).toBe(2);
+      expect(viewerOf().fileKey()).toBe('c');
+
+      await choose('app.headerActions.move');
+      // c was the last: a, before it, is on screen.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+      expect(viewerOf().count()).toBe(1);
+
+      await choose('app.headerActions.move');
+      expect(close).toHaveBeenCalled();
+      await settle();
+      expect(viewer()).toBeNull();
+    });
+
     it('keeps the file on screen, and its key, when a file before it is removed', async () => {
       const changes = TestBed.inject(DocumentChanges);
       const files = [file('a'), file('b'), file('c')];

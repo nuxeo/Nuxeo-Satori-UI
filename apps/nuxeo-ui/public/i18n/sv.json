@@ -35,7 +35,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "AI-revisionsavvikelser",
-      "analytics": "Analys",
       "click-scan-for-anomalies-to-run": "Klicka på \"Sök efter avvikelser\" för att köra AI-driven revisionsanalys.",
       "count": "Antal",
       "distribution-analytics-is-disabled-because-the": "Distributionsanalys är avaktiverad eftersom den aktuella frågan skulle påverka tjänstens kvalitet. Välj en annan sökväg (djupare än domänroten).",
@@ -66,7 +65,6 @@
       "all-actions": "Alla åtgärder",
       "all-categories": "Alla kategorier",
       "apply": "Tillämpa",
-      "audit": "Revision",
       "category": "Kategori",
       "clear-ai-filters": "Rensa AI-filter",
       "close-ai-summary": "Stäng AI-sammanfattning",
@@ -292,10 +290,7 @@
     },
     "no-permissions-for": "{{ name }} har inga behörigheter.",
     "page-title": {
-      "administration": "Administration",
-      "cloud-services": "Molntjänster",
-      "group-named": "Grupp: {{ name }}",
-      "user-named": "Användare: {{ name }}"
+      "administration": "Administration"
     },
     "user-form-dialog": {
       "cancel": "Avbryt",
