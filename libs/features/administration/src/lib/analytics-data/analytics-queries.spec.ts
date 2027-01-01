@@ -12,7 +12,7 @@ import {
   isValidAnalyticsRange,
   parseAnalyticsDay,
 } from './analytics-queries';
-import { analyticsFixture } from './testing/analytics-fixture';
+import { analyticsFixture } from '@agentic-ui/shared/testing';
 
 const QUERIES = join(dirname(fileURLToPath(import.meta.url)), 'analytics-queries.ts');
 
@@ -165,6 +165,7 @@ describe('analyticsQueries', () => {
       return [name, req.index];
     });
     expect(Object.fromEntries(indexes)).toEqual({
+      documentTotal: '_all',
       documentCount: '_all',
       documentTypes: '_all',
       mimeTypes: '_all',

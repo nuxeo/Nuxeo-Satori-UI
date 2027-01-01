@@ -66,10 +66,13 @@ export type AnalyticsClause =
   | { readonly term: Readonly<Record<string, string>> }
   | { readonly range: Readonly<Record<string, { readonly gte: string; readonly lte: string }>> };
 
+/** A single-number aggregation. `value_count` only for R0, the range-free total, which Web UI has no query for. */
+export type AnalyticsMetric = 'avg' | 'cardinality' | 'value_count';
+
 /** The aggregation tree. Web UI names a grouping level `by` and a single-number level `metrics`. */
 export type AnalyticsAggregations =
   | { readonly by: AnalyticsBucketAggregation }
-  | { readonly metrics: Readonly<Record<'avg' | 'cardinality', { readonly field: string }>> };
+  | { readonly metrics: Readonly<Partial<Record<AnalyticsMetric, { readonly field: string }>>> };
 
 export type AnalyticsBucketAggregation = (
   | { readonly terms: { readonly field: string; readonly size?: number } }
@@ -139,16 +142,24 @@ export function analyticsInterval(range: AnalyticsRange): AnalyticsInterval {
   return 'month';
 }
 
+/**
+ * `day` moved by calendar months, clamped to the month's last day: 31 March minus 1 month is 28 or 29 February, not
+ * 3 March. The one copy of the month arithmetic: the 12-month rule above and the page's presets both use it.
+ */
+export function addAnalyticsMonths(day: AnalyticsDay, months: number): AnalyticsDay {
+  return addMonths(parseAnalyticsDay(day) ?? [1970, 1, 1], months);
+}
+
 function addMonths([y, m, d]: readonly [number, number, number], months: number): AnalyticsDay {
   const total = y * 12 + (m - 1) + months;
   const year = Math.floor(total / 12);
   const month = total - year * 12;
-  // Clamp to the month's last day: 31 March minus 1 month is 28 or 29 February, not 3 March.
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return formatDay(year, month + 1, Math.min(d, last));
+  return formatAnalyticsDay(year, month + 1, Math.min(d, last));
 }
 
-function formatDay(y: number, m: number, d: number): AnalyticsDay {
+/** A year, month (1-12) and day as `YYYY-MM-DD`. */
+export function formatAnalyticsDay(y: number, m: number, d: number): AnalyticsDay {
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
@@ -162,7 +173,7 @@ function formatOffset(minutesEast: number): string {
 function formatLocal(t: Date): string {
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
   const time = `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}.${pad(t.getMilliseconds(), 3)}`;
-  return `${formatDay(t.getFullYear(), t.getMonth() + 1, t.getDate())}T${time}${formatOffset(-t.getTimezoneOffset())}`;
+  return `${formatAnalyticsDay(t.getFullYear(), t.getMonth() + 1, t.getDate())}T${time}${formatOffset(-t.getTimezoneOffset())}`;
 }
 
 /**
@@ -219,7 +230,7 @@ interface Aggregate {
     readonly format?: string;
   };
   readonly ranges?: { readonly field: string; readonly ranges: readonly AnalyticsRangeBucket[] };
-  readonly metric?: { readonly op: 'avg' | 'cardinality'; readonly field: string };
+  readonly metric?: { readonly op: AnalyticsMetric; readonly field: string };
 }
 
 function aggregations(o: Aggregate, zone: AnalyticsZone): AnalyticsAggregations {
@@ -336,6 +347,13 @@ export const PAGE_INDEX_RANGES: readonly AnalyticsRangeBucket[] = [
 
 /** One builder per widget. The ids are NXSAT-925's (R repository, S search, W workflow). */
 export const analyticsQueries = {
+  /**
+   * R0: every document in the repository index, whatever the range (NXSAT-948, user decision 2027-01-02: the
+   * Documents card shows this total and R1 under it). **Not a Web UI query**: Web UI's Documents card is R1 only. So
+   * no date filter, and `value_count`, exact, where R1's `cardinality` (Web UI's) is an estimate past 3,000.
+   */
+  documentTotal: (): AnalyticsSearchRequest =>
+    search('_all', [], { metrics: { value_count: { field: 'ecm:uuid' } } }),
   /** R1: documents created in the range (`cardinality(ecm:uuid)`). */
   documentCount: (r: AnalyticsRange, z: AnalyticsZone) =>
     repository(r, z, { metric: { op: 'cardinality', field: 'ecm:uuid' } }),

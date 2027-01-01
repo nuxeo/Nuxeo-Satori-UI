@@ -13,7 +13,10 @@ import {
   analyticsWidget,
   widgetState,
 } from './analytics-widget';
-import { analyticsFixture, json } from './testing/analytics-fixture';
+import { analyticsFixture } from '@agentic-ui/shared/testing';
+
+/** A fixture response as `TestRequest.flush` takes it: it is JSON, and the code under test checks it. */
+const json = (value: unknown) => value as string | number | boolean | object | null;
 
 const TWELVE_MONTHS: AnalyticsRange = { from: '2025-12-30', to: '2026-12-30' };
 const THIRTY_DAYS: AnalyticsRange = { from: '2026-12-01', to: '2026-12-30' };

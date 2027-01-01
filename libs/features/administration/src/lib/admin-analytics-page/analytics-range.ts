@@ -1,7 +1,7 @@
 /**
  * The Analytics date range, as calendar days in the browser's time zone (NXSAT-947; user decisions Q7, Q18b).
  *
- * The day and range types, the 12-month limit, day parsing and the 12-month rule itself come from the data service's
+ * The day and range types, the 12-month limit, day parsing, the month arithmetic and the 12-month rule itself come from the data service's
  * `analytics-data/analytics-queries.ts` (NXSAT-946), so the page and the service cannot disagree about which ranges
  * are allowed. They are re-exported here for the page's own files. This file adds what only the page needs: the four
  * choices, the presets, and which of the page's messages a refused custom range gets.
@@ -13,13 +13,21 @@
 
 import {
   ANALYTICS_MAX_MONTHS,
+  addAnalyticsMonths,
+  formatAnalyticsDay,
   isValidAnalyticsRange,
   parseAnalyticsDay,
   type AnalyticsDay,
   type AnalyticsRange,
 } from '../analytics-data/analytics-queries';
 
-export { ANALYTICS_MAX_MONTHS, parseAnalyticsDay, type AnalyticsDay, type AnalyticsRange };
+export {
+  ANALYTICS_MAX_MONTHS,
+  addAnalyticsMonths,
+  parseAnalyticsDay,
+  type AnalyticsDay,
+  type AnalyticsRange,
+};
 
 /** What the Date range select offers (Q18b: these four only). */
 export type AnalyticsRangeChoice = '7d' | '30d' | '12m' | 'custom';
@@ -45,7 +53,7 @@ export function isAnalyticsRangeChoice(value: unknown): value is AnalyticsRangeC
 
 /** The calendar day `date` falls on in the browser's time zone. */
 export function analyticsDayOf(date: Date): AnalyticsDay {
-  return formatDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  return formatAnalyticsDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
 }
 
 /** Today, in the browser's time zone. */
@@ -68,17 +76,7 @@ export function analyticsDayToDate(day: AnalyticsDay | null | undefined): Date |
 export function addAnalyticsDays(day: AnalyticsDay, days: number): AnalyticsDay {
   const [y, m, d] = parseAnalyticsDay(day) ?? [1970, 1, 1];
   const moved = new Date(Date.UTC(y, m - 1, d + days));
-  return formatDay(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate());
-}
-
-/** `day` moved by calendar months, clamped to the month's last day (31 March minus 1 month is 28/29 February). */
-export function addAnalyticsMonths(day: AnalyticsDay, months: number): AnalyticsDay {
-  const [y, m, d] = parseAnalyticsDay(day) ?? [1970, 1, 1];
-  const total = y * 12 + (m - 1) + months;
-  const year = Math.floor(total / 12);
-  const month = total - year * 12;
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return formatDay(year, month + 1, Math.min(d, last));
+  return formatAnalyticsDay(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate());
 }
 
 /** The range a preset covers, ending `today`. */
@@ -113,8 +111,4 @@ export function customRangeProblem(
   if (f > t) return 'order';
   if (!isValidAnalyticsRange({ from: f, to: t })) return 'too-long';
   return null;
-}
-
-function formatDay(y: number, m: number, d: number): AnalyticsDay {
-  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }

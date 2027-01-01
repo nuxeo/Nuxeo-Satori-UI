@@ -35,6 +35,9 @@
       @case ('ai-anomalies') {
         <lib-analytics-ai-anomalies />
       }
+      @case ('repository') {
+        <lib-analytics-repository-content />
+      }
       @default {
         <!-- The tab's widgets go here (NXSAT-948 to 951). Nothing is drawn until they are built. -->
         <section class="analytics-slot" [attr.data-analytics-slot]="tab.id">

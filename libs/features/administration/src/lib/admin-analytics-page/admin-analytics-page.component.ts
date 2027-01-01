@@ -12,11 +12,12 @@ import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import { AnalyticsAiAnomaliesComponent } from './analytics-ai-anomalies/analytics-ai-anomalies.component';
 import { AnalyticsPageState } from './analytics-page-state';
 import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytics-range-filter.component';
+import { AnalyticsRepositoryContentComponent } from './analytics-repository-content/analytics-repository-content.component';
 
 /**
  * Administration > Analytics: the frame (NXSAT-947). The tabs, the Date range and the page state, which lives in the
- * address. Each tab's body is a slot: Repository content, Search, Workflow and Document distribution are filled by
- * NXSAT-948 to 951, which read the range from `AnalyticsPageState`. The AI audit anomalies tab is the scan this page
+ * address. Each tab's body is a slot: Repository content (NXSAT-948), Search, Workflow and Document distribution are
+ * filled by NXSAT-948 to 951, which read the range from `AnalyticsPageState`. The AI audit anomalies tab is the scan this page
  * had before (Q4).
  *
  * The tab strip is the registered `nxs.primitives.tabs` (AGENTS/00-architecture.md, rule 9), with `nxs-tabs` as the
@@ -34,6 +35,7 @@ import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytic
     NxsTabsComponent,
     AnalyticsRangeFilterComponent,
     AnalyticsAiAnomaliesComponent,
+    AnalyticsRepositoryContentComponent,
   ],
   providers: [AnalyticsPageState],
   templateUrl: './admin-analytics-page.component.html',

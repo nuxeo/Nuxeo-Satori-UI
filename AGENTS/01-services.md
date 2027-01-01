@@ -533,6 +533,7 @@ answers `error` without a request.
 
 | Method                                                                                                    | Widget                                           |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `documentTotal()`                                                                                         | R0 every document, no range (not a Web UI query) |
 | `documentCount(range)`                                                                                    | R1 documents created in the range                |
 | `documentTypes(range)`, `mimeTypes(range)`, `topCreators(range)`                                          | R2, R3, R5 `AnalyticsGroups` (`groups`, `total`) |
 | `topDownloads(range)`                                                                                     | R4 resolved documents in rank order (20 asked)   |
@@ -578,9 +579,9 @@ setCustomTo(day: AnalyticsDay | null): void
 Pure helpers in `analytics-range.ts`: `presetAnalyticsRange` (today minus 7 / 30 days / 12 months to
 today, as Web UI counts), `customRangeProblem` (which message a refused Custom range gets; its 12-month
 check is `AnalyticsDataService`'s own `isValidAnalyticsRange`), `analyticsDayOf`, `analyticsDayToDate`,
-`addAnalyticsDays`, `addAnalyticsMonths`. `AnalyticsDay`, `AnalyticsRange`, `ANALYTICS_MAX_MONTHS` and
-`parseAnalyticsDay` have one definition, in `analytics-data/analytics-queries.ts`; `analytics-range.ts`
-re-exports them.
+`addAnalyticsDays`, `addAnalyticsMonths`. `AnalyticsDay`, `AnalyticsRange`, `ANALYTICS_MAX_MONTHS`,
+`parseAnalyticsDay` and `addAnalyticsMonths` have one definition, in `analytics-data/analytics-queries.ts`;
+`analytics-range.ts` re-exports them (NXSAT-948 removed its second copy of the month arithmetic).
 
 ---
 

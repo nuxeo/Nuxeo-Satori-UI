@@ -105,6 +105,17 @@ export class AnalyticsDataService {
     return this.api.post<unknown>(`/nuxeo/site/es/${index}/_search`, body).pipe(toAnswer(read));
   }
 
+  /**
+   * R0: every document in the repository, whatever the range. Not range-bound, so no range to check; not one of
+   * Web UI's queries (see `analyticsQueries.documentTotal`).
+   */
+  documentTotal(): Observable<AnalyticsAnswer<number>> {
+    const { index, body } = analyticsQueries.documentTotal();
+    return this.api
+      .post<unknown>(`/nuxeo/site/es/${index}/_search`, body)
+      .pipe(toAnswer(readDocumentCount));
+  }
+
   /** R1: documents created in the range. */
   documentCount(range: AnalyticsRange): Observable<AnalyticsAnswer<number>> {
     return this.search(range, analyticsQueries.documentCount, readDocumentCount);
