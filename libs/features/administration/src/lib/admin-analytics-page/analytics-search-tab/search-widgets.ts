@@ -29,7 +29,7 @@ export function searchTypeRows(
   groups: readonly AnalyticsCount[],
   lookup: SearchLabelLookup,
 ): readonly SearchWidgetRow[] {
-  const other = lookup(OTHER_SEARCHES_KEY) ?? OTHER_SEARCHES_KEY;
+  const other = lookup(OTHER_SEARCHES_KEY) || OTHER_SEARCHES_KEY;
   return groups.map((g) => ({ label: g.key.trim() === '' ? other : g.key, value: g.count }));
 }
 
@@ -170,7 +170,7 @@ export function filterRows(
   lookup: SearchLabelLookup,
 ): readonly SearchWidgetRow[] {
   const shown = groups.filter((g) => !isHiddenFilter(g.key, hidden)).slice(0, SHOWN_FILTERS);
-  const labels = shown.map((g) => filterLabel(g.key, lookup) ?? g.key);
+  const labels = shown.map((g) => filterLabel(g.key, lookup) || g.key);
   return shown.map((g, i) => {
     const repeated = labels.filter((l) => l === labels[i]).length > 1;
     return {

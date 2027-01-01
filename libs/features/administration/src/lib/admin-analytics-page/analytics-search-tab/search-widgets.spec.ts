@@ -210,6 +210,14 @@ describe('Search tab widgets', () => {
     });
   });
 
+  it('falls back to the id, not a blank, when a catalogue entry is blanked', () => {
+    const blank = () => '';
+    expect(searchTypeRows([{ key: '', count: 1 }], blank)[0].label).toBe(OTHER_SEARCHES_KEY);
+    expect(filterRows([{ key: 'defaults:dc_creator', count: 2 }], [], blank)).toEqual([
+      { label: 'defaults:dc_creator', value: 2 },
+    ]);
+  });
+
   describe('the hidden-filter patterns', () => {
     it.each([
       ['saved:*', 'saved:currentPageIndex', true],

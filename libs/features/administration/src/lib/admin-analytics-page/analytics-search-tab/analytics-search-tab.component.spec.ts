@@ -230,7 +230,7 @@ describe('AnalyticsSearchTabComponent', () => {
     expect(barLabels(card(root, 'filters'))[0]).toBe('Location');
   });
 
-  it('relabels from the catalogue, so a manifest label reaches the chart', async () => {
+  it('relabels when the catalogue changes (the manifest’s labels are merged into it at load)', async () => {
     const root = await render();
     TestBed.inject(TranslateService).setTranslation(
       'en',

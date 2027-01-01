@@ -857,6 +857,8 @@ matched against the whole field id, case-sensitive, where `*` stands for any cha
 Your list **replaces** ours, so repeat the packaged patterns you want to keep; `[]` hides nothing. A
 value that is not a list leaves ours in force, and an entry that is not text, is blank or is longer than
 200 characters is ignored. A later fragment's `analytics.search` replaces an earlier one's as a whole.
+The chart is drawn from the 15 most used filters, so a list that hides more than ten of them leaves fewer
+than five to show.
 
 ```json
 {

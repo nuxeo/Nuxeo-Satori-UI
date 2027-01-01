@@ -294,7 +294,17 @@ export default async function run(page, h) {
 
   // S2
   const s2Ours = hours(satoriAnswers['S2']);
-  compare('S2 searches by hour', s2Ours, hours(webUiAnswers['S2']));
+  compare('S2 searches by hour (the server’s totals)', s2Ours, hours(webUiAnswers['S2']));
+  // What Web UI's screen draws: `_aggregatePerHourOfDay` keys its totals by `key_as_string` ("00".."23") and reads
+  // them back by number (`agg[0]`, property "0"), so 00:00 to 09:00 always draw 0 there. Satori shows the real counts.
+  const webUiScreen = hours(webUiAnswers['S2']).map((n, i) => (i < 10 ? 0 : n));
+  compare('S2 from 10:00 to 23:00: Satori draws what Web UI’s screen draws', s2Ours.slice(10), webUiScreen.slice(10));
+  const earlyHours = s2Ours.slice(0, 10).reduce((a, b) => a + b, 0);
+  h.note(
+    earlyHours > 0
+      ? `S2 deliberate difference: ${earlyHours} searches fall between 00:00 and 09:59 in this range. Satori shows them; Web UI's screen draws 0 for those hours (a Web UI bug).`
+      : 'S2: no searches between 00:00 and 09:59 in this range, so Web UI’s screen and Satori draw the same 24 columns.',
+  );
   h.check(
     'S2 draws 24 columns, 00:00 to 23:00, with its answer’s totals',
     d.columns === 24 && d.byHour.length === 24 && same(d.byHour.map(([, v]) => number(v)), s2Ours),
@@ -416,16 +426,24 @@ export default async function run(page, h) {
     same(custom.filters.map(([, v]) => number(v)), customIds.map(([, n]) => n)),
     JSON.stringify({ drawn: custom.filters, expected: customIds }),
   );
-  const internalNowShown = customIds.some(([k]) => hiddenByDefault(k));
-  h.check(
-    'negative control: an internal field hidden by default is shown once the customer’s list no longer hides it',
-    !internalNowShown || custom.filters.some(([l]) => l.startsWith('saved:') || l.includes('ecm_trashed')),
-    JSON.stringify(custom.filters),
+  const internalNowShown = customIds.filter(([k]) => hiddenByDefault(k));
+  h.requirePrecondition(
+    'the customer run has an internal field in its first five, so the negative control below can fail',
+    internalNowShown.length > 0,
+    JSON.stringify(customIds),
   );
   h.check(
-    'the field the customer hides is gone',
-    custom.filters.every(([l]) => l !== 'Location'),
-    JSON.stringify(custom.filters),
+    'negative control: the internal fields hidden by default are shown, as raw ids, once the customer’s list no longer hides them',
+    internalNowShown.every(([k]) => custom.filters.some(([l]) => l === k)),
+    JSON.stringify({ drawn: custom.filters, internal: internalNowShown }),
+  );
+  const parentIdCount = s6Ours.find(([k]) => k.endsWith(':ecm_parentId'))?.[1];
+  h.check(
+    'the field the customer hides is gone: no ecm_parentId row, by id or by count position',
+    custom.filters.every(([l]) => !l.includes('ecm_parentId')) &&
+      same(custom.filters.map(([, v]) => number(v)), customIds.map(([, n]) => n)) &&
+      !customIds.some(([k]) => k.endsWith(':ecm_parentId')),
+    JSON.stringify({ drawn: custom.filters, hiddenCount: parentIdCount }),
   );
   await h.screenshot('1400-customer-hidden-filters');
   manifestBody = null;
