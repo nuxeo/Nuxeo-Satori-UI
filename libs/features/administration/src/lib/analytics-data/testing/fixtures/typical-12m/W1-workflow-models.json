@@ -1,0 +1,54 @@
+{
+  "name": "W1-workflow-models",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/workflowModel"
+  },
+  "status": 200,
+  "response": {
+    "entity-type": "workflows",
+    "entries": [
+      {
+        "entity-type": "workflow",
+        "id": "ParallelDocumentReview",
+        "name": "ParallelDocumentReview",
+        "title": "wf.parallelDocumentReview.title",
+        "state": "validated",
+        "workflowModelName": "ParallelDocumentReview",
+        "initiator": null,
+        "attachedDocumentIds": [],
+        "variables": {
+          "end_date": null,
+          "initiatorComment": null,
+          "participants": [],
+          "review_result": null,
+          "review_result_file": null,
+          "validationOrReview": null
+        },
+        "graphResource": "/api/v1/workflowModel/ParallelDocumentReview/graph"
+      },
+      {
+        "entity-type": "workflow",
+        "id": "SerialDocumentReview",
+        "name": "SerialDocumentReview",
+        "title": "wf.serialDocumentReview.title",
+        "state": "validated",
+        "workflowModelName": "SerialDocumentReview",
+        "initiator": null,
+        "attachedDocumentIds": [],
+        "variables": {
+          "index": 0,
+          "initiatorComment": null,
+          "participants": [],
+          "validationOrReview": "validation"
+        },
+        "graphResource": "/api/v1/workflowModel/SerialDocumentReview/graph"
+      }
+    ]
+  }
+}

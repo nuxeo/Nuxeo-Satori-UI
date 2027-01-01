@@ -1,0 +1,70 @@
+{
+  "name": "W2-avg-workflow-length",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit_wf/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "afterWorkflowFinish"
+              }
+            },
+            {
+              "term": {
+                "extended.modelName": "ParallelDocumentReview"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "metrics": {
+          "avg": {
+            "field": "extended.timeSinceWfStarted"
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 20,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 26,
+        "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "metrics": {
+        "value": 118859
+      }
+    }
+  }
+}

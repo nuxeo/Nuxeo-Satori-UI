@@ -1,0 +1,114 @@
+{
+  "name": "R4-top-downloads",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "download"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            },
+            {
+              "term": {
+                "extended.downloadReason": "download"
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "terms": {
+            "field": "docUUID",
+            "size": 10
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 49,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 2390,
+        "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "by": {
+        "doc_count_error_upper_bound": 0,
+        "sum_other_doc_count": 1482,
+        "buckets": [
+          {
+            "key": "2361663a-08e9-4532-bfee-8e35895d7826",
+            "doc_count": 332
+          },
+          {
+            "key": "c1cce271-b040-424c-bfd2-62c73cd505e8",
+            "doc_count": 157
+          },
+          {
+            "key": "b72f027d-e1ae-425e-a9bb-63ba49cbbb05",
+            "doc_count": 104
+          },
+          {
+            "key": "fbb629d1-b267-476b-8d42-ffc9df1889dc",
+            "doc_count": 72
+          },
+          {
+            "key": "31c94e8f-0b99-4996-b840-988eb3ce1f81",
+            "doc_count": 60
+          },
+          {
+            "key": "8336a67f-881e-4a08-a24e-06fb78cb2941",
+            "doc_count": 48
+          },
+          {
+            "key": "d9791b58-ac2b-4285-b203-0d00d9986b90",
+            "doc_count": 42
+          },
+          {
+            "key": "8383ba29-896a-4828-bd15-560cdb98148a",
+            "doc_count": 34
+          },
+          {
+            "key": "a7c314fd-5569-4c5d-80ca-88093d354fbb",
+            "doc_count": 33
+          },
+          {
+            "key": "42403bb8-a5df-49c6-bb7c-dc7868b089a1",
+            "doc_count": 26
+          }
+        ]
+      }
+    }
+  }
+}

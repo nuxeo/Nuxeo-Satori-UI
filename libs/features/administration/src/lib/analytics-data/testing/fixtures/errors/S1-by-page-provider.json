@@ -1,0 +1,47 @@
+{
+  "name": "S1-by-page-provider",
+  "scenario": "errors",
+  "range": {
+    "startDate": "2026-12-01",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "search"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2026-12-01",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "terms": {
+            "field": "extended.pageProviderName"
+          }
+        }
+      }
+    }
+  },
+  "status": 400,
+  "response": {
+    "entity-type": "exception",
+    "status": 400,
+    "message": "java.lang.IllegalArgumentException: Invalid index submitted: audit"
+  }
+}
