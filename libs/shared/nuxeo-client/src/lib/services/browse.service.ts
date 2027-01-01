@@ -877,16 +877,20 @@ export class BrowseService {
   private getAccessibleTopLevelNavNodes(
     pageSize: number,
   ): Observable<{ entries: NuxeoDocument[]; hasMore: boolean }> {
-    return this.api
-      .nxqlSearch(BrowseService.ACCESSIBLE_NAV_NODES_NXQL, pageSize, { properties: '*' })
-      .pipe(
-        map((list) => ({
-          entries: this.filterTopLevelNavNodes(list.entries ?? []),
-          // Kept rather than recomputed from the array, which is the whole point: a caller cannot
-          // rediscover "there were more" once the page has been handed over.
-          hasMore: list.isNextPageAvailable === true,
-        })),
-      );
+    return (
+      this.api
+        // The rows are listed as they are anywhere else, so they carry the favorite and the lock the
+        // Flags column and its filter read.
+        .nxqlSearch(BrowseService.ACCESSIBLE_NAV_NODES_NXQL, pageSize, { ...LISTING_HEADERS })
+        .pipe(
+          map((list) => ({
+            entries: this.filterTopLevelNavNodes(list.entries ?? []),
+            // Kept rather than recomputed from the array, which is the whole point: a caller cannot
+            // rediscover "there were more" once the page has been handed over.
+            hasMore: list.isNextPageAvailable === true,
+          })),
+        )
+    );
   }
 
   private filterTopLevelNavNodes(entries: NuxeoDocument[]): NuxeoDocument[] {

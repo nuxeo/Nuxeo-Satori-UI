@@ -1602,6 +1602,42 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(rows().length).toBe(2);
     });
 
+    it('ignores a zero-match answer that arrives after its filter was cleared', async () => {
+      await render();
+      const late = new Subject<{
+        entries: NuxeoDocument[];
+        totalSize: number;
+        hasNextPage: boolean;
+      }>();
+      browse.getFilteredCollectionMembers.mockReturnValue(late);
+      component.columnFilters.set({ title: 'nothing like this' });
+      await pause(FILTER_WAIT);
+      await settle();
+      expect(component.refreshing()).toBe(true);
+
+      // The filter is cleared while that request is still out; the read that answers it has not
+      // started either (it waits out the debounce).
+      const unfiltered = new Subject<{ entries: NuxeoDocument[]; totalSize: number }>();
+      collections.getCollectionMembers.mockReturnValue(unfiltered);
+      component.columnFilters.set({});
+      await settle();
+
+      late.next({ entries: [], totalSize: 0, hasNextPage: false });
+      await settle();
+
+      // Its empty page is not written, and it does not end the refresh: no empty collection.
+      expect(component.totalSize()).toBe(2);
+      expect(component.refreshing()).toBe(true);
+      expect(component.isEmpty()).toBe(false);
+      expect(rows().length).toBe(2);
+
+      await pause(FILTER_WAIT);
+      unfiltered.next({ entries: [GUIDELINES, LOGO], totalSize: 2 });
+      await settle();
+      expect(component.refreshing()).toBe(false);
+      expect(rows().length).toBe(2);
+    });
+
     it('selects only the members the filters leave, for Select all items', async () => {
       await render();
       component.columnFilters.set({ state: ['approved'] });

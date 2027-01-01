@@ -130,6 +130,13 @@ describe('NxsColumnFilterComponent', () => {
     expect(button('Apply')).toBeTruthy();
   });
 
+  describe('a text filter with no field label of its own', () => {
+    it('names the field after the title of the filter, so the text box is not unnamed', async () => {
+      await open({ key: 'title', kind: 'text', title: 'Name' });
+      expect(el().querySelector('mat-label')?.textContent?.trim()).toBe('Name');
+    });
+  });
+
   describe('a text filter', () => {
     it('labels its field and takes focus on it', () => {
       expect(el().querySelector('mat-label')?.textContent?.trim()).toBe('Enter the name');
@@ -276,6 +283,32 @@ describe('NxsColumnFilterComponent', () => {
       await open(DATES, { from: '2026-01-02', to: '2026-03-04' });
       expect(dateFields()[0].value()).toEqual(new Date(2026, 0, 2));
       expect(dateFields()[1].value()).toEqual(new Date(2026, 2, 4));
+    });
+
+    it('keeps the box open, applying nothing, while a date field holds text that is not a date', async () => {
+      dateFields()[1].value.set(new Date(2026, 2, 4));
+      await render();
+      const from = fixture.nativeElement.querySelectorAll(
+        'nxs-date-input input',
+      )[0] as HTMLInputElement;
+      from.value = 'not a date';
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      await render();
+      expect(dateFields()[0].invalid()).toBe(true);
+
+      button('Apply').click();
+      await render();
+
+      // Not the range with an open start, and not the filter dropped: nothing happens.
+      expect(host.applied).toEqual([]);
+      expect(host.dismissed).toBe(0);
+
+      // Corrected, it applies.
+      from.value = '';
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      await render();
+      button('Apply').click();
+      expect(host.applied).toEqual([{ from: null, to: '2026-03-04' }]);
     });
 
     it('applies the range as ISO days', async () => {

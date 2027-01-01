@@ -444,40 +444,51 @@ describe('BrowseService', () => {
     }
 
     /** Two accessible nodes and `isNextPageAvailable`, i.e. a source with more it cannot reach. */
-    function flushTruncatedNavNodes(): void {
-      httpMock
-        .expectOne(
-          (r) =>
-            r.url === '/nuxeo/api/v1/search/lang/NXQL/execute' &&
-            r.params.get('query')?.includes("ecm:primaryType IN ('Domain', 'Workspace'") === true,
-        )
-        .flush({
-          entries: [
-            {
-              uid: 'ws-1',
-              title: 'One',
-              type: 'Workspace',
-              path: '/default-domain/UserWorkspaces/one',
-              parentRef: 'uwr',
-              properties: {},
-            },
-            {
-              uid: 'ws-2',
-              title: 'Two',
-              type: 'Workspace',
-              path: '/default-domain/UserWorkspaces/two',
-              parentRef: 'uwr',
-              properties: {},
-            },
-          ],
-          totalSize: 2,
-          currentPageSize: 2,
-          currentPageIndex: 0,
-          numberOfPages: 1,
-          // The source holds more than it handed over.
-          isNextPageAvailable: true,
-        });
+    function flushTruncatedNavNodes(inspect?: (request: TestRequest) => void): void {
+      const request = httpMock.expectOne(
+        (r) =>
+          r.url === '/nuxeo/api/v1/search/lang/NXQL/execute' &&
+          r.params.get('query')?.includes("ecm:primaryType IN ('Domain', 'Workspace'") === true,
+      );
+      inspect?.(request);
+      request.flush({
+        entries: [
+          {
+            uid: 'ws-1',
+            title: 'One',
+            type: 'Workspace',
+            path: '/default-domain/UserWorkspaces/one',
+            parentRef: 'uwr',
+            properties: {},
+          },
+          {
+            uid: 'ws-2',
+            title: 'Two',
+            type: 'Workspace',
+            path: '/default-domain/UserWorkspaces/two',
+            parentRef: 'uwr',
+            properties: {},
+          },
+        ],
+        totalSize: 2,
+        currentPageSize: 2,
+        currentPageIndex: 0,
+        numberOfPages: 1,
+        // The source holds more than it handed over.
+        isNextPageAvailable: true,
+      });
     }
+
+    it('reads the rows with the listing headers, so they carry the favorite and the lock', async () => {
+      const result$ = firstValueFrom(service.getBrowseFolderContents('/', 2));
+      reachNavNodesFallback();
+      flushTruncatedNavNodes((request) => {
+        expect(request.request.headers.get('properties')).toBe('*');
+        expect(request.request.headers.get('enrichers.document')).toBe('permissions,favorites');
+        expect(request.request.headers.get('fetch-document')).toBe('lock');
+      });
+      await result$;
+    });
 
     it('offers no next page it cannot deliver', async () => {
       const result$ = firstValueFrom(service.getBrowseFolderContents('/', 2));

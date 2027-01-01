@@ -2031,6 +2031,18 @@ describe('NxsDocumentListComponent', () => {
         expect(headerOf('Title').contains(active)).toBe(true);
       });
 
+      it('does not say nothing matches on a later page that is only empty', async () => {
+        // The last member of a filtered final page was removed: the earlier pages still match.
+        host.pageIndex.set(2);
+        await render();
+        expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+        expect(el().querySelector('table')).not.toBeNull();
+
+        host.pageIndex.set(0);
+        await render();
+        expect(el().querySelector('.nxs-document-list__no-match')).not.toBeNull();
+      });
+
       it('clears every filter from the message, and says so', async () => {
         host.filters.set({ title: 'zzz', type: ['Note'] });
         await render();
@@ -2187,7 +2199,9 @@ describe('NxsDocumentListComponent', () => {
       host.pickableColumns.set(CHOICES);
       chooser()?.click();
       await render();
-      expect(chooser()?.getAttribute('aria-expanded')).toBeDefined();
+      // Closed: the panel is gone and the button says so, which a present attribute alone would not.
+      expect(picker()).toBeNull();
+      expect(chooser()?.getAttribute('aria-expanded')).toBe('false');
     });
   });
 });

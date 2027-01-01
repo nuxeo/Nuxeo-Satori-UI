@@ -290,6 +290,10 @@ export class CollectionDetailComponent {
       // the last answer, and clearing a filter that matched nothing must not read as an empty
       // collection meanwhile.
       this.refreshing.set(true);
+      // An answer for the last filter is already stale, and it would land inside the debounce: a
+      // zero-match one would write its empty page and clear `refreshing`, and the page would read as
+      // an empty collection for the moment before the next read starts.
+      this.memberGeneration += 1;
       this.filterChanges$.next();
     });
   });

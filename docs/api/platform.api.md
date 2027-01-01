@@ -910,6 +910,8 @@ class NxsColumnFilterComponent implements AfterViewInit {
     protected readonly titleId: string;
     protected readonly text: import("@angular/core").WritableSignal<string>;
     protected readonly picked: import("@angular/core").WritableSignal<readonly string[]>;
+    protected readonly fromInvalid: import("@angular/core").WritableSignal<boolean>;
+    protected readonly toInvalid: import("@angular/core").WritableSignal<boolean>;
     protected readonly from: import("@angular/core").WritableSignal<Date | null>;
     protected readonly to: import("@angular/core").WritableSignal<Date | null>;
     protected readonly search: import("@angular/core").WritableSignal<string>;
@@ -1152,6 +1154,7 @@ class NxsDateInputComponent implements ControlValueAccessor, Validator, DoCheck 
     readonly required: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly disabled: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
     readonly value: import("@angular/core").ModelSignal<Date | null>;
+    readonly invalid: import("@angular/core").ModelSignal<boolean>;
     protected readonly adapterMin: import("@angular/core").Signal<unknown>;
     protected readonly adapterMax: import("@angular/core").Signal<unknown>;
     protected readonly isDisabled: import("@angular/core").Signal<boolean>;
@@ -1217,8 +1220,14 @@ class NxsDateInputComponent implements ControlValueAccessor, Validator, DoCheck 
     "required": false;
     "isSignal": true;
     };
+    "invalid": {
+    "alias": "invalid";
+    "required": false;
+    "isSignal": true;
+    };
     }, {
     "value": "valueChange";
+    "invalid": "invalidChange";
     }, never, never, true, never>;
     }
 }

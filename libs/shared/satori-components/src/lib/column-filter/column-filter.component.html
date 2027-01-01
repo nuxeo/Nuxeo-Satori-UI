@@ -29,7 +29,7 @@
           class="nxs-column-filter__field"
           subscriptSizing="dynamic"
         >
-          <mat-label>{{ definition().fieldLabel }}</mat-label>
+          <mat-label>{{ definition().fieldLabel || definition().title }}</mat-label>
           <input
             matInput
             type="text"
@@ -45,10 +45,12 @@
           <nxs-date-input
             [label]="'satori-components.column-filter.from' | translate"
             [(value)]="from"
+            [(invalid)]="fromInvalid"
           />
           <nxs-date-input
             [label]="'satori-components.column-filter.to' | translate"
             [(value)]="to"
+            [(invalid)]="toInvalid"
           />
         </div>
       }

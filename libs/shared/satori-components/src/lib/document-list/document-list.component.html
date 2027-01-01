@@ -277,8 +277,9 @@
           (keydown)="onRowKeydown($event, doc, i)"
         ></tr>
       </table>
-      @if (documents().length === 0 && !busy()) {
-        <!-- Filters narrowed the page to nothing: the header stays, so a filter can be changed. While the
+      @if (documents().length === 0 && !busy() && page() === 0) {
+        <!-- Filters narrowed the list to nothing: the header stays, so a filter can be changed. Only on the
+             first page: an empty later page (its last member removed) does not mean nothing matches. While the
              rows are on their way (busy) nothing is claimed: the last answer may be the one being replaced. -->
         <div class="nxs-document-list__no-match" role="status">
           <p>{{ 'satori-components.document-list.no-match' | translate }}</p>

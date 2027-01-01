@@ -104,6 +104,9 @@ export class NxsColumnFilterComponent implements AfterViewInit {
     const value = this.value();
     return Array.isArray(value) ? (value as readonly string[]) : [];
   });
+  /** Whether each date field holds text that is not a date (or one it refuses). */
+  protected readonly fromInvalid = signal(false);
+  protected readonly toInvalid = signal(false);
   protected readonly from = linkedSignal<Date | null>(() => {
     const value = this.value();
     return dayFromIso(this.isRange(value) ? value.from : null);
@@ -146,6 +149,9 @@ export class NxsColumnFilterComponent implements AfterViewInit {
       const picked = this.picked();
       this.apply.emit(picked.length === 0 ? null : picked);
     } else {
+      // Text that is not a date reads as no date, so Apply would drop that bound, or the whole
+      // filter. Keep the box open, with the field showing its error, until both are right.
+      if (this.fromInvalid() || this.toInvalid()) return;
       const from = isoDay(this.from());
       let to = isoDay(this.to());
       // A range that ends before it starts is read as a single day, as the design does.
