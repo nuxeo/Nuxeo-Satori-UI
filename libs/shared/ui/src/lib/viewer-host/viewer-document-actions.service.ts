@@ -340,9 +340,10 @@ export class ViewerDocumentActions {
               { name: doc.title, folder: target.title },
             ),
           );
-          // Moved, it is the same document in another folder. A copy is another document: the one
-          // on screen has not changed, and the lists that may now hold the copy read again.
-          if (operation === 'move') this.changes.updated(doc.uid);
+          // Moved, it is the same document in another folder, and no longer in the list the viewer
+          // steps through. A copy is another document: the one on screen has not changed, and the
+          // lists that may now hold the copy read again.
+          if (operation === 'move') this.changes.moved(doc.uid);
           else for (const copy of documents) this.changes.created(copy.uid);
         },
         error: (err: unknown) =>

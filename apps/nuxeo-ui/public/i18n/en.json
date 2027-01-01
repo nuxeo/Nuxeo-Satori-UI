@@ -62,7 +62,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "AI Audit Anomalies",
-      "analytics": "Analytics",
       "click-scan-for-anomalies-to-run": "Click \"Scan for Anomalies\" to run AI-powered audit analysis.",
       "count": "Count",
       "distribution-analytics-is-disabled-because-the": "Distribution analytics is disabled because the current query would impact the quality of the service. Please select another path (deeper than the domain root).",
@@ -93,7 +92,6 @@
       "all-actions": "All actions",
       "all-categories": "All categories",
       "apply": "Apply",
-      "audit": "Audit",
       "category": "Category",
       "clear-ai-filters": "Clear AI filters",
       "close-ai-summary": "Close AI summary",
@@ -319,10 +317,7 @@
     },
     "no-permissions-for": "{{ name }} does not have permissions.",
     "page-title": {
-      "administration": "Administration",
-      "cloud-services": "Cloud Services",
-      "group-named": "Group: {{ name }}",
-      "user-named": "User: {{ name }}"
+      "administration": "Administration"
     },
     "user-form-dialog": {
       "cancel": "Cancel",
@@ -352,6 +347,28 @@
       "parent": "Parent",
       "save": "Save",
       "select-a-parent": "Select a Parent"
+    },
+    "pages": {
+      "nav-label": "Administration",
+      "select-label": "Administration page",
+      "analytics": {
+        "description": "How the repository is used and what it holds."
+      },
+      "users-groups": {
+        "description": "The people and groups who can sign in."
+      },
+      "vocabularies": {
+        "description": "Controlled lists of values used by document properties."
+      },
+      "audit": {
+        "description": "A record of what people did, and when."
+      },
+      "cloud-services": {
+        "description": "Other services this repository connects to, and the apps allowed to use it."
+      },
+      "nxql-search": {
+        "description": "Query the repository directly with NXQL."
+      }
     }
   },
   "administration": {

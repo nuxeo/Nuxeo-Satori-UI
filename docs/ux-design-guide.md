@@ -30,10 +30,11 @@ states differently.
 
 ## The rules
 
-- **Exact values.** Use the guide's pixel values. When a value is missing, check
-  `decisions-and-gaps.md`. When it is not there either, ask the designer; do not guess. When the
-  guide says a value comes from the prototype ("not measured"), take it from the prototype and say
-  so in the evidence.
+- **Exact values, from the guide only.** Use the guide's pixel values. **Never take a CSS value
+  from the prototype**, including when the guide says a value comes from it ("not measured"): that
+  is a gap too. When a value is missing, check `decisions-and-gaps.md`. When it is not there
+  either, ask the designer; do not guess. If work cannot wait, use a placeholder on the guide's
+  4px grid, list it as a gap in the PR, and replace it with the designer's answer.
 - **Colour through variables.** Use the roles in `tokens.css` and our `--nxs-*` tokens
   ([design-tokens.md](design-tokens.md)), never a hand-written colour.
 - **Satori icons only.** Every action icon is a Satori icon, by the names in the guide's icon

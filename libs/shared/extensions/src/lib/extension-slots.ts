@@ -37,6 +37,8 @@ export const EXTENSION_SLOTS = {
   navbar: 'navbar',
   /** Secondary drawer content behind a navbar entry. */
   sidebar: 'sidebar',
+  /** The pages of Administration: its column, its page select and each page's header subtitle. */
+  adminPages: 'adminPages',
   /** Lazily resolved application routes. */
   routes: 'routes',
   /** Document-detail and browse toolbar actions. */

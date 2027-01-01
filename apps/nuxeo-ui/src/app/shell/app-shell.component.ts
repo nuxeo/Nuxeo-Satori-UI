@@ -47,7 +47,10 @@ import {
   type NxsProfileRowId,
 } from '@nuxeo/satori-platform/components';
 import {
+  AdminPageNavComponent,
+  AdminPageSelectComponent,
   PageHeaderService,
+  PageIntroComponent,
   SelectionTopbarComponent,
   ViewerHostComponent,
   DocumentOpener,
@@ -55,9 +58,15 @@ import {
 import { AiChatService, AiFeatureFlagService } from '@agentic-ui/shared/ai-client';
 import { AppConfigService } from '@nuxeo/satori-platform/app-config';
 import {
+  APP_ADMIN_PAGES,
   APP_NAV_ITEMS,
   APP_SEARCH_QUEUE_ITEM,
+  DescriptorLabelPipe,
   ExtensionOutletComponent,
+  ADMIN_PAGES_ROOT,
+  APP_REGISTERED_ADMIN_PAGES,
+  adminPageForUrl,
+  isAdministrationUrl,
   PACKAGED_NAV_ITEMS,
   PACKAGED_SEARCH_QUEUE_ITEM,
 } from '@nuxeo/satori-platform/extensions';
@@ -69,6 +78,16 @@ import { BrandLogoFallbackDirective } from '../config/brand-logo-fallback.direct
 import { AppNavItem, SETTINGS_DRAWER_ITEMS, navGroup, toAppNavItem } from '../platform-nav-items';
 import { AppThemeService } from '../theme/app-theme.service';
 import { drawerToOpenForRoute } from './drawer-route-match';
+import {
+  ADMIN_WIDTH_QUERIES,
+  adminHeaderPage,
+  adminUrlIsPageItself,
+  adminLayout,
+  adminRailAction,
+  adminRailOwnership,
+  adminWantsRail,
+  adminWidthBand,
+} from './admin-layout';
 import { NavDrawerComponent } from './nav-drawer/nav-drawer.component';
 import { PresetBadgeComponent } from './preset-badge/preset-badge.component';
 import { profileDisplayName, profileInitials } from './profile-identity';
@@ -91,6 +110,10 @@ import { AiMarkdownPipe } from '../pipes/ai-markdown.pipe';
     MatSidenavModule,
     MatTooltipModule,
     NavDrawerComponent,
+    AdminPageNavComponent,
+    AdminPageSelectComponent,
+    PageIntroComponent,
+    DescriptorLabelPipe,
     ExtensionOutletComponent,
     PresetBadgeComponent,
     NxsProfileFlyoutComponent,
@@ -262,6 +285,47 @@ export class AppShellComponent implements OnDestroy {
   private lastCompletedUrl = this.router.url;
   private readonly currentUrl = signal(this.lastCompletedUrl.split('?')[0]);
   readonly searchExpanded = computed(() => this.currentUrl() === '/search');
+
+  /**
+   * The pages of Administration the signed-in user may see, from the `adminPages` slot. One list
+   * drives the Administration column, its narrow-screen select and each page's subtitle, so a
+   * manifest that hides, reorders or adds a page changes all three.
+   */
+  protected readonly adminPages = inject(APP_ADMIN_PAGES);
+  /** Every registered admin page, so the header can name one whose entry is hidden. */
+  private readonly registeredAdminPages = inject(APP_REGISTERED_ADMIN_PAGES);
+  /** Whether the page on screen is part of Administration. */
+  protected readonly inAdministration = computed(() => isAdministrationUrl(this.currentUrl()));
+  /** The Administration page on screen; a user's detail page belongs to Users & Groups. */
+  protected readonly currentAdminPage = computed(() =>
+    this.inAdministration() ? adminPageForUrl(this.adminPages(), this.currentUrl()) : null,
+  );
+  /** The page the header names, which is also a page a manifest hid but whose route still opens. */
+  protected readonly headerAdminPage = computed(() =>
+    this.inAdministration()
+      ? adminHeaderPage(this.adminPages(), this.registeredAdminPages(), this.currentUrl())
+      : null,
+  );
+  /** Whether the URL is the header page's own, rather than a page beneath it such as a user's. */
+  protected readonly headerOnPageItself = computed(() =>
+    adminUrlIsPageItself(this.headerAdminPage(), this.currentUrl()),
+  );
+  /** The window's width, updated when it crosses one of the guide's Administration band edges. */
+  private readonly windowWidth = signal(window.innerWidth);
+  /**
+   * Whether the main navigation is a rail because the shell collapsed it for Administration
+   * (901 to 1100px), rather than by the user's choice. Only a collapse of its own is undone.
+   */
+  private autoCollapsedForAdmin = false;
+  /** Column, compact column or select, for this width and navigation state. */
+  protected readonly adminLayout = computed(() =>
+    adminLayout({
+      inAdministration: this.inAdministration(),
+      pageCount: this.adminPages().length,
+      band: adminWidthBand(this.windowWidth()),
+      navCollapsed: this.platformNavCollapsed(),
+    }),
+  );
   private searchReturnUrl = '/dashboard';
   private hasKeywordDraft = false;
   private readonly appliedKeyword = computed(
@@ -285,25 +349,11 @@ export class AppShellComponent implements OnDestroy {
     // either — which is how they survived being reported as fixed. Keyed here, at the only place
     // they are produced.
     if (parts[0] === 'administration') {
-      const seg = parts[1] ?? 'analytics';
-      if (seg === 'users-groups' && parts[2] === 'user' && parts[3]) {
-        return this.translate.instant('admin.page-title.user-named', { name: parts[3] });
-      }
-      if (seg === 'users-groups' && parts[2] === 'group' && parts[3]) {
-        return this.translate.instant('admin.page-title.group-named', { name: parts[3] });
-      }
-      // The drawer already owns a key for each of these pages, so they are reused rather than
-      // duplicated: the same concept in the same product, which INFO-144 permits. Only the two
-      // titles with no drawer entry need keys of their own.
-      const titles: Record<string, string> = {
-        analytics: 'drawer.administration-analytics',
-        'users-groups': 'drawer.administration-users-groups',
-        vocabularies: 'drawer.administration-vocabularies',
-        audit: 'drawer.administration-audit',
-        'cloud-services': 'admin.page-title.cloud-services',
-        'nxql-search': 'drawer.administration-nxql-search',
-      };
-      return this.translate.instant(titles[seg] ?? 'admin.page-title.administration');
+      // The header says "Administration" on every page of it (design guide, Layout
+      // "Administration"); the column or the select shows which page, and a visually hidden h2
+      // names it for screen readers.
+      this.currentLang();
+      return this.translate.instant('admin.page-title.administration');
     }
     // Resolved entries first so a manifest relabel wins, then the packaged list
     // as a fallback. Matching only against `navItems()` — which is filtered —
@@ -410,6 +460,51 @@ export class AppShellComponent implements OnDestroy {
         this.syncDrawerToRoute(nextPath);
       });
 
+    // Administration's width bands. Listening to the band edges, not to every resize, keeps this to
+    // a handful of events a session.
+    const onBandChange = () => this.windowWidth.set(window.innerWidth);
+    const bandQueries = ADMIN_WIDTH_QUERIES.map((query) => window.matchMedia(query));
+    for (const query of bandQueries) query.addEventListener('change', onBandChange);
+    this.destroyRef.onDestroy(() => {
+      for (const query of bandQueries) query.removeEventListener('change', onBandChange);
+    });
+
+    // Between 901 and 1100px the main navigation drops to its rail while Administration is open,
+    // and comes back when the user leaves or widens the window (guide, 16 Dec 2026).
+    let wantedRail = false;
+    effect(() => {
+      const state = {
+        inAdministration: this.inAdministration(),
+        band: adminWidthBand(this.windowWidth()),
+      };
+      const action = adminRailAction({
+        ...state,
+        navCollapsed: untracked(this.platformNavCollapsed),
+        autoCollapsed: this.autoCollapsedForAdmin,
+        wantedRail,
+      });
+      wantedRail = adminWantsRail(state);
+      untracked(() => {
+        if (action === 'collapse') {
+          this.autoCollapsedForAdmin = true;
+          this.platformNavState.toggleCollapsed();
+        } else if (action === 'restore') {
+          this.autoCollapsedForAdmin = false;
+          if (this.platformNavState.collapsed()) this.platformNavState.toggleCollapsed();
+        }
+      });
+    });
+
+    // The automatic collapse stops being the shell's as soon as the user expands the navigation
+    // (the rail button, the menu button or Escape all go through the same state), so a later
+    // collapse of theirs is never undone on widening or leaving.
+    effect(() => {
+      const navCollapsed = this.platformNavCollapsed();
+      untracked(() => {
+        this.autoCollapsedForAdmin = adminRailOwnership(this.autoCollapsedForAdmin, navCollapsed);
+      });
+    });
+
     window.addEventListener('storage', this.storageListener);
     window.addEventListener('clipboard-changed', this.clipboardChangedListener);
     window.addEventListener('favorites-changed', this.favoritesChangedListener);
@@ -490,6 +585,9 @@ export class AppShellComponent implements OnDestroy {
   onNavClick(item: AppNavItem, event: Event): void {
     this.refreshClipboardCount();
     this.clearGlobalSearch();
+    // Choosing a destination collapses the navigation, as below; that collapse is the app's own
+    // rule, so leaving Administration this way must not hand back an expanded navigation.
+    this.autoCollapsedForAdmin = false;
 
     if (!this.platformNavState.collapsed()) {
       this.platformNavState.toggleCollapsed();
@@ -505,6 +603,19 @@ export class AppShellComponent implements OnDestroy {
       return;
     }
 
+    // Administration has no drawer: its pages are in the column beside the page. It opens on the
+    // first page this user may see, so a manifest that hides or reorders pages moves the landing
+    // page with them. The route guards still decide what opens.
+    // Only the packaged destination lands on the first page; a manifest that points the entry
+    // elsewhere is honoured below like any other entry.
+    if (item.id === 'app.navbar.administration' && item.path === ADMIN_PAGES_ROOT) {
+      event.preventDefault();
+      this.drawerOpen.set(false);
+      this.activeDrawerItem.set(null);
+      void this.router.navigateByUrl(this.adminPages()[0]?.path ?? item.path);
+      return;
+    }
+
     if (item.hasDrawer) {
       event.preventDefault();
       event.stopPropagation();
@@ -515,12 +626,7 @@ export class AppShellComponent implements OnDestroy {
       } else {
         this.activeDrawerItem.set(item);
         this.drawerOpen.set(true);
-        if (item.path === '/administration') {
-          const target = this.auth.isAdministrator()
-            ? '/administration/analytics'
-            : '/administration/users-groups';
-          void this.router.navigateByUrl(target);
-        } else if (item.path === '/personal-space') {
+        if (item.path === '/personal-space') {
           void this.router.navigateByUrl('/personal-space');
         } else if (item.path === '/browse') {
           this.navigateToBrowse();
@@ -565,7 +671,10 @@ export class AppShellComponent implements OnDestroy {
       this.drawerOpen.set(searchItem !== null);
       return;
     }
-    if (currentPath === '/search') {
+    // Administration has its own column instead of a drawer, so a drawer is closed however the user
+    // arrives: the nav, Back or Forward, a deep link or a reload. Only closing it in the nav click
+    // left Browse open beside the column after Back.
+    if (currentPath === '/search' || isAdministrationUrl(currentPath)) {
       this.activeDrawerItem.set(null);
       this.drawerOpen.set(false);
       return;

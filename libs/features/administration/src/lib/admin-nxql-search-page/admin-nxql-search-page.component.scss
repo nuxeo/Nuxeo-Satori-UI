@@ -1,16 +1,5 @@
 .nxql-page {
-  padding: var(--admin-space-4, 1.25rem) var(--admin-space-5, 1.5rem) 2rem;
   max-width: 1200px;
-}
-
-.nxql-page__header {
-  margin-bottom: var(--admin-space-2, 0.75rem);
-}
-
-.nxql-page__title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 500;
 }
 
 .nxql-panel {
@@ -147,10 +136,4 @@
 .nxql-table td.mat-mdc-cell {
   padding-top: var(--admin-row-padding-y, 0.68rem);
   padding-bottom: var(--admin-row-padding-y, 0.68rem);
-}
-
-@media (max-width: 900px) {
-  .nxql-page {
-    padding: 1rem;
-  }
 }
