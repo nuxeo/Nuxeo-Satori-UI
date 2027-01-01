@@ -43,12 +43,19 @@ const uuid = () =>
 
 // Descending counts that add up to roughly `total`, like a terms aggregation's buckets.
 function descending(n, total) {
-  const weights = Array.from({ length: n }, (_, i) => 1 / (i + 1) ** 1.1 + rand() * 0.02);
+  // No more buckets than events: a terms bucket exists only for a value that occurs, so each holds at least 1
+  // (NXSAT-946 found W4 task buckets at -1 from splitting a count of 1 into three).
+  const parts = Math.min(n, total);
+  if (parts <= 0) return [];
+  const weights = Array.from({ length: parts }, (_, i) => 1 / (i + 1) ** 1.1 + rand() * 0.02);
   const sum = weights.reduce((a, b) => a + b, 0);
   const counts = weights.map((w) => Math.max(1, Math.round((w / sum) * total))).sort((a, b) => b - a);
-  // Exactly `total`, as a server's buckets are: rounding goes to the largest bucket (pre-PR review round 9).
-  counts[0] += total - counts.reduce((a, b) => a + b, 0);
-  return counts;
+  // Exactly `total`, as a server's buckets are (pre-PR review round 9): add to the largest, or take from the
+  // largest that can spare one, so no bucket drops below 1.
+  let diff = total - counts.reduce((a, b) => a + b, 0);
+  counts[0] += Math.max(diff, 0);
+  for (; diff < 0; diff++) counts[counts.findIndex((c) => c === Math.max(...counts) && c > 1)] -= 1;
+  return counts.sort((a, b) => b - a);
 }
 
 /** One count per day of the range: the events that every interval of a histogram over them must add up to. */

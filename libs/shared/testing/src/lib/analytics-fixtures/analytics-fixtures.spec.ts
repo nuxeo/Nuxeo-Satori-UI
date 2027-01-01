@@ -386,6 +386,35 @@ describe('Analytics fixtures', () => {
   // What each scenario is for (README.md). These pin the awkward cases the beta server showed, so a regenerated
   // fixture cannot quietly lose the case a consumer's test depends on.
   describe('what the scenarios cover', () => {
+    it.each(ANALYTICS_FIXTURE_SCENARIOS)(
+      '%s: no count is negative, and a nested terms bucket holds at least one event and splits its parent',
+      (scenario) => {
+        // No server sends a negative doc_count, and terms buckets only exist for values that occur. NXSAT-946's
+        // parser found W4 task buckets at -1, from splitting a count of 1 into three parts.
+        type Node = { doc_count?: number; by?: { buckets?: Node[] } };
+        const wrong: string[] = [];
+        const walk = (v: unknown, path: string): void => {
+          if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+          else if (v && typeof v === 'object') {
+            const node = v as Node & Record<string, unknown>;
+            if (typeof node.doc_count === 'number' && node.doc_count < 0)
+              wrong.push(`${path}: ${node.doc_count}`);
+            const inner = node.by?.buckets;
+            if (typeof node.doc_count === 'number' && Array.isArray(inner)) {
+              if (inner.some((b) => (b.doc_count ?? 0) < 1))
+                wrong.push(`${path}.by: an empty or negative bucket`);
+              if (inner.reduce((t, b) => t + (b.doc_count ?? 0), 0) > node.doc_count)
+                wrong.push(`${path}.by: more than its parent`);
+            }
+            for (const [k, x] of Object.entries(node)) walk(x, `${path}.${k}`);
+          }
+        };
+        for (const name of analyticsFixtureNames(scenario))
+          walk(analyticsFixture(scenario, name).response, `${name} $`);
+        expect(wrong).toEqual([]);
+      },
+    );
+
     it('typical-12m: the figures add up as one server would make them (pre-PR review round 9)', () => {
       type Answer = {
         hits: { total: { value: number; relation: string } };

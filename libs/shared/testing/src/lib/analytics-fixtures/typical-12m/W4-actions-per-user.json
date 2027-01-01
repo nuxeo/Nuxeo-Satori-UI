@@ -52,7 +52,7 @@
   },
   "status": 200,
   "response": {
-    "took": 17,
+    "took": 37,
     "timed_out": false,
     "_shards": {
       "total": 1,
@@ -140,14 +140,10 @@
               "buckets": [
                 {
                   "key": "wf.parallelDocumentReview.chooseParticipants.title",
-                  "doc_count": 0
-                },
-                {
-                  "key": "wf.parallelDocumentReview.consolidate.title",
                   "doc_count": 1
                 },
                 {
-                  "key": "wf.parallelDocumentReview.give_opinion.title",
+                  "key": "wf.parallelDocumentReview.consolidate.title",
                   "doc_count": 1
                 }
               ]
@@ -162,14 +158,6 @@
               "buckets": [
                 {
                   "key": "wf.parallelDocumentReview.chooseParticipants.title",
-                  "doc_count": -1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.consolidate.title",
-                  "doc_count": 1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.give_opinion.title",
                   "doc_count": 1
                 }
               ]
@@ -184,14 +172,6 @@
               "buckets": [
                 {
                   "key": "wf.parallelDocumentReview.chooseParticipants.title",
-                  "doc_count": -1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.consolidate.title",
-                  "doc_count": 1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.give_opinion.title",
                   "doc_count": 1
                 }
               ]
@@ -220,14 +200,6 @@
               "buckets": [
                 {
                   "key": "wf.parallelDocumentReview.chooseParticipants.title",
-                  "doc_count": -1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.consolidate.title",
-                  "doc_count": 1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.give_opinion.title",
                   "doc_count": 1
                 }
               ]
@@ -242,10 +214,6 @@
               "buckets": [
                 {
                   "key": "wf.parallelDocumentReview.chooseParticipants.title",
-                  "doc_count": 0
-                },
-                {
-                  "key": "wf.parallelDocumentReview.consolidate.title",
                   "doc_count": 1
                 }
               ]
@@ -260,14 +228,6 @@
               "buckets": [
                 {
                   "key": "wf.parallelDocumentReview.chooseParticipants.title",
-                  "doc_count": -1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.consolidate.title",
-                  "doc_count": 1
-                },
-                {
-                  "key": "wf.parallelDocumentReview.give_opinion.title",
                   "doc_count": 1
                 }
               ]
