@@ -391,6 +391,8 @@ export default async function run(page, h) {
   // ── Reload ──────────────────────────────────────────────────────────────────────────────────
   await h.step('A real reload keeps the tab and the custom range');
   const before = await page.evaluate(() => location.hash);
+  // What From and To show now, so the reload must bring back these exact values, not just any two.
+  const daysBefore = (await frame(page)).days;
   await page.reload();
   await page.waitForSelector('lib-admin-analytics-page [role="tab"]', { timeout: 30000 });
   await settle(page);
@@ -402,13 +404,15 @@ export default async function run(page, h) {
     before,
   );
   h.check(
-    'after reload: Search, Custom, the same From and To',
+    'after reload: Search, Custom, and From and To show what they showed before',
     f.panelTab === 'search' &&
       f.rangeValue === 'Custom' &&
       q.from === d.minus20 &&
       q.to === d.today &&
-      f.days.every((v) => v),
-    JSON.stringify({ f, q }),
+      daysBefore.length === 2 &&
+      daysBefore.every((v) => v) &&
+      JSON.stringify(f.days) === JSON.stringify(daysBefore),
+    JSON.stringify({ daysBefore, f, q }),
   );
 
   await h.step('A shared link opens the same state in a fresh tab');

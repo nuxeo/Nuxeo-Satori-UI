@@ -1333,44 +1333,43 @@ journeyTest('trash', async ({ signedIn: page, a11y }) => {
 /**
  * Screen 16 — administration, as an administrator lands on it.
  *
- * `/#/administration` redirects to `analytics`, whose first tab is Document Distribution. At
- * the domain root that tab deliberately shows a callout instead of counts — the query would
- * be too expensive — so the callout is the real landing state, not a failure.
+ * `/#/administration` redirects to `analytics`, which opens on its first tab, Repository content,
+ * with the Date range at Last 30 days. Since NXSAT-947 the page is a frame: each tab holds a
+ * placeholder until its charts land (NXSAT-948 to 951), so the landing state is the tab strip,
+ * the Date range select and the Repository content slot — all checked below.
  *
- * The evidence is weaker than on the other screens, and only the request carries it. The page
- * looks up the domain with `GET /path/default-domain` and fills the path field from the answer
- * — but the field starts at `/default-domain/`, which is also what a stock server returns, so on
- * such a server the field reads the same whether the lookup succeeded or failed, and the tab
- * beneath it shows a fixed callout either way. The lookup is captured and must succeed; that
- * is the proof the page reached the server. (`searchAuditLogs` can request the same URL through
- * its fallback, but this page never calls it.) The field is still checked, as
- * a consistency check that the page used what came back, not as evidence of the request.
+ * Like the dashboard, nothing here proves repository data arrived, because the frame requests
+ * none. What reaches the server is the identity: `adminGuard` and `fullAdministratorGuard` read
+ * it to let the page open at all. When the charts arrive, this screen should capture their
+ * request the way the other screens do.
  *
  * `run.mjs` gives the journey `needsAdmin`, so an identity `adminGuard` would turn away is
  * refused before any screen is scanned rather than measured as the dashboard.
  */
 journeyTest('administration', async ({ signedIn: page, a11y }) => {
-  const body = await captureDataRequest(
-    page,
-    'administration',
-    (url) => url.pathname.endsWith('/api/v1/path/default-domain'),
-    () => page.goto('/#/administration', { waitUntil: 'networkidle' }),
-  );
-  const domainPath = (body as { path?: unknown } | null)?.path;
-  if (typeof domainPath !== 'string' || domainPath === '') {
-    throw new Error('administration: the default domain request returned no path');
-  }
+  await page.goto('/#/administration', { waitUntil: 'networkidle' });
 
   // A `powerusers` member is let in by `adminGuard` but redirected to users and groups by
   // `fullAdministratorGuard`, so this fails for one rather than scanning another page here.
   await expect(
     page,
     'an administrator lands on analytics — a powerusers member does not, and cannot run this screen',
-  ).toHaveURL(/#\/administration\/analytics$/);
+  ).toHaveURL(/#\/administration\/analytics(\?.*)?$/);
+  const host = page.locator('lib-admin-analytics-page');
   await expect(
-    page.locator('lib-admin-analytics-page input[name="distPath"]'),
-    'the path field must hold the domain path the lookup returned',
-  ).toHaveValue(domainPath.endsWith('/') ? domainPath : `${domainPath}/`);
+    host.locator('[role="tab"][aria-selected="true"]'),
+    'analytics opens on its first tab',
+  ).toHaveText(/Repository content/);
+  // The active panel only: during a tab animation Material keeps the outgoing body too.
+  const panel = host.locator('[role="tabpanel"].mat-mdc-tab-body-active');
+  await expect(
+    panel.locator('lib-analytics-range-filter mat-select'),
+    'the Date range select is shown on Repository content',
+  ).toBeVisible();
+  await expect(
+    panel.locator('[data-analytics-slot="repository"]'),
+    'the Repository content slot is rendered',
+  ).toBeVisible();
   await waitForScreenSettled(page, 'lib-admin-analytics-page', false);
   await expectSurfaceUsable(page, 'lib-admin-analytics-page', 'administration');
 
