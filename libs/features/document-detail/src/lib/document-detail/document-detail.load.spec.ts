@@ -374,6 +374,28 @@ describe('DocumentDetailComponent — load chain', () => {
       spy.mockRestore();
     });
 
+    it.each(['permissions', 'history'])(
+      'keeps a folder on this page when it is opened for %s, as Browse has neither',
+      async (open) => {
+        TestBed.overrideProvider(ActivatedRoute, {
+          useValue: {
+            paramMap: routeParams,
+            queryParamMap: of(convertToParamMap({ open })),
+            snapshot: { queryParamMap: convertToParamMap({ open }) },
+          },
+        });
+        const spy = vi.spyOn(Router.prototype, 'navigateByUrl');
+        await build(doc({ type: 'Folder', path: '/default-domain/workspaces/ws' }));
+
+        expect(spy).not.toHaveBeenCalledWith(expect.stringContaining('/browse'), expect.anything());
+        expect(component.doc()).not.toBeNull();
+        expect(component.activeTabId()).toBe(
+          open === 'permissions' ? 'app.tabs.permissions' : 'app.tabs.history',
+        );
+        spy.mockRestore();
+      },
+    );
+
     it('does not redirect a Collection, which has its own detail surface', async () => {
       const spy = vi.spyOn(Router.prototype, 'navigateByUrl');
       await build(doc({ type: 'Collection' }));
