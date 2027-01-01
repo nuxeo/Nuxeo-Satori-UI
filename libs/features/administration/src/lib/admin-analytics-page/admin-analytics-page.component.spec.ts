@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -25,6 +27,9 @@ describe('AdminAnalyticsPageComponent', () => {
       imports: [NoopAnimationsModule, testTranslateModule()],
       providers: [
         provideZonelessChangeDetection(),
+        // A tab body asks for its numbers (NXSAT-949's Search): nothing leaves the test.
+        provideHttpClient(),
+        provideHttpClientTesting(),
         provideRouter([{ path: 'analytics', component: AdminAnalyticsPageComponent }]),
         { provide: AiFeatureFlagService, useValue: { aiEnabled } },
         { provide: AiGatewayService, useValue: { detectAnomalies: vi.fn() } },
@@ -93,6 +98,15 @@ describe('AdminAnalyticsPageComponent', () => {
     // A placeholder, not made-up numbers: nothing but the note.
     expect(slot?.textContent?.trim()).toBe('Not built yet.');
     expect(slot?.querySelector('nxs-widget-card, svg, table')).toBeNull();
+  });
+
+  it('fills the Search slot with the Search tab’s cards (NXSAT-949)', async () => {
+    const root = await open('/analytics?tab=search&range=7d');
+
+    const slot = panel(root).querySelector<HTMLElement>('[data-analytics-slot]');
+    expect(slot?.dataset['analyticsSlot']).toBe('search');
+    expect(slot?.closest('lib-analytics-search-tab')).toBeTruthy();
+    expect(slot?.querySelectorAll('nxs-widget-card')).toHaveLength(6);
   });
 
   it.each([
