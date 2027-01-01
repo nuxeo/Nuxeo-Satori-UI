@@ -39,3 +39,7 @@
 # The prototype's page templates are fragments (head.html opens the document, tail.html closes it),
 # which the Angular HTML parser rejects, and lint-staged runs prettier on every staged *.html.
 /docs/prototype/
+
+# A spec-only copy of NXSAT-943's generated Analytics fixtures (NXSAT-946), kept byte for byte equal to 943's
+# generator output so the copy can be swapped for 943's export once it lands. Delete with the folder.
+/libs/features/administration/src/lib/analytics-data/testing/fixtures/

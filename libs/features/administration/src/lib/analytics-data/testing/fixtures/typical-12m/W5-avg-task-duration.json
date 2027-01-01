@@ -1,0 +1,150 @@
+{
+  "name": "W5-avg-task-duration",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit_wf/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "afterWorkflowTaskEnded"
+              }
+            },
+            {
+              "term": {
+                "extended.modelName": "ParallelDocumentReview"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "terms": {
+            "field": "extended.taskActor"
+          },
+          "aggs": {
+            "metrics": {
+              "avg": {
+                "field": "extended.timeSinceTaskStarted"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 55,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 40,
+        "relation": "eq"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "by": {
+        "doc_count_error_upper_bound": 0,
+        "sum_other_doc_count": 19,
+        "buckets": [
+          {
+            "key": "user-01",
+            "doc_count": 7,
+            "metrics": {
+              "value": 699809.1251265763
+            }
+          },
+          {
+            "key": "user-02",
+            "doc_count": 4,
+            "metrics": {
+              "value": 759868.3809909215
+            }
+          },
+          {
+            "key": "user-03",
+            "doc_count": 2,
+            "metrics": {
+              "value": 1877191.5542807176
+            }
+          },
+          {
+            "key": "user-04",
+            "doc_count": 2,
+            "metrics": {
+              "value": 2888752.1035250546
+            }
+          },
+          {
+            "key": "user-05",
+            "doc_count": 1,
+            "metrics": {
+              "value": 2295784.5972082587
+            }
+          },
+          {
+            "key": "user-06",
+            "doc_count": 1,
+            "metrics": {
+              "value": 2220433.4171932293
+            }
+          },
+          {
+            "key": "user-07",
+            "doc_count": 1,
+            "metrics": {
+              "value": 2353846.3881470934
+            }
+          },
+          {
+            "key": "user-08",
+            "doc_count": 1,
+            "metrics": {
+              "value": 2098990.5355341253
+            }
+          },
+          {
+            "key": "user-09",
+            "doc_count": 1,
+            "metrics": {
+              "value": 2667798.430111378
+            }
+          },
+          {
+            "key": "user-10",
+            "doc_count": 1,
+            "metrics": {
+              "value": 1275749.7192493947
+            }
+          }
+        ]
+      }
+    }
+  }
+}
