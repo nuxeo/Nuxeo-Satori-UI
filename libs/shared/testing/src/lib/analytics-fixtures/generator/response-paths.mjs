@@ -146,7 +146,8 @@ export function shapeDifferences(
  * Where a range aggregation's buckets depart from the ranges its request asked for: one bucket per range, in
  * order, with the same `key`, `from` and `to` (an absent bound stays absent). Compared field by field, so the
  * order a server writes an object's members in does not matter, and never throws on a malformed answer: a
- * `buckets` that is not a list, or a bucket that is not an object, is reported (PR 900 review).
+ * `buckets` that is not a list, or a bucket that is not an object, is reported (PR 900 review). A line names
+ * the bucket and the field, never the server's value, since the probe prints it.
  *
  * @param {unknown} buckets the answer's `aggregations.by.buckets`
  * @param {{ key?: string, from?: number, to?: number }[]} ranges the request's `aggs.by.range.ranges`
@@ -162,11 +163,10 @@ export function rangeDifferences(buckets, ranges) {
       out.push(`range bucket ${i} is not an object`);
       return;
     }
+    // The field only, never its value: the probe prints these lines, and a key can be a private name.
     for (const field of ['key', 'from', 'to'])
       if (b[field] !== ranges[i][field])
-        out.push(
-          `range bucket ${i}: ${field} ${b[field]}, the request asks for ${ranges[i][field]}`,
-        );
+        out.push(`range bucket ${i}: ${field} differs from the request`);
   });
   return out;
 }

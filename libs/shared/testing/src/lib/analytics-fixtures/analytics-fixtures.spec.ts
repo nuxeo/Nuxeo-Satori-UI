@@ -622,9 +622,19 @@ describe('Analytics fixtures', () => {
           ranges,
         ),
       ).toEqual([]);
+      // A wrong key is named as a field, never printed: the probe's output carries no server value.
+      expect(
+        rangeDifferences(
+          [
+            { key: 'a private name', to: 1, doc_count: 0 },
+            { key: 'some', from: 1, doc_count: 0 },
+          ],
+          ranges,
+        ),
+      ).toEqual(['range bucket 0: key differs from the request']);
       expect(rangeDifferences([{ key: 'none', to: 2, doc_count: 0 }], ranges)).toEqual([
         '1 range buckets, the request asks for 2',
-        'range bucket 0: to 2, the request asks for 1',
+        'range bucket 0: to differs from the request',
       ]);
     });
 
