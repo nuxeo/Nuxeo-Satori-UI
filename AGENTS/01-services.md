@@ -576,10 +576,11 @@ setCustomTo(day: AnalyticsDay | null): void
 ```
 
 Pure helpers in `analytics-range.ts`: `presetAnalyticsRange` (today minus 7 / 30 days / 12 months to
-today, as Web UI counts), `customRangeProblem` (the 12-month rule NXSAT-946's `isValidAnalyticsRange`
-applies), `analyticsDayOf`, `analyticsDayToDate`, `addAnalyticsDays`, `addAnalyticsMonths`.
-`AnalyticsRange` has the same shape as NXSAT-946's in `analytics-data/analytics-queries.ts`, so either is accepted
-where the other is asked for; folding them into one copy is a follow-up.
+today, as Web UI counts), `customRangeProblem` (which message a refused Custom range gets; its 12-month
+check is `AnalyticsDataService`'s own `isValidAnalyticsRange`), `analyticsDayOf`, `analyticsDayToDate`,
+`addAnalyticsDays`, `addAnalyticsMonths`. `AnalyticsDay`, `AnalyticsRange`, `ANALYTICS_MAX_MONTHS` and
+`parseAnalyticsDay` have one definition, in `analytics-data/analytics-queries.ts`; `analytics-range.ts`
+re-exports them.
 
 ---
 

@@ -1,23 +1,25 @@
 /**
  * The Analytics date range, as calendar days in the browser's time zone (NXSAT-947; user decisions Q7, Q18b).
  *
- * `AnalyticsRange` has the same shape as the data service's (NXSAT-946, `analytics-data/analytics-queries.ts`), and
- * `customRangeProblem` applies the same 12-month rule as its `isValidAnalyticsRange`, so the service reads the page's
- * range as it is. The two were built in parallel; once both are merged, one copy goes.
+ * The day and range types, the 12-month limit, day parsing and the 12-month rule itself come from the data service's
+ * `analytics-data/analytics-queries.ts` (NXSAT-946), so the page and the service cannot disagree about which ranges
+ * are allowed. They are re-exported here for the page's own files. This file adds what only the page needs: the four
+ * choices, the presets, and which of the page's messages a refused custom range gets.
  *
  * The presets count back the way Web UI's Analytics does (`moment().subtract(1, 'month')` to today, both days
  * included): Last 7 days is today minus 7 days to today, Last 12 months today minus 12 months to today, the longest
  * range there is.
  */
 
-/** A calendar day, `YYYY-MM-DD`, in the browser's time zone. */
-export type AnalyticsDay = string;
+import {
+  ANALYTICS_MAX_MONTHS,
+  isValidAnalyticsRange,
+  parseAnalyticsDay,
+  type AnalyticsDay,
+  type AnalyticsRange,
+} from '../analytics-data/analytics-queries';
 
-/** The selected period: both days included, in the browser's time zone. */
-export interface AnalyticsRange {
-  readonly from: AnalyticsDay;
-  readonly to: AnalyticsDay;
-}
+export { ANALYTICS_MAX_MONTHS, parseAnalyticsDay, type AnalyticsDay, type AnalyticsRange };
 
 /** What the Date range select offers (Q18b: these four only). */
 export type AnalyticsRangeChoice = '7d' | '30d' | '12m' | 'custom';
@@ -32,31 +34,13 @@ export const ANALYTICS_RANGE_CHOICES: readonly AnalyticsRangeChoice[] = [
 /** The range a page opens with when the address names none. */
 export const DEFAULT_ANALYTICS_RANGE_CHOICE: AnalyticsRangeChoice = '30d';
 
-/** The longest range (user decision, 2026-12-30): 12 calendar months. */
-export const ANALYTICS_MAX_MONTHS = 12;
-
 /** Why a custom range cannot be used, or `null` when it can. */
 export type AnalyticsRangeProblem = 'missing' | 'order' | 'future' | 'too-long';
-
-const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isAnalyticsRangeChoice(value: unknown): value is AnalyticsRangeChoice {
   return (
     typeof value === 'string' && (ANALYTICS_RANGE_CHOICES as readonly string[]).includes(value)
   );
-}
-
-/** `YYYY-MM-DD` to `[year, month (1-12), day]`, or `null` when it is not a real calendar day. */
-export function parseAnalyticsDay(day: unknown): readonly [number, number, number] | null {
-  if (typeof day !== 'string') return null;
-  const m = DAY.exec(day);
-  if (!m) return null;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(Date.UTC(y, mo - 1, d));
-  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) {
-    return null;
-  }
-  return [y, mo, d];
 }
 
 /** The calendar day `date` falls on in the browser's time zone. */
@@ -113,8 +97,9 @@ export function presetAnalyticsRange(
 }
 
 /**
- * Why a custom From / To pair cannot be used: a day missing or not real, From after To, To after `today`, or more
- * than 12 calendar months (To minus 12 months is the earliest From, as NXSAT-946 checks it).
+ * Why a custom From / To pair cannot be used: a day missing or not real, To after `today`, From after To, or more
+ * than 12 calendar months. The last is the data service's own `isValidAnalyticsRange` (To minus 12 months is the
+ * earliest From), so a range the page accepts is one the service sends.
  */
 export function customRangeProblem(
   from: AnalyticsDay | null | undefined,
@@ -126,7 +111,7 @@ export function customRangeProblem(
   const t = to as AnalyticsDay;
   if (t > today) return 'future';
   if (f > t) return 'order';
-  if (f < addAnalyticsMonths(t, -ANALYTICS_MAX_MONTHS)) return 'too-long';
+  if (!isValidAnalyticsRange({ from: f, to: t })) return 'too-long';
   return null;
 }
 
