@@ -108,7 +108,9 @@ const PER_MODEL = /^\$\.entries\[\]\.variables\./;
 /** The paths the beta server returns for `name` even with no data: those of the `empty-30d` fixture. */
 function pathsOnAnEmptyServer(name) {
   const fixture = JSON.parse(readFileSync(join(FIXTURES, 'empty-30d', `${name}.json`), 'utf8'));
-  return responsePaths(fixture.response).keys();
+  return [...responsePaths(fixture.response).keys()].filter(
+    (path) => name !== 'W1-workflow-models' || !path.includes('[]'),
+  );
 }
 
 async function send(authorization, method, url, body) {
