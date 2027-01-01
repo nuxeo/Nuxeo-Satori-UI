@@ -25,6 +25,8 @@ const day = (date: Date | null): string | null =>
       ? null
       : 'invalid';
 
+/** The field's example is 31 December of the current year, so it moves every New Year. */
+const EXAMPLE_DAY = `31/12/${new Date().getFullYear()}`;
 describe('nxsParseLocaleDate', () => {
   const today = new Date(2026, 9, 13);
 
@@ -240,7 +242,7 @@ describe('NxsDateInputComponent', () => {
     expect(host.expires.hasError('nxsDateParse')).toBe(true);
     expect(input().value).toBe('31/02/2026');
     await leave();
-    expect(error()).toBe('Enter a date like 31/12/2026');
+    expect(error()).toBe(`Enter a date like ${EXAMPLE_DAY}`);
   });
 
   it('clears the error once the text is a date', async () => {
@@ -348,7 +350,7 @@ describe('NxsDateInputComponent', () => {
     expect(message?.textContent?.trim()).toBe('Refused by the server.');
     expect(input().getAttribute('aria-describedby')).toContain(message?.id);
     await type('31/02/2026');
-    expect(error()).toBe('Enter a date like 31/12/2026');
+    expect(error()).toBe(`Enter a date like ${EXAMPLE_DAY}`);
   });
 
   it('says a required date is missing only once the user has left it, under the field and tied to it', async () => {
@@ -422,7 +424,7 @@ describe('NxsDateInputComponent', () => {
       await setup('fr');
       await type('31/02/2026');
       await leave();
-      expect(error()).toBe('Enter a date like 31/12/2026');
+      expect(error()).toBe(`Enter a date like ${EXAMPLE_DAY}`);
       clearButton()?.click();
       await render();
       expect(input().value).toBe('');
