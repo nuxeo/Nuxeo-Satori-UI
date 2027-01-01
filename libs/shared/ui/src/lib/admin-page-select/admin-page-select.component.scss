@@ -1,0 +1,11 @@
+// The outlined select (design guide, components.md:46): 56px high, 4px radius, 1px outline, label on
+// the border, 16px/24px text. These are the Satori-themed Material outlined field's own values, so
+// nothing is overridden here; the evidence measures them.
+:host {
+  display: block;
+}
+
+// GAP: the guide gives the select no width. It takes the width of the page it sits on.
+.admin-page-select {
+  inline-size: 100%;
+}

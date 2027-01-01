@@ -1,19 +1,15 @@
 :host {
   display: block;
-  padding: 1rem 1.5rem 2rem;
 }
 
 .nxs-ugp__header {
   display: flex;
   align-items: center;
+  // The page is named by the Administration header and its hidden heading (NXSAT-942); the New
+  // button keeps its place at the end of the row.
+  justify-content: flex-end;
   gap: 1rem;
   flex-wrap: wrap;
-}
-
-.nxs-ugp__title.nxs-ugp__title {
-  flex: 1;
-  margin: 0;
-  font: var(--mat-sys-headline-small);
 }
 
 .nxs-ugp__search {

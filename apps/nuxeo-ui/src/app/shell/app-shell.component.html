@@ -49,124 +49,137 @@
   </sat-platform-nav>
 
   <sat-platform-nav-main-content>
-    <sat-app-header
-      [class.search-expanded]="searchExpanded()"
-      [class.has-page-title]="!!pageHeader.template()"
-      [class.has-page-actions]="!!pageHeader.actions()"
-      [style.--shell-page-actions-height.px]="pageActionsHeight()"
-    >
-      <button
-        #mobileNavigationTrigger
-        type="button"
-        mat-icon-button
-        satAppHeaderPlatformNavMobileTrigger
-        [attr.aria-expanded]="!platformNavCollapsed()"
-        (click)="togglePlatformNav()"
-        [attr.aria-label]="'app.nav.toggle' | translate"
+    <!-- Administration's own column, between the main navigation and the page (design guide,
+         Layout "Administration"). The header sits over the page only. -->
+    @if (adminLayout().column) {
+      <lib-admin-page-nav
+        class="admin-page-column"
+        [class.admin-page-column--compact]="adminLayout().compactColumn"
+        [pages]="adminPages()"
+        [currentId]="currentAdminPage()?.id ?? null"
+      />
+    }
+    <!-- Header and page. Pages measure this element (container `shell-workspace`), so with the
+         column showing they lay out for the width they actually have. -->
+    <div class="shell-workspace">
+      <sat-app-header
+        [class.search-expanded]="searchExpanded()"
+        [class.has-page-title]="!!pageHeader.template()"
+        [class.has-page-actions]="!!pageHeader.actions()"
+        [style.--shell-page-actions-height.px]="pageActionsHeight()"
       >
-        <mat-icon svgIcon="menu" />
-      </button>
+        <button
+          #mobileNavigationTrigger
+          type="button"
+          mat-icon-button
+          satAppHeaderPlatformNavMobileTrigger
+          [attr.aria-expanded]="!platformNavCollapsed()"
+          (click)="togglePlatformNav()"
+          [attr.aria-label]="'app.nav.toggle' | translate"
+        >
+          <mat-icon svgIcon="menu" />
+        </button>
 
-      @if (pageHeader.template(); as pageTitleTemplate) {
-        <!-- A page's own title, such as a collection's name with its back arrow and pencil. -->
-        <div satAppHeaderTitle class="app-shell-page-title">
-          <ng-container [ngTemplateOutlet]="pageTitleTemplate" />
-        </div>
-      } @else {
-        <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
-      }
-      <!--
+        @if (pageHeader.template(); as pageTitleTemplate) {
+          <!-- A page's own title, such as a collection's name with its back arrow and pencil. -->
+          <div satAppHeaderTitle class="app-shell-page-title">
+            <ng-container [ngTemplateOutlet]="pageTitleTemplate" />
+          </div>
+        } @else {
+          <h1 satAppHeaderTitle>{{ pageTitle() }}</h1>
+        }
+        <!--
         In the title slot, not the trailing one: the global search below is absolutely
         positioned from the trailing container's left edge, so anything widening that
         container slides under it.
       -->
-      <app-preset-badge satAppHeaderTitle />
+        <app-preset-badge satAppHeaderTitle />
 
-      <div #globalSearchContainer class="header-search" satAppHeaderActions>
-        <!--
+        <div #globalSearchContainer class="header-search" satAppHeaderActions>
+          <!--
           Always in the header, as in the prototype, so opening Search never adds or removes it. Its
           agent picker is not built yet (the guide leaves the composer unmeasured), so it renders as
           the design's disabled state: visible, announced as unavailable, and not activatable.
         -->
-        <button
-          matButton="outlined"
-          type="button"
-          class="header-ask-agent"
-          disabled
-          [disabledInteractive]="true"
-        >
-          {{ 'search.workspace.ask-agent' | translate }}
-          <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
-        </button>
-        <!-- The sparkle's gradient fill (the prototype's #kd-grad); the button's styles point the icon at it. -->
-        <svg
-          class="header-ask-agent-gradient"
-          width="0"
-          height="0"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <defs>
-            <linearGradient id="nxs-ask-agent-gradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" style="stop-color: var(--nxs-ask-agent-gradient-start)" />
-              <stop offset="1" style="stop-color: var(--nxs-ask-agent-gradient-end)" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <div
-          class="header-search-input-wrap"
-          [class.header-search-filled]="globalSearchTerm().trim().length > 0"
-        >
-          <mat-icon class="header-search-icon" aria-hidden="true" svgIcon="search" />
-          <input
-            id="global-header-search-input"
-            type="text"
-            class="header-search-input"
-            [placeholder]="
-              (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
-                | translate
-            "
-            [value]="globalSearchTerm()"
-            (click)="!searchExpanded() && onGlobalSearchActivate()"
-            (input)="onGlobalSearchInput($any($event.target).value)"
-            (keydown.enter)="onGlobalSearchKeydown($event)"
-            (keydown.escape)="onGlobalSearchKeydown($event)"
-          />
-          <label class="header-search-label" for="global-header-search-input">
-            {{
-              (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
-                | translate
-            }}
-          </label>
-        </div>
-        @if (searchExpanded()) {
-          <div class="header-search-actions">
-            <button
-              matButton="tonal"
-              type="button"
-              (click)="canClearSearch() && clearSearchKeywords()"
-              [disabled]="!canClearSearch()"
-              [disabledInteractive]="true"
-            >
-              {{ 'search.workspace.clear-search' | translate }}
-            </button>
-            <button mat-flat-button type="button" (click)="submitGlobalSearch()">
-              {{ 'search.workspace.search' | translate }}
-            </button>
-            <button
-              mat-icon-button
-              type="button"
-              (click)="closeSearch()"
-              [attr.aria-label]="'search.workspace.close-search' | translate"
-            >
-              <mat-icon svgIcon="x_large" />
-            </button>
-            <span class="header-search-divider" aria-hidden="true"></span>
+          <button
+            matButton="outlined"
+            type="button"
+            class="header-ask-agent"
+            disabled
+            [disabledInteractive]="true"
+          >
+            {{ 'search.workspace.ask-agent' | translate }}
+            <mat-icon svgIcon="ai" iconPositionEnd aria-hidden="true" />
+          </button>
+          <!-- The sparkle's gradient fill (the prototype's #kd-grad); the button's styles point the icon at it. -->
+          <svg
+            class="header-ask-agent-gradient"
+            width="0"
+            height="0"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <defs>
+              <linearGradient id="nxs-ask-agent-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" style="stop-color: var(--nxs-ask-agent-gradient-start)" />
+                <stop offset="1" style="stop-color: var(--nxs-ask-agent-gradient-end)" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div
+            class="header-search-input-wrap"
+            [class.header-search-filled]="globalSearchTerm().trim().length > 0"
+          >
+            <mat-icon class="header-search-icon" aria-hidden="true" svgIcon="search" />
+            <input
+              id="global-header-search-input"
+              type="text"
+              class="header-search-input"
+              [placeholder]="
+                (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
+                  | translate
+              "
+              [value]="globalSearchTerm()"
+              (click)="!searchExpanded() && onGlobalSearchActivate()"
+              (input)="onGlobalSearchInput($any($event.target).value)"
+              (keydown.enter)="onGlobalSearchKeydown($event)"
+              (keydown.escape)="onGlobalSearchKeydown($event)"
+            />
+            <label class="header-search-label" for="global-header-search-input">
+              {{
+                (searchExpanded() ? 'search.workspace.search' : 'shell.search.placeholder')
+                  | translate
+              }}
+            </label>
           </div>
-        }
-      </div>
+          @if (searchExpanded()) {
+            <div class="header-search-actions">
+              <button
+                matButton="tonal"
+                type="button"
+                (click)="canClearSearch() && clearSearchKeywords()"
+                [disabled]="!canClearSearch()"
+                [disabledInteractive]="true"
+              >
+                {{ 'search.workspace.clear-search' | translate }}
+              </button>
+              <button mat-flat-button type="button" (click)="submitGlobalSearch()">
+                {{ 'search.workspace.search' | translate }}
+              </button>
+              <button
+                mat-icon-button
+                type="button"
+                (click)="closeSearch()"
+                [attr.aria-label]="'search.workspace.close-search' | translate"
+              >
+                <mat-icon svgIcon="x_large" />
+              </button>
+              <span class="header-search-divider" aria-hidden="true"></span>
+            </div>
+          }
+        </div>
 
-      <!--
+        <!--
         Only a logo a customer configures (branding.logo) is drawn here. The Hyland word mark that
         used to fill the slot when none was configured is gone: the UX prototype has no logo on the
         right of the header (validation finding 8), so with no logo configured the slot is empty.
@@ -177,231 +190,252 @@
         appBrandLogoFallback: a logo the browser cannot show reports itself, which clears
         brandLogo() so a broken or zero-sized image never sits in the header (NXSAT-721).
       -->
-      @if (brandLogo(); as logo) {
-        <img
-          satAppHeaderLogo
-          appBrandLogoFallback
-          class="app-brand-logo"
-          [src]="logo.url"
-          alt=""
-          crossorigin="anonymous"
-        />
-      }
-
-      @if (pageHeader.actions(); as pageActionsTemplate) {
-        <!-- A page's own actions, drawn in the page's context: New collection, Add items. -->
-        <div #pageActions satAppHeaderActions class="app-shell-page-actions">
-          <ng-container [ngTemplateOutlet]="pageActionsTemplate" />
-        </div>
-      }
-
-      <div satAppHeaderActions>
-        @if (featureFlags.aiEnabled()) {
-          <button
-            type="button"
-            mat-icon-button
-            [attr.aria-label]="'shell.ai.open' | translate"
-            (click)="toggleAiChat()"
-            class="ai-chat-toggle"
-            [class.active]="aiChatOpen()"
-          >
-            <mat-icon svgIcon="ai" />
-          </button>
-        }
-        <!-- The account profile flyout. A customer library can re-register this ID; the packaged
-             flyout follows when nothing is registered. -->
-        <lib-extension-outlet
-          #profileOutlet
-          [componentId]="profileFlyoutId"
-          [componentInputs]="profileFlyoutInputs()"
-        />
-        @if (profileOutlet.unresolved()) {
-          <nxs-profile-flyout
-            [initials]="profileInitials()"
-            [name]="displayName()"
-            [company]="profileCompany()"
-            [email]="profileEmail()"
-            [timeZone]="profileTimeZone()"
-            [darkTheme]="profileDarkTheme()"
-            (darkThemeChange)="onProfileDarkTheme($event)"
-            [hiddenItems]="profileHiddenItems()"
-            [unavailableItems]="profileUnavailableItems"
-            (itemSelected)="onProfileItem($event)"
+        @if (brandLogo(); as logo) {
+          <img
+            satAppHeaderLogo
+            appBrandLogoFallback
+            class="app-brand-logo"
+            [src]="logo.url"
+            alt=""
+            crossorigin="anonymous"
           />
         }
-      </div>
-    </sat-app-header>
 
-    <mat-sidenav-container class="shell-content">
-      <mat-sidenav
-        mode="side"
-        position="start"
-        [opened]="drawerOpen()"
-        (closed)="onDrawerClose()"
-        class="nav-drawer-sidenav"
-      >
-        <app-nav-drawer
-          [activeItem]="activeDrawerItem()"
-          (itemSelected)="onDrawerItemSelected($event)"
-          (navigateKeepDrawer)="onNavigateKeepDrawer($event)"
-          (signOutSelected)="signOut()"
-        />
-      </mat-sidenav>
-
-      <mat-sidenav
-        mode="side"
-        position="end"
-        [opened]="featureFlags.aiEnabled() && aiChatOpen()"
-        (closed)="aiChatOpen.set(false)"
-        class="ai-chat-sidenav"
-      >
-        <div class="ai-chat-panel">
-          <div class="ai-chat-header">
-            <mat-icon class="ai-chat-header-icon" svgIcon="ai" />
-            <span class="ai-chat-header-title">{{ 'shell.ai.title' | translate }}</span>
-            <button
-              mat-icon-button
-              class="ai-chat-clear"
-              (click)="clearAiChat()"
-              [attr.aria-label]="'shell.ai.clear' | translate"
-            >
-              <mat-icon svgIcon="trash_sweep" />
-            </button>
-            <button
-              mat-icon-button
-              (click)="aiChatOpen.set(false)"
-              [attr.aria-label]="'shell.ai.close' | translate"
-            >
-              <mat-icon svgIcon="x_large" />
-            </button>
+        @if (pageHeader.actions(); as pageActionsTemplate) {
+          <!-- A page's own actions, drawn in the page's context: New collection, Add items. -->
+          <div #pageActions satAppHeaderActions class="app-shell-page-actions">
+            <ng-container [ngTemplateOutlet]="pageActionsTemplate" />
           </div>
+        }
 
-          <div class="ai-chat-messages">
-            @if (!aiChat.hasMessages()) {
-              <div class="ai-chat-welcome">
-                <mat-icon class="ai-chat-welcome-icon" svgIcon="ai" />
-                <h3>{{ 'shell.ai.heading' | translate }}</h3>
-                <p>{{ 'shell.ai.empty-state' | translate }}</p>
-                <div class="ai-chat-suggestions">
-                  <button
-                    class="ai-chat-suggestion"
-                    (click)="sendAiSuggestion('shell.ai.suggestion.modified-today')"
-                  >
-                    {{ 'shell.ai.suggestion.modified-today' | translate }}
-                  </button>
-                  <button
-                    class="ai-chat-suggestion"
-                    (click)="sendAiSuggestion('shell.ai.suggestion.summarize-tasks')"
-                  >
-                    {{ 'shell.ai.suggestion.summarize-tasks' | translate }}
-                  </button>
-                  <button
-                    class="ai-chat-suggestion"
-                    (click)="sendAiSuggestion('shell.ai.suggestion.recent-uploads')"
-                  >
-                    {{ 'shell.ai.suggestion.recent-uploads' | translate }}
-                  </button>
-                </div>
-              </div>
-            }
-            @for (msg of aiChat.messages(); track msg.timestamp) {
-              <div
-                class="ai-chat-msg"
-                [class.user]="msg.role === 'user'"
-                [class.assistant]="msg.role === 'assistant'"
+        <div satAppHeaderActions>
+          @if (featureFlags.aiEnabled()) {
+            <button
+              type="button"
+              mat-icon-button
+              [attr.aria-label]="'shell.ai.open' | translate"
+              (click)="toggleAiChat()"
+              class="ai-chat-toggle"
+              [class.active]="aiChatOpen()"
+            >
+              <mat-icon svgIcon="ai" />
+            </button>
+          }
+          <!-- The account profile flyout. A customer library can re-register this ID; the packaged
+             flyout follows when nothing is registered. -->
+          <lib-extension-outlet
+            #profileOutlet
+            [componentId]="profileFlyoutId"
+            [componentInputs]="profileFlyoutInputs()"
+          />
+          @if (profileOutlet.unresolved()) {
+            <nxs-profile-flyout
+              [initials]="profileInitials()"
+              [name]="displayName()"
+              [company]="profileCompany()"
+              [email]="profileEmail()"
+              [timeZone]="profileTimeZone()"
+              [darkTheme]="profileDarkTheme()"
+              (darkThemeChange)="onProfileDarkTheme($event)"
+              [hiddenItems]="profileHiddenItems()"
+              [unavailableItems]="profileUnavailableItems"
+              (itemSelected)="onProfileItem($event)"
+            />
+          }
+        </div>
+      </sat-app-header>
+
+      <mat-sidenav-container class="shell-content">
+        <mat-sidenav
+          mode="side"
+          position="start"
+          [opened]="drawerOpen()"
+          (closed)="onDrawerClose()"
+          class="nav-drawer-sidenav"
+        >
+          <app-nav-drawer
+            [activeItem]="activeDrawerItem()"
+            (itemSelected)="onDrawerItemSelected($event)"
+            (navigateKeepDrawer)="onNavigateKeepDrawer($event)"
+            (signOutSelected)="signOut()"
+          />
+        </mat-sidenav>
+
+        <mat-sidenav
+          mode="side"
+          position="end"
+          [opened]="featureFlags.aiEnabled() && aiChatOpen()"
+          (closed)="aiChatOpen.set(false)"
+          class="ai-chat-sidenav"
+        >
+          <div class="ai-chat-panel">
+            <div class="ai-chat-header">
+              <mat-icon class="ai-chat-header-icon" svgIcon="ai" />
+              <span class="ai-chat-header-title">{{ 'shell.ai.title' | translate }}</span>
+              <button
+                mat-icon-button
+                class="ai-chat-clear"
+                (click)="clearAiChat()"
+                [attr.aria-label]="'shell.ai.clear' | translate"
               >
-                @if (msg.role === 'assistant') {
-                  <div class="ai-msg-avatar-wrap">
-                    <mat-icon class="ai-msg-avatar" svgIcon="ai" />
+                <mat-icon svgIcon="trash_sweep" />
+              </button>
+              <button
+                mat-icon-button
+                (click)="aiChatOpen.set(false)"
+                [attr.aria-label]="'shell.ai.close' | translate"
+              >
+                <mat-icon svgIcon="x_large" />
+              </button>
+            </div>
+
+            <div class="ai-chat-messages">
+              @if (!aiChat.hasMessages()) {
+                <div class="ai-chat-welcome">
+                  <mat-icon class="ai-chat-welcome-icon" svgIcon="ai" />
+                  <h3>{{ 'shell.ai.heading' | translate }}</h3>
+                  <p>{{ 'shell.ai.empty-state' | translate }}</p>
+                  <div class="ai-chat-suggestions">
+                    <button
+                      class="ai-chat-suggestion"
+                      (click)="sendAiSuggestion('shell.ai.suggestion.modified-today')"
+                    >
+                      {{ 'shell.ai.suggestion.modified-today' | translate }}
+                    </button>
+                    <button
+                      class="ai-chat-suggestion"
+                      (click)="sendAiSuggestion('shell.ai.suggestion.summarize-tasks')"
+                    >
+                      {{ 'shell.ai.suggestion.summarize-tasks' | translate }}
+                    </button>
+                    <button
+                      class="ai-chat-suggestion"
+                      (click)="sendAiSuggestion('shell.ai.suggestion.recent-uploads')"
+                    >
+                      {{ 'shell.ai.suggestion.recent-uploads' | translate }}
+                    </button>
                   </div>
-                }
-                <div class="ai-msg-bubble">
+                </div>
+              }
+              @for (msg of aiChat.messages(); track msg.timestamp) {
+                <div
+                  class="ai-chat-msg"
+                  [class.user]="msg.role === 'user'"
+                  [class.assistant]="msg.role === 'assistant'"
+                >
                   @if (msg.role === 'assistant') {
-                    <div class="ai-msg-content" [innerHTML]="msg.content | aiMarkdown"></div>
-                  } @else {
-                    <div class="ai-msg-content">{{ msg.content }}</div>
+                    <div class="ai-msg-avatar-wrap">
+                      <mat-icon class="ai-msg-avatar" svgIcon="ai" />
+                    </div>
                   }
-                  @if (msg.sources?.length) {
-                    <div class="ai-msg-sources">
-                      <div class="ai-sources-label">
-                        <mat-icon svgIcon="url" />
-                        {{ 'shell.ai.sources' | translate }}
-                      </div>
-                      @for (source of msg.sources!; track source.uid) {
-                        <button
-                          type="button"
-                          class="ai-source-card"
-                          matTooltipPosition="above"
-                          (click)="openAiSource(source.uid, source.type, source.path)"
-                        >
-                          <!--
+                  <div class="ai-msg-bubble">
+                    @if (msg.role === 'assistant') {
+                      <div class="ai-msg-content" [innerHTML]="msg.content | aiMarkdown"></div>
+                    } @else {
+                      <div class="ai-msg-content">{{ msg.content }}</div>
+                    }
+                    @if (msg.sources?.length) {
+                      <div class="ai-msg-sources">
+                        <div class="ai-sources-label">
+                          <mat-icon svgIcon="url" />
+                          {{ 'shell.ai.sources' | translate }}
+                        </div>
+                        @for (source of msg.sources!; track source.uid) {
+                          <button
+                            type="button"
+                            class="ai-source-card"
+                            matTooltipPosition="above"
+                            (click)="openAiSource(source.uid, source.type, source.path)"
+                          >
+                            <!--
                             `'File'` is a Nuxeo SCHEMA TYPE, not display text: `docTypeIcon` keys
                             its map on `File`, `Folder`, `Workspace`. The extraction codemod keyed
                             this fallback, so in French it became `Fichier`, the lookup missed and
                             every untyped AI source fell back to the generic icon. Domain values
                             must not be translated.
                           -->
-                          <mat-icon
-                            class="ai-source-card-icon"
-                            [svgIcon]="docTypeIcon(source.type ?? 'File')"
-                          />
-                          <span class="ai-source-card-info">
-                            <span class="ai-source-card-title">{{ source.title }}</span>
-                            <span class="ai-source-card-path">{{ source.path }}</span>
-                          </span>
-                          <mat-icon class="ai-source-card-arrow" svgIcon="open_full" />
-                        </button>
-                      }
-                    </div>
-                  }
+                            <mat-icon
+                              class="ai-source-card-icon"
+                              [svgIcon]="docTypeIcon(source.type ?? 'File')"
+                            />
+                            <span class="ai-source-card-info">
+                              <span class="ai-source-card-title">{{ source.title }}</span>
+                              <span class="ai-source-card-path">{{ source.path }}</span>
+                            </span>
+                            <mat-icon class="ai-source-card-arrow" svgIcon="open_full" />
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
                 </div>
-              </div>
-            }
-            @if (aiChat.loading()) {
-              <div class="ai-chat-msg assistant">
-                <mat-icon class="ai-msg-avatar" svgIcon="ai" />
-                <div class="ai-msg-bubble ai-msg-typing">
-                  <span class="typing-dot"></span>
-                  <span class="typing-dot"></span>
-                  <span class="typing-dot"></span>
+              }
+              @if (aiChat.loading()) {
+                <div class="ai-chat-msg assistant">
+                  <mat-icon class="ai-msg-avatar" svgIcon="ai" />
+                  <div class="ai-msg-bubble ai-msg-typing">
+                    <span class="typing-dot"></span>
+                    <span class="typing-dot"></span>
+                    <span class="typing-dot"></span>
+                  </div>
                 </div>
-              </div>
-            }
-            @if (aiChat.error()) {
-              <div class="ai-chat-error">
-                <mat-icon svgIcon="error" />
-                {{ aiChat.error() }}
-              </div>
-            }
-          </div>
+              }
+              @if (aiChat.error()) {
+                <div class="ai-chat-error">
+                  <mat-icon svgIcon="error" />
+                  {{ aiChat.error() }}
+                </div>
+              }
+            </div>
 
-          <div class="ai-chat-input-bar">
-            <input
-              class="ai-chat-input"
-              type="text"
-              [placeholder]="'shell.ai.input-placeholder' | translate"
-              [ngModel]="aiChatInput()"
-              (ngModelChange)="aiChatInput.set($event)"
-              (keydown.enter)="sendAiMessage()"
-              [disabled]="aiChat.loading()"
+            <div class="ai-chat-input-bar">
+              <input
+                class="ai-chat-input"
+                type="text"
+                [placeholder]="'shell.ai.input-placeholder' | translate"
+                [ngModel]="aiChatInput()"
+                (ngModelChange)="aiChatInput.set($event)"
+                (keydown.enter)="sendAiMessage()"
+                [disabled]="aiChat.loading()"
+              />
+              <button
+                mat-icon-button
+                class="ai-chat-send"
+                [attr.aria-label]="'shell.ai.send' | translate"
+                (click)="sendAiMessage()"
+                [disabled]="!aiChatInput().trim() || aiChat.loading()"
+              >
+                <mat-icon svgIcon="send" />
+              </button>
+            </div>
+          </div>
+        </mat-sidenav>
+
+        <mat-sidenav-content>
+          <!-- The select shows whenever the layout asks for it, even on an Administration URL no
+               listed page owns (a page a manifest hid, still reachable by URL). -->
+          @if (adminLayout().select) {
+            <lib-admin-page-select
+              class="admin-page-select-row"
+              [pages]="adminPages()"
+              [currentId]="currentAdminPage()?.id ?? null"
             />
-            <button
-              mat-icon-button
-              class="ai-chat-send"
-              [attr.aria-label]="'shell.ai.send' | translate"
-              (click)="sendAiMessage()"
-              [disabled]="!aiChatInput().trim() || aiChat.loading()"
-            >
-              <mat-icon svgIcon="send" />
-            </button>
-          </div>
-        </div>
-      </mat-sidenav>
-
-      <mat-sidenav-content>
-        <router-outlet />
-      </mat-sidenav-content>
-    </mat-sidenav-container>
+          }
+          @if (headerAdminPage(); as adminPage) {
+            <!-- The top of an Administration page: the page's name for screen readers (the header
+                 says "Administration"), the page select where the column does not fit, and the
+                 page's one-line description as the subtitle. -->
+            <h2 class="cdk-visually-hidden">{{ adminPage | descriptorLabel }}</h2>
+            <!-- The description is the page's own: a user's or a group's detail page under
+                 Users & Groups is not described by the list page's sentence. -->
+            @if (adminPage.descriptionKey && headerOnPageItself()) {
+              <lib-page-intro [subtitle]="adminPage.descriptionKey | translate" />
+            }
+          }
+          <router-outlet />
+        </mat-sidenav-content>
+      </mat-sidenav-container>
+    </div>
   </sat-platform-nav-main-content>
 </sat-platform-nav-container>
 

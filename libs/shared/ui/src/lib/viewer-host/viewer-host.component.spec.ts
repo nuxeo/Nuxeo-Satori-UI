@@ -431,8 +431,28 @@ describe('ViewerHostComponent', () => {
     action('viewer.copyLink').click();
     await settle();
     expect(copy).toHaveBeenCalledTimes(1);
-    expect(new URL(copy.mock.calls[0][0] as string).pathname).toMatch(/\/doc\/b$/);
+    // The file in the viewer over its folder, where a click on it in Browse opens it.
+    const url = new URL(copy.mock.calls[0][0] as string);
+    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
+    expect(url.searchParams.get('preview')).toBe('b');
     expect(el().querySelector('[role="status"]')?.textContent).toContain('Link copied');
+  });
+
+  it('copies the link of a search result as read in full, which a sparse listing cannot decide', async () => {
+    const full = file('s');
+    // As Search lists it: no properties, so whether the viewer can show it is not known yet.
+    const sparse = { ...full, properties: {} };
+    detail.getFullDocument.mockReturnValue(of(full));
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+    await open([sparse]);
+
+    action('viewer.copyLink').click();
+    await settle();
+
+    // Load-bearing: from the sparse file this would be `/doc/s`.
+    const url = new URL(copy.mock.calls[0][0] as string);
+    expect(url.pathname).toMatch(/\/browse\/default-domain\/workspaces\/Claims$/);
+    expect(url.searchParams.get('preview')).toBe('s');
   });
 
   it('reads a document listed without the stage’s schemas in full, and drops an answer for a file stepped past', async () => {
@@ -1621,6 +1641,36 @@ describe('ViewerHostComponent', () => {
 
       await choose('app.headerActions.delete');
       expect(close).toHaveBeenCalledWith(launcher.session()?.id ?? expect.anything());
+      await settle();
+      expect(viewer()).toBeNull();
+    });
+
+    it('steps on after a move as after a trash: the next file, the previous at the end, and closes on the last', async () => {
+      // NXSAT-941 (D4): the moved file has left the list the viewer was opened on.
+      const changes = TestBed.inject(DocumentChanges);
+      register(HEADER_IDS, (id, context) => {
+        if (id === 'app.headerActions.move' && context.document) {
+          changes.moved(context.document.uid);
+        }
+      });
+      detail.getFullDocument.mockImplementation((uid: string) => of(full(uid)));
+      const files = [file('a'), file('b'), file('c')];
+      await open(files, files[1]);
+      const close = vi.spyOn(launcher, 'close');
+
+      await choose('app.headerActions.move');
+      // Load-bearing: b is no longer on screen; c, which followed it, is.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('c.pdf');
+      expect(viewerOf().count()).toBe(2);
+      expect(viewerOf().fileKey()).toBe('c');
+
+      await choose('app.headerActions.move');
+      // c was the last: a, before it, is on screen.
+      expect(el().querySelector('nxs-viewer-title-bar h2')?.textContent?.trim()).toBe('a.pdf');
+      expect(viewerOf().count()).toBe(1);
+
+      await choose('app.headerActions.move');
+      expect(close).toHaveBeenCalled();
       await settle();
       expect(viewer()).toBeNull();
     });

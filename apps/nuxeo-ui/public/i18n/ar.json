@@ -35,7 +35,6 @@
   "admin": {
     "admin-analytics-page": {
       "ai-audit-anomalies": "حالات شاذة في تدقيق الذكاء الاصطناعي",
-      "analytics": "التحليلات",
       "click-scan-for-anomalies-to-run": "انقر على \"فحص الحالات الشاذة\" لتشغيل تحليل التدقيق المعتمد على الذكاء الاصطناعي.",
       "count": "العدد",
       "distribution-analytics-is-disabled-because-the": "تحليلات التوزيع معطّلة لأن الاستعلام الحالي قد يؤثر على جودة الخدمة. يُرجى تحديد مسار آخر (أعمق من جذر النطاق).",
@@ -66,7 +65,6 @@
       "all-actions": "جميع الإجراءات",
       "all-categories": "جميع الفئات",
       "apply": "تطبيق",
-      "audit": "تدقيق",
       "category": "الفئة",
       "clear-ai-filters": "مسح عوامل تصفية الذكاء الاصطناعي",
       "close-ai-summary": "إغلاق ملخص الذكاء الاصطناعي",
@@ -292,10 +290,7 @@
     },
     "no-permissions-for": "{{ name }} لا يملك أذونات.",
     "page-title": {
-      "administration": "الإدارة",
-      "cloud-services": "الخدمات السحابية",
-      "group-named": "المجموعة: {{ name }}",
-      "user-named": "المستخدم: {{ name }}"
+      "administration": "الإدارة"
     },
     "user-form-dialog": {
       "cancel": "إلغاء",

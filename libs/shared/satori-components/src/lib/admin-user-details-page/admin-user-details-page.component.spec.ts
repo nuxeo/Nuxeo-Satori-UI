@@ -144,7 +144,7 @@ describe('NxsAdminUserDetailsPageComponent', () => {
 
   it('loads the user named by the input and shows the profile', () => {
     expect(userService['getUser']).toHaveBeenCalledWith('jdoe');
-    expect(el().querySelector('h1')?.textContent?.trim()).toBe('jdoe');
+    expect(el().querySelector('h2')?.textContent?.trim()).toBe('jdoe');
     expect(text()).toContain('jdoe@acme.test');
     expect(text()).toContain('Acme');
   });
@@ -276,7 +276,7 @@ describe('NxsAdminUserDetailsPageComponent', () => {
     await render();
     fixture.componentRef.setInput('userId', 'bob');
     await render();
-    expect(el().querySelector('h1')).toBeNull();
+    expect(el().querySelector('h2')).toBeNull();
     bob.next({
       ...USER,
       id: 'bob',
@@ -284,6 +284,6 @@ describe('NxsAdminUserDetailsPageComponent', () => {
     } as unknown as NuxeoUser);
     alice.next({ ...USER, id: 'alice' } as unknown as NuxeoUser);
     await render();
-    expect(el().querySelector('h1')?.textContent?.trim()).toBe('bob');
+    expect(el().querySelector('h2')?.textContent?.trim()).toBe('bob');
   });
 });

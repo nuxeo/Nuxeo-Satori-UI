@@ -10,8 +10,8 @@ description: >-
   ~/Desktop/agentic-ui-evidence/<TICKET-ID>/fix/ first, weigh the candidate fixes and record the
   choice, fix at the root cause, add a regression test, run an active blast-radius check and the
   full beta:gate, create a signed-commit PR, poll CI to green, close every review thread, then
-  post the fix summary to Jira with attachments. Use when asked to fix a bug, a Jira bug ticket,
-  "fix and raise PR", or take a defect to review.
+  post a short, plain-language Jira comment with attachments, once the user has approved the draft.
+  Use when asked to fix a bug, a Jira bug ticket, "fix and raise PR", or take a defect to review.
 ---
 
 # Fix a Nuxeo-Satori-UI bug — agentic, end-to-end
@@ -21,6 +21,10 @@ confirmation between phases** — reproduce → decide → fix → validate → 
 → update the ticket → summarize. State the plan up front for the record, then keep going. The only
 hard stops are the **Guardrails** at the bottom and the **Stop conditions** in Phase 3.5; YOLO
 relaxes the _confirmation_ gates, not those. Track phases with a TODO list.
+
+> **One confirmation YOLO does not remove: anything written to Jira.** Comments, sub-tasks, field
+> edits, links and transitions are read by people outside the team and cannot be unsent. Show the
+> user the exact text and wait for a yes before posting. Write it to the rules in Phase 7.5.
 
 Delegate: review-comment mechanics to the [`pr-review-responder`](../../agents/pr-review-responder.md) subagent, new tests to
 [`generate-tests`](../generate-tests.md), gate iteration to [`verify-gate`](../verify-gate/SKILL.md),
@@ -176,8 +180,9 @@ as if it were a spec. **Do not stop, and do not silently invent them either.** W
    Derive what _should_ happen, rather than paraphrasing what the reporter said went wrong.
 3. Print them as a numbered, testable list — each one something the regression test or the
    evidence capture can actually assert. "Works correctly" is not a criterion.
-4. Mark each as `[from ticket]` or `[derived]`, and carry them into the PR body and the Jira
-   comment so a human can challenge a derived one.
+4. Mark each as `[from ticket]` or `[derived]`, and carry them into the PR body so a reviewer can
+   challenge a derived one. In the Jira comment, mention a derived behaviour only when product
+   should confirm it, in one plain sentence under "Not covered / known limits".
 5. **If a criterion cannot be derived without a product decision** — two defensible behaviours and
    nothing in the ticket, the tests, the server or the code settles it — that is a Phase 3.5 stop
    condition. Do not pick one silently.
@@ -472,7 +477,7 @@ APP_URL="$APP_URL" EVIDENCE_PHASE=after NUXEO_DOC_UID=<uid> \
 npm run evidence:story -- "$TICKET"
 ```
 
-`evidence:story` writes `$EVID/STORY.md` (both halves, images inlined — paste this into Jira),
+`evidence:story` writes `$EVID/STORY.md` (both halves, images inlined, for the PR description; never paste it into Jira),
 `contact-sheet.png` (one image for the PR body), `diptychs/` and `annotated/`. It **exits
 non-zero** when the comparison does not support the claim, and says which of these it is:
 
@@ -571,7 +576,8 @@ you did not check locally becomes a red PR.
 
 > **No manual-verification pause.** In YOLO mode do not stop to ask a human to click through it —
 > the before/after capture already proves the fix. Write the numbered **"Steps to verify the fix"**
-> into the Phase 9 summary and the Jira comment so a human can re-verify later.
+> into the Phase 9 summary. Put a short plain-language version of them in the Jira comment's
+> "How to try it" line, so a human can re-verify later.
 
 ## Phase 6 — Commit (signed) + raise the PR
 
@@ -593,9 +599,11 @@ This is the "fix and raise PR" trigger.
   Never `--no-verify`. Confirm the per-ticket proxy config and conf dir are **not** staged.
 
 - **Self-review before you open it.** The reviewer on this repo has been right 57 times out of
-  57, and 36 of those were three classes a grep cannot see. Run the floor, then work the four
-  comparisons in [`pre-pr-review`](../pre-pr-review/SKILL.md) — each one holds two artifacts
-  that should agree next to each other, which is the only way to see your own blind spot:
+  57, and 36 of those were three classes a grep cannot see. Run the floor, then
+  [`pre-pr-review`](../pre-pr-review/SKILL.md): first its independent review (a fresh agent
+  given the diff and the ticket, never your notes), then the four comparisons — each one holds
+  two artifacts that should agree next to each other, which is the only way to see your own
+  blind spot:
 
   ```bash
   npm run review:pre-pr      # exits non-zero on a mechanisable defect
@@ -787,13 +795,59 @@ review:analysis -- stats` reads the current split off the page.
 
 ## Phase 7.5 — Update the ticket with the fix
 
-> **Update the ticket autonomously (no confirmation)** once the PR is open and CI status is known.
+Once the PR is open and CI status is known, **draft** the ticket comment, show it to the user, and
+post it via `addCommentToJiraIssue` (cloudId above, `contentFormat:"markdown"`) only after they say
+yes. The full technical record (the Phase 9 sections) goes in the PR description and the chat,
+**not** in Jira.
 
-Post the **structured fix-summary comment** (the Phase 9 sections) via `addCommentToJiraIssue`
-(cloudId above, `contentFormat:"markdown"`). Include the acceptance criteria and which were
-derived, the root cause, the files changed, the PR link, the gate and coverage numbers, the
-reproduce and verify steps, and the recording filenames. Keep it honest — only say a file is
-"attached" once it is.
+### How a Jira comment is written
+
+The reader is QA, a product owner or a support engineer, not the agent's next run. Write for them.
+
+- **Short.** 5 to 10 lines. If it needs more, it is a PR description.
+- **Plain language.** Say what the user sees and does ("Saving a title now keeps the new name after a
+  reload"), not how the code does it. No jargon the reader would have to look up.
+- **Four parts, in this order**, each one or two lines. Skip a part that has nothing in it:
+  1. **What changed.** The behaviour, from the user's side.
+  2. **How to try it.** The screen, the steps and the result to expect. Mention any data or setup it needs.
+  3. **Not covered / known limits.** Anything left out on purpose, or still open.
+  4. **PR.** The link.
+- **Never include:**
+  - commit hashes;
+  - local machine paths (`~/Desktop/...`, `/Users/...`, `$EVID`);
+  - branch or worktree names;
+  - gate, lint, test or coverage numbers;
+  - log, harness or evidence-file names;
+  - timing or metrics tables;
+  - container names or image digests;
+  - model names;
+  - internal plan ids (`ST3`, `Q14`, phase numbers).
+- **Be honest.** Only say a file is attached once the upload is confirmed (below). Do not say
+  "verified" for something that was not run.
+- **One comment per milestone.** To correct a comment, re-send it with the same `commentId`. Do not
+  post a second one.
+
+Example of the right size and tone:
+
+```markdown
+**What changed:** the Properties panel now saves Title and Description inline, and keeps them after a reload.
+
+**How to try it:** open a file in Browse → Show details → Edit, change the title, Save, then reload the page.
+
+**Not covered:** editing Image info is not possible yet; the server does not allow it.
+
+**PR:** https://github.com/nuxeo/Nuxeo-Satori-UI/pull/123
+```
+
+Before showing the draft to the user, run the checker. It fails on hashes, local paths, branch
+names, harness files and gate numbers, and on a comment longer than the limit:
+
+```bash
+node .cursor/skills/fix-bug/scripts/check-jira-comment.mjs comment.md
+```
+
+Fix every finding, rather than arguing with the checker. A finding is a false positive only when
+it really is the reader's own text (a document name they will search for, say), and then keep it.
 
 > **Write real Markdown, not Jira wiki markup.** With `contentFormat:"markdown"` use `###`,
 > `**bold**`, `-`/`1.`, and triple-backtick fences. Jira wiki syntax (`h3.`, `{code}`, `*bold*`)
@@ -889,8 +943,9 @@ all checks `SUCCESS`; all commits Verified. Quote the gate verdict line rather t
 
 ## Phase 9 — Final fix summary (always output)
 
-End every run with one structured summary — printed in chat **and** posted to Jira (Phase 7.5).
-Use exactly these sections, in this order:
+End every run with one structured summary, printed in chat and used for the PR description. It is
+**not** posted to Jira: the ticket gets the short comment from Phase 7.5. Use exactly these
+sections, in this order:
 
 1. **Issue** — the user-visible symptom and impact (1–2 sentences), with the ticket link.
 2. **Acceptance criteria** — the numbered list from Phase 1a, each marked `[from ticket]` or

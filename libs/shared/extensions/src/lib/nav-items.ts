@@ -201,7 +201,8 @@ export const PACKAGED_NAV_ITEMS: readonly NavItemDescriptor[] = [
     path: '/administration',
     icon: 'users',
     order: 130,
-    hasDrawer: true,
+    // No drawer: Administration lists its pages in its own column beside the page, from the
+    // `adminPages` slot (NXSAT-942).
     // The only packaged entry carrying a rule. Before Phase 2 this was a
     // hardcoded `item.path === '/administration'` filter in the shell, which a
     // manifest could neither see nor relax.

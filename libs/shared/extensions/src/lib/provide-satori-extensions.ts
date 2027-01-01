@@ -121,8 +121,9 @@ export type SatoriExtensionContributor =
  *
  * Multiple calls **layer** in provider order, and later wins per id, which is
  * what makes a customer layer able to override a packaged rule, component or
- * handler. Slot descriptors accumulate rather than replace; use the manifest's
- * `overrides` to hide or reorder a packaged entry.
+ * handler. Slot descriptors accumulate across layers, and one whose id matches a
+ * packaged entry replaces that entry whole, its `rule` included. To hide, reorder
+ * or relabel a packaged entry without replacing it, use the manifest's `overrides`.
  *
  * Returns `EnvironmentProviders`, so it cannot be mistakenly listed in a
  * component's `providers` — where it would run too late to be worth anything.

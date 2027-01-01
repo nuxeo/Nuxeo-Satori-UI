@@ -8,7 +8,9 @@
   min-height: calc(100vh - 120px);
   min-width: 0;
   background: var(--mat-sys-surface, #fff);
-  padding: 0.25rem 0.5rem;
+  // The page's frame (design guide, layout.md:27 "Workspace body: padding 24px 32px"; foundations.md:21).
+  // The Administration header row above it is drawn by the app shell.
+  padding: 24px 32px;
   --admin-space-1: 0.5rem;
   --admin-space-2: 0.75rem;
   --admin-space-3: 1rem;
@@ -17,10 +19,4 @@
   --admin-radius-1: 8px;
   --admin-control-height: 40px;
   --admin-row-padding-y: 0.68rem;
-}
-
-@media (max-width: 1024px) {
-  .admin-shell__main {
-    padding: 0;
-  }
 }

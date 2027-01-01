@@ -400,19 +400,6 @@
         {{ 'nav.sign-out' | translate }}
       </button>
     </div>
-  } @else if (isAdministration) {
-    <div class="settings-panel">
-      @for (adminItem of administrationItems(); track adminItem.path) {
-        <button
-          type="button"
-          class="settings-item"
-          [class.settings-item--active]="isAdminDrawerPathActive(adminItem.path)"
-          (click)="onAdministrationItemClick(adminItem.path)"
-        >
-          {{ adminItem | descriptorLabel }}
-        </button>
-      }
-    </div>
   } @else if (sidebarComponentId(); as sidebarId) {
     <!--
       A nav entry with no packaged drawer renders whatever the `sidebar` slot

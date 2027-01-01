@@ -5,9 +5,19 @@ import { Router } from '@angular/router';
 import {
   DocumentDetailService,
   documentNavigationUrl,
+  parentNuxeoFolderPath,
+  toBrowseRouterUrl,
   type NuxeoDocument,
 } from '@nuxeo/satori-platform/nuxeo-client';
 import { map, type Observable } from 'rxjs';
+
+import { viewerShowsFile } from '../viewer-host/viewer-document';
+
+/**
+ * The query parameter a link to a file carries on its folder's Browse address: Browse opens the
+ * full-screen viewer on that file, as a click on it does, then drops the parameter.
+ */
+export const BROWSE_PREVIEW_PARAM = 'preview';
 
 /**
  * What a page does to a document its list shows, for the header's item actions that are the same
@@ -24,12 +34,31 @@ export class DocumentActionsService {
 
   /**
    * The address a document opens at in this application, as a full URL: a folder in Browse, a
-   * collection in Collections, anything else on its document page.
+   * collection in Collections, a file the viewer can show in the full-screen viewer over its folder
+   * in Browse (`?preview=<uid>`), as a click on it opens it, and anything else on its document page.
+   * A version or a trashed file is in no folder's listing, so it keeps its document page.
    */
   documentLink(doc: NuxeoDocument): string {
-    // The rule every list uses to open a document, so Favorites and the rest keep theirs.
-    const internal = this.router.serializeUrl(this.router.parseUrl(documentNavigationUrl(doc)));
+    const viewer = this.opensInViewer(doc);
+    // The rule every list uses to open a document, so Favorites and the rest keep theirs. Parsed,
+    // not built from segments: the Browse address already encodes each folder name once.
+    const tree = this.router.parseUrl(
+      viewer ? toBrowseRouterUrl(parentNuxeoFolderPath(doc.path)) : documentNavigationUrl(doc),
+    );
+    if (viewer) tree.queryParams = { [BROWSE_PREVIEW_PARAM]: doc.uid };
+    const internal = this.router.serializeUrl(tree);
     return new URL(this.locationStrategy.prepareExternalUrl(internal), document.baseURI).href;
+  }
+
+  /** Whether a link to `doc` opens it in the viewer over its folder: a file in a folder. */
+  private opensInViewer(doc: NuxeoDocument): boolean {
+    return (
+      documentNavigationUrl(doc) === `/doc/${doc.uid}` &&
+      !!doc.path &&
+      doc.isVersion !== true &&
+      doc.isTrashed !== true &&
+      viewerShowsFile(doc)
+    );
   }
 
   /** Puts the document's address on the clipboard; whether it got there. */

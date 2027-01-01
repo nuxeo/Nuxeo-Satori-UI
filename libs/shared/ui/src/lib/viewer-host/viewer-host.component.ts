@@ -691,7 +691,8 @@ export class ViewerHostComponent {
       .subscribe(() => this.cancelPrint());
 
     this.changes.changes.pipe(takeUntilDestroyed()).subscribe((change) => {
-      if (change.kind === 'removed') this.drop(change.uid);
+      // A moved file has left the list the viewer was opened on, as a trashed one has (NXSAT-941).
+      if (change.kind === 'removed' || change.kind === 'moved') this.drop(change.uid);
       else if (change.kind === 'updated' && change.uid === this.file()?.uid) {
         this.reread.update((count) => count + 1);
       }
@@ -733,8 +734,9 @@ export class ViewerHostComponent {
   }
 
   /**
-   * A file of the session was removed: the viewer no longer steps onto it and, when it was on
-   * screen, shows the next file (else the previous), or closes when it was the only one left.
+   * A file of the session was removed or moved away: the viewer no longer steps onto it and, when
+   * it was on screen, shows the next file (else the previous), or closes when it was the only one
+   * left.
    */
   private drop(uid: string): void {
     const session = this.session();
@@ -914,9 +916,12 @@ export class ViewerHostComponent {
     this.printing = null;
   }
 
-  /** The file on screen's address on the clipboard, said in the viewer's note. */
+  /**
+   * The file on screen's address on the clipboard, said in the viewer's note. From the file as
+   * read in full: a search result is listed without its properties, and its link depends on them.
+   */
   protected copyLink(bar: ViewerNote): void {
-    const file = this.file();
+    const file = this.current();
     if (!file) return;
     const copied = this.clipboard.copy(this.fileActions.documentLink(file));
     bar.note(
