@@ -1269,20 +1269,24 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await settle();
     };
 
-    it('ignores a rename answer that comes after the page has read the collection again', async () => {
+    it('reads the collection again, and does not write an older copy over it, when the page was read while a rename was on its way', async () => {
       await render();
       const answer = new Subject<NuxeoDocument>();
       collections.updateProperties.mockReturnValue(answer);
       component.renameCollection('Slow rename');
-      // Before the server answers the page reads the collection again (the person went away and came
-      // back): a newer copy, with another title. The late answer is about the older one.
-      details.getFullDocument.mockReturnValue(
-        of(collectionDoc(['m-1', 'm-2'], { title: 'Newer title' })),
-      );
+      // Before the server answers the page reads the collection again (a removal, or the person went
+      // away and came back). That read comes back before the rename commits: the old title.
+      details.getFullDocument.mockReturnValue(of(collectionDoc(['m-1', 'm-2'])));
       component.retryLoad();
       await settle();
-      expect(component.collection()?.title).toBe('Newer title');
+      expect(component.collection()?.title).toBe('Brand assets');
 
+      // The rename commits. Its answer is about an older copy than the one on screen, so it is not
+      // written over it; the collection is read once more, and that read has the new title.
+      details.getFullDocument.mockClear();
+      details.getFullDocument.mockReturnValue(
+        of(collectionDoc(['m-1', 'm-2'], { title: 'Slow rename' })),
+      );
       answer.next({
         uid: 'collection-1',
         lastModified: '2026-12-01T00:00:00Z',
@@ -1290,7 +1294,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       } as unknown as NuxeoDocument);
       await settle();
 
-      expect(component.collection()?.title).toBe('Newer title');
+      expect(details.getFullDocument).toHaveBeenCalledTimes(1);
+      expect(component.collection()?.title).toBe('Slow rename');
+      expect(one('.header [role=heading]')?.textContent?.trim()).toBe('Slow rename');
     });
 
     it('keeps the date the server gives the rename, so the subtitle does not fall back to the one before', async () => {

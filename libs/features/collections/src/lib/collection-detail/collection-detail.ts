@@ -1174,7 +1174,13 @@ export class CollectionDetailComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
-          if (uid === this.collectionUid && generation === this.collectionGeneration) {
+          if (uid === this.collectionUid && generation !== this.collectionGeneration) {
+            // The page read the collection again while the rename was on its way. That read may
+            // have come back before the rename committed, so it can hold the old title, and this
+            // answer is about an older copy than the one on screen. Not written over it, but not
+            // lost either: the collection is read once more, which has the rename.
+            this.loadCollection();
+          } else if (uid === this.collectionUid) {
             // The rename is a change, and the server dates it: keep the date it sends back, so the
             // subtitle reads it (not the date before the rename) once "Just now" has ended. With
             // none in the answer, the time the change succeeded stands in for it.
