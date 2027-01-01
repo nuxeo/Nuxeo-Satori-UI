@@ -1365,7 +1365,10 @@ export class DocumentDetailComponent implements OnInit, OnDestroy {
             void this.router.navigate(['/collections', doc.uid], { replaceUrl: true });
             return;
           }
-          if (isFolderishDocument(doc) && doc.path && !this.asksForFolderSection()) {
+          // A folder already shown here (opened for Permissions or History) stays through a refresh,
+          // such as after Edit is saved: `?open=` has been dropped from the address by then.
+          const shownHere = this.doc()?.uid === doc.uid;
+          if (isFolderishDocument(doc) && doc.path && !shownHere && !this.asksForFolderSection()) {
             this.browseContext.setFromDocument(doc);
             void this.router.navigateByUrl(this.browseUrlForPath(doc.path), { replaceUrl: true });
             return;
