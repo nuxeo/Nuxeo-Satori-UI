@@ -158,14 +158,30 @@ function formatOffset(minutesEast: number): string {
   return `${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
 }
 
-function localInstant(day: AnalyticsDay, end: boolean): string {
-  const [y, m, d] = parseAnalyticsDay(day) ?? [1970, 1, 1];
-  const t = end ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0);
+/** A local instant as the browser's `Date` sees it: its own wall-clock time and that moment's offset. */
+function formatLocal(t: Date): string {
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-  const time = end ? '23:59:59.999' : '00:00:00.000';
-  // A day that starts in a daylight-saving gap (no local midnight) moves to the first hour that exists.
-  const shown = end ? time : `${pad(t.getHours())}:${pad(t.getMinutes())}:00.000`;
-  return `${formatDay(t.getFullYear(), t.getMonth() + 1, t.getDate())}T${shown}${formatOffset(-t.getTimezoneOffset())}`;
+  const time = `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}.${pad(t.getMilliseconds(), 3)}`;
+  return `${formatDay(t.getFullYear(), t.getMonth() + 1, t.getDate())}T${time}${formatOffset(-t.getTimezoneOffset())}`;
+}
+
+/**
+ * The first instant of a local day: midnight, or the first time that exists when the day starts in a
+ * daylight-saving gap (`Date` moves a skipped time forward).
+ */
+function localDayStart(day: AnalyticsDay): Date {
+  const [y, m, d] = parseAnalyticsDay(day) ?? [1970, 1, 1];
+  return new Date(y, m - 1, d, 0, 0, 0, 0);
+}
+
+function localInstant(day: AnalyticsDay, end: boolean): string {
+  if (!end) return formatLocal(localDayStart(day));
+  // The last instant is one millisecond before the next day starts, not a built 23:59:59.999: that time is
+  // skipped when the clocks go forward in the last hour (America/Nuuk, 28 March 2026), and happens twice when they
+  // go back (America/Santiago, 4 April 2026), where `Date` picks the first and drops the repeated hour.
+  const [y, m, d] = parseAnalyticsDay(day) ?? [1970, 1, 1];
+  const next = new Date(y, m - 1, d + 1, 0, 0, 0, 0);
+  return formatLocal(new Date(next.getTime() - 1));
 }
 
 /** The browser's own zone: what `Intl` reports, with the offsets the browser's `Date` applies. */

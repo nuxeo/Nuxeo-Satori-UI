@@ -88,6 +88,32 @@ describe('analytics zone', () => {
     });
   });
 
+  it('a day ends one millisecond before the next starts, when the clocks change in its last hour', () => {
+    const bounds = (tz: string, day: string) => {
+      const script = [
+        `const { browserAnalyticsZone } = await import(${JSON.stringify(pathToFileURL(QUERIES).href)});`,
+        'const z = browserAnalyticsZone();',
+        `console.log(JSON.stringify([z.dayStart(${JSON.stringify(day)}), z.dayEnd(${JSON.stringify(day)})]));`,
+      ].join('\n');
+      const out = execFileSync(
+        process.execPath,
+        ['--input-type=module', '--no-warnings', '-e', script],
+        { env: { ...process.env, TZ: tz }, encoding: 'utf8' },
+      );
+      return JSON.parse(out) as [string, string];
+    };
+    // Nuuk goes forward at 23:00 on 28 March 2026: 23:59:59.999 does not exist, and the day ends at 22:59:59.999.
+    expect(bounds('America/Nuuk', '2026-03-28')).toEqual([
+      '2026-03-28T00:00:00.000-02:00',
+      '2026-03-28T22:59:59.999-02:00',
+    ]);
+    // Santiago goes back at midnight after 4 April 2026: 23:00-23:59 happens twice, and the day ends after the second.
+    expect(bounds('America/Santiago', '2026-04-04')).toEqual([
+      '2026-04-04T00:00:00.000-03:00',
+      '2026-04-04T23:59:59.999-04:00',
+    ]);
+  });
+
   it('in any zone, the bounds are the local day as the browser Date sees it, and the name is a real zone', () => {
     const zone = browserAnalyticsZone();
     expect(() => new Intl.DateTimeFormat('en', { timeZone: zone.name })).not.toThrow();
