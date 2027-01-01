@@ -49,7 +49,9 @@ function descending(n, total) {
   if (parts <= 0) return [];
   const weights = Array.from({ length: parts }, (_, i) => 1 / (i + 1) ** 1.1 + rand() * 0.02);
   const sum = weights.reduce((a, b) => a + b, 0);
-  const counts = weights.map((w) => Math.max(1, Math.round((w / sum) * total))).sort((a, b) => b - a);
+  const counts = weights
+    .map((w) => Math.max(1, Math.round((w / sum) * total)))
+    .sort((a, b) => b - a);
   // Exactly `total`, as a server's buckets are (pre-PR review round 9): add to the largest, or take from the
   // largest that can spare one, so no bucket drops below 1.
   let diff = total - counts.reduce((a, b) => a + b, 0);
@@ -61,9 +63,29 @@ function descending(n, total) {
 /** One count per day of the range: the events that every interval of a histogram over them must add up to. */
 function dailyEvents(range, draw) {
   const days = [];
-  for (let t = Date.parse(`${range.startDate}T00:00:00Z`); t <= Date.parse(`${range.endDate}T00:00:00Z`); t += DAY)
+  for (
+    let t = Date.parse(`${range.startDate}T00:00:00Z`);
+    t <= Date.parse(`${range.endDate}T00:00:00Z`);
+    t += DAY
+  )
     days.push([t, draw()]);
   return days;
+}
+
+/**
+ * The same days, scaled to exactly `total` events: largest remainder, so empty days stay empty. R1 to R5 and the
+ * created histograms send one query, so they must report one total (pre-merge review of NXSAT-943).
+ */
+function scaledTo(days, total) {
+  const drawn = days.reduce((a, [, n]) => a + n, 0);
+  const exact = days.map(([t, n]) => [t, (n / drawn) * total]);
+  const out = exact.map(([t, x]) => [t, Math.floor(x)]);
+  let left = total - out.reduce((a, [, n]) => a + n, 0);
+  const byRemainder = exact
+    .map(([, x], i) => [x - Math.floor(x), i])
+    .sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const [, i] of byRemainder) if (left-- > 0) out[i][1] += 1;
+  return out;
 }
 
 /** The histogram of those same events at an interval: each day's count goes to the bucket it falls in. */
@@ -282,7 +304,10 @@ function typical(range) {
   const searchCalls = 15700; // more than hits.total can show: the UI must sum buckets, not read hits.total
   // The same created documents behind the week, day and month histograms, so all three, and their hits.total, agree
   // (pre-PR review round 9: they summed to three different numbers). Sparse: most days and weeks have none.
-  const createdDays = dailyEvents(range, () => (rand() < 0.93 ? 0 : int(1, 13)));
+  const createdDays = scaledTo(
+    dailyEvents(range, () => (rand() < 0.93 ? 0 : int(1, 13))),
+    docs,
+  );
   const modifiedDays = dailyEvents(range, () => (rand() < 0.9 ? 0 : int(1, 17)));
   const createdWeeks = histogramOf(range, 'week', createdDays);
   const modifiedWeeks = histogramOf(range, 'week', modifiedDays);
@@ -303,8 +328,10 @@ function typical(range) {
   // The same search calls as S1, S4 and S5, so the hourly buckets add up to theirs (pre-PR review round 9): the
   // remainder goes to the busiest hour.
   const drawn = sumOf(hours);
-  for (const h of hours) h.doc_count = Math.round((h.doc_count / drawn) * searchCalls) || (h.doc_count && 1);
-  hours.reduce((a, b) => (b.doc_count > a.doc_count ? b : a)).doc_count += searchCalls - sumOf(hours);
+  for (const h of hours)
+    h.doc_count = Math.round((h.doc_count / drawn) * searchCalls) || (h.doc_count && 1);
+  hours.reduce((a, b) => (b.doc_count > a.doc_count ? b : a)).doc_count +=
+    searchCalls - sumOf(hours);
   const actors = USERS.slice(0, 10);
   return {
     'W1-workflow-models': [200, workflowModels()],

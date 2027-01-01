@@ -415,6 +415,26 @@ describe('Analytics fixtures', () => {
       },
     );
 
+    it.each(ANALYTICS_FIXTURE_SCENARIOS)(
+      '%s: searches that send the same query report the same total, whatever they aggregate',
+      (scenario) => {
+        // hits.total counts what the query matches; the aggregation cannot change it (PR 900 review).
+        const totals = new Map<string, Set<string>>();
+        for (const name of analyticsFixtureNames(scenario)) {
+          const f = analyticsFixture(scenario, name);
+          if (f.request.method !== 'POST' || f.status !== 200) continue;
+          const query = `${f.request.path} ${JSON.stringify((f.request.body as { query?: unknown }).query)}`;
+          const total = (f.response as { hits: { total: { value: number; relation: string } } })
+            .hits.total;
+          totals.set(
+            query,
+            (totals.get(query) ?? new Set()).add(`${total.value} ${total.relation}`),
+          );
+        }
+        expect([...totals.values()].filter((t) => t.size > 1).map((t) => [...t])).toEqual([]);
+      },
+    );
+
     it('typical-12m: the figures add up as one server would make them (pre-PR review round 9)', () => {
       type Answer = {
         hits: { total: { value: number; relation: string } };

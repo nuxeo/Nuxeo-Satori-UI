@@ -127,11 +127,13 @@ if (existsSync(NONADMIN)) {
     'W4-actions-per-user.json',
     'W5-avg-task-duration.json',
   ]) {
-    const real = paths(load(join(NONADMIN, file)).response);
-    const fix = paths(load(join(FIXTURES, 'empty-30d', file)).response);
-    const diff = [...real.keys()]
-      .filter((p) => !fix.has(p))
-      .concat([...fix.keys()].filter((p) => !real.has(p)));
+    // Paths and value types, by the same exact rule as the typical-12m shape check: a string where the real
+    // empty answer has null is drift too (PR review: the path-only comparison missed it).
+    const diff = shapeDifferences(
+      load(join(FIXTURES, 'empty-30d', file)).response,
+      paths(load(join(NONADMIN, file)).response),
+      { exact: true },
+    );
     if (diff.length)
       report(`empty-30d/${file}: shape differs from the real empty answer: ${diff.join(', ')}`);
     else console.log(`  ✓ empty-30d/${file} has the real empty shape`);
@@ -264,7 +266,7 @@ for (const file of jsonFiles(CAPTURE)) {
   else console.log(`  ✓ ${file}`);
 }
 
-// 2b. Generator literals. A real figure kept as a constant in the generator (`docs - 153`), or moved to another
+// 2b. Generator literals (code only; comments are skipped). A real figure kept as a constant in the generator (`docs - 153`), or moved to another
 // path, passes 2a. So every number written in `make-fixtures.mjs` from 100 up must not appear anywhere in either
 // capture, apart from format constants: HTTP statuses, page and result limits, and the search-range bounds Web UI
 // itself defines (pre-PR review round 6, NXSAT-943). Below 100 chance collisions with real bucket counts are too
@@ -281,7 +283,11 @@ for (const dir of [CAPTURE, NONADMIN].filter((d) => existsSync(d)))
 const literalLines = readFileSync(join(HERE, 'make-fixtures.mjs'), 'utf8')
   .split('\n')
   .flatMap((line, i) =>
-    [...line.replace(/\/\/.*$/, '').matchAll(/(?<![\w.])\d[\d_]*(?![\w.])/g)]
+    [
+      ...(/^\s*(\/\*|\*)/.test(line) ? '' : line.replace(/\/\/.*$/, '')).matchAll(
+        /(?<![\w.])\d[\d_]*(?![\w.])/g,
+      ),
+    ]
       .map((m) => Number(m[0].replaceAll('_', '')))
       .filter((n) => n >= 100 && !FORMAT_LITERAL.has(n) && capturedNumbers.has(n))
       .map(() => i + 1),

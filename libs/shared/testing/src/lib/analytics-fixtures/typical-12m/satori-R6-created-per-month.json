@@ -53,7 +53,7 @@
     },
     "hits": {
       "total": {
-        "value": 216,
+        "value": 1158,
         "relation": "eq"
       },
       "max_score": null,
@@ -70,62 +70,62 @@
           {
             "key_as_string": "2026-01-01",
             "key": 1767225600000,
-            "doc_count": 26
+            "doc_count": 139
           },
           {
             "key_as_string": "2026-02-01",
             "key": 1769904000000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-03-01",
             "key": 1772323200000,
-            "doc_count": 28
+            "doc_count": 150
           },
           {
             "key_as_string": "2026-04-01",
             "key": 1775001600000,
-            "doc_count": 28
+            "doc_count": 150
           },
           {
             "key_as_string": "2026-05-01",
             "key": 1777593600000,
-            "doc_count": 6
+            "doc_count": 32
           },
           {
             "key_as_string": "2026-06-01",
             "key": 1780272000000,
-            "doc_count": 24
+            "doc_count": 128
           },
           {
             "key_as_string": "2026-07-01",
             "key": 1782864000000,
-            "doc_count": 28
+            "doc_count": 151
           },
           {
             "key_as_string": "2026-08-01",
             "key": 1785542400000,
-            "doc_count": 16
+            "doc_count": 86
           },
           {
             "key_as_string": "2026-09-01",
             "key": 1788220800000,
-            "doc_count": 29
+            "doc_count": 156
           },
           {
             "key_as_string": "2026-10-01",
             "key": 1790812800000,
-            "doc_count": 3
+            "doc_count": 16
           },
           {
             "key_as_string": "2026-11-01",
             "key": 1793491200000,
-            "doc_count": 8
+            "doc_count": 43
           },
           {
             "key_as_string": "2026-12-01",
             "key": 1796083200000,
-            "doc_count": 8
+            "doc_count": 43
           }
         ]
       }

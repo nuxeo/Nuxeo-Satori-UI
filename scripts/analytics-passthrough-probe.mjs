@@ -88,8 +88,12 @@ function parseArgs(argv) {
   args.from ??= yearAgo.toISOString().slice(0, 10);
   // A real calendar day: 2026-02-30 matches the pattern, and the server answers it with a 500 on every search,
   // which would read as a failing server rather than a typo (pre-PR review round 5).
-  const realDay = (d) =>
-    ISO_DAY.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+  // A month or day out of range (2026-99-01) makes an invalid Date, whose toISOString() throws: test it first, so
+  // the answer is a usage error, not a stack trace (PR review).
+  const realDay = (d) => {
+    const t = ISO_DAY.test(d) ? Date.parse(`${d}T00:00:00Z`) : NaN;
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+  };
   if (!realDay(args.from) || !realDay(args.to))
     usage('--from and --to must be real days, YYYY-MM-DD');
   if (args.from >= args.to) usage('--from must be before --to');
@@ -158,6 +162,13 @@ async function main() {
           ignore: PER_MODEL,
         }),
       );
+      // The shape check stops at hits.hits[], so a server ignoring `size: 0` and returning raw records would pass
+      // it. Every search sends size 0, so every answer must carry none (PR review).
+      const hits = result.json?.hits?.hits;
+      if (method === 'POST' && !(Array.isArray(hits) && hits.length === 0))
+        problems.push(
+          'hits.hits is not an empty list: the server returned index records for size 0',
+        );
     }
     const buckets = result.json?.aggregations?.by?.buckets?.length;
     const detail = buckets === undefined ? '' : ` (${buckets} buckets)`;
