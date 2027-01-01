@@ -148,7 +148,7 @@ function collectDeclarationFiles(entryFile, seen = new Set()) {
   seen.add(entryFile);
   const text = readFileSync(entryFile, 'utf8');
   for (const match of text.matchAll(
-    /export\s+(?:\*|\{[^}]*\})\s*(?:as\s+\w+\s*)?from\s*['"](\.[^'"]+)['"]/g,
+    /export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*(?:as\s+\w+\s*)?from\s*['"](\.[^'"]+)['"]/g,
   )) {
     const target = resolve(join(entryFile, '..'), match[1]);
     for (const candidate of [`${target}.d.ts`, join(target, 'index.d.ts')]) {
@@ -441,7 +441,6 @@ function namespaceThirdPartyTypes(file) {
   // never match and every declaration would silently be empty.
   const toPosix = (name) => name.replace(/\\/g, '/');
   const root = toPosix(file);
-  const reexportChain = new Set([...collectDeclarationFiles(file)].map(toPosix));
   const distRoot = `${toPosix(DIST)}/`;
   const local = (name) => {
     const posix = toPosix(name);
@@ -454,8 +453,10 @@ function namespaceThirdPartyTypes(file) {
     getSourceFile: (name) => {
       if (!local(name) || !name.endsWith('.d.ts')) return undefined;
       const posix = toPosix(name);
+      // Raw text: TypeScript parses comments itself, and `stripComments()` is not string-aware, so
+      // `"/*" | MatSelectChange | "*/"` would lose the type it is hiding.
       if (!sources.has(posix)) {
-        const text = stripComments(readFileSync(posix, 'utf8'));
+        const text = readFileSync(posix, 'utf8');
         sources.set(posix, ts.createSourceFile(posix, text, ts.ScriptTarget.Latest, true));
       }
       return sources.get(posix);
@@ -469,11 +470,28 @@ function namespaceThirdPartyTypes(file) {
   // Named imports are recorded here and reported only when the reachable walk meets them, so
   // one used only in Angular metadata is not published, exactly as for a namespace reference.
   const named = new Map();
+  // Third-party re-exports, keyed by declaration node: `export { X } from` and `export * as m from`
+  // are reported when the walk reaches the name they export, like an import.
+  const reexported = new Map();
+  // `export * from '<third party>'` per file. Reported only where the walk shows the file's whole
+  // export list is public: the entry point, a file it re-exports with `export *` (or
+  // `export type *`), or a local module reached as a whole. A selective `export { Good } from`
+  // publishes `Good` and nothing else.
+  const wildcards = new Map();
+  // `export * from './local'` per file, to follow the wildcard chain.
+  const localWildcards = new Map();
   const found = new Set();
   const thirdPartySpecifier = (node) =>
     node && ts.isStringLiteral(node) && THIRD_PARTY_TYPE_MODULE.test(node.text) ? node.text : null;
   for (const source of program.getSourceFiles()) {
+    wildcards.set(source, []);
+    localWildcards.set(source, []);
     for (const node of source.statements) {
+      if (ts.isExportDeclaration(node) && !node.exportClause && node.moduleSpecifier) {
+        const target = checker.getSymbolAtLocation(node.moduleSpecifier);
+        const file = target?.declarations?.find(ts.isSourceFile);
+        if (file) localWildcards.get(source).push(file);
+      }
       // `import material = require('@angular/material/select')` binds the whole module.
       if (
         ts.isImportEqualsDeclaration(node) &&
@@ -486,24 +504,12 @@ function namespaceThirdPartyTypes(file) {
       const specifier = thirdPartySpecifier(node.moduleSpecifier);
       if (!specifier) continue;
       if (ts.isExportDeclaration(node)) {
-        // `export * from`, `export * as x from` and `export { X } from` publish the module's
-        // types directly: no import line, no reference to walk. In the entry point's re-export
-        // chain they count unconditionally. In a helper file they count when the walk reaches
-        // the re-exported name, so `export { X } from` is recorded as a named binding there.
         const clause = node.exportClause;
-        if (!reexportChain.has(toPosix(source.fileName))) {
-          if (clause && ts.isNamedExports(clause))
-            for (const element of clause.elements)
-              named.set(
-                checker.getSymbolAtLocation(element.name),
-                `${specifier} ${(element.propertyName ?? element.name).text}`,
-              );
-          continue;
-        }
-        if (!clause || ts.isNamespaceExport(clause)) found.add(`${specifier} *`);
+        if (!clause) wildcards.get(source).push(specifier);
+        else if (ts.isNamespaceExport(clause)) reexported.set(clause, `${specifier} *`);
         else
           for (const element of clause.elements)
-            found.add(`${specifier} ${(element.propertyName ?? element.name).text}`);
+            reexported.set(element, `${specifier} ${(element.propertyName ?? element.name).text}`);
         continue;
       }
       if (!ts.isImportDeclaration(node)) continue;
@@ -520,8 +526,34 @@ function namespaceThirdPartyTypes(file) {
       }
     }
   }
-  const module = checker.getSymbolAtLocation(program.getSourceFile(root));
+  // The third-party modules a local file forwards wholesale, through its own `export *` lines and
+  // those of the local files it `export *`s in turn.
+  function forwarded(sourceFile, visited = new Set()) {
+    if (visited.has(sourceFile)) return [];
+    visited.add(sourceFile);
+    return [
+      ...(wildcards.get(sourceFile) ?? []),
+      ...(localWildcards.get(sourceFile) ?? []).flatMap((next) => forwarded(next, visited)),
+    ];
+  }
+  const moduleFile = (symbol) => {
+    const target =
+      symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    return target?.declarations?.find(ts.isSourceFile);
+  };
+  // A whole local module is public: everything it forwards is.
+  const wholeModule = (sourceFile) => {
+    for (const specifier of forwarded(sourceFile)) found.add(`${specifier} *`);
+  };
+  // `name` is not declared in the local module, so if the module forwards a third-party module
+  // wholesale, that is where it comes from.
+  const forwardedMember = (sourceFile, name) => {
+    for (const specifier of forwarded(sourceFile)) found.add(`${specifier} ${name}`);
+  };
+  const rootFile = program.getSourceFile(root);
+  const module = checker.getSymbolAtLocation(rootFile);
   const pending = module ? [...checker.getExportsOfModule(module)] : [];
+  if (rootFile) wholeModule(rootFile);
   const seen = new Set();
   function reference(entity) {
     const full = entity;
@@ -542,8 +574,21 @@ function namespaceThirdPartyTypes(file) {
       found.add(`${imported} ${members[0] ?? '*'}`);
       return;
     }
+    if (full === entity) {
+      pending.push(symbol);
+      return;
+    }
     // A local `Helpers.Good` queues `Good` alone, not every member of `Helpers`.
-    pending.push((full !== entity && checker.getSymbolAtLocation(full)) || symbol);
+    // A name TypeScript could not find comes back as a placeholder with no declarations.
+    const member = checker.getSymbolAtLocation(full);
+    if (member?.declarations?.length) {
+      pending.push(member);
+      return;
+    }
+    // `local.MatSelectChange` where `local` is a local module that declares no such name.
+    const file = moduleFile(symbol);
+    if (file) forwardedMember(file, members[0]);
+    else pending.push(symbol);
   }
   // `import("@angular/material/x").Name`: an inline reference with no import line. Handled here,
   // inside the reachable, metadata-filtered walk, so one used only in `static ɵcmp` is not reported.
@@ -554,10 +599,17 @@ function namespaceThirdPartyTypes(file) {
     const specifier = argument.literal.text;
     if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) {
       const target = checker.getSymbolAtLocation(node.qualifier ?? node);
-      if (target) pending.push(target);
-      else if (!node.qualifier) {
-        const type = checker.getTypeAtLocation(node);
-        if (type.symbol) pending.push(type.symbol);
+      if (target?.declarations?.length) {
+        pending.push(target);
+        return;
+      }
+      const file = moduleFile(checker.getSymbolAtLocation(argument.literal));
+      if (!file) return;
+      if (!node.qualifier) wholeModule(file);
+      else {
+        let first = node.qualifier;
+        while (ts.isQualifiedName(first)) first = first.left;
+        forwardedMember(file, first.text);
       }
       return;
     }
@@ -605,6 +657,14 @@ function namespaceThirdPartyTypes(file) {
         symbol = undefined;
         break;
       }
+      const forwarding = (symbol.declarations ?? []).find((declaration) =>
+        reexported.has(declaration),
+      );
+      if (forwarding) {
+        found.add(reexported.get(forwarding));
+        symbol = undefined;
+        break;
+      }
       for (const declaration of symbol.declarations ?? [])
         if (ts.isImportEqualsDeclaration(declaration)) visit(declaration);
       symbol = checker.getImmediateAliasedSymbol(symbol);
@@ -614,8 +674,10 @@ function namespaceThirdPartyTypes(file) {
     for (const declaration of symbol.declarations ?? []) {
       // A local module reached as a whole (`import * as local from './helper'`, `typeof local`)
       // queues its exports rather than walking every statement of the file.
-      if (ts.isSourceFile(declaration)) pending.push(...checker.getExportsOfModule(symbol));
-      else visit(declaration);
+      if (ts.isSourceFile(declaration)) {
+        pending.push(...checker.getExportsOfModule(symbol));
+        wholeModule(declaration);
+      } else visit(declaration);
     }
   }
   return found;

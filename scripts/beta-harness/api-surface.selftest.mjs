@@ -233,18 +233,83 @@ interface Fixture { helper: local.Helper; }`,
   }
 }
 
+for (const [label, helper, source, key] of [
+  [
+    'a wildcard re-export one file down the re-export chain',
+    `export * from '@angular/material/select';\n`,
+    `export * from './helper';\ndeclare class Fixture {}`,
+    '@angular/material/select *',
+  ],
+  [
+    'a wildcard re-export behind export type *',
+    `export * from '@angular/material/select';\n`,
+    `export type * from './helper';\ndeclare class Fixture {}`,
+    '@angular/material/select *',
+  ],
+  [
+    "a helper's wildcard re-export, named inline",
+    `export * from '@angular/material/select';\n`,
+    `interface Fixture { change: import('./helper').MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    "a helper's wildcard re-export, named through a namespace import",
+    `export * from '@angular/material/select';\n`,
+    `import * as local from './helper';\ninterface Fixture { change: local.MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    "a helper's namespace re-export",
+    `export * as material from '@angular/material/select';\n`,
+    `declare const Fixture: typeof import('./helper').material;`,
+    '@angular/material/select *',
+  ],
+  [
+    "a helper's named re-export",
+    `export { MatSelectChange } from '@angular/material/select';\n`,
+    `interface Fixture { change: import('./helper').MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+]) {
+  for (const args of [[], ['--update']]) {
+    test(`rejects ${label} ${args.join(' ')}`, (t) => {
+      const { write, writeLocal, run, snapshot } = fixture(t);
+      const before = readFileSync(snapshot, 'utf8');
+      writeLocal('helper.d.ts', helper);
+      write(source);
+      const result = run(args);
+      assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+      assert.ok(result.stderr.includes(key), result.stderr);
+      assert.equal(readFileSync(snapshot, 'utf8'), before, 'must not absorb the forbidden type');
+    });
+  }
+}
+
 for (const args of [[], ['--update']]) {
-  test(`rejects a wildcard re-export one file down the re-export chain ${args.join(' ')}`, (t) => {
-    const { write, writeLocal, run, snapshot } = fixture(t);
+  test(`rejects a type between quoted comment delimiters ${args.join(' ')}`, (t) => {
+    const { write, run, snapshot } = fixture(t);
     const before = readFileSync(snapshot, 'utf8');
-    writeLocal('sub.d.ts', `export * from '@angular/material/select';\n`);
-    write(`export * from './sub';\ndeclare class Fixture {}`);
+    write(`import { MatSelectChange } from '@angular/material/select';
+type Fixture = "/*" | MatSelectChange | "*/";`);
     const result = run(args);
     assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
-    assert.ok(result.stderr.includes('@angular/material/select *'), result.stderr);
+    assert.ok(result.stderr.includes('@angular/material/select MatSelectChange'), result.stderr);
     assert.equal(readFileSync(snapshot, 'utf8'), before, 'must not absorb the forbidden type');
   });
 }
+
+test('allows a selective re-export from a file that also forwards a third-party module', (t) => {
+  const { write, writeLocal, run } = fixture(t);
+  writeLocal(
+    'helper.d.ts',
+    `export interface Good { label: string; }\nexport * from '@angular/material/select';\n`,
+  );
+  write(`export { Good } from './helper';\ndeclare class Fixture {}`);
+  for (const args of [['--update'], []]) {
+    const result = run(args);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  }
+});
 
 for (const [label, source] of [
   [
