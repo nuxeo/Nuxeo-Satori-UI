@@ -146,8 +146,8 @@ describe('AnalyticsDataService', () => {
       expect(d.interval).toBe('month');
       expect(d.points).toHaveLength(13);
       expect(d.points[0]).toEqual({ start: '2025-12-30', count: 0 });
-      expect(d.points[12]).toEqual({ start: '2026-12-01', count: 8 });
-      expect(d.total).toBe(216);
+      expect(d.points[12]).toEqual({ start: '2026-12-01', count: 43 });
+      expect(d.total).toBe(1158);
     });
 
     it('R7 modified: Web UI query on dc:modified, sent per month for 12 months, zero buckets kept', async () => {
@@ -165,7 +165,7 @@ describe('AnalyticsDataService', () => {
       expect(d.interval).toBe('month');
       expect(d.points).toHaveLength(13);
       expect(d.points[0].start).toBe('2025-12-30');
-      expect(d.total).toBe(216);
+      expect(d.total).toBe(1158);
     });
 
     it('R7 weekly sample: sparse weeks keep their zero buckets, the first labelled from the range start', () => {

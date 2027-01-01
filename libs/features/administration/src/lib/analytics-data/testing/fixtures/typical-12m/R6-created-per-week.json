@@ -53,7 +53,7 @@
     },
     "hits": {
       "total": {
-        "value": 216,
+        "value": 1158,
         "relation": "eq"
       },
       "max_score": null,
@@ -70,17 +70,17 @@
           {
             "key_as_string": "2026-01-05",
             "key": 1767571200000,
-            "doc_count": 13
+            "doc_count": 70
           },
           {
             "key_as_string": "2026-01-12",
             "key": 1768176000000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-01-19",
             "key": 1768780800000,
-            "doc_count": 1
+            "doc_count": 5
           },
           {
             "key_as_string": "2026-01-26",
@@ -90,7 +90,7 @@
           {
             "key_as_string": "2026-02-02",
             "key": 1769990400000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-02-09",
@@ -115,17 +115,17 @@
           {
             "key_as_string": "2026-03-09",
             "key": 1773014400000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-03-16",
             "key": 1773619200000,
-            "doc_count": 4
+            "doc_count": 22
           },
           {
             "key_as_string": "2026-03-23",
             "key": 1774224000000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-03-30",
@@ -135,7 +135,7 @@
           {
             "key_as_string": "2026-04-06",
             "key": 1775433600000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-04-13",
@@ -145,12 +145,12 @@
           {
             "key_as_string": "2026-04-20",
             "key": 1776643200000,
-            "doc_count": 4
+            "doc_count": 22
           },
           {
             "key_as_string": "2026-04-27",
             "key": 1777248000000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-05-04",
@@ -165,7 +165,7 @@
           {
             "key_as_string": "2026-05-18",
             "key": 1779062400000,
-            "doc_count": 6
+            "doc_count": 32
           },
           {
             "key_as_string": "2026-05-25",
@@ -180,7 +180,7 @@
           {
             "key_as_string": "2026-06-08",
             "key": 1780876800000,
-            "doc_count": 24
+            "doc_count": 128
           },
           {
             "key_as_string": "2026-06-15",
@@ -200,7 +200,7 @@
           {
             "key_as_string": "2026-07-06",
             "key": 1783296000000,
-            "doc_count": 21
+            "doc_count": 113
           },
           {
             "key_as_string": "2026-07-13",
@@ -210,7 +210,7 @@
           {
             "key_as_string": "2026-07-20",
             "key": 1784505600000,
-            "doc_count": 7
+            "doc_count": 38
           },
           {
             "key_as_string": "2026-07-27",
@@ -220,7 +220,7 @@
           {
             "key_as_string": "2026-08-03",
             "key": 1785715200000,
-            "doc_count": 6
+            "doc_count": 32
           },
           {
             "key_as_string": "2026-08-10",
@@ -230,7 +230,7 @@
           {
             "key_as_string": "2026-08-17",
             "key": 1786924800000,
-            "doc_count": 10
+            "doc_count": 54
           },
           {
             "key_as_string": "2026-08-24",
@@ -240,17 +240,17 @@
           {
             "key_as_string": "2026-08-31",
             "key": 1788134400000,
-            "doc_count": 7
+            "doc_count": 38
           },
           {
             "key_as_string": "2026-09-07",
             "key": 1788739200000,
-            "doc_count": 10
+            "doc_count": 54
           },
           {
             "key_as_string": "2026-09-14",
             "key": 1789344000000,
-            "doc_count": 12
+            "doc_count": 64
           },
           {
             "key_as_string": "2026-09-21",
@@ -270,7 +270,7 @@
           {
             "key_as_string": "2026-10-12",
             "key": 1791763200000,
-            "doc_count": 1
+            "doc_count": 5
           },
           {
             "key_as_string": "2026-10-19",
@@ -280,7 +280,7 @@
           {
             "key_as_string": "2026-10-26",
             "key": 1792972800000,
-            "doc_count": 9
+            "doc_count": 49
           },
           {
             "key_as_string": "2026-11-02",
@@ -300,7 +300,7 @@
           {
             "key_as_string": "2026-11-23",
             "key": 1795392000000,
-            "doc_count": 1
+            "doc_count": 5
           },
           {
             "key_as_string": "2026-11-30",
@@ -315,7 +315,7 @@
           {
             "key_as_string": "2026-12-14",
             "key": 1797206400000,
-            "doc_count": 8
+            "doc_count": 43
           },
           {
             "key_as_string": "2026-12-21",
