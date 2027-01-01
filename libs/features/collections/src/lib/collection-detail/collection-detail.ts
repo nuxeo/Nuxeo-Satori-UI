@@ -1165,12 +1165,16 @@ export class CollectionDetailComponent {
 
   private applyTitle(uid: string, title: string, done?: () => void): void {
     const previous = this.collection()?.title ?? '';
+    // The copy of the collection this rename was asked of. If the page reads it again before the
+    // server answers (the person went away and came back), the answer is about an older copy and
+    // must not overwrite the newer one.
+    const generation = this.collectionGeneration;
     this.collectionService
       .updateProperties(uid, { 'dc:title': title })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
-          if (uid === this.collectionUid) {
+          if (uid === this.collectionUid && generation === this.collectionGeneration) {
             // The rename is a change, and the server dates it: keep the date it sends back, so the
             // subtitle reads it (not the date before the rename) once "Just now" has ended. With
             // none in the answer, the time the change succeeded stands in for it.

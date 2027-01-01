@@ -1269,6 +1269,30 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await settle();
     };
 
+    it('ignores a rename answer that comes after the page has read the collection again', async () => {
+      await render();
+      const answer = new Subject<NuxeoDocument>();
+      collections.updateProperties.mockReturnValue(answer);
+      component.renameCollection('Slow rename');
+      // Before the server answers the page reads the collection again (the person went away and came
+      // back): a newer copy, with another title. The late answer is about the older one.
+      details.getFullDocument.mockReturnValue(
+        of(collectionDoc(['m-1', 'm-2'], { title: 'Newer title' })),
+      );
+      component.retryLoad();
+      await settle();
+      expect(component.collection()?.title).toBe('Newer title');
+
+      answer.next({
+        uid: 'collection-1',
+        lastModified: '2026-12-01T00:00:00Z',
+        properties: { 'dc:modified': '2026-12-01T00:00:00Z' },
+      } as unknown as NuxeoDocument);
+      await settle();
+
+      expect(component.collection()?.title).toBe('Newer title');
+    });
+
     it('keeps the date the server gives the rename, so the subtitle does not fall back to the one before', async () => {
       // Last changed Dec 3, renamed at the time the server answers with. The rename was recorded a
       // while ago, so "Just now" is over and the subtitle reads the date of the collection.

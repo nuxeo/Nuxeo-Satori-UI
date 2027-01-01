@@ -162,17 +162,28 @@ test.describe('collections', () => {
 
     const actions = page.locator('.app-shell-page-actions button:visible');
     await expect(actions).toHaveCount(7);
-    const outside = await page.evaluate(() => {
-      const header = document.querySelector('sat-app-header')?.getBoundingClientRect();
-      if (!header) return ['no header'];
-      return [...document.querySelectorAll('.app-shell-page-actions button')].flatMap((button) => {
-        const box = button.getBoundingClientRect();
-        const label = button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '?';
-        return box.bottom > header.bottom + 0.5 || box.right > window.innerWidth + 0.5
-          ? [`${label}: bottom ${Math.round(box.bottom)} of ${Math.round(header.bottom)}`]
-          : [];
-      });
-    });
-    expect(outside, 'header actions outside the header').toEqual([]);
+    // Polled, not read once: the header grows after the actions appear (a resize observer measures
+    // them, a signal carries the height into the header's minimum height), so the first reading can
+    // come before the header has made room.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const header = document.querySelector('sat-app-header')?.getBoundingClientRect();
+            if (!header) return ['no header'];
+            return [...document.querySelectorAll('.app-shell-page-actions button')].flatMap(
+              (button) => {
+                const box = button.getBoundingClientRect();
+                const label =
+                  button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '?';
+                return box.bottom > header.bottom + 0.5 || box.right > window.innerWidth + 0.5
+                  ? [`${label}: bottom ${Math.round(box.bottom)} of ${Math.round(header.bottom)}`]
+                  : [];
+              },
+            );
+          }),
+        { message: 'header actions outside the header', timeout: 10_000 },
+      )
+      .toEqual([]);
   });
 });
