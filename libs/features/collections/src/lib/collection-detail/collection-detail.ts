@@ -1169,9 +1169,25 @@ export class CollectionDetailComponent {
       .updateProperties(uid, { 'dc:title': title })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (updated) => {
           if (uid === this.collectionUid) {
-            this.collection.update((current) => (current ? { ...current, title } : current));
+            // The rename is a change, and the server dates it: keep the date it sends back, so the
+            // subtitle reads it (not the date before the rename) once "Just now" has ended. With
+            // none in the answer, the time the change succeeded stands in for it.
+            const modified =
+              (updated?.properties?.['dc:modified'] as string | undefined) ??
+              updated?.lastModified ??
+              new Date().toISOString();
+            this.collection.update((current) =>
+              current
+                ? {
+                    ...current,
+                    title,
+                    lastModified: modified,
+                    properties: { ...current.properties, 'dc:modified': modified },
+                  }
+                : current,
+            );
           }
           this.browseContext.requestTreeRefresh();
           done?.();

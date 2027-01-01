@@ -1269,6 +1269,28 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await settle();
     };
 
+    it('keeps the date the server gives the rename, so the subtitle does not fall back to the one before', async () => {
+      // Last changed Dec 3, renamed at the time the server answers with. The rename was recorded a
+      // while ago, so "Just now" is over and the subtitle reads the date of the collection.
+      const earlier = '2026-12-03T10:00:00Z';
+      const renamed = '2026-12-04T09:30:00Z';
+      await render(
+        collectionDoc(['m-1', 'm-2'], {
+          lastModified: earlier,
+          properties: { 'dc:modified': earlier, 'collection:documentIds': ['m-1', 'm-2'] },
+        }),
+      );
+      collections.updateProperties.mockReturnValue(
+        of({ uid: 'collection-1', lastModified: renamed, properties: { 'dc:modified': renamed } }),
+      );
+      collections.changedAt = () => new Map([['collection-1', Date.now() - 5 * 60_000]]);
+      await rename('Brand assets 2026');
+
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        '2 items · Updated Dec 4, 2026 · Shared with members',
+      );
+    });
+
     it('renames the collection, updates the title, and offers Undo', async () => {
       await render();
       await rename('Brand assets 2026');
