@@ -2463,6 +2463,7 @@ class NxsPermissionDialogComponent {
     protected readonly dated: import("@angular/core").WritableSignal<boolean>;
     protected readonly begin: import("@angular/core").WritableSignal<Date | null>;
     protected readonly end: import("@angular/core").WritableSignal<Date | null>;
+    protected readonly messageMaxLength = 1000;
     protected readonly notify: import("@angular/core").WritableSignal<boolean>;
     protected readonly comment: import("@angular/core").WritableSignal<string>;
     protected readonly saving: import("@angular/core").WritableSignal<boolean>;

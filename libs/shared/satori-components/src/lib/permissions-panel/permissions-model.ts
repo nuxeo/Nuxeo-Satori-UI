@@ -107,6 +107,8 @@ export type NxsPermissionChange =
       readonly end: string | null;
       readonly exactBegin?: string | null;
       readonly exactEnd?: string | null;
+      /** Who the entry is granted by, when putting one back that someone else granted. */
+      readonly creator?: string | null;
     }
   | {
       readonly kind: 'replace';
@@ -126,6 +128,7 @@ export type NxsRefusalReason =
   | 'no-principal'
   | 'undefined-permission'
   | 'invalid-time-frame'
+  | 'last-manager'
   | 'not-applied';
 
 /** An entry the panel will not write, or that the server did not apply, and why. */
@@ -306,6 +309,21 @@ export function refusalsFor(
 }
 
 /**
+ * Refuses a batch that would leave nobody in force with Manage everything, read against the list
+ * the service has just read and is about to write to. The panel checks what it last showed; this is
+ * the check on the list the write is really made against.
+ */
+export function lastManagerRefusal(
+  fresh: NxsPermissionsSnapshot,
+  changes: readonly NxsPermissionChange[],
+): NxsPermissionRefusal | null {
+  if (!leavesNoManager(fresh, changes)) return null;
+  const change = changes.find((item) => item.kind !== 'add');
+  const principal = change && 'target' in change ? change.target.principal : '';
+  return { principal, permission: 'Everything', reason: 'last-manager' };
+}
+
+/**
  * Whether an ACE date and a calendar day name the same day, by the reading the table shows.
  *
  * Nuxeo stores the day as midnight in the server's zone, so a server east or west of UTC returns
@@ -363,7 +381,10 @@ export function unconfirmedChanges(
   for (const change of applied) {
     const confirmed =
       change.kind === 'add'
-        ? holds(after.local, change.principal, change.permission, change.begin, change.end)
+        ? holds(after.local, change.principal, change.permission, change.begin, change.end, {
+            begin: change.exactBegin,
+            end: change.exactEnd,
+          })
         : change.kind === 'remove'
           ? !ids.has(change.target.id)
           : !ids.has(change.target.id) &&
@@ -575,36 +596,33 @@ export function windowInForce(change: Extract<NxsPermissionChange, { kind: 'repl
 /**
  * The entries a block created: the new, permanent ones in force that grant Manage everything,
  * against the list read just before blocking. Nuxeo's block adds the user who pressed it, as an
- * entry they wrote themselves (its author is its person), and the administrators group, which has
- * no author. Another manager's own permanent grant looks exactly like the first, so when two such
- * entries appear the blocking user cannot be told, and neither is taken for the block's, nor is an
- * administrators entry some manager wrote. What cannot be attributed is left alone.
+ * entry they wrote themselves, and the administrators group, which has no author. Another manager's
+ * own permanent grant looks like the first, so an entry counts only when it is the person who
+ * blocked: `blocker`, the signed-in user. With no known `blocker` no self-grant counts. An
+ * administrators entry counts when it has no author, or the blocker wrote it. What cannot be
+ * attributed is left alone.
  */
 export function blockCreatedGrants(
   after: NxsPermissionsSnapshot,
   before: ReadonlySet<string>,
+  blocker: string | null,
 ): ReadonlySet<string> | null {
   if (!after.inheritanceBlocked) return null;
-  const fresh = after.local.filter(
-    (entry) =>
-      !before.has(entry.id) &&
-      entry.permission === 'Everything' &&
-      isInForce(entry) &&
-      !entry.begin &&
-      !entry.end,
+  return new Set(
+    after.local
+      .filter(
+        (entry) =>
+          !before.has(entry.id) &&
+          entry.permission === 'Everything' &&
+          isInForce(entry) &&
+          !entry.begin &&
+          !entry.end &&
+          ((blocker !== null && entry.principal === blocker && entry.creator === blocker) ||
+            (entry.principal === ADMINISTRATORS_GROUP &&
+              (entry.creator === null || (blocker !== null && entry.creator === blocker)))),
+      )
+      .map((entry) => entry.id),
   );
-  const selfGrants = fresh.filter(
-    (entry) => entry.creator !== null && entry.creator === entry.principal,
-  );
-  // With one self-grant it is the blocking user's; with more, nobody's can be told.
-  const blocker = selfGrants.length === 1 ? selfGrants[0].principal : null;
-  const own = fresh.filter(
-    (entry) =>
-      (selfGrants.length === 1 && entry === selfGrants[0]) ||
-      (entry.principal === ADMINISTRATORS_GROUP &&
-        (entry.creator === null || (blocker !== null && entry.creator === blocker))),
-  );
-  return new Set(own.map((entry) => entry.id));
 }
 
 /** The group Nuxeo's block makes a manager. */

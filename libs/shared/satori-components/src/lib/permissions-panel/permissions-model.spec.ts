@@ -9,6 +9,7 @@ import {
   instantToDay,
   blockCreatedGrants,
   isInheritanceMarker,
+  lastManagerRefusal,
   leavesNoManager,
   offeredPermissions,
   permissionCatalogue,
@@ -794,23 +795,38 @@ describe('blockCreatedGrants', () => {
   const none = new Set<string>();
 
   it('takes the blocking user’s entry and the administrators group’s', () => {
-    const found = blockCreatedGrants(blocked([blockUser, blockAdmins]), none);
+    const found = blockCreatedGrants(blocked([blockUser, blockAdmins]), none, 'me');
     expect([...(found ?? [])].sort()).toEqual([blockAdmins.id, blockUser.id].sort());
   });
 
   it('is null when inheritance is not blocked', () => {
-    expect(blockCreatedGrants(snapshot([blockUser, blockAdmins]), none)).toBeNull();
+    expect(blockCreatedGrants(snapshot([blockUser, blockAdmins]), none, 'me')).toBeNull();
   });
 
   it('leaves alone entries that were there before the block', () => {
-    const found = blockCreatedGrants(blocked([blockUser, blockAdmins]), new Set([blockUser.id]));
+    const found = blockCreatedGrants(
+      blocked([blockUser, blockAdmins]),
+      new Set([blockUser.id]),
+      'me',
+    );
     expect([...(found ?? [])]).toEqual([blockAdmins.id]);
   });
 
-  it('takes neither self-grant when two managers each granted themselves, since the blocker cannot be told', () => {
+  it('takes only the blocking user’s grant when another manager granted themselves meanwhile', () => {
     const other = row({ principal: 'other', permission: 'Everything', creator: 'other' });
-    const found = blockCreatedGrants(blocked([blockUser, other, blockAdmins]), none);
-    // Only the authorless administrators entry can only have come from the block.
+    const found = blockCreatedGrants(blocked([blockUser, other, blockAdmins]), none, 'me');
+    expect([...(found ?? [])].sort()).toEqual([blockAdmins.id, blockUser.id].sort());
+  });
+
+  it('does not take another manager’s self-grant even when it is the only new one', () => {
+    // The blocking user already held a grant of their own, so the block added none for them.
+    const other = row({ principal: 'other', permission: 'Everything', creator: 'other' });
+    const found = blockCreatedGrants(blocked([other, blockAdmins]), none, 'me');
+    expect([...(found ?? [])]).toEqual([blockAdmins.id]);
+  });
+
+  it('takes no self-grant when the blocking user is not known', () => {
+    const found = blockCreatedGrants(blocked([blockUser, blockAdmins]), none, null);
     expect([...(found ?? [])]).toEqual([blockAdmins.id]);
   });
 
@@ -820,7 +836,7 @@ describe('blockCreatedGrants', () => {
       permission: 'Everything',
       creator: 'other',
     });
-    const found = blockCreatedGrants(blocked([blockUser, written]), none);
+    const found = blockCreatedGrants(blocked([blockUser, written]), none, 'me');
     expect([...(found ?? [])]).toEqual([blockUser.id]);
   });
 
@@ -831,6 +847,48 @@ describe('blockCreatedGrants', () => {
       creator: 'me2',
       end: '2099-01-01T00:00:00Z',
     });
-    expect([...(blockCreatedGrants(blocked([dated]), none) ?? [])]).toEqual([]);
+    expect([...(blockCreatedGrants(blocked([dated]), none, 'me2') ?? [])]).toEqual([]);
+  });
+});
+
+describe('unconfirmedChanges for an add written with exact instants', () => {
+  const written = '2099-12-31T18:29:59.000Z';
+  const add: NxsPermissionChange = {
+    kind: 'add',
+    key: 'k',
+    principal: 'jdoe',
+    permission: 'Read',
+    begin: null,
+    end: '2099-12-31',
+    exactBegin: null,
+    exactEnd: written,
+  };
+
+  it('confirms the entry that ends at the instant written', () => {
+    expect(unconfirmedChanges(snapshot([row({ end: written })]), [add])).toEqual([]);
+  });
+
+  it('does not confirm another entry that ends earlier the same day', () => {
+    const earlier = new Date(Date.parse(written) - 3 * 3_600_000).toISOString();
+    expect(unconfirmedChanges(snapshot([row({ end: earlier })]), [add])).toHaveLength(1);
+  });
+});
+
+describe('lastManagerRefusal', () => {
+  const boss = row({ principal: 'boss', permission: 'Everything' });
+
+  it('refuses the removal of the only manager, naming why', () => {
+    expect(lastManagerRefusal(snapshot([boss]), [{ kind: 'remove', target: boss }])).toEqual({
+      principal: 'boss',
+      permission: 'Everything',
+      reason: 'last-manager',
+    });
+  });
+
+  it('allows a removal while another manager stays', () => {
+    const deputy = row({ principal: 'deputy', permission: 'Everything' });
+    expect(
+      lastManagerRefusal(snapshot([boss, deputy]), [{ kind: 'remove', target: boss }]),
+    ).toBeNull();
   });
 });

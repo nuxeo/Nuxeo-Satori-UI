@@ -2523,6 +2523,7 @@
         "changed-on-server": "it changed on the server after this page loaded. Reload, then make the change again.",
         "deny-entry": "it denies access, and this panel can only grant: editing it would turn it into a grant.",
         "invalid-time-frame": "its end date is before its start date.",
+        "last-manager": "it would leave nobody with Manage everything, so nobody could change the permissions again.",
         "no-id": "the server sent no identifier for it, so it can't be changed without risking another entry.",
         "no-principal": "it names no user or group.",
         "not-applied": "the server accepted the change, but its permissions don't show it.",

@@ -9,6 +9,7 @@ import {
 
 import {
   dateToWrite,
+  lastManagerRefusal,
   readSnapshot,
   refusalsFor,
   unconfirmedChanges,
@@ -77,13 +78,21 @@ export class NxsPermissionsService {
    * is re-read afterwards, both to show the user what the server now holds and to confirm each
    * write actually took.
    */
-  save(uid: string, changes: readonly NxsPermissionChange[]): Observable<NxsSaveOutcome> {
+  save(
+    uid: string,
+    changes: readonly NxsPermissionChange[],
+    options: { readonly guardLastManager?: boolean } = {},
+  ): Observable<NxsSaveOutcome> {
     return this.load(uid).pipe(
       map((fresh) => ({ fresh, error: null as unknown })),
       catchError((error: unknown) => of({ fresh: null, error })),
       switchMap(({ fresh, error }) => {
         if (!fresh) return of<NxsSaveOutcome>({ kind: 'unread', error });
         const refusals = refusalsFor(fresh, changes);
+        // Dialog mode applies each change at once, so the list it is written against decides
+        // whether the last Manage everything would go, not the list the panel last showed.
+        const lastManager = options.guardLastManager ? lastManagerRefusal(fresh, changes) : null;
+        if (lastManager) refusals.push(lastManager);
         if (refusals.length > 0) {
           return of<NxsSaveOutcome>({ kind: 'refused', refusals, snapshot: fresh });
         }
@@ -169,6 +178,8 @@ export class NxsPermissionsService {
           begin: change.exactBegin !== undefined ? change.exactBegin : change.begin,
           end: change.exactEnd !== undefined ? change.exactEnd : change.end,
           notify: false,
+          // An entry put back keeps who granted it, not whoever presses Undo.
+          ...(change.creator ? { creator: change.creator } : {}),
         });
       case 'replace':
         return this.documents.replacePermission(uid, {

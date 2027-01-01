@@ -10,6 +10,7 @@ import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import {
+  CURRENT_USERNAME,
   DocumentDetailService,
   type NuxeoAce,
   type NuxeoDocument,
@@ -154,6 +155,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       providers: [
         provideZonelessChangeDetection(),
         { provide: DocumentDetailService, useValue: documents },
+        { provide: CURRENT_USERNAME, useValue: () => 'Administrator' },
       ],
     }).compileComponents();
     open = vi.spyOn(MatDialog.prototype, 'open');
@@ -1337,7 +1339,7 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       expect(el().textContent).toContain('the panel cannot confirm them');
     });
 
-    it('removes nothing when another manager made the same grant at the same time', async () => {
+    it('removes only its own entry when another manager made the same grant at the same time', async () => {
       const mine = { ...NORA, creator: 'Administrator' };
       const theirs = { ...NORA, creator: 'other-manager' };
       await mount(doc([MEMBERS]), doc([MEMBERS, mine, theirs]));
@@ -1350,13 +1352,61 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       });
       fixture.componentInstance.request.set(1);
       await settle();
-      reads.mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, mine, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(String(remove.mock.calls[0][1])).toContain(':Administrator:');
+    });
+
+    it('removes nothing when the only entry left that matches was granted by someone else', async () => {
+      const theirs = { ...NORA, creator: 'other-manager' };
+      // Our own entry is gone by the time the list is read, and another manager's same grant is
+      // there instead: it is the only candidate, and not ours.
+      await mount(doc([MEMBERS]), doc([MEMBERS, theirs]));
+      closeWith({
+        mode: 'add',
+        principals: [{ id: 'nora', label: 'Nora Ellis' }],
+        permission: 'Read',
+        begin: null,
+        end: null,
+      });
+      fixture.componentInstance.request.set(1);
+      await settle();
 
       toastAction().run();
       await settle();
 
       expect(remove).not.toHaveBeenCalled();
       expect(error.mock.calls[0][0]).toBe('The change could not be undone.');
+    });
+
+    it('puts a removed entry back as its original granter made it', async () => {
+      const theirs = { ...NORA, creator: 'other-manager' };
+      await mount(doc([MEMBERS, theirs]));
+      reads
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS, theirs])))
+        .mockReturnValueOnce(of(doc([MEMBERS])));
+      [...el().querySelectorAll<HTMLButtonElement>('button')]
+        .find(
+          (button) =>
+            button.getAttribute('aria-label')?.startsWith('Remove') &&
+            button.getAttribute('aria-label')?.endsWith(' for nora'),
+        )
+        ?.click();
+      await settle();
+      reads.mockReturnValueOnce(of(doc([MEMBERS]))).mockReturnValueOnce(of(doc([MEMBERS, theirs])));
+
+      toastAction().run();
+      await settle();
+
+      expect(docs['addPermission'].mock.calls[0][1]).toMatchObject({ creator: 'other-manager' });
     });
 
     it('takes back the manager entries a block adds when an Allow is undone', async () => {
@@ -1489,6 +1539,18 @@ describe('NxsPermissionsPanelComponent in dialog mode', () => {
       end: null,
       before,
     };
+
+    it('keeps a warning, with its reload, when the list cannot be read after the dialog', async () => {
+      await mount(doc([NORA]));
+      reads.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      closeWith(edited);
+
+      fixture.componentInstance.request.set(1);
+      await settle();
+
+      expect(error).toHaveBeenCalled();
+      expect(el().textContent).toContain('the panel cannot confirm them');
+    });
 
     it('does not announce an update the fresh list does not hold', async () => {
       await mount(doc([NORA]), doc([NORA]));

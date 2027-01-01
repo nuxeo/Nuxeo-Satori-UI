@@ -472,6 +472,33 @@ describe('NxsPermissionDialogComponent', () => {
       expect(close).not.toHaveBeenCalled();
     });
 
+    it('does not take a shorter window another session granted the same day for its own', async () => {
+      add.mockReturnValue(throwError(() => ({ status: 403 })));
+      readBack.mockReturnValueOnce(of(docHolding([]))).mockReturnValue(
+        of(
+          docHolding([
+            {
+              id: 'nora:Read:true:Someone-else::',
+              username: 'nora',
+              permission: 'Read',
+              begin: new Date(2099, 11, 1).toISOString(),
+              end: new Date(2099, 11, 31, 9, 0, 0).toISOString(),
+            },
+          ]),
+        ),
+      );
+      await open();
+      inside().setPrincipals([nora]);
+      inside().dated.set(true);
+      inside().beginForm.setValue(new Date(2099, 11, 1));
+      inside().endForm.setValue(new Date(2099, 11, 31));
+      await settle();
+
+      await press();
+
+      expect(close).not.toHaveBeenCalled();
+    });
+
     it('does not say an email failed when none was asked for', async () => {
       add.mockReturnValue(throwError(() => ({ status: 403 })));
       readBack

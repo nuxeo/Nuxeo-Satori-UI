@@ -428,6 +428,7 @@ export class NxsPermissionDialogComponent {
   /** The change that adds `person` as the form describes it, to write or to read back. */
   private addChange(person: NxsPrincipal): NxsPermissionChange {
     const { begin, end } = this.days();
+    const written = this.written();
     return {
       kind: 'add',
       key: `add-${person.id}`,
@@ -435,6 +436,9 @@ export class NxsPermissionDialogComponent {
       permission: this.right(),
       begin,
       end,
+      // Read back to the second, so a shorter window another session granted the same day is not ours.
+      exactBegin: written.begin,
+      exactEnd: written.end,
     };
   }
 

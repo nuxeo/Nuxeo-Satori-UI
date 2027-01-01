@@ -741,6 +741,7 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "satori-components.permissions-panel.refusal.changed-on-server": "it changed on the server after this page loaded. Reload, then make the change again.",
   "satori-components.permissions-panel.refusal.deny-entry": "it denies access, and this panel can only grant: editing it would turn it into a grant.",
   "satori-components.permissions-panel.refusal.invalid-time-frame": "its end date is before its start date.",
+  "satori-components.permissions-panel.refusal.last-manager": "it would leave nobody with Manage everything, so nobody could change the permissions again.",
   "satori-components.permissions-panel.refusal.no-id": "the server sent no identifier for it, so it can't be changed without risking another entry.",
   "satori-components.permissions-panel.refusal.no-principal": "it names no user or group.",
   "satori-components.permissions-panel.refusal.not-applied": "the server accepted the change, but its permissions don't show it.",

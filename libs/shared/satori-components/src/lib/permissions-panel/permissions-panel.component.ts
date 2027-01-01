@@ -31,6 +31,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, catchError, debounceTime, defer, map, of, switchMap } from 'rxjs';
 
 import {
+  CURRENT_USERNAME,
   formatAceDateRange,
   isPermissionDeniedError,
   permissionRightLabel,
@@ -220,6 +221,7 @@ export class NxsPermissionsPanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(NxsToastService);
+  private readonly currentUsername = inject(CURRENT_USERNAME);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Starts every id the template sets, so two panels on one page never share one. */
   protected readonly idPrefix = `nxs-permissions-${nextId++}`;
@@ -752,12 +754,15 @@ export class NxsPermissionsPanelComponent {
           this.focusEntry(result.principals[0]?.id, written?.id);
         },
         // The write succeeded; only the re-read failed, so say so rather than show a stale list.
-        error: () => {
+        error: (error: unknown) => {
           if (!scope.live()) return;
           this.saving.set(false);
           this.toast.error(
             this.translate.instant('satori-components.permissions-panel.dialog.unread'),
           );
+          // The toast goes; the old list would stay, editable, as if it were current. The alert
+          // stays until the list is read again, with the reload it offers.
+          this.outcome.set({ kind: 'unverified', count: 1, error });
         },
       });
   }
@@ -855,12 +860,17 @@ export class NxsPermissionsPanelComponent {
     // The ids carry who wrote them, and the dialog does not report which entries it wrote. So when
     // more than one entry could be this dialog's (another manager granted the same person the same
     // right over the same time meanwhile), which one is ours cannot be told, and nothing is removed.
+    // An id that was not known when the dialog opened is not proof the dialog wrote it. Every entry
+    // this panel writes is granted by the signed-in user, so an add's own are those that user granted.
+    const actor = this.blocker();
     const candidates = (
       mode: 'add' | 'edit',
       before: NxsPermissionDialogResult['before'],
     ): typeof written =>
-      written.filter(
-        (entry) => !known.has(entry.id) || (mode === 'edit' && entry.id === before?.id),
+      written.filter((entry) =>
+        mode === 'add'
+          ? !known.has(entry.id) && (actor === null || entry.creator === actor)
+          : !known.has(entry.id) || entry.id === before?.id,
       );
     const ambiguous = (entries: typeof written): boolean =>
       new Set(entries.map((entry) => entry.principal)).size !== entries.length;
@@ -928,7 +938,7 @@ export class NxsPermissionsPanelComponent {
     failed: () => void,
   ): void {
     this.service
-      .save(scope.uid, changes)
+      .save(scope.uid, changes, { guardLastManager: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => {
@@ -1097,7 +1107,9 @@ export class NxsPermissionsPanelComponent {
                   // An Undo that re-blocked still has the block's own entries to take back, found
                   // now that the list has been read.
                   const found =
-                    block && !offerUndo && baseline ? blockCreatedGrants(fresh, baseline) : null;
+                    block && !offerUndo && baseline
+                      ? blockCreatedGrants(fresh, baseline, this.blocker())
+                      : null;
                   if (found && found.size > 0) this.removeBlockGrants(found, scope, true);
                   // Cleanup waits for this read, so its result is never overwritten by it.
                   if (!block && undoBlockGrants.size > 0 && this.editorMode() === 'dialog') {
@@ -1125,7 +1137,9 @@ export class NxsPermissionsPanelComponent {
           // back those entries. They are the new ones written by whoever wrote the block marker,
           // and never one that was there before or that someone else added meanwhile.
           const created =
-            block && updated && baseline ? blockCreatedGrants(updated, baseline) : null;
+            block && updated && baseline
+              ? blockCreatedGrants(updated, baseline, this.blocker())
+              : null;
           if (!block && updated && undoBlockGrants.size > 0) {
             this.removeBlockGrants(undoBlockGrants, scope);
           }
@@ -1249,7 +1263,7 @@ export class NxsPermissionsPanelComponent {
             return;
           }
           this.service
-            .save(scope.uid, changes)
+            .save(scope.uid, changes, { guardLastManager: true })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
               next: (outcome) => {
@@ -1296,6 +1310,11 @@ export class NxsPermissionsPanelComponent {
   protected remove(item: LocalItem): void {
     if (this.editorMode() === 'dialog') this.removeNow(item);
     else this.toggleRemove(item);
+  }
+
+  /** The signed-in user: whoever pressed Block, and whose grants the panel writes. */
+  private blocker(): string | null {
+    return this.currentUsername()?.trim() || null;
   }
 
   /** Says why the last Manage everything cannot be taken away or put out of force. */
@@ -1349,7 +1368,7 @@ export class NxsPermissionsPanelComponent {
 
   private performRemoval(row: NxsAceRow, index: number, scope: PanelScope): void {
     this.service
-      .save(scope.uid, [{ kind: 'remove', target: row }])
+      .save(scope.uid, [{ kind: 'remove', target: row }], { guardLastManager: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => {
@@ -1416,6 +1435,8 @@ export class NxsPermissionsPanelComponent {
           end: instantToDay(row.end, 'end'),
           exactBegin: row.begin,
           exactEnd: row.end,
+          // Back as it was granted, not as a grant by whoever presses Undo.
+          creator: row.creator,
         },
       ])
       .pipe(takeUntilDestroyed(this.destroyRef))

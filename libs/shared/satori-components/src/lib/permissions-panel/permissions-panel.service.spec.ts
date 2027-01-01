@@ -164,6 +164,52 @@ describe('NxsPermissionsService', () => {
     expect(documents.removePermissionById).not.toHaveBeenCalled();
   });
 
+  it('refuses to take the last Manage everything when asked to guard it, on the list it just read', async () => {
+    // The panel last showed two managers; the service's own read shows only one.
+    documents.getDocumentPermissions.mockReturnValue(
+      of(serverDoc([{ username: 'boss', permission: 'Everything' }])),
+    );
+    const outcome = await firstValueFrom(
+      service.save('doc-1', [{ kind: 'remove', target: target('boss', 'Everything') }], {
+        guardLastManager: true,
+      }),
+    );
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      refusals: [{ principal: 'boss', permission: 'Everything', reason: 'last-manager' }],
+    });
+    expect(documents.removePermissionById).not.toHaveBeenCalled();
+  });
+
+  it('does not guard the last Manage everything unless asked, as before', async () => {
+    documents.getDocumentPermissions
+      .mockReturnValueOnce(of(serverDoc([{ username: 'boss', permission: 'Everything' }])))
+      .mockReturnValueOnce(of(serverDoc([])));
+    const outcome = await firstValueFrom(
+      service.save('doc-1', [{ kind: 'remove', target: target('boss', 'Everything') }]),
+    );
+    expect(outcome.kind).toBe('saved');
+    expect(documents.removePermissionById).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts an entry back with the person who first granted it', async () => {
+    documents.getDocumentPermissions.mockReturnValue(of(serverDoc([])));
+    await firstValueFrom(
+      service.save('doc-1', [
+        {
+          kind: 'add',
+          key: 'restore',
+          principal: 'jdoe',
+          permission: 'Read',
+          begin: null,
+          end: null,
+          creator: 'other-manager',
+        },
+      ]),
+    );
+    expect(documents.addPermission.mock.calls[0][1]).toMatchObject({ creator: 'other-manager' });
+  });
+
   it('stops at the first server refusal and reports what was applied', async () => {
     documents.getDocumentPermissions
       .mockReturnValueOnce(of(serverDoc([])))
