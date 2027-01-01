@@ -1311,6 +1311,8 @@ export const PLATFORM_EN_TRANSLATIONS: Readonly<Record<string, string>> = {
   "ui.fit-to-viewer": "Fit to viewer",
   "ui.saved-search": "Saved Search",
   "ui.unblock": "Unblock",
-  "ui.update": "Update"
+  "ui.update": "Update",
+  "wf.parallelDocumentReview.ParallelDocumentReview": "Parallel Document Review",
+  "wf.serialDocumentReview.chooseParticipants": "Choose Participants"
 };
 // @generated-end

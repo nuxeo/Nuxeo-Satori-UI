@@ -1,0 +1,30 @@
+// The Workflow tab of Analytics (NXSAT-950). Every value is the design guide's (layout.md:96, foundations.md); gaps
+// are marked GAP and flagged to design.
+:host {
+  display: block;
+}
+
+// The outlined Select (components.md:46: 56px, 4px radius, 1px outline, `0 48px 0 16px`, 16px/24px, label on the
+// border), as the page's Date range select; nothing here overrides it.
+.analytics-workflow__select {
+  // GAP: the guide gives the select no width. 240px, as the Date range select, on the 4px grid; below that it fills
+  // the row.
+  inline-size: 240px;
+  max-inline-size: 100%;
+  // GAP: the guide places no filter row on Analytics. 16px to the cards, as between cards (foundations.md:22).
+  margin-block-end: 16px;
+}
+
+// A responsive grid of cards, 340px minimum column (layout.md:96), 16px apart (foundations.md:22).
+.analytics-workflow__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+
+// GAP: the guide gives no size for a card's big number. The Satori headline-medium role, flagged to design.
+.analytics-workflow__number.analytics-workflow__number {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+  color: var(--mat-sys-on-surface);
+}

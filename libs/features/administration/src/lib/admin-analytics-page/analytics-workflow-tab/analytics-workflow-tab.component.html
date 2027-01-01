@@ -1,0 +1,88 @@
+@if (modelsCard(); as card) {
+  <!-- No model to choose yet: loading, none on the server, no access, or the list failed (Try again asks again). -->
+  <div class="analytics-workflow__grid">
+    <nxs-widget-card
+      data-workflow-widget="models"
+      [heading]="'admin.analytics.workflow.select' | translate"
+      [state]="card.state"
+      [emptyMessage]="card.emptyMessageKey ? (card.emptyMessageKey | translate) : ''"
+      [retryHandler]="retryModels"
+    />
+  </div>
+} @else {
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="analytics-workflow__select">
+    <mat-label>{{ 'admin.analytics.workflow.select' | translate }}</mat-label>
+    <mat-select
+      data-workflow-select
+      [value]="model()?.name"
+      (selectionChange)="choose($event.value)"
+    >
+      @for (option of modelOptions(); track option.name) {
+        <mat-option [value]="option.name" [attr.data-workflow-model]="option.name">{{
+          option.label
+        }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <div class="analytics-workflow__grid">
+    <nxs-widget-card
+      data-workflow-widget="duration"
+      [heading]="'admin.analytics.workflow.duration.heading' | translate"
+      [summary]="'admin.analytics.workflow.duration.summary' | translate"
+      [state]="durationCard().state"
+      [emptyMessage]="durationCard().emptyMessageKey | translate"
+      [retryHandler]="retryDuration"
+    >
+      <p class="analytics-workflow__number" data-workflow-duration>{{ durationText() }}</p>
+    </nxs-widget-card>
+
+    <nxs-widget-card
+      data-workflow-widget="initiators"
+      [heading]="'admin.analytics.workflow.initiators.heading' | translate"
+      [summary]="initiatorsSummary()"
+      [state]="initiatorsCard().state"
+      [emptyMessage]="
+        initiatorsCard().emptyMessageKey ? (initiatorsCard().emptyMessageKey | translate) : ''
+      "
+      [retryHandler]="retryInitiators"
+    >
+      <nxs-donut-chart
+        [label]="'admin.analytics.workflow.initiators.heading' | translate"
+        [data]="initiatorsData()"
+      />
+    </nxs-widget-card>
+
+    <nxs-widget-card
+      data-workflow-widget="actions"
+      [heading]="'admin.analytics.workflow.actions.heading' | translate"
+      [summary]="actionsSummary()"
+      [state]="actionsCard().state"
+      [emptyMessage]="
+        actionsCard().emptyMessageKey ? (actionsCard().emptyMessageKey | translate) : ''
+      "
+      [retryHandler]="retryActions"
+    >
+      <nxs-bar-chart
+        [label]="'admin.analytics.workflow.actions.heading' | translate"
+        [data]="actionsData()"
+      />
+    </nxs-widget-card>
+
+    <nxs-widget-card
+      data-workflow-widget="task-duration"
+      [heading]="'admin.analytics.workflow.task-duration.heading' | translate"
+      [state]="taskDurationCard().state"
+      [emptyMessage]="
+        taskDurationCard().emptyMessageKey ? (taskDurationCard().emptyMessageKey | translate) : ''
+      "
+      [retryHandler]="retryTaskDuration"
+    >
+      <nxs-bar-chart
+        [label]="'admin.analytics.workflow.task-duration.heading' | translate"
+        [data]="taskDurationData()"
+        [valueFormatter]="durationFormatter"
+      />
+    </nxs-widget-card>
+  </div>
+}

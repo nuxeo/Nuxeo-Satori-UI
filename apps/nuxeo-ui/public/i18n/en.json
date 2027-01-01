@@ -264,6 +264,34 @@
         "repository-content": "Repository content",
         "search": "Search",
         "workflow": "Workflow"
+      },
+      "workflow": {
+        "actions": {
+          "heading": "Actions per user",
+          "row": "{{ user }}: {{ task }}",
+          "summary": {
+            "many": "{{ count }} tasks ended",
+            "one": "{{ count }} task ended"
+          }
+        },
+        "duration": {
+          "empty": "No workflow finished in this period",
+          "heading": "Average workflow duration",
+          "summary": "Finished workflows only."
+        },
+        "initiators": {
+          "heading": "Workflow initiators",
+          "summary": {
+            "many": "{{ count }} workflows started",
+            "one": "{{ count }} workflow started"
+          }
+        },
+        "no-models": "There are no workflows on this server.",
+        "select": "Workflow",
+        "task-duration": {
+          "heading": "Average task duration per user"
+        },
+        "under-a-minute": "Less than a minute"
       }
     },
     "audit": {
@@ -3812,5 +3840,25 @@
     "saved-search": "Saved Search",
     "unblock": "Unblock",
     "update": "Update"
+  },
+  "wf": {
+    "parallelDocumentReview": {
+      "ParallelDocumentReview": "Parallel Document Review",
+      "chooseParticipants": {
+        "title": "Choose Participants"
+      },
+      "consolidate": {
+        "title": "Consolidate Review"
+      },
+      "give_opinion": {
+        "title": "Give your Opinion"
+      }
+    },
+    "serialDocumentReview": {
+      "DocumentValidation": "Validate the Document",
+      "SerialDocumentReview": "Serial Document Review",
+      "chooseParticipants": "Choose Participants",
+      "updateRequest": "Update Document"
+    }
   }
 }
