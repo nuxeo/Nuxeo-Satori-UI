@@ -23,6 +23,13 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDatepickerInputEvent, MatDatepickerIntl } from '@angular/material/datepicker';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { Sort } from '@angular/material/sort';
+// Used, so the walk reaches every grandfathered name: an unused import publishes nothing.
+export declare interface Baseline {
+    a: CdkOverlayOrigin; b: ConnectedPosition; c: MatAutocompleteSelectedEvent;
+    d: MatCheckboxChange; e: MatChipInputEvent; f: ErrorStateMatcher;
+    g: MatDatepickerInputEvent<unknown>; h: MatDatepickerIntl; i: MatDialog;
+    j: MatDialogConfig; k: MatDialogRef<unknown>; l: Sort;
+}
 `;
 
 // Run the real CLI against a disposable built package. Only the build command is stubbed:
@@ -121,6 +128,38 @@ for (const [label, source, key] of [
     '@angular/material/select MatSelectChange',
   ],
   [
+    'reachable named import',
+    `import { MatSelectChange } from '@angular/material/select';
+declare class Fixture {
+    change(event: MatSelectChange): void;
+}`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    'renamed named import',
+    `import { MatSelectChange as Change } from '@angular/material/select';
+interface Fixture { change(event: Change): void; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    'wildcard re-export',
+    `export * from '@angular/material/select';
+declare class Fixture {}`,
+    '@angular/material/select *',
+  ],
+  [
+    'namespace re-export',
+    `export * as material from '@angular/material/select';
+declare class Fixture {}`,
+    '@angular/material/select *',
+  ],
+  [
+    'named re-export',
+    `export { MatSelectChange } from '@angular/material/select';
+declare class Fixture {}`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
     'whole namespace (typeof material)',
     `import * as material from '@angular/material/select';
 declare const Fixture: typeof material;`,
@@ -184,6 +223,13 @@ declare class Fixture {}`,
 declare class Fixture {
     static ɵcmp: i0.ɵɵComponentDeclaration<Fixture, "fixture", never, {}, {}, never, never, true, [typeof material.MatSelect]>;
     static ɵfac: i0.ɵɵFactoryDeclaration<Fixture, [typeof material.MatSelect]>;
+}`,
+  ],
+  [
+    'named-import metadata-only',
+    `import { MatSelect } from '@angular/material/select';
+declare class Fixture {
+    static ɵcmp: i0.ɵɵComponentDeclaration<Fixture, "fixture", never, {}, {}, never, never, true, [typeof MatSelect]>;
 }`,
   ],
   [

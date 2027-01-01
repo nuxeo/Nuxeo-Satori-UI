@@ -444,21 +444,40 @@ function namespaceThirdPartyTypes(text, file) {
   });
   const checker = program.getTypeChecker();
   const namespaces = new Map();
+  // Named imports are recorded here and reported only when the reachable walk meets them, so
+  // one used only in Angular metadata is not published, exactly as for a namespace reference.
+  const named = new Map();
+  const found = new Set();
   for (const node of source.statements) {
-    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+    if (!node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+    const specifier = node.moduleSpecifier.text;
+    if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) continue;
+    if (ts.isExportDeclaration(node)) {
+      // `export * from`, `export * as x from` and `export { X } from` publish the module's types
+      // directly: no import line, no reference to walk.
+      const clause = node.exportClause;
+      if (!clause || ts.isNamespaceExport(clause)) found.add(`${specifier} *`);
+      else
+        for (const element of clause.elements)
+          found.add(`${specifier} ${(element.propertyName ?? element.name).text}`);
+      continue;
+    }
+    if (!ts.isImportDeclaration(node)) continue;
     const binding = node.importClause?.namedBindings;
-    if (
-      binding &&
-      ts.isNamespaceImport(binding) &&
-      THIRD_PARTY_TYPE_MODULE.test(node.moduleSpecifier.text)
-    ) {
-      namespaces.set(checker.getSymbolAtLocation(binding.name), node.moduleSpecifier.text);
+    if (binding && ts.isNamespaceImport(binding)) {
+      namespaces.set(checker.getSymbolAtLocation(binding.name), specifier);
+    } else if (binding && ts.isNamedImports(binding)) {
+      for (const element of binding.elements) {
+        named.set(
+          checker.getSymbolAtLocation(element.name),
+          `${specifier} ${(element.propertyName ?? element.name).text}`,
+        );
+      }
     }
   }
   const module = checker.getSymbolAtLocation(source);
   const pending = module ? [...checker.getExportsOfModule(module)] : [];
   const seen = new Set();
-  const found = new Set();
   function reference(entity) {
     const members = [];
     while (ts.isQualifiedName(entity) || ts.isPropertyAccessExpression(entity)) {
@@ -467,6 +486,10 @@ function namespaceThirdPartyTypes(text, file) {
     }
     const symbol = checker.getSymbolAtLocation(entity);
     if (!symbol) return;
+    if (named.has(symbol)) {
+      found.add(named.get(symbol));
+      return;
+    }
     const imported = namespaces.get(symbol);
     // `typeof material` with no member exposes the whole module: report it as `*`.
     if (imported) found.add(`${imported} ${members[0] ?? '*'}`);
@@ -514,18 +537,6 @@ function thirdPartyTypes() {
   for (const entry of entries) {
     for (const file of collectDeclarationFiles(entry.file)) {
       const text = stripComments(readFileSync(file, 'utf8'));
-      for (const match of text.matchAll(
-        /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g,
-      )) {
-        if (!THIRD_PARTY_TYPE_MODULE.test(match[2])) continue;
-        for (const raw of match[1].split(',')) {
-          const name = raw
-            .replace(/^\s*type\s+/, '')
-            .split(/\s+as\s+/)[0]
-            .trim();
-          if (name) found.set(`${match[2]} ${name}`, entry.subpath);
-        }
-      }
       for (const key of namespaceThirdPartyTypes(text, file)) found.set(key, entry.subpath);
     }
   }
