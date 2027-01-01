@@ -72,12 +72,18 @@ export class AnalyticsPageState {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
+  /** Bumped by the range setters, so they re-read the clock even before the address changes. */
+  private readonly clockTick = signal(0);
+
   /**
-   * Today in the browser's time zone. Read when the page opens and again on every change of range, so a page left
-   * open past midnight moves its presets on the next choice.
+   * Today in the browser's time zone. Read when the page opens, on every change of the address (a link followed
+   * after midnight) and on every change of range, so a page left open past midnight uses the new day.
    */
-  private readonly todaySignal = signal(analyticsToday());
-  readonly today = this.todaySignal.asReadonly();
+  readonly today = computed(() => {
+    this.params();
+    this.clockTick();
+    return analyticsToday();
+  });
 
   /** The tabs this user has: the AI tab only while AI is enabled. */
   readonly tabs = computed(() =>
@@ -137,7 +143,7 @@ export class AnalyticsPageState {
   /** A preset, or Custom, which starts from the range on screen so it is usable at once. */
   selectChoice(choice: string): void {
     if (!isAnalyticsRangeChoice(choice)) return;
-    this.todaySignal.set(analyticsToday());
+    this.clockTick.update((tick) => tick + 1);
     if (choice === 'custom') {
       const shown = this.shownRange();
       this.write({ range: 'custom', from: shown.from, to: shown.to });
@@ -157,7 +163,7 @@ export class AnalyticsPageState {
   }
 
   private setCustom(days: { from: AnalyticsDay | null; to: AnalyticsDay | null }): void {
-    this.todaySignal.set(analyticsToday());
+    this.clockTick.update((tick) => tick + 1);
     if (
       this.choice() === 'custom' &&
       days.from === this.customFrom() &&

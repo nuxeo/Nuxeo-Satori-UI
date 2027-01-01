@@ -85,14 +85,21 @@ async function days(page) {
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const now = new Date();
     const shift = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
-    const monthsAgo = (n) => new Date(now.getFullYear(), now.getMonth() - n, now.getDate());
+    // Clamped to the month's last day, as the page does: 29 February less 12 months is 28 February, not 1 March.
+    const monthsAgo = (n) => {
+      const last = new Date(now.getFullYear(), now.getMonth() - n + 1, 0).getDate();
+      return new Date(now.getFullYear(), now.getMonth() - n, Math.min(now.getDate(), last));
+    };
     return {
       today: f(now),
       tomorrow: f(shift(1)),
       minus7: f(shift(-7)),
       minus20: f(shift(-20)),
       minus10: f(shift(-10)),
-      over12m: f(new Date(monthsAgo(12).getTime() - 86400000)),
+      over12m: (() => {
+        const m = monthsAgo(12);
+        return f(new Date(m.getFullYear(), m.getMonth(), m.getDate() - 1));
+      })(),
     };
   });
 }

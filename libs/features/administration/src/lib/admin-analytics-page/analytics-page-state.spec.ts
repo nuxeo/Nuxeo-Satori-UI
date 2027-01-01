@@ -224,4 +224,16 @@ describe('AnalyticsPageState', () => {
     expect(state.today()).toBe('2027-01-01');
     expect(state.range()).toEqual({ from: '2026-12-02', to: '2027-01-01' });
   });
+
+  it('reads today again when the address changes after midnight', async () => {
+    const state = await open('/analytics?range=7d');
+    expect(state.today()).toBe('2026-12-31'); // read once, as the page on screen has
+    vi.setSystemTime(new Date(2027, 0, 1, 0, 30));
+
+    await harness.navigateByUrl('/analytics?range=custom&from=2026-12-01&to=2027-01-01');
+
+    expect(state.today()).toBe('2027-01-01');
+    expect(state.rangeProblem()).toBeNull();
+    expect(state.range()).toEqual({ from: '2026-12-01', to: '2027-01-01' });
+  });
 });
