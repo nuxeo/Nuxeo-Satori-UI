@@ -222,6 +222,7 @@
   "admin.admin-vocabularies-page.select-a-vocabulary": "The placeholder of a control in admin-vocabularies-page. Rendered in libs/features/administration/src/lib/admin-vocabularies-page/admin-vocabularies-page.component.html.",
   "admin.admin-vocabularies-page.vocabularies": "Visible text in admin-vocabularies-page. Rendered in libs/features/administration/src/lib/admin-vocabularies-page/admin-vocabularies-page.component.html.",
   "admin.admin-vocabularies-page.vocabulary": "Visible text in admin-vocabularies-page. Rendered in libs/features/administration/src/lib/admin-vocabularies-page/admin-vocabularies-page.component.html.",
+  "admin.analytics.no-access": "Shown inside an Administration > Analytics card, in place of its chart, list or number, when the server refuses this user the history the card needs (for example a user who is not an administrator). A plain statement, not an error message.",
   "admin.analytics.showing-of-total": "Explains a truncated table. Both are numbers. The parenthetical says which rows were chosen, and matters.",
   "admin.analytics.tab.document-distribution": "Tab label in a Material tab strip. A NOUN naming the panel it opens. Tabs sit side by side, so keep it as short as the English — an expansion past about 1.5x will start to scroll the strip.",
   "admin.analytics.tab.repository-content": "Tab label in a Material tab strip. A NOUN naming the panel it opens. Tabs sit side by side, so keep it as short as the English — an expansion past about 1.5x will start to scroll the strip.",

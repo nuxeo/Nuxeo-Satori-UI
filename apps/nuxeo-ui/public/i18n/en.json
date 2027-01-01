@@ -241,6 +241,7 @@
       "vocabulary": "Vocabulary"
     },
     "analytics": {
+      "no-access": "You don't have access to this data",
       "not-built": "Not built yet.",
       "range": {
         "custom": "Custom",

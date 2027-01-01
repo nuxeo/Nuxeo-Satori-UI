@@ -1925,6 +1925,55 @@ Returns users and groups sorted by creation date descending (newest first), usin
 
 **Notes:** Sends an invitation email so the user can set their own password. Requires Nuxeo mail configuration (see [`../nuxeo-conf/README.md`](../nuxeo-conf/README.md) — local dev uses Mailpit via `mailpit-docker-compose.yml`). Matches `nuxeo-create-user.html` in nuxeo-ui-elements.
 
+## Administration — Analytics (`/site/es` passthrough, NXSAT-946)
+
+| Field           | Value                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| **Service**     | `AnalyticsDataService` (`libs/features/administration/src/lib/analytics-data/analytics-data.service.ts`) |
+| **Methods**     | one per widget: `documentCount`, `documentTypes`, … `workflowTaskDuration` (see `AGENTS/01-services.md`) |
+| **HTTP Method** | `POST` (searches), `GET` (workflow models, title lookup)                                                 |
+| **Endpoints**   | `/nuxeo/site/es/{_all,audit,audit_wf}/_search`, `/nuxeo/api/v1/workflowModel`, NXQL `execute`            |
+
+The same read-only search passthrough, and the same queries, as the classic Web UI's Administration >
+Analytics page (`nuxeo-elements/dataviz/*-data.js`). For a browser on UTC both show the same totals; elsewhere
+Satori reads the days in the browser's zone (product decision), so totals can differ by the hours between the
+zones. The bodies are built in `analytics-queries.ts`. Satori differs from Web UI's request in five named ways:
+
+1. `size: 0`: aggregations only. Without it every call also returns 10 raw index records.
+2. The range is two instants in the browser's time zone (first millisecond of the first day, last of the last
+   day), not bare dates. The server reads Web UI's bare dates as whole UTC days (a bare `lte` date rounds up to
+   the end of the day), so only the zone changes.
+3. `time_zone` is the browser's IANA zone (daylight-saving correct), not a fixed offset.
+4. Top downloads ask for 20 groups (Web UI 10) and filters for 15 (Web UI 5), so enough are left once
+   unreadable documents and internal fields are dropped.
+5. The created / modified histograms are per day up to 31 days, per week up to 3 months, per month above
+   (Web UI: always per week).
+
+The service spec checks 1, 4 and 5 on every body, then undoes 2, 4 and 5 and compares the body with the Web UI
+request recorded in the sample responses, so any other difference fails; 3 is checked on the default zone.
+
+Top downloads look the ids up with NXQL (`SELECT * FROM Document WHERE ecm:uuid IN (...)`), as Web UI does. Only
+ids made of letters, digits and dashes go into that query.
+
+**Response:** plain OpenSearch. Grouped widgets under `aggregations.by.buckets`, single numbers under
+`aggregations.metrics.value`. On `audit`, `hits.total` is capped at 10,000 (`relation: "gte"`), so totals are
+the sum of the groups (plus `sum_other_doc_count`), never `hits.total`. Web UI's result-count and page ranges
+have holes (50, 200 and 1000 results, page 6), and one search can use several filters, so those totals count what
+the groups hold, not searches.
+
+**Error Handling:**
+
+| Status                                                | Behavior                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 400 with `Invalid index submitted: audit`, or 403     | `forbidden`: the card says "You don't have access to this data", not an error |
+| Any other 4xx, 5xx, network failure, unexpected shape | `error`: the card's error state with Try again                                |
+
+The page is administrators only (route guard). For a non-administrator the server refuses `audit` (400, above),
+filters `_all` by the caller's permissions, and answers `audit_wf` with 200. The local Docker Nuxeo has no
+passthrough (404); `docs/opensearch-setup.md` describes a server that has it.
+
+---
+
 <!--
 ## N. Title
 
