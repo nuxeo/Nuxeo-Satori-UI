@@ -49,7 +49,9 @@
  */
 export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'admin.admin-analytics-page.loading': 'Loading',
-  'admin.admin-analytics-page.search-placeholder': 'Search (placeholder)',
+  'admin.analytics.range.from': 'From',
+  'admin.analytics.range.label': 'Date range',
+  'admin.analytics.range.to': 'To',
   'admin.admin-audit-page.clear-ai-filters': 'Clear AI filters',
   'admin.admin-audit-page.close-ai-summary': 'Close AI summary',
   'admin.admin-audit-page.dismiss': 'Dismiss',
@@ -309,6 +311,7 @@ export const EN_FALLBACK_TRANSLATIONS: Record<string, string> = {
   'document-detail.note-image-picker-dialog.select-all': 'Select all',
   'document-layouts.loading-form': 'Loading the form',
   'document-layouts.sections': 'Property sections',
+  'drawer.administration-analytics': 'Analytics',
   'kd.content-lake-upload.loading': 'Loading',
   'kd.content-lake-upload.up-one-folder-level': 'Up one folder level',
   'kd.kd-citation-dialog.citation-references': 'Citation references',

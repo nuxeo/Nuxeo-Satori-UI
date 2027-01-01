@@ -1,442 +1,293 @@
-import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideZonelessChangeDetection, signal, type WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { Subject, of, throwError } from 'rxjs';
-import { AdminAnalyticsPageComponent } from './admin-analytics-page.component';
-import { AdministrationService } from '@nuxeo/satori-platform/nuxeo-client';
-import {
-  AiGatewayService,
-  AiFeatureFlagService,
-  type AnomaliesResponse,
-  type AuditAnomaly,
-} from '@agentic-ui/shared/ai-client';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AiFeatureFlagService, AiGatewayService } from '@agentic-ui/shared/ai-client';
 import { testTranslateModule } from '@agentic-ui/testing/i18n';
+import { provideNxsComponents } from '@nuxeo/satori-platform/components';
+import { provideNxsSatoriComponents } from '@nuxeo/satori-platform/components-satori';
+import { provideSatori } from '@hylandsoftware/satori-ui/providers';
+
+import { AdminAnalyticsPageComponent } from './admin-analytics-page.component';
+import { AnalyticsPageState } from './analytics-page-state';
 
 describe('AdminAnalyticsPageComponent', () => {
-  let component: AdminAnalyticsPageComponent;
-  let fixture: ComponentFixture<AdminAnalyticsPageComponent>;
-  let mockAdminService: {
-    getDefaultDomainPath: ReturnType<typeof vi.fn>;
-    getNxqlTotalSize: ReturnType<typeof vi.fn>;
-    nxqlSearch: ReturnType<typeof vi.fn>;
-  };
-  /**
-   * Bound to the gateway method, not a bare `vi.fn`.
-   *
-   * An untyped double accepts any response shape, which is how the anomaly fixtures below omitted the
-   * required `events` field on `AuditAnomaly` without `spec-types` noticing — the same fixture-drift
-   * hole this branch exists to close.
-   */
-  let mockAiGatewayService: {
-    detectAnomalies: MockInstance<AiGatewayService['detectAnomalies']>;
-  };
-
-  /** A complete `AuditAnomaly`. */
-  function anomaly(over: Partial<AuditAnomaly> = {}): AuditAnomaly {
-    return {
-      description: 'Test anomaly',
-      severity: 'high',
-      events: ['documentRemoved'],
-      timestamp: '2026-09-22T10:00:00Z',
-      ...over,
-    };
-  }
-  /**
-   * `AiFeatureFlagService` exposes `aiEnabled` as a signal, and this template gates its whole AI
-   * anomalies tab on `featureFlags.aiEnabled()`.
-   *
-   * The mock here was `{}` — no `aiEnabled` at all. Nothing caught it because no test in this file
-   * rendered the template, so the incomplete provider was never resolved, and `spec-types` cannot
-   * see into a `useValue` slot. The render assertions below are what make the gate real.
-   */
+  let harness: RouterTestingHarness;
   let aiEnabled: WritableSignal<boolean>;
 
   beforeEach(() => {
-    mockAdminService = {
-      getDefaultDomainPath: vi.fn(),
-      getNxqlTotalSize: vi.fn(),
-      nxqlSearch: vi.fn(),
-    };
-
-    mockAiGatewayService = {
-      detectAnomalies: vi.fn<AiGatewayService['detectAnomalies']>(),
-    };
-
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 31, 12, 0));
     aiEnabled = signal(true);
-
     TestBed.configureTestingModule({
-      // `NoopAnimationsModule` and the real catalogue, because the AI-gate assertions below render
-      // a `mat-tab-group` template full of `| translate`.
-      imports: [AdminAnalyticsPageComponent, NoopAnimationsModule, testTranslateModule()],
+      imports: [NoopAnimationsModule, testTranslateModule()],
       providers: [
         provideZonelessChangeDetection(),
-        { provide: AdministrationService, useValue: mockAdminService },
-        { provide: AiGatewayService, useValue: mockAiGatewayService },
+        provideRouter([{ path: 'analytics', component: AdminAnalyticsPageComponent }]),
         { provide: AiFeatureFlagService, useValue: { aiEnabled } },
+        { provide: AiGatewayService, useValue: { detectAnomalies: vi.fn() } },
       ],
     });
-
-    fixture = TestBed.createComponent(AdminAnalyticsPageComponent);
-    component = fixture.componentInstance;
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  afterEach(() => vi.useRealTimers());
+
+  async function open(url: string): Promise<HTMLElement> {
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    await settle();
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  async function settle(): Promise<void> {
+    harness.fixture.detectChanges();
+    await harness.fixture.whenStable();
+    harness.fixture.detectChanges();
+  }
+
+  function query(): Record<string, string> {
+    const router = TestBed.inject(Router);
+    return { ...router.parseUrl(router.url).queryParams };
+  }
+
+  function tabs(root: HTMLElement): HTMLElement[] {
+    return [...root.querySelectorAll<HTMLElement>('[role="tab"]')];
+  }
+
+  /** The selected tab's panel: the other bodies are kept, hidden, once shown. */
+  function panel(root: HTMLElement): HTMLElement {
+    const selected = tabs(root).find((t) => t.getAttribute('aria-selected') === 'true');
+    const id = selected?.getAttribute('aria-controls');
+    return root.querySelector<HTMLElement>(`#${id}`) as HTMLElement;
+  }
+
+  it('shows the five tabs in the guide’s order, labelled as the ticket writes them', async () => {
+    const root = await open('/analytics');
+
+    expect(tabs(root).map((t) => t.textContent?.trim())).toEqual([
+      'Repository content',
+      'Search',
+      'Workflow',
+      'Document distribution',
+      'AI Audit Anomalies',
+    ]);
+    expect(root.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Analytics');
   });
 
-  describe('the AI feature gate', () => {
-    beforeEach(() => {
-      // Rendering runs `ngOnInit`, which fans out from `getDefaultDomainPath`. The suite's other
-      // tests arrange these per case; the render assertions need them arranged up front or the
-      // component subscribes to `undefined`.
-      mockAdminService.getDefaultDomainPath.mockReturnValue(of('/default-domain'));
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(0));
-      mockAdminService.nxqlSearch.mockReturnValue(of({ entries: [], totalSize: 0 }));
-      mockAiGatewayService.detectAnomalies.mockReturnValue(of({ anomalies: [], summary: '' }));
-    });
+  it('has no AI tab while AI is off', async () => {
+    aiEnabled.set(false);
+    const root = await open('/analytics');
 
-    /** The AI anomalies tab label, which the template wraps in `@if (featureFlags.aiEnabled())`. */
-    function aiTabLabel(): Element | null {
-      return (fixture.nativeElement as HTMLElement).querySelector('.ai-tab-icon');
+    expect(tabs(root)).toHaveLength(4);
+    expect(root.querySelector('[data-tab-id="ai-anomalies"]')).toBeNull();
+  });
+
+  it('opens the tab the address names, with an empty slot for its widgets', async () => {
+    const root = await open('/analytics?tab=workflow&range=7d');
+
+    expect(tabs(root)[2].getAttribute('aria-selected')).toBe('true');
+    const slot = panel(root).querySelector<HTMLElement>('[data-analytics-slot]');
+    expect(slot?.dataset['analyticsSlot']).toBe('workflow');
+    // A placeholder, not made-up numbers: nothing but the note.
+    expect(slot?.textContent?.trim()).toBe('Not built yet.');
+    expect(slot?.querySelector('nxs-widget-card, svg, table')).toBeNull();
+  });
+
+  it.each([
+    ['repository', true],
+    ['search', true],
+    ['workflow', true],
+    ['distribution', false],
+    ['ai-anomalies', false],
+  ])('on %s the Date range is shown: %s', async (tab, shown) => {
+    const root = await open(`/analytics?tab=${tab}`);
+
+    expect(!!panel(root).querySelector('lib-analytics-range-filter')).toBe(shown);
+  });
+
+  it('renders the AI scan in the AI tab', async () => {
+    const root = await open('/analytics?tab=ai-anomalies');
+
+    expect(panel(root).querySelector('lib-analytics-ai-anomalies')).not.toBeNull();
+  });
+
+  it('a click on a tab writes it to the address and keeps the range', async () => {
+    const root = await open('/analytics?range=12m');
+
+    tabs(root)[1].click();
+    await settle();
+
+    expect(query()).toEqual({ tab: 'search', range: '12m' });
+    expect(tabs(root)[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('the arrow keys select the next tab at once (automatic activation, components.md:87)', async () => {
+    const root = await open('/analytics?tab=search&range=7d');
+    tabs(root)[1].focus();
+
+    // Material reads `keyCode`; the event bubbles from the focused tab to its key handler.
+    tabs(root)[1].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true }),
+    );
+    await settle();
+
+    expect(query()).toMatchObject({ tab: 'workflow' });
+    expect(document.activeElement).toBe(tabs(root)[2]);
+  });
+
+  it('follows the address when it changes under the page (Back, a shared link)', async () => {
+    const root = await open('/analytics?tab=search');
+
+    await harness.navigateByUrl('/analytics?tab=distribution&range=30d');
+    await settle();
+
+    expect(tabs(root)[3].getAttribute('aria-selected')).toBe('true');
+  });
+
+  describe('the Date range', () => {
+    function filter(root: HTMLElement): HTMLElement {
+      return panel(root).querySelector<HTMLElement>('lib-analytics-range-filter') as HTMLElement;
     }
 
-    it('renders the AI anomalies tab when AI is enabled', () => {
-      aiEnabled.set(true);
+    it('shows the chosen preset and no date fields', async () => {
+      const root = await open('/analytics?range=12m');
 
-      fixture.detectChanges();
-
-      expect(aiTabLabel()).not.toBeNull();
-    });
-
-    it('renders no AI anomalies tab when AI is disabled', () => {
-      aiEnabled.set(false);
-
-      fixture.detectChanges();
-
-      // The discriminating half: without it, a template that dropped the `@if` entirely would
-      // still satisfy the enabled case above.
-      expect(aiTabLabel()).toBeNull();
-    });
-  });
-
-  describe('Component initialization', () => {
-    it('should initialize with all signal default values', () => {
-      expect(component.distPath()).toBe('/default-domain/');
-      expect(component.repoPath()).toBe('/default-domain/');
-      expect(component.distLoading()).toBe(false);
-      expect(component.repoLoading()).toBe(false);
-      expect(component.wfLoading()).toBe(false);
-      expect(component.distributionWarning()).toBe(false);
-      expect(component.totalUnderPath()).toBeNull();
-      expect(component.typeRows()).toEqual([]);
-      expect(component.repoDocs()).toEqual([]);
-      expect(component.repoTotal()).toBe(0);
-      expect(component.searchMetricTotal()).toBeNull();
-      expect(component.wfTotal()).toBeNull();
-      expect(component.aiAnomalies()).toEqual([]);
-      expect(component.aiAnomalySummary()).toBe('');
-      expect(component.aiAnomalyLoading()).toBe(false);
-      expect(component.aiAnomalyTimeRange()).toBe('24h');
-    });
-
-    it('should have featureFlags service properly injected and accessible', () => {
-      // Asserts the shape the template depends on, not just object identity with the double: the
-      // template calls `featureFlags.aiEnabled()`, so that is what has to be there.
-      expect(component.featureFlags.aiEnabled).toBeDefined();
-      expect(component.featureFlags.aiEnabled()).toBe(true);
-    });
-  });
-
-  describe('ngOnInit', () => {
-    it('should successfully fetch default domain path and trigger all refresh methods', () => {
-      const mockPath = '/default-domain';
-      mockAdminService.getDefaultDomainPath.mockReturnValue(of(mockPath));
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(0));
-      mockAdminService.nxqlSearch.mockReturnValue(of({ entries: [], totalSize: 0 }));
-
-      component.ngOnInit();
-
-      expect(mockAdminService.getDefaultDomainPath).toHaveBeenCalled();
-      expect(component.distPath()).toBe('/default-domain/');
-      expect(component.repoPath()).toBe('/default-domain/');
-      expect(mockAdminService.getNxqlTotalSize).toHaveBeenCalled();
-      expect(mockAdminService.nxqlSearch).toHaveBeenCalled();
-    });
-
-    it('should normalize default domain path with trailing slash', () => {
-      const mockPath = '/custom-domain';
-      mockAdminService.getDefaultDomainPath.mockReturnValue(of(mockPath));
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(0));
-      mockAdminService.nxqlSearch.mockReturnValue(of({ entries: [], totalSize: 0 }));
-
-      component.ngOnInit();
-
-      expect(component.distPath()).toBe('/custom-domain/');
-      expect(component.repoPath()).toBe('/custom-domain/');
-    });
-
-    it('should handle error when fetching default domain path and still trigger refresh methods', () => {
-      mockAdminService.getDefaultDomainPath.mockReturnValue(
-        throwError(() => new Error('API Error')),
+      expect(filter(root).querySelector('.mat-mdc-select-value')?.textContent?.trim()).toBe(
+        'Last 12 months',
       );
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(0));
-      mockAdminService.nxqlSearch.mockReturnValue(of({ entries: [], totalSize: 0 }));
+      expect(filter(root).querySelectorAll('nxs-date-input')).toHaveLength(0);
+      expect(filter(root).querySelector('[data-range-problem]')?.textContent?.trim()).toBe('');
+    });
 
-      component.ngOnInit();
+    it('offers the four choices, and a choice goes to the address', async () => {
+      const root = await open('/analytics?range=30d');
+      filter(root).querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+      await settle();
 
-      expect(mockAdminService.getDefaultDomainPath).toHaveBeenCalled();
-      expect(mockAdminService.getNxqlTotalSize).toHaveBeenCalled();
-      expect(mockAdminService.nxqlSearch).toHaveBeenCalled();
+      const options = [...document.querySelectorAll<HTMLElement>('mat-option')];
+      expect(options.map((o) => o.textContent?.trim())).toEqual([
+        'Last 7 days',
+        'Last 30 days',
+        'Last 12 months',
+        'Custom',
+      ]);
+      options[0].click();
+      await settle();
+
+      expect(query()).toEqual({ tab: 'repository', range: '7d' });
+    });
+
+    it('shows From and To with the custom days, To capped at today', async () => {
+      const root = await open('/analytics?range=custom&from=2026-03-01&to=2026-03-31');
+
+      const fields = filter(root).querySelectorAll('nxs-date-input');
+      expect(fields).toHaveLength(2);
+      expect(fields[0].querySelector('mat-label')?.textContent?.trim()).toBe('From');
+      expect(fields[1].querySelector('mat-label')?.textContent?.trim()).toBe('To');
+      expect(fields[0].querySelector('input')?.value).not.toBe('');
+      const state = harness.routeDebugElement!.injector.get(AnalyticsPageState);
+      expect(state.range()).toEqual({ from: '2026-03-01', to: '2026-03-31' });
+    });
+
+    it('keeps what the user types in From while the address follows it', async () => {
+      const root = await open('/analytics?range=custom&from=2026-03-01&to=2026-03-31');
+      const input = filter(root).querySelector<HTMLInputElement>(
+        '[data-range-day="from"] input',
+      ) as HTMLInputElement;
+      // Written the way the field writes dates, so the test follows the adapter's locale.
+      const typed = (input.placeholder || 'mm/dd/yyyy')
+        .replace(/y+/i, '2026')
+        .replace(/m+/i, '03')
+        .replace(/d+/i, '12');
+
+      // One key at a time: each partial text the field parses is written to the address, which echoes it back.
+      for (let i = 1; i <= typed.length; i++) {
+        input.value = typed.slice(0, i);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle();
+      }
+
+      expect(input.value).toBe(typed);
+      expect(query()).toMatchObject({ range: 'custom', from: '2026-03-12', to: '2026-03-31' });
+    });
+
+    it.each([
+      ['from=2026-12-01&to=2027-01-01', "To can't be after today."],
+      ['from=2026-06-02&to=2026-06-01', 'From must be on or before To.'],
+      ['from=2025-12-30&to=2026-12-31', 'The range can be at most 12 months.'],
+      ['from=2026-06-01', 'Enter a From and a To date.'],
+    ])('says why %s cannot be used, in a live region', async (days, message) => {
+      const root = await open(`/analytics?range=custom&${days}`);
+
+      const problem = filter(root).querySelector('[data-range-problem]');
+      expect(problem?.getAttribute('role')).toBe('status');
+      expect(problem?.textContent?.trim()).toBe(message);
     });
   });
 
-  describe('refreshDistribution', () => {
-    it('should fetch total count and type distribution with valid non-default path', () => {
-      component.distPath.set('/workspaces/test');
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(100));
+  /**
+   * The strip is rendered by ID, `nxs.primitives.tabs` (AGENTS/00-architecture.md, rule 9): Satori's in the app, a
+   * customer's if one re-registers it, and `nxs-tabs` only when nothing is registered. Each test fails if the page
+   * goes back to `<nxs-tabs>` written into its template.
+   */
+  describe('the tab strip, by registered ID', () => {
+    const outlet = (root: HTMLElement): HTMLElement =>
+      root.querySelector('lib-extension-outlet.analytics-tabs') as HTMLElement;
+    const satoriTabs = (root: HTMLElement): HTMLElement[] => [
+      ...outlet(root).querySelectorAll<HTMLElement>('a[satNavigationTab]'),
+    ];
 
-      component.refreshDistribution();
+    function withSatori(): void {
+      TestBed.configureTestingModule({
+        providers: [provideSatori(), provideNxsComponents(), provideNxsSatoriComponents()],
+      });
+    }
 
-      expect(component.distPath()).toBe('/workspaces/test/');
-      expect(component.distributionWarning()).toBe(false);
-      expect(component.distLoading()).toBe(false);
-      expect(mockAdminService.getNxqlTotalSize).toHaveBeenCalledTimes(7);
-      expect(component.totalUnderPath()).toBe(100);
-      expect(component.typeRows().length).toBe(6);
+    it('falls back to nxs-tabs when nothing registers the ID', async () => {
+      const root = await open('/analytics');
+
+      expect(outlet(root).children).toHaveLength(0);
+      expect(root.querySelector('nxs-tabs.analytics-tabs')).toBeTruthy();
     });
 
-    it('should set warning flag and clear data with default domain path without API calls', () => {
-      component.distPath.set('/default-domain/');
+    it('renders Satori in place of Material once provideNxsSatoriComponents() registers it', async () => {
+      withSatori();
+      const root = await open('/analytics');
 
-      component.refreshDistribution();
-
-      expect(component.distributionWarning()).toBe(true);
-      expect(component.totalUnderPath()).toBeNull();
-      expect(component.typeRows()).toEqual([]);
-      expect(mockAdminService.getNxqlTotalSize).not.toHaveBeenCalled();
+      expect(outlet(root).querySelector('nxs-satori-tabs sat-navigation-tabs')).toBeTruthy();
+      expect(root.querySelector('nxs-tabs')).toBeNull();
+      expect(satoriTabs(root).map((t) => t.textContent?.trim())).toEqual([
+        'Repository content',
+        'Search',
+        'Workflow',
+        'Document distribution',
+        'AI Audit Anomalies',
+      ]);
+      expect(root.querySelector('[data-analytics-slot="repository"]')).toBeTruthy();
     });
 
-    it('should normalize path by adding trailing slash', () => {
-      component.distPath.set('/workspaces/test');
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(50));
+    it('selects the Satori tab focus moves to, and writes it to the address', async () => {
+      withSatori();
+      const root = await open('/analytics');
 
-      component.refreshDistribution();
+      satoriTabs(root)[1].focus(); // where ArrowRight moves focus
+      await settle();
 
-      expect(component.distPath()).toBe('/workspaces/test/');
+      expect(query()['tab']).toBe('search');
+      expect(satoriTabs(root)[1].getAttribute('aria-selected')).toBe('true');
     });
 
-    it('should handle API errors by clearing data and stopping loading spinner', () => {
-      component.distPath.set('/workspaces/test');
-      mockAdminService.getNxqlTotalSize.mockReturnValue(throwError(() => new Error('API Error')));
+    it('moves the Satori strip when the address changes', async () => {
+      withSatori();
+      const root = await open('/analytics');
 
-      component.refreshDistribution();
+      await harness.navigateByUrl('/analytics?tab=workflow');
+      await settle();
 
-      expect(component.distLoading()).toBe(false);
-      expect(component.totalUnderPath()).toBeNull();
-      expect(component.typeRows()).toEqual([]);
-    });
-
-    it('should escape single quotes in NXQL path literals', () => {
-      component.distPath.set("/workspaces/test's-path");
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(10));
-
-      component.refreshDistribution();
-
-      const calls = mockAdminService.getNxqlTotalSize.mock.calls;
-      expect(calls[0][0]).toContain("test''s-path");
-    });
-
-    it('should query all primary types: Folder, File, Note, Picture, Workspace, Collection', () => {
-      component.distPath.set('/workspaces/test');
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(10));
-
-      component.refreshDistribution();
-
-      expect(mockAdminService.getNxqlTotalSize).toHaveBeenCalledTimes(7);
-      const calls = mockAdminService.getNxqlTotalSize.mock.calls;
-      expect(calls[1][0]).toContain("ecm:primaryType = 'Folder'");
-      expect(calls[2][0]).toContain("ecm:primaryType = 'File'");
-      expect(calls[3][0]).toContain("ecm:primaryType = 'Note'");
-      expect(calls[4][0]).toContain("ecm:primaryType = 'Picture'");
-      expect(calls[5][0]).toContain("ecm:primaryType = 'Workspace'");
-      expect(calls[6][0]).toContain("ecm:primaryType = 'Collection'");
-    });
-  });
-
-  describe('refreshRepositorySample', () => {
-    it('should fetch up to 25 documents sorted by modified date descending', () => {
-      const mockDocs = [
-        { uid: '1', path: '/doc1', type: 'File', properties: { 'dc:modified': '2026-09-20' } },
-        { uid: '2', path: '/doc2', type: 'Folder', properties: { 'dc:modified': '2026-09-19' } },
-      ];
-      component.repoPath.set('/workspaces/test');
-      mockAdminService.nxqlSearch.mockReturnValue(of({ entries: mockDocs, totalSize: 2 }));
-
-      component.refreshRepositorySample();
-
-      expect(component.repoPath()).toBe('/workspaces/test/');
-      expect(mockAdminService.nxqlSearch).toHaveBeenCalledWith(
-        expect.stringContaining('ORDER BY dc:modified DESC'),
-        25,
-        0,
-      );
-      expect(component.repoDocs()).toEqual(mockDocs);
-      expect(component.repoTotal()).toBe(2);
-      expect(component.repoLoading()).toBe(false);
-    });
-
-    it('should normalize path with trailing slash', () => {
-      component.repoPath.set('/workspaces/test');
-      mockAdminService.nxqlSearch.mockReturnValue(of({ entries: [], totalSize: 0 }));
-
-      component.refreshRepositorySample();
-
-      expect(component.repoPath()).toBe('/workspaces/test/');
-    });
-
-    it('should handle API errors by clearing docs and stopping spinner', () => {
-      component.repoPath.set('/workspaces/test');
-      mockAdminService.nxqlSearch.mockReturnValue(throwError(() => new Error('API Error')));
-
-      component.refreshRepositorySample();
-
-      expect(component.repoDocs()).toEqual([]);
-      expect(component.repoTotal()).toBe(0);
-      expect(component.repoLoading()).toBe(false);
-    });
-  });
-
-  describe('refreshSearchMetric', () => {
-    it('should fetch total searchable document count', () => {
-      const mockCount = 500;
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(mockCount));
-
-      component.refreshSearchMetric();
-
-      expect(mockAdminService.getNxqlTotalSize).toHaveBeenCalledWith(
-        expect.stringContaining("ecm:mixinType != 'HiddenInNavigation'"),
-      );
-      expect(component.searchMetricTotal()).toBe(mockCount);
-    });
-
-    it('should handle API errors by setting null value', () => {
-      mockAdminService.getNxqlTotalSize.mockReturnValue(throwError(() => new Error('API Error')));
-
-      component.refreshSearchMetric();
-
-      expect(component.searchMetricTotal()).toBeNull();
-    });
-  });
-
-  describe('runAnomalyDetection', () => {
-    it('should call AI gateway with current time range signal value', () => {
-      const mockResponse = {
-        anomalies: [anomaly()],
-        summary: 'Test summary',
-      };
-      component.aiAnomalyTimeRange.set('7d');
-      mockAiGatewayService.detectAnomalies.mockReturnValue(of(mockResponse));
-
-      component.runAnomalyDetection();
-
-      expect(mockAiGatewayService.detectAnomalies).toHaveBeenCalledWith('7d');
-    });
-
-    it('should update anomalies and summary on success', () => {
-      const mockResponse = {
-        anomalies: [
-          anomaly({ description: 'Test anomaly 1' }),
-          anomaly({
-            description: 'Test anomaly 2',
-            severity: 'medium',
-            timestamp: '2026-09-22T11:00:00Z',
-          }),
-        ],
-        summary: 'Found 2 anomalies in the last 24 hours',
-      };
-      mockAiGatewayService.detectAnomalies.mockReturnValue(of(mockResponse));
-
-      component.runAnomalyDetection();
-
-      expect(component.aiAnomalies()).toEqual(mockResponse.anomalies);
-      expect(component.aiAnomalySummary()).toBe(mockResponse.summary);
-      expect(component.aiAnomalyLoading()).toBe(false);
-    });
-
-    it('should handle errors with translated error message and clear anomalies', () => {
-      mockAiGatewayService.detectAnomalies.mockReturnValue(
-        throwError(() => new Error('API Error')),
-      );
-
-      component.runAnomalyDetection();
-
-      expect(component.aiAnomalies()).toEqual([]);
-      // The English the real catalogue serves for `admin.message.failed-to-detect-anomalies`, so
-      // this asserts what a user reads rather than the key a developer typed.
-      expect(component.aiAnomalySummary()).toBe('Failed to detect anomalies');
-      expect(component.aiAnomalyLoading()).toBe(false);
-    });
-
-    it('should set loading state correctly during async operation', () => {
-      // A pending `Subject`, not `of(...)`. With a synchronous observable the response lands during
-      // `subscribe()` and the flag is already back to false, so the test only ever saw false at both
-      // ends — deleting `aiAnomalyLoading.set(true)` from `runAnomalyDetection` would have left it
-      // green. The `true` assertion in the middle is the one that makes this test earn its name.
-      const pending = new Subject<AnomaliesResponse>();
-      mockAiGatewayService.detectAnomalies.mockReturnValue(pending.asObservable());
-
-      expect(component.aiAnomalyLoading()).toBe(false);
-
-      component.runAnomalyDetection();
-      expect(component.aiAnomalyLoading()).toBe(true);
-
-      pending.next({ anomalies: [], summary: 'No anomalies detected' });
-      expect(component.aiAnomalyLoading()).toBe(false);
-    });
-  });
-
-  describe('severityColor', () => {
-    it('should return #d32f2f for high severity', () => {
-      expect(component.severityColor('high')).toBe('#d32f2f');
-    });
-
-    it('should return #ed6c02 for medium severity', () => {
-      expect(component.severityColor('medium')).toBe('#ed6c02');
-    });
-
-    it('should return #2e7d32 for low severity', () => {
-      expect(component.severityColor('low')).toBe('#2e7d32');
-    });
-
-    it('should return #2e7d32 for any other severity', () => {
-      expect(component.severityColor('unknown')).toBe('#2e7d32');
-      expect(component.severityColor('')).toBe('#2e7d32');
-      expect(component.severityColor('info')).toBe('#2e7d32');
-    });
-  });
-
-  describe('refreshWorkflow', () => {
-    it('should fetch workflow document count with correct NXQL query', () => {
-      const mockCount = 42;
-      mockAdminService.getNxqlTotalSize.mockReturnValue(of(mockCount));
-
-      component.refreshWorkflow();
-
-      expect(mockAdminService.getNxqlTotalSize).toHaveBeenCalledWith(
-        "SELECT * FROM Document WHERE ecm:primaryType IN ('DocumentRoute', 'Route', 'RoutingTask')",
-      );
-      expect(component.wfTotal()).toBe(mockCount);
-      expect(component.wfLoading()).toBe(false);
-    });
-
-    it('should handle API errors by setting null value and stopping spinner', () => {
-      mockAdminService.getNxqlTotalSize.mockReturnValue(throwError(() => new Error('API Error')));
-
-      component.refreshWorkflow();
-
-      expect(component.wfTotal()).toBeNull();
-      expect(component.wfLoading()).toBe(false);
+      expect(satoriTabs(root)[2].getAttribute('aria-selected')).toBe('true');
+      expect(root.querySelector('[data-analytics-tab="workflow"]')).toBeTruthy();
     });
   });
 });

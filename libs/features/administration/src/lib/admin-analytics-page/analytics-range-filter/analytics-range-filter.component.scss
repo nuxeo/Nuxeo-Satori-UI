@@ -1,0 +1,38 @@
+// The Date range row of the Analytics page. The select and the date fields are the Satori-themed Material outlined
+// field (design guide, components.md:46: 56px, 4px radius, 1px outline, `0 48px 0 16px`, 16px/24px, label on the
+// border); nothing here overrides them, and the evidence measures them.
+:host {
+  display: block;
+  // GAP: the guide places no filter row on Analytics. 16px to the content below, on the 4px grid
+  // (foundations.md:20, :22 "gap between cards 16px").
+  margin-block-end: 16px;
+}
+
+.analytics-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  // GAP: 16px between the fields, as between cards (foundations.md:22).
+  gap: 16px;
+}
+
+// GAP: the guide gives the select and the date fields no width. 240px each, on the 4px grid; below that they fill
+// the row (narrow screens).
+.analytics-range__choice,
+.analytics-range__day {
+  inline-size: 240px;
+  max-inline-size: 100%;
+}
+
+.analytics-range__problem {
+  margin: 0;
+  // Secondary text (foundations.md:13); the error colour, as a field's own error text.
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mat-sys-error);
+}
+
+.analytics-range__problem--shown {
+  // GAP: 4px under the row, the grid's smallest step (foundations.md:20).
+  padding-block-start: 4px;
+}

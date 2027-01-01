@@ -102,7 +102,15 @@ and selects it with Enter. It runs only on its own story page, because it moves 
   than naming it with whitespace.
 - **Keyboard.** **Tab** moves into the strip and on into the selected body. **Left** and **Right**
   move between tabs, **Home** and **End** go to the first and last, and **Enter** or **Space**
-  selects the focused tab.
+  selects the focused tab. With `activation="automatic"` the tab the arrow keys, Home or End reach
+  is selected at once and keeps focus (the ARIA tabs pattern with automatic activation, which the
+  design guide's Satori Tabs use on Administration pages).
+- **Strip tokens.** Set on any ancestor: `--nxs-tabs-tab-padding-inline` (20px),
+  `--nxs-tabs-label-font-size` (13px), `--nxs-tabs-label-letter-spacing` (0),
+  `--nxs-tabs-focus-outline-offset` (-2px), `--nxs-tabs-focus-radius` (0),
+  `--nxs-tabs-inactive-label-color` (on-surface) and `--nxs-tabs-inner-divider-height` (1px, the
+  divider Material draws under the labels, above the strip's own line). Administration pages set the
+  guide's Tabs values: 24px, 14px, 0.1px, -6px, 12px, on-surface-variant and 0.
 - **Focus ring.** A focused tab draws a 2 px ring in `--nxs-tabs-focus-outline`, the theme's primary
   colour by default; set the token where the strip sits on a surface the primary colour does not
   contrast with.

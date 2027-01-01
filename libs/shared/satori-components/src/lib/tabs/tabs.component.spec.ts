@@ -24,6 +24,7 @@ const TABS: readonly NxsTab[] = [
     <nxs-tabs
       [tabs]="tabs()"
       [label]="label()"
+      [activation]="activation()"
       [(selectedIndex)]="index"
       (selectedTabChange)="selected.push($event.id)"
     >
@@ -43,6 +44,7 @@ const TABS: readonly NxsTab[] = [
 class HostComponent {
   readonly tabs = signal<readonly NxsTab[]>(TABS);
   readonly label = signal('Document views');
+  readonly activation = signal<'manual' | 'automatic'>('manual');
   readonly index = signal(0);
   readonly selected: string[] = [];
   readonly bodyTemplate = viewChild(NxsTabBodyDirective);
@@ -121,6 +123,37 @@ describe('NxsTabsComponent', () => {
     expect(host.selected).toEqual(['acme.tabs.claims']);
     expect(host.index()).toBe(2);
     expect(activeBody()?.getAttribute('data-for')).toBe('acme.tabs.claims');
+  });
+
+  describe('keyboard activation', () => {
+    /** Material reads `keyCode`; the key bubbles from the focused tab to the strip's handler. */
+    async function arrowRightFrom(index: number): Promise<void> {
+      tabs()[index].focus();
+      tabs()[index].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true }),
+      );
+      await render();
+    }
+
+    it('manual by default: an arrow key moves focus and selects nothing', async () => {
+      await arrowRightFrom(0);
+
+      expect(document.activeElement).toBe(tabs()[1]);
+      expect(host.index()).toBe(0);
+      expect(host.selected).toEqual([]);
+    });
+
+    it('automatic: the tab an arrow key reaches is selected at once and keeps focus', async () => {
+      host.activation.set('automatic');
+      await render();
+
+      await arrowRightFrom(0);
+
+      expect(host.index()).toBe(1);
+      expect(host.selected).toEqual(['app.tabs.permissions']);
+      expect(document.activeElement).toBe(tabs()[1]);
+      expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    });
   });
 
   it('follows an index the host sets', async () => {

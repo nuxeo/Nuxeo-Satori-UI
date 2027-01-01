@@ -15,7 +15,7 @@ import {
 import { MatIconModule } from '@angular/material/icon';
 import { MatTabsModule } from '@angular/material/tabs';
 
-import type { NxsTabsInputs } from '../primitives';
+import type { NxsTabsActivation, NxsTabsInputs } from '../primitives';
 import { NxsTabBodyDirective, type NxsTab, type NxsTabBodyContext } from './tab-body.directive';
 
 /**
@@ -66,6 +66,11 @@ export class NxsTabsComponent implements NxsTabsInputs {
    * choosing a tab, or the host moving `selectedIndex` — but not for the first selection.
    */
   readonly selectHandler = input<((tab: NxsTab, index: number) => void) | null>(null);
+  /**
+   * `'manual'`: the arrow keys move focus, Enter or Space selects. `'automatic'`: the tab the arrow keys, Home or End
+   * reach is selected at once and keeps focus (ARIA tabs with automatic activation).
+   */
+  readonly activation = input<NxsTabsActivation>('manual');
 
   /** The tab the user (or the host) selected, by ID. */
   readonly selectedTabChange = output<NxsTab>();
@@ -99,6 +104,13 @@ export class NxsTabsComponent implements NxsTabsInputs {
    * different tab at the same position when the list changes under the selection, which the first
    * does not. Both arrive for an ordinary change, so a selection already reported is skipped.
    */
+  /** Keyboard focus moved to another tab: selects it when activation is automatic. */
+  protected focused(index: number): void {
+    if (this.activation() === 'automatic' && index >= 0 && index < this.tabs().length) {
+      this.select(index);
+    }
+  }
+
   protected select(index: number): void {
     this.selectedIndex.set(index);
     const tab = this.tabs()[index];

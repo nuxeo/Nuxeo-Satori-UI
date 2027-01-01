@@ -1,0 +1,42 @@
+<div class="analytics-range" data-analytics-range>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="analytics-range__choice">
+    <mat-label>{{ 'admin.analytics.range.label' | translate }}</mat-label>
+    <mat-select [value]="state.choice()" (selectionChange)="choose($event.value)">
+      @for (choice of choices; track choice.id) {
+        <mat-option [value]="choice.id" [attr.data-range-choice]="choice.id">{{
+          choice.labelKey | translate
+        }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  @if (custom()) {
+    <nxs-date-input
+      class="analytics-range__day"
+      data-range-day="from"
+      [label]="'admin.analytics.range.from' | translate"
+      [max]="toDate() ?? todayDate()"
+      [value]="fromDate()"
+      (valueChange)="fromChanged($event)"
+    />
+    <nxs-date-input
+      class="analytics-range__day"
+      data-range-day="to"
+      [label]="'admin.analytics.range.to' | translate"
+      [max]="todayDate()"
+      [value]="toDate()"
+      (valueChange)="toChanged($event)"
+    />
+  }
+</div>
+<!-- Always in the page, so a screen reader hears a problem appear and go. -->
+<p
+  class="analytics-range__problem"
+  role="status"
+  data-range-problem
+  [class.analytics-range__problem--shown]="!!problemKey()"
+>
+  @if (problemKey()) {
+    {{ problemKey() | translate }}
+  }
+</p>

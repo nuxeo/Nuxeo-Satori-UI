@@ -13,7 +13,12 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { SatNavigationTab, SatNavigationTabs } from '@hylandsoftware/satori-ui/navigation-tabs';
-import type { NxsTab, NxsTabBodyContext, NxsTabsInputs } from '@nuxeo/satori-platform/components';
+import type {
+  NxsTab,
+  NxsTabBodyContext,
+  NxsTabsActivation,
+  NxsTabsInputs,
+} from '@nuxeo/satori-platform/components';
 
 let nextId = 0;
 
@@ -49,6 +54,8 @@ export class NxsSatoriTabsComponent implements NxsTabsInputs {
    * choosing a tab, or the host moving `selectedIndex` — but not for the first selection.
    */
   readonly selectHandler = input<((tab: NxsTab, index: number) => void) | null>(null);
+  /** `'automatic'` selects the tab keyboard focus moves to; `'manual'` waits for Enter, Space or a click. */
+  readonly activation = input<NxsTabsActivation>('manual');
 
   /** The selection, kept within the tabs there are, as Material's tab group keeps it. */
   protected readonly shown = computed(() =>
@@ -104,5 +111,10 @@ export class NxsSatoriTabsComponent implements NxsTabsInputs {
 
   protected select(index: number): void {
     this.selectedIndex.set(index);
+  }
+
+  /** A tab took focus — the arrow keys, Home or End: selected at once when activation is automatic. */
+  protected focused(index: number): void {
+    if (this.activation() === 'automatic') this.select(index);
   }
 }

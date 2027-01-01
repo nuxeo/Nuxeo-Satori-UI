@@ -217,7 +217,17 @@ export interface NxsTabsInputs {
    * choosing a tab, or the host moving `selectedIndex` — but not for the first selection.
    */
   readonly selectHandler: InputSignal<((tab: NxsTab, index: number) => void) | null>;
+  /**
+   * `'manual'` (the default): the arrow keys move focus and Enter or Space selects. `'automatic'`: the tab the
+   * arrow keys, Home or End move to is selected at once, focus staying on it (the ARIA tabs pattern with automatic
+   * activation, which the design guide's Satori Tabs use on Administration pages). Optional, so an implementation
+   * written before it existed still satisfies this interface; it then behaves as `'manual'`.
+   */
+  readonly activation?: InputSignal<NxsTabsActivation>;
 }
+
+/** How a keyboard user selects a tab in `nxs.primitives.tabs`. */
+export type NxsTabsActivation = 'manual' | 'automatic';
 
 /**
  * `nxs.primitives.actionBar`: a row of actions, some behind a "More actions" menu. Text inputs

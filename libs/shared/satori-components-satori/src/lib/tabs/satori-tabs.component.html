@@ -11,6 +11,7 @@
       [attr.aria-controls]="shownBefore().has(tab.id) ? panelId(index) : null"
       [attr.data-tab-id]="tab.id"
       (click)="select(index)"
+      (focus)="focused(index)"
       (keydown.enter)="select(index)"
       (keydown.space)="$event.preventDefault(); select(index)"
     >

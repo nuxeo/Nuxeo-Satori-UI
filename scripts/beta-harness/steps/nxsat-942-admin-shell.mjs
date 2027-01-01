@@ -666,10 +666,23 @@ export default async function run(page, h) {
   );
 
   await h.step('Review of PR 894: header buttons keep their place, detail pages keep the gutter');
-  for (const [path, selector] of [
-    ['/administration/analytics', '.admin-page__header'],
-    ['/administration/audit', '.audit-page__header'],
-  ]) {
+  // NXSAT-947 removed Analytics' own header button: the guide gives Analytics no header actions
+  // (layout.md:94), so only Audit keeps one here.
+  await open(page, h, '/administration/analytics');
+  const analyticsRendered = await page
+    .waitForSelector('lib-admin-analytics-page [role="tab"]', { timeout: 15000 })
+    .then(() => true)
+    .catch(() => false);
+  const analyticsButtons = await page.evaluate(
+    () => document.querySelectorAll('lib-admin-analytics-page header button').length,
+  );
+  // A page that never rendered has no buttons either, so it must not count as a pass.
+  h.check(
+    '/administration/analytics: the page renders and has no page header buttons (layout.md:94)',
+    analyticsRendered && analyticsButtons === 0,
+    `rendered=${analyticsRendered}, ${analyticsButtons} button(s)`,
+  );
+  for (const [path, selector] of [['/administration/audit', '.audit-page__header']]) {
     await open(page, h, path);
     const edge = await page.evaluate((sel) => {
       const header = document.querySelector(sel);

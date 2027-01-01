@@ -2,6 +2,22 @@
 // them on any ancestor — the `lib-extension-outlet` that renders `nxs.primitives.tabs`, say — and
 // not only on this element.
 :host {
+  // Material's own strip tokens, fed from ours. The defaults are Material's, so a page that sets none renders
+  // as before: a second 1px divider under the labels, and unselected labels in on-surface.
+  --mat-tab-divider-height: var(--nxs-tabs-inner-divider-height, 1px);
+  --mat-tab-inactive-label-text-color: var(
+    --nxs-tabs-inactive-label-color,
+    var(--mat-sys-on-surface)
+  );
+  --mat-tab-inactive-hover-label-text-color: var(
+    --nxs-tabs-inactive-label-color,
+    var(--mat-sys-on-surface)
+  );
+  --mat-tab-inactive-focus-label-text-color: var(
+    --nxs-tabs-inactive-label-color,
+    var(--mat-sys-on-surface)
+  );
+
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -35,9 +51,9 @@
   ::ng-deep .mat-mdc-tab {
     flex-grow: 0 !important;
     min-width: 0;
-    padding: 0 20px;
-    font-size: 13px;
-    letter-spacing: 0;
+    padding: 0 var(--nxs-tabs-tab-padding-inline, 20px);
+    font-size: var(--nxs-tabs-label-font-size, 13px);
+    letter-spacing: var(--nxs-tabs-label-letter-spacing, 0);
   }
 
   // Material draws no ring of its own on a keyboard-focused tab. A standalone `:focus` rule, not a
@@ -45,7 +61,8 @@
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides
   ::ng-deep .mat-mdc-tab:focus {
     outline: 2px solid var(--nxs-tabs-focus-outline, var(--mat-sys-primary));
-    outline-offset: -2px;
+    outline-offset: var(--nxs-tabs-focus-outline-offset, -2px);
+    border-radius: var(--nxs-tabs-focus-radius, 0);
   }
 
   // stylelint-disable-next-line @hylandsoftware/satori-lint/stylelint/no-ds-internals-overrides

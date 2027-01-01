@@ -195,7 +195,7 @@ function textDirectionForLanguage(language: string | null | undefined): TextDire
 
 ## @nuxeo/satori-platform/components
 
-267 exported symbol(s).
+268 exported symbol(s).
 
 ```ts
 const NXS_ADMIN_GROUP_DETAILS_PAGE_ID = "nxs.components.adminGroupDetailsPage";
@@ -3405,16 +3405,19 @@ class NxsTabBodyDirective {
     static ɵdir: i0.ɵɵDirectiveDeclaration<NxsTabBodyDirective, "ng-template[nxsTabBody]", never, {}, {}, never, never, true, never>;
     }
 }
+type NxsTabsActivation = 'automatic' | 'manual';
 class NxsTabsComponent implements NxsTabsInputs {
     readonly tabs: import("@angular/core").InputSignal<readonly NxsTab[]>;
     readonly label: import("@angular/core").InputSignal<string>;
     readonly selectedIndex: import("@angular/core").ModelSignal<number>;
     readonly body: import("@angular/core").InputSignal<TemplateRef<NxsTabBodyContext> | null>;
     readonly selectHandler: import("@angular/core").InputSignal<((tab: NxsTab, index: number) => void) | null>;
+    readonly activation: import("@angular/core").InputSignal<NxsTabsActivation>;
     readonly selectedTabChange: import("@angular/core").OutputEmitterRef<NxsTab>;
     protected readonly bodyTemplate: import("@angular/core").Signal<TemplateRef<NxsTabBodyContext> | null>;
     protected readonly ownLabel: import("@angular/core").Signal<string>;
     constructor();
+    protected focused(index: number): void;
     protected select(index: number): void;
     static ɵfac: i0.ɵɵFactoryDeclaration<NxsTabsComponent, never>;
     static ɵcmp: i0.ɵɵComponentDeclaration<NxsTabsComponent, "nxs-tabs", never, {
@@ -3443,6 +3446,11 @@ class NxsTabsComponent implements NxsTabsInputs {
     "required": false;
     "isSignal": true;
     };
+    "activation": {
+    "alias": "activation";
+    "required": false;
+    "isSignal": true;
+    };
     }, {
     "selectedIndex": "selectedIndexChange";
     "selectedTabChange": "selectedTabChange";
@@ -3455,6 +3463,7 @@ interface NxsTabsInputs {
     readonly selectedIndex: InputSignal<number>;
     readonly body: InputSignal<TemplateRef<NxsTabBodyContext> | null>;
     readonly selectHandler: InputSignal<((tab: NxsTab, index: number) => void) | null>;
+    readonly activation?: InputSignal<NxsTabsActivation>;
     }
 }
 type NxsTagColor = NxsAvatarColor | 'gray';
