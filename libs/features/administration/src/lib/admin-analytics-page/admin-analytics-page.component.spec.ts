@@ -10,6 +10,9 @@ import { provideNxsComponents } from '@nuxeo/satori-platform/components';
 import { provideNxsSatoriComponents } from '@nuxeo/satori-platform/components-satori';
 import { provideSatori } from '@hylandsoftware/satori-ui/providers';
 
+import { NEVER } from 'rxjs';
+
+import { AnalyticsDataService } from '../analytics-data/analytics-data.service';
 import { AdminAnalyticsPageComponent } from './admin-analytics-page.component';
 import { AnalyticsPageState } from './analytics-page-state';
 
@@ -28,6 +31,11 @@ describe('AdminAnalyticsPageComponent', () => {
         provideRouter([{ path: 'analytics', component: AdminAnalyticsPageComponent }]),
         { provide: AiFeatureFlagService, useValue: { aiEnabled } },
         { provide: AiGatewayService, useValue: { detectAnomalies: vi.fn() } },
+        // The tabs' widgets ask for their data; here every answer stays pending (their specs cover the answers).
+        {
+          provide: AnalyticsDataService,
+          useValue: new Proxy({}, { get: () => () => NEVER }),
+        },
       ],
     });
   });
@@ -85,11 +93,11 @@ describe('AdminAnalyticsPageComponent', () => {
   });
 
   it('opens the tab the address names, with an empty slot for its widgets', async () => {
-    const root = await open('/analytics?tab=workflow&range=7d');
+    const root = await open('/analytics?tab=distribution&range=7d');
 
-    expect(tabs(root)[2].getAttribute('aria-selected')).toBe('true');
+    expect(tabs(root)[3].getAttribute('aria-selected')).toBe('true');
     const slot = panel(root).querySelector<HTMLElement>('[data-analytics-slot]');
-    expect(slot?.dataset['analyticsSlot']).toBe('workflow');
+    expect(slot?.dataset['analyticsSlot']).toBe('distribution');
     // A placeholder, not made-up numbers: nothing but the note.
     expect(slot?.textContent?.trim()).toBe('Not built yet.');
     expect(slot?.querySelector('nxs-widget-card, svg, table')).toBeNull();

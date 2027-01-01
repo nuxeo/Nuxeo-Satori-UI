@@ -12,6 +12,7 @@ import { ExtensionOutletComponent } from '@nuxeo/satori-platform/extensions';
 import { AnalyticsAiAnomaliesComponent } from './analytics-ai-anomalies/analytics-ai-anomalies.component';
 import { AnalyticsPageState } from './analytics-page-state';
 import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytics-range-filter.component';
+import { AnalyticsWorkflowTabComponent } from './analytics-workflow-tab/analytics-workflow-tab.component';
 
 /**
  * Administration > Analytics: the frame (NXSAT-947). The tabs, the Date range and the page state, which lives in the
@@ -34,6 +35,7 @@ import { AnalyticsRangeFilterComponent } from './analytics-range-filter/analytic
     NxsTabsComponent,
     AnalyticsRangeFilterComponent,
     AnalyticsAiAnomaliesComponent,
+    AnalyticsWorkflowTabComponent,
   ],
   providers: [AnalyticsPageState],
   templateUrl: './admin-analytics-page.component.html',
