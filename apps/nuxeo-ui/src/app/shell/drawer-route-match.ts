@@ -17,11 +17,26 @@ export function drawerItemForPath(
   navItems: readonly AppNavItem[],
   path: string,
 ): AppNavItem | null {
-  return (
-    navItems.find(
-      (item) => item.hasDrawer && (path === item.path || path.startsWith(`${item.path}/`)),
-    ) ?? null
-  );
+  const section = sectionForPath(navItems, path);
+  return section?.hasDrawer ? section : null;
+}
+
+/**
+ * The nav section a route belongs to: the item with the LONGEST path that is `path` or a prefix of
+ * it, whatever order the items are listed in, so `/browse/default-domain/contracts` belongs to a
+ * Contracts entry and not to `/browse`. Whether that section has a drawer is the caller's question,
+ * asked after choosing the section, so opening a drawer and closing one never disagree.
+ */
+export function sectionForPath<T extends Pick<AppNavItem, 'path'>>(
+  items: readonly T[],
+  path: string,
+): T | undefined {
+  return items
+    .filter((item) => path === item.path || path.startsWith(`${item.path}/`))
+    .reduce<T | undefined>(
+      (best, item) => (best === undefined || item.path.length > best.path.length ? item : best),
+      undefined,
+    );
 }
 
 /**
@@ -62,7 +77,8 @@ export function drawerToOpenForRoute(
  * changed URL, left the Browse tree beside it with Browse still highlighted and the page squeezed
  * (NXSAT-920 item 9).
  *
- * It closes when `path` belongs to a DIFFERENT nav section than the drawer the route opened. A
+ * `navItems` should include entries a manifest hides: hiding an entry removes it from the sidebar,
+ * not its route. It closes when `path` belongs to a DIFFERENT nav section than the drawer the route opened. A
  * route in no nav section (a document opened from the tree) leaves it open, so the tree the user
  * is working from stays, as NXSAT-811 intends. A drawer the user opened is never passed here:
  * the shell only records a drawer as route-opened when the route opened it.
@@ -73,14 +89,7 @@ export function routeOpenedDrawerShouldClose(
   routeOpenedPath: string | null,
 ): boolean {
   if (routeOpenedPath === null) return false;
-  // The longest matching path wins, so overlapping sections (/browse and /browse/shared) give the
-  // same answer whatever order the items are listed in.
-  const section = navItems
-    .filter((item) => path === item.path || path.startsWith(`${item.path}/`))
-    .reduce<Pick<AppNavItem, 'path'> | undefined>(
-      (best, item) => (best === undefined || item.path.length > best.path.length ? item : best),
-      undefined,
-    );
+  const section = sectionForPath(navItems, path);
   if (section === undefined || section.path === routeOpenedPath) return false;
   // The route redirects into another section's URL and still belongs to this drawer.
   return !(ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? []).includes(section.path);

@@ -138,6 +138,23 @@ describe('routeOpenedDrawerShouldClose (NXSAT-920 item 9)', () => {
     }
   });
 
+  it('agrees with drawerItemForPath on a nested section: the longest one, then its drawer', () => {
+    const nested: AppNavItem[] = [
+      item('/browse', true),
+      item('/browse/default-domain/contracts', true),
+    ];
+    for (const list of [nested, [...nested].reverse()]) {
+      expect(drawerItemForPath(list, '/browse/default-domain/contracts/2026')?.path).toBe(
+        '/browse/default-domain/contracts',
+      );
+      expect(drawerItemForPath(list, '/browse/default-domain/other')?.path).toBe('/browse');
+    }
+    // A nested section with no drawer owns its routes, so no drawer opens for them.
+    expect(
+      drawerItemForPath([item('/browse', true), item('/browse/plain', false)], '/browse/plain/x'),
+    ).toBeNull();
+  });
+
   it('never closes a drawer the route did not open', () => {
     expect(routeOpenedDrawerShouldClose(items, '/collections/abc', null)).toBe(false);
   });
