@@ -65,10 +65,12 @@ function fixture(t) {
     writeFileSync(declaration, `${baseline}\n${source}\nexport { Fixture };\n`);
   const run = (args = []) =>
     spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8' });
+  // A second declaration file beside the entry point, reached only through a relative import.
+  const writeLocal = (name, source) => writeFileSync(join(dist, name), source);
   write('declare class Fixture {}');
   const initial = run(['--update']);
   assert.equal(initial.status, 0, `${initial.stdout}${initial.stderr}`);
-  return { write, run, snapshot };
+  return { write, writeLocal, run, snapshot };
 }
 
 for (const [module, name, alias, importKind] of [
@@ -170,6 +172,18 @@ declare const Fixture: typeof material;`,
     `declare const Fixture: typeof import('@angular/material/select');`,
     '@angular/material/select *',
   ],
+  [
+    'namespace alias (export import X = ns.Y)',
+    `import * as material from '@angular/material/select';
+declare namespace Fixture { export import Change = material.MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    'import-equals require',
+    `import material = require('@angular/material/select');
+declare const Fixture: material.MatSelectChange;`,
+    '@angular/material/select MatSelectChange',
+  ],
 ]) {
   for (const args of [[], ['--update']]) {
     test(`rejects ${label} ${args.join(' ')}`, (t) => {
@@ -184,7 +198,87 @@ declare const Fixture: typeof material;`,
   }
 }
 
+const localHelper = `import * as material from '@angular/material/select';
+export interface Helper { change(event: material.MatSelectChange): void; }
+export interface Good { label: string; }
+export declare class Meta {
+    static ɵcmp: i0.ɵɵComponentDeclaration<Meta, "meta", never, {}, {}, never, never, true, [typeof material.MatSelect]>;
+}
+`;
+
 for (const [label, source] of [
+  ['inline import of a local file', `interface Fixture { helper: import('./helper').Helper; }`],
+  [
+    'named import of a local file',
+    `import { Helper } from './helper';
+interface Fixture { helper: Helper; }`,
+  ],
+  [
+    'namespace import of a local file',
+    `import * as local from './helper';
+interface Fixture { helper: local.Helper; }`,
+  ],
+]) {
+  for (const args of [[], ['--update']]) {
+    test(`rejects a forbidden type reached through ${label} ${args.join(' ')}`, (t) => {
+      const { write, writeLocal, run, snapshot } = fixture(t);
+      const before = readFileSync(snapshot, 'utf8');
+      writeLocal('helper.d.ts', localHelper);
+      write(source);
+      const result = run(args);
+      assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+      assert.ok(result.stderr.includes('@angular/material/select MatSelectChange'), result.stderr);
+      assert.equal(readFileSync(snapshot, 'utf8'), before, 'must not absorb the forbidden type');
+    });
+  }
+}
+
+for (const args of [[], ['--update']]) {
+  test(`rejects a wildcard re-export one file down the re-export chain ${args.join(' ')}`, (t) => {
+    const { write, writeLocal, run, snapshot } = fixture(t);
+    const before = readFileSync(snapshot, 'utf8');
+    writeLocal('sub.d.ts', `export * from '@angular/material/select';\n`);
+    write(`export * from './sub';\ndeclare class Fixture {}`);
+    const result = run(args);
+    assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+    assert.ok(result.stderr.includes('@angular/material/select *'), result.stderr);
+    assert.equal(readFileSync(snapshot, 'utf8'), before, 'must not absorb the forbidden type');
+  });
+}
+
+for (const [label, source] of [
+  [
+    'a clean member of a local file',
+    `import { Good } from './helper';
+interface Fixture { helper: Good; }`,
+  ],
+  [
+    'a local file whose only third-party use is metadata',
+    `import { Meta } from './helper';
+interface Fixture { meta: Meta; }`,
+  ],
+]) {
+  test(`allows ${label}`, (t) => {
+    const { write, writeLocal, run } = fixture(t);
+    writeLocal('helper.d.ts', localHelper);
+    write(source);
+    for (const args of [['--update'], []]) {
+      const result = run(args);
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    }
+  });
+}
+
+for (const [label, source] of [
+  [
+    'one clean member of a local namespace',
+    `import * as material from '@angular/material/select';
+declare namespace Helpers {
+    interface Good { label: string; }
+    interface Bad { event: material.MatSelectChange; }
+}
+interface Fixture { helper: Helpers.Good; }`,
+  ],
   [
     'helper name used only as a member name',
     `import * as material from '@angular/material/select';

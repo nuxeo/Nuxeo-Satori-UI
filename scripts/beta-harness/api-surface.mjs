@@ -427,20 +427,42 @@ const KNOWN_THIRD_PARTY_TYPES = new Set([
   '@angular/material/sort Sort',
 ]);
 
-function namespaceThirdPartyTypes(text, file) {
-  // Bind local declarations only: no dependency resolution or external type checking.
-  // TypeScript hands the host forward-slash names, so on Windows a raw `file` (backslashes)
-  // would never match and the root declaration would silently be empty.
+/**
+ * Every third-party type the entry point `file` publishes.
+ *
+ * One program over the package's own declaration files, walked from the entry point's exports:
+ * a public member typed `import('./helper').Helper`, or through `import { Helper } from './helper'`,
+ * is followed into `helper.d.ts`, because that file is published too. Relative imports resolve;
+ * third-party ones deliberately do not (nothing outside `dist` is read), so their bindings stay
+ * unresolved aliases that the maps below recognise by symbol.
+ */
+function namespaceThirdPartyTypes(file) {
+  // TypeScript hands the host forward-slash names, so on Windows a raw path (backslashes) would
+  // never match and every declaration would silently be empty.
   const toPosix = (name) => name.replace(/\\/g, '/');
   const root = toPosix(file);
-  const isRoot = (name) => toPosix(name) === root;
-  const options = { noLib: true, noResolve: true };
-  const source = ts.createSourceFile(root, text, ts.ScriptTarget.Latest, true);
+  const reexportChain = new Set([...collectDeclarationFiles(file)].map(toPosix));
+  const distRoot = `${toPosix(DIST)}/`;
+  const local = (name) => {
+    const posix = toPosix(name);
+    return posix.startsWith(distRoot) && !posix.includes('/node_modules/') && existsSync(posix);
+  };
+  const options = { noLib: true, types: [], moduleResolution: ts.ModuleResolutionKind.Node10 };
+  const sources = new Map();
   const program = ts.createProgram([root], options, {
     ...ts.createCompilerHost(options),
-    getSourceFile: (name) => (isRoot(name) ? source : undefined),
-    fileExists: (name) => isRoot(name),
-    readFile: (name) => (isRoot(name) ? text : undefined),
+    getSourceFile: (name) => {
+      if (!local(name) || !name.endsWith('.d.ts')) return undefined;
+      const posix = toPosix(name);
+      if (!sources.has(posix)) {
+        const text = stripComments(readFileSync(posix, 'utf8'));
+        sources.set(posix, ts.createSourceFile(posix, text, ts.ScriptTarget.Latest, true));
+      }
+      return sources.get(posix);
+    },
+    fileExists: local,
+    readFile: (name) => (local(name) ? readFileSync(toPosix(name), 'utf8') : undefined),
+    directoryExists: (name) => toPosix(name).startsWith(distRoot.slice(0, -1)),
   });
   const checker = program.getTypeChecker();
   const namespaces = new Map();
@@ -448,37 +470,61 @@ function namespaceThirdPartyTypes(text, file) {
   // one used only in Angular metadata is not published, exactly as for a namespace reference.
   const named = new Map();
   const found = new Set();
-  for (const node of source.statements) {
-    if (!node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
-    const specifier = node.moduleSpecifier.text;
-    if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) continue;
-    if (ts.isExportDeclaration(node)) {
-      // `export * from`, `export * as x from` and `export { X } from` publish the module's types
-      // directly: no import line, no reference to walk.
-      const clause = node.exportClause;
-      if (!clause || ts.isNamespaceExport(clause)) found.add(`${specifier} *`);
-      else
-        for (const element of clause.elements)
-          found.add(`${specifier} ${(element.propertyName ?? element.name).text}`);
-      continue;
-    }
-    if (!ts.isImportDeclaration(node)) continue;
-    const binding = node.importClause?.namedBindings;
-    if (binding && ts.isNamespaceImport(binding)) {
-      namespaces.set(checker.getSymbolAtLocation(binding.name), specifier);
-    } else if (binding && ts.isNamedImports(binding)) {
-      for (const element of binding.elements) {
-        named.set(
-          checker.getSymbolAtLocation(element.name),
-          `${specifier} ${(element.propertyName ?? element.name).text}`,
-        );
+  const thirdPartySpecifier = (node) =>
+    node && ts.isStringLiteral(node) && THIRD_PARTY_TYPE_MODULE.test(node.text) ? node.text : null;
+  for (const source of program.getSourceFiles()) {
+    for (const node of source.statements) {
+      // `import material = require('@angular/material/select')` binds the whole module.
+      if (
+        ts.isImportEqualsDeclaration(node) &&
+        ts.isExternalModuleReference(node.moduleReference)
+      ) {
+        const specifier = thirdPartySpecifier(node.moduleReference.expression);
+        if (specifier) namespaces.set(checker.getSymbolAtLocation(node.name), specifier);
+        continue;
+      }
+      const specifier = thirdPartySpecifier(node.moduleSpecifier);
+      if (!specifier) continue;
+      if (ts.isExportDeclaration(node)) {
+        // `export * from`, `export * as x from` and `export { X } from` publish the module's
+        // types directly: no import line, no reference to walk. In the entry point's re-export
+        // chain they count unconditionally. In a helper file they count when the walk reaches
+        // the re-exported name, so `export { X } from` is recorded as a named binding there.
+        const clause = node.exportClause;
+        if (!reexportChain.has(toPosix(source.fileName))) {
+          if (clause && ts.isNamedExports(clause))
+            for (const element of clause.elements)
+              named.set(
+                checker.getSymbolAtLocation(element.name),
+                `${specifier} ${(element.propertyName ?? element.name).text}`,
+              );
+          continue;
+        }
+        if (!clause || ts.isNamespaceExport(clause)) found.add(`${specifier} *`);
+        else
+          for (const element of clause.elements)
+            found.add(`${specifier} ${(element.propertyName ?? element.name).text}`);
+        continue;
+      }
+      if (!ts.isImportDeclaration(node)) continue;
+      const binding = node.importClause?.namedBindings;
+      if (binding && ts.isNamespaceImport(binding)) {
+        namespaces.set(checker.getSymbolAtLocation(binding.name), specifier);
+      } else if (binding && ts.isNamedImports(binding)) {
+        for (const element of binding.elements) {
+          named.set(
+            checker.getSymbolAtLocation(element.name),
+            `${specifier} ${(element.propertyName ?? element.name).text}`,
+          );
+        }
       }
     }
   }
-  const module = checker.getSymbolAtLocation(source);
+  const module = checker.getSymbolAtLocation(program.getSourceFile(root));
   const pending = module ? [...checker.getExportsOfModule(module)] : [];
   const seen = new Set();
   function reference(entity) {
+    const full = entity;
     const members = [];
     while (ts.isQualifiedName(entity) || ts.isPropertyAccessExpression(entity)) {
       members.unshift((entity.right ?? entity.name).text);
@@ -492,26 +538,39 @@ function namespaceThirdPartyTypes(text, file) {
     }
     const imported = namespaces.get(symbol);
     // `typeof material` with no member exposes the whole module: report it as `*`.
-    if (imported) found.add(`${imported} ${members[0] ?? '*'}`);
-    else pending.push(symbol);
+    if (imported) {
+      found.add(`${imported} ${members[0] ?? '*'}`);
+      return;
+    }
+    // A local `Helpers.Good` queues `Good` alone, not every member of `Helpers`.
+    pending.push((full !== entity && checker.getSymbolAtLocation(full)) || symbol);
   }
   // `import("@angular/material/x").Name`: an inline reference with no import line. Handled here,
   // inside the reachable, metadata-filtered walk, so one used only in `static ɵcmp` is not reported.
+  // `import('./helper').Helper` is local: queue what it names, so the helper file is walked.
   function inlineImport(node) {
     const argument = node.argument;
     if (!ts.isLiteralTypeNode(argument) || !ts.isStringLiteral(argument.literal)) return;
     const specifier = argument.literal.text;
-    if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) return;
+    if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) {
+      const target = checker.getSymbolAtLocation(node.qualifier ?? node);
+      if (target) pending.push(target);
+      else if (!node.qualifier) {
+        const type = checker.getTypeAtLocation(node);
+        if (type.symbol) pending.push(type.symbol);
+      }
+      return;
+    }
     let qualifier = node.qualifier;
     while (qualifier && ts.isQualifiedName(qualifier)) qualifier = qualifier.left;
     found.add(`${specifier} ${qualifier?.text ?? '*'}`);
   }
   function visit(node) {
-    const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) ?? [] : [];
+    const modifiers = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []) : [];
     if (modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.PrivateKeyword)) return;
     if (
       ts.isPropertyDeclaration(node) &&
-      node.name.getText(source).startsWith('ɵ') &&
+      node.name.getText().startsWith('ɵ') &&
       modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword)
     ) {
       return;
@@ -520,14 +579,44 @@ function namespaceThirdPartyTypes(text, file) {
     else if (ts.isTypeQueryNode(node)) reference(node.exprName);
     else if (ts.isExpressionWithTypeArguments(node)) reference(node.expression);
     else if (ts.isImportTypeNode(node)) inlineImport(node);
+    // `export import Change = material.MatSelectChange`: an alias whose target is an entity name.
+    else if (
+      ts.isImportEqualsDeclaration(node) &&
+      !ts.isExternalModuleReference(node.moduleReference)
+    )
+      reference(node.moduleReference);
     ts.forEachChild(node, visit);
   }
   while (pending.length) {
     let symbol = pending.pop();
-    if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-    if (seen.has(symbol)) continue;
+    // Follow an alias one hop at a time. A hop onto a third-party binding reports it; an
+    // `import X = ns.Y` hop is visited, because its target stays unresolved (nothing outside
+    // `dist` is read) and resolving straight through would land on nothing.
+    const hops = new Set();
+    while (symbol && symbol.flags & ts.SymbolFlags.Alias && !hops.has(symbol)) {
+      hops.add(symbol);
+      if (named.has(symbol)) {
+        found.add(named.get(symbol));
+        symbol = undefined;
+        break;
+      }
+      if (namespaces.has(symbol)) {
+        found.add(`${namespaces.get(symbol)} *`);
+        symbol = undefined;
+        break;
+      }
+      for (const declaration of symbol.declarations ?? [])
+        if (ts.isImportEqualsDeclaration(declaration)) visit(declaration);
+      symbol = checker.getImmediateAliasedSymbol(symbol);
+    }
+    if (!symbol || seen.has(symbol)) continue;
     seen.add(symbol);
-    for (const declaration of symbol.declarations ?? []) visit(declaration);
+    for (const declaration of symbol.declarations ?? []) {
+      // A local module reached as a whole (`import * as local from './helper'`, `typeof local`)
+      // queues its exports rather than walking every statement of the file.
+      if (ts.isSourceFile(declaration)) pending.push(...checker.getExportsOfModule(symbol));
+      else visit(declaration);
+    }
   }
   return found;
 }
@@ -535,10 +624,7 @@ function namespaceThirdPartyTypes(text, file) {
 function thirdPartyTypes() {
   const found = new Map();
   for (const entry of entries) {
-    for (const file of collectDeclarationFiles(entry.file)) {
-      const text = stripComments(readFileSync(file, 'utf8'));
-      for (const key of namespaceThirdPartyTypes(text, file)) found.set(key, entry.subpath);
-    }
+    for (const key of namespaceThirdPartyTypes(entry.file)) found.set(key, entry.subpath);
   }
   return found;
 }
