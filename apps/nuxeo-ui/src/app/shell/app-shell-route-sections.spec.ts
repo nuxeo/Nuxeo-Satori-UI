@@ -6,7 +6,11 @@ import type { Subject } from 'rxjs';
 
 import { appConfig } from '../app.config';
 import { AuthService } from '../auth/auth.service';
-import { APP_NAV_ITEMS, PACKAGED_NAV_ITEMS } from '@nuxeo/satori-platform/extensions';
+import {
+  APP_NAV_ITEMS,
+  AppExtensionsService,
+  PACKAGED_NAV_ITEMS,
+} from '@nuxeo/satori-platform/extensions';
 import { AppShellComponent } from './app-shell.component';
 
 describe('AppShellComponent — a route-opened drawer with a hidden or nested section (NXSAT-920)', () => {
@@ -47,6 +51,11 @@ describe('AppShellComponent — a route-opened drawer with a hidden or nested se
       .overrideProvider(AuthService, { useValue: authMock })
       .compileComponents();
 
+    // A customer's own /contracts section that a manifest hides from the sidebar: the merged
+    // descriptors including hidden ones still name it, though it is in no visible list.
+    spyOn(AppExtensionsService.prototype, 'resolveIncludingHidden').and.returnValue([
+      { ...PACKAGED_NAV_ITEMS[0], id: 'acme.navbar.hidden', path: '/contracts' },
+    ] as never);
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(AppShellComponent);
     fixture.detectChanges();
@@ -87,5 +96,25 @@ describe('AppShellComponent — a route-opened drawer with a hidden or nested se
 
     expect(component.drawerOpen()).toBe(true);
     expect(component.activeDrawerItem()?.path).toBe('/browse/default-domain/contracts');
+  });
+
+  it('closes a route-opened Browse for a hidden customer section', () => {
+    navigatedTo('/browse/default-domain/workspaces/QA287');
+    expect(component.activeDrawerItem()?.path).toBe('/browse');
+
+    navigatedTo('/contracts/2026');
+
+    expect(component.drawerOpen()).toBe(false);
+    expect(component.activeDrawerItem()).toBeNull();
+  });
+
+  it('keeps Personal Space when its redirect lands under the nested Contracts section', () => {
+    navigatedTo('/personal-space');
+    expect(component.activeDrawerItem()?.path).toBe('/personal-space');
+
+    navigatedTo('/browse/default-domain/contracts/Administrator');
+
+    expect(component.activeDrawerItem()?.path).toBe('/personal-space');
+    expect(component.drawerOpen()).toBe(true);
   });
 });

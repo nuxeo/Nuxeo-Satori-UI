@@ -155,6 +155,17 @@ describe('routeOpenedDrawerShouldClose (NXSAT-920 item 9)', () => {
     ).toBeNull();
   });
 
+  it('keeps Personal Space when its workspace redirect lands under a nested section', () => {
+    const nested = [...items, { path: '/browse/default-domain/UserWorkspaces' }];
+    expect(
+      routeOpenedDrawerShouldClose(
+        nested,
+        '/browse/default-domain/UserWorkspaces/Administrator',
+        '/personal-space',
+      ),
+    ).toBe(false);
+  });
+
   it('never closes a drawer the route did not open', () => {
     expect(routeOpenedDrawerShouldClose(items, '/collections/abc', null)).toBe(false);
   });

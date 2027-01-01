@@ -61,6 +61,10 @@ import {
   APP_ADMIN_PAGES,
   APP_NAV_ITEMS,
   APP_SEARCH_QUEUE_ITEM,
+  AppExtensionsService,
+  EXTENSION_SLOTS,
+  ExtensionRuleContextService,
+  type NavItemDescriptor,
   DescriptorLabelPipe,
   ExtensionOutletComponent,
   ADMIN_PAGES_ROOT,
@@ -210,15 +214,27 @@ export class AppShellComponent implements OnDestroy {
   private readonly searchQueueDescriptor = inject(APP_SEARCH_QUEUE_ITEM);
   protected readonly navGroup = navGroup;
   protected readonly navItems = computed(() => this.navDescriptors().map(toAppNavItem));
+  private readonly extensions = inject(AppExtensionsService);
+  private readonly extensionRuleContext = inject(ExtensionRuleContextService);
   /**
    * Every section a route can belong to, hidden entries included: a manifest hides an entry from
-   * the sidebar, not its route, so a route-opened drawer must still close for it. Opening a drawer
-   * keeps using the visible `navItems()`.
+   * the sidebar, not its route, so a route-opened drawer must still close for it. That is the
+   * merged navbar descriptors including the hidden ones (a customer's own `/contracts` entry too),
+   * with the packaged entries as a fallback. Opening a drawer keeps using the visible `navItems()`.
    */
-  private readonly routeSections = computed(() => [
-    ...this.navItems(),
-    ...PACKAGED_NAV_ITEMS.map(toAppNavItem),
-  ]);
+  private readonly routeSections = computed(() => {
+    this.navDescriptors();
+    return [
+      ...this.extensions
+        .resolveIncludingHidden<NavItemDescriptor>(
+          EXTENSION_SLOTS.navbar,
+          this.extensionRuleContext.context(),
+        )
+        .map(toAppNavItem),
+      ...this.navItems(),
+      ...PACKAGED_NAV_ITEMS.map(toAppNavItem),
+    ];
+  });
 
   /**
    * The signed-in person's Nuxeo user record: first and last name, email and company. The

@@ -89,10 +89,15 @@ export function routeOpenedDrawerShouldClose(
   routeOpenedPath: string | null,
 ): boolean {
   if (routeOpenedPath === null) return false;
+  // The route redirects to a URL beneath another section and still belongs to this drawer. Judged
+  // on the destination URL, not on the section it falls in: a nested section under /browse (the
+  // user's workspace folder, say) would otherwise make the longest match something else.
+  const redirectsInto = ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? [];
+  if (redirectsInto.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return false;
+  }
   const section = sectionForPath(navItems, path);
-  if (section === undefined || section.path === routeOpenedPath) return false;
-  // The route redirects into another section's URL and still belongs to this drawer.
-  return !(ROUTE_REDIRECTS_INTO[routeOpenedPath] ?? []).includes(section.path);
+  return section !== undefined && section.path !== routeOpenedPath;
 }
 
 /**
