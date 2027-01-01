@@ -17,9 +17,11 @@ describe('DocumentChanges', () => {
     changes.changes.subscribe((change) => seen.push(change));
     changes.updated('a');
     changes.removed('b');
+    changes.moved('c');
     expect(seen).toEqual([
       { uid: 'a', kind: 'updated' },
       { uid: 'b', kind: 'removed' },
+      { uid: 'c', kind: 'moved' },
     ]);
   });
 

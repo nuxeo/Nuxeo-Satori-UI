@@ -133,6 +133,8 @@ export {
   bindPageHeader,
   type PageHeaderSlots,
 } from './lib/page-header/page-header.service';
+export { AdminPageNavComponent } from './lib/admin-page-nav/admin-page-nav.component';
+export { AdminPageSelectComponent } from './lib/admin-page-select/admin-page-select.component';
 export { PageIntroComponent } from './lib/page-intro/page-intro.component';
 export { CollectionDetailsComponent } from './lib/collection-details/collection-details.component';
 export { BackTitleComponent } from './lib/back-title/back-title.component';

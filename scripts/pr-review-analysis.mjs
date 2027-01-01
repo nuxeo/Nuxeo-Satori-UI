@@ -63,6 +63,7 @@ export const CATEGORIES = {
     'Right steps, wrong order — a guard after the side effect, a cleanup before the thing that needs it',
   'incomplete-fetch':
     'Only part of the data is read: unpaginated, first page only, one source of several',
+  'unexercised-state': 'A behavior or state transition has no meaningful regression coverage',
   'broken-reference': 'A link, path or id that does not resolve',
   'false-claim': 'The PR body, changelog or docs assert something the diff does not do',
   'dead-branch': 'Code that cannot execute, or a condition that cannot fire',

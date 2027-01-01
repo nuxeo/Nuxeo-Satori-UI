@@ -82,6 +82,21 @@ export class ExtensionSlotRegistry {
     this.slots.set(slot, merged);
   }
 
+  /**
+   * Contribute packaged descriptors that a layer may already have replaced.
+   *
+   * Adds only the ids the slot does not hold yet. For packaged entries registered lazily, the
+   * first time something reads the slot, which is after every `provideSatoriExtensions` layer
+   * has run: `register` would put the packaged descriptor back over a customer's replacement.
+   */
+  registerDefaults<T extends ExtensionElement>(slot: ExtensionSlotId, entries: readonly T[]): void {
+    const held = new Set((this.slots.get(slot) ?? []).map((entry) => entry.id));
+    this.register(
+      slot,
+      entries.filter((entry) => !held.has(entry.id)),
+    );
+  }
+
   /** Slot ids with at least one registered descriptor, for the reference doc. */
   registeredSlotIds(): readonly ExtensionSlotId[] {
     return [...this.slots.keys()].sort();
@@ -126,10 +141,41 @@ export class ExtensionSlotRegistry {
     }));
   }
 
+  /**
+   * {@link resolve}, but keeping the entries the manifest hides (`visible: false`): registered and
+   * manifest-added descriptors, patched and overridden, with disabled and rule-denied entries still
+   * removed. For a surface that must name an entry the user can still reach though its listing is
+   * hidden, never for one that lists entries.
+   */
+  resolveIncludingHidden<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    overrides: ExtensionSlotOverrides = NO_EXTENSION_SLOT_OVERRIDES,
+    context: ExtensionRuleContext = EMPTY_EXTENSION_RULE_CONTEXT,
+  ): readonly T[] {
+    return this.merge<T>(slot, overrides)
+      .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]).value)
+      .filter(filterEnabled)
+      .filter((entry) => this.rules.evaluate(readRule(entry), context))
+      .sort(sortByOrder);
+  }
+
   private candidates<T extends ExtensionElement>(
     slot: ExtensionSlotId,
     overrides: ExtensionSlotOverrides,
   ): readonly T[] {
+    return this.merge<T>(slot, overrides)
+      .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]))
+      .filter((entry) => entry.visible)
+      .map((entry) => entry.value)
+      .filter(filterEnabled)
+      .sort(sortByOrder);
+  }
+
+  /** Registered descriptors with the manifest's additions merged in, per id, before overrides. */
+  private merge<T extends ExtensionElement>(
+    slot: ExtensionSlotId,
+    overrides: ExtensionSlotOverrides,
+  ): T[] {
     // The registry stores descriptors as the `ExtensionElement` base type it
     // shares across slots; the caller knows the concrete shape it registered.
     const packaged = (this.slots.get(slot) ?? []) as readonly unknown[] as readonly T[];
@@ -181,13 +227,7 @@ export class ExtensionSlotRegistry {
         };
       } else merged.push(entry);
     }
-
-    return merged
-      .map((entry) => this.applyOverride(entry, overrides.byId[entry.id]))
-      .filter((entry) => entry.visible)
-      .map((entry) => entry.value)
-      .filter(filterEnabled)
-      .sort(sortByOrder);
+    return merged;
   }
 
   private applyOverride<T extends ExtensionElement>(

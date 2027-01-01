@@ -382,4 +382,42 @@ describe('ExtensionSlotRegistry', () => {
       expect(resolved.filter((a) => a.id === 'acme.toolbar.archive')).toHaveLength(1);
     });
   });
+
+  it('registerDefaults adds only the ids a slot does not hold yet', () => {
+    registry.register<TestAction>(EXTENSION_SLOTS.toolbar, [
+      { id: 'app.toolbar.delete', label: 'Customer delete' },
+    ]);
+    registry.registerDefaults<TestAction>(EXTENSION_SLOTS.toolbar, [
+      { id: 'app.toolbar.delete', label: 'Packaged delete' },
+      { id: 'app.toolbar.share', label: 'Packaged share' },
+    ]);
+    expect(registry.resolve<TestAction>(EXTENSION_SLOTS.toolbar).map((a) => a.label)).toEqual([
+      'Customer delete',
+      'Packaged share',
+    ]);
+  });
+
+  it('resolveIncludingHidden keeps hidden and manifest-added entries, patched, but not disabled or denied ones', () => {
+    TestBed.inject(ExtensionRuleRegistry).registerRules({ 'test.rules.deny': () => false });
+    registry.register<TestAction>(EXTENSION_SLOTS.toolbar, [
+      { id: 'app.toolbar.shown', order: 20 },
+      { id: 'app.toolbar.hidden', order: 10 },
+      { id: 'app.toolbar.disabled', disabled: true, order: 30 },
+      { id: 'app.toolbar.denied', rule: 'test.rules.deny', order: 35 },
+    ]);
+    const manifest = overrides({
+      byId: { 'app.toolbar.hidden': { visible: false, label: 'Relabelled' } },
+      additions: { [EXTENSION_SLOTS.toolbar]: [{ id: 'acme.toolbar.added', order: 40 }] },
+    });
+    expect(
+      registry.resolve<TestAction>(EXTENSION_SLOTS.toolbar, manifest).map((a) => a.id),
+    ).toEqual(['app.toolbar.shown', 'acme.toolbar.added']);
+    const all = registry.resolveIncludingHidden<TestAction>(EXTENSION_SLOTS.toolbar, manifest);
+    expect(all.map((a) => a.id)).toEqual([
+      'app.toolbar.hidden',
+      'app.toolbar.shown',
+      'acme.toolbar.added',
+    ]);
+    expect(all[0].label).toBe('Relabelled');
+  });
 });

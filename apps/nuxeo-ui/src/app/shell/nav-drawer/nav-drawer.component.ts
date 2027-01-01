@@ -65,12 +65,7 @@ import {
 } from '@nuxeo/satori-platform/extensions';
 import { AuthService } from '../../auth/auth.service';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
-import {
-  AppNavItem,
-  visibleSettingsDrawerItems,
-  ADMINISTRATION_DRAWER_ITEMS,
-  POWERUSER_ADMINISTRATION_DRAWER_ITEMS,
-} from '../../platform-nav-items';
+import { AppNavItem, visibleSettingsDrawerItems } from '../../platform-nav-items';
 import { ThemingFeatureFlagService } from '../../theme/theming-feature-flag.service';
 import { drawerDueKey } from './nav-drawer-due';
 import { drawerExpiredLabel } from './nav-drawer-expired';
@@ -135,11 +130,6 @@ export class NavDrawerComponent {
   private readonly themingFlags = inject(ThemingFeatureFlagService);
   readonly settingsItems = computed(() =>
     visibleSettingsDrawerItems(this.themingFlags.themingEnabled()),
-  );
-  readonly administrationItems = computed(() =>
-    this.authService.isAdministrator()
-      ? ADMINISTRATION_DRAWER_ITEMS
-      : POWERUSER_ADMINISTRATION_DRAWER_ITEMS,
   );
 
   /** The browse tree, which loads and follows the browsed folder itself. */
@@ -393,22 +383,6 @@ export class NavDrawerComponent {
 
   get isSettings(): boolean {
     return this.activeItem()?.id === 'app.navbar.settings';
-  }
-
-  get isAdministration(): boolean {
-    return this.activeItem()?.id === 'app.navbar.administration';
-  }
-
-  isAdminDrawerPathActive(path: string): boolean {
-    const url = this.router.url.split('?')[0];
-    if (path === '/administration/users-groups') {
-      return url === path || url.startsWith(`${path}/`);
-    }
-    return url === path;
-  }
-
-  onAdministrationItemClick(path: string): void {
-    this.navigateKeepDrawer.emit(path);
   }
 
   get isFavorites(): boolean {

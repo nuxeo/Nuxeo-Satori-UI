@@ -2115,8 +2115,8 @@ export class BrowseComponent {
           if (operation === 'move' && this.selectionService.isSelected(doc.uid)) {
             this.selectionService.toggle(doc.uid);
           }
-          // Moved, it is still the same document, in another folder.
-          if (operation === 'move') this.documentChanges.updated(doc.uid);
+          // Moved, it is still the same document, in another folder: the viewer steps past it.
+          if (operation === 'move') this.documentChanges.moved(doc.uid);
           this.browseContext.requestTreeRefresh();
           this.reloadAfterContentChange();
         },

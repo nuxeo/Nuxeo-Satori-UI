@@ -132,7 +132,7 @@ describe('NxsAdminGroupDetailsPageComponent', () => {
 
   it('loads the group named by the input and shows its label and name', () => {
     expect(userService['getGroup']).toHaveBeenCalledWith('editors');
-    expect(el().querySelector('h1')?.textContent?.trim()).toBe('Editors');
+    expect(el().querySelector('h2')?.textContent?.trim()).toBe('Editors');
     expect(text()).toContain('editors');
   });
 
