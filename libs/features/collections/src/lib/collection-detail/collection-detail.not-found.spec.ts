@@ -66,6 +66,7 @@ const mockCollectionService = {
   bulkDownload: vi.fn((): Observable<Blob> => of(new Blob())),
   getSummaries: vi.fn((): Observable<unknown[]> => of([])),
   changes: () => new Map<string, number>(),
+  changedAt: () => new Map<string, number>(),
 };
 
 const mockDetailService = {
@@ -142,6 +143,20 @@ describe('CollectionDetailComponent — unresolved collection', () => {
     // exist, offering Delete and Export against nothing.
     expect(actionButtons()).toEqual([]);
     expect(fixture.nativeElement.textContent).not.toContain('Q3 Contracts');
+  });
+
+  it('reports a collection in the trash as not-found, not as a normal collection', async () => {
+    const trashed = { ...collection, isTrashed: true, state: 'deleted' } as NuxeoDocument;
+    mockDetailService.getFullDocument.mockReturnValue(of(trashed));
+    mockCollectionService.getById.mockReturnValue(of(trashed));
+
+    await build();
+
+    expect(component.loadState()).toBe('not-found');
+    expect(component.collection()).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Collection not found');
+    expect(fixture.nativeElement.textContent).not.toContain('Q3 Contracts');
+    expect(actionButtons()).toEqual([]);
   });
 
   it('distinguishes an unreachable collection from a missing one', async () => {

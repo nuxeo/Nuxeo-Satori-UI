@@ -38,12 +38,15 @@
 }
 
 // While editing the title takes the free width: the arrow and the buttons stay fixed and the field
-// grows between them. The reason sits under the field, out of the flow, so the page does not jump.
+// grows between them. The reason sits in a row of its own under the field, 14px tall whether or not
+// there is one, so the whole form is 54px and fits the app header's 64px row. It used to hang below
+// the field out of the flow, past the header's bottom edge, where the page under the header painted
+// over it and nothing could be read.
 .title--editing {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 4px;
   width: 100%;
 }
 
@@ -71,13 +74,26 @@
 }
 
 .error {
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline-start: 8px;
+  // Under the field and the tick and cross beside it, so a narrow header still has room to read it.
+  grid-column: 2 / -1;
+  grid-row: 2;
+  min-height: 14px;
+  margin-block-start: 0;
+  padding-inline-start: 8px;
   color: var(--sat-sys-on-important-container, var(--mat-sys-error));
   font-size: 12px;
   font-weight: 400;
+  line-height: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+
+  // A phone's header is too narrow for the longest reason beside the arrow's width of indent: it
+  // starts at the form's left edge there rather than be cut off.
+  @media (max-width: 480px) {
+    grid-column: 1 / -1;
+    padding-inline-start: 4px;
+  }
 }
 
 // The arrow points the way back, which reverses with the reading direction.

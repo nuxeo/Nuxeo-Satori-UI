@@ -8,7 +8,6 @@ import { formatFileSize, itemsText, updatedText, whenText } from './collection-f
 
 describe('collection-format', () => {
   let translate: TranslateService;
-  const now = new Date(2026, 11, 4, 15, 30);
 
   beforeEach(() => {
     TestBed.configureTestingModule({ imports: [testTranslateModule()] });
@@ -24,36 +23,19 @@ describe('collection-format', () => {
   });
 
   describe('whenText', () => {
-    it('says Today for any time on the same day', () => {
-      expect(whenText(translate, 'en-US', new Date(2026, 11, 4, 0, 5).toISOString(), now)).toBe(
-        'Today',
-      );
-      expect(whenText(translate, 'en-US', new Date(2026, 11, 4, 23, 59).toISOString(), now)).toBe(
-        'Today',
-      );
-    });
-
-    it('says Yesterday for the day before, even a few minutes before midnight', () => {
-      expect(whenText(translate, 'en-US', new Date(2026, 11, 3, 23, 59).toISOString(), now)).toBe(
-        'Yesterday',
-      );
-    });
-
-    it('writes the date from the day before that', () => {
-      expect(whenText(translate, 'en-US', new Date(2026, 11, 2, 12).toISOString(), now)).toBe(
-        'Dec 2, 2026',
-      );
+    it('writes the date, never "Today" or "Yesterday", whatever the day', () => {
+      expect(whenText('en-US', new Date(2026, 11, 4, 0, 5).toISOString())).toBe('Dec 4, 2026');
+      expect(whenText('en-US', new Date(2026, 11, 3, 23, 59).toISOString())).toBe('Dec 3, 2026');
+      expect(whenText('en-US', new Date(2026, 11, 2, 12).toISOString())).toBe('Dec 2, 2026');
     });
 
     it('follows the locale it is given', () => {
-      expect(whenText(translate, 'de-DE', new Date(2026, 9, 28, 12).toISOString(), now)).toBe(
-        '28.10.2026',
-      );
+      expect(whenText('de-DE', new Date(2026, 9, 28, 12).toISOString())).toBe('28.10.2026');
     });
 
     it('is blank for no date, or one that is not a date', () => {
-      expect(whenText(translate, 'en-US', undefined, now)).toBe('');
-      expect(whenText(translate, 'en-US', 'not a date', now)).toBe('');
+      expect(whenText('en-US', undefined)).toBe('');
+      expect(whenText('en-US', 'not a date')).toBe('');
     });
   });
 

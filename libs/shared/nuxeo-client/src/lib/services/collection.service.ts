@@ -59,11 +59,22 @@ export class CollectionService {
    */
   readonly changes = this.changed.asReadonly();
 
+  private readonly changedTimes = signal<ReadonlyMap<string, number>>(new Map());
+
+  /**
+   * When each changed collection was last changed, in milliseconds by the browser's clock, taken
+   * after the server answered. A grid opened soon after the change (the person went back from the
+   * collection's page) keeps the collection "Just now" and first for a short while, then lets the
+   * server's own `dc:modified` decide.
+   */
+  readonly changedAt = this.changedTimes.asReadonly();
+
   /** Notes that a collection was just changed. Called after a change succeeds, never before. */
   recordChange(uid: string): void {
     const next = this.changeCounter() + 1;
     this.changeCounter.set(next);
     this.changed.update((current) => new Map(current).set(uid, next));
+    this.changedTimes.update((current) => new Map(current).set(uid, Date.now()));
   }
 
   private readonly removedUids = signal<ReadonlySet<string>>(new Set());

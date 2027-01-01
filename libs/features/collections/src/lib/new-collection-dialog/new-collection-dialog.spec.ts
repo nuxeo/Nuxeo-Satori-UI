@@ -79,9 +79,7 @@ describe('NewCollectionDialogComponent', () => {
     await submit();
 
     expect(close).not.toHaveBeenCalled();
-    expect(error()).toBe(
-      'A collection called “brand ASSETS” already exists. Choose a different name.',
-    );
+    expect(error()).toBe('A collection with this name already exists.');
   });
 
   it('refuses a name over 80 characters, saying how many to remove', async () => {

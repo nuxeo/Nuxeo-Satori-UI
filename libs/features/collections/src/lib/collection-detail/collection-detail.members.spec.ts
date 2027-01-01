@@ -85,6 +85,10 @@ class HostComponent {
 };
 
 const TODAY = new Date().toISOString();
+/** TODAY as every page writes a date. */
+const TODAY_TEXT = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(
+  new Date(TODAY),
+);
 
 function member(
   uid: string,
@@ -156,6 +160,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
     updateProperties: vi.fn(),
     findFiles: vi.fn(),
     changes: () => new Map<string, number>(),
+    changedAt: () => new Map<string, number>(),
     recordRemoval: vi.fn(),
     bulkDownload: vi.fn(),
   };
@@ -212,6 +217,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
   }
 
   beforeEach(async () => {
+    // A spec may record a change; the next one starts without one.
+    collections.changes = () => new Map<string, number>();
+    collections.changedAt = () => new Map<string, number>();
     vi.clearAllMocks();
     toast = { show: vi.fn(), error: vi.fn() };
     navigate = vi.fn().mockResolvedValue(true);
@@ -348,7 +356,27 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render();
 
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
-        '2 items · Updated Today · Shared with members',
+        `2 items · Updated ${TODAY_TEXT} · Shared with members`,
+      );
+    });
+
+    it('says "Updated Just now" for a change made in the last minute', async () => {
+      collections.changedAt = () => new Map([['collection-1', Date.now() - 5_000]]);
+      await render();
+
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        '2 items · Updated Just now · Shared with members',
+      );
+    });
+
+    it('reads the date once the change is older than a minute, although it was made this session', async () => {
+      // Renamed earlier in the session and reopened later: the page is drawn again, the minute is up.
+      collections.changes = () => new Map([['collection-1', 1]]);
+      collections.changedAt = () => new Map([['collection-1', Date.now() - 5 * 60_000]]);
+      await render();
+
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        `2 items · Updated ${TODAY_TEXT} · Shared with members`,
       );
     });
 
@@ -356,7 +384,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       await render(collectionDoc(['m-1', 'm-2'], { contextParameters: { acls: [] } }));
 
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
-        '2 items · Updated Today · Only you',
+        `2 items · Updated ${TODAY_TEXT} · Only you`,
       );
     });
 
@@ -396,7 +424,9 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(rows()[1].querySelector('.location')?.textContent?.trim()).toBe(
         'Workspaces / Marketing / Campaigns',
       );
-      expect(rows()[0].querySelector('td.mat-column-modified')?.textContent?.trim()).toBe('Today');
+      expect(rows()[0].querySelector('td.mat-column-modified')?.textContent?.trim()).toBe(
+        TODAY_TEXT,
+      );
       expect(rows()[0].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('8.1 MB');
       expect(rows()[1].querySelector('td.mat-column-size')?.textContent?.trim()).toBe('1.8 MB');
     });
@@ -469,7 +499,7 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       expect(empty.querySelector('button')).toBeNull();
       expect(one('nxs-document-list')).toBeNull();
       expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
-        '0 items · Updated Today · Shared with members',
+        `0 items · Updated ${TODAY_TEXT} · Shared with members`,
       );
     });
 
@@ -1238,6 +1268,60 @@ describe('CollectionDetailComponent — the page as the prototype draws it', () 
       one('.header form')?.dispatchEvent(new Event('submit', { cancelable: true }));
       await settle();
     };
+
+    it('reads the collection again, and does not write an older copy over it, when the page was read while a rename was on its way', async () => {
+      await render();
+      const answer = new Subject<NuxeoDocument>();
+      collections.updateProperties.mockReturnValue(answer);
+      component.renameCollection('Slow rename');
+      // Before the server answers the page reads the collection again (a removal, or the person went
+      // away and came back). That read comes back before the rename commits: the old title.
+      details.getFullDocument.mockReturnValue(of(collectionDoc(['m-1', 'm-2'])));
+      component.retryLoad();
+      await settle();
+      expect(component.collection()?.title).toBe('Brand assets');
+
+      // The rename commits. Its answer is about an older copy than the one on screen, so it is not
+      // written over it; the collection is read once more, and that read has the new title.
+      details.getFullDocument.mockClear();
+      details.getFullDocument.mockReturnValue(
+        of(collectionDoc(['m-1', 'm-2'], { title: 'Slow rename' })),
+      );
+      answer.next({
+        uid: 'collection-1',
+        lastModified: '2026-12-01T00:00:00Z',
+        properties: { 'dc:modified': '2026-12-01T00:00:00Z' },
+      } as unknown as NuxeoDocument);
+      await settle();
+
+      expect(details.getFullDocument).toHaveBeenCalledTimes(1);
+      expect(component.collection()?.title).toBe('Slow rename');
+      expect(one('.header [role=heading]')?.textContent?.trim()).toBe('Slow rename');
+    });
+
+    it('keeps the date the server gives the rename, so the subtitle does not fall back to the one before', async () => {
+      // Last changed Dec 3, renamed at the time the server answers with. The rename was recorded a
+      // while ago, so "Just now" is over and the subtitle reads the date of the collection.
+      // Built in local time, as the page writes dates in local time: a UTC fixture would read a day
+      // earlier in a timezone far enough west.
+      const earlier = new Date(2026, 11, 3, 12).toISOString();
+      const renamed = new Date(2026, 11, 4, 12).toISOString();
+      await render(
+        collectionDoc(['m-1', 'm-2'], {
+          lastModified: earlier,
+          properties: { 'dc:modified': earlier, 'collection:documentIds': ['m-1', 'm-2'] },
+        }),
+      );
+      collections.updateProperties.mockReturnValue(
+        of({ uid: 'collection-1', lastModified: renamed, properties: { 'dc:modified': renamed } }),
+      );
+      collections.changedAt = () => new Map([['collection-1', Date.now() - 5 * 60_000]]);
+      await rename('Brand assets 2026');
+
+      expect(one('.page-intro__subtitle')?.textContent?.trim()).toBe(
+        '2 items · Updated Dec 4, 2026 · Shared with members',
+      );
+    });
 
     it('renames the collection, updates the title, and offers Undo', async () => {
       await render();

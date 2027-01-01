@@ -378,6 +378,14 @@ describe('CollectionService', () => {
       expect(service.changes().get('col-a')).toBe(3);
     });
 
+    it('stamps each recorded change with the time it was made', () => {
+      const before = Date.now();
+      service.recordChange('col-a');
+
+      expect(service.changedAt().get('col-a')).toBeGreaterThanOrEqual(before);
+      expect(service.changedAt().has('col-b')).toBe(false);
+    });
+
     it('records a removal and a property update once they have succeeded', async () => {
       const removed = firstValueFrom(service.removeMembers('col-a', ['x']));
       httpMock.expectOne('/nuxeo/api/v1/id/x/@op/Collection.RemoveFromCollection').flush({});

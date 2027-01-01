@@ -47,7 +47,7 @@ import { PageIntroComponent, bindPageHeader } from '@nuxeo/satori-platform/ui';
 
 import { CollectionCardComponent } from '../collection-card/collection-card';
 import { confirmCollectionDelete } from '../collection-delete';
-import { itemsText, updatedText } from '../collection-format';
+import { changedRecently, itemsText, updatedText } from '../collection-format';
 import { isSharedCollection } from '../collection-shared';
 import {
   NewCollectionDialogComponent,
@@ -140,10 +140,17 @@ export class CollectionsGridComponent {
     const removed = this.collections.removed();
     const loaded = this.loaded()?.filter((summary) => !removed.has(summary.uid)) ?? null;
     if (loaded === null) return [];
-    // Only changes made after this list was asked for: the server's own timestamps already cover the
-    // rest, and an older change would keep ranking its collection first and calling it "Just now".
+    // A change made after this list was asked for, or a recent one the person made on the
+    // collection's own page and came back from. The recent one lasts RECENT_CHANGE_MS, about as long
+    // as the search index takes to show it. It is judged when the list is drawn, not as time passes:
+    // the time recorded is the browser's, taken after the server answered, so it can never be told
+    // to have caught up with the server's `dc:modified`, and the list is read again on every visit.
+    const changedAt = this.collections.changedAt();
+    const now = Date.now();
     const changes = new Map(
-      [...this.collections.changes()].filter(([, counter]) => counter > this.changesBefore),
+      [...this.collections.changes()].filter(
+        ([uid, counter]) => counter > this.changesBefore || changedRecently(changedAt, uid, now),
+      ),
     );
     const deleting = this.deleting();
     const recent = (a: CollectionSummary, b: CollectionSummary): number =>

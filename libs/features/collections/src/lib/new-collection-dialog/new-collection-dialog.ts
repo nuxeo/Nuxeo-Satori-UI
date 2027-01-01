@@ -105,7 +105,7 @@ export class NewCollectionDialogComponent {
           max: NEW_COLLECTION_NAME_MAX_LENGTH,
         });
       case 'duplicate':
-        return t('name-taken-named', { name });
+        return t('name-taken');
       default:
         return null;
     }

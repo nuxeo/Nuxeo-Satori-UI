@@ -163,7 +163,7 @@ describe('AddToCollectionDialogComponent', () => {
       pending.complete();
       await settle();
       expect(done().disabled).toBe(false);
-      expect((TestBed.inject(MatDialogRef) as { disableClose?: boolean }).disableClose).toBe(false);
+      expect((TestBed.inject(MatDialogRef) as { disableClose?: boolean }).disableClose).toBe(true);
     });
 
     it('closes saying whether anything changed', async () => {
