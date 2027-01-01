@@ -270,6 +270,112 @@ The saved-search highlight configuration in the Angular app matches these fields
 dc:title.fulltext,ecm:binarytext,dc:description.fulltext,ecm:tag,note:note.fulltext,file:content.name
 ```
 
+## The `/site/es` passthrough (Administration > Analytics)
+
+The classic Web UI's Analytics page builds OpenSearch queries in the browser and posts them to
+`/nuxeo/site/es/<index>/_search`, for the `_all`, `audit` and `audit_wf` indexes. Satori's Analytics
+(NXSAT-925) sends the same requests. The shared `nuxeo` container above answers all of them with **404**.
+
+**Why:** the passthrough ships only in the marketplace package `nuxeo-search-client-opensearch1`. It is
+the module `nuxeo-rest-opensearch1-passthrough` of Nuxeo's `2025` branch, named
+`nuxeo-elasticsearch-http-read-only` before LTS 2025, and it is still served as `/site/es`. It depends on the
+OpenSearch **1** search client and audit (`nuxeo-search-client-opensearch1`, `nuxeo-audit-opensearch1`). The
+shared container runs the OpenSearch **2** ones, and no OpenSearch 2 package in the Connect catalogue includes
+a passthrough.
+
+What it does: only valid Nuxeo users get through, a search is filtered by the caller's ACLs, and only
+the indexes Nuxeo defines are reachable. For a non-administrator the `audit` index is **refused with
+400** (`Invalid index submitted: audit`), not 403. Search and audit both have it on by default once the packages
+are installed (`nuxeo.passthrough.elasticsearch.enabled`, `nuxeo.passthrough.elasticsearch.audit.enabled`).
+
+### A local Nuxeo with the passthrough
+
+Swapping the shared container to OpenSearch 1 would change search and audit for everyone who uses it. So
+this is a **second, throwaway** Nuxeo on port 8081, with its own OpenSearch 1.3 container. The shared one
+is not touched.
+
+```bash
+docker network create nuxeo-os1-net
+```
+
+```bash
+docker run -d --name opensearch1 --network nuxeo-os1-net \
+  -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true \
+  -e "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m" \
+  opensearchproject/opensearch:1.3.20
+```
+
+The packages come from Connect, so Nuxeo needs your Connect registration. Export `NUXEO_CLID` in your own
+shell first. `-e NUXEO_CLID` with no value passes it through without putting it on the command line. Check
+that it is set first, because an unset one does not stop the container from starting:
+
+```bash
+test -n "$NUXEO_CLID" && echo "NUXEO_CLID is set" || echo "export NUXEO_CLID first"
+```
+
+Check the sample is in this checkout too. With `-v`, Docker would create a missing source as an empty directory
+and start a Nuxeo without the setting; `--mount` below refuses instead, and this says why first:
+
+```bash
+test -f nuxeo-conf/70-opensearch1-passthrough.conf.sample && echo "sample found" || echo "run this from a checkout that has nuxeo-conf/70-opensearch1-passthrough.conf.sample"
+```
+
+```bash
+docker run -d --name nuxeo-os1 --network nuxeo-os1-net -p 8081:8080 \
+  -e NUXEO_CLID \
+  -e NUXEO_PACKAGES="nuxeo-web-ui nuxeo-search-client-opensearch1 nuxeo-audit-opensearch1" \
+  --mount "type=bind,source=$PWD/nuxeo-conf/70-opensearch1-passthrough.conf.sample,target=/etc/nuxeo/conf.d/70-opensearch1-passthrough.conf,readonly" \
+  docker-private.packages.nuxeo.com/nuxeo/nuxeo:2025
+```
+
+Run it from the repository root (the mount source is built from `$PWD`). Docker mounts that file from where it is, so the
+container keeps needing it: run it from your main checkout, not a git worktree, which is removed when its work is
+done. If the file is gone, the next `docker start nuxeo-os1` fails; remove the container and run the command again
+from a checkout that has the file. The first start installs the packages and
+takes a few minutes. [`nuxeo-conf/70-opensearch1-passthrough.conf.sample`](../nuxeo-conf/70-opensearch1-passthrough.conf.sample)
+points search and audit at `opensearch1:9200` and holds no credentials, so it is mounted as it is.
+
+If the container exits within a minute, read `docker logs nuxeo-os1`. `download (…) Registration required.` means
+`NUXEO_CLID` was empty in the shell that ran `docker run`: remove the container (`docker rm nuxeo-os1`), export
+it, and run it again.
+
+### Point the app at it
+
+The dev server proxies to `localhost:8080`, the shared container, where `/site/es` is a 404. To use this
+server from the app, serve with the remote proxy (`proxy.remote.conf.mjs`, as the nightly E2E run does) and its
+address:
+
+```bash
+NUXEO_PROXY_TARGET=http://localhost:8081 npx ng serve nuxeo-ui -c development,remote
+```
+
+### Check it answers what the beta server answers
+
+```bash
+node scripts/analytics-passthrough-probe.mjs --base http://localhost:8081/nuxeo
+```
+
+It sends the workflow model list and the 19 `/site/es` searches of the Analytics page (with Satori's `size: 0`).
+It does not send R4b, the title lookup on `/api/v1/search`, which is the ordinary search API and not the
+passthrough. Each answer must come back **200**, have every path the beta server returns even with no data (the
+`empty-30d` fixture's), and add no field path or value type the beta server's answer lacks (the `shape.json` beside
+the [Analytics fixtures](../libs/shared/testing/src/lib/analytics-fixtures/README.md)). So a 200 without
+`aggregations` fails. Credentials come from `NUXEO_USER`/`NUXEO_PASS` only. It prints statuses and bucket counts,
+never values. Exit 0 means every request it sent passed. Against the shared container
+(`--base http://localhost:8080/nuxeo`) it exits 1 with 404 on every search, which is the negative control.
+
+Last checked 2026-12-30, on the `nuxeo:2025` image at 2025.26.16 with the two packages at 2025.26.16: all 20
+requests returned 200 in the beta shape. That container was started before this guide's final form: from a git
+worktree, with the sample under its earlier name `70-opensearch1-passthrough.sample.conf`. The properties were the
+same lines as the sample's now. It has not yet been re-run from a main checkout with the command above. The same probe against the shared container got 404 on all 19 searches,
+and against a stand-in server answering 200 with no `aggregations` it failed all 20.
+
+The probe sends a UTC offset, where Web UI sends the browser's. That moves bucket edges, not the shape. A
+new server has little data, so most bucket lists come back empty. To see numbers, create a few documents
+and run a search or a workflow on port 8081 first.
+
+To remove it: `docker rm -f nuxeo-os1 opensearch1`, then `docker network rm nuxeo-os1-net`.
+
 ## Stopping OpenSearch
 
 ```bash

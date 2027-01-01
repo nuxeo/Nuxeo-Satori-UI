@@ -1,0 +1,121 @@
+{
+  "name": "S5-page-index",
+  "scenario": "typical-12m",
+  "range": {
+    "startDate": "2025-12-30",
+    "endDate": "2026-12-30"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/site/es/audit/_search",
+    "body": {
+      "size": 0,
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "term": {
+                "eventId": "search"
+              }
+            },
+            {
+              "range": {
+                "eventDate": {
+                  "gte": "2025-12-30",
+                  "lte": "2026-12-30"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "aggs": {
+        "by": {
+          "range": {
+            "field": "extended.pageIndex",
+            "ranges": [
+              {
+                "key": "First page",
+                "from": 0,
+                "to": 1
+              },
+              {
+                "key": "Page 2",
+                "from": 1,
+                "to": 2
+              },
+              {
+                "key": "Pages 3 to 5",
+                "from": 2,
+                "to": 5
+              },
+              {
+                "key": "Pages 6 to 10",
+                "from": 6,
+                "to": 10
+              },
+              {
+                "key": "After 10 pages",
+                "from": 10
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "took": 37,
+    "timed_out": false,
+    "_shards": {
+      "total": 1,
+      "successful": 1,
+      "skipped": 0,
+      "failed": 0
+    },
+    "hits": {
+      "total": {
+        "value": 10000,
+        "relation": "gte"
+      },
+      "max_score": null,
+      "hits": []
+    },
+    "aggregations": {
+      "by": {
+        "buckets": [
+          {
+            "key": "First page",
+            "from": 0,
+            "to": 1,
+            "doc_count": 13860
+          },
+          {
+            "key": "Page 2",
+            "from": 1,
+            "to": 2,
+            "doc_count": 890
+          },
+          {
+            "key": "Pages 3 to 5",
+            "from": 2,
+            "to": 5,
+            "doc_count": 605
+          },
+          {
+            "key": "Pages 6 to 10",
+            "from": 6,
+            "to": 10,
+            "doc_count": 235
+          },
+          {
+            "key": "After 10 pages",
+            "from": 10,
+            "doc_count": 110
+          }
+        ]
+      }
+    }
+  }
+}

@@ -15,3 +15,13 @@ export {
   ruleDeclarations,
   withoutScssComments,
 } from './lib/stylesheet-rules';
+export {
+  ANALYTICS_FIXTURE_NAMES,
+  ANALYTICS_FIXTURE_SCENARIOS,
+  analyticsFixture,
+  analyticsFixtureNames,
+  type AnalyticsFixture,
+  type AnalyticsFixtureName,
+  type AnalyticsFixtureRequest,
+  type AnalyticsFixtureScenario,
+} from './lib/analytics-fixtures/analytics-fixtures';

@@ -1,0 +1,18 @@
+## A local Nuxeo that answers the classic Web UI's Analytics requests (/nuxeo/site/es/<index>/_search).
+##
+## The /site/es passthrough ships only in the `nuxeo-search-client-opensearch1` package (module
+## `nuxeo-rest-opensearch1-passthrough`, named `nuxeo-elasticsearch-http-read-only` before LTS 2025). It needs
+## the OpenSearch 1 search client AND audit, so it is for a separate Nuxeo, not the shared `nuxeo` container,
+## which runs the OpenSearch 2 ones. Setup: docs/opensearch-setup.md, "The /site/es passthrough".
+##
+## No credentials in this file: the security plugin is off on the local OpenSearch 1 container.
+
+# Search and audit both read this address (the packages' `nuxeo.opensearch1.client.server` shortcut).
+nuxeo.opensearch1.client.server=http://opensearch1:9200
+
+# A single-node cluster has nowhere to put a replica; without this every index stays yellow.
+elasticsearch.indexNumberOfReplicas=0
+
+# On by default once the packages are installed. Stated here so a reader sees what turns /site/es on.
+nuxeo.passthrough.elasticsearch.enabled=true
+nuxeo.passthrough.elasticsearch.audit.enabled=true
