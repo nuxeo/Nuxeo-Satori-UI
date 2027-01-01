@@ -1035,6 +1035,14 @@ export class NxsDocumentListComponent {
   }
 
   protected clearAllFilters(): void {
+    // The button that asked for this is in the no-match message, which goes as soon as the host
+    // reads the unfiltered rows. Take focus to the first control of the header, which stays, so a
+    // keyboard user is not left on the page body.
+    this.host.nativeElement
+      .querySelector<HTMLElement>(
+        'th button.nxs-document-list__sort, th button.nxs-document-list__filter',
+      )
+      ?.focus();
     const before = this.filters();
     this.filters.set({});
     this.closeFilter(false);

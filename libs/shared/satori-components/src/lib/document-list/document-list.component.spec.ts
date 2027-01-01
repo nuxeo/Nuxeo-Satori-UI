@@ -2013,6 +2013,24 @@ describe('NxsDocumentListComponent', () => {
         expect(el().querySelector('nxs-empty-state')).toBeNull();
       });
 
+      it('moves focus to the header before the message it was pressed in goes', async () => {
+        const clear = el().querySelector(
+          '.nxs-document-list__no-match button',
+        ) as HTMLButtonElement;
+        clear.focus();
+        expect(document.activeElement).toBe(clear);
+
+        clear.click();
+        // The host answers a cleared filter with busy rows, which removes the message.
+        host.busy.set(true);
+        await render();
+
+        expect(el().querySelector('.nxs-document-list__no-match')).toBeNull();
+        const active = document.activeElement as HTMLElement | null;
+        expect(active).not.toBe(document.body);
+        expect(headerOf('Title').contains(active)).toBe(true);
+      });
+
       it('clears every filter from the message, and says so', async () => {
         host.filters.set({ title: 'zzz', type: ['Note'] });
         await render();
