@@ -19,38 +19,86 @@ export function responsePaths(value, path = '$', out = new Map()) {
   return out;
 }
 
-/**
- * The paths where a fixture may hold `null` though the capture held another type. Each is null by the format, not
- * by accident: a metric over no documents is `null` (an average of nothing), and `max_score` is `null` whenever
- * `size` is 0, which Satori always sends (seen in the beta capture of a `size: 0` request). Anywhere else, a `null`
- * the capture never had is a type change and is reported.
- */
 /** `max_score` is `null` on every `size: 0` answer, so a fixture cannot show the number the capture held there. */
 const NULL_WHENEVER_SIZE_IS_0 = '$.hits.max_score';
 
-export const NULL_BY_FORMAT = new Set([
-  '$.aggregations.metrics.value',
-  '$.aggregations.by.buckets[].metrics.value',
-  '$.hits.max_score',
-]);
+/**
+ * The paths where an answer to `request` may hold `null` though the capture held another type. Each is null by the
+ * format, not by accident: `max_score` whenever `size` is 0, which Satori always sends, and an `avg` metric over no
+ * documents (an average of nothing). A `cardinality` or other count is `0` over no documents, never `null`, so its
+ * path is not listed (PR 900 review). Anywhere else, a `null` the capture never had is a type change.
+ *
+ * @param {{ aggs?: object } | undefined} request the search body: its `aggs` say where each `avg` sits
+ * @returns {Set<string>}
+ */
+export function nullablePaths(request) {
+  const out = new Set([NULL_WHENEVER_SIZE_IS_0]);
+  let level = request?.aggs;
+  let at = '$.aggregations';
+  while (level) {
+    if (level.metrics?.avg) out.add(`${at}.metrics.value`);
+    if (!level.by) break;
+    at = `${at}.by.buckets[]`;
+    level = level.by.aggs; // a sub-aggregation sits beside `terms`, inside `by`
+  }
+  return out;
+}
+
+/**
+ * Fields a list element may lack though the capture's merged paths list them: a range bucket has no `from` when
+ * its range is open below and no `to` when open above (their values are pinned by the fixture spec's range test),
+ * and a workflow model's variables are its own (beta finding F11: `index` exists only on SerialDocumentReview).
+ */
+const OPTIONAL_IN_ELEMENT = /\[\]\.(from|to)$|^\$\.entries\[\]\.variables\./;
+
+/**
+ * Element by element, the captured fields each object in a list must carry. `responsePaths` merges the elements of
+ * a list, so one complete sibling would otherwise hide another's missing field (PR 900 review). Required are the
+ * captured paths under the element that are not inside a further list; nested lists are checked element by
+ * element in turn. An empty list has no elements, so requires nothing.
+ */
+function elementDifferences(value, captured, skip, path = '$', out = []) {
+  if (path.startsWith('$.hits.hits')) return out;
+  if (Array.isArray(value)) {
+    const el = `${path}[]`;
+    const required = [...captured.keys()].filter(
+      (p) =>
+        p.startsWith(`${el}.`) &&
+        !p.slice(el.length).includes('[]') &&
+        !OPTIONAL_IN_ELEMENT.test(p) &&
+        !skip(p),
+    );
+    value.forEach((e, i) => {
+      if (e === null || typeof e !== 'object' || Array.isArray(e)) return;
+      const have = responsePaths(e, el);
+      for (const p of required) if (!have.has(p)) out.push(`${path}[${i}] lacks ${p}`);
+      elementDifferences(e, captured, skip, el, out);
+    });
+  } else if (value !== null && typeof value === 'object')
+    for (const [k, e] of Object.entries(value))
+      elementDifferences(e, captured, skip, `${path}.${k}`, out);
+  return out;
+}
 
 /**
  * Where `actual` departs from the captured shape.
  *
- * Always: a path the capture lacks, and a type the capture never had at that path (`null` only at
- * `NULL_BY_FORMAT`). With `exact`, also a captured path `actual` lacks, and a captured type `actual` never shows,
- * so a fixture cannot drop a field, or carry only `null` where the server also sent a value.
+ * Always: a path the capture lacks, a type the capture never had at that path (`null` only at
+ * `nullablePaths(request)`), and a list element without a field the capture's elements carry. With `exact`, also
+ * a captured path `actual` lacks, and a captured type `actual` never shows, so a fixture cannot drop a field, or
+ * carry only `null` where the server also sent a value.
  * With `required`, every one of those paths must be present (used by the probe: the paths an empty server returns).
  *
  * @param {unknown} response
  * @param {Map<string, Iterable<string>> | Record<string, string[]>} captured path → types
- * @param {{ exact?: boolean, required?: Iterable<string>, ignore?: RegExp }} [options]
+ * @param {{ exact?: boolean, required?: Iterable<string>, ignore?: RegExp, request?: { aggs?: object } }} [options]
+ *   `request`: the search body, which says where an `avg` may be null; without it only `max_score` may be
  * @returns {string[]} one line per difference; empty when the shapes agree
  */
 export function shapeDifferences(
   response,
   captured,
-  { exact = false, required = [], ignore } = {},
+  { exact = false, required = [], ignore, request } = {},
 ) {
   const expected = new Map(
     (captured instanceof Map ? [...captured] : Object.entries(captured)).map(([p, t]) => [
@@ -60,6 +108,7 @@ export function shapeDifferences(
   );
   const actual = responsePaths(response);
   const skip = (p) => ignore?.test(p) ?? false;
+  const nullable = nullablePaths(request);
   const out = [];
   for (const [path, types] of actual) {
     if (skip(path)) continue;
@@ -69,7 +118,7 @@ export function shapeDifferences(
       continue;
     }
     for (const t of types) {
-      if (want.has(t) || (t === 'null' && NULL_BY_FORMAT.has(path))) continue;
+      if (want.has(t) || (t === 'null' && nullable.has(path))) continue;
       out.push(`${path}: ${t}, the capture has ${[...want].join('|')}`);
     }
   }
@@ -89,5 +138,6 @@ export function shapeDifferences(
     }
   }
   for (const path of required) if (!actual.has(path) && !skip(path)) out.push(`missing ${path}`);
+  out.push(...elementDifferences(response, expected, skip));
   return out;
 }

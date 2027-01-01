@@ -97,11 +97,11 @@ for (const file of jsonFiles(CAPTURE)) {
     continue;
   }
   // The same rule as the spec: every captured path and type, no more, `null` only where the format makes it null.
-  const bad = shapeDifferences(
-    load(fixtureFile).response,
-    paths(load(join(CAPTURE, file)).response),
-    { exact: true },
-  );
+  const fixture = load(fixtureFile);
+  const bad = shapeDifferences(fixture.response, paths(load(join(CAPTURE, file)).response), {
+    exact: true,
+    request: fixture.request.body,
+  });
   if (bad.length) bad.forEach((b) => report(`${file}: ${b}`));
   else console.log(`  ✓ ${file}`);
 }
@@ -129,11 +129,11 @@ if (existsSync(NONADMIN)) {
   ]) {
     // Paths and value types, by the same exact rule as the typical-12m shape check: a string where the real
     // empty answer has null is drift too (PR review: the path-only comparison missed it).
-    const diff = shapeDifferences(
-      load(join(FIXTURES, 'empty-30d', file)).response,
-      paths(load(join(NONADMIN, file)).response),
-      { exact: true },
-    );
+    const empty = load(join(FIXTURES, 'empty-30d', file));
+    const diff = shapeDifferences(empty.response, paths(load(join(NONADMIN, file)).response), {
+      exact: true,
+      request: empty.request.body,
+    });
     if (diff.length)
       report(`empty-30d/${file}: shape differs from the real empty answer: ${diff.join(', ')}`);
     else console.log(`  ✓ empty-30d/${file} has the real empty shape`);

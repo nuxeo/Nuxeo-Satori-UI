@@ -7,6 +7,7 @@ import {
   ANALYTICS_FIXTURE_SCENARIOS,
   analyticsFixture,
   analyticsFixtureNames,
+  type AnalyticsFixture,
   type AnalyticsFixtureScenario,
 } from './analytics-fixtures';
 import { generateAnalyticsFixtures } from './generator/make-fixtures.mjs';
@@ -57,11 +58,15 @@ const SHAPE = new Map(
   ).map(([name, paths]) => [name, new Map(Object.entries(paths))]),
 );
 
+/** The search body, whose `aggs` say where an average may be `null`; a GET has none. */
+const searchBody = (fixture: AnalyticsFixture) =>
+  fixture.request.body as { aggs?: object } | undefined;
+
 /** Where a fixture's shape departs from the capture's (`shapeDifferences` in `generator/response-paths.mjs`). */
-function shapeDiff(response: unknown, name: string, exact: boolean): string[] {
+function shapeDiff(fixture: AnalyticsFixture, name: string, exact: boolean): string[] {
   const captured = SHAPE.get(name);
   return captured
-    ? shapeDifferences(response, captured, { exact })
+    ? shapeDifferences(fixture.response, captured, { exact, request: searchBody(fixture) })
     : [`no captured shape for ${name}`];
 }
 
@@ -70,11 +75,14 @@ function shapeDiff(response: unknown, name: string, exact: boolean): string[] {
  * `aggregations` block and its bucket list (empty) or metric (`null`). Only element paths (`buckets[].key`) go.
  * The probe reads its required paths from `empty-30d`, so this is also what keeps the probe strict.
  */
-function emptyShapeDiff(response: unknown, name: string): string[] {
+function emptyShapeDiff(fixture: AnalyticsFixture, name: string): string[] {
   const captured = SHAPE.get(name);
   if (!captured) return [`no captured shape for ${name}`];
   const outsideLists = [...captured.keys()].filter((p) => !p.includes('[]'));
-  return shapeDifferences(response, captured, { required: outsideLists });
+  return shapeDifferences(fixture.response, captured, {
+    required: outsideLists,
+    request: searchBody(fixture),
+  });
 }
 
 /**
@@ -359,14 +367,14 @@ describe('Analytics fixtures', () => {
     it.each(analyticsFixtureNames('typical-12m'))(
       'typical-12m/%s has every captured path and type, and no more',
       (name) => {
-        expect(shapeDiff(analyticsFixture('typical-12m', name).response, name, true)).toEqual([]);
+        expect(shapeDiff(analyticsFixture('typical-12m', name), name, true)).toEqual([]);
       },
     );
 
     it.each(analyticsFixtureNames('empty-30d'))(
       'empty-30d/%s adds no path or type the capture lacks, and keeps every path outside a list',
       (name) => {
-        expect(emptyShapeDiff(analyticsFixture('empty-30d', name).response, name)).toEqual([]);
+        expect(emptyShapeDiff(analyticsFixture('empty-30d', name), name)).toEqual([]);
       },
     );
 
@@ -579,6 +587,21 @@ describe('Analytics fixtures', () => {
       },
     );
 
+    it.each(ANALYTICS_FIXTURE_SCENARIOS)(
+      '%s: a range aggregation answers exactly the ranges its request asks for, in order',
+      (scenario) => {
+        type Agg = { aggs?: { by?: { range?: { ranges: object[] } } } };
+        const wrong = analyticsFixtureNames(scenario).flatMap((name) => {
+          const f = analyticsFixture(scenario, name);
+          const ranges = (f.request.body as Agg | undefined)?.aggs?.by?.range?.ranges;
+          if (!ranges || f.status !== 200) return [];
+          const got = buckets(scenario, name).map(({ doc_count: _, ...rest }) => rest);
+          return JSON.stringify(got) === JSON.stringify(ranges) ? [] : [name];
+        });
+        expect(wrong).toEqual([]);
+      },
+    );
+
     it('empty-30d: every bounded histogram and every range has all its buckets, at 0; the rest have none', () => {
       // Read from each request: extended_bounds and ranges make the server answer every bucket, even with no
       // events; terms and the unbounded hourly histogram answer none. The probe takes its required paths from
@@ -592,10 +615,11 @@ describe('Analytics fixtures', () => {
         const list = buckets('empty-30d', name);
         const bounded = by['date_histogram']?.extended_bounds !== undefined;
         const ranges = by['range']?.ranges;
-        if (ranges)
-          return list.length === ranges.length && list.every((b) => b.doc_count === 0)
-            ? []
-            : [name];
+        if (ranges) {
+          // The complete buckets, not their count: a duplicated bucket or a moved bound must fail (PR 900 review).
+          const want = JSON.stringify(ranges.map((r) => ({ ...(r as object), doc_count: 0 })));
+          return JSON.stringify(list) === want ? [] : [name];
+        }
         if (bounded) return list.length > 0 && list.every((b) => b.doc_count === 0) ? [] : [name];
         return list.length === 0 ? [] : [name];
       });
