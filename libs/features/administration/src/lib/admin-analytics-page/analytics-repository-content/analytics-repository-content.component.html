@@ -1,0 +1,111 @@
+<div class="analytics-repository" data-analytics-slot="repository">
+  <nxs-widget-card
+    data-widget="documents"
+    [heading]="'admin.analytics.repository.documents.heading' | translate"
+    [headingLevel]="2"
+    [state]="documentsCard().state"
+    [emptyMessage]="documentsCard().emptyMessage"
+    [retryHandler]="retryDocuments"
+  >
+    @if (documents(); as docs) {
+      @if (docs.status === 'ready') {
+        <p class="analytics-repository__number">{{ formatNumber(docs.data.total) }}</p>
+        <p class="analytics-repository__note">
+          {{
+            'admin.analytics.repository.documents.added'
+              | translate: { count: formatNumber(docs.data.added) }
+          }}
+        </p>
+      }
+    }
+  </nxs-widget-card>
+
+  <nxs-widget-card
+    data-widget="document-types"
+    [heading]="'admin.analytics.repository.document-types.heading' | translate"
+    [headingLevel]="2"
+    [state]="typesCard().state"
+    [emptyMessage]="typesCard().emptyMessage"
+    [retryHandler]="retryTypes"
+  >
+    <nxs-donut-chart
+      [label]="'admin.analytics.repository.document-types.heading' | translate"
+      [data]="typeData()"
+    />
+  </nxs-widget-card>
+
+  <nxs-widget-card
+    data-widget="mime-types"
+    [heading]="'admin.analytics.repository.mime-types.heading' | translate"
+    [headingLevel]="2"
+    [state]="mimeTypesCard().state"
+    [emptyMessage]="mimeTypesCard().emptyMessage"
+    [retryHandler]="retryMimeTypes"
+  >
+    <nxs-donut-chart
+      [label]="'admin.analytics.repository.mime-types.heading' | translate"
+      [data]="mimeTypeData()"
+    />
+  </nxs-widget-card>
+
+  <nxs-widget-card
+    data-widget="top-downloads"
+    [heading]="'admin.analytics.repository.top-downloads.heading' | translate"
+    [headingLevel]="2"
+    [state]="downloadsCard().state"
+    [emptyMessage]="downloadsCard().emptyMessage"
+    [retryHandler]="retryDownloads"
+  >
+    <nxs-ranked-list
+      [items]="downloadRows()"
+      [label]="'admin.analytics.repository.top-downloads.heading' | translate"
+      [labelHeader]="'admin.analytics.repository.top-downloads.document' | translate"
+      [valueHeader]="'admin.analytics.repository.top-downloads.downloads' | translate"
+    />
+  </nxs-widget-card>
+
+  <nxs-widget-card
+    data-widget="top-creators"
+    [heading]="'admin.analytics.repository.top-creators.heading' | translate"
+    [headingLevel]="2"
+    [state]="creatorsCard().state"
+    [emptyMessage]="creatorsCard().emptyMessage"
+    [retryHandler]="retryCreators"
+  >
+    <nxs-bar-chart
+      orientation="horizontal"
+      [label]="'admin.analytics.repository.top-creators.heading' | translate"
+      [data]="creatorData()"
+    />
+  </nxs-widget-card>
+
+  <nxs-widget-card
+    data-widget="created"
+    [heading]="'admin.analytics.repository.created.' + interval() | translate"
+    [headingLevel]="2"
+    [state]="createdCard().state"
+    [emptyMessage]="createdCard().emptyMessage"
+    [retryHandler]="retryCreated"
+  >
+    <nxs-line-chart
+      [label]="'admin.analytics.repository.created.' + interval() | translate"
+      [categories]="createdChart().categories"
+      [series]="createdChart().series"
+    />
+  </nxs-widget-card>
+
+  <nxs-widget-card
+    data-widget="modified"
+    [heading]="'admin.analytics.repository.modified.' + interval() | translate"
+    [headingLevel]="2"
+    [state]="modifiedCard().state"
+    [emptyMessage]="modifiedCard().emptyMessage"
+    [retryHandler]="retryModified"
+  >
+    <nxs-line-chart
+      [label]="'admin.analytics.repository.modified.' + interval() | translate"
+      [categories]="modifiedChart().categories"
+      [series]="modifiedChart().series"
+    />
+  </nxs-widget-card>
+</div>

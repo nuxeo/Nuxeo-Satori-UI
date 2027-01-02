@@ -16,10 +16,13 @@ import { readSeries } from './analytics-answers';
 import { type AnalyticsRange, UTC_ANALYTICS_ZONE, browserAnalyticsZone } from './analytics-queries';
 import {
   type AnalyticsFixture,
+  type AnalyticsFixtureName,
   type AnalyticsFixtureScenario,
   analyticsFixture,
-  json,
-} from './testing/analytics-fixture';
+} from '@agentic-ui/shared/testing';
+
+/** A fixture response as `TestRequest.flush` takes it: it is JSON, and the code under test checks it. */
+const json = (value: unknown) => value as string | number | boolean | object | null;
 
 /**
  * Every widget against the sample responses (NXSAT-943's fixtures): the request is Web UI's (compared with the
@@ -89,10 +92,10 @@ describe('AnalyticsDataService', () => {
    */
   async function run<T>(
     scenario: AnalyticsFixtureScenario,
-    name: string,
+    name: AnalyticsFixtureName,
     call: (range: AnalyticsRange) => Observable<AnalyticsAnswer<T>>,
     interval?: { sent: string; fixture: string },
-    respondWith?: string,
+    respondWith?: AnalyticsFixtureName,
   ): Promise<AnalyticsAnswer<T>> {
     const f = analyticsFixture(scenario, name);
     const result = firstValueFrom(call(rangeOf(f)));
@@ -109,6 +112,47 @@ describe('AnalyticsDataService', () => {
     expect(a.kind).toBe('ready');
     return (a as { data: T }).data;
   };
+
+  describe('R0: the range-free total (NXSAT-948, not a Web UI query)', () => {
+    it('counts every document in the repository index exactly, with no date filter', async () => {
+      const result = firstValueFrom(service.documentTotal());
+      const req = http.expectOne('/nuxeo/site/es/_all/_search');
+      expect(req.request.method).toBe('POST');
+      // The whole body: aggregations only, nothing filtered, an exact count (R1 is Web UI's estimate).
+      expect(req.request.body).toEqual({
+        size: 0,
+        query: { bool: { must: [] } },
+        aggs: { metrics: { value_count: { field: 'ecm:uuid' } } },
+      });
+      // R1's sample response has the same shape as a value_count's.
+      req.flush(json(analyticsFixture('typical-12m', 'R1-total').response));
+      expect(ready(await result)).toBe(1158);
+    });
+
+    it('is a refusal or an error like every other widget, never a number', async () => {
+      const refused = firstValueFrom(service.documentTotal());
+      http
+        .expectOne('/nuxeo/site/es/_all/_search')
+        .flush(
+          json({ message: 'java.lang.IllegalArgumentException: Invalid index submitted: _all' }),
+          {
+            status: 400,
+            statusText: 'Bad Request',
+          },
+        );
+      expect((await refused).kind).toBe('forbidden');
+
+      const failed = firstValueFrom(service.documentTotal());
+      http
+        .expectOne('/nuxeo/site/es/_all/_search')
+        .flush(json({ message: 'boom' }), { status: 500, statusText: 'Error' });
+      expect((await failed).kind).toBe('error');
+
+      const malformed = firstValueFrom(service.documentTotal());
+      http.expectOne('/nuxeo/site/es/_all/_search').flush(json({ aggregations: {} }));
+      expect((await malformed).kind).toBe('error');
+    });
+  });
 
   describe('typical-12m: every widget', () => {
     const t = 'typical-12m' as const;
@@ -413,7 +457,10 @@ describe('AnalyticsDataService', () => {
 
     it('grouped widgets are ready with no groups and a 0 total', async () => {
       const calls: Array<
-        [string, (r: AnalyticsRange) => Observable<AnalyticsAnswer<{ total: number }>>]
+        [
+          AnalyticsFixtureName,
+          (r: AnalyticsRange) => Observable<AnalyticsAnswer<{ total: number }>>,
+        ]
       > = [
         ['R2-types', (r) => service.documentTypes(r)],
         ['R3-mime-types', (r) => service.mimeTypes(r)],

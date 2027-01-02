@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -25,6 +27,9 @@ describe('AdminAnalyticsPageComponent', () => {
       imports: [NoopAnimationsModule, testTranslateModule()],
       providers: [
         provideZonelessChangeDetection(),
+        // Repository content (the default tab) asks for its numbers; nothing answers them here.
+        provideHttpClient(),
+        provideHttpClientTesting(),
         provideRouter([{ path: 'analytics', component: AdminAnalyticsPageComponent }]),
         { provide: AiFeatureFlagService, useValue: { aiEnabled } },
         { provide: AiGatewayService, useValue: { detectAnomalies: vi.fn() } },

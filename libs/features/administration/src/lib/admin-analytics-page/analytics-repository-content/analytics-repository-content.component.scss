@@ -1,0 +1,31 @@
+// Repository content (NXSAT-948). Every value is the design guide's (commit 394b71440); the cards' own padding,
+// radius, surface and heading are nxs-widget-card's, built to the same guide (NXSAT-945).
+:host {
+  display: block;
+}
+
+// "A responsive grid of white cards (min 340px)" (layout.md:96); 16px between cards (foundations.md:22). Below
+// 340px of room a card takes the whole width rather than overflow.
+.analytics-repository {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+
+// GAP (05-ux-alignment: "Size of the big number on number cards"): the guide gives none. Proposed: its largest
+// type role, 24px / 32px at 400 in on-surface (foundations.md:10, dialog title), on the 4px grid. Flagged to design.
+.analytics-repository__number {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 400;
+  color: var(--mat-sys-on-surface);
+}
+
+// Secondary text (foundations.md:13): 14px, on-surface-variant. 4px under the number (foundations.md:20).
+.analytics-repository__note {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mat-sys-on-surface-variant);
+}

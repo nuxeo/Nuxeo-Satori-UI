@@ -12,6 +12,7 @@ import {
   parseAnalyticsDay,
   presetAnalyticsRange,
 } from './analytics-range';
+import * as dataRange from '../analytics-data/analytics-queries';
 
 describe('analytics-range', () => {
   it('offers the ticket’s four choices only, in order (Q18b)', () => {
@@ -50,6 +51,19 @@ describe('analytics-range', () => {
     expect(addAnalyticsMonths('2026-03-31', -1)).toBe('2026-02-28');
     expect(addAnalyticsMonths('2024-02-29', 12)).toBe('2025-02-28');
     expect(addAnalyticsMonths('2026-12-31', -12)).toBe('2025-12-31');
+  });
+
+  it('has no copy of its own of the range type’s rules: the page and the data service share one', () => {
+    // NXSAT-948: 946 and 947 each had the month arithmetic. The page re-exports the data service's.
+    expect(addAnalyticsMonths).toBe(dataRange.addAnalyticsMonths);
+    expect(parseAnalyticsDay).toBe(dataRange.parseAnalyticsDay);
+    // The 12-month rule the presets use is the service's own: the longest preset is a range it accepts, one day
+    // more is not.
+    const longest = presetAnalyticsRange('12m', '2026-03-31');
+    expect(dataRange.isValidAnalyticsRange(longest)).toBe(true);
+    expect(
+      dataRange.isValidAnalyticsRange({ ...longest, from: addAnalyticsDays(longest.from, -1) }),
+    ).toBe(false);
   });
 
   it('counts the presets back from today as Web UI does, today included', () => {

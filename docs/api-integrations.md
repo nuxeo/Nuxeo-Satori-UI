@@ -1955,6 +1955,11 @@ request recorded in the sample responses, so any other difference fails; 3 is ch
 Top downloads look the ids up with NXQL (`SELECT * FROM Document WHERE ecm:uuid IN (...)`), as Web UI does. Only
 ids made of letters, digits and dashes go into that query.
 
+One request is not Web UI's (NXSAT-948): `documentTotal()`, the Repository content tab's "every document in the
+repository" number, which Web UI does not show. `_all`, no query filter, `value_count(ecm:uuid)` (exact, where the
+Web UI Documents number under it, `documentCount`, is Web UI's `cardinality` estimate). Its Files by type labels
+follow Web UI's MIME table and rule (`analytics-mime-labels.ts`).
+
 **Response:** plain OpenSearch. Grouped widgets under `aggregations.by.buckets`, single numbers under
 `aggregations.metrics.value`. On `audit`, `hits.total` is capped at 10,000 (`relation: "gte"`), so totals are
 the sum of the groups (plus `sum_other_doc_count`), never `hits.total`. Web UI's result-count and page ranges

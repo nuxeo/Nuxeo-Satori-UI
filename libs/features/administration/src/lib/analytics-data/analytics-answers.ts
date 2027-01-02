@@ -112,7 +112,7 @@ function metricValue(response: unknown): { value: number | null } | null {
   return typeof v === 'number' && Number.isFinite(v) ? { value: v } : null;
 }
 
-/** R1: the document count. */
+/** R0 and R1: a document count. */
 export function readDocumentCount(response: unknown): number | null {
   const m = metricValue(response);
   if (!m) return null;

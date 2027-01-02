@@ -258,6 +258,97 @@
         },
         "to": "To"
       },
+      "repository": {
+        "created": {
+          "day": "Documents created per day",
+          "month": "Documents created per month",
+          "series": "Created",
+          "week": "Documents created per week"
+        },
+        "document-types": {
+          "heading": "Document types"
+        },
+        "documents": {
+          "added": "in the repository, {{ count }} added in this period.",
+          "heading": "Documents"
+        },
+        "mime-type": {
+          "apk": "APK",
+          "apple-quicktime": "Apple Quicktime",
+          "avi": "AVI",
+          "binary": "Binary",
+          "bmp": "BMP",
+          "class": "CLASS",
+          "css": "CSS",
+          "csv": "CSV",
+          "excel-xlsx": "Excel (xlsx)",
+          "gif": "GIF",
+          "google-docs": "Google Docs",
+          "google-drive-file": "Google Drive file",
+          "google-drive-folder": "Google Drive folder",
+          "google-earth-kml": "Google Earth (kml)",
+          "google-earth-kmz": "Google Earth (kmz)",
+          "google-form": "Google Form",
+          "google-fusion-tables": "Google Fusion Tables",
+          "google-presentation": "Google Presentation",
+          "google-sites": "Google Sites",
+          "google-spreadsheet": "Google Spreadsheet",
+          "gzip": "GZIP",
+          "html": "HTML",
+          "jar": "JAR",
+          "javascript": "JavaScript",
+          "jpg": "JPG",
+          "json": "JSON",
+          "mp4": "MP4",
+          "mpg": "MPG",
+          "one-note": "One Note",
+          "opendocument-chart": "OpenDocument Chart",
+          "opendocument-chart-template": "OpenDocument Chart Template",
+          "opendocument-database": "OpenDocument Database",
+          "opendocument-formula": "OpenDocument Formula",
+          "opendocument-formula-template": "OpenDocument Formula Template",
+          "opendocument-graphics": "OpenDocument Graphics",
+          "opendocument-graphics-template": "OpenDocument Graphics Template",
+          "opendocument-image": "OpenDocument Image",
+          "opendocument-image-template": "OpenDocument Image Template",
+          "opendocument-presentation": "OpenDocument Presentation",
+          "opendocument-presentation-template": "OpenDocument Presentation Template",
+          "opendocument-spreadsheet": "OpenDocument Spreadsheet",
+          "opendocument-spreadsheet-template": "OpenDocument Spreadsheet Template",
+          "opendocument-text": "OpenDocument Text",
+          "opendocument-text-master": "OpenDocument Text Master",
+          "opendocument-text-template": "OpenDocument Text Template",
+          "opendocument-text-web": "OpenDocument Text Web",
+          "pdf": "PDF",
+          "plain-text": "Plain Text",
+          "png": "PNG",
+          "powerpoint": "PowerPoint",
+          "rss": "RSS",
+          "rtf": "RTF",
+          "tiff": "TIFF",
+          "webm": "WEBM",
+          "word": "Word",
+          "word-template": "Word Template",
+          "xml": "XML"
+        },
+        "mime-types": {
+          "heading": "Files by type"
+        },
+        "modified": {
+          "day": "Documents modified per day",
+          "month": "Documents modified per month",
+          "series": "Modified",
+          "week": "Documents modified per week"
+        },
+        "top-creators": {
+          "heading": "Top 5 creators"
+        },
+        "top-downloads": {
+          "document": "Document",
+          "downloads": "Downloads",
+          "heading": "Top downloads"
+        }
+      },
       "showing-of-total": "Showing {{ shown }} of {{ total }} (most recently modified).",
       "tab": {
         "document-distribution": "Document distribution",
