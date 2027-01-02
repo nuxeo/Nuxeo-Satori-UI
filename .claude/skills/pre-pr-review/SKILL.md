@@ -66,7 +66,9 @@ tool with a fresh context, or a new session). **Never a fork:** a fork inherits 
 confirms them. Give it:
 
 - the ticket's acceptance criteria and the design decisions, as the user stated them;
-- the base and head commits (`git diff <base>...HEAD`), and the repository to read;
+- the base and head commits (`git diff <base>...HEAD`), and the repository to read. **Commit
+  first** (locally; push after): a review of `HEAD` before the commit sees none of the pending
+  work, and on a first slice an empty diff;
 - the attack lists below, word for word;
 - this instruction: "Report only defects you can state as a concrete sequence: these inputs or
   steps, this observed result, where the code says otherwise. Do not report style."
@@ -74,16 +76,18 @@ confirms them. Give it:
 Do **not** give it the PR description, your progress notes, your test results or your evidence.
 Those are your conclusions; a reviewer handed them checks them instead of the code.
 
-The attack lists, each drawn from a miss that reached a human reviewer (PR 894):
+The attack lists, each drawn from a miss that reached a human reviewer (PR 894, two rounds):
 
 1. **Input the code does not own.** List every value read from a manifest, a URL, a server
    response, storage or configuration. Try each one missing, of the wrong type, empty, duplicated
    and pointing at something that does not exist. A value typed in TypeScript is still unchecked
    JSON at runtime. _Missed:_ a manifest entry with no `path` threw on every route.
 2. **Configured away.** For every packaged descriptor, route or option the change reads, hide it,
-   reorder it, relabel it, change its path or deny its rule. Then check every consumer, including
-   the state where nothing is current. _Missed:_ a hidden page lost its select at 390px; a
-   customised nav destination was overridden by a hard-coded landing page.
+   reorder it, relabel it, change its path or deny its rule. Then list **every** consumer of that
+   lookup with a grep, not just the first one you find, and check each, including the state where
+   nothing is current. _Missed:_ a hidden page lost its select at 390px; a customised nav
+   destination was overridden by a hard-coded landing page; and, in the second round, the same
+   hidden page lost its name from the header, a second reader of the lookup nobody listed.
 3. **Automatic state against the user.** For anything the code sets on the user's behalf
    (collapse, expand, select, focus, scroll, a default), run: the code acts, the user changes it,
    the user changes it back, the trigger fires again. Decide who owns the state at each step.
@@ -96,6 +100,15 @@ The attack lists, each drawn from a miss that reached a human reviewer (PR 894):
    several pages, list **every** route or component it hosts, from the router configuration and
    a grep, not from memory or from the pages you opened, and check each one. _Missed:_ two detail
    routes inside the Administration frame kept their own padding, doubling the gutter.
+6. **Every way to arrive.** For any state the change sets when the user reaches a page (open or
+   close a drawer, pick a default, collapse, focus), reach that page every way there is: the
+   control, Back and Forward, a deep link, a reload, a link opened in a new tab, and a redirect.
+   State set only in a click handler is missing on the other five. _Missed:_ Back from Browse
+   into Administration left the Browse drawer open beside the column.
+7. **The repository's own rules.** Read the "Non-negotiable conventions" in `CLAUDE.md` and check
+   the diff against each, including generated artifacts such as `docs/api/platform.api.md`. A
+   snapshot you regenerated yourself records a violation, it does not approve it. _Missed:_ an
+   Angular Material event type in the published API, which the author wrote into the snapshot.
 
 **Then verify each finding yourself.** Reproduce it, or show the line that disproves it. Fix what
 holds, with a test that fails without the fix. A finding the independent reviewer raised and you

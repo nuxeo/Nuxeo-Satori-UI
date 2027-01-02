@@ -277,6 +277,7 @@ jobs:
           # The gate runner's own counting: a gate that reports NOT RUN is never counted green,
           # and a run containing one is `pass-incomplete`, not `pass`.
           npm run beta:gate-selftest
+          node --test scripts/beta-harness/api-surface.selftest.mjs
           # The AGENTS/ staleness report's controls, and the published-links controls. Named here
           # as well as registered in `ALL_GATES`, for the reason the `beta:sanitizers-recovery`
           # step below gives: this job runs npm scripts, not the gate list, so a gate added to

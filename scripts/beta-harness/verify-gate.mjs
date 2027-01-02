@@ -445,6 +445,16 @@ const ALL_GATES = [
   // export without lint/test/build/typecheck noticing, because every in-repo
   // caller is updated in the same commit; the break lands on the customer.
   {
+    id: 'api-surface-selftest',
+    // True: its fixtures sit under the OS temp dir, so on Windows every control runs with a
+    // backslash path, which is the case the root-file comparison once failed silently.
+    platformSensitive: true,
+    label: 'API surface controls',
+    cmd: 'node',
+    argv: ['--test', 'scripts/beta-harness/api-surface.selftest.mjs'],
+    echoOnPass: true,
+  },
+  {
     id: 'api-surface',
     platformSensitive: true,
     label: 'API surface',
