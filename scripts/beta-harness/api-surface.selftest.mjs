@@ -265,6 +265,30 @@ for (const [label, helper, source, key] of [
     '@angular/material/select *',
   ],
   [
+    "a helper's namespace re-export, member named through a namespace import",
+    `export * as material from '@angular/material/select';\n`,
+    `import * as local from './helper';\ninterface Fixture { change: local.material.MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    "a helper's namespace re-export, member named inline",
+    `export * as material from '@angular/material/select';\n`,
+    `interface Fixture { change: import('./helper').material.MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    "a helper's wildcard re-export, named through a named import",
+    `export * from '@angular/material/select';\n`,
+    `import { MatSelectChange } from './helper';\ninterface Fixture { change: MatSelectChange; }`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
+    "a helper's wildcard re-export, re-exported by name",
+    `export * from '@angular/material/select';\n`,
+    `export { MatSelectChange } from './helper';\ndeclare class Fixture {}`,
+    '@angular/material/select MatSelectChange',
+  ],
+  [
     "a helper's named re-export",
     `export { MatSelectChange } from '@angular/material/select';\n`,
     `interface Fixture { change: import('./helper').MatSelectChange; }`,

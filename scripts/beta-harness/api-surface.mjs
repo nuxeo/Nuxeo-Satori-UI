@@ -473,6 +473,8 @@ function namespaceThirdPartyTypes(file) {
   // Third-party re-exports, keyed by declaration node: `export { X } from` and `export * as m from`
   // are reported when the walk reaches the name they export, like an import.
   const reexported = new Map();
+  // `export * as m from '<third party>'` declarations, so `local.m.X` can report `X`.
+  const namespaceReexports = new Map();
   // `export * from '<third party>'` per file. Reported only where the walk shows the file's whole
   // export list is public: the entry point, a file it re-exports with `export *` (or
   // `export type *`), or a local module reached as a whole. A selective `export { Good } from`
@@ -506,8 +508,10 @@ function namespaceThirdPartyTypes(file) {
       if (ts.isExportDeclaration(node)) {
         const clause = node.exportClause;
         if (!clause) wildcards.get(source).push(specifier);
-        else if (ts.isNamespaceExport(clause)) reexported.set(clause, `${specifier} *`);
-        else
+        else if (ts.isNamespaceExport(clause)) {
+          reexported.set(clause, `${specifier} *`);
+          namespaceReexports.set(clause, specifier);
+        } else
           for (const element of clause.elements)
             reexported.set(element, `${specifier} ${(element.propertyName ?? element.name).text}`);
         continue;
@@ -550,6 +554,55 @@ function namespaceThirdPartyTypes(file) {
   const forwardedMember = (sourceFile, name) => {
     for (const specifier of forwarded(sourceFile)) found.add(`${specifier} ${name}`);
   };
+  // The third-party module a symbol stands for as a whole, if any: a namespace import or
+  // `require()`, or a recorded `export * as m from`, followed through local aliases.
+  const thirdPartyNamespace = (symbol) => {
+    for (let hop = 0; symbol && hop < 16; hop += 1) {
+      if (namespaces.has(symbol)) return namespaces.get(symbol);
+      const declaration = (symbol.declarations ?? []).find((d) => namespaceReexports.has(d));
+      if (declaration) return namespaceReexports.get(declaration);
+      if (!(symbol.flags & ts.SymbolFlags.Alias)) return undefined;
+      symbol = checker.getImmediateAliasedSymbol(symbol);
+    }
+    return undefined;
+  };
+  // `a.b.c` as its prefixes, left to right, with the name that follows each one.
+  const prefixes = (entity) => {
+    const chain = [];
+    while (ts.isQualifiedName(entity) || ts.isPropertyAccessExpression(entity)) {
+      chain.unshift([entity.left ?? entity.expression, (entity.right ?? entity.name).text]);
+      entity = entity.left ?? entity.expression;
+    }
+    return chain;
+  };
+  // `local.material.MatSelectChange` or `import('./helper').material.MatSelectChange`: some prefix
+  // is a third-party module re-exported as a namespace, and the name after it is what is published.
+  const throughNamespace = (entity) => {
+    for (const [prefix, next] of prefixes(entity)) {
+      const specifier = thirdPartyNamespace(checker.getSymbolAtLocation(prefix));
+      if (specifier) {
+        found.add(`${specifier} ${next}`);
+        return true;
+      }
+    }
+    return false;
+  };
+  // The local module an `import { X } from './m'` or `export { X } from './m'` specifier names,
+  // and the name it asks for, when TypeScript could not find that name declared there.
+  const unresolvedSpecifier = (symbol) => {
+    for (const declaration of symbol.declarations ?? []) {
+      const statement = ts.isImportSpecifier(declaration)
+        ? declaration.parent.parent.parent
+        : ts.isExportSpecifier(declaration)
+          ? declaration.parent.parent
+          : undefined;
+      const file = statement?.moduleSpecifier
+        ? moduleFile(checker.getSymbolAtLocation(statement.moduleSpecifier))
+        : undefined;
+      if (file) return [file, (declaration.propertyName ?? declaration.name).text];
+    }
+    return undefined;
+  };
   const rootFile = program.getSourceFile(root);
   const module = checker.getSymbolAtLocation(rootFile);
   const pending = module ? [...checker.getExportsOfModule(module)] : [];
@@ -585,6 +638,7 @@ function namespaceThirdPartyTypes(file) {
       pending.push(member);
       return;
     }
+    if (throughNamespace(full)) return;
     // `local.MatSelectChange` where `local` is a local module that declares no such name.
     const file = moduleFile(symbol);
     if (file) forwardedMember(file, members[0]);
@@ -598,6 +652,8 @@ function namespaceThirdPartyTypes(file) {
     if (!ts.isLiteralTypeNode(argument) || !ts.isStringLiteral(argument.literal)) return;
     const specifier = argument.literal.text;
     if (!THIRD_PARTY_TYPE_MODULE.test(specifier)) {
+      // First, so `import('./helper').material.X` reports `X`, not the whole of `material`.
+      if (node.qualifier && throughNamespace(node.qualifier)) return;
       const target = checker.getSymbolAtLocation(node.qualifier ?? node);
       if (target?.declarations?.length) {
         pending.push(target);
@@ -667,7 +723,16 @@ function namespaceThirdPartyTypes(file) {
       }
       for (const declaration of symbol.declarations ?? [])
         if (ts.isImportEqualsDeclaration(declaration)) visit(declaration);
-      symbol = checker.getImmediateAliasedSymbol(symbol);
+      const next = checker.getImmediateAliasedSymbol(symbol);
+      if (!next?.declarations?.length) {
+        // `import { MatSelectChange } from './helper'` where the helper only forwards it with
+        // `export * from '<third party>'`: the name resolves to nothing, so ask the helper.
+        const unresolved = unresolvedSpecifier(symbol);
+        if (unresolved) forwardedMember(...unresolved);
+        symbol = undefined;
+        break;
+      }
+      symbol = next;
     }
     if (!symbol || seen.has(symbol)) continue;
     seen.add(symbol);
