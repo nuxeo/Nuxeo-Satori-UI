@@ -457,7 +457,10 @@ describe('AnalyticsDataService', () => {
 
     it('grouped widgets are ready with no groups and a 0 total', async () => {
       const calls: Array<
-        [string, (r: AnalyticsRange) => Observable<AnalyticsAnswer<{ total: number }>>]
+        [
+          AnalyticsFixtureName,
+          (r: AnalyticsRange) => Observable<AnalyticsAnswer<{ total: number }>>,
+        ]
       > = [
         ['R2-types', (r) => service.documentTypes(r)],
         ['R3-mime-types', (r) => service.mimeTypes(r)],
